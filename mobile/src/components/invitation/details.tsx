@@ -1,5 +1,6 @@
-// The top of an invitation: the picture or the event's color, the title, the
-// date, the place, gifts, the host's message and their updates. The website's
+// The top of an invitation: the picture or a band in the event's color, the
+// title, a countdown and a button to the RSVP, then the date, place, reply-by
+// and gifts in one card, the host's message and their updates. The website's
 // EventInvitation (src/components/event-invitation.tsx), as a phone screen.
 
 import { Image } from "expo-image";
@@ -29,6 +30,40 @@ function DetailRow({ icon, children }: { icon: IconName; children: React.ReactNo
   );
 }
 
+/** What the top of the invitation shows besides the event: the countdown and the RSVP button. */
+export interface InvitationTop {
+  /** "12 days to go", or null (eventCountdown in src/lib/occasions.ts). */
+  countdown: string | null;
+  /** The RSVP button's words, or null when there's nothing to answer (invitationReplyCta). */
+  replyCta: string | null;
+  /** Scrolls to the RSVP form. */
+  onReply: () => void;
+}
+
+/** How long until the event, as a small pill. */
+function Countdown({ label }: { label: string }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.pill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <Icon name="hourglass" size={14} color={theme.tint} />
+      <Text variant="footnote" style={{ fontWeight: "600" }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** The countdown and the RSVP button, in a row that wraps. Nothing when there's neither. */
+function TopActions({ top, centered }: { top: InvitationTop; centered: boolean }) {
+  if (!top.countdown && !top.replyCta) return null;
+  return (
+    <View style={[styles.actions, { justifyContent: centered ? "center" : "flex-start" }]}>
+      {top.countdown ? <Countdown label={top.countdown} /> : null}
+      {top.replyCta ? <Button title={top.replyCta} size="small" onPress={top.onReply} /> : null}
+    </View>
+  );
+}
+
 /** "Mar 5", the day it was posted where the event is. */
 function formatPosted(iso: string, timeZone: string | null) {
   const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
@@ -39,8 +74,12 @@ function formatPosted(iso: string, timeZone: string | null) {
   }
 }
 
-/** The picture, or a band in the event's color with its kind. */
-export function InvitationHero({ page, colors }: { page: InvitationPageData; colors: PanelColors }) {
+/**
+ * The picture, or a band in the event's color. Without a picture the band is
+ * the invitation: the kind of event, its name, who's hosting, the countdown
+ * and the RSVP button.
+ */
+export function InvitationHero({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const theme = useTheme();
   const { event } = page;
   if (event.image_url) {
@@ -62,13 +101,33 @@ export function InvitationHero({ page, colors }: { page: InvitationPageData; col
       <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
         {eventTypeLabel(event.event_type)}
       </Text>
+      <Text variant="display" accessibilityRole="header" style={{ textAlign: "center" }}>
+        {event.title}
+      </Text>
+      {event.hosted_by ? (
+        <Text variant="body" tone="secondary" style={{ textAlign: "center" }}>
+          Hosted by {event.hosted_by}
+        </Text>
+      ) : null}
+      <View style={{ height: spacing.xs }} />
+      <TopActions top={top} centered />
     </View>
   );
 }
 
-/** The title, who's hosting, and the date, place, reply-by and gifts rows. */
-export function InvitationDetails({ page, colors }: { page: InvitationPageData; colors: PanelColors }) {
+/**
+ * Under a picture, the title, who's hosting, the countdown and the RSVP
+ * button (without one, the band above shows them). Then the date, place,
+ * reply-by and gifts in one card, the host's message and their updates.
+ */
+export function InvitationDetails({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
+  const theme = useTheme();
   const { event } = page;
+  // Gifts are a detail row when the host gave a note or linked a list (GiftsRow).
+  const giftRow = page.exchange?.kind !== "everyone" && (page.registries.length > 0 || Boolean(event.gift_note));
+  const hasDetails = Boolean(
+    event.event_date || event.location_name || event.location_address || page.addressHidden || event.rsvp_by || giftRow,
+  );
   const time = formatEventTime(event);
   // The address in the phone's maps app: Apple Maps on iPhone, and whichever
   // app handles Google Maps links on Android. Like the host's event screen.
@@ -84,85 +143,89 @@ export function InvitationDetails({ page, colors }: { page: InvitationPageData; 
 
   return (
     <View style={{ gap: spacing.xl }}>
-      <View style={{ gap: spacing.xs }}>
-        {event.image_url ? (
+      {event.image_url ? (
+        <View style={{ gap: spacing.xs }}>
           <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
             {eventTypeLabel(event.event_type)}
           </Text>
-        ) : null}
-        <Text variant="display" accessibilityRole="header">
-          {event.title}
-        </Text>
-        {event.hosted_by ? (
-          <Text variant="body" tone="secondary">
-            Hosted by {event.hosted_by}
+          <Text variant="display" accessibilityRole="header">
+            {event.title}
           </Text>
-        ) : null}
-      </View>
+          {event.hosted_by ? (
+            <Text variant="body" tone="secondary">
+              Hosted by {event.hosted_by}
+            </Text>
+          ) : null}
+          <View style={{ height: spacing.sm }} />
+          <TopActions top={top} centered={false} />
+        </View>
+      ) : null}
 
-      <View style={{ gap: spacing.lg }}>
-        {event.event_date ? (
-          <DetailRow icon="calendar">
-            <Text variant="callout" style={{ fontWeight: "600" }}>
-              {formatEventDate(event.event_date)}
-            </Text>
-            {time ? (
-              <Text variant="callout" tone="secondary">
-                {time}
-              </Text>
-            ) : null}
-            {calendarLink ? (
-              <Button
-                title="Add to my calendar"
-                icon="calendar"
-                size="small"
-                variant="secondary"
-                style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
-                onPress={() => Linking.openURL(calendarLink)}
-              />
-            ) : null}
-          </DetailRow>
-        ) : null}
-        {event.location_name || event.location_address ? (
-          <DetailRow icon="location">
-            {event.location_name ? (
+      {hasDetails ? (
+        <View style={[styles.card, { borderColor: theme.border }]}>
+          {event.event_date ? (
+            <DetailRow icon="calendar">
               <Text variant="callout" style={{ fontWeight: "600" }}>
-                {event.location_name}
+                {formatEventDate(event.event_date)}
               </Text>
-            ) : null}
-            {event.location_address ? (
+              {time ? (
+                <Text variant="callout" tone="secondary">
+                  {time}
+                </Text>
+              ) : null}
+              {calendarLink ? (
+                <Button
+                  title="Add to my calendar"
+                  icon="calendar"
+                  size="small"
+                  variant="secondary"
+                  style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
+                  onPress={() => Linking.openURL(calendarLink)}
+                />
+              ) : null}
+            </DetailRow>
+          ) : null}
+          {event.location_name || event.location_address ? (
+            <DetailRow icon="location">
+              {event.location_name ? (
+                <Text variant="callout" style={{ fontWeight: "600" }}>
+                  {event.location_name}
+                </Text>
+              ) : null}
+              {event.location_address ? (
+                <Text variant="callout" tone="secondary">
+                  {event.location_address}
+                </Text>
+              ) : null}
+              {directions ? (
+                <Button
+                  title="Directions"
+                  icon="location"
+                  size="small"
+                  variant="secondary"
+                  style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
+                  onPress={() => Linking.openURL(directions)}
+                />
+              ) : null}
+            </DetailRow>
+          ) : null}
+          {page.addressHidden ? (
+            <DetailRow icon="location">
               <Text variant="callout" tone="secondary">
-                {event.location_address}
+                The drop-off address shows here once you sign up for a day.
               </Text>
-            ) : null}
-            {directions ? (
-              <Button
-                title="Directions"
-                icon="location"
-                size="small"
-                variant="secondary"
-                style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
-                onPress={() => Linking.openURL(directions)}
-              />
-            ) : null}
-          </DetailRow>
-        ) : null}
-        {page.addressHidden ? (
-          <DetailRow icon="location">
-            <Text variant="callout" tone="secondary">
-              The drop-off address shows here once you sign up for a day.
-            </Text>
-          </DetailRow>
-        ) : null}
-        {event.rsvp_by ? (
-          <DetailRow icon="clock">
-            <Text variant="callout" tone="secondary">
-              Please reply by {formatEventDate(event.rsvp_by)}
-            </Text>
-          </DetailRow>
-        ) : null}
-        <GiftsRow page={page} />
-      </View>
+            </DetailRow>
+          ) : null}
+          {event.rsvp_by ? (
+            <DetailRow icon="clock">
+              <Text variant="callout" tone="secondary">
+                Please reply by {formatEventDate(event.rsvp_by)}
+              </Text>
+            </DetailRow>
+          ) : null}
+          <GiftsRow page={page} />
+        </View>
+      ) : null}
 
       {event.message ? (
         <Text variant="body" tone="secondary" style={{ lineHeight: 26 }}>
@@ -291,4 +354,15 @@ export const styles = StyleSheet.create({
   bandIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   kind: { fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   panel: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },
+  card: { gap: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+  },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.md },
 });

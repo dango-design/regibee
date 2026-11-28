@@ -45,6 +45,7 @@ const ICONS = {
   heart: { ios: "heart", android: "favorite" },
   party: { ios: "party.popper", android: "celebration" },
   clock: { ios: "clock", android: "schedule" },
+  hourglass: { ios: "hourglass", android: "hourglass" },
   location: { ios: "mappin.and.ellipse", android: "place" },
   camera: { ios: "camera", android: "photo_camera" },
   unlink: { ios: "minus.circle", android: "link_off" },
