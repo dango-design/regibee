@@ -9,6 +9,7 @@ import { ItemCard } from "@/components/item-card";
 import { PlainLinksNotice } from "@/components/plain-links-notice";
 import { MissingDetailsNotice } from "@/components/missing-details-notice";
 import { PriceCheck } from "@/components/price-check";
+import { ElfsterSync } from "@/components/elfster-sync";
 import { SortIntoCategoriesButton } from "@/components/sort-into-categories-button";
 import { DetailReview } from "@/components/detail-review";
 import { RegistryTabs } from "@/components/registry-tabs";
@@ -77,6 +78,7 @@ export default async function RegistryManagePage({
     missingDetails = [],
     priceChecks = [],
     detailReview = [],
+    elfsterSyncs = [],
   } = data;
   const registryLinkStores = data.storesWithRegistryLinks;
   const allSuggestions = data.suggestions;
@@ -157,7 +159,7 @@ export default async function RegistryManagePage({
           </h3>
           <FundsPositionMenu registryId={registryId} position={fundsAt} />
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {allFunds.map((fund) => (
             <CashFundCard key={fund.id} fund={fund} registryId={registryId} highlightId={highlight} purchases={purchasesByFundId.get(fund.id)} />
           ))}
@@ -262,6 +264,9 @@ export default async function RegistryManagePage({
             {/* Always there too, so a page refresh after a new price doesn't start it again. */}
             <PriceCheck registryId={registryId} items={priceChecks} className="mb-6" />
 
+            {/* The same, for a list kept in sync with an Elfster wishlist. */}
+            <ElfsterSync registryId={registryId} wishlistIds={elfsterSyncs} className="mb-6" />
+
             {plainLinkGroups.length > 0 && (
               <div className="mb-6">
                 <PlainLinksNotice registryId={registryId} groups={plainLinkGroups} />
@@ -330,7 +335,7 @@ export default async function RegistryManagePage({
                           {category.name}
                           <Badge variant="secondary">{categoryItems.length}</Badge>
                         </h3>
-                        <div className="grid gap-3 md:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                           {categoryItems.map((item) => (
                             <ItemCard
                               key={item.id}
@@ -363,7 +368,7 @@ export default async function RegistryManagePage({
                         <h3 className="font-display text-lg font-semibold">Other</h3>
                         <SortIntoCategoriesButton registryId={registryId} count={itemsByCategory.get(null)!.length} />
                       </div>
-                      <div className="grid gap-3 md:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                         {itemsByCategory.get(null)!.map((item) => (
                           <ItemCard
                             key={item.id}

@@ -23,7 +23,6 @@ import { InvitationDetails, InvitationHero, type InvitationTop } from "@/compone
 import { RsvpForm } from "@/components/invitation/rsvp-form";
 import {
   ExchangeSection,
-  GiftsSection,
   GroupGiftsSection,
   SecretSantaCard,
   SignupSection,
@@ -100,7 +99,7 @@ export default function InvitationScreen() {
         <InvitationHero page={data} colors={colors} top={top} />
         <InvitationDetails page={data} colors={colors} top={top} />
 
-        {/* The reply comes before the gift sections: a guest answers before
+        {/* The reply comes right after the details: a guest answers before
             browsing what to give. The RSVP button at the top scrolls here. */}
         <View style={{ gap: spacing.xl }} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
           {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
@@ -120,7 +119,7 @@ export default function InvitationScreen() {
           />
         </View>
 
-        {everyone ? <WishListsSection page={data} colors={colors} /> : <GiftsSection page={data} colors={colors} />}
+        {everyone ? <WishListsSection page={data} colors={colors} /> : null}
         <SignupSection page={data} />
         <ExchangeSection page={data} />
         <GroupGiftsSection gifts={data.groupGifts} />

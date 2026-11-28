@@ -48,7 +48,9 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await reserveGift(guestPage, { slug: registry.slug, name: "Glinda Guest", email: guestEmail });
   const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 2 days`);
   await guestPage.goto(linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/));
-  await guestPage.getByRole("dialog").getByRole("button", { name: "Yes, I bought it" }).click();
+  const bought = guestPage.getByRole("dialog").getByRole("button", { name: "Yes, I bought it" });
+  await waitForReact(bought);
+  await bought.click();
   await expect(guestPage.getByRole("dialog").getByRole("heading", { name: "Thank you!" })).toBeVisible();
 
   // Sam, the co-manager, hears about it. Maya doesn't.
@@ -78,10 +80,15 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await expect(page.getByRole("button", { name: "Gifts hidden from you" })).toBeVisible();
   await expect(page.getByText("1 of 1 still needed")).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
-  await page.getByRole("button", { name: "Gifts hidden from you" }).click();
+  const hidden = page.getByRole("button", { name: "Gifts hidden from you" });
+  await waitForReact(hidden);
+  await hidden.click();
   await page.getByRole("dialog").getByRole("link", { name: "Gift activity" }).click();
   await expect(page).toHaveURL(/\?tab=purchases$/);
-  await expect(page.getByText("What's been reserved is hidden from you")).toBeVisible();
+  // In the tab, not the explanation, which can still be closing and says the same.
+  await expect(
+    page.getByRole("tabpanel", { name: "Gift Activity" }).getByText("What's been reserved is hidden from you"),
+  ).toBeVisible();
   await expect(page.getByText("Regibee turned this on for the gift exchange.")).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   await page.goto(`/r/${registry.slug}`);
@@ -137,4 +144,29 @@ test("a child's list, and a list someone else pasted, keep showing reservations"
   expect(rows?.every((r) => r.wishlist_url)).toBe(true);
   expect((await settingsOf(kids.registry.id)).hide_reservations).toBeUndefined();
   expect((await settingsOf(pats.registry.id)).hide_reservations).toBeUndefined();
+});
+
+test("an event's invitation doesn't show the owner what's been reserved on their list", async ({ browser }) => {
+  const hal = await createAccount("Hal Host");
+  const { registry, item } = await createWishlist(hal.id, { settings: { hide_reservations: true } });
+  // A second item, and a guest has given the first one.
+  await db.from("registry_items").insert({ registry_id: registry.id, title: "Mittens", price: 20, quantity_needed: 1 });
+  await db.from("registry_items").update({ quantity_fulfilled: 1 }).eq("id", item.id);
+  const { event } = await createExchangeEvent(hal.id, [{ name: "Gus", email: uniqueEmail("gus") }]);
+  await db.from("event_registries").insert({ event_id: event.id, registry_id: registry.id, linked_by: hal.id });
+
+  // Guests see that one is taken.
+  const guest = await browser.newContext();
+  const guestPage = await guest.newPage();
+  await guestPage.goto(`/e/${event.slug}`);
+  await expect(guestPage.getByText("1 gift still needed")).toBeVisible();
+  await guest.close();
+
+  // Hal, the list's owner, sees both as still needed.
+  const host = await browser.newContext();
+  const hostPage = await host.newPage();
+  await signIn(hostPage, hal);
+  await hostPage.goto(`/e/${event.slug}`);
+  await expect(hostPage.getByText("2 gifts still needed")).toBeVisible();
+  await host.close();
 });
