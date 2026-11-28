@@ -34,7 +34,6 @@ import {
 } from "@/lib/email-templates";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "@/lib/auth-email-templates";
 import { coHostInviteHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
-import { sampleLinkedRegistries } from "@/lib/event-sample-data";
 
 const meta: Meta<typeof EmailPreview> = {
   title: "Email Templates",
@@ -358,18 +357,15 @@ const sampleEventEmail = {
   // Storybook serves public/, so the sample picture loads in the preview.
   imageUrl: "/samples/invitation.svg",
   rsvpBy: "Saturday, March 7, 2026",
-  registry: { title: "Remi & Max's Baby Registry", url: "https://regibee.com/r/remi-and-max-baby" },
 };
 
-// The same shower, linking two registries, with a gift note and a gift
-// exchange. The invitation and the guest's confirmation use it, so they show
-// every gift line.
+// The same shower with a gift exchange. The invitation and the guest's
+// confirmation use it, so they show the one gift line an email has. The
+// emails leave out the gift note and the linked lists: those are on the
+// invitation.
 const sampleEventEmailWithGifts = {
   ...sampleEventEmail,
-  registry: null,
-  registries: sampleLinkedRegistries.map((r) => ({ title: r.title, url: `https://regibee.com/r/${r.slug}` })),
-  giftNote: "Gifts are optional. If you'd like to bring something, here's what Remi & Max still need.",
-  exchange: { budget: "$15", drawBy: "Saturday, March 7, 2026", mailed: false },
+  exchange: { kind: "draw" as const },
 };
 
 export const EventInvitation: Story = {
@@ -419,8 +415,8 @@ export const RsvpGuestConfirmation: Story = {
   },
 };
 
-// A family Christmas where everyone gives everyone. The host linked their own
-// list, but the email leaves it out: everyone's lists are on the invitation.
+// A family Christmas where everyone gives everyone. Everyone's lists are on
+// the invitation, so the email only asks guests to add theirs.
 const sampleChristmasEmail = {
   title: "Christmas at Aunt Linda's",
   hostedBy: "Aunt Linda",
@@ -428,8 +424,7 @@ const sampleChristmasEmail = {
   time: "2 – 8 PM PST",
   locationName: "Aunt Linda's",
   locationAddress: "88 Evergreen Ln\nPortland, OR 97201",
-  registries: [{ title: "Linda's Christmas List", url: "https://regibee.com/r/lindas-christmas-list-q2w8" }],
-  exchange: { kind: "everyone" as const, budget: "$30", mailed: false },
+  exchange: { kind: "everyone" as const },
 };
 
 export const ChristmasInvitation: Story = {

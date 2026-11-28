@@ -597,18 +597,9 @@ export interface EventEmailDetails {
   mapUrl?: string | null;
   imageUrl?: string | null;
   rsvpBy?: string | null;
-  /** The registries the event links. */
-  registries?: { title: string; url: string }[];
-  /** @deprecated One registry, from before events could link several. */
-  registry?: { title: string; url: string } | null;
-  /** "No gifts, please", as the host wrote it. */
-  giftNote?: string | null;
   exchange?: {
     /** "everyone" for everyone gives everyone. Missing means names are drawn. */
     kind?: "draw" | "everyone";
-    budget?: string | null;
-    drawBy?: string | null;
-    mailed: boolean;
   } | null;
   /** The event's sign-up sheet. A meal train has no get-together: guests pick a day to help. */
   signup?: { title: string; mealTrain: boolean } | null;
@@ -639,30 +630,15 @@ function eventFactsBlock(event: EventEmailDetails): string {
 }
 
 /**
- * The host's gift note and the lists the event links. When everyone gives
- * everyone, like a family Christmas, the lists stay out: each guest's
- * wishlist is on the invitation, so the email sends them there instead.
+ * One line about the gift exchange, since joining it is part of the RSVP. The
+ * budget, the draw date and the lists are on the invitation.
  */
-function registryLine(event: EventEmailDetails): string {
-  const everyone = event.exchange?.kind === "everyone";
-  const registries = everyone ? [] : (event.registries ?? (event.registry ? [event.registry] : []));
-  const links = registries.map((r) => emailLink(r.url, r.title)).join(" · ");
-  const lines: string[] = [];
-  if (event.giftNote) lines.push(`<p>${multiline(event.giftNote)}</p>`);
-  if (links) lines.push(`<p><strong>${registries.length === 1 ? "Gift list" : "Gift lists"}:</strong> ${links}</p>`);
-  return lines.join("");
-}
-
 function exchangeLine(event: EventEmailDetails): string {
   if (!event.exchange) return "";
   if (event.exchange.kind === "everyone") {
-    const each = event.exchange.budget ? ` Gifts are about ${escapeHtml(event.exchange.budget)} each.` : "";
-    return `<p><strong>Gifts:</strong> everyone gives everyone. RSVP, then add your wishlist. Everyone's lists are on the invitation.${each}</p>`;
+    return `<p><strong>Gifts:</strong> everyone gives everyone. Add your wishlist when you RSVP.</p>`;
   }
-  const budget = event.exchange.budget ? `, about ${escapeHtml(event.exchange.budget)}` : "";
-  const when = event.exchange.drawBy ? ` Names are drawn by ${escapeHtml(event.exchange.drawBy)}.` : "";
-  const how = event.exchange.mailed ? " Gifts are mailed." : "";
-  return `<p><strong>Gift exchange:</strong> everyone who joins draws one name and gives that person a gift${budget}.${when}${how} Join when you RSVP.</p>`;
+  return `<p><strong>Gift exchange:</strong> join when you RSVP.</p>`;
 }
 
 function signupLine(event: EventEmailDetails): string {
@@ -752,7 +728,6 @@ export function eventInvitationHtml(opts: {
       ${emailButton(opts.rsvpUrl, mealTrain ? "Pick a day" : "RSVP")}
       ${rsvpBy}
       ${signupLine(event)}
-      ${registryLine(event)}
       ${exchangeLine(event)}
       <p style="${EMAIL_SMALL_STYLE}">This link is just for you, so you can change your answer later.</p>`,
     footer: `Reply to this email to reach ${escapeHtml(opts.hostName)}. You're getting this because ${escapeHtml(opts.hostName)} added you to the guest list for ${escapeHtml(event.title)} on Regibee.`,
@@ -793,11 +768,9 @@ export function rsvpGuestConfirmationHtml(opts: {
       ? ""
       : event.exchange.kind === "everyone"
         ? opts.hasWishlist === false
-          ? `<p><strong>Add your wishlist.</strong> Everyone gives everyone, so the others need to know what you'd like. ${emailLink(opts.rsvpUrl, "Add it on the invitation")}, where everyone's lists are, with what the others have reserved so nobody doubles up.</p>`
-          : `<p><strong>Everyone gives everyone.</strong> Everyone's wishlists are on the invitation, with what the others have reserved so nobody doubles up. Nobody sees what's been reserved from their own list.</p>`
-        : `<p><strong>You're in the gift exchange.</strong> ${
-            event.exchange.drawBy ? `Names are drawn by ${escapeHtml(event.exchange.drawBy)}, and` : "When names are drawn,"
-          } we'll email you who you're giving to.</p>`;
+          ? `<p><strong>Add your wishlist</strong> on the invitation, so the others know what you'd like.</p>`
+          : ""
+        : `<p>You're in the gift exchange. We'll email you whose name you drew.</p>`;
   const party = opts.status !== "no" && opts.partySize > 1 ? ` (${opts.partySize} people)` : "";
   const thanks =
     opts.status === "no"
@@ -829,7 +802,6 @@ export function rsvpGuestConfirmationHtml(opts: {
       ${opts.status !== "no" ? eventFactsBlock(event) : ""}
       ${calendar}
       ${exchange}
-      ${registryLine(event)}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
       <p style="${EMAIL_SMALL_STYLE}">Plans changed? Use the same link to change your RSVP.</p>`,
     footer: `You're getting this because you replied to an invitation on Regibee.`,

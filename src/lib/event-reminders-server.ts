@@ -11,7 +11,7 @@
 // like the other daily emails (see "Account levels" in CLAUDE.md).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventRegistries, getGiftExchange, getSignupSheet } from "@/lib/events-server";
+import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendDayBeforeReminders, sendEventInvitations } from "@/lib/email";
 import { sendExchangeAssignments } from "@/lib/event-email";
 import { addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
@@ -64,8 +64,7 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
     const guests = (guestRows || []) as (Pick<EventGuest, "id" | "name" | "token" | "party_size"> & { email: string })[];
     if (guests.length === 0) continue;
 
-    const [registries, sheet, hostName, owner] = await Promise.all([
-      getEventRegistries(event.id),
+    const [sheet, hostName, owner] = await Promise.all([
       getSignupSheet(event.id),
       hostNameOf(event),
       supabaseAdmin.auth.admin.getUserById(event.owner_id),
@@ -73,7 +72,6 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
     const claims = sheet ? claimsByGuest(sheet) : new Map();
     const sent = await sendDayBeforeReminders({
       event,
-      registries,
       hostName,
       replyTo: owner.data.user?.email ?? null,
       guests: guests.map((g) => ({
@@ -150,8 +148,7 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
     );
     if (guests.length === 0) continue;
 
-    const [registries, exchange, sheet, hostName, owner] = await Promise.all([
-      getEventRegistries(event.id),
+    const [exchange, sheet, hostName, owner] = await Promise.all([
       getGiftExchange(event.id),
       getSignupSheet(event.id),
       hostNameOf(event),
@@ -159,7 +156,6 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
     ]);
     const { sentTokens } = await sendEventInvitations({
       event,
-      registries,
       exchange,
       signupTitle: sheet?.sheet.title ?? null,
       hostName,

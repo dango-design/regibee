@@ -631,9 +631,8 @@ async function emailEventChange(
   userId: string,
   replyTo: string | null,
 ) {
-  const [guests, registries, sheet, hostName] = await Promise.all([
+  const [guests, sheet, hostName] = await Promise.all([
     getEventGuests(nextEvent.id),
-    getEventRegistries(nextEvent.id),
     getSignupSheet(nextEvent.id),
     hostNameFor(nextEvent, userId),
   ]);
@@ -655,7 +654,6 @@ async function emailEventChange(
           before,
           after: nextEvent,
           parts,
-          registries,
           hostName,
           replyTo,
           guests: recipients.map((g) => ({ name: g.name, email: g.email, token: g.token, signedUp: signedUp.has(g.id) })),
@@ -950,15 +948,13 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
   const reservation = await reserveEmails(access.user.id, "invitation", recipients.length);
   if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
 
-  const [registries, exchange, hostName, signups] = await Promise.all([
-    getEventRegistries(eventId),
+  const [exchange, hostName, signups] = await Promise.all([
     getGiftExchange(eventId),
     hostNameFor(access.event, access.user.id),
     getSignupSheet(eventId),
   ]);
   const { sentTokens, error } = await sendEventInvitations({
     event: access.event,
-    registries,
     exchange,
     signupTitle: signups?.sheet.title ?? null,
     hostName,
@@ -1003,15 +999,13 @@ export async function sendEventReminders(eventId: string): Promise<Result<{ sent
   const reservation = await reserveEmails(access.user.id, "reminder", recipients.length);
   if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
 
-  const [registries, exchange, hostName, signups] = await Promise.all([
-    getEventRegistries(eventId),
+  const [exchange, hostName, signups] = await Promise.all([
     getGiftExchange(eventId),
     hostNameFor(access.event, access.user.id),
     getSignupSheet(eventId),
   ]);
   const { sentTokens, error } = await sendEventInvitations({
     event: access.event,
-    registries,
     exchange,
     signupTitle: signups?.sheet.title ?? null,
     hostName,
@@ -1387,7 +1381,7 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
   }
 
   after(async () => {
-    const [registries, savedSheet] = await Promise.all([getEventRegistries(event.id), getSignupSheet(event.id)]);
+    const savedSheet = await getSignupSheet(event.id);
     // Both emails count against the event's visitor email limit.
     const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
     // What the guest signed up for, as it stands after this RSVP.
@@ -1398,7 +1392,6 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
         confirmRsvpToGuest({
           allow,
           event,
-          registries,
           exchange,
           inExchange: guest.in_exchange,
           hasWishlist: Boolean(guest.wishlist_url || guest.gift_ideas),

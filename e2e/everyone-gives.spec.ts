@@ -217,7 +217,7 @@ test("a guest without an account makes one and a wishlist right after they RSVP"
   await rsvpGoing(page, nina.rsvpPath);
   // Her confirmation asks for a wishlist too.
   const confirmation = await waitForEmail(email, `You're going to ${event.title}`);
-  expect(confirmation.html).toContain("Add your wishlist.");
+  expect(confirmation.html).toContain("<strong>Add your wishlist</strong> on the invitation");
 
   // "Make a free wishlist" makes an account, and comes back to her invitation.
   await page.getByRole("link", { name: "Make a free wishlist" }).click();

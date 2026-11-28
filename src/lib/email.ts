@@ -47,7 +47,6 @@ import {
   mapsUrl,
   type EventDetails,
   type GiftExchange,
-  type LinkedRegistry,
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
@@ -952,8 +951,7 @@ export function guestRsvpUrl(slug: string, token: string): string {
  */
 export function eventEmailDetails(
   event: EventDetails,
-  registries: LinkedRegistry[],
-  exchange: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at"> | null = null,
+  exchange: Pick<GiftExchange, "kind"> | null = null,
   signupTitle: string | null = null,
 ): EventEmailDetails {
   return {
@@ -966,16 +964,7 @@ export function eventEmailDetails(
     mapUrl: mapsUrl(event),
     imageUrl: event.image_url,
     rsvpBy: event.rsvp_by ? formatEventDate(event.rsvp_by) : null,
-    registries: registries.map((r) => ({ title: r.title, url: `${siteUrl()}/r/${r.slug}` })),
-    giftNote: event.gift_note,
-    exchange: exchange
-      ? {
-          kind: exchange.kind === "everyone" ? "everyone" : "draw",
-          budget: exchange.budget,
-          drawBy: exchange.draw_by ? formatEventDate(exchange.draw_by) : null,
-          mailed: exchange.mailed,
-        }
-      : null,
+    exchange: exchange ? { kind: exchange.kind === "everyone" ? "everyone" : "draw" } : null,
     signup: signupTitle
       ? { title: signupTitle, mealTrain: hidesAddressUntilSignup(event.event_type) }
       : null,
@@ -999,7 +988,6 @@ const BATCH_SIZE = 100;
  */
 export async function sendEventInvitations(opts: {
   event: EventDetails;
-  registries: LinkedRegistry[];
   exchange?: GiftExchange | null;
   /** The sign-up sheet's title, when the event has one. */
   signupTitle?: string | null;
@@ -1011,7 +999,6 @@ export async function sendEventInvitations(opts: {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
   const details = eventEmailDetails(
     withAddressFor(opts.event, false),
-    opts.registries,
     opts.exchange,
     opts.signupTitle ?? null,
   );
@@ -1056,7 +1043,6 @@ export async function sendEventInvitations(opts: {
 /** Confirms a guest's RSVP, with their link to change it. */
 export async function confirmRsvpToGuest(opts: {
   event: EventDetails;
-  registries: LinkedRegistry[];
   exchange?: GiftExchange | null;
   /** Whether the guest is in the gift exchange after this RSVP. */
   inExchange?: boolean;
@@ -1091,7 +1077,7 @@ export async function confirmRsvpToGuest(opts: {
         guestName: opts.guest.name,
         status: opts.status,
         partySize: opts.partySize,
-        event: eventEmailDetails(event, opts.registries, opts.exchange, opts.signups?.title ?? null),
+        event: eventEmailDetails(event, opts.exchange, opts.signups?.title ?? null),
         rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
         calendarUrl: googleCalendarUrl(event, eventUrl),
         icsUrl: `${eventUrl}/calendar`,
@@ -1255,7 +1241,6 @@ export async function sendEventChangeEmails(opts: {
   before: EventDetails;
   after: EventDetails;
   parts: ChangedPart[];
-  registries: LinkedRegistry[];
   hostName: string;
   replyTo: string | null;
   guests: { name: string; email: string; token: string; signedUp: boolean }[];
@@ -1278,7 +1263,7 @@ export async function sendEventChangeEmails(opts: {
       html: eventChangedHtml({
         guestName: guest.name,
         hostName: opts.hostName,
-        event: eventEmailDetails(after, opts.registries),
+        event: eventEmailDetails(after),
         changes: parts.map((part) => ({
           label: PART_LABELS[part],
           before: describePart(before, part),
@@ -1318,7 +1303,6 @@ export async function sendEventCancelledEmails(opts: {
 /** The day before the event, to everyone going. Returns how many were sent. */
 export async function sendDayBeforeReminders(opts: {
   event: EventDetails;
-  registries: LinkedRegistry[];
   hostName: string;
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
@@ -1334,7 +1318,7 @@ export async function sendDayBeforeReminders(opts: {
         html: dayBeforeReminderHtml({
           guestName: guest.name,
           hostName: opts.hostName,
-          event: eventEmailDetails(event, opts.registries),
+          event: eventEmailDetails(event),
           rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
           calendarUrl: googleCalendarUrl(event, eventUrl),
           icsUrl: `${eventUrl}/calendar`,
