@@ -542,6 +542,16 @@ export function countdownLabel(eventDate: string, today: string, registryType: "
 }
 
 /**
+ * How long until an event, for its invitation: "12 days to go", "Tomorrow"
+ * or "Today". Null with no date, or once the day has passed. `today` is
+ * YYYY-MM-DD where the event is. The website and the phone app both use it.
+ */
+export function eventCountdown(eventDate: string | null, today: string): string | null {
+  if (!eventDate || daysUntil(eventDate, today) < 0) return null;
+  return countdownLabel(eventDate, today, "personal");
+}
+
+/**
  * Whether the guests of a new event of this occasion might give each other
  * gifts, so the new event form asks about it. That's an occasion with gifts
  * that can be for everyone taking part or for no one in particular, the

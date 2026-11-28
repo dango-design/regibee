@@ -10,6 +10,7 @@ import {
   OCCASION_GROUPS,
   OCCASION_IDS,
   countdownLabel,
+  eventCountdown,
   giftPlanLabel,
   giftPlanRows,
   giftPlansFor,
@@ -205,6 +206,14 @@ test("the countdown shows the date with its year once it has gone by", () => {
   assert.equal(countdownLabel("2026-11-19", "2026-11-19", "baby"), "Due today");
   assert.equal(countdownLabel("2026-11-20", "2026-11-19", "personal"), "Tomorrow");
   assert.equal(countdownLabel("2026-12-01", "2026-11-19", "baby"), "Due in 12 days");
+});
+
+test("an invitation counts down to its day, and stops once it has passed", () => {
+  assert.equal(eventCountdown("2026-12-01", "2026-11-19"), "12 days to go");
+  assert.equal(eventCountdown("2026-11-20", "2026-11-19"), "Tomorrow");
+  assert.equal(eventCountdown("2026-11-19", "2026-11-19"), "Today");
+  assert.equal(eventCountdown("2026-11-18", "2026-11-19"), null);
+  assert.equal(eventCountdown(null, "2026-11-19"), null);
 });
 
 test("every occasion is in exactly one of the picker's groups", () => {

@@ -10,11 +10,16 @@
 // (src/lib/api.ts).
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Platform, RefreshControl, Share, View } from "react-native";
+import { useRef, useState } from "react";
+import { Platform, RefreshControl, Share, View, type ScrollViewInstance } from "react-native";
+
+import { dateIn } from "@shared/event-updates";
+import { invitationReplyCta } from "@shared/events";
+import { eventCountdown } from "@shared/occasions";
 
 import { Icon } from "@/components/icon";
 import { useInvitationColors } from "@/components/invitation/colors";
-import { InvitationDetails, InvitationHero } from "@/components/invitation/details";
+import { InvitationDetails, InvitationHero, type InvitationTop } from "@/components/invitation/details";
 import { RsvpForm } from "@/components/invitation/rsvp-form";
 import {
   ExchangeSection,
@@ -42,6 +47,9 @@ export default function InvitationScreen() {
   const data = page.data;
   const colors = useInvitationColors(data?.event.theme_color, data?.event.event_type ?? "other");
   const webPath = `/e/${slug}${token ? `?g=${encodeURIComponent(token)}` : ""}`;
+  // The RSVP button at the top scrolls to the reply, which starts at replyY.
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [replyY, setReplyY] = useState(0);
 
   if (!data) {
     if (!page.isError) return <LoadingState />;
@@ -67,6 +75,11 @@ export default function InvitationScreen() {
     Share.share(Platform.OS === "ios" ? { url: link } : { message: link });
   };
   const everyone = data.exchange?.kind === "everyone";
+  const top: InvitationTop = {
+    countdown: eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
+    replyCta: invitationReplyCta(data.rsvp),
+    onReply: () => scroll.current?.scrollTo({ y: Math.max(replyY - spacing.lg, 0), animated: true }),
+  };
 
   return (
     <>
@@ -77,32 +90,35 @@ export default function InvitationScreen() {
         }}
       />
       <KeyboardScrollView
+        ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
-        <InvitationHero page={data} colors={colors} />
-        <InvitationDetails page={data} colors={colors} />
+        <InvitationHero page={data} colors={colors} top={top} />
+        <InvitationDetails page={data} colors={colors} top={top} />
 
         {/* The reply comes before the gift sections: a guest answers before
-            browsing what to give. */}
-        {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
-        {data.staleToken ? (
-          <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.lg, backgroundColor: theme.accentSoft }}>
-            <Icon name="info" size={18} color={theme.onAccentSoft} />
-            <Text variant="footnote" style={{ flex: 1, color: theme.dark ? theme.text : theme.onAccentSoft }}>
-              This RSVP link no longer works. Ask the host for a new one.
-            </Text>
-          </View>
-        ) : null}
-        <RsvpForm
-          // A new token is a different guest: start the form over.
-          key={data.guestToken ?? "event-link"}
-          page={data}
-          onNewToken={(next) => router.setParams({ g: next })}
-        />
+            browsing what to give. The RSVP button at the top scrolls here. */}
+        <View style={{ gap: spacing.xl }} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
+          {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
+          {data.staleToken ? (
+            <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.lg, backgroundColor: theme.accentSoft }}>
+              <Icon name="info" size={18} color={theme.onAccentSoft} />
+              <Text variant="footnote" style={{ flex: 1, color: theme.dark ? theme.text : theme.onAccentSoft }}>
+                This RSVP link no longer works. Ask the host for a new one.
+              </Text>
+            </View>
+          ) : null}
+          <RsvpForm
+            // A new token is a different guest: start the form over.
+            key={data.guestToken ?? "event-link"}
+            page={data}
+            onNewToken={(next) => router.setParams({ g: next })}
+          />
+        </View>
 
         {everyone ? <WishListsSection page={data} colors={colors} /> : <GiftsSection page={data} colors={colors} />}
         <SignupSection page={data} />

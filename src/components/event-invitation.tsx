@@ -23,7 +23,7 @@ import {
   type LinkedRegistry,
 } from "@/lib/events";
 import type { InvitationUpdate } from "@/lib/event-updates";
-import { countdownLabel, daysUntil } from "@/lib/occasions";
+import { eventCountdown } from "@/lib/occasions";
 import type { InvitationEvent, InvitationRegistry } from "@/lib/invitation-page-types";
 import { GuestWishLists } from "@/components/guest-wish-lists";
 import { SignupSheetSection } from "@/components/signup-sheet";
@@ -244,10 +244,7 @@ export function EventInvitation({
   // the same kind of thing, so they share one section instead of Gifts.
   const everyone = exchange?.kind === "everyone";
   // "12 days to go", "Tomorrow" or "Today". Nothing once the day has passed.
-  const countdown =
-    event.event_date && today && daysUntil(event.event_date, today) >= 0
-      ? countdownLabel(event.event_date, today, "personal")
-      : null;
+  const countdown = today ? eventCountdown(event.event_date, today) : null;
   const hasDetails = Boolean(
     event.event_date || event.location_name || event.location_address || addressHidden || event.rsvp_by,
   );
