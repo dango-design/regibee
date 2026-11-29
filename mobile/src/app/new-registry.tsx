@@ -11,6 +11,7 @@ import { errorMessage, useCreateRegistry } from "@/lib/data";
 import { formatEventDate, toYmd } from "@/lib/format";
 import { spacing, useTheme } from "@/lib/theme";
 import type { EventType, RegistryType } from "@/lib/types";
+import { pageContent } from "@/lib/layout";
 import {
   DEFAULT_LIST_VISIBILITY,
   LIST_ACCESS,
@@ -112,7 +113,7 @@ export default function NewRegistryScreen() {
               : undefined,
         }}
       />
-      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl }} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl })} keyboardShouldPersistTaps="handled">
         <View style={{ gap: spacing.sm }}>
           <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
             What's it for?

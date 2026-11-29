@@ -101,6 +101,7 @@ import { errorMessage } from "@/lib/data";
 import { useEventForm, useRunEventAction } from "@/lib/events-data";
 import { pickPhoto, uploadEventImage } from "@/lib/photos";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 /** A registry on the form's list of links. */
 interface FormRegistry {
@@ -1134,7 +1135,7 @@ function EventForm({
     };
     return (
       <>
-        <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} {...scrollProps} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }} keyboardShouldPersistTaps="handled">
+        <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} {...scrollProps} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.md })} keyboardShouldPersistTaps="handled">
           {stepOrder.map((id) => (
             <Fragment key={id}>{stepCards[id]}</Fragment>
           ))}
@@ -1153,7 +1154,7 @@ function EventForm({
 
   return (
     <>
-      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} ref={editScroll} contentContainerStyle={{ padding: spacing.lg, gap: spacing.xxl }} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} ref={editScroll} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xxl })} keyboardShouldPersistTaps="handled">
         <Group title="What are you celebrating?" onLayout={(event) => sectionLayout("details", event)}>
           <View accessibilityLabel="Occasion" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
             {EVENT_TYPE_OPTIONS.map((option) => (

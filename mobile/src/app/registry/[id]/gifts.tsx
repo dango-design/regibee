@@ -23,6 +23,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { registryShareUrl } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import type { Gift, RegistryDetail } from "@/lib/types";
+import { pageContent } from "@/lib/layout";
 
 export default function GiftActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -67,7 +68,7 @@ export default function GiftActivityScreen() {
         keyExtractor={(gift) => gift.id}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ paddingTop: spacing.md, paddingBottom: 60 }}
+        contentContainerStyle={pageContent({ paddingTop: spacing.md, paddingBottom: 60 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
         ListHeaderComponent={data.reservationsHidden ? <HiddenNotice detail={data} onSettings={openSettings} /> : undefined}
         renderItem={({ item: gift, index, section }) => (

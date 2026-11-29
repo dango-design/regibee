@@ -36,6 +36,7 @@ import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { idFromPath, usePlanPicker, useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 type Step = "what" | "who" | "gifts" | "name";
 const STEPS: { id: Step; label: string }[] = [
@@ -533,7 +534,7 @@ function PlanPicker({
 
   return (
     <>
-      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl }} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl })} keyboardShouldPersistTaps="handled">
         {state.step !== "what" ? (
           <View accessibilityLabel="Steps" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: spacing.lg, rowGap: 4 }}>
             {steps.map((s, index) => {

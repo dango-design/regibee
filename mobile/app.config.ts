@@ -134,6 +134,8 @@ const config: ExpoConfig = {
     ],
     // Shared text on Android, from any app. See the plugin file.
     "./plugins/with-android-share-receiver",
+    // Android phones stay upright and tablets turn. See the plugin file.
+    "./plugins/with-tablet-orientation",
   ],
   experiments: {
     typedRoutes: true,

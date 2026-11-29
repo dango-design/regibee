@@ -38,6 +38,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openWebView } from "@/lib/web";
+import { pageContent } from "@/lib/layout";
 
 export default function InvitationScreen() {
   const { slug, g } = useLocalSearchParams<{ slug: string; g?: string }>();
@@ -97,7 +98,7 @@ export default function InvitationScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         <InvitationHero page={data} colors={colors} top={top} />

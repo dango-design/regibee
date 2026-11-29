@@ -76,6 +76,7 @@ import {
 import { registryShareUrl, SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import type { RegistryDetail } from "@/lib/types";
+import { pageContent } from "@/lib/layout";
 
 export default function ListSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -103,7 +104,7 @@ export default function ListSettingsScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
       >
         <GeneralPanel detail={detail} />
         <ReservationPanel detail={detail} />

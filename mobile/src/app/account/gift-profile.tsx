@@ -9,6 +9,7 @@ import { ErrorState, LoadingState, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useAccountPage, useRunPeopleAction } from "@/lib/people-data";
 import { spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function GiftProfileScreen() {
   const theme = useTheme();
@@ -25,7 +26,7 @@ export default function GiftProfileScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 120 })}
       >
         <Text variant="subhead" tone="secondary">
           Choose who sees each part. To tell everyone something, use the public note in Your profile.

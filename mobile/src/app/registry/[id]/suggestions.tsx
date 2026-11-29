@@ -13,6 +13,7 @@ import { formatPrice } from "@/lib/format";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import type { Suggestion } from "@/lib/types";
+import { pageContent } from "@/lib/layout";
 
 type Filter = "all" | Suggestion["status"];
 
@@ -68,7 +69,7 @@ export default function SuggestionsScreen() {
         keyExtractor={(s) => s.id}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 80, flexGrow: 1 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.md, paddingBottom: 80, flexGrow: 1 })}
         refreshControl={
           <RefreshControl {...pull} tintColor={theme.tint} />
         }

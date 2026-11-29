@@ -12,6 +12,7 @@ import { Notice } from "@/components/notice";
 import { Button, Card, ErrorState, LoadingState, Pill, Section, SwitchRow, Text } from "@/components/ui";
 import { errorMessage, useRegistry, useUpdateStorePerks } from "@/lib/data";
 import { spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 const PILL_TONE: Record<PerkTone, "success" | "neutral" | "tint"> = {
   ready: "success",
@@ -60,7 +61,7 @@ export default function PerksScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 80 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 80 })}
       >
         <Text variant="subhead" tone="secondary">
           Rules differ by store, so check each store&apos;s terms.

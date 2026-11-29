@@ -8,7 +8,7 @@
 // also manages shows their faces at the cover's right.
 
 import { Image } from "expo-image";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { listVisibility } from "@shared/list-access";
 import { countdownLabel, listTint } from "@shared/occasions";
@@ -47,7 +47,18 @@ function giftedText(registry: RegistrySummary): string {
   return `${registry.fulfilledItems} of ${registry.totalItems} gifted`;
 }
 
-export function ListCoverCard({ registry, today, onPress }: { registry: RegistrySummary; today: string; onPress: () => void }) {
+export function ListCoverCard({
+  registry,
+  today,
+  onPress,
+  style,
+}: {
+  registry: RegistrySummary;
+  today: string;
+  onPress: () => void;
+  /** Lets a grid make the cards in a row the same height. */
+  style?: StyleProp<ViewStyle>;
+}) {
   const theme = useTheme();
   const colors = useTintColors(listTint(registry.registry_type ?? "baby", registry.event_type));
   // As on the website's card, the countdown shows only while the date is ahead.
@@ -87,6 +98,7 @@ export function ListCoverCard({ registry, today, onPress }: { registry: Registry
       style={({ pressed }) => [
         styles.card,
         { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] },
+        style,
       ]}
     >
       <View style={[styles.cover, { backgroundColor: colors.fill }]}>

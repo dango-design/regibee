@@ -155,7 +155,16 @@ export function ChoiceSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1, justifyContent: "flex-end" },
   backdrop: { backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: { maxHeight: "80%", borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingTop: spacing.sm },
+  // On a tablet it keeps to a phone's width, in the middle of the bottom edge.
+  sheet: {
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
+    maxHeight: "80%",
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    paddingTop: spacing.sm,
+  },
   grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, marginBottom: spacing.sm },
   title: { fontWeight: "600", paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   row: { minHeight: 52, justifyContent: "center", gap: 2, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },

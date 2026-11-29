@@ -17,6 +17,7 @@ import { Icon } from "@/components/icon";
 import { EmptyState, ErrorState, Field, haptic, LoadingState, Text } from "@/components/ui";
 import { errorMessage, useRegistry, useSetChecklistEntry } from "@/lib/data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function ChecklistEntryScreen() {
   const params = useLocalSearchParams<{ id: string; thing?: string; kind?: string; entry?: string }>();
@@ -75,7 +76,7 @@ export default function ChecklistEntryScreen() {
     return (
       <>
         <Stack.Screen options={{ title: `Count for ${info.entry.name}` }} />
-        <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={{ padding: spacing.lg }}>
+        <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={pageContent({ padding: spacing.lg })}>
           {choices.length === 0 ? (
             <Text tone="secondary">Nothing else on your list can count for it.</Text>
           ) : (
@@ -103,7 +104,7 @@ export default function ChecklistEntryScreen() {
       <Stack.Screen options={{ title: "Checklist" }} />
       <ScrollView
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.md })}
         keyboardShouldPersistTaps="handled"
       >
         <Text variant="footnote" tone="secondary">

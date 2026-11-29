@@ -21,6 +21,7 @@ import { errorMessage } from "@/lib/data";
 import { useGroupPage, useRunEventAction } from "@/lib/events-data";
 import { initials } from "@/lib/format";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function GroupScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
@@ -136,7 +137,7 @@ export default function GroupScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
       >
         {renaming !== null ? (
           <Card>

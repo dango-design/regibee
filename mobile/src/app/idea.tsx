@@ -23,6 +23,7 @@ import { parsePrice } from "@/lib/format";
 import { normalizeLink, parseSharedText, type ReadProduct } from "@/lib/product";
 import { setSavedNotice, useDeleteIdea, useGiftIdeas, useSaveIdea } from "@/lib/saved-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function IdeaScreen() {
   const params = useLocalSearchParams<{ id?: string; recipient?: string; url?: string; title?: string }>();
@@ -165,7 +166,7 @@ export default function IdeaScreen() {
         }}
       />
       {reading ? <ProductReader key={reading} url={reading} onResult={onProduct} /> : null}
-      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl }} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl })} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
           <Icon name="lock" size={15} color={theme.textSecondary} />
           <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>

@@ -29,6 +29,7 @@ import {
   useToggleChecklistDismissed,
 } from "@/lib/data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 type Filter = "essential" | "all" | "not-added";
 
@@ -142,7 +143,7 @@ export default function ChecklistScreen() {
         keyExtractor={(item) => item.key}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 80 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, paddingBottom: 80 })}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <View style={{ gap: spacing.md, marginBottom: spacing.md }}>

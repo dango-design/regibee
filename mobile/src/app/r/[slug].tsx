@@ -46,6 +46,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite, openWebView } from "@/lib/web";
+import { Grid, pageContent, WIDE_PAGE_WIDTH } from "@/lib/layout";
 
 /** The sheets besides the gift sheet: a gift fund, covering an item the owners bought, a new group gift, a suggestion. */
 type OtherSheet = { kind: "fund"; fundId: string; again?: boolean } | { kind: "cover" | "groupGift"; itemId: string } | { kind: "suggest" };
@@ -183,7 +184,7 @@ export default function PublicListScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }, WIDE_PAGE_WIDTH)}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         <PublicListHero page={data} />
@@ -279,22 +280,24 @@ export default function PublicListScreen() {
                 </Text>
               </View>
             </View>
-            {section.items.map((item) => (
-              <GuestItemCard
-                key={item.id}
-                item={item}
-                gift={data.myItemGifts[item.id]}
-                cookieValue={data.myGifts.items?.[item.id]}
-                reservedQty={data.reservedCounts[item.id] ?? 0}
-                coveredQty={data.coverCounts[item.id] ?? 0}
-                claimedBy={data.fellowGuests?.claims[item.id]}
-                groupGift={data.groupGifts?.mine[item.id]}
-                groupGiftsOn={Boolean(data.groupGifts)}
-                selfPurchasedLabel={data.selfPurchasedLabel}
-                shop={shopFor(item, data)}
-                actions={actions}
-              />
-            ))}
+            <Grid minColumnWidth={340} pageWidth={WIDE_PAGE_WIDTH}>
+              {section.items.map((item) => (
+                <GuestItemCard
+                  key={item.id}
+                  item={item}
+                  gift={data.myItemGifts[item.id]}
+                  cookieValue={data.myGifts.items?.[item.id]}
+                  reservedQty={data.reservedCounts[item.id] ?? 0}
+                  coveredQty={data.coverCounts[item.id] ?? 0}
+                  claimedBy={data.fellowGuests?.claims[item.id]}
+                  groupGift={data.groupGifts?.mine[item.id]}
+                  groupGiftsOn={Boolean(data.groupGifts)}
+                  selfPurchasedLabel={data.selfPurchasedLabel}
+                  shop={shopFor(item, data)}
+                  actions={actions}
+                />
+              ))}
+            </Grid>
           </View>
         ))}
 

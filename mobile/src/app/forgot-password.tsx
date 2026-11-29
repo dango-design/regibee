@@ -8,6 +8,7 @@ import { Button, EmptyState, Field, Text } from "@/components/ui";
 import { sendPasswordReset } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function ForgotPasswordScreen() {
   const theme = useTheme();
@@ -59,7 +60,7 @@ export default function ForgotPasswordScreen() {
   return (
     <KeyboardScrollView
       style={{ backgroundColor: theme.background }}
-      contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg }}
+      contentContainerStyle={pageContent({ padding: spacing.xl, gap: spacing.lg }, 480)}
       keyboardShouldPersistTaps="handled"
       contentInsetAdjustmentBehavior="automatic"
     >

@@ -17,6 +17,7 @@ import { useAccountPage, useRunPeopleAction } from "@/lib/people-data";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
+import { pageContent } from "@/lib/layout";
 
 export default function FollowsScreen() {
   const theme = useTheme();
@@ -149,7 +150,7 @@ export default function FollowsScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
         refreshControl={
           <RefreshControl
             {...pull}

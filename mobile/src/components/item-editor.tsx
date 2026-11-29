@@ -66,6 +66,7 @@ import { pickPhoto, uploadListPhoto } from "@/lib/photos";
 import { itemMatchKey, normalizeLink, parseSharedText, storeLabel, type ReadProduct } from "@/lib/product";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { USED_CONDITIONS, type Item, type ItemInput, type RegistrySummary, type UsedCondition } from "@/lib/types";
+import { pageContent } from "@/lib/layout";
 
 // Short links hide the product's real address. After reading one, keep the
 // address it led to, so the item matches the same product's other links.
@@ -638,7 +639,7 @@ export function ItemEditor({
       <KeyboardScrollView
         bottomOffset={keyboardFooter.bottomOffset}
         style={{ flex: 1, backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xl }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xl })}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         contentInsetAdjustmentBehavior="automatic"

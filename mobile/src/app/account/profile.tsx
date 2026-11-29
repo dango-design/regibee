@@ -25,6 +25,7 @@ import { pickPhoto, uploadProfilePhoto } from "@/lib/photos";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
+import { pageContent } from "@/lib/layout";
 
 export default function ProfileScreen() {
   const theme = useTheme();
@@ -40,7 +41,7 @@ export default function ProfileScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
       >
         <ProfileCard profile={data.profile} />
         <ProfileRegistries registries={data.registries} />
