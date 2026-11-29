@@ -522,21 +522,23 @@ export function storeCategoryPath(steps: unknown[], productTitle?: string | null
 export const PLANNED_CATEGORY_PREFIX = "new:";
 
 /**
- * Which category each item goes in, for "Sort into categories" on a list's
- * page. Items nothing fits are left out. A category the list doesn't have yet
- * gets the id "new:<name>", and later items can go in it too, so the same
- * name is only added once. `newNames` lists those names in the order to add
- * them.
+ * Which category each item goes in. "Sort into categories" on a list's page
+ * uses it for the items with no category, and adding or moving items to
+ * another list uses it with each item's old category name (see
+ * categoryOnNewList). Items nothing fits are left out. A category the list
+ * doesn't have yet gets the id "new:<name>", and later items can go in it
+ * too, so the same name is only added once. `newNames` lists those names in
+ * the order to add them.
  */
 export function sortPlan(
-  items: { id: string; title: string }[],
+  items: { id: string; title: string; categoryName?: string | null }[],
   categories: { id: string; name: string }[],
 ): { assignments: { itemId: string; categoryId: string }[]; newNames: string[] } {
   const known = [...categories];
   const assignments: { itemId: string; categoryId: string }[] = [];
   const newNames: string[] = [];
   for (const item of items) {
-    const guess = suggestCategory(item.title, known);
+    const guess = categoryOnNewList(item, known);
     if (!guess) continue;
     let id = guess.id;
     if (!id) {
@@ -548,3 +550,21 @@ export function sortPlan(
   }
   return { assignments, newNames };
 }
+
+/**
+ * The category an item gets on a list it's added or moved to. Categories
+ * belong to a list, so its category on the list it came from can't go with
+ * it. A category on the new list with the same name comes first, whatever
+ * its capitals. Otherwise it's the guess from the item's name, and then from
+ * its old category's name. Undefined when nothing fits.
+ */
+export function categoryOnNewList(
+  item: { title: string; categoryName?: string | null },
+  categories: { id: string; name: string }[],
+): CategoryGuess | undefined {
+  const from = categoryName(item.categoryName);
+  const same = from ? categoryNamed(categories, from) : undefined;
+  if (same) return { id: same.id, name: same.name };
+  return suggestCategory(item.title, categories) ?? (from ? suggestCategory(from, categories) : undefined);
+}
+

@@ -718,14 +718,14 @@ export function EditItemDialog({
     setNotice("");
     setPlacing(true);
     startTransition(async () => {
-      const result = await addItemsToList([item.id], list.id);
+      const result = await addItemsToList([item.id], list.id, registryId);
       setPlacing(false);
       if ("error" in result) {
         setError(result.error);
         return;
       }
       setAddedTo((lists) => [...lists, list]);
-      setNotice(`Added to ${list.title}.`);
+      setNotice(result.category ? `Added to ${list.title} under ${result.category}.` : `Added to ${list.title}.`);
     });
   };
 
