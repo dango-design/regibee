@@ -11,7 +11,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { submitRsvp, type RsvpInput } from "@/lib/actions/events";
-import type { ExchangeKind } from "@/lib/events";
+import { formatEventDate, type ExchangeKind } from "@/lib/events";
 import { addressFieldHint, type AddressAudience } from "@/lib/exchange-addresses";
 import {
   MAX_CLAIM_NOTE_LENGTH,
@@ -53,10 +53,11 @@ const MEAL_TRAIN_ANSWERS: { value: Answer; label: string; icon: typeof Check }[]
   { value: "no", label: "Not this time", icon: X },
 ];
 
-const SUMMARY: Record<Answer, string> = {
+const SUMMARY: Record<Answer | "waitlist", string> = {
   yes: "You're going",
   maybe: "You're maybe attending",
   no: "You can't make it",
+  waitlist: "You're on the waitlist",
 };
 
 export type { RsvpGuest };
@@ -86,7 +87,16 @@ export interface RsvpFormProps {
   mealTrain?: boolean;
   /** What the host asks besides how many are coming (src/lib/rsvp-questions.ts). */
   questions?: RsvpQuestion[];
-  submitAction?: (input: RsvpInput) => Promise<{ error: string | null; token?: string }>;
+  /**
+   * RSVPs are closed for another reason than the day passing: the host
+   * cancelled the event, or closed RSVPs on the reply-by date.
+   */
+  closed?: "cancelled" | "deadline" | null;
+  /** The reply-by date (YYYY-MM-DD), for the line saying RSVPs closed. */
+  rsvpBy?: string | null;
+  /** Spots left under the event's limit, or null with no limit. A "yes" past it joins the waitlist. */
+  spotsLeft?: number | null;
+  submitAction?: (input: RsvpInput) => Promise<{ error: string | null; token?: string; waitlisted?: boolean }>;
 }
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
@@ -107,6 +117,9 @@ export function RsvpForm({
   signup = null,
   mealTrain = false,
   questions = [],
+  closed = null,
+  rsvpBy = null,
+  spotsLeft = null,
   submitAction = submitRsvp,
 }: RsvpFormProps) {
   const router = useRouter();
@@ -122,7 +135,7 @@ export function RsvpForm({
   const [picks, setPicks] = useState<Map<string, string>>(minePicks);
   // The answer just sent, shown until the refreshed page brings it back.
   const [saved, setSaved] = useState<{
-    status: Answer;
+    status: Answer | "waitlist";
     partySize: number;
     kidsCount: number;
     note: string | null;
@@ -134,7 +147,7 @@ export function RsvpForm({
     saved ??
     (guest && guest.status !== "pending"
       ? {
-          status: guest.status as Answer,
+          status: guest.status as Answer | "waitlist",
           partySize: guest.partySize,
           kidsCount: guest.kidsCount ?? 0,
           note: guest.note,
@@ -145,7 +158,10 @@ export function RsvpForm({
       : null);
   const responded = current?.status ?? null;
   const [editing, setEditing] = useState(!responded);
-  const [answer, setAnswer] = useState<Answer | null>(responded);
+  // Someone on the waitlist said yes, so the form starts on Going.
+  const [answer, setAnswer] = useState<Answer | null>(responded === "waitlist" ? "yes" : responded);
+  // RSVPs closed for good: the day passed, the host closed them, or the event is cancelled.
+  const locked = passed || Boolean(closed);
   const [partySize, setPartySize] = useState(String(Math.max(guest?.partySize ?? 1, 1)));
   const [kids, setKids] = useState(String(guest?.kidsCount ?? 0));
   const [note, setNote] = useState(guest?.note ?? "");
@@ -165,6 +181,9 @@ export function RsvpForm({
   const answers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
   const heading = guest ? `Hi ${guest.name}, ${question}` : question[0].toUpperCase() + question.slice(1);
+
+  // A cancelled event's invitation says so at the top. There's nothing to answer.
+  if (closed === "cancelled") return null;
 
   if (!guest && !openRsvp) {
     return (
@@ -202,7 +221,7 @@ export function RsvpForm({
                   : "You're sitting this one out"
                 : `${SUMMARY[current.status]}${current.status !== "no" && size > 1 ? ` (${size} people${kidsText})` : ""}`}
           </h2>
-          {!passed && (
+          {!locked && (
             <Tooltip title={changeLabel} placement="bottom">
               <AriaButton
                 aria-label={changeLabel}
@@ -215,8 +234,17 @@ export function RsvpForm({
           )}
         </div>
         <p className="mt-1 text-tertiary">
-          {current.status === "no" ? "Thanks for letting the host know." : "Thanks! The host has your answer."}
+          {current.status === "no"
+            ? "Thanks for letting the host know."
+            : current.status === "waitlist"
+              ? "The event is full. If a spot opens up, you're in."
+              : "Thanks! The host has your answer."}
         </p>
+        {closed === "deadline" && (
+          <p className="mt-1 text-sm text-tertiary">
+            RSVPs are closed. To change your answer, get in touch with the host.
+          </p>
+        )}
         {exchange && !everyone && !exchangeOnly && current.status !== "no" && (
           <p className="mt-2 text-sm text-secondary">
             {current.inExchange ? "You're in the gift exchange." : "You're not in the gift exchange."}
@@ -262,6 +290,28 @@ export function RsvpForm({
       </section>
     );
   }
+
+  if (closed === "deadline") {
+    return (
+      <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+        <h2 id="rsvp-heading" className="font-display text-xl font-semibold">RSVPs are closed</h2>
+        <p className="mt-1 text-tertiary">
+          {rsvpBy ? `The host asked for replies by ${formatEventDate(rsvpBy)}. ` : ""}Get in touch with the host.
+        </p>
+      </section>
+    );
+  }
+
+  // A guest already going keeps their spots. Anyone else saying yes may join the waitlist.
+  const holdsSpots = guest?.status === "yes";
+  const spotsText =
+    spotsLeft === null || holdsSpots
+      ? null
+      : spotsLeft === 0
+        ? "The event is full. Say you're going to join the waitlist."
+        : spotsLeft <= 10
+          ? `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left.`
+          : null;
 
   const attending = answer === "yes" || answer === "maybe";
   const showPartySize = !noParty && maxPartySize > 1 && attending;
@@ -345,7 +395,7 @@ export function RsvpForm({
     }
     router.refresh();
     setSaved({
-      status: answer,
+      status: result.waitlisted ? "waitlist" : answer,
       partySize: answer === "no" ? 0 : size,
       kidsCount: showKids ? Math.min(Number(kids), size) : 0,
       note: note.trim() || null,
@@ -398,6 +448,7 @@ export function RsvpForm({
             </button>
           ))}
         </div>
+        {spotsText && <p className="-mt-2 text-sm text-tertiary">{spotsText}</p>}
 
         {!guest && (
           <div className="grid gap-4 sm:grid-cols-2">

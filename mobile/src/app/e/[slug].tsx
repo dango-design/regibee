@@ -19,7 +19,9 @@ import { eventCountdown } from "@shared/occasions";
 
 import { Icon } from "@/components/icon";
 import { useInvitationColors } from "@/components/invitation/colors";
+import { CommentWall } from "@/components/invitation/comments";
 import { InvitationDetails, InvitationHero, type InvitationTop } from "@/components/invitation/details";
+import { GuestListSection } from "@/components/invitation/guest-list";
 import { RsvpForm } from "@/components/invitation/rsvp-form";
 import {
   ExchangeSection,
@@ -74,8 +76,10 @@ export default function InvitationScreen() {
     Share.share(Platform.OS === "ios" ? { url: link } : { message: link });
   };
   const everyone = data.exchange?.kind === "everyone";
+  const cancelled = Boolean(data.event.cancelled_at);
   const top: InvitationTop = {
-    countdown: eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
+    // No countdown to an event that isn't happening.
+    countdown: cancelled ? null : eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
     replyCta: invitationReplyCta(data.rsvp),
     onReply: () => scroll.current?.scrollTo({ y: Math.max(replyY - spacing.lg, 0), animated: true }),
   };
@@ -119,9 +123,13 @@ export default function InvitationScreen() {
           />
         </View>
 
+        {data.guestList && !cancelled ? <GuestListSection guestList={data.guestList} /> : null}
         {everyone ? <WishListsSection page={data} colors={colors} /> : null}
         <SignupSection page={data} />
         <ExchangeSection page={data} />
+        {data.comments ? (
+          <CommentWall slug={data.slug} token={data.guestToken} wall={data.comments} timeZone={data.event.time_zone} />
+        ) : null}
         <GroupGiftsSection gifts={data.groupGifts} />
       </KeyboardScrollView>
     </>

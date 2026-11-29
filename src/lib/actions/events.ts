@@ -58,6 +58,10 @@ import {
 } from "@/lib/events";
 import { isAddressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
+import { admitRsvp, cleanVideoUrl, readCapacity, rsvpClosedReason, waitlistToAdmit } from "@/lib/event-rsvp-rules";
+import { readEventPattern, readTitleFont } from "@/lib/event-design";
+import { cleanPhone } from "@/lib/text-invites";
+import { dateIn } from "@/lib/event-updates";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
 import { newPeople, personKey, type Person } from "@/lib/groups";
@@ -68,6 +72,7 @@ import { getSessionUser } from "@/lib/viewer";
 import {
   confirmRsvpToGuest,
   notifyHostOfRsvp,
+  notifyWaitlistAdmitted,
   rsvpHeadline,
   sendEventCancelledEmails,
   sendEventChangeEmails,
@@ -168,7 +173,7 @@ function timeField(formData: FormData, name: string): string | null | "invalid" 
 
 type EventFields = Omit<
   EventDetails,
-  "id" | "owner_id" | "slug" | "image_url" | "repeated_from" | "created_at" | "updated_at"
+  "id" | "owner_id" | "slug" | "image_url" | "repeated_from" | "created_at" | "updated_at" | "cancelled_at" | "cancel_note"
 >;
 
 function readEventForm(formData: FormData): { fields: EventFields } | { error: string } {
@@ -212,6 +217,24 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
   const rawZone = (formData.get("timeZone") as string | null)?.trim() ?? "";
   const timeZone = rawZone && isTimeZone(rawZone) ? rawZone : null;
 
+  // The fields below came after the phone app's first builds. A field an
+  // older build doesn't send keeps what's saved.
+  const rawCapacity = formData.get("capacity");
+  const capacity = rawCapacity === null ? undefined : readCapacity(rawCapacity);
+  if (capacity === "invalid") return { error: "The guest limit should be a number of people." };
+  const rawVideo = formData.get("videoUrl");
+  const videoUrl = rawVideo === null ? undefined : cleanVideoUrl(rawVideo);
+  if (videoUrl === "invalid") return { error: "The link for joining online doesn't look right. Paste the whole link." };
+  const flag = (name: string) => {
+    const raw = formData.get(name);
+    return raw === null ? undefined : raw === "true";
+  };
+  const closeAtRsvpBy = flag("closeAtRsvpBy");
+  const showGuestList = flag("showGuestList");
+  const allowComments = flag("allowComments");
+  const rawPattern = formData.get("headerPattern");
+  const rawFont = formData.get("titleFont");
+
   const rawPartySize = Number(formData.get("maxPartySize") ?? 2);
   const maxPartySize = Number.isInteger(rawPartySize)
     ? Math.min(Math.max(rawPartySize, 1), MAX_PARTY_SIZE_LIMIT)
@@ -239,6 +262,13 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(rawRemind !== null && { remind_day_before: rawRemind !== "false" }),
       ...(rawAutoRsvp !== null && { auto_rsvp_reminder: rawAutoRsvp !== "false" }),
       ...(rawTheme !== null && { theme_color: themeColor }),
+      ...(capacity !== undefined && { capacity }),
+      ...(videoUrl !== undefined && { video_url: videoUrl }),
+      ...(closeAtRsvpBy !== undefined && { close_at_rsvp_by: closeAtRsvpBy }),
+      ...(showGuestList !== undefined && { show_guest_list: showGuestList }),
+      ...(allowComments !== undefined && { allow_comments: allowComments }),
+      ...(rawPattern !== null && { header_pattern: readEventPattern(rawPattern) }),
+      ...(rawFont !== null && { title_font: readTitleFont(rawFont) }),
     },
   };
 }
@@ -611,10 +641,11 @@ export async function updateEvent(eventId: string, formData: FormData): Promise<
   }
 
   // A new date, time or place goes to everyone who might come, unless the
-  // host unticked "Email guests about the change" (say, to fix a typo).
+  // host unticked "Email guests about the change" (say, to fix a typo). A
+  // cancelled event tells nobody.
   const nextEvent = { ...access.event, ...form.fields } as EventDetails;
   const parts = changedParts(access.event, nextEvent);
-  if (parts.length > 0 && formData.get("notifyGuests") !== "false") {
+  if (parts.length > 0 && formData.get("notifyGuests") !== "false" && !access.event.cancelled_at) {
     const before = access.event;
     const userId = access.user.id;
     const replyTo = access.user.email ?? null;
@@ -628,10 +659,124 @@ export async function updateEvent(eventId: string, formData: FormData): Promise<
     if (saved.error) return { error: saved.error };
   }
   await hideReservationsOnLinkedLists(eventId, access.user.id);
+  // A higher limit, or none, makes room for people on the waitlist.
+  if (form.fields.capacity !== undefined && form.fields.capacity !== access.event.capacity) {
+    await admitFromWaitlist(nextEvent);
+  }
 
   revalidateEvent(access.event);
   return { error: null };
 }
+
+// ── Waitlists ────────────────────────────────────────────────
+
+/**
+ * Moves waitlisted guests to "yes" while there are spots (waitlistToAdmit in
+ * src/lib/event-rsvp-rules.ts), and emails each one with an address that
+ * they're in. Run it after anything that can open a spot: a guest saying no
+ * or bringing fewer people, a host removing a guest, or a higher limit.
+ * The emails count against the event's visitor email limit, like RSVP
+ * confirmations.
+ */
+async function admitFromWaitlist(event: EventDetails) {
+  if (event.cancelled_at) return;
+  const guests = await getEventGuests(event.id);
+  const admitted = waitlistToAdmit(event.capacity, guests);
+  if (admitted.length === 0) return;
+  const { data: moved, error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ rsvp_status: "yes" })
+    .eq("event_id", event.id)
+    .eq("rsvp_status", "waitlist")
+    .in(
+      "id",
+      admitted.map((g) => g.id),
+    )
+    .select("id");
+  if (error) {
+    console.error("[events] Failed to admit guests from the waitlist:", error);
+    return;
+  }
+  const movedIds = new Set((moved || []).map((row) => row.id as string));
+  const toEmail = admitted.filter((g) => movedIds.has(g.id) && g.email);
+  if (toEmail.length === 0) return;
+  const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+  after(async () => {
+    const registries = await getEventRegistries(event.id);
+    for (const guest of toEmail) {
+      await notifyWaitlistAdmitted({
+        allow,
+        event,
+        registries,
+        guest: { name: guest.name, email: guest.email!, token: guest.token },
+        partySize: guest.party_size,
+      });
+    }
+  });
+}
+
+// ── Cancelling ───────────────────────────────────────────────
+
+const MAX_CANCEL_NOTE_LENGTH = 1000;
+
+/**
+ * Cancels an event without deleting it: its page stays up and says it's
+ * cancelled, with the host's note, and it takes no more RSVPs, reminders or
+ * invitations. Guests who were sent the invitation or answered it, and
+ * haven't said no, get an email (cancellationRecipients). Only the event's
+ * owner can cancel it, as only they can delete it.
+ */
+export async function cancelEvent(eventId: string, note: string): Promise<Result<{ emailed: number }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (!access.isOwner) return { error: "Only the person who made this event can cancel it." };
+  if (access.event.cancelled_at) return { error: "This event is already cancelled." };
+
+  const cancelNote = typeof note === "string" ? note.trim().slice(0, MAX_CANCEL_NOTE_LENGTH) || null : null;
+  const { error } = await supabaseAdmin
+    .from("events")
+    .update({ cancelled_at: new Date().toISOString(), cancel_note: cancelNote })
+    .eq("id", eventId);
+  if (error) {
+    console.error("[events] Failed to cancel event:", error);
+    return { error: "The event wasn't cancelled. Try again." };
+  }
+
+  const [guests, hostName] = await Promise.all([getEventGuests(eventId), hostNameFor(access.event, access.user.id)]);
+  const toTell = cancellationRecipients(access.event, guests);
+  let emailed = 0;
+  if (toTell.length > 0) {
+    // Addresses the host typed count against the host's daily allowance. Past
+    // it, the event is still cancelled, and its page says so.
+    const reservation = await reserveEmails(access.user.id, "cancellation", toTell.length);
+    const { sent } = await sendEventCancelledEmails({
+      event: { ...access.event, cancel_note: cancelNote },
+      hostName,
+      replyTo: access.user.email ?? null,
+      guests: toTell.slice(0, reservation.granted).map((g) => ({ name: g.name, email: g.email!, token: g.token })),
+      pageStaysUp: true,
+    });
+    await settleEmails(reservation, sent);
+    emailed = sent;
+  }
+  track("event_cancelled", { userId: access.user.id }, { emailed });
+  revalidateEvent(access.event);
+  return { error: null, emailed };
+}
+
+/** Takes back a cancellation. Nobody is emailed: the host can message guests if they want. */
+export async function uncancelEvent(eventId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (!access.isOwner) return { error: "Only the person who made this event can do this." };
+  const { error } = await supabaseAdmin.from("events").update({ cancelled_at: null, cancel_note: null }).eq("id", eventId);
+  if (error) return { error: "That didn't save. Try again." };
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/** The error for an action a cancelled event doesn't allow. */
+const CANCELLED = "This event is cancelled. Undo the cancellation first.";
 
 /**
  * Emails the guests who might come that the date, time or place changed, and
@@ -716,7 +861,8 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
     getEventGuests(eventId),
     hostNameFor(access.event, access.user.id),
   ]);
-  const toTell = cancellationRecipients(access.event, guests);
+  // A cancelled event already told them.
+  const toTell = access.event.cancelled_at ? [] : cancellationRecipients(access.event, guests);
 
   const { error } = await supabaseAdmin.from("events").delete().eq("id", eventId);
   if (error) return { error: "The event wasn't deleted. Try again." };
@@ -725,7 +871,7 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
     // These are addresses the host typed, so they count against the host's
     // daily allowance. Past it, the event is still deleted.
     const reservation = await reserveEmails(access.user.id, "cancellation", toTell.length);
-    const recipients = toTell.slice(0, reservation.granted).map((g) => ({ name: g.name, email: g.email! }));
+    const recipients = toTell.slice(0, reservation.granted).map((g) => ({ name: g.name, email: g.email!, token: g.token }));
     const { sent } = await sendEventCancelledEmails({
       event: access.event,
       hostName,
@@ -744,24 +890,27 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
 
 export async function addEventGuests(
   eventId: string,
-  guests: ParsedGuest[],
+  guests: (ParsedGuest & { phone?: string | null })[],
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
 
-  const cleaned: ParsedGuest[] = [];
+  const cleaned: (ParsedGuest & { phone: string | null })[] = [];
   for (const guest of guests.slice(0, MAX_GUESTS_PER_EVENT)) {
     const name = typeof guest.name === "string" ? guest.name.trim().slice(0, 100) : "";
     const email = typeof guest.email === "string" && guest.email.trim() ? guest.email.trim().toLowerCase() : null;
+    // A number from the phone's contacts, for texting the guest their link.
+    const phone = cleanPhone(guest.phone);
     if (!name) continue;
     if (email && !isEmail(email)) return { error: `"${email}" isn't an email address.` };
-    cleaned.push({ name, email });
+    if (phone === "invalid") return { error: `${name}'s phone number doesn't look right.` };
+    cleaned.push({ name, email, phone });
   }
   if (cleaned.length === 0) return { error: "Add a name for each guest." };
 
   const existing = await getEventGuests(eventId);
   const knownEmails = new Set(existing.map((g) => g.email?.toLowerCase()).filter(Boolean));
-  const toAdd: ParsedGuest[] = [];
+  const toAdd: (typeof cleaned)[number][] = [];
   let alreadyListed = 0;
   for (const guest of cleaned) {
     if (guest.email && knownEmails.has(guest.email)) {
@@ -782,6 +931,9 @@ export async function addEventGuests(
         event_id: eventId,
         name: guest.name,
         email: guest.email,
+        // Sent only when there is one, so adding guests still works on a
+        // database the 20261129072350 migration hasn't reached.
+        ...(guest.phone ? { phone: guest.phone } : {}),
         token: generateGuestToken(),
       })),
     );
@@ -854,7 +1006,7 @@ export async function inviteFollowedPeople(
 export async function updateEventGuest(
   eventId: string,
   guestId: string,
-  changes: { name: string; email: string | null },
+  changes: { name: string; email: string | null; phone?: string | null },
 ): Promise<Result> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
@@ -862,6 +1014,9 @@ export async function updateEventGuest(
   const name = changes.name.trim().slice(0, 100);
   const email = changes.email?.trim().toLowerCase() || null;
   if (!name) return { error: "Add a name." };
+  // Missing, as from an older phone app, keeps the saved number.
+  const phone = changes.phone === undefined ? undefined : cleanPhone(changes.phone);
+  if (phone === "invalid") return { error: "That phone number doesn't look right." };
 
   // An email from the guest's account is theirs: the host can rename them,
   // but not change or see it (src/lib/guest-emails.ts).
@@ -876,7 +1031,7 @@ export async function updateEventGuest(
 
   const { error } = await supabaseAdmin
     .from("event_guests")
-    .update(fromAccount ? { name } : { name, email })
+    .update({ ...(fromAccount ? { name } : { name, email }), ...(phone !== undefined && { phone }) })
     .eq("id", guestId)
     .eq("event_id", eventId);
   if (error) {
@@ -913,6 +1068,29 @@ export async function setGuestRsvp(
   if (error) return { error: "The RSVP wasn't saved. Try again." };
   // Someone who isn't coming isn't bringing anything: free their spots.
   if (status === "no") await releaseSignups(eventId, guestId);
+  // A host can set "yes" over the limit. Anything else may open a spot.
+  if (status !== "yes") await admitFromWaitlist(access.event);
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/**
+ * The host texted a guest their link from their own phone (src/lib/text-invites.ts).
+ * Regibee can't see the text, so the tap counts as sent: the guest shows as
+ * invited, and "Send invitations" doesn't email them too.
+ */
+export async function markTextInvited(eventId: string, guestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const { error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ invited_at: new Date().toISOString() })
+    .eq("id", guestId)
+    .eq("event_id", eventId)
+    .is("invited_at", null);
+  if (error) return { error: "That didn't save. Try again." };
+  track("event_invites_texted", { userId: access.user.id }, { count: 1 });
   revalidateEvent(access.event);
   return { error: null };
 }
@@ -929,6 +1107,7 @@ export async function removeEventGuest(eventId: string, guestId: string): Promis
   if (access.error !== null) return { error: access.error };
   const { error } = await supabaseAdmin.from("event_guests").delete().eq("id", guestId).eq("event_id", eventId);
   if (error) return { error: "The guest wasn't removed. Try again." };
+  await admitFromWaitlist(access.event);
   revalidateEvent(access.event);
   return { error: null };
 }
@@ -952,6 +1131,7 @@ async function hostNameFor(event: EventDetails, userId: string): Promise<string>
 export async function sendEventInvites(eventId: string, guestIds?: string[]): Promise<Result<{ sent: number }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
 
   const guests = await getEventGuests(eventId);
   const chosen = guestIds ? new Set(guestIds) : null;
@@ -1001,6 +1181,7 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
 export async function sendEventReminders(eventId: string): Promise<Result<{ sent: number }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
 
   const now = Date.now();
   const guests = await getEventGuests(eventId);
@@ -1216,12 +1397,19 @@ async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, guestEm
  * Once names are drawn, nobody joins or leaves from here; the host handles
  * that. Guests can still update their wishlist and address.
  */
-export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: string }>> {
+export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: string; waitlisted?: boolean }>> {
   if (!["yes", "no", "maybe"].includes(input.status)) return { error: "Choose an answer." };
 
   const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
   if (!eventRow) return { error: "This event wasn't found." };
   const event = eventRow as EventDetails;
+  // A cancelled event, or one whose host closed RSVPs on the reply-by date,
+  // takes no answers. The form says so first; this is for a stale page.
+  const closed = rsvpClosedReason(event, dateIn(event.time_zone), false);
+  if (closed === "cancelled") return { error: "This event is cancelled." };
+  if (closed === "deadline") {
+    return { error: `RSVPs closed on ${formatEventDate(event.rsvp_by!)}. Get in touch with the host.` };
+  }
   const [exchange, sheet] = await Promise.all([getGiftExchange(event.id), getSignupSheet(event.id)]);
   // A meal train has no get-together either: "yes" means "I can help".
   const mealTrain = hidesAddressUntilSignup(event.event_type);
@@ -1257,17 +1445,35 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
   };
 
   // The guest as they are now, for the exchange rules below.
-  let existing: Pick<EventGuest, "id" | "in_exchange" | "wishlist_url" | "gift_ideas"> | null = null;
+  let existing: Pick<EventGuest, "id" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status"> | null = null;
   if (input.token) {
     const { data } = await supabaseAdmin
       .from("event_guests")
-      .select("id, in_exchange, wishlist_url, gift_ideas")
+      .select("id, in_exchange, wishlist_url, gift_ideas, rsvp_status")
       .eq("event_id", event.id)
       .eq("token", input.token)
       .maybeSingle();
     if (!data) return { error: "This RSVP link no longer works. Ask the host for a new one." };
     existing = data;
   }
+
+  // With a limit on how many come, a "yes" that doesn't fit waits for a spot
+  // (src/lib/event-rsvp-rules.ts). Someone already waiting keeps their place
+  // in line when they answer again.
+  if (event.capacity && input.status === "yes") {
+    const admitted = admitRsvp({
+      capacity: event.capacity,
+      guests: await getEventGuests(event.id),
+      guestId: existing?.id ?? null,
+      status: input.status,
+      partySize,
+    });
+    if ("error" in admitted) return { error: admitted.error };
+    response.rsvp_status = admitted.status;
+    if (admitted.status === "waitlist" && existing?.rsvp_status === "waitlist") delete response.responded_at;
+  }
+  const savedStatus = response.rsvp_status as "yes" | "no" | "maybe" | "waitlist";
+  const waitlisted = savedStatus === "waitlist";
 
   // Sign-ups are checked before anything is saved. A guest who sent none
   // keeps theirs, unless they can't go.
@@ -1408,6 +1614,10 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
     );
   }
 
+  // A guest who was going and isn't now, or brings fewer people, may open a
+  // spot for someone waiting.
+  if (event.capacity && existing?.rsvp_status === "yes") await admitFromWaitlist(event);
+
   after(async () => {
     const [registries, savedSheet] = await Promise.all([getEventRegistries(event.id), getSignupSheet(event.id)]);
     // Both emails count against the event's visitor email limit.
@@ -1425,18 +1635,19 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
           inExchange: guest.in_exchange,
           hasWishlist: Boolean(guest.wishlist_url || guest.gift_ideas),
           guest: { name: guest.name, email: guest.email, token: guest.token },
-          status: input.status,
+          status: savedStatus,
           partySize,
           signups: savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,
           answers: answerLines(questions, answers, "You"),
         }),
       );
     }
-    // A push to the event's owner on phones with notifications on. The
-    // event's "Email me when someone RSVPs" is only about the email.
+    // A push to the event's hosts on phones with notifications on. The
+    // event's "Email hosts when someone RSVPs" is only about the email.
+    const hostIds = await eventHostIds(event);
     tasks.push(
-      sendPush([event.owner_id], {
-        title: rsvpHeadline(event, guest.name, input.status),
+      sendPush(hostIds, {
+        title: rsvpHeadline(event, guest.name, savedStatus),
         // A meal train's helpers don't bring a party.
         body:
           input.status !== "no" && partySize > 1 && !hidesAddressUntilSignup(event.event_type) ? `${partySize} people` : undefined,
@@ -1449,8 +1660,9 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
         notifyHostOfRsvp({
           allow,
           event,
+          hostIds,
           guestName: guest.name,
-          status: input.status,
+          status: savedStatus,
           partySize,
           note,
           attending: summary.attending,
@@ -1464,9 +1676,16 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
     await Promise.all(tasks);
   });
 
-  track("rsvp_submitted", { guest: true }, { answer: input.status });
+  track("rsvp_submitted", { guest: true }, { answer: savedStatus });
   revalidateEvent(event);
-  return { error: null, token: guest.token };
+  return { error: null, token: guest.token, waitlisted };
+}
+
+/** The event's owner first, then its co-hosts: everyone who hears about RSVPs. */
+async function eventHostIds(event: Pick<EventDetails, "id" | "owner_id">): Promise<string[]> {
+  const { data } = await supabaseAdmin.from("event_hosts").select("user_id").eq("event_id", event.id);
+  const coHosts = (data || []).map((row) => row.user_id as string).filter((id) => id !== event.owner_id);
+  return [event.owner_id, ...coHosts];
 }
 
 export interface EventWishlistInput {

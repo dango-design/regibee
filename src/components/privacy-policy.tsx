@@ -243,9 +243,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
 
             <H3>Your events</H3>
             <P>
-              For an event you add its details, which can include a date, a place and its address, a message, a gift
-              note and an invitation picture, questions to ask when guests RSVP, a sign-up sheet, and a guest list
-              with names and email addresses. We keep a copy of the messages you send guests, so you can see what
+              For an event you add its details, which can include a date, a place and its address, a link for
+              joining online, a message, a gift note, an invitation picture and design, a limit on how many can come,
+              questions to ask when guests RSVP, a sign-up sheet, and a guest list with names, email addresses and
+              phone numbers. We keep a copy of the messages you send guests, so you can see what
               you sent, and show them on the event&apos;s page, with a line when its date, time or place changes, so
               guests without email see them too. You can link
               registries to it, yours or anyone else&apos;s you have the link to, and we email a registry&apos;s
@@ -254,8 +255,24 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             </P>
             <List>
               <li>
-                The guest list and the RSVPs are only for you and your co-hosts. You can invite co-hosts by email or
-                with a link, and they can manage the event with you.
+                The guest list and the RSVPs are only for you and your co-hosts, unless you choose to show guests
+                who&apos;s coming. Then guests on their own RSVP link see the names of the people going or saying
+                maybe, and how many come with each. Anyone else with the event&apos;s link sees only how many are
+                going. You can invite co-hosts by email or with a link, and they can manage the event with you.
+              </li>
+              <li>
+                You can add a guest&apos;s phone number to text them their invitation from your own phone. Regibee
+                doesn&apos;t send texts: your phone&apos;s messaging app opens with their link, and you send it. Only
+                you and your co-hosts see the number.
+              </li>
+              <li>
+                If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
+                invitation, and they all see each comment with the name of the person who posted it. Hosts can
+                delete any comment.
+              </li>
+              <li>
+                If you cancel an event, its page stays up and says it&apos;s cancelled, with your note, and we email
+                the guests who were invited or replied and haven&apos;t said no.
               </li>
               <li>
                 Emails we send for your event, such as invitations, reminders, your messages, updates when its
@@ -332,8 +349,14 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 address to their guest list to invite you. When you reply, the host and their co-hosts see your
                 answer, how many people are coming (and how many are kids, if the host asks) and any note you add.
                 They also see your answers to any questions they ask, such as meal choices, allergies or dietary
-                needs, and the names of the people coming with you. Other guests don&apos;t. Your personal RSVP link
-                has a secret code in it, so keep it to yourself.
+                needs, and the names of the people coming with you. Other guests don&apos;t, except that if the host
+                shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,
+                and how many come with you. Your personal RSVP link has a secret code in it, so keep it to yourself.
+              </li>
+              <li>
+                <strong className="font-semibold text-primary">Comments.</strong> If the host allows comments, what
+                you post on the invitation shows to the event&apos;s guests and hosts, with your name. You can delete
+                your own comments, and the hosts can delete any.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Sign-up sheets.</strong> If an event has one, you can
@@ -429,9 +452,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 <strong className="font-semibold text-primary">Contacts.</strong> When you tap Add from contacts on
-                an event&apos;s guest list or a group, your phone&apos;s contact picker opens. The app reads the name
-                and email addresses of the one person you pick and puts them in the form. Nothing is sent until you
-                tap Add, and then only that name and the email you chose. On iPhone this needs no permission. On
+                an event&apos;s guest list or a group, your phone&apos;s contact picker opens. The app reads the name,
+                email addresses and phone numbers of the one person you pick and puts them in the form. Nothing is
+                sent until you tap Add, and then only that name and the email and phone number you chose. On iPhone this needs no permission. On
                 Android the app has to ask to read your contacts first, and it still only reads the person you pick.
               </li>
               <li>
@@ -638,8 +661,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo; or &ldquo;opened a page&rdquo;, with your
                 account&apos;s ID if you&apos;re signed in, the kind of device and browser, which website or app it
                 came from, and which store a product came from. It never gets your name, your email, messages, what
-                a registry holds, the private part of a registry&apos;s or invitation&apos;s link, or anything about
-                your gift ideas. Guests&apos; gifts and RSVPs are counted without any ID that ties them to each other
+                a registry holds, the words of a comment, the private part of a registry&apos;s or invitation&apos;s
+                link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted without any ID that ties them to each other
                 or to a person. PostHog doesn&apos;t keep IP addresses.
               </li>
             </List>

@@ -4,8 +4,11 @@
 // EventInvitation (src/components/event-invitation.tsx), as a phone screen.
 
 import { Image } from "expo-image";
+import { useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
+import { eventPattern } from "@shared/event-design";
+import { videoHost } from "@shared/event-rsvp-rules";
 import { eventLocationText, eventTypeLabel, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
 
@@ -13,6 +16,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { Button, haptic, Text } from "@/components/ui";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { titleFontStyle } from "@/lib/title-fonts";
 
 import type { PanelColors } from "./colors";
 import { openInvitationLink } from "./sections";
@@ -64,6 +68,64 @@ function TopActions({ top, centered }: { top: InvitationTop; centered: boolean }
   );
 }
 
+const DOT_GAP = 20;
+
+/**
+ * White dots over the band, as the website draws its Dots pattern. The app
+ * draws only dots for now, like a list's header (CLAUDE.md "List headers"):
+ * the website's other patterns are SVG tiles, and the app has no SVG
+ * library, so those bands stay plain.
+ */
+function BandDots() {
+  const theme = useTheme();
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const cols = Math.ceil(size.width / DOT_GAP);
+  const rows = Math.ceil(size.height / DOT_GAP);
+  return (
+    <View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        if (width !== size.width || height !== size.height) setSize({ width, height });
+      }}
+    >
+      {Array.from({ length: rows }, (_, row) => (
+        <View key={row} style={{ flexDirection: "row", height: DOT_GAP }}>
+          {Array.from({ length: cols }, (_, col) => (
+            <View key={col} style={{ width: DOT_GAP, height: DOT_GAP, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 2.8, height: 2.8, borderRadius: 1.4, backgroundColor: "#FFFFFF" }} />
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** At the top of a cancelled event's invitation, with what the host said. */
+export function CancelledNotice({ note }: { note: string | null }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.cancelled, { backgroundColor: theme.dangerSoft, borderColor: theme.danger }]}>
+      <View style={[styles.circle, { backgroundColor: theme.surface }]}>
+        <Icon name="block" size={17} color={theme.danger} />
+      </View>
+      <View style={{ flex: 1, gap: 4, paddingTop: 6 }}>
+        <Text variant="headline" accessibilityRole="header">
+          This event is cancelled
+        </Text>
+        {note ? (
+          <Text variant="callout" tone="secondary">
+            {note}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 /** "Mar 5", the day it was posted where the event is. */
 function formatPosted(iso: string, timeZone: string | null) {
   const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
@@ -82,6 +144,8 @@ function formatPosted(iso: string, timeZone: string | null) {
 export function InvitationHero({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const theme = useTheme();
   const { event } = page;
+  const fontStyle = titleFontStyle(event.title_font);
+  const dots = eventPattern(event.header_pattern).id === "dots";
   if (event.image_url) {
     return (
       <Image
@@ -94,6 +158,7 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   }
   return (
     <View style={[styles.band, { backgroundColor: colors.fill }]}>
+      {dots ? <BandDots /> : null}
       <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
         {/* A meal train is help after a birth, an illness or a loss, not a party. */}
         <Icon name={event.event_type === "meal_train" ? "heart" : "party"} size={28} color={colors.ink} />
@@ -101,7 +166,7 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
       <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
         {eventTypeLabel(event.event_type)}
       </Text>
-      <Text variant="display" accessibilityRole="header" style={{ textAlign: "center" }}>
+      <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
         {event.title}
       </Text>
       {event.hosted_by ? (
@@ -123,10 +188,18 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
 export function InvitationDetails({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const theme = useTheme();
   const { event } = page;
+  const cancelled = Boolean(event.cancelled_at);
+  const fontStyle = titleFontStyle(event.title_font);
   // Gifts are a detail row when the host gave a note or linked a list (GiftsRow).
   const giftRow = page.exchange?.kind !== "everyone" && (page.registries.length > 0 || Boolean(event.gift_note));
   const hasDetails = Boolean(
-    event.event_date || event.location_name || event.location_address || page.addressHidden || event.rsvp_by || giftRow,
+    event.event_date ||
+      event.location_name ||
+      event.location_address ||
+      event.video_url ||
+      page.addressHidden ||
+      event.rsvp_by ||
+      giftRow,
   );
   const time = formatEventTime(event);
   // The address in the phone's maps app: Apple Maps on iPhone, and whichever
@@ -143,12 +216,13 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
 
   return (
     <View style={{ gap: spacing.xl }}>
+      {cancelled && event.image_url ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
       {event.image_url ? (
         <View style={{ gap: spacing.xs }}>
           <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
             {eventTypeLabel(event.event_type)}
           </Text>
-          <Text variant="display" accessibilityRole="header">
+          <Text variant="display" accessibilityRole="header" style={fontStyle}>
             {event.title}
           </Text>
           {event.hosted_by ? (
@@ -161,8 +235,11 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
         </View>
       ) : null}
 
+      {cancelled && !event.image_url ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
+
       {hasDetails ? (
-        <View style={[styles.card, { borderColor: theme.border }]}>
+        // A cancelled event's details stay, faded, so guests can tell which event it was.
+        <View style={[styles.card, { borderColor: theme.border, opacity: cancelled ? 0.6 : 1 }]}>
           {event.event_date ? (
             <DetailRow icon="calendar">
               <Text variant="callout" style={{ fontWeight: "600" }}>
@@ -207,6 +284,26 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
                   onPress={() => Linking.openURL(directions)}
                 />
               ) : null}
+            </DetailRow>
+          ) : null}
+          {event.video_url ? (
+            <DetailRow icon="video">
+              <Text variant="callout" style={{ fontWeight: "600" }}>
+                Join online
+              </Text>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Join online at ${videoHost(event.video_url)}`}
+                onPress={() => {
+                  haptic();
+                  Linking.openURL(event.video_url!);
+                }}
+                style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+              >
+                <Text variant="callout" style={{ fontWeight: "600", color: theme.tint }}>
+                  {videoHost(event.video_url)}
+                </Text>
+              </Pressable>
             </DetailRow>
           ) : null}
           {page.addressHidden ? (
@@ -350,7 +447,21 @@ function HostUpdates({ page }: { page: InvitationPageData }) {
 
 export const styles = StyleSheet.create({
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  band: { alignItems: "center", gap: spacing.md, borderRadius: radius.lg, paddingVertical: 40, paddingHorizontal: spacing.xl },
+  band: {
+    alignItems: "center",
+    gap: spacing.md,
+    borderRadius: radius.lg,
+    paddingVertical: 40,
+    paddingHorizontal: spacing.xl,
+    overflow: "hidden",
+  },
+  cancelled: {
+    flexDirection: "row",
+    gap: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: spacing.lg,
+  },
   bandIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   kind: { fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   panel: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },

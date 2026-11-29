@@ -1,4 +1,5 @@
 import {
+  Ban,
   CalendarDays,
   CalendarPlus,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Megaphone,
   PartyPopper,
   Shuffle,
+  Video,
 } from "lucide-react";
 import {
   eventTheme,
@@ -31,6 +33,12 @@ import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { cx } from "@/lib/utils/cx";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
+import { eventPattern } from "@/lib/event-design";
+import { eventPatternStyle } from "@/lib/event-band-style";
+import { videoHost } from "@/lib/event-rsvp-rules";
+import type { InvitationGuestList } from "@/lib/event-guest-list";
+import { titleFontStyle } from "@/app/invitation-fonts";
+import { EventGuestList } from "@/components/event-guest-list";
 
 // The invitation's data types are shared with the phone app.
 export type { InvitationEvent, InvitationRegistry };
@@ -83,6 +91,13 @@ export interface EventInvitationProps {
    * title ("12 days to go"). Stories pass a fixed date.
    */
   today?: string | null;
+  /**
+   * Who's coming, when the host shows the guest list. It comes after the
+   * reply. Names only for guests on their own link and hosts.
+   */
+  guestList?: InvitationGuestList | null;
+  /** The comment wall (EventComments), when the host allows comments and the viewer can see them. */
+  comments?: React.ReactNode;
   /** What comes last, such as group gifts. */
   children?: React.ReactNode;
   /** Put in front of the registry link. The demo passes "/demo". */
@@ -190,6 +205,8 @@ export function EventInvitation({
   reply,
   replyCta = null,
   today = null,
+  guestList = null,
+  comments,
   children,
   basePath = "",
 }: EventInvitationProps) {
@@ -208,13 +225,24 @@ export function EventInvitation({
   // Everyone gives everyone: the host's lists and the guests' lists are all
   // the same kind of thing, so they share one section instead of Gifts.
   const everyone = exchange?.kind === "everyone";
-  // "12 days to go", "Tomorrow" or "Today". Nothing once the day has passed.
-  const countdown = today ? eventCountdown(event.event_date, today) : null;
+  // "12 days to go", "Tomorrow" or "Today". Nothing once the day has passed,
+  // or when the event is cancelled.
+  const cancelled = Boolean(event.cancelled_at);
+  const countdown = today && !cancelled ? eventCountdown(event.event_date, today) : null;
+  // The host's design: the pattern on the band and the font of the name (src/lib/event-design.ts).
+  const pattern = eventPatternStyle(eventPattern(event.header_pattern).id);
+  const fontStyle = titleFontStyle(event.title_font);
   // Gifts are a detail row when the host gave a note or linked a list
   // (everyone's wishlists show below instead).
   const giftRow = !everyone && (registries.length > 0 || Boolean(event.gift_note));
   const hasDetails = Boolean(
-    event.event_date || event.location_name || event.location_address || addressHidden || event.rsvp_by || giftRow,
+    event.event_date ||
+      event.location_name ||
+      event.location_address ||
+      event.video_url ||
+      addressHidden ||
+      event.rsvp_by ||
+      giftRow,
   );
 
   return (
@@ -240,10 +268,9 @@ export function EventInvitation({
           className={cx("relative overflow-hidden rounded-2xl px-6 py-10 text-center sm:py-14", colors ? HOST_FILL : theme.bg)}
           style={colors ? hostColorVars(colors) : undefined}
         >
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 [background-image:radial-gradient(white_1.4px,transparent_1.4px)] [background-size:20px_20px] opacity-70 dark:opacity-10"
-          />
+          {pattern && (
+            <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />
+          )}
           <div className="relative flex flex-col items-center gap-3">
             <span className="flex size-14 items-center justify-center rounded-full bg-primary shadow-xs">
               {/* A meal train is help after a birth, an illness or a loss, not a party. */}
@@ -267,7 +294,13 @@ export function EventInvitation({
             >
               {eventTypeLabel(event.event_type)}
             </p>
-            <h1 className="font-display text-4xl leading-tight font-bold tracking-tight text-balance text-primary sm:text-5xl">
+            <h1
+              className={cx(
+                "font-display text-4xl leading-tight font-bold text-balance text-primary sm:text-5xl",
+                !fontStyle && "tracking-tight",
+              )}
+              style={fontStyle}
+            >
               {event.title}
             </h1>
             {event.hosted_by && <p className="text-lg text-secondary">Hosted by {event.hosted_by}</p>}
@@ -282,12 +315,16 @@ export function EventInvitation({
       )}
 
       <div className={cx("flex flex-col gap-6", hasImage ? "mt-8 lg:mt-0" : "mt-6")}>
+        {cancelled && hasImage && <CancelledNotice note={event.cancel_note ?? null} />}
         {hasImage && (
           <div>
             <p className={cx("text-sm font-semibold tracking-wide uppercase", theme.text)}>
               {eventTypeLabel(event.event_type)}
             </p>
-            <h1 className="mt-1 font-display text-4xl leading-tight font-bold tracking-tight text-primary">
+            <h1
+              className={cx("mt-1 font-display text-4xl leading-tight font-bold text-primary", !fontStyle && "tracking-tight")}
+              style={fontStyle}
+            >
               {event.title}
             </h1>
             {event.hosted_by && <p className="mt-2 text-lg text-secondary">Hosted by {event.hosted_by}</p>}
@@ -300,8 +337,16 @@ export function EventInvitation({
           </div>
         )}
 
+        {cancelled && !hasImage && <CancelledNotice note={event.cancel_note ?? null} />}
+
         {hasDetails && (
-          <div className="flex flex-col gap-4 rounded-2xl border border-secondary p-4 sm:p-5">
+          <div
+            className={cx(
+              "flex flex-col gap-4 rounded-2xl border border-secondary p-4 sm:p-5",
+              // A cancelled event's details stay, faded, so guests can tell which event it was.
+              cancelled && "opacity-60",
+            )}
+          >
             {event.event_date && (
               <DetailRow icon={CalendarDays}>
                 <p className="font-medium text-primary">{formatEventDate(event.event_date)}</p>
@@ -338,6 +383,19 @@ export function EventInvitation({
                     Open in Maps
                   </a>
                 )}
+              </DetailRow>
+            )}
+            {event.video_url && (
+              <DetailRow icon={Video}>
+                <p className="font-medium text-primary">Join online</p>
+                <a
+                  href={event.video_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block text-sm font-medium break-all text-brand-tertiary hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+                >
+                  {videoHost(event.video_url)}
+                </a>
               </DetailRow>
             )}
             {addressHidden && (
@@ -403,6 +461,8 @@ export function EventInvitation({
           </div>
         )}
 
+        {guestList && !cancelled && <EventGuestList guestList={guestList} />}
+
         {everyone && (
           <GuestWishLists
             lists={wishLists?.lists ?? null}
@@ -445,8 +505,30 @@ export function EventInvitation({
           </section>
         )}
 
+        {comments}
+
         {children}
       </div>
     </div>
+  );
+}
+
+/** At the top of a cancelled event's invitation, with what the host said. */
+function CancelledNotice({ note }: { note: string | null }) {
+  return (
+    <section
+      aria-labelledby="cancelled-heading"
+      className="flex items-start gap-3 rounded-2xl border border-error_subtle bg-error-primary p-4"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
+        <Ban aria-hidden="true" className="size-4.5 text-error-primary" />
+      </span>
+      <div className="min-w-0 pt-1">
+        <h2 id="cancelled-heading" className="font-medium text-primary">
+          This event is cancelled
+        </h2>
+        {note && <p className="mt-1 whitespace-pre-line text-secondary">{note}</p>}
+      </div>
+    </section>
   );
 }

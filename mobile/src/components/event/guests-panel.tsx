@@ -6,14 +6,16 @@
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { Alert, Pressable, Share, StyleSheet, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, Share, StyleSheet, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { exchangeKind, isEmail, parseGuestList, RSVP_LABELS, summarizeRsvps, type EventGuest, type ParsedGuest, type RsvpStatus } from "@shared/events";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
 import { canEmail, emailLabel } from "@shared/guest-emails";
+import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
+import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage } from "@shared/text-invites";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
@@ -31,7 +33,7 @@ function formatShortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-const STATUS_TONE = { yes: "success", maybe: "accent", no: "neutral", pending: "tint" } as const;
+const STATUS_TONE = { yes: "success", maybe: "accent", no: "neutral", pending: "tint", waitlist: "accent" } as const;
 
 /** "Added 2 guests. 1 already on the list." */
 function addedText(added: number, skipped: number) {
@@ -86,11 +88,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const { run } = useRunEventAction();
   const { event, guests } = data;
   const summary = summarizeRsvps(guests);
+  // The event's limit on how many come, or null for none. A yes past it joins the waitlist.
+  const capacity = event.capacity ?? null;
+  const spotsLeft = spotsLeftFor(capacity, guests);
   const [filter, setFilter] = useState<Filter>("all");
   // The add guests form: a name and an optional email on each row, like the
   // website's GuestRowsForm (src/components/guest-rows-form.tsx).
   const nextRowId = useRef(1);
-  const [rows, setRows] = useState<{ id: number; name: string; email: string }[]>(() => [{ id: 0, name: "", email: "" }]);
+  // A row filled from the phone's contacts also keeps the contact's phone
+  // number, for texting the guest their link. It isn't typed in here.
+  const [rows, setRows] = useState<{ id: number; name: string; email: string; phone?: string | null }[]>(() => [
+    { id: 0, name: "", email: "" },
+  ]);
   const [invalid, setInvalid] = useState<{ id: number; field: "name" | "email"; text: string } | null>(null);
   // The row the host just added, to type in next.
   const [focusRowId, setFocusRowId] = useState<number | null>(null);
@@ -147,7 +156,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     }
   }
 
-  function add(list: ParsedGuest[], from: "rows" | "pasted") {
+  function add(list: (ParsedGuest & { phone?: string | null })[], from: "rows" | "pasted") {
     return attempt(
       "add",
       () => run<{ added: number; alreadyListed: number }>("events.addEventGuests", event.id, list),
@@ -163,7 +172,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   }
 
   function changeRow(id: number, field: "name" | "email", value: string) {
-    setRows((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
+    setRows((current) =>
+      current.map((row) => {
+        if (row.id !== id) return row;
+        const next = { ...row, [field]: value };
+        // A row emptied out is a new guest, so the contact's number goes with it.
+        return next.name.trim() || next.email.trim() ? next : { ...next, phone: null };
+      }),
+    );
     if (invalid?.id === id && invalid.field === field) setInvalid(null);
   }
 
@@ -179,14 +195,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   }
 
   /** Puts a contact in the first empty row, or a new row, for the host to check and add. */
-  function fillRow(name: string, email: string) {
+  function fillRow(name: string, email: string, phone: string | null) {
     setPasting(false);
     setInvalid(null);
     setMessage(null);
     setRows((current) => {
       const empty = current.find((row) => !row.name.trim() && !row.email.trim());
-      if (empty) return current.map((row) => (row.id === empty.id ? { ...row, name, email } : row));
-      return [...current, { id: nextRowId.current++, name, email }];
+      if (empty) return current.map((row) => (row.id === empty.id ? { ...row, name, email, phone } : row));
+      return [...current, { id: nextRowId.current++, name, email, phone }];
     });
   }
 
@@ -200,7 +216,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       return;
     }
     setInvalid(null);
-    add(result.guests, "rows");
+    // readGuestRows keeps the filled rows in order, so each guest lines up
+    // with its row, and the row's number from contacts goes along.
+    const filled = rows.filter((row) => row.name.trim() || row.email.trim());
+    add(
+      result.guests.map((guest, index) => (filled[index]?.phone ? { ...guest, phone: filled[index].phone } : guest)),
+      "rows",
+    );
   }
 
   function addPasted() {
@@ -291,11 +313,17 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     <View style={{ gap: spacing.lg }}>
       <View style={styles.stats}>
         <Stat
-          label="Going"
+          label={capacity ? `Going, of ${capacity}` : "Going"}
           value={summary.attending}
-          detail={`${summary.yes === 1 ? "1 RSVP" : `${summary.yes} RSVPs`}${
-            event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
-          }`}
+          detail={[
+            `${summary.yes === 1 ? "1 RSVP" : `${summary.yes} RSVPs`}${
+              event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
+            }`,
+            spotsLeft === 0 ? "Full" : null,
+            summary.waitlist > 0 ? `${summary.waitlist} waiting` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         />
         <Stat label="Maybe" value={summary.maybeHeadcount} detail={summary.maybe === 1 ? "1 RSVP" : `${summary.maybe} RSVPs`} />
         <Stat label="Can't go" value={summary.no} />
@@ -344,8 +372,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       ) : null}
       {withoutEmail > 0 ? (
         <Text variant="footnote" tone="tertiary">
-          {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, copy their RSVP
-          link from Edit.
+          {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text or copy
+          their RSVP link from Edit.
         </Text>
       ) : null}
 
@@ -437,6 +465,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     returnKeyType="done"
                     onSubmitEditing={addRows}
                   />
+                  {row.phone ? (
+                    <Text variant="footnote" tone="tertiary">
+                      Phone: {formatPhone(row.phone)}
+                    </Text>
+                  ) : null}
                 </View>
               );
             })}
@@ -537,7 +570,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         ) : null}
         {guests.length > 0 ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {(["all", "yes", "maybe", "no", "pending"] as Filter[]).map((value) => (
+            {(["all", "yes", "maybe", ...(summary.waitlist > 0 ? ["waitlist"] : []), "no", "pending"] as Filter[]).map((value) => (
               <Chip
                 key={value}
                 label={`${value === "all" ? "All" : RSVP_LABELS[value]} (${value === "all" ? guests.length : summary[value]})`}
@@ -619,6 +652,8 @@ function GuestRow({
 }) {
   const theme = useTheme();
   const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe";
+  // A waitlisted party shows its size too, so the host knows how many spots it needs.
+  const showsParty = coming || guest.rsvp_status === "waitlist";
   // Like the website, answers show only for guests who are or might be coming.
   const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers), guest.name) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
@@ -644,7 +679,7 @@ function GuestRow({
           </Text>
           <Pill
             tone={STATUS_TONE[guest.rsvp_status]}
-            label={`${RSVP_LABELS[guest.rsvp_status]}${coming && guest.party_size > 1 ? ` · ${guest.party_size}` : ""}${
+            label={`${RSVP_LABELS[guest.rsvp_status]}${showsParty && guest.party_size > 1 ? ` · ${guest.party_size}` : ""}${
               data.event.ask_kids && coming && guest.kids_count > 0 ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})` : ""
             }`}
           />
@@ -662,6 +697,7 @@ function GuestRow({
         </View>
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
           {emailLabel(guest)}
+          {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -755,6 +791,7 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
   const { run } = useRunEventAction();
   const [name, setName] = useState(guest.name);
   const [email, setEmail] = useState(guest.email ?? "");
+  const [phone, setPhone] = useState(guest.phone ?? "");
   const [rsvp, setRsvp] = useState<RsvpStatus>(guest.rsvp_status);
   const [party, setParty] = useState(Math.max(1, guest.party_size || 1));
   const [busy, setBusy] = useState<string | null>(null);
@@ -778,6 +815,31 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
     }
   }
 
+  /**
+   * Opens the phone's messaging app with the guest's own link in a text
+   * (src/lib/text-invites.ts). Regibee sends nothing itself. The number in the
+   * field fills in the recipient; with none, the host picks who to send it to. A
+   * guest not invited yet then counts as invited, as on the website.
+   */
+  async function textIt() {
+    const body = textInviteMessage({ eventTitle: data.event.title, hostName: data.event.hosted_by, url: link });
+    // The number in the field, even before it's saved.
+    const typed = cleanPhone(phone);
+    const href = smsLink(typed && typed !== "invalid" ? typed : null, body, Platform.OS === "android" ? "android" : "ios");
+    try {
+      await Linking.openURL(href);
+    } catch {
+      setError("This phone can't send texts.");
+      return;
+    }
+    if (guest.invited_at) return;
+    try {
+      await run("events.markTextInvited", data.event.id, guest.id);
+    } catch {
+      // The text still went to the messaging app. Only the "invited" mark is missing.
+    }
+  }
+
   function save() {
     if (!name.trim()) {
       setError("Add the guest's name.");
@@ -788,14 +850,29 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
       setError("That email address doesn't look right.");
       return;
     }
+    if (cleanPhone(phone) === "invalid") {
+      setError("That phone number doesn't look right.");
+      return;
+    }
     attempt(
       "save",
       async () => {
-        if (name.trim() !== guest.name || (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email)) {
-          await run("events.updateEventGuest", data.event.id, guest.id, { name: name.trim(), email: email.trim() || null });
+        if (
+          name.trim() !== guest.name ||
+          (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
+          (phone.trim() || null) !== (guest.phone ?? null)
+        ) {
+          await run("events.updateEventGuest", data.event.id, guest.id, {
+            name: name.trim(),
+            email: email.trim() || null,
+            phone: phone.trim() || null,
+          });
         }
-        // The number of people only counts for a guest who is or might be coming.
-        if (rsvp !== guest.rsvp_status || ((rsvp === "yes" || rsvp === "maybe") && party !== guest.party_size)) {
+        // The number of people only counts for a guest who is, might be or wants to be coming.
+        if (
+          rsvp !== guest.rsvp_status ||
+          ((rsvp === "yes" || rsvp === "maybe" || rsvp === "waitlist") && party !== guest.party_size)
+        ) {
           await run("events.setGuestRsvp", data.event.id, guest.id, rsvp, party);
         }
       },
@@ -831,17 +908,28 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
       ) : (
         <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
       )}
+      <Field
+        label="Phone (optional)"
+        value={phone}
+        onChangeText={setPhone}
+        keyboardType="phone-pad"
+        textContentType="telephoneNumber"
+        autoComplete="tel"
+        maxLength={MAX_PHONE_LENGTH}
+        hint="For texting them their link. Only hosts see it."
+      />
       <View style={{ gap: spacing.sm }}>
         <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
           RSVP
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          {(["yes", "maybe", "no", "pending"] as RsvpStatus[]).map((status) => (
+          {/* A waitlisted guest shows as waiting. The host can move them to going. */}
+          {(["yes", "maybe", "no", "pending", ...(guest.rsvp_status === "waitlist" ? ["waitlist"] : [])] as RsvpStatus[]).map((status) => (
             <Chip key={status} label={RSVP_LABELS[status]} selected={rsvp === status} onPress={() => setRsvp(status)} />
           ))}
         </View>
       </View>
-      {(rsvp === "yes" || rsvp === "maybe") && data.event.max_party_size > 1 ? (
+      {(rsvp === "yes" || rsvp === "maybe" || rsvp === "waitlist") && data.event.max_party_size > 1 ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
             People
@@ -873,6 +961,7 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
               Alert.alert("Copied");
             }}
           />
+          <Button title="Text it" icon="message" size="small" variant="secondary" onPress={textIt} />
           <Button title="Share" icon="share" size="small" variant="secondary" onPress={() => Share.share({ message: link })} />
           {canEmail(guest) ? (
             <Button

@@ -278,3 +278,28 @@ export const AnsweredWithWishlist: Story = {
     await expect(canvas.getByRole("button", { name: "Change RSVP" })).toBeVisible();
   },
 };
+
+/**
+ * The event is full. A guest who says Going joins the waitlist, and the
+ * form says so once it's sent.
+ */
+export const JoinsTheWaitlist: Story = {
+  args: {
+    exchange: null,
+    spotsLeft: 0,
+    submitAction: fn(async () => ({ error: null, token: "token-g4", waitlisted: true })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("The event is full. Say you're going to join the waitlist.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await waitFor(() => expect(canvas.getByRole("heading", { name: /You're on the waitlist/ })).toBeVisible());
+  },
+};
+
+/** The host closed RSVPs on the reply-by date, and this guest never answered. */
+export const ClosedAfterTheReplyByDate: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { exchange: null, closed: "deadline", rsvpBy: "2026-03-01" },
+};

@@ -33,6 +33,7 @@ import {
   eventChangedHtml,
   dayBeforeReminderHtml,
   eventCancelledHtml,
+  waitlistAdmittedHtml,
   giftRemovedBuyerHtml,
   followApprovedHtml,
   welcomeHtml,
@@ -964,6 +965,7 @@ export function eventEmailDetails(
     locationName: event.location_name,
     locationAddress: event.location_address,
     mapUrl: mapsUrl(event),
+    videoUrl: event.video_url ?? null,
     imageUrl: event.image_url,
     rsvpBy: event.rsvp_by ? formatEventDate(event.rsvp_by) : null,
     registries: registries.map((r) => ({ title: r.title, url: `${siteUrl()}/r/${r.slug}` })),
@@ -1063,7 +1065,8 @@ export async function confirmRsvpToGuest(opts: {
   /** When everyone gives everyone: whether the guest has added a wishlist or gift ideas. */
   hasWishlist?: boolean;
   guest: { name: string; email: string; token: string };
-  status: "yes" | "no" | "maybe";
+  /** "waitlist" for a yes that didn't fit under the event's limit. */
+  status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
   /** The event's sign-up sheet and what this guest signed up for, as "Side (Mac and cheese)". */
   signups?: { title: string; claims: string[] } | null;
@@ -1081,8 +1084,10 @@ export async function confirmRsvpToGuest(opts: {
         : `You're signed up: ${opts.event.title}`
       : opts.status === "yes"
         ? `You're going to ${opts.event.title}`
-        : `Your RSVP for ${opts.event.title}`;
-    const ics = opts.status === "no" ? null : eventIcs(event, eventUrl);
+        : opts.status === "waitlist"
+          ? `You're on the waitlist for ${opts.event.title}`
+          : `Your RSVP for ${opts.event.title}`;
+    const ics = opts.status === "no" || opts.status === "waitlist" ? null : eventIcs(event, eventUrl);
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
@@ -1112,25 +1117,31 @@ export async function confirmRsvpToGuest(opts: {
 export function rsvpHeadline(
   event: Pick<EventDetails, "event_type" | "title">,
   guestName: string,
-  status: "yes" | "no" | "maybe",
+  status: "yes" | "no" | "maybe" | "waitlist",
 ): string {
   const answer = hidesAddressUntilSignup(event.event_type)
     ? status === "no"
       ? "can't help this time with"
-      : "signed up to help with"
+      : status === "waitlist"
+        ? "is on the waitlist to help with"
+        : "signed up to help with"
     : status === "yes"
       ? "is going to"
-      : status === "maybe"
-        ? "might come to"
-        : "can't make it to";
+      : status === "waitlist"
+        ? "is on the waitlist for"
+        : status === "maybe"
+          ? "might come to"
+          : "can't make it to";
   return `${guestName} ${answer} ${event.title}`;
 }
 
-/** Tells the event's owner that a guest replied. */
+/** Tells the event's hosts that a guest replied: its owner, and its co-hosts. */
 export async function notifyHostOfRsvp(opts: {
   event: EventDetails;
+  /** Who to tell. Leave it out for the owner alone. */
+  hostIds?: string[];
   guestName: string;
-  status: "yes" | "no" | "maybe";
+  status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
   note: string | null;
   attending: number;
@@ -1141,12 +1152,18 @@ export async function notifyHostOfRsvp(opts: {
   /** The guest's answers to the RSVP questions. */
   answers?: { label: string; value: string }[];
 } & Limited) {
+  const hostIds = opts.hostIds?.length ? opts.hostIds : [opts.event.owner_id];
+  await Promise.all(hostIds.map((hostId) => notifyOneHostOfRsvp(hostId, opts)));
+}
+
+async function notifyOneHostOfRsvp(hostId: string, opts: Parameters<typeof notifyHostOfRsvp>[0]) {
   try {
     const [{ data: userData }, { data: profile }] = await Promise.all([
-      supabaseAdmin.auth.admin.getUserById(opts.event.owner_id),
-      supabaseAdmin.from("profiles").select("full_name").eq("id", opts.event.owner_id).single(),
+      supabaseAdmin.auth.admin.getUserById(hostId),
+      supabaseAdmin.from("profiles").select("full_name").eq("id", hostId).single(),
     ]);
     const email = userData?.user?.email;
+    // Each host's email counts against the event's visitor email limit.
     if (!email || (await allowedCount(opts.allow, 1)) < 1) return;
 
     await sendEmail({
@@ -1172,6 +1189,37 @@ export async function notifyHostOfRsvp(opts: {
     });
   } catch (err) {
     console.error("[email] Failed to send RSVP notification:", err);
+  }
+}
+
+/** Tells a waitlisted guest a spot opened and they're going now. */
+export async function notifyWaitlistAdmitted(opts: {
+  event: EventDetails;
+  registries: LinkedRegistry[];
+  guest: { name: string; email: string; token: string };
+  partySize: number;
+} & Limited) {
+  try {
+    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    // A meal train's helpers sign up for days, and the address goes with
+    // those. A waitlisted helper hasn't got a day yet, so it stays out.
+    const event = withAddressFor(opts.event, false);
+    const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
+      subject: `You're in: ${opts.event.title}`,
+      html: waitlistAdmittedHtml({
+        guestName: opts.guest.name,
+        partySize: opts.partySize,
+        event: eventEmailDetails(event, opts.registries),
+        rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
+        calendarUrl: googleCalendarUrl(event, eventUrl),
+        icsUrl: `${eventUrl}/calendar`,
+      }),
+    });
+  } catch (err) {
+    console.error("[email] Failed to tell a guest they're off the waitlist:", err);
   }
 }
 
@@ -1293,12 +1341,17 @@ export async function sendEventChangeEmails(opts: {
   return sendGuestEmails(emails, opts);
 }
 
-/** Tells invited guests the host deleted the event. Returns how many were sent. */
+/**
+ * Tells guests the host cancelled the event. Returns how many were sent.
+ * `pageStaysUp` when the host cancelled it rather than deleting it: each
+ * email links to the guest's invitation, which says it's cancelled.
+ */
 export async function sendEventCancelledEmails(opts: {
   event: EventDetails;
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string }[];
+  guests: { name: string; email: string; token?: string }[];
+  pageStaysUp?: boolean;
 }): Promise<{ sent: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
@@ -1309,6 +1362,8 @@ export async function sendEventCancelledEmails(opts: {
         hostName: opts.hostName,
         eventTitle: opts.event.title,
         date: opts.event.event_date ? formatEventDate(opts.event.event_date) : null,
+        note: opts.event.cancel_note ?? null,
+        invitationUrl: opts.pageStaysUp && guest.token ? guestRsvpUrl(opts.event.slug, guest.token) : null,
       }),
     })),
     opts,

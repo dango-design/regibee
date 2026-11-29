@@ -30,7 +30,11 @@ export function eventIcs(event: EventDetails, eventUrl: string): string | null {
   const times = calendarTimes(event);
   if (!times) return null;
 
-  const location = eventLocationText(event);
+  // With no place, the link to join online is where it happens.
+  const location = eventLocationText(event) || event.video_url || "";
+  const description = event.video_url
+    ? `RSVP and details: ${eventUrl}\nJoin online: ${event.video_url}`
+    : `RSVP and details: ${eventUrl}`;
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -44,7 +48,9 @@ export function eventIcs(event: EventDetails, eventUrl: string): string | null {
     times.allDay ? `DTEND;VALUE=DATE:${times.end}` : `DTEND:${calendarStamp(times.end)}`,
     `SUMMARY:${escapeIcs(event.title)}`,
     ...(location ? [`LOCATION:${escapeIcs(location)}`] : []),
-    `DESCRIPTION:${escapeIcs(`RSVP and details: ${eventUrl}`)}`,
+    // A cancelled event's file says so, so calendars that already have it can mark it.
+    ...(event.cancelled_at ? ["STATUS:CANCELLED"] : []),
+    `DESCRIPTION:${escapeIcs(description)}`,
     `URL:${eventUrl}`,
     "END:VEVENT",
     "END:VCALENDAR",

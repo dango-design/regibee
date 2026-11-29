@@ -12,6 +12,9 @@ import { ExchangeManager } from "@/components/exchange-manager";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { SignupSheetManager, SignupSheetStarter } from "@/components/signup-sheet-manager";
 import { GuestMessages } from "@/components/guest-messages";
+import { EventComments } from "@/components/event-comments";
+import { EventCancelledBanner } from "@/components/event-cancelled-banner";
+import { spotsLeft } from "@/lib/event-rsvp-rules";
 import { eventTheme, eventTypeLabel, exchangeKind, formatEventDate } from "@/lib/events";
 import { editSectionHref } from "@/lib/edit-event-sections";
 import { loadEventPage } from "@/lib/events-page";
@@ -56,6 +59,7 @@ export default async function ManageEventPage({
     audienceCounts,
     messages,
     time,
+    comments,
   } = data;
   const theme = eventTheme(event.event_type);
   const publicPath = `/e/${event.slug}`;
@@ -121,10 +125,15 @@ export default async function ManageEventPage({
               isOwner={isOwner}
               guestCount={guests.length}
               cancellationCount={cancellationRecipients(event, guests).length}
+              cancelled={Boolean(event.cancelled_at)}
             />
           </div>
         </div>
       </div>
+
+      {event.cancelled_at && (
+        <EventCancelledBanner eventId={event.id} note={event.cancel_note ?? null} isOwner={isOwner} />
+      )}
 
       {image === "failed" && (
         <p role="alert" className="mt-6 rounded-xl bg-error-secondary p-4 text-sm text-error-primary">
@@ -171,7 +180,19 @@ export default async function ManageEventPage({
             eventTitle={event.title}
             signups={signupsByGuest}
             questions={questions}
+            capacity={event.capacity ?? null}
+            spotsLeft={spotsLeft(event.capacity, guests)}
+            hostedBy={event.hosted_by}
           />
+          {comments && (
+            <EventComments
+              slug={event.slug}
+              token={null}
+              wall={comments}
+              timeZone={event.time_zone}
+              audienceNote="On the invitation, for guests on their own link."
+            />
+          )}
         </div>
 
         <aside className="flex flex-col gap-4">
@@ -192,9 +213,11 @@ export default async function ManageEventPage({
               </Link>
             )}
             <CardContent className="p-4">
-              <p className="text-sm text-tertiary">
-                {event.open_rsvp ? "Anyone with the link can RSVP." : "Only invited guests can RSVP."}
-              </p>
+              <ul className="flex flex-col gap-1 text-sm text-tertiary">
+                <li>{event.open_rsvp ? "Anyone with the link can RSVP." : "Only invited guests can RSVP."}</li>
+                {event.show_guest_list && <li>Guests see who&apos;s coming.</li>}
+                {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
+              </ul>
             </CardContent>
           </Card>
 

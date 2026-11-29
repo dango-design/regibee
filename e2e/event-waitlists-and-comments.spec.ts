@@ -1,0 +1,185 @@
+// Events catching up with other invitation apps: a guest limit with a
+// waitlist, RSVPs that close on the reply-by date, cancelling an event while
+// its page stays up, the guest list guests can see, the comment wall, and
+// RSVP notices to co-hosts.
+
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { createAccount, db, signIn, uniqueEmail, uniqueId } from "./fixtures";
+import { emailsTo, waitForEmail } from "./mailbox";
+import { addDays, dateIn } from "../src/lib/event-updates";
+
+type GuestRow = {
+  name: string;
+  email: string | null;
+  rsvp_status?: string;
+  party_size?: number;
+  invited_at?: string | null;
+};
+
+/** An event hosted by the given account, with these guests. Each comes back with their RSVP link. */
+async function createEvent(hostId: string, fields: Record<string, unknown>, guests: GuestRow[]) {
+  const id = uniqueId();
+  const { data: event, error } = await db
+    .from("events")
+    .insert({ owner_id: hostId, slug: `e2e-event-${id}`, title: `Game Night ${id}`, event_type: "gathering", ...fields })
+    .select("id, slug, title")
+    .single();
+  if (error) throw error;
+  const now = new Date().toISOString();
+  const { data: saved, error: guestError } = await db
+    .from("event_guests")
+    .insert(
+      guests.map((g) => ({
+        event_id: event.id,
+        name: g.name,
+        email: g.email,
+        token: randomUUID().replace(/-/g, ""),
+        rsvp_status: g.rsvp_status ?? "pending",
+        responded_at: (g.rsvp_status ?? "pending") === "pending" ? null : now,
+        party_size: g.party_size ?? (g.rsvp_status === "no" ? 0 : 1),
+        invited_at: g.invited_at ?? null,
+      })),
+    )
+    .select("id, name, email, token");
+  if (guestError) throw guestError;
+  return { event, guests: saved.map((g) => ({ ...g, rsvpPath: `/e/${event.slug}?g=${g.token}` })) };
+}
+
+async function answer(page: Page, path: string, choice: string, { change = false } = {}) {
+  await page.goto(path);
+  // A guest who already answered opens the form with the pencil first.
+  if (change) await page.getByRole("button", { name: "Change RSVP" }).click();
+  await expect(async () => {
+    await page.getByRole("button", { name: choice }).click();
+    await expect(page.getByRole("button", { name: choice })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass();
+  await page.getByRole("button", { name: "Send RSVP" }).click();
+}
+
+test("a yes past the guest limit joins the waitlist, and gets in when a spot opens", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const benEmail = uniqueEmail("ben");
+  const { event, guests } = await createEvent(host.id, { capacity: 2, max_party_size: 2 }, [
+    { name: "Ann", email: uniqueEmail("ann"), rsvp_status: "yes", party_size: 2 },
+    { name: "Ben", email: benEmail },
+  ]);
+  const [ann, ben] = guests;
+
+  await page.goto(ben.rsvpPath);
+  await expect(page.getByText("The event is full. Say you're going to join the waitlist.")).toBeVisible();
+  await answer(page, ben.rsvpPath, "Going");
+  await expect(page.getByRole("heading", { name: "You're on the waitlist" })).toBeVisible();
+  await waitForEmail(benEmail, `You're on the waitlist for ${event.title}`);
+  await waitForEmail(host.email, `Ben is on the waitlist for ${event.title}`);
+
+  // Ann can't come after all, which opens two spots: Ben gets in and hears so.
+  await answer(page, ann.rsvpPath, "Can't go", { change: true });
+  await expect(page.getByRole("heading", { name: "You can't make it" })).toBeVisible();
+  await expect
+    .poll(async () => (await db.from("event_guests").select("rsvp_status").eq("id", ben.id).single()).data?.rsvp_status)
+    .toBe("yes");
+  const admitted = await waitForEmail(benEmail, `You're in: ${event.title}`);
+  expect(admitted.html).toContain("A spot opened up");
+});
+
+test("RSVPs close after the reply-by date when the host asks", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const yesterday = addDays(dateIn("America/Los_Angeles"), -1);
+  const { guests } = await createEvent(
+    host.id,
+    { rsvp_by: yesterday, close_at_rsvp_by: true, time_zone: "America/Los_Angeles", event_date: addDays(yesterday, 10) },
+    [{ name: "Ann", email: uniqueEmail("ann") }],
+  );
+  await page.goto(guests[0].rsvpPath);
+  await expect(page.getByRole("heading", { name: "RSVPs are closed" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Your answer" })).toHaveCount(0);
+});
+
+test("the owner cancels an event: guests get the note and the page says it's cancelled", async ({ page, browser }) => {
+  const host = await createAccount("Hal Host");
+  const annEmail = uniqueEmail("ann");
+  const neverSentEmail = uniqueEmail("nina");
+  const { event, guests } = await createEvent(host.id, {}, [
+    { name: "Ann", email: annEmail, invited_at: new Date().toISOString() },
+    // Never sent the invitation, so she isn't told.
+    { name: "Nina", email: neverSentEmail },
+  ]);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel event" }).click();
+  await page.getByLabel("Note to guests (optional)").fill("Sorry, the power is out at our place.");
+  await page.getByRole("button", { name: "Cancel event" }).click();
+  await expect(page.getByRole("heading", { name: "This event is cancelled" })).toBeVisible();
+
+  const email = await waitForEmail(annEmail, `Cancelled: ${event.title}`);
+  expect(email.html).toContain("Sorry, the power is out at our place.");
+  expect(email.links.some((link) => link.includes(`/e/${event.slug}?g=`))).toBe(true);
+  expect(await emailsTo(neverSentEmail)).toHaveLength(0);
+
+  const guestPage = await (await browser.newContext()).newPage();
+  await guestPage.goto(guests[0].rsvpPath);
+  await expect(guestPage.getByRole("heading", { name: "This event is cancelled" })).toBeVisible();
+  await expect(guestPage.getByText("Sorry, the power is out at our place.")).toBeVisible();
+  await expect(guestPage.getByRole("group", { name: "Your answer" })).toHaveCount(0);
+  await guestPage.context().close();
+
+  // Undo puts it back, without emailing anyone.
+  await page.getByRole("button", { name: "Undo cancellation" }).click();
+  await expect(page.getByRole("heading", { name: "This event is cancelled" })).toHaveCount(0);
+  const { data: saved } = await db.from("events").select("cancelled_at").eq("id", event.id).single();
+  expect(saved?.cancelled_at).toBeNull();
+});
+
+test("guests on their own link see who's coming and post comments; the host deletes one", async ({ page, browser }) => {
+  const host = await createAccount("Hal Host");
+  const { event, guests } = await createEvent(host.id, { show_guest_list: true, allow_comments: true }, [
+    { name: "Ann", email: uniqueEmail("ann"), rsvp_status: "yes", party_size: 2 },
+    { name: "Ben", email: uniqueEmail("ben"), rsvp_status: "maybe" },
+    { name: "Cy", email: uniqueEmail("cy") },
+  ]);
+
+  await page.goto(guests[2].rsvpPath);
+  const whoIsComing = page.getByRole("region", { name: "Who's coming" });
+  await expect(whoIsComing.getByText("Ann +1")).toBeVisible();
+  await expect(whoIsComing.getByText("Ben")).toBeVisible();
+  await page.getByRole("textbox", { name: "Write a comment" }).fill("Who's bringing snacks?");
+  await page.getByRole("button", { name: "Post" }).click();
+  await expect(page.getByText("Who's bringing snacks?")).toBeVisible();
+
+  // Someone on the plain link sees only how many are going, and no comments.
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(`/e/${event.slug}`);
+  await expect(visitor.getByText("2 going")).toBeVisible();
+  await expect(visitor.getByText("Ann +1")).toHaveCount(0);
+  await expect(visitor.getByText("Who's bringing snacks?")).toHaveCount(0);
+  await visitor.context().close();
+
+  // The host sees it on their page and deletes it.
+  const hostPage = await (await browser.newContext()).newPage();
+  await signIn(hostPage, host);
+  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await expect(hostPage.getByText("Who's bringing snacks?")).toBeVisible();
+  await hostPage.getByRole("button", { name: "Delete" }).first().click();
+  await hostPage.getByRole("button", { name: "Delete" }).first().click();
+  await expect(hostPage.getByText("Who's bringing snacks?")).toHaveCount(0);
+  const { count } = await db.from("event_comments").select("id", { count: "exact", head: true }).eq("event_id", event.id);
+  expect(count).toBe(0);
+  await hostPage.context().close();
+});
+
+test("co-hosts get the RSVP email too", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const coHost = await createAccount("Cora Cohost");
+  const { event, guests } = await createEvent(host.id, { email_host_on_rsvp: true }, [
+    { name: "Ann", email: uniqueEmail("ann") },
+  ]);
+  await db.from("event_hosts").insert({ event_id: event.id, user_id: coHost.id });
+
+  await answer(page, guests[0].rsvpPath, "Going");
+  await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
+  await waitForEmail(host.email, `Ann is going to ${event.title}`);
+  await waitForEmail(coHost.email, `Ann is going to ${event.title}`);
+});

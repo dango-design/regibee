@@ -169,9 +169,11 @@ function EventCard({ event, today }: { event: EventsTabCard; today: string }) {
             {event.title}
           </Text>
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-            {/* The days left, or the date once it's past, as on the website. */}
-            {event.eventDate ? <Pill label={countdownLabel(event.eventDate, today, "personal")} tone="tint" icon="calendar" /> : null}
-            {event.coHost ? <Pill label="Co-host" icon="people" /> : null}
+            {/* The days left, or the date once it's past, as on the website. A cancelled event has none. */}
+            {event.eventDate && !event.cancelled ? (
+              <Pill label={countdownLabel(event.eventDate, today, "personal")} tone="tint" icon="calendar" />
+            ) : null}
+            {event.cancelled ? <Pill label="Cancelled" tone="danger" icon="block" /> : event.coHost ? <Pill label="Co-host" icon="people" /> : null}
           </View>
         </View>
         <Icon name="chevronRight" size={14} color={theme.textTertiary} />
@@ -210,11 +212,12 @@ function mergePast(past: EventsTabCard[], invitedPast: EventsTabInvite[]) {
   ].sort((a, b) => (b.event.eventDate ?? "").localeCompare(a.event.eventDate ?? ""));
 }
 
-const REPLY_PILLS: Record<RsvpStatus, { tone: "neutral" | "tint" | "success"; icon: IconName }> = {
+const REPLY_PILLS: Record<RsvpStatus, { tone: "neutral" | "tint" | "success" | "accent"; icon: IconName }> = {
   yes: { tone: "success", icon: "checkCircle" },
   maybe: { tone: "neutral", icon: "info" },
   no: { tone: "neutral", icon: "close" },
   pending: { tone: "tint", icon: "mail" },
+  waitlist: { tone: "accent", icon: "hourglass" },
 };
 
 /**
@@ -226,8 +229,8 @@ const REPLY_PILLS: Record<RsvpStatus, { tone: "neutral" | "tint" | "success"; ic
 function InviteCard({ event, today, showInvited = false }: { event: EventsTabInvite; today: string; showInvited?: boolean }) {
   const theme = useTheme();
   const reply = REPLY_PILLS[event.rsvp];
-  // Asking for a reply makes sense only before the event.
-  const needsReply = event.rsvp === "pending" && (!event.eventDate || event.eventDate >= today);
+  // Asking for a reply makes sense only before the event, and not once it's cancelled.
+  const needsReply = event.rsvp === "pending" && !event.cancelled && (!event.eventDate || event.eventDate >= today);
   const open = () => openSite(`/e/${event.slug}?g=${encodeURIComponent(event.guestToken)}`);
   return (
     <Card onPress={open} accessibilityRole="link">
@@ -247,7 +250,10 @@ function InviteCard({ event, today, showInvited = false }: { event: EventsTabInv
             {event.title}
           </Text>
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-            {event.eventDate ? <Pill label={countdownLabel(event.eventDate, today, "personal")} tone="tint" icon="calendar" /> : null}
+            {event.eventDate && !event.cancelled ? (
+              <Pill label={countdownLabel(event.eventDate, today, "personal")} tone="tint" icon="calendar" />
+            ) : null}
+            {event.cancelled ? <Pill label="Cancelled" tone="danger" icon="block" /> : null}
             {showInvited ? <Pill label="Invited" icon="mail" /> : null}
           </View>
         </View>

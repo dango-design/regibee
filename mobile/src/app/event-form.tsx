@@ -35,6 +35,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { EditEventSection } from "@shared/edit-event-sections";
+import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@shared/event-design";
+import { MAX_CAPACITY } from "@shared/event-rsvp-rules";
 import { changedParts, changeSummary } from "@shared/event-updates";
 import {
   COMMON_TIME_ZONES,
@@ -73,6 +75,7 @@ import {
 } from "@shared/event-steps";
 
 import { DateField } from "@/components/date-field";
+import { InvitationDesignField } from "@/components/event/invitation-design-field";
 import { ThemeColorField } from "@/components/event/theme-color-field";
 import { Icon } from "@/components/icon";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
@@ -284,6 +287,16 @@ function EventForm({
   const [remindDayBefore, setRemindDayBefore] = useState(data.event?.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(data.event?.auto_rsvp_reminder ?? true);
   const [notifyGuests, setNotifyGuests] = useState(true);
+  // A limit on how many come: "" for none. A yes past it joins the waitlist.
+  const [capacity, setCapacity] = useState(data.event?.capacity ? String(data.event.capacity) : "");
+  const [closeAtRsvpBy, setCloseAtRsvpBy] = useState(data.event?.close_at_rsvp_by ?? false);
+  const [videoUrl, setVideoUrl] = useState(data.event?.video_url ?? "");
+  // A new event shows guests who's coming and takes comments. Events made
+  // before these existed keep them off until the host turns them on.
+  const [showGuestList, setShowGuestList] = useState(data.event ? Boolean(data.event.show_guest_list) : true);
+  const [allowComments, setAllowComments] = useState(data.event ? Boolean(data.event.allow_comments) : true);
+  const [headerPattern, setHeaderPattern] = useState(data.event?.header_pattern ?? DEFAULT_EVENT_PATTERN);
+  const [titleFont, setTitleFont] = useState(data.event?.title_font ?? DEFAULT_TITLE_FONT);
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -527,6 +540,13 @@ function EventForm({
     notifyGuests: String(notifyGuests && changes.length > 0),
     giftNote,
     themeColor,
+    headerPattern,
+    titleFont,
+    capacity: capacity.trim(),
+    closeAtRsvpBy: String(closeAtRsvpBy && Boolean(rsvpBy)),
+    videoUrl,
+    showGuestList: String(showGuestList),
+    allowComments: String(allowComments),
     registryLinks: JSON.stringify(linked.map((r) => (r.link ? { link: r.link } : { id: r.id }))),
     exchangeEnabled: String(exchangeOn),
     exchangeKind: kind,
@@ -545,6 +565,10 @@ function EventForm({
         setTitleError(true);
         if (nav.open !== "details") move({ type: "open", id: "details" });
       }
+      return;
+    }
+    if (capacityWrong) {
+      setError(`Set the guest limit to a number from 1 to ${MAX_CAPACITY}, or leave it empty.`);
       return;
     }
     setSaving(true);
@@ -784,6 +808,72 @@ function EventForm({
     </>
   );
 
+  const designField = (
+    <InvitationDesignField
+      eventType={eventType}
+      hasPicture={Boolean(shownImage)}
+      value={{ color: themeColor, pattern: headerPattern, font: titleFont }}
+      onChange={(next) => {
+        setThemeColor(next.color);
+        setHeaderPattern(next.pattern);
+        setTitleFont(next.font);
+      }}
+    />
+  );
+
+  const videoField = (
+    <Field
+      label="Link to join online (optional)"
+      value={videoUrl}
+      onChangeText={setVideoUrl}
+      maxLength={500}
+      placeholder="zoom.us/j/123456789"
+      hint="Only people with the event link see it."
+      autoCapitalize="none"
+      autoCorrect={false}
+      keyboardType="url"
+      textContentType="URL"
+    />
+  );
+
+  const capacityNumber = Number(capacity.trim());
+  const capacityWrong =
+    capacity.trim() !== "" && (!Number.isInteger(capacityNumber) || capacityNumber < 1 || capacityNumber > MAX_CAPACITY);
+  /** The guest limit. */
+  const capacityField = (
+    <Field
+      label="Guest limit (optional)"
+      value={capacity}
+      onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ""))}
+      keyboardType="number-pad"
+      maxLength={4}
+      placeholder="No limit"
+      hint="Past it, people who say yes join a waitlist."
+      error={capacityWrong ? `Use a number from 1 to ${MAX_CAPACITY}.` : null}
+    />
+  );
+
+  /** Closing RSVPs, and what guests see of each other. They go in the RSVPs switches. */
+  const rsvpExtraSwitches = (
+    <>
+      {rsvpBy ? (
+        <>
+          <Divider inset={spacing.lg} />
+          <SwitchRow label="Close RSVPs after the reply-by date" value={closeAtRsvpBy} onValueChange={setCloseAtRsvpBy} />
+        </>
+      ) : null}
+      <Divider inset={spacing.lg} />
+      <SwitchRow
+        label="Guests see who's coming"
+        description="Their names, to other guests on the list."
+        value={showGuestList}
+        onValueChange={setShowGuestList}
+      />
+      <Divider inset={spacing.lg} />
+      <SwitchRow label="Guests can post comments on the invitation" value={allowComments} onValueChange={setAllowComments} />
+    </>
+  );
+
   const giftNoteField = (
     <View style={{ gap: spacing.sm }}>
       <Label>Gift note (optional)</Label>
@@ -993,6 +1083,7 @@ function EventForm({
                 hint="Only people with the event link see it."
                 textContentType="fullStreetAddress"
               />
+              {videoField}
             </>
           )}
           <StepFooter label={footerLabel("when")} onPress={() => finish("when")} primary={stepInfo.when.hasContent} />
@@ -1002,6 +1093,7 @@ function EventForm({
         <StepCard {...stepCard("invitation")}>
           {pictureField}
           <ThemeColorField value={themeColor} onChange={setThemeColor} />
+          {designField}
           <Field
             label="Hosted by (optional)"
             value={hostedBy}
@@ -1062,12 +1154,13 @@ function EventForm({
               Including the guest.
             </Text>
           </View>
+          {capacityField}
           <Section>
             <SwitchRow label="Anyone with the event link can RSVP" value={openRsvp} onValueChange={setOpenRsvp} />
             <Divider inset={spacing.lg} />
             <SwitchRow label="Ask how many kids are coming" value={askKids} onValueChange={changeAskKids} />
             <Divider inset={spacing.lg} />
-            <SwitchRow label="Email me when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
+            <SwitchRow label="Email the hosts when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
             <Divider inset={spacing.lg} />
             <SwitchRow label="Email everyone going a reminder the day before" value={remindDayBefore} onValueChange={setRemindDayBefore} />
             {rsvpBy ? (
@@ -1076,6 +1169,7 @@ function EventForm({
                 <SwitchRow label="Remind guests who haven't replied, 3 days before the reply-by date" value={autoRsvpReminder} onValueChange={setAutoRsvpReminder} />
               </>
             ) : null}
+            {rsvpExtraSwitches}
           </Section>
           <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
           <StepFooter label={footerLabel("rsvps")} onPress={() => finish("rsvps")} />
@@ -1135,6 +1229,7 @@ function EventForm({
         >
           {pictureField}
           <ThemeColorField value={themeColor} onChange={setThemeColor} />
+          {designField}
         </Group>
 
         <Group title="When" onLayout={(event) => sectionLayout("when", event)}>
@@ -1183,6 +1278,7 @@ function EventForm({
               hint="Only people with the event link see it."
               textContentType="fullStreetAddress"
             />
+            {videoField}
           </Group>
         )}
 
@@ -1216,6 +1312,7 @@ function EventForm({
               Including the guest.
             </Text>
           </View>
+          {capacityField}
           <Section>
             <SwitchRow
               label="Anyone with the event link can RSVP"
@@ -1229,7 +1326,7 @@ function EventForm({
               onValueChange={changeAskKids}
             />
             <Divider inset={spacing.lg} />
-            <SwitchRow label="Email me when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
+            <SwitchRow label="Email the hosts when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
             <Divider inset={spacing.lg} />
             <SwitchRow
               label="Email everyone going a reminder the day before"
@@ -1242,6 +1339,7 @@ function EventForm({
                 <SwitchRow label="Remind guests who haven't replied, 3 days before the reply-by date" value={autoRsvpReminder} onValueChange={setAutoRsvpReminder} />
               </>
             ) : null}
+            {rsvpExtraSwitches}
           </Section>
           <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
         </Group>

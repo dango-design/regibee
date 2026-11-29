@@ -6,6 +6,7 @@ import { RsvpForm } from "@/components/rsvp-form";
 import { PoweredByFooter } from "@/components/site-footer";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import { EventGroupGifts } from "@/components/event-group-gifts";
+import { EventComments } from "@/components/event-comments";
 import { getEventBySlug, loadInvitationPage } from "@/lib/invitation-page";
 import { formatEventDate, invitationReplyCta } from "@/lib/events";
 import { dateIn } from "@/lib/event-updates";
@@ -76,6 +77,12 @@ export default async function PublicEventPage({
           updates={page.updates}
           replyCta={invitationReplyCta(rsvp)}
           today={dateIn(page.event.time_zone)}
+          guestList={page.guestList}
+          comments={
+            page.comments ? (
+              <EventComments slug={page.slug} token={guestToken} wall={page.comments} timeZone={page.event.time_zone} />
+            ) : null
+          }
           // The reply comes right after the details: a guest answers before
           // browsing what to give. Group gifts come last.
           reply={
@@ -106,6 +113,9 @@ export default async function PublicEventPage({
                 signup={rsvp.signup}
                 mealTrain={rsvp.mealTrain}
                 questions={rsvp.questions}
+                closed={rsvp.closed === "passed" ? null : rsvp.closed}
+                rsvpBy={page.event.rsvp_by}
+                spotsLeft={rsvp.spotsLeft}
               />
             </>
           }

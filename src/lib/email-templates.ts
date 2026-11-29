@@ -595,6 +595,8 @@ export interface EventEmailDetails {
   locationName?: string | null;
   locationAddress?: string | null;
   mapUrl?: string | null;
+  /** A link for joining online, such as a video call. */
+  videoUrl?: string | null;
   imageUrl?: string | null;
   rsvpBy?: string | null;
   /** The registries the event links. */
@@ -634,6 +636,7 @@ function eventFactsBlock(event: EventEmailDetails): string {
     const map = event.mapUrl ? `<br/>${emailLink(event.mapUrl, "Map")}` : "";
     rows.push(`<strong>Where:</strong> ${place}${map}`);
   }
+  if (event.videoUrl) rows.push(`<strong>Join online:</strong> ${emailLink(event.videoUrl, event.videoUrl)}`);
   if (rows.length === 0) return "";
   return `<p style="${EMAIL_BOX_STYLE}">${rows.join("<br/><br/>")}</p>`;
 }
@@ -759,16 +762,20 @@ export function eventInvitationHtml(opts: {
   });
 }
 
-const RSVP_PHRASES: Record<"yes" | "no" | "maybe", string> = {
+const RSVP_PHRASES: Record<"yes" | "no" | "maybe" | "waitlist", string> = {
   yes: "You're going",
   maybe: "You might make it",
   no: "You can't make it",
+  waitlist: "You're on the waitlist",
 };
 
-/** Sent to a guest after they RSVP, when they gave an email address. */
+/**
+ * Sent to a guest after they RSVP, when they gave an email address. A "yes"
+ * that didn't fit under the event's limit is "waitlist".
+ */
 export function rsvpGuestConfirmationHtml(opts: {
   guestName: string;
-  status: "yes" | "no" | "maybe";
+  status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
   event: EventEmailDetails;
   /** The guest's own link, to change the answer. */
@@ -802,10 +809,12 @@ export function rsvpGuestConfirmationHtml(opts: {
   const thanks =
     opts.status === "no"
       ? "Thanks for letting the host know."
-      : opts.status === "maybe"
-        ? "Thanks for letting the host know. If your plans firm up, change your answer anytime."
-        : "Thanks for letting the host know. See you there!";
-  const calendar = opts.status !== "no" ? calendarLinks(opts.calendarUrl, opts.icsUrl) : "";
+      : opts.status === "waitlist"
+        ? "The event is full. If a spot opens up, you're in, and we'll email you."
+        : opts.status === "maybe"
+          ? "Thanks for letting the host know. If your plans firm up, change your answer anytime."
+          : "Thanks for letting the host know. See you there!";
+  const calendar = opts.status !== "no" && opts.status !== "waitlist" ? calendarLinks(opts.calendarUrl, opts.icsUrl) : "";
   const heading = mealTrain
     ? opts.status === "no"
       ? "You can't help this time"
@@ -840,7 +849,7 @@ export function rsvpGuestConfirmationHtml(opts: {
 export function rsvpHostNotificationHtml(opts: {
   hostName: string;
   guestName: string;
-  status: "yes" | "no" | "maybe";
+  status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
   note?: string | null;
   eventTitle: string;
@@ -865,9 +874,11 @@ export function rsvpHostNotificationHtml(opts: {
       : `${opts.guestName} signed up to help`
     : opts.status === "yes"
       ? `${opts.guestName} is going${party}`
-      : opts.status === "maybe"
-        ? `${opts.guestName} might come${party}`
-        : `${opts.guestName} can't make it`;
+      : opts.status === "waitlist"
+        ? `${opts.guestName} is on the waitlist${party}`
+        : opts.status === "maybe"
+          ? `${opts.guestName} might come${party}`
+          : `${opts.guestName} can't make it`;
   const pendingText = plural(opts.pending, "1 guest hasn't", `${opts.pending} guests haven't`);
   const counts = opts.mealTrain
     ? ""
@@ -886,7 +897,32 @@ export function rsvpHostNotificationHtml(opts: {
       ${opts.note ? emailQuote(opts.note, opts.guestName) : ""}
       ${counts ? `<p>${counts}</p>` : ""}
       ${emailButton(opts.manageUrl, "See your guest list")}`,
-    footer: `You're getting this because you asked to hear about RSVPs. You can turn these emails off on the event's Edit page.`,
+    footer: `You're getting this because you host this event and its hosts asked to hear about RSVPs. You can turn these emails off on the event's Edit page.`,
+  });
+}
+
+/** Sent to a guest on the waitlist when a spot opens and they're moved to going. */
+export function waitlistAdmittedHtml(opts: {
+  guestName: string;
+  partySize: number;
+  event: EventEmailDetails;
+  /** The guest's own link, to see the invitation or change the answer. */
+  rsvpUrl: string;
+  calendarUrl?: string | null;
+  icsUrl?: string | null;
+}): string {
+  const party = opts.partySize > 1 ? ` (${opts.partySize} people)` : "";
+  return emailLayout({
+    preheader: whenLine(opts.event) || "A spot opened up.",
+    eyebrow: opts.event.title,
+    heading: `You're in${party}`,
+    body: `
+      <p>A spot opened up, so you've moved off the waitlist. You're going!</p>
+      ${eventFactsBlock(opts.event)}
+      ${calendarLinks(opts.calendarUrl, opts.icsUrl)}
+      ${emailButton(opts.rsvpUrl, "See the invitation")}
+      <p style="${EMAIL_SMALL_STYLE}">Can't make it anymore? Use the same link to change your RSVP, so someone else can have the spot.</p>`,
+    footer: `You're getting this because you were on the waitlist for ${escapeHtml(opts.event.title)} on Regibee.`,
   });
 }
 
@@ -983,14 +1019,25 @@ export function eventCancelledHtml(opts: {
   eventTitle: string;
   /** "Saturday, March 14, 2026", when the event had a date. */
   date?: string | null;
+  /** What the host wrote when they cancelled. */
+  note?: string | null;
+  /**
+   * The guest's link to the invitation, which still says it's cancelled.
+   * Null when the host deleted the event, so the link no longer works.
+   */
+  invitationUrl?: string | null;
 }): string {
   const when = opts.date ? ` on ${escapeHtml(opts.date)}` : "";
   return emailLayout({
-    preheader: `${opts.hostName} cancelled it. Reply to this email to reach them.`,
+    preheader: opts.note?.trim()
+      ? opts.note.trim().slice(0, 120)
+      : `${opts.hostName} cancelled it. Reply to this email to reach them.`,
     eyebrow: `From ${opts.hostName}`,
     heading: `${opts.eventTitle} is cancelled`,
     body: `
-      <p>${escapeHtml(opts.hostName)} cancelled <strong>${escapeHtml(opts.eventTitle)}</strong>${when}. The invitation link no longer works.</p>
+      <p>${escapeHtml(opts.hostName)} cancelled <strong>${escapeHtml(opts.eventTitle)}</strong>${when}.${opts.invitationUrl ? "" : " The invitation link no longer works."}</p>
+      ${opts.note?.trim() ? emailQuote(opts.note.trim(), opts.hostName) : ""}
+      ${opts.invitationUrl ? emailLinks([{ href: opts.invitationUrl, label: "See the invitation" }]) : ""}
       <p>If you have questions, reply to this email to reach ${escapeHtml(opts.hostName)}.</p>`,
     footer: `You're getting this because you were on the guest list for ${escapeHtml(opts.eventTitle)} on Regibee.`,
   });

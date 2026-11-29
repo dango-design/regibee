@@ -157,9 +157,20 @@ function guestActions(guests: EventGuest[], setGuests: SetGuests, today: string)
     updateGuest: async (_eventId, guestId, changes) => {
       setGuests((current) =>
         current.map((g) =>
-          g.id === guestId ? { ...g, name: changes.name.trim(), email: changes.email?.toLowerCase() ?? null } : g,
+          g.id === guestId
+            ? {
+                ...g,
+                name: changes.name.trim(),
+                email: changes.email?.toLowerCase() ?? null,
+                ...(changes.phone !== undefined && { phone: changes.phone }),
+              }
+            : g,
         ),
       );
+      return ok;
+    },
+    markTexted: async (_eventId, guestId) => {
+      setGuests((current) => current.map((g) => (g.id === guestId && !g.invited_at ? { ...g, invited_at: now() } : g)));
       return ok;
     },
     removeGuest: async (_eventId, guestId) => {

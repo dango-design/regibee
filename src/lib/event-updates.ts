@@ -11,7 +11,7 @@ export type MessageAudience = "going" | "going_maybe" | "not_declined";
 export const MESSAGE_AUDIENCES: Record<MessageAudience, { label: string; statuses: string[] }> = {
   going: { label: "Everyone going", statuses: ["yes"] },
   going_maybe: { label: "Going and maybe", statuses: ["yes", "maybe"] },
-  not_declined: { label: "Everyone who hasn't said no", statuses: ["yes", "maybe", "pending"] },
+  not_declined: { label: "Everyone who hasn't said no", statuses: ["yes", "maybe", "pending", "waitlist"] },
 };
 
 export function isMessageAudience(value: unknown): value is MessageAudience {
@@ -76,6 +76,7 @@ export function someoneHasInvitation<T extends { email: string | null; rsvp_stat
     (g) =>
       g.rsvp_status === "yes" ||
       g.rsvp_status === "maybe" ||
+      g.rsvp_status === "waitlist" ||
       (g.rsvp_status === "pending" && (Boolean(g.invited_at) || !g.email)),
   );
 }
@@ -91,8 +92,8 @@ export function messageRecipients<T extends { email: string | null; rsvp_status:
 
 /**
  * Who hears that the date, time or place changed: everyone who said yes or
- * maybe, and everyone invited who hasn't answered yet. Not people who said no,
- * and not people who were never sent the invitation.
+ * maybe or is on the waitlist, and everyone invited who hasn't answered yet.
+ * Not people who said no, and not people who were never sent the invitation.
  */
 export function changeRecipients<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
   guests: T[],
@@ -100,7 +101,10 @@ export function changeRecipients<T extends { email: string | null; rsvp_status: 
   return guests.filter(
     (g): g is T & { email: string } =>
       Boolean(g.email) &&
-      (g.rsvp_status === "yes" || g.rsvp_status === "maybe" || (g.rsvp_status === "pending" && Boolean(g.invited_at))),
+      (g.rsvp_status === "yes" ||
+        g.rsvp_status === "maybe" ||
+        g.rsvp_status === "waitlist" ||
+        (g.rsvp_status === "pending" && Boolean(g.invited_at))),
   );
 }
 
@@ -209,15 +213,16 @@ export function isDaysBefore(
 // ── Cancelling an event ─────────────────────────────────────
 
 /**
- * Who gets the "cancelled" email when the owner deletes an event: guests who
- * were sent the invitation, still have an email address, and haven't said no.
- * Nobody, for an event whose day has passed.
+ * Who gets the "cancelled" email when the owner cancels or deletes an event:
+ * guests with an email address who haven't said no, and who were sent the
+ * invitation or answered it (someone who RSVPed from the event link was
+ * never sent it). Nobody, for an event whose day has passed.
  */
 export function cancellationRecipients<
-  G extends { email: string | null; invited_at: string | null; rsvp_status: string },
+  G extends { email: string | null; invited_at: string | null; rsvp_status: string; responded_at?: string | null },
 >(event: { event_date: string | null; time_zone: string | null }, guests: G[], now: Date = new Date()): G[] {
   if (event.event_date && event.event_date < dateIn(event.time_zone, now)) return [];
-  return guests.filter((g) => g.email && g.invited_at && g.rsvp_status !== "no");
+  return guests.filter((g) => g.email && (g.invited_at || g.responded_at) && g.rsvp_status !== "no");
 }
 
 /** The line the delete dialog adds when guests will be emailed, or "". */

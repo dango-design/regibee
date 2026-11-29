@@ -16,9 +16,11 @@ import { usuallyHasGifts } from "@shared/occasions";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { CancelEventDialog, CancelledBanner } from "@/components/event/cancel-event";
 import { ExchangePanel } from "@/components/event/exchange-panel";
 import { GuestsPanel } from "@/components/event/guests-panel";
 import { HostsPanel } from "@/components/event/hosts-panel";
+import { CommentWall } from "@/components/invitation/comments";
 import { MessagesPanel } from "@/components/event/messages-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
 import { Icon } from "@/components/icon";
@@ -42,6 +44,7 @@ export default function EventScreen() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const data = page.data;
 
   if (!data) {
@@ -49,6 +52,9 @@ export default function EventScreen() {
   }
 
   const { event } = data;
+  const cancelled = Boolean(event.cancelled_at);
+  // Guests who get the "cancelled" email. A cancelled event emails nobody when it's deleted.
+  const cancellationCount = cancellationRecipients(data.event, data.guests).length;
   // A potluck or a game night usually has no gifts. Until the host adds some,
   // the screen offers them with one line instead of a card, like the website.
   const showGiftsCard =
@@ -107,6 +113,16 @@ export default function EventScreen() {
     },
     { label: "Preview", icon: "eye", onPress: () => openSite(publicUrl) },
     { label: "Plan it again", icon: "refresh", onPress: planAgain },
+    ...(data.isOwner && !cancelled
+      ? [
+          {
+            label: "Cancel event",
+            icon: "block" as const,
+            destructive: true,
+            onPress: () => setConfirmingCancel(true),
+          },
+        ]
+      : []),
     ...(data.isOwner
       ? [
           {
@@ -216,6 +232,8 @@ export default function EventScreen() {
           ) : null}
         </View>
 
+        {cancelled ? <CancelledBanner eventId={event.id} note={event.cancel_note ?? null} isOwner={data.isOwner} /> : null}
+
         <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
           {event.image_url ? (
             <Image
@@ -235,9 +253,21 @@ export default function EventScreen() {
             </Pressable>
           )}
           <View style={{ padding: spacing.lg, gap: spacing.sm }}>
-            <Text variant="footnote" tone="tertiary">
-              {event.open_rsvp ? "Anyone with the link can RSVP." : "Only invited guests can RSVP."}
-            </Text>
+            <View style={{ gap: 2 }}>
+              <Text variant="footnote" tone="tertiary">
+                {event.open_rsvp ? "Anyone with the link can RSVP." : "Only invited guests can RSVP."}
+              </Text>
+              {event.show_guest_list ? (
+                <Text variant="footnote" tone="tertiary">
+                  Guests see who&apos;s coming.
+                </Text>
+              ) : null}
+              {event.close_at_rsvp_by && event.rsvp_by ? (
+                <Text variant="footnote" tone="tertiary">
+                  RSVPs close after {formatEventDate(event.rsvp_by)}.
+                </Text>
+              ) : null}
+            </View>
             <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
               <Button
                 title={event.image_url ? "Change picture" : "Upload picture"}
@@ -301,6 +331,15 @@ export default function EventScreen() {
         {data.signupSheet ? <SignupPanel data={data} /> : <SignupStarter eventId={event.id} />}
 
         <GuestsPanel data={data} />
+        {data.comments ? (
+          <CommentWall
+            slug={event.slug}
+            token={null}
+            wall={data.comments}
+            timeZone={event.time_zone}
+            audienceNote="On the invitation, for guests on their own link."
+          />
+        ) : null}
         <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
         <HostsPanel data={data} onLeft={() => router.back()} />
         {!showGiftsCard ? (
@@ -309,6 +348,14 @@ export default function EventScreen() {
           </Text>
         ) : null}
       </KeyboardScrollView>
+      {data.isOwner && !cancelled ? (
+        <CancelEventDialog
+          visible={confirmingCancel}
+          onClose={() => setConfirmingCancel(false)}
+          eventId={event.id}
+          cancellationCount={cancellationCount}
+        />
+      ) : null}
       <ConfirmDelete
         visible={confirmingDelete}
         onClose={() => setConfirmingDelete(false)}
@@ -317,7 +364,7 @@ export default function EventScreen() {
           data.guests.length > 0
             ? `The event page stops working and the guest list of ${data.guests.length} is deleted.`
             : "The event page stops working.",
-          cancellationNotice(cancellationRecipients(data.event, data.guests).length),
+          cancelled ? "" : cancellationNotice(cancellationCount),
           "This can't be undone.",
         ]
           .filter(Boolean)

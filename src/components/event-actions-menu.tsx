@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MoreHorizontal, Repeat, Trash2 } from "lucide-react";
+import { Ban, Loader2, MoreHorizontal, Repeat, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import {
@@ -14,42 +14,51 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
-import { deleteEvent, planEventAgain } from "@/lib/actions/events";
+import { TextArea } from "@/components/base/textarea/textarea";
+import { cancelEvent, deleteEvent, planEventAgain } from "@/lib/actions/events";
 import { cancellationNotice } from "@/lib/event-updates";
 import { deletePhrase } from "@/lib/delete-confirmation";
 
-type Choice = "plan-again" | "delete";
+type Choice = "plan-again" | "cancel" | "delete";
 
 type PlanAction = (eventId: string) => Promise<{ error: string } | { error: null; id: string }>;
 type DeleteAction = (eventId: string) => Promise<{ error: string | null } | undefined | void>;
+type CancelAction = (eventId: string, note: string) => Promise<{ error: string } | { error: null; emailed: number }>;
 
 /**
  * The "More actions" menu beside Edit on an event's page. It holds actions
- * hosts use rarely: "Plan it again" and, for the owner, "Delete event". Each
- * one opens a dialog that says what it does and asks before doing it.
+ * hosts use rarely: "Plan it again" and, for the owner, "Cancel event" and
+ * "Delete event". Each one opens a dialog that says what it does and asks
+ * before doing it. Cancelling keeps the page up, saying it's cancelled.
  */
 export function EventActionsMenu({
   eventId,
   isOwner,
   guestCount,
   cancellationCount = 0,
+  cancelled = false,
   planAction = planEventAgain,
   deleteAction = deleteEvent,
+  cancelAction = cancelEvent,
 }: {
   eventId: string;
   /** Only the owner can delete the event. */
   isOwner: boolean;
   guestCount: number;
-  /** How many guests get the "cancelled" email if the event is deleted (cancellationRecipients). */
+  /** How many guests get the "cancelled" email if the event is cancelled or deleted (cancellationRecipients). */
   cancellationCount?: number;
+  /** The event is already cancelled: no Cancel, and deleting emails nobody. */
+  cancelled?: boolean;
   /** Stand-ins for the server actions. The demo and stories pass them. */
   planAction?: PlanAction;
   deleteAction?: DeleteAction;
+  cancelAction?: CancelAction;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<Choice | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
 
   const choose = (choice: Choice) => {
     setError("");
@@ -71,6 +80,19 @@ export function EventActionsMenu({
       return;
     }
     router.push(`/dashboard/events/${result.id}/edit`);
+  };
+
+  const cancel = async () => {
+    setWorking(true);
+    setError("");
+    const result = await cancelAction(eventId, note);
+    setWorking(false);
+    if (result.error !== null) {
+      setError(result.error);
+      return;
+    }
+    setOpen(null);
+    router.refresh();
   };
 
   const remove = async () => {
@@ -99,6 +121,7 @@ export function EventActionsMenu({
           >
             <Dropdown.Item id="plan-again" icon={Repeat} label="Plan it again" />
             {isOwner && <Dropdown.Separator />}
+            {isOwner && !cancelled && <Dropdown.Item id="cancel" icon={Ban} label="Cancel event" destructive />}
             {isOwner && <Dropdown.Item id="delete" icon={Trash2} label="Delete event" destructive />}
           </Dropdown.Menu>
         </Dropdown.Popover>
@@ -131,6 +154,48 @@ export function EventActionsMenu({
         </DialogContent>
       </Dialog>
 
+      {isOwner && !cancelled && (
+        <Dialog open={open === "cancel"} onOpenChange={onOpenChange}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Cancel this event?</DialogTitle>
+              <DialogDescription>
+                {[
+                  "The invitation stays up and says it's cancelled. RSVPs and reminders stop.",
+                  cancellationNotice(cancellationCount),
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </DialogDescription>
+            </DialogHeader>
+            <TextArea
+              label="Note to guests (optional)"
+              value={note}
+              onChange={setNote}
+              maxLength={1000}
+              rows={3}
+              placeholder="So sorry, we're under the weather. We'll pick a new date soon!"
+            />
+            {error && (
+              <p role="alert" className="text-sm text-error-primary">
+                {error}
+              </p>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setOpen(null)} disabled={working}>
+                Keep it
+              </Button>
+              <Button variant="destructive" onClick={cancel} disabled={working}>
+                <span className="inline-flex items-center gap-1.5">
+                  {working && <Loader2 className="size-4 animate-spin" />}
+                  Cancel event
+                </span>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {isOwner && (
         <ConfirmDeleteDialog
           open={open === "delete"}
@@ -140,7 +205,7 @@ export function EventActionsMenu({
             guestCount > 0
               ? `The event page stops working and the guest list of ${guestCount} is deleted.`
               : "The event page stops working.",
-            cancellationNotice(cancellationCount),
+            cancelled ? "" : cancellationNotice(cancellationCount),
             "This can't be undone.",
           ]
             .filter(Boolean)

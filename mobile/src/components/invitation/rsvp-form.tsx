@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { formatEventDate } from "@shared/events";
 import type { InvitationPageData } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
 import { answerLabel, answerLines, plusOneCount, readAnswers, type RsvpAnswers, type RsvpQuestion } from "@shared/rsvp-questions";
@@ -40,10 +41,11 @@ const MEAL_TRAIN_ANSWERS: { value: Answer; label: string; icon: IconName }[] = [
   { value: "no", label: "Not this time", icon: "close" },
 ];
 
-const SUMMARY: Record<Answer, string> = {
+const SUMMARY: Record<Answer | "waitlist", string> = {
   yes: "You're going",
   maybe: "You're maybe attending",
   no: "You can't make it",
+  waitlist: "You're on the waitlist",
 };
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
@@ -52,7 +54,7 @@ function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
 
 /** The answer just sent, shown until the reloaded invitation brings it back. */
 interface Saved {
-  status: Answer;
+  status: Answer | "waitlist";
   partySize: number;
   kidsCount: number;
   note: string | null;
@@ -89,6 +91,11 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   const { run } = useRunEventAction();
   const { rsvp } = page;
   const { guest, exchange, signup, mealTrain, questions, maxPartySize, askKids, passed } = rsvp;
+  // Older servers don't send these.
+  const closed = rsvp.closed === "passed" ? null : (rsvp.closed ?? null);
+  const spotsLeft = rsvp.spotsLeft ?? null;
+  // RSVPs closed for good: the day passed, the host closed them, or the event is cancelled.
+  const locked = passed || Boolean(closed);
   const token = page.guestToken;
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
   const everyone = exchange?.kind === "everyone";
@@ -104,7 +111,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
     saved ??
     (guest && guest.status !== "pending"
       ? {
-          status: guest.status as Answer,
+          status: guest.status as Answer | "waitlist",
           partySize: guest.partySize,
           kidsCount: guest.kidsCount ?? 0,
           note: guest.note,
@@ -115,7 +122,8 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       : null);
   const responded = current?.status ?? null;
   const [editing, setEditing] = useState(!responded);
-  const [answer, setAnswer] = useState<Answer | null>(responded);
+  // Someone on the waitlist said yes, so the form starts on Going.
+  const [answer, setAnswer] = useState<Answer | null>(responded === "waitlist" ? "yes" : responded);
   const [partySize, setPartySize] = useState(Math.max(guest?.partySize ?? 1, 1));
   const [kids, setKids] = useState(guest?.kidsCount ?? 0);
   const [note, setNote] = useState(guest?.note ?? "");
@@ -132,6 +140,9 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   const answers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
   const heading = guest ? `Hi ${guest.name}, ${question}` : question[0].toUpperCase() + question.slice(1);
+
+  // A cancelled event's invitation says so at the top. There's nothing to answer.
+  if (closed === "cancelled") return null;
 
   if (!guest && !rsvp.openRsvp) {
     return (
@@ -160,7 +171,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       <RsvpBox
         // Changing an answer is rare, so it's a small pencil beside the heading, not a button in the card.
         action={
-          !passed ? (
+          !locked ? (
             <IconButton icon="edit" size={18} color={theme.textSecondary} accessibilityLabel={changeLabel} onPress={() => setEditing(true)} />
           ) : null
         }
@@ -177,8 +188,17 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         }
       >
         <Text variant="callout" tone="tertiary">
-          {current.status === "no" ? "Thanks for letting the host know." : "Thanks! The host has your answer."}
+          {current.status === "no"
+            ? "Thanks for letting the host know."
+            : current.status === "waitlist"
+              ? "The event is full. If a spot opens up, you're in."
+              : "Thanks! The host has your answer."}
         </Text>
+        {closed === "deadline" ? (
+          <Text variant="footnote" tone="tertiary">
+            RSVPs are closed. To change your answer, get in touch with the host.
+          </Text>
+        ) : null}
         {exchange && !everyone && !exchangeOnly && current.status !== "no" ? (
           <Text variant="footnote" tone="secondary">
             {current.inExchange ? "You're in the gift exchange." : "You're not in the gift exchange."}
@@ -234,6 +254,27 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
     );
   }
 
+  if (closed === "deadline") {
+    return (
+      <RsvpBox heading="RSVPs are closed">
+        <Text variant="callout" tone="tertiary">
+          {page.event.rsvp_by ? `The host asked for replies by ${formatEventDate(page.event.rsvp_by)}. ` : ""}Get in touch with the host.
+        </Text>
+      </RsvpBox>
+    );
+  }
+
+  // A guest already going keeps their spots. Anyone else saying yes may join the waitlist.
+  const holdsSpots = guest?.status === "yes";
+  const spotsText =
+    spotsLeft === null || holdsSpots
+      ? null
+      : spotsLeft === 0
+        ? "The event is full. Say you're going to join the waitlist."
+        : spotsLeft <= 10
+          ? `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left.`
+          : null;
+
   const attending = answer === "yes" || answer === "maybe";
   const showPartySize = !noParty && maxPartySize > 1 && attending;
   const showKids = askKids && attending && !noParty;
@@ -278,7 +319,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
     setError("");
     const kidsCount = showKids ? Math.min(kids, size) : 0;
     try {
-      const result = await run<{ token?: string }>("events.submitRsvp", {
+      const result = await run<{ token?: string; waitlisted?: boolean }>("events.submitRsvp", {
         slug: page.slug,
         token,
         name: guest ? undefined : name,
@@ -298,7 +339,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       });
       haptic("success");
       setSaved({
-        status: answer,
+        status: result?.waitlisted ? "waitlist" : answer,
         partySize: answer === "no" ? 0 : size,
         kidsCount,
         note: note.trim() || null,
@@ -362,6 +403,11 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           );
         })}
       </View>
+      {spotsText ? (
+        <Text variant="footnote" tone="tertiary">
+          {spotsText}
+        </Text>
+      ) : null}
 
       {!guest ? (
         <>

@@ -33,6 +33,8 @@ import { defaultQuestions, storedQuestions, type RsvpQuestion } from "@/lib/rsvp
 import { changedParts, changeSummary } from "@/lib/event-updates";
 import { cx } from "@/lib/utils/cx";
 import { ThemeColorField } from "@/components/theme-color-field";
+import { InvitationDesignField, type InvitationDesign } from "@/components/invitation-design-field";
+import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@/lib/event-design";
 import { ChoiceChip, StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
@@ -76,6 +78,13 @@ type Values = Pick<
   | "remind_day_before"
   | "auto_rsvp_reminder"
   | "theme_color"
+  | "capacity"
+  | "close_at_rsvp_by"
+  | "video_url"
+  | "show_guest_list"
+  | "allow_comments"
+  | "header_pattern"
+  | "title_font"
 >;
 
 /** A registry on the form's list of links. */
@@ -183,6 +192,18 @@ export function EventForm({
   const [remindDayBefore, setRemindDayBefore] = useState(initial.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(initial.auto_rsvp_reminder ?? true);
   const [notifyGuests, setNotifyGuests] = useState(true);
+  // A limit on how many come: "" for none. A yes past it joins the waitlist.
+  const [capacity, setCapacity] = useState(initial.capacity ? String(initial.capacity) : "");
+  const [closeAtRsvpBy, setCloseAtRsvpBy] = useState(initial.close_at_rsvp_by ?? false);
+  const [videoUrl, setVideoUrl] = useState(initial.video_url ?? "");
+  // A new event shows guests who's coming and takes comments. Events made
+  // before these existed keep them off until the host turns them on.
+  const [showGuestList, setShowGuestList] = useState(eventId ? Boolean(initial.show_guest_list) : true);
+  const [allowComments, setAllowComments] = useState(eventId ? Boolean(initial.allow_comments) : true);
+  const [design, setDesign] = useState<Omit<InvitationDesign, "color">>({
+    pattern: initial.header_pattern ?? DEFAULT_EVENT_PATTERN,
+    font: initial.title_font ?? DEFAULT_TITLE_FONT,
+  });
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -401,6 +422,13 @@ export function EventForm({
     data.set("notifyGuests", String(notifyGuests && changes.length > 0));
     data.set("giftNote", giftNote);
     data.set("themeColor", themeColor);
+    data.set("headerPattern", design.pattern);
+    data.set("titleFont", design.font);
+    data.set("capacity", capacity);
+    data.set("closeAtRsvpBy", String(closeAtRsvpBy && Boolean(rsvpBy)));
+    data.set("videoUrl", videoUrl);
+    data.set("showGuestList", String(showGuestList));
+    data.set("allowComments", String(allowComments));
     data.set("registryLinks", JSON.stringify(linked.map((r) => (r.link ? { link: r.link } : { id: r.id }))));
     data.set("exchangeEnabled", String(exchangeOn));
     data.set("exchangeKind", kind);
@@ -634,6 +662,64 @@ export function EventForm({
     </>
   );
 
+  const designField = (
+    <InvitationDesignField
+      eventType={eventType}
+      hasPicture={Boolean(shownImage)}
+      value={{ color: themeColor, ...design }}
+      onChange={(next) => {
+        setThemeColor(next.color);
+        setDesign({ pattern: next.pattern, font: next.font });
+      }}
+    />
+  );
+
+  const videoField = (
+    <Input
+      label="Link to join online (optional)"
+      type="url"
+      value={videoUrl}
+      onChange={setVideoUrl}
+      maxLength={500}
+      placeholder="zoom.us/j/123456789"
+      hint="Only people with the event link see it."
+      className="sm:col-span-2"
+    />
+  );
+
+  /** The guest limit, closing RSVPs, and what guests see of each other. */
+  const rsvpExtraFields = (
+    <>
+      <Input
+        label="Guest limit (optional)"
+        type="number"
+        inputMode="numeric"
+        value={capacity}
+        onChange={setCapacity}
+        placeholder="No limit"
+        hint="Past it, people who say yes join a waitlist."
+      />
+      {rsvpBy && (
+        <Checkbox
+          isSelected={closeAtRsvpBy}
+          onChange={setCloseAtRsvpBy}
+          label={<span className="font-normal">Close RSVPs after the reply-by date</span>}
+        />
+      )}
+      <Checkbox
+        isSelected={showGuestList}
+        onChange={setShowGuestList}
+        label={<span className="font-normal">Guests see who&apos;s coming</span>}
+        hint="Their names, to other guests on the list."
+      />
+      <Checkbox
+        isSelected={allowComments}
+        onChange={setAllowComments}
+        label={<span className="font-normal">Guests can post comments on the invitation</span>}
+      />
+    </>
+  );
+
   const giftNoteField = (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium text-secondary">Gift note (optional)</p>
@@ -846,6 +932,7 @@ export function EventForm({
                 hint="Only people with the event link see it."
                 className="sm:col-span-2"
               />
+              {videoField}
             </>
           )}
         </div>
@@ -862,6 +949,7 @@ export function EventForm({
         <div className="flex flex-col gap-4">
           {pictureField}
           <ThemeColorField value={themeColor} onChange={setThemeColor} />
+          {designField}
           <Input
             label="Hosted by (optional)"
             value={hostedBy}
@@ -931,7 +1019,7 @@ export function EventForm({
           <Checkbox
             isSelected={emailHost}
             onChange={setEmailHost}
-            label={<span className="font-normal">Email me when someone RSVPs</span>}
+            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
           />
           <Checkbox
             isSelected={remindDayBefore}
@@ -945,6 +1033,7 @@ export function EventForm({
               label={<span className="font-normal">Remind guests who haven't replied, 3 days before the reply-by date</span>}
             />
           )}
+          {rsvpExtraFields}
           <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
         </div>
         <StepFooter label={footerLabel("rsvps")} onClick={() => finish("rsvps")} />
@@ -1040,6 +1129,7 @@ export function EventForm({
           <div className="flex flex-col gap-6">
             {pictureField}
             <ThemeColorField value={themeColor} onChange={setThemeColor} />
+            {designField}
           </div>
         </Section>
 
@@ -1087,6 +1177,7 @@ export function EventForm({
               placeholder={"123 Main St\nSan Francisco, CA 94102"}
               hint="Only people with the event link see it."
             />
+            {videoField}
           </Section>
         )}
 
@@ -1125,7 +1216,7 @@ export function EventForm({
           <Checkbox
             isSelected={emailHost}
             onChange={setEmailHost}
-            label={<span className="font-normal">Email me when someone RSVPs</span>}
+            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
           />
           <Checkbox
             isSelected={remindDayBefore}
@@ -1139,6 +1230,7 @@ export function EventForm({
               label={<span className="font-normal">Remind guests who haven't replied, 3 days before the reply-by date</span>}
             />
           )}
+          {rsvpExtraFields}
           <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
         </Section>
 

@@ -14,7 +14,11 @@ export const EVENT_TYPES = OCCASION_IDS;
 
 export type EventType = OccasionId;
 
-export type RsvpStatus = "pending" | "yes" | "no" | "maybe";
+/**
+ * A guest's answer. "waitlist" is a yes that didn't fit under the event's
+ * limit (src/lib/event-rsvp-rules.ts): the guest waits for a spot.
+ */
+export type RsvpStatus = "pending" | "yes" | "no" | "maybe" | "waitlist";
 
 export interface EventDetails {
   id: string;
@@ -63,6 +67,24 @@ export interface EventDetails {
   theme_color?: string | null;
   /** The event date the last day-before reminder went out for. */
   reminded_for?: string | null;
+  /** Most people who can say yes, counting each party. Null for no limit (src/lib/event-rsvp-rules.ts). */
+  capacity?: number | null;
+  /** RSVPs close after rsvp_by. */
+  close_at_rsvp_by?: boolean;
+  /** When a host cancelled the event, which keeps its page up saying so. */
+  cancelled_at?: string | null;
+  /** What the host said when they cancelled. */
+  cancel_note?: string | null;
+  /** A link for joining online, such as a video call. */
+  video_url?: string | null;
+  /** Guests on their own link see who's coming (src/lib/event-guest-list.ts). */
+  show_guest_list?: boolean;
+  /** Guests on their own link can post comments on the invitation. */
+  allow_comments?: boolean;
+  /** The pattern on the invitation's band, or null for dots (src/lib/event-design.ts). */
+  header_pattern?: string | null;
+  /** The font of the invitation's name, or null for the site's own. */
+  title_font?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -72,6 +94,8 @@ export interface EventGuest {
   event_id: string;
   name: string;
   email: string | null;
+  /** For texting the guest their link from the host's phone (src/lib/text-invites.ts). Only hosts see it. */
+  phone?: string | null;
   token: string;
   rsvp_status: RsvpStatus;
   party_size: number;
@@ -309,6 +333,7 @@ export const RSVP_LABELS: Record<RsvpStatus, string> = {
   maybe: "Maybe",
   no: "Can't go",
   pending: "No reply",
+  waitlist: "Waitlist",
 };
 
 /** A guest's own reply, as their Events tab shows it on an event they're invited to. */
@@ -317,6 +342,7 @@ export const MY_RSVP_LABELS: Record<RsvpStatus, string> = {
   maybe: "You said maybe",
   no: "You can't go",
   pending: "You haven't replied",
+  waitlist: "You're on the waitlist",
 };
 
 export interface RsvpSummary {
@@ -330,6 +356,8 @@ export interface RsvpSummary {
   maybeHeadcount: number;
   no: number;
   pending: number;
+  /** Guests waiting for a spot, when the event has a limit. */
+  waitlist: number;
   /** Guests who have been emailed an invitation. */
   invited: number;
 }
@@ -345,6 +373,7 @@ export function summarizeRsvps(
     maybeHeadcount: 0,
     no: 0,
     pending: 0,
+    waitlist: 0,
     invited: 0,
   };
   for (const guest of guests) {
@@ -356,10 +385,17 @@ export function summarizeRsvps(
   return summary;
 }
 
-/** "4 going · 1 maybe · 3 no reply", or "No guests yet". Event cards show it. */
-export function rsvpStatsText(summary: Pick<RsvpSummary, "guests" | "attending" | "maybe" | "pending">): string {
+/** "4 going · 1 maybe · 2 waiting · 3 no reply", or "No guests yet". Event cards show it. */
+export function rsvpStatsText(
+  summary: Pick<RsvpSummary, "guests" | "attending" | "maybe" | "pending"> & Partial<Pick<RsvpSummary, "waitlist">>,
+): string {
   if (summary.guests === 0) return "No guests yet";
-  return [`${summary.attending} going`, summary.maybe > 0 ? `${summary.maybe} maybe` : null, `${summary.pending} no reply`]
+  return [
+    `${summary.attending} going`,
+    summary.maybe > 0 ? `${summary.maybe} maybe` : null,
+    summary.waitlist ? `${summary.waitlist} waiting` : null,
+    `${summary.pending} no reply`,
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -566,7 +602,8 @@ export function googleCalendarUrl(
   event: Pick<
     EventDetails,
     "title" | "event_date" | "start_time" | "end_time" | "time_zone" | "location_name" | "location_address"
-  >,
+  > &
+    Partial<Pick<EventDetails, "video_url">>,
   eventUrl: string,
 ): string | null {
   const times = calendarTimes(event);
@@ -578,9 +615,10 @@ export function googleCalendarUrl(
     action: "TEMPLATE",
     text: event.title,
     dates,
-    details: `RSVP and details: ${eventUrl}`,
+    details: event.video_url ? `RSVP and details: ${eventUrl}\nJoin online: ${event.video_url}` : `RSVP and details: ${eventUrl}`,
   });
-  const location = eventLocationText(event);
+  // With no place, the link to join online is where it happens.
+  const location = eventLocationText(event) || event.video_url || "";
   if (location) params.set("location", location);
   return `https://calendar.google.com/calendar/render?${params}`;
 }
@@ -607,8 +645,10 @@ export function invitationReplyCta(rsvp: {
   openRsvp: boolean;
   passed: boolean;
   mealTrain: boolean;
+  /** RSVPs are closed for another reason: the reply-by date or a cancellation. */
+  closed?: string | null;
 }): string | null {
-  if (rsvp.passed) return null;
+  if (rsvp.passed || rsvp.closed) return null;
   if (rsvp.guest ? rsvp.guest.status !== "pending" : !rsvp.openRsvp) return null;
   return rsvp.mealTrain ? "Sign up to help" : "RSVP";
 }
