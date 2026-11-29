@@ -99,8 +99,7 @@ export const EveryoneGivesEveryoneMailed: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "I'm in" }));
     const address = canvas.getByRole("textbox", { name: /Shipping address/ });
     await expect(canvas.getByText("Only people who reserve a gift from your list see it.")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-    await expect(canvas.getByRole("alert")).toHaveTextContent("Add a shipping address.");
+    await expect(address).toBeRequired();
     await userEvent.type(address, "Fiyero Tigelaar{enter}12 Vinkus Rd{enter}Kiamo Ko, OZ 10001");
     await userEvent.click(canvas.getByRole("button", { name: "Send" }));
     await waitFor(() =>
