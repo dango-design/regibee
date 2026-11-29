@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { fn } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
+import type { GroupEvent } from "@/lib/groups";
 import { GroupManager } from "./group-manager";
 
 const ok = fn(async () => ({ error: null }));
@@ -32,8 +33,45 @@ const meta: Meta<typeof GroupManager> = {
 export default meta;
 type Story = StoryObj<typeof GroupManager>;
 
-/** A new group: no exchange yet, and no lists shared with it. */
+const lastYearsExchange: GroupEvent = {
+  id: "event-2025",
+  slug: "the-chens-gift-exchange-k2m9",
+  title: "The Chens gift exchange",
+  event_date: "2025-12-20",
+  created_at: "2025-11-01T10:00:00Z",
+  hasExchange: true,
+  drawn: true,
+  exchangeKind: "draw",
+  finished: true,
+};
+
+const summerBbq: GroupEvent = {
+  id: "event-bbq",
+  slug: "summer-bbq-p3x8",
+  title: "Summer BBQ",
+  event_date: "2026-07-04",
+  created_at: "2026-06-01T10:00:00Z",
+  hasExchange: false,
+  drawn: false,
+  exchangeKind: "draw",
+  finished: false,
+};
+
+/** A new group: no exchange yet, and no lists shared with it. The owner picks how gifts work. */
 export const NewGroup: Story = {};
+
+/** Everyone gives everyone picked for the group's first exchange. */
+export const EveryoneGivesEveryonePicked: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const everyone = canvas.getByRole("button", { name: /Everyone gives everyone/ });
+    await userEvent.click(everyone);
+    await expect(everyone).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(canvas.getByRole("button", { name: "Start a gift exchange" }));
+    await expect(args.actions?.startExchange).toHaveBeenCalledWith("group-1", "everyone");
+  },
+};
 
 /**
  * A family that ran a Secret Santa last year. Starting this year's copies it,
@@ -41,27 +79,19 @@ export const NewGroup: Story = {};
  */
 export const AfterLastYearsExchange: Story = {
   args: {
-    events: [
-      {
-        id: "event-2025",
-        slug: "the-chens-gift-exchange-k2m9",
-        title: "The Chens gift exchange",
-        event_date: "2025-12-20",
-        created_at: "2025-11-01T10:00:00Z",
-        hasExchange: true,
-        drawn: true,
-      },
-      {
-        id: "event-bbq",
-        slug: "summer-bbq-p3x8",
-        title: "Summer BBQ",
-        event_date: "2026-07-04",
-        created_at: "2026-06-01T10:00:00Z",
-        hasExchange: false,
-        drawn: false,
-      },
-    ],
+    events: [lastYearsExchange, summerBbq],
     sharedLists: [{ id: "reg-1", slug: "anns-wishlist", title: "Ann's Christmas wishlist" }],
+  },
+};
+
+/**
+ * Last year everyone gave everyone. Its day has passed, so this year's is a
+ * copy, with no names to draw.
+ */
+export const AfterLastYearsEveryoneGivesEveryone: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    events: [{ ...lastYearsExchange, drawn: false, exchangeKind: "everyone" }, summerBbq],
   },
 };
 
@@ -83,16 +113,10 @@ export const ExchangeUnderway: Story = {
         created_at: "2026-11-01T10:00:00Z",
         hasExchange: true,
         drawn: false,
+        exchangeKind: "draw",
+        finished: false,
       },
-      {
-        id: "event-2025",
-        slug: "the-chens-gift-exchange-k2m9",
-        title: "The Chens gift exchange",
-        event_date: "2025-12-20",
-        created_at: "2025-11-01T10:00:00Z",
-        hasExchange: true,
-        drawn: true,
-      },
+      lastYearsExchange,
     ],
   },
 };

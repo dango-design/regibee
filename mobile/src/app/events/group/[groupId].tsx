@@ -4,12 +4,12 @@
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { deletePhrase } from "@shared/delete-confirmation";
-import { formatShortEventDate, isEmail, parseGuestList } from "@shared/events";
+import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@shared/events";
 import { emailLabel } from "@shared/guest-emails";
-import { memberCountLabel } from "@shared/groups";
+import { groupExchanges, memberCountLabel } from "@shared/groups";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
@@ -20,7 +20,7 @@ import { Button, Card, Divider, ErrorState, Field, haptic, IconButton, LoadingSt
 import { errorMessage } from "@/lib/data";
 import { useGroupPage, useRunEventAction } from "@/lib/events-data";
 import { initials } from "@/lib/format";
-import { spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme } from "@/lib/theme";
 
 export default function GroupScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
@@ -36,6 +36,8 @@ export default function GroupScreen() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  // How a group's first exchange works. Later ones copy the last.
+  const [kind, setKind] = useState<ExchangeKind>("draw");
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
   // A contact goes into the form, to check and add.
   const contacts = useContactPicker(
@@ -54,10 +56,7 @@ export default function GroupScreen() {
   }
 
   const { group, members, events, sharedLists } = data;
-  const exchanges = events.filter((e) => e.hasExchange);
-  // Newest first. One that hasn't drawn names yet is this year's.
-  const current = exchanges[0] && !exchanges[0].drawn ? exchanges[0] : null;
-  const lastExchange = exchanges.find((e) => e.drawn);
+  const { current, last: lastExchange } = groupExchanges(events);
 
   async function attempt<R>(key: string, work: () => Promise<R>, done?: (result: R) => string | void) {
     setBusy(key);
@@ -280,7 +279,11 @@ export default function GroupScreen() {
           <Text variant="headline">Gift exchange</Text>
           {current || lastExchange ? (
             <Text variant="footnote" tone="secondary">
-              {current ? "This year's exchange has started." : "Keeps last time's settings. Nobody draws the same person again."}
+              {current
+                ? "This year's exchange has started."
+                : lastExchange?.exchangeKind === "everyone"
+                  ? "Keeps last time's settings."
+                  : "Keeps last time's settings. Nobody draws the same person again."}
             </Text>
           ) : null}
           {!current && lastExchange ? (
@@ -295,6 +298,40 @@ export default function GroupScreen() {
               </Text>
               {lastExchange.event_date ? ` · ${formatShortEventDate(lastExchange.event_date)}` : ""}
             </Text>
+          ) : null}
+          {!current && !lastExchange ? (
+            <View accessibilityLabel="How gifts work" style={{ gap: spacing.sm }}>
+              {EXCHANGE_KINDS.map((option) => {
+                const selected = kind === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      haptic();
+                      setKind(option.value);
+                    }}
+                    style={({ pressed }) => ({
+                      gap: 4,
+                      padding: spacing.md,
+                      borderRadius: radius.lg,
+                      borderWidth: selected ? 2 : 1,
+                      borderColor: selected ? theme.tint : theme.border,
+                      backgroundColor: selected ? theme.tintSoft : theme.surface,
+                      opacity: pressed ? 0.8 : 1,
+                    })}
+                  >
+                    <Text variant="callout" style={{ fontWeight: "600" }}>
+                      {option.label}
+                    </Text>
+                    <Text variant="footnote" tone="tertiary">
+                      {option.hint}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           ) : null}
           {current ? (
             <Button
@@ -311,7 +348,7 @@ export default function GroupScreen() {
               onPress={() =>
                 attempt(
                   "exchange",
-                  () => run<{ id: string }>("events.startGroupExchange", group.id),
+                  () => run<{ id: string }>("events.startGroupExchange", group.id, lastExchange ? undefined : kind),
                   (r) => void router.push({ pathname: "/events/[eventId]", params: { eventId: r.id } })
                 )
               }

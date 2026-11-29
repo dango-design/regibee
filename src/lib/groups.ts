@@ -41,7 +41,41 @@ export interface GroupEvent {
   event_date: string | null;
   created_at: string;
   hasExchange: boolean;
+  /** Names have been drawn. */
   drawn: boolean;
+  /**
+   * How its gift exchange works: "draw" names, or "everyone" gives everyone
+   * (ExchangeKind in src/lib/events.ts). "draw" when it has no exchange.
+   */
+  exchangeKind: "draw" | "everyone";
+  /** Its gift exchange is over (exchangeFinished). False when it has none. */
+  finished: boolean;
+}
+
+/**
+ * Whether a group's gift exchange is over, so the group's next one is a new
+ * event. Drawing names is over once names are drawn. Everyone gives everyone
+ * has no draw, so it's over once its day has passed, or, with no date, once
+ * the year it was made in has ended. `today` is YYYY-MM-DD.
+ */
+export function exchangeFinished(
+  exchange: Pick<GroupEvent, "exchangeKind" | "drawn" | "event_date" | "created_at">,
+  today: string,
+): boolean {
+  if (exchange.exchangeKind !== "everyone") return exchange.drawn;
+  if (exchange.event_date) return exchange.event_date < today;
+  return exchange.created_at.slice(0, 4) < today.slice(0, 4);
+}
+
+/**
+ * A group's gift exchanges, for its page. `events` is newest first.
+ * - current: this year's, while it's going. The newest exchange, unless it's over.
+ * - last: the newest one that's over. Starting this year's copies it.
+ */
+export function groupExchanges(events: GroupEvent[]): { current: GroupEvent | null; last: GroupEvent | null } {
+  const exchanges = events.filter((e) => e.hasExchange);
+  const current = exchanges[0] && !exchanges[0].finished ? exchanges[0] : null;
+  return { current, last: exchanges.find((e) => e.finished) ?? null };
 }
 
 /** Someone to add to a group or a guest list: a name and an optional email. */

@@ -172,7 +172,7 @@ async function loadGiftProfile(registry: {
 }
 
 // A guest who came from a gift link on their event invitation. When their
-// event links this registry, or they're the Secret Santa of its owner, the
+// event includes this registry, or they're the Secret Santa of its owner, the
 // gift forms start with their name and email. A Secret Santa also sees a
 // notice that the owners won't see their name.
 async function loadGuestPrefill(
@@ -192,24 +192,19 @@ async function loadGuestPrefill(
       : (eventGuest ?? null);
     if (!guest) return none;
     const isSanta = guest.santa?.registryId === registry.id;
-    // The event, when it links this list. A group gift started here shows on
-    // its invitation (src/lib/actions/group-gifts.ts).
+    // The event, when it includes this list: it links the list, or the list
+    // is a guest's wishlist and everyone gives everyone. A group gift started
+    // here shows on its invitation, by the same check
+    // (eventFromInvitation in src/lib/actions/group-gifts.ts).
     let eventTitle: string | null = null;
     let included = false;
     if (isUuid(guest.eventId)) {
-      const { data: link } = await supabaseAdmin
-        .from("event_registries")
-        .select("events(title)")
-        .eq("event_id", guest.eventId)
-        .eq("registry_id", registry.id)
-        .maybeSingle();
-      if (link) {
-        eventTitle = (link as unknown as { events: { title: string } | null }).events?.title ?? null;
-        included = true;
-      } else {
-        // Or another guest's wishlist, when everyone gives everyone.
-        included = await eventIncludesRegistry(guest.eventId, registry.id);
-      }
+      const [includes, { data: event }] = await Promise.all([
+        eventIncludesRegistry(guest.eventId, registry.id),
+        supabaseAdmin.from("events").select("title").eq("id", guest.eventId).maybeSingle(),
+      ]);
+      included = includes;
+      eventTitle = included ? ((event?.title as string | undefined) ?? null) : null;
     }
     if (!included && !isSanta) {
       return none;

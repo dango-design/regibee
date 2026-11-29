@@ -19,10 +19,11 @@ import {
 } from "@/lib/actions/groups";
 import { startGroupExchange } from "@/lib/actions/events";
 import { deletePhrase } from "@/lib/delete-confirmation";
-import { formatShortEventDate, isEmail, parseGuestList } from "@/lib/events";
+import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@/lib/events";
 import { emailLabel } from "@/lib/guest-emails";
-import { memberCountLabel, type GroupEvent, type GroupMember, type Person } from "@/lib/groups";
+import { groupExchanges, memberCountLabel, type GroupEvent, type GroupMember, type Person } from "@/lib/groups";
 import { initialsFor } from "@/lib/initials";
+import { cx } from "@/lib/utils/cx";
 
 type ActionResult = { error: string | null };
 
@@ -31,7 +32,7 @@ export interface GroupManagerActions {
   remove: (groupId: string) => Promise<ActionResult>;
   addMembers: (groupId: string, people: Person[]) => Promise<ActionResult & { added?: number; alreadyListed?: number }>;
   removeMember: (groupId: string, memberId: string) => Promise<ActionResult>;
-  startExchange: (groupId: string) => Promise<ActionResult & { id?: string }>;
+  startExchange: (groupId: string, kind?: ExchangeKind) => Promise<ActionResult & { id?: string }>;
 }
 
 const DEFAULT_ACTIONS: GroupManagerActions = {
@@ -69,12 +70,11 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // How a group's first exchange works. Later ones copy the last.
+  const [kind, setKind] = useState<ExchangeKind>("draw");
 
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
-  const exchanges = events.filter((e) => e.hasExchange);
-  // Newest first. One that hasn't drawn names yet is this year's.
-  const current = exchanges[0] && !exchanges[0].drawn ? exchanges[0] : null;
-  const lastExchange = exchanges.find((e) => e.drawn);
+  const { current, last: lastExchange } = groupExchanges(events);
 
   const run = async <T extends ActionResult>(key: string, action: () => Promise<T>): Promise<T | null> => {
     setBusy(key);
@@ -136,7 +136,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   };
 
   const startExchange = async () => {
-    const result = await run("exchange", () => actions.startExchange(group.id));
+    const result = await run("exchange", () => actions.startExchange(group.id, lastExchange ? undefined : kind));
     if (result?.id) router.push(`/dashboard/events/${result.id}`);
   };
 
@@ -304,7 +304,13 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                 <div className="min-w-0">
                   <p className="font-medium text-primary">Gift exchange</p>
                   {(current || lastExchange) && (
-                    <p className="text-sm text-tertiary">{current ? "This year's exchange has started." : "Keeps last time's settings. Nobody draws the same person again."}</p>
+                    <p className="text-sm text-tertiary">
+                      {current
+                        ? "This year's exchange has started."
+                        : lastExchange?.exchangeKind === "everyone"
+                          ? "Keeps last time's settings."
+                          : "Keeps last time's settings. Nobody draws the same person again."}
+                    </p>
                   )}
                   {!current && lastExchange && (
                     <p className="mt-1 text-sm">
@@ -319,6 +325,27 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                   )}
                 </div>
               </div>
+              {!current && !lastExchange && (
+                <div role="group" aria-label="How gifts work" className="flex flex-col gap-2">
+                  {EXCHANGE_KINDS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={kind === option.value}
+                      onClick={() => setKind(option.value)}
+                      className={cx(
+                        "flex cursor-pointer flex-col gap-0.5 rounded-xl border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid",
+                        kind === option.value
+                          ? "border-brand-solid bg-brand-primary ring-1 ring-brand-solid"
+                          : "border-secondary hover:border-primary",
+                      )}
+                    >
+                      <span className="text-sm font-medium text-primary">{option.label}</span>
+                      <span className="text-sm text-tertiary">{option.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {current ? (
                 <Button asChild>
                   <Link href={`/dashboard/events/${current.id}`}>Open this year&apos;s exchange</Link>

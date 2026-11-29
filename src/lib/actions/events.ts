@@ -1971,8 +1971,12 @@ export async function inviteGroupToEvent(
  * exchange before, this copies the newest one a year later, so it keeps its
  * budget, exclusions and co-hosts and avoids last year's pairs. The guests
  * are whoever is in the group now. Returns the new event's id.
+ *
+ * `kind` is how a first exchange works: "draw" names or "everyone" gives
+ * everyone. Anything else, or nothing, draws names, which is what older
+ * phone app builds expect. A copy keeps last year's kind instead.
  */
-export async function startGroupExchange(groupId: string): Promise<Result<{ id: string }>> {
+export async function startGroupExchange(groupId: string, kind?: unknown): Promise<Result<{ id: string }>> {
   const { user, error: authError } = await requireAccount();
   if (authError || !user) return { error: authError ?? "You need an account to do this." };
   const group = await getGroupForOwner(groupId, user.id);
@@ -1980,13 +1984,13 @@ export async function startGroupExchange(groupId: string): Promise<Result<{ id: 
   const members = await getGroupMembers(groupId);
   if (members.length === 0) return { error: "Add people to the group first." };
 
-  // The group's newest exchange that this person still hosts. One that
-  // hasn't drawn names yet is this year's: open it instead of starting another.
+  // The group's newest exchange that this person still hosts. One that isn't
+  // over yet is this year's: open it instead of starting another.
   let last: EventDetails | null = null;
   for (const candidate of (await listGroupEvents(groupId)).filter((e) => e.hasExchange)) {
     const found = await getEventForManager(candidate.id, user.id);
     if (!found) continue;
-    if (!candidate.drawn) return { error: null, id: candidate.id };
+    if (!candidate.finished) return { error: null, id: candidate.id };
     last = found.event;
     break;
   }
@@ -2014,7 +2018,10 @@ export async function startGroupExchange(groupId: string): Promise<Result<{ id: 
     console.error("[events] Failed to start a group exchange:", error);
     return { error: "The gift exchange wasn't made. Try again." };
   }
-  await supabaseAdmin.from("gift_exchanges").insert({ event_id: event.id });
+  // The column's default is "draw", so only "everyone" needs sending.
+  await supabaseAdmin
+    .from("gift_exchanges")
+    .insert({ event_id: event.id, ...(kind === "everyone" ? { kind: "everyone" } : {}) });
   await supabaseAdmin.from("event_guests").insert(
     newPeople([], members).map((m) => guestRow(event.id, m)),
   );

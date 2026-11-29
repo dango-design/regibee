@@ -3,7 +3,15 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memberCountLabel, newPeople, personKey, readGroupName } from "./groups.ts";
+import {
+  exchangeFinished,
+  groupExchanges,
+  memberCountLabel,
+  newPeople,
+  personKey,
+  readGroupName,
+  type GroupEvent,
+} from "./groups.ts";
 
 test("the same email is the same person, whatever the name or case", () => {
   assert.equal(personKey({ name: "Ann", email: "Ann@Example.com " }), personKey({ name: "Annie", email: "ann@example.com" }));
@@ -39,4 +47,47 @@ test("group names are trimmed and must fit", () => {
 test("member counts read naturally", () => {
   assert.equal(memberCountLabel(1), "1 person");
   assert.equal(memberCountLabel(4), "4 people");
+});
+
+test("drawing names is over once names are drawn, whatever the date", () => {
+  const exchange = { exchangeKind: "draw" as const, event_date: "2025-12-20", created_at: "2025-11-01T10:00:00Z" };
+  assert.equal(exchangeFinished({ ...exchange, drawn: false }, "2026-11-28"), false);
+  assert.equal(exchangeFinished({ ...exchange, drawn: true }, "2025-11-28"), true);
+});
+
+test("everyone gives everyone is over once its day has passed", () => {
+  const exchange = { exchangeKind: "everyone" as const, drawn: false, created_at: "2025-11-01T10:00:00Z" };
+  assert.equal(exchangeFinished({ ...exchange, event_date: "2025-12-20" }, "2025-12-19"), false);
+  assert.equal(exchangeFinished({ ...exchange, event_date: "2025-12-20" }, "2025-12-20"), false);
+  assert.equal(exchangeFinished({ ...exchange, event_date: "2025-12-20" }, "2025-12-21"), true);
+});
+
+test("everyone gives everyone with no date is over once the year it was made in has ended", () => {
+  const exchange = { exchangeKind: "everyone" as const, drawn: false, event_date: null, created_at: "2025-11-01T10:00:00Z" };
+  assert.equal(exchangeFinished(exchange, "2025-12-31"), false);
+  assert.equal(exchangeFinished(exchange, "2026-01-01"), true);
+});
+
+test("a group's newest exchange is this year's until it's over", () => {
+  const event = (id: string, extra: Partial<GroupEvent>): GroupEvent => ({
+    id,
+    slug: id,
+    title: id,
+    event_date: null,
+    created_at: "2025-11-01T10:00:00Z",
+    hasExchange: true,
+    drawn: false,
+    exchangeKind: "draw",
+    finished: false,
+    ...extra,
+  });
+  const bbq = event("bbq", { hasExchange: false });
+  const lastYear = event("2025", { finished: true, exchangeKind: "everyone" });
+  const thisYear = event("2026", {});
+
+  assert.deepEqual(groupExchanges([]), { current: null, last: null });
+  assert.deepEqual(groupExchanges([bbq, lastYear]), { current: null, last: lastYear });
+  assert.deepEqual(groupExchanges([thisYear, bbq, lastYear]), { current: thisYear, last: lastYear });
+  // An older one that never finished isn't this year's.
+  assert.deepEqual(groupExchanges([lastYear, thisYear]), { current: null, last: lastYear });
 });

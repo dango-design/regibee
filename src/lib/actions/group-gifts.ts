@@ -7,7 +7,7 @@ import { requireAccount } from "@/lib/require-account";
 import { getViewer } from "@/lib/viewer";
 import { isUuid } from "@/lib/extension";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
-import { eventGuestFromToken } from "@/lib/events-server";
+import { eventGuestFromToken, eventIncludesRegistry } from "@/lib/events-server";
 import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
 import { GIFT_HOLD_DAYS, GROUP_GIFT_HOLD_DAYS } from "@/lib/gifts";
 import {
@@ -71,10 +71,13 @@ async function slugOf(registryId: string): Promise<string | null> {
 
 /**
  * The event to record on a new group gift: the one whose invitation the
- * organizer came from, when it links this list. On the website that's the
- * event guest cookie. The phone app has no cookie, so it sends the event's
- * slug and the guest's RSVP token instead (`link`), checked against the
- * event's guest list.
+ * organizer came from, when the event includes this list. It includes a list
+ * the event links, and, when everyone gives everyone, each guest's wishlist
+ * (eventIncludesRegistry). The registry page names the same event
+ * (loadGuestPrefill in src/lib/public-list-page.ts). On the website the
+ * invitation is the event guest cookie. The phone app has no cookie, so it
+ * sends the event's slug and the guest's RSVP token instead (`link`), checked
+ * against the event's guest list.
  */
 async function eventFromInvitation(
   registryId: string,
@@ -83,13 +86,7 @@ async function eventFromInvitation(
   try {
     const guest = link ? await eventGuestFromToken(link.eventSlug, link.token, [registryId]) : await readEventGuestCookie();
     if (!guest || !isUuid(guest.eventId)) return null;
-    const { data } = await supabaseAdmin
-      .from("event_registries")
-      .select("event_id")
-      .eq("event_id", guest.eventId)
-      .eq("registry_id", registryId)
-      .maybeSingle();
-    return data ? guest.eventId : null;
+    return (await eventIncludesRegistry(guest.eventId, registryId)) ? guest.eventId : null;
   } catch {
     return null;
   }
