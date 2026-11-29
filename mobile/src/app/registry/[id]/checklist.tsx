@@ -17,6 +17,7 @@ import {
   type ChecklistItem,
 } from "@shared/checklist-data";
 import { CHECKLIST_NONE, checklistStatus, entryTakes, specificQuestion } from "@shared/checklist-matching";
+import { picksFor } from "@shared/checklist-picks";
 
 import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
@@ -109,6 +110,11 @@ export default function ChecklistScreen() {
         pathname: "/fund",
         params: { registryId: id, title: entry.name, description: entry.description ?? "", checklistEntry: entry.key },
       });
+      return;
+    }
+    // An entry with picks (src/lib/checklist-picks.ts) shows them instead of the question.
+    if (picksFor(entry)) {
+      router.push({ pathname: "/registry/[id]/checklist-picks", params: { id, entry: entry.key } });
       return;
     }
     // Yes adds a product from its link. No adds the entry as it is, and guests pick one.

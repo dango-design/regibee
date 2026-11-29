@@ -26,6 +26,7 @@ on:
       - src/lib/delete-confirmation.ts
       - src/lib/checklist-data.ts
       - src/lib/checklist-matching.ts
+      - src/lib/checklist-picks.ts
       - src/lib/dashboard-page-types.ts
       - src/lib/demo-data.ts
       - src/lib/edit-event-sections.ts
