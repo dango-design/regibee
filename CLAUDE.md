@@ -162,6 +162,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 
 - Adding an item guesses its category on the website, in the extension and in the phone app, from its name and the store's own category (the page's breadcrumbs). The rules and their tests are in `src/lib/item-categories.ts`.
 - The guess prefers a category the list already has. When none fits, it names a broad one, such as "Food & Drink", which shows as chosen and marked new. It's added to the list only when the item is saved, so a closed dialog leaves no empty category.
+- Adding or moving an item to another list (`addItemsToList` and `moveItemToList` in `src/lib/actions/saved.ts`, from the edit item dialog, the Saved tab and the app) puts it in a category there. A category with the same name as its old one comes first, then the guess (`categoryOnNewList`). A guessed new category is added to that list. If nothing fits, it goes under Other.
 - "Sort into categories", next to a list's Other heading on the website and in the app, does the same for the items that have none (`src/lib/actions/categories.ts`), with an Undo.
 - The product readers fill in `storeCategory`: `src/lib/product-page.ts` on the server, and `extension/src/product-reader.ts` in the extension and the app. The extension's reader can't import, so it has its own copy of `storeCategoryPath`: change both. Nothing saves the store's category.
 

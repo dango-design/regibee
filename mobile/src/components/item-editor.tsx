@@ -448,10 +448,12 @@ export function ItemEditor({
     addToList.mutate(
       { item, listId: list.id, listTitle: list.title },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
           haptic("success");
           setAddedTo((lists) => [...lists, list]);
-          setNotice(`Added to ${list.title}.`);
+          // The category it went under on that list, from the website's addItemsToList.
+          const category = (result as { category?: unknown } | null | undefined)?.category;
+          setNotice(typeof category === "string" ? `Added to ${list.title} under ${category}.` : `Added to ${list.title}.`);
           setPlacing(null);
         },
         onError: (e) => setError(errorMessage(e)),

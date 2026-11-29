@@ -430,7 +430,8 @@ export function useAddItemToList() {
     ({ item }) => item.registry_id,
     async ({ item, listId }) => {
       if (isDemo()) return demo.addItemToList(item.id, listId);
-      await act("saved.addItemsToList", [item.id], listId);
+      // The list it's added from, so it can go under a category with the same name on the new list.
+      return act("saved.addItemsToList", [item.id], listId, item.registry_id);
     },
     (detail, { item, listId, listTitle }) => ({
       ...detail,

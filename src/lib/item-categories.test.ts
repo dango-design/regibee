@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   categoryName,
   categoryNamed,
+  categoryOnNewList,
   guessCategory,
   MAX_CATEGORY_NAME_LENGTH,
   sortPlan,
@@ -144,5 +145,62 @@ test("sorting adds each new category once and leaves out what fits nowhere", () 
     { itemId: "1", categoryId: "new:Food & Drink" },
     { itemId: "2", categoryId: "new:Food & Drink" },
     { itemId: "3", categoryId: "c" },
+  ]);
+});
+
+// Adding or moving an item to another list
+
+test("an item moved to another list goes in its category with the same name there", () => {
+  const categories = [
+    { id: "a", name: "Toys & Games" },
+    { id: "b", name: " kitchen " },
+  ];
+  // Its name says toys, but the owner had it under Kitchen.
+  assert.deepEqual(categoryOnNewList({ title: "Wooden play kitchen", categoryName: "Kitchen" }, categories), {
+    id: "b",
+    name: " kitchen ",
+  });
+});
+
+test("with no category of the same name, the item's name decides", () => {
+  const categories = [{ id: "c", name: "Clothing" }];
+  assert.deepEqual(categoryOnNewList({ title: "Linen shirt", categoryName: "For Dad" }, categories), {
+    id: "c",
+    name: "Clothing",
+  });
+  // Nothing on the list fits, so it names a broad category to add.
+  assert.deepEqual(categoryOnNewList({ title: "Chocolate truffles", categoryName: null }, categories), {
+    name: "Food & Drink",
+  });
+});
+
+test("when the item's name says nothing, its old category's name is guessed from", () => {
+  const categories = [{ id: "t", name: "Toys & Games" }];
+  assert.deepEqual(categoryOnNewList({ title: "Something vague", categoryName: "Toys" }, categories), {
+    id: "t",
+    name: "Toys & Games",
+  });
+});
+
+test("an item nothing fits gets no category on the new list", () => {
+  assert.equal(categoryOnNewList({ title: "Something vague", categoryName: "For Dad" }, []), undefined);
+  assert.equal(categoryOnNewList({ title: "Something vague" }, [{ id: "c", name: "Clothing" }]), undefined);
+});
+
+test("items going to another list add each new category once, and match by name first", () => {
+  const plan = sortPlan(
+    [
+      { id: "1", title: "Chocolate truffles", categoryName: "Treats" },
+      { id: "2", title: "Hot sauce gift set" },
+      { id: "3", title: "Wooden play kitchen", categoryName: "KITCHEN" },
+      { id: "4", title: "Something vague", categoryName: "For Dad" },
+    ],
+    [{ id: "k", name: "Kitchen" }],
+  );
+  assert.deepEqual(plan.newNames, ["Food & Drink"]);
+  assert.deepEqual(plan.assignments, [
+    { itemId: "1", categoryId: "new:Food & Drink" },
+    { itemId: "2", categoryId: "new:Food & Drink" },
+    { itemId: "3", categoryId: "k" },
   ]);
 });

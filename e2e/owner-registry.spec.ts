@@ -162,6 +162,18 @@ test("an owner adds an item to another list from its menu, then moves it there w
   const { owner, registry: home, item } = await createRegistryWithItem();
   const { registry: other } = await createWishlist(owner.id);
 
+  // It's under Nursery on the home list, and the other list has a category of that name.
+  const { data: categories, error: categoryError } = await db
+    .from("categories")
+    .insert([
+      { registry_id: home.id, name: "Nursery", sort_order: 0 },
+      { registry_id: other.id, name: "nursery", sort_order: 0 },
+    ])
+    .select("id, registry_id");
+  if (categoryError) throw categoryError;
+  const categoryOn = (registryId: string) => categories.find((c) => c.registry_id === registryId)!.id;
+  await db.from("registry_items").update({ category_id: categoryOn(home.id) }).eq("id", item.id);
+
   // A guest reserves it from the home list.
   const guestEmail = uniqueEmail("guest");
   const guest = await page.context().browser()!.newContext();
@@ -175,15 +187,16 @@ test("an owner adds an item to another list from its menu, then moves it there w
   await onHome.click();
   const dialog = page.getByRole("dialog", { name: "Edit item" });
 
-  // Add to another list keeps the dialog open and says where it went.
+  // Add to another list keeps the dialog open and says where it went. It goes
+  // under the other list's category with the same name.
   await dialog.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Add to another list" }).click();
   await page.getByRole("menuitem", { name: other.title }).click();
-  await expect(dialog.getByText(`Added to ${other.title}.`)).toBeVisible();
+  await expect(dialog.getByText(`Added to ${other.title} under nursery.`)).toBeVisible();
   await expect(dialog.getByText(`Also on ${other.title}`)).toBeVisible();
   const placement = () =>
-    db.from("registry_item_placements").select("registry_id").eq("item_id", item.id).then(({ data }) => data);
-  expect(await placement()).toEqual([{ registry_id: other.id }]);
+    db.from("registry_item_placements").select("registry_id, category_id").eq("item_id", item.id).then(({ data }) => data);
+  expect(await placement()).toEqual([{ registry_id: other.id, category_id: categoryOn(other.id) }]);
 
   // It's on every other list now, so the menu only offers to take it off this one.
   await dialog.getByRole("button", { name: "More actions" }).click();
