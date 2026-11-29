@@ -1,0 +1,77 @@
+// Who's coming, on the invitation, when the host shows the guest list: the
+// website's EventGuestList (src/components/event-guest-list.tsx). Guests on
+// their own link and hosts see names. Anyone else sees how many are going.
+
+import { StyleSheet, View } from "react-native";
+
+import { guestListName, type GuestListEntry, type InvitationGuestList } from "@shared/event-guest-list";
+
+import { Icon } from "@/components/icon";
+import { Text } from "@/components/ui";
+import { radius, spacing, useTheme } from "@/lib/theme";
+
+import { useSectionColors } from "./colors";
+
+function NamePills({ entries, fill, ink, label }: { entries: GuestListEntry[]; fill: string; ink: string; label: string }) {
+  return (
+    <View accessibilityLabel={label} style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+      {entries.map((entry, index) => (
+        <View key={`${entry.name}-${index}`} style={[styles.pill, { backgroundColor: fill }]}>
+          <Text variant="footnote" style={{ color: ink }}>
+            {guestListName(entry)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function GuestListSection({ guestList }: { guestList: InvitationGuestList }) {
+  const theme = useTheme();
+  const mint = useSectionColors("mint");
+  const { going, maybe, goingCount, waitlistCount } = guestList;
+  const counts = [
+    `${goingCount} going`,
+    maybe && maybe.length > 0 ? `${maybe.length} maybe` : null,
+    waitlistCount > 0 ? `${waitlistCount} on the waitlist` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <View style={[styles.box, { borderColor: theme.border }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+        <View style={[styles.circle, { backgroundColor: theme.surfaceAlt }]}>
+          <Icon name="people" size={17} color={theme.tint} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="headline" accessibilityRole="header">
+            Who&apos;s coming
+          </Text>
+          <Text variant="footnote" tone="tertiary">
+            {counts}
+          </Text>
+        </View>
+      </View>
+      {going && going.length > 0 ? <NamePills entries={going} fill={mint.fill} ink={mint.ink} label="Going" /> : null}
+      {maybe && maybe.length > 0 ? (
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+            Maybe
+          </Text>
+          <NamePills entries={maybe} fill={theme.surfaceAlt} ink={theme.textSecondary} label="Maybe" />
+        </View>
+      ) : null}
+      {going && going.length === 0 && (!maybe || maybe.length === 0) ? (
+        <Text variant="footnote" tone="tertiary">
+          Nobody has said yes yet.
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { gap: spacing.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
+  circle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  pill: { borderRadius: 999, paddingHorizontal: spacing.md, paddingVertical: 4 },
+});

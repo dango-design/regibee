@@ -121,7 +121,17 @@ export async function listEventsForUser(userId: string): Promise<EventListEntry[
 
 export type InvitedEventEntry = Pick<
   EventDetails,
-  "id" | "slug" | "title" | "event_type" | "event_date" | "start_time" | "end_time" | "time_zone" | "image_url" | "hosted_by"
+  | "id"
+  | "slug"
+  | "title"
+  | "event_type"
+  | "event_date"
+  | "start_time"
+  | "end_time"
+  | "time_zone"
+  | "image_url"
+  | "hosted_by"
+  | "cancelled_at"
 > & {
   rsvp_status: EventGuest["rsvp_status"];
   /** The user's own guest link token. */
@@ -165,7 +175,7 @@ export async function listInvitedEventsForUser(viewer: {
 
   const { data, error } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, hosted_by")
+    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, hosted_by, cancelled_at")
     .in("id", [...guestByEvent.keys()])
     // A host on their own guest list sees the event under the ones they host.
     .neq("owner_id", viewer.id)

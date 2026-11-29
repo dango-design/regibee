@@ -1,6 +1,7 @@
 // Picking one person from the phone's contacts, to add as an event guest or a
-// group member. Only the name and email addresses of the contact the person
-// picks are read, and nothing is sent anywhere until they tap Add.
+// group member. Only the name, email addresses and phone number of the contact
+// the person picks are read, and nothing is sent anywhere until they tap Add.
+// The phone number lets a host text a guest their link (src/lib/text-invites.ts).
 //
 // This uses the older picker in expo-contacts/legacy on purpose. On iPhone it
 // hands back the picked contact straight from Apple's picker, which needs no
@@ -14,10 +15,14 @@
 import * as Contacts from "expo-contacts/legacy";
 import { Alert, Linking, Platform } from "react-native";
 
+import { cleanPhone } from "@shared/text-invites";
+
 export interface PickedContact {
   name: string;
   /** Each different address on the contact, primary first. */
   emails: string[];
+  /** The contact's primary phone number, or the first one that reads as a number. Null when it has none. */
+  phone: string | null;
 }
 
 async function allowedOnAndroid(): Promise<boolean> {
@@ -54,5 +59,15 @@ export async function pickContact(): Promise<PickedContact | null> {
     const email = entry.email?.trim();
     if (email && !emails.some((e) => e.toLowerCase() === email.toLowerCase())) emails.push(email);
   }
-  return { name, emails };
+  // The server refuses a number it can't read, so only a clean one is kept.
+  const phones = [...(contact.phoneNumbers ?? [])].sort((a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary)));
+  let phone: string | null = null;
+  for (const entry of phones) {
+    const cleaned = cleanPhone(entry.number ?? entry.digits ?? "");
+    if (cleaned && cleaned !== "invalid") {
+      phone = cleaned;
+      break;
+    }
+  }
+  return { name, emails, phone };
 }

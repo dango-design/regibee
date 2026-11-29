@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleCheck, CircleHelp, CircleX, CookingPot, ExternalLink, Mail, PartyPopper } from "lucide-react";
+import { CircleCheck, CircleHelp, CircleX, CookingPot, ExternalLink, Hourglass, Mail, PartyPopper } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -30,6 +30,8 @@ interface EventCardBase {
   /** Shown next to the title, like "Co-host". */
   badge?: string;
   headingLevel?: 2 | 3;
+  /** The host cancelled it: no countdown. */
+  cancelled?: boolean;
 }
 
 export interface EventCardProps extends EventCardBase {
@@ -48,7 +50,7 @@ export interface InvitedEventCardProps extends EventCardBase {
 }
 
 /** The card's picture, edge to edge, with the days left (or the date, once it's past). */
-function EventCardPicture({ eventType, eventDate, imageUrl, today }: EventCardBase) {
+function EventCardPicture({ eventType, eventDate, imageUrl, today, cancelled }: EventCardBase) {
   const theme = eventTheme(eventType);
   return (
     <div
@@ -73,7 +75,7 @@ function EventCardPicture({ eventType, eventDate, imageUrl, today }: EventCardBa
           )}
         </span>
       )}
-      {eventDate && (
+      {eventDate && !cancelled && (
         <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary shadow-sm">
           {countdownLabel(eventDate, today, "personal")}
         </span>
@@ -142,12 +144,13 @@ export function EventCard({ summary, manageHref, publicHref, ...base }: EventCar
   );
 }
 
-const REPLY_ICONS = { yes: CircleCheck, maybe: CircleHelp, no: CircleX, pending: Mail } as const;
+const REPLY_ICONS = { yes: CircleCheck, maybe: CircleHelp, no: CircleX, pending: Mail, waitlist: Hourglass } as const;
 const REPLY_COLORS: Record<RsvpStatus, string> = {
   yes: "text-success-700 dark:text-success-300",
   maybe: "text-warning-700 dark:text-warning-300",
   no: "text-tertiary",
   pending: "text-brand-secondary",
+  waitlist: "text-warning-700 dark:text-warning-300",
 };
 
 /**
@@ -159,7 +162,8 @@ const REPLY_COLORS: Record<RsvpStatus, string> = {
 export function InvitedEventCard({ hostedBy, rsvp, href, ...base }: InvitedEventCardProps) {
   const ReplyIcon = REPLY_ICONS[rsvp];
   // Asking for a reply makes sense only before the event.
-  const needsReply = rsvp === "pending" && (base.eventDate === null || base.eventDate >= base.today);
+  const needsReply =
+    rsvp === "pending" && !base.cancelled && (base.eventDate === null || base.eventDate >= base.today);
 
   return (
     <Card className="group/card clickable-card gap-0 overflow-hidden py-0">

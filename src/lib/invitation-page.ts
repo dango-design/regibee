@@ -26,6 +26,10 @@ import { hidesAddressUntilSignup, signupRowsForGuest, withAddressFor } from "@/l
 import { storedAnswers, storedQuestions } from "@/lib/rsvp-questions";
 import { eventHasPassed, exchangeKind, googleCalendarUrl, type EventDetails, type EventGuest } from "@/lib/events";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
+import { rsvpClosedReason, spotsLeft } from "@/lib/event-rsvp-rules";
+import { invitationGuestList } from "@/lib/event-guest-list";
+import { loadInvitationComments } from "@/lib/event-comments-server";
+import { dateIn } from "@/lib/event-updates";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import type {
   InvitationEvent,
@@ -57,6 +61,11 @@ function invitationEvent(event: EventDetails): InvitationEvent {
     rsvp_by: event.rsvp_by,
     gift_note: event.gift_note,
     theme_color: event.theme_color,
+    video_url: event.video_url ?? null,
+    cancelled_at: event.cancelled_at ?? null,
+    cancel_note: event.cancel_note ?? null,
+    header_pattern: event.header_pattern ?? null,
+    title_font: event.title_font ?? null,
   };
 }
 
@@ -140,13 +149,42 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       : giftee.wishlistUrl
     : null;
 
+  // Whether the person looking hosts the event. Hosts see everyone's
+  // wishlists, the guest list and the comments, like a guest on their link.
+  const hostCheck: Promise<boolean> = viewer ? getEventForManager(event.id, viewer.id).then(Boolean) : Promise.resolve(false);
+
+  // Who's coming, when the host shows it, and the comment wall. Names and
+  // comments go only to guests on their own link and hosts. Anyone else on
+  // the plain link sees how many are going.
+  const [guestList, comments] = await Promise.all([
+    event.show_guest_list || event.capacity
+      ? Promise.all([
+          supabaseAdmin
+            .from("event_guests")
+            .select("id, name, rsvp_status, party_size")
+            .eq("event_id", event.id)
+            .order("created_at")
+            .then(({ data }) => (data || []) as { id: string; name: string; rsvp_status: string; party_size: number }[]),
+          hostCheck,
+        ]).then(([rows, isHost]) => ({ rows, isHost }))
+      : null,
+    hostCheck.then((isHost) =>
+      loadInvitationComments(event, { guestId: guest?.id ?? null, hostId: isHost && viewer ? viewer.id : null }),
+    ),
+  ]);
+  const shownGuestList =
+    guestList && event.show_guest_list
+      ? invitationGuestList(guestList.rows, { you: guest?.id ?? null, showNames: Boolean(guest) || guestList.isHost })
+      : null;
+  const spots = guestList && event.capacity ? spotsLeft(event.capacity, guestList.rows) : null;
+
   // Everyone gives everyone: the event's guests and hosts see everyone's
   // wishlists. A signed-in guest can pick one of their own lists after they
   // RSVP. Private lists are left out, since nobody else can open them.
   const everyone = exchangeKind(exchange) === "everyone";
   const [isHost, guestLists, waiting, myLists] = everyone
     ? await Promise.all([
-        viewer ? getEventForManager(event.id, viewer.id).then(Boolean) : false,
+        hostCheck,
         // A list the host linked that belongs to a guest without a wishlist
         // is theirs, on their row and in their wishlist step.
         getGuestWishLists(event.id, guest?.id ?? null).then((lists) => withGuestsLinkedLists(lists, registries)),
@@ -311,7 +349,14 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       signup: signupSheet ? { title: signupSheet.sheet.title, rows: signupRows } : null,
       mealTrain,
       questions: storedQuestions(event.rsvp_questions),
+      closed: (() => {
+        const reason = rsvpClosedReason(event, dateIn(event.time_zone), false);
+        return reason === "passed" ? null : reason;
+      })(),
+      spotsLeft: spots,
     },
     groupGifts,
+    guestList: shownGuestList,
+    comments,
   };
 }

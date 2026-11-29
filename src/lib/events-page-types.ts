@@ -4,6 +4,7 @@
 
 import type { EventDetails, EventGuest, EventType, ExchangeStatus, GiftExchange, RsvpStatus, RsvpSummary } from "./events";
 import type { EventMessage, MessageAudience } from "./event-updates";
+import type { InvitationComments } from "./event-guest-list";
 import type { GroupEvent, GroupSummary } from "./groups";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
@@ -21,6 +22,8 @@ export interface EventsTabCard {
   summary: RsvpSummary;
   /** Someone else made it; the viewer co-hosts it. */
   coHost: boolean;
+  /** The host cancelled it. Missing from older servers. */
+  cancelled?: boolean;
 }
 
 /** Someone else's event on the Events tab, where the viewer is on the guest list. */
@@ -39,6 +42,8 @@ export interface EventsTabInvite {
   rsvp: RsvpStatus;
   /** The viewer's guest link token. /e/<slug>?g=<token> opens the invitation with their RSVP. */
   guestToken: string;
+  /** The host cancelled it. Missing from older servers. */
+  cancelled?: boolean;
 }
 
 export interface EventsTabData {
@@ -116,6 +121,8 @@ export interface EventPageData {
   typeLabel: string;
   /** People the viewer follows, to add to the guest list. Builds before it had it get nothing. */
   followedPeople?: InvitablePerson[];
+  /** The invitation's comment wall, for the host to read, post on and tidy. Null with comments off. */
+  comments?: InvitationComments | null;
 }
 
 export interface EventFormData {

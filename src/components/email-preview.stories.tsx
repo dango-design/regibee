@@ -26,6 +26,7 @@ import {
   eventChangedHtml,
   dayBeforeReminderHtml,
   eventCancelledHtml,
+  waitlistAdmittedHtml,
   giftRemovedBuyerHtml,
   welcomeHtml,
   followApprovedHtml,
@@ -817,6 +818,52 @@ export const EventCancelled: Story = {
       hostName: "Aunt Linda & Grandma Jo",
       eventTitle: "Remi's Baby Shower",
       date: "Saturday, March 14, 2026",
+    }),
+  },
+};
+
+// To guests when the host cancels the event but keeps its page up, with a note.
+export const EventCancelledWithNote: Story = {
+  args: {
+    subject: "Cancelled: Remi's Baby Shower",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
+    html: eventCancelledHtml({
+      guestName: "Glinda",
+      hostName: "Aunt Linda & Grandma Jo",
+      eventTitle: "Remi's Baby Shower",
+      date: "Saturday, March 14, 2026",
+      note: "So sorry, the baby came early! We'll celebrate with a sip and see once everyone's settled.",
+      invitationUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// A guest said yes after the event filled up, so they're on the waitlist.
+export const RsvpGuestWaitlisted: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    subject: "You're on the waitlist for Remi's Baby Shower",
+    html: rsvpGuestConfirmationHtml({
+      guestName: "Glinda",
+      status: "waitlist",
+      partySize: 2,
+      event: sampleEventEmailWithGifts,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// A spot opened up, so a waitlisted guest is going now.
+export const WaitlistAdmitted: Story = {
+  args: {
+    subject: "You're in: Remi's Baby Shower",
+    html: waitlistAdmittedHtml({
+      guestName: "Glinda",
+      partySize: 2,
+      event: { ...sampleEventEmailWithGifts, videoUrl: "https://zoom.us/j/123456789" },
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar",
     }),
   },
 };

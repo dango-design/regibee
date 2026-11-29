@@ -75,6 +75,8 @@ const ICONS = {
   tree: { ios: "tree", android: "park" },
   graduation: { ios: "graduationcap", android: "school" },
   contacts: { ios: "person.crop.rectangle.stack", android: "contacts" },
+  video: { ios: "video", android: "videocam" },
+  message: { ios: "message", android: "sms" },
 } as const satisfies Record<string, { ios: string; android: string }>;
 
 export type IconName = keyof typeof ICONS;
