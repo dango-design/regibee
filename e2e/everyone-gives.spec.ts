@@ -467,3 +467,88 @@ test("a host on the guest list who linked their own list has it on their row", a
   await expect(step.getByRole("button", { name: "Wishlist options" })).toBeVisible();
   await halContext.close();
 });
+
+test("with mailed gifts, the host chooses who sees each guest's address", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const maya = await createAccount("Maya Owner");
+  const ben = await createAccount("Ben Brother");
+  const hal = await createAccount("Hal Host");
+  const { registry: mayaList } = await createWishlist(maya.id);
+  const { registry: benList } = await createWishlist(ben.id);
+  const { event, guests } = await createEveryoneEvent(hal.id, [
+    { name: "Maya", email: maya.email },
+    { name: "Ben", email: ben.email },
+    { name: "Cleo", email: `cleo-${uniqueId()}@example.com` },
+  ]);
+  const [mayaGuest, benGuest, cleoGuest] = guests;
+  // Gifts are mailed, and only someone who reserves a gift sees an address.
+  await db.from("gift_exchanges").update({ mailed: true, address_audience: "givers" }).eq("event_id", event.id);
+  // Maya and Ben are already in, with their lists and addresses.
+  for (const [guest, list, address] of [
+    [mayaGuest, mayaList, "Maya Owner\n1 Maple St"],
+    [benGuest, benList, "Ben Brother\n2 Birch St"],
+  ] as const) {
+    const { error } = await db
+      .from("event_guests")
+      .update({
+        rsvp_status: "yes",
+        party_size: 1,
+        in_exchange: true,
+        wishlist_url: `https://regibee.com/r/${list.slug}`,
+        wishlist_registry_id: list.id,
+        shipping_address: address,
+      })
+      .eq("id", guest.id);
+    if (error) throw error;
+  }
+
+  // Cleo says she's in. With no get-together, there's no party size, and the
+  // address is asked for with who will see it.
+  const cleoContext = await browser.newContext();
+  const cleoPage = await cleoContext.newPage();
+  await cleoPage.goto(cleoGuest.rsvpPath);
+  await waitForReact(cleoPage.getByRole("button", { name: "I'm in" }));
+  await cleoPage.getByRole("button", { name: "I'm in" }).click();
+  await expect(cleoPage.getByText("Only people who reserve a gift from your list see it.")).toBeVisible();
+  await cleoPage.getByRole("textbox", { name: /Shipping address/ }).fill("Cleo Cousin\n3 Cedar St");
+  await cleoPage.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(cleoPage.getByRole("heading", { name: "You're in the gift exchange" })).toBeVisible();
+  const { data: cleoRow } = await db.from("event_guests").select("shipping_address, in_exchange").eq("id", cleoGuest.id).single();
+  expect(cleoRow).toEqual({ shipping_address: "Cleo Cousin\n3 Cedar St", in_exchange: true });
+  // Her own row shows her own address.
+  const cleoLists = cleoPage.getByRole("region", { name: "Everyone's wishlists" });
+  await expect(cleoLists.getByText("3 Cedar St")).toBeVisible();
+  await expect(cleoLists.getByText("1 Maple St")).toHaveCount(0);
+  await cleoContext.close();
+
+  // Ben sees nobody's address until he reserves a gift from Maya's list.
+  const benContext = await browser.newContext();
+  const benPage = await benContext.newPage();
+  await benPage.goto(benGuest.rsvpPath);
+  const lists = benPage.getByRole("region", { name: "Everyone's wishlists" });
+  await expect(lists.getByText("Gifts are mailed.", { exact: false })).toBeVisible();
+  await expect(lists.getByText(/address shows once you reserve a gift/)).toBeVisible();
+  await expect(lists.getByText("2 Birch St")).toBeVisible();
+  await expect(lists.getByText("1 Maple St")).toHaveCount(0);
+  await lists.getByRole("link", { name: "See Maya's list" }).click();
+  await benPage.waitForURL(`**/r/${mayaList.slug}`);
+  await reserveGift(benPage, { slug: mayaList.slug, name: "Ben Brother", email: ben.email });
+  await benPage.goto(benGuest.rsvpPath);
+  await expect(lists.getByText("1 Maple St")).toBeVisible();
+  // Cleo has no list, so nobody can reserve from it, and her address stays hidden.
+  await expect(lists.getByText("3 Cedar St")).toHaveCount(0);
+
+  // The host switches to everyone taking part: now Ben sees Cleo's too.
+  await db.from("gift_exchanges").update({ address_audience: "guests" }).eq("event_id", event.id);
+  await benPage.reload();
+  await expect(lists.getByText("3 Cedar St")).toBeVisible();
+  await benContext.close();
+
+  // Someone on the plain event link sees no addresses at all.
+  const visitorContext = await browser.newContext();
+  const visitorPage = await visitorContext.newPage();
+  await visitorPage.goto(`/e/${event.slug}`);
+  await expect(visitorPage.getByText("1 Maple St")).toHaveCount(0);
+  await expect(visitorPage.getByText("3 Cedar St")).toHaveCount(0);
+  await visitorContext.close();
+});

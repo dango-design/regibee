@@ -527,6 +527,73 @@ export const EveryoneGivesEveryone: Story = {
 };
 
 /**
+ * Everyone gives everyone, with gifts mailed, and only givers see addresses.
+ * Glinda sees her own address, and Elphaba's because she reserved a gift from
+ * her list. Fiyero's stays hidden from her.
+ */
+export const EveryoneGivesEveryoneMailed: Story = {
+  args: {
+    ...EveryoneGivesEveryone.args,
+    exchange: { ...sampleEveryoneExchange, mailed: true, address_audience: "givers" },
+    wishLists: {
+      lists: sampleGuestWishLists.map((entry) =>
+        entry.guestId === "g1"
+          ? { ...entry, shippingAddress: "Glinda Upland\n1 Bubble Way\nEmerald City, OZ 10001" }
+          : entry.guestId === "g2"
+            ? { ...entry, shippingAddress: "Elphaba Thropp\n8 Kiamo Ko Rd\nVinkus, OZ 10023" }
+            : entry,
+      ),
+      waitingCount: 0,
+    },
+  },
+  render: (args) => (
+    <EventInvitation
+      {...args}
+      reply={
+        <RsvpForm
+          slug={sampleExchangeEvent.slug}
+          guest={{
+            name: "Glinda",
+            status: "yes",
+            partySize: 1,
+            note: null,
+            inExchange: true,
+            wishlistUrl: "https://regibee.com/r/glindas-wishlist-8h3m",
+            giftIdeas: null,
+            shippingAddress: "Glinda Upland\n1 Bubble Way\nEmerald City, OZ 10001",
+          }}
+          token="token-g1"
+          openRsvp
+          maxPartySize={1}
+          askKids={false}
+          exchange={{ kind: "everyone", mailed: true, drawn: false, addresses: "givers" }}
+          wishlist={{
+            current: {
+              url: "https://regibee.com/r/glindas-wishlist-8h3m",
+              title: "Glinda's Christmas List",
+              ownListId: "glindas-list",
+            },
+            giftIdeas: null,
+            account: { lists: [{ id: "glindas-list", title: "Glinda's Christmas List" }] },
+            saveAction: async () => ({ error: null }),
+          }}
+          passed={false}
+          submitAction={submitAction}
+        />
+      }
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const lists = canvas.getByRole("region", { name: "Everyone's wishlists" });
+    await expect(within(lists).getByText("About $25 a gift. Gifts are mailed.")).toBeVisible();
+    await expect(within(lists).getByText(/address shows once you reserve a gift/)).toBeVisible();
+    await expect(within(lists).getByText(/8 Kiamo Ko Rd/)).toBeVisible();
+    await expect(within(lists).queryAllByText(/Shipping address:/)).toHaveLength(2);
+  },
+};
+
+/**
  * The host picked a color for the invitation. It fills the wishlist box in
  * the RSVP card and everyone's wishlists, which have no fill without one.
  */

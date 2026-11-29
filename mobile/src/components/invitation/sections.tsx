@@ -100,6 +100,7 @@ function WishListRow({
   isYou = false,
   detail,
   giftIdeas,
+  address,
   href,
   button,
   follow,
@@ -109,6 +110,8 @@ function WishListRow({
   isYou?: boolean;
   detail: string | null;
   giftIdeas?: string | null;
+  /** Mailed gifts: where to send theirs, when the viewer may see it. */
+  address?: string | null;
   /** Where the list opens. Null when there's nothing to open. */
   href: string | null;
   button: string;
@@ -133,6 +136,18 @@ function WishListRow({
             <Text variant="footnote" tone="secondary" style={{ marginTop: 2 }}>
               {giftIdeas}
             </Text>
+          ) : null}
+          {address ? (
+            <View
+              accessible
+              accessibilityLabel={`Shipping address: ${address}`}
+              style={{ flexDirection: "row", gap: 4, marginTop: 2 }}
+            >
+              <Icon name="location" size={13} color={theme.textTertiary} />
+              <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
+                {address}
+              </Text>
+            </View>
           ) : null}
         </View>
         {href ? <Icon name={href.startsWith("/") ? "chevronRight" : "external"} size={16} color={theme.textTertiary} /> : null}
@@ -186,9 +201,17 @@ export function WishListsSection({ page, colors }: { page: InvitationPageData; c
             {page.event.gift_note}
           </Text>
         ) : null}
-        {page.exchange?.budget ? (
+        {page.exchange?.budget || page.exchange?.mailed ? (
           <Text variant="callout" tone="secondary">
-            About {page.exchange.budget} a gift.
+            {[page.exchange.budget ? `About ${page.exchange.budget} a gift.` : null, page.exchange.mailed ? "Gifts are mailed." : null]
+              .filter(Boolean)
+              .join(" ")}
+          </Text>
+        ) : null}
+        {/* Only guests see addresses, so only they're told when one shows. */}
+        {page.exchange?.mailed && page.exchange.address_audience === "givers" && lists !== null && page.guestToken ? (
+          <Text variant="footnote" tone="tertiary">
+            Someone&apos;s address shows once you reserve a gift from their list.
           </Text>
         ) : null}
         {lists === null ? (
@@ -295,6 +318,7 @@ function GuestListRows({
                 : "No wishlist yet"
         }
         giftIdeas={entry.giftIdeas}
+        address={entry.shippingAddress}
         href={href}
         button={entry.isYou ? "See your list" : seeListLabel(entry.name)}
         follow={entry.follow && !entry.isYou ? <GuestFollowButton name={entry.name} follow={entry.follow} /> : null}

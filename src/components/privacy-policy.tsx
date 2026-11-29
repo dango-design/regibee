@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "November 28, 2026",
+  effectiveDate: "November 29, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -282,7 +282,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 In a gift exchange that draws names, you see who has joined and how many have added a wishlist or
                 address, but not who drew whom or what anyone added. When everyone gives everyone, you and your
-                guests see everyone&apos;s wishlists on the invitation.
+                guests see everyone&apos;s wishlists on the invitation. If its gifts are mailed, you choose whether
+                every guest taking part sees each guest&apos;s address, or only guests who reserved a gift from that
+                guest&apos;s list. You see who has added one, not the address.
               </li>
               <li>
                 You can ask the person an event is for to make a gift list. We email them a link, and keep their name
@@ -373,7 +375,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 <strong className="font-semibold text-primary">Everyone gives everyone.</strong> At an event where
                 every guest gives to everyone, you add one of your Regibee wishlists after you RSVP, which takes an
-                account. The event&apos;s guests and hosts see it on the invitation, with your name.
+                account. The event&apos;s guests and hosts see it on the invitation, with your name. When gifts are
+                mailed, you also give a shipping address. The host chooses who sees it: every guest taking part, or
+                only guests who reserve a gift from your list. The hosts don&apos;t see it, unless they&apos;re taking
+                part too.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Group gifts.</strong> Someone with an account can

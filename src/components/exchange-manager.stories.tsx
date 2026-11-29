@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import { ExchangeManager } from "./exchange-manager";
 import { exchangeStatus, guestForHost, type EventGuest } from "@/lib/events";
 import {
@@ -92,6 +92,21 @@ export const EveryoneGivesEveryone: Story = {
     status: exchangeStatus(sampleExchangeGuests, sampleEveryoneExchange),
     guests: sampleExchangeGuests.map(guestForHost),
     exclusions: [],
+  },
+};
+
+/** Gifts are mailed, and only givers see addresses. One guest still needs to add theirs. */
+export const EveryoneGivesEveryoneMailed: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    ...EveryoneGivesEveryone.args,
+    exchange: { ...sampleEveryoneExchange, mailed: true, address_audience: "givers" },
+    guests: sampleExchangeGuests.map((g, i) => guestForHost({ ...g, shipping_address: i === 0 ? null : "1 Main St" })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Gifts are mailed · Only givers see addresses/)).toBeVisible();
+    await expect(canvas.getByText(/still need(s)? to add a shipping address/)).toBeVisible();
   },
 };
 

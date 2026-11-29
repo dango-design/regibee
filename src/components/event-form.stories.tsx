@@ -307,6 +307,27 @@ export const EditingWithGiftsAndExchange: Story = {
   },
 };
 
+/**
+ * Everyone gives everyone with mailed gifts. The host picks who sees each
+ * guest's address: everyone taking part, or only people who reserve a gift.
+ */
+export const EditingEveryoneMailed: Story = {
+  parameters: editPage,
+  args: {
+    eventId: sampleEvent.id,
+    initial: { ...sampleEvent, image_url: null, event_type: "christmas" },
+    exchange: { kind: "everyone", budget: "$25", draw_by: null, mailed: true, drawn_at: null, address_audience: "givers" },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("checkbox", { name: /gifts are mailed/ })).toBeChecked();
+    await expect(canvas.getByRole("button", { name: /Only people who reserve a gift/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+};
+
 /** A wedding asks each person's meal, the names of plus-ones, and any dietary needs. */
 export const EditingWeddingQuestions: Story = {
   parameters: { ...editPage, chromatic: { disableSnapshot: true } },

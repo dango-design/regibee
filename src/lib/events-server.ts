@@ -16,6 +16,7 @@ import {
 import type { SignupClaim, SignupItem, SignupSheet, SignupSheetWithRows } from "@/lib/signups";
 import { invitationUpdates, type EventMessage, type InvitationUpdate } from "@/lib/event-updates";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
+import { seesGuestAddress, type AddressAudience } from "@/lib/exchange-addresses";
 
 // Reads for the event pages. The event tables have no access rules for the
 // API roles (see 015_events.sql), so everything goes through the service-role
@@ -803,6 +804,73 @@ export async function getGuestWishLists(eventId: string, viewerGuestId: string |
       };
     })
     .sort((a, b) => Number(b.isYou) - Number(a.isYou));
+}
+
+/**
+ * Everyone gives everyone, with mailed gifts: the shipping addresses the
+ * viewer may see, by guest id (seesGuestAddress in
+ * src/lib/exchange-addresses.ts). `viewer` is the guest on their own link, or
+ * null for anyone else, who sees none. `entries` are everyone's wishlists as
+ * the invitation shows them, after withGuestsLinkedLists, so a list the host
+ * linked for a guest counts as theirs. Only the allowed addresses leave here.
+ */
+export async function guestAddressesFor(
+  eventId: string,
+  viewer: { id: string; in_exchange: boolean } | null,
+  audience: AddressAudience,
+  entries: GuestWishList[],
+): Promise<Map<string, string>> {
+  const shown = new Map<string, string>();
+  if (!viewer) return shown;
+  const viewerInExchange = viewer.in_exchange;
+  const [{ data }, given] = await Promise.all([
+    supabaseAdmin
+      .from("event_guests")
+      .select("id, shipping_address")
+      .eq("event_id", eventId)
+      .eq("in_exchange", true)
+      .not("shipping_address", "is", null),
+    audience === "givers" && viewerInExchange ? listSlugsGivenToBy(viewer.id) : Promise.resolve(new Set<string>()),
+  ]);
+  const addresses = new Map(
+    ((data || []) as { id: string; shipping_address: string | null }[]).map((row) => [row.id, row.shipping_address]),
+  );
+  for (const entry of entries) {
+    const address = addresses.get(entry.guestId)?.trim();
+    if (!address) continue;
+    const slugs = [...(entry.registry ? [entry.registry.slug] : []), ...(entry.more ?? []).map((list) => list.slug)];
+    const gaveToThem = slugs.some((slug) => given.has(slug));
+    if (seesGuestAddress({ audience, isYou: entry.isYou, viewerInExchange, gaveToThem })) {
+      shown.set(entry.guestId, address);
+    }
+  }
+  return shown;
+}
+
+/**
+ * The slugs of the lists an event guest has a live gift on: an item reserved
+ * or bought through the event's invitation, matched to their RSVP. An item on
+ * several lists counts for each of them.
+ */
+async function listSlugsGivenToBy(guestId: string): Promise<Set<string>> {
+  const { data: purchases } = await supabaseAdmin
+    .from("purchases")
+    .select("registry_item_id")
+    .eq("event_guest_id", guestId)
+    .neq("status", "cancelled")
+    .not("registry_item_id", "is", null);
+  const itemIds = [...new Set(((purchases || []) as { registry_item_id: string }[]).map((p) => p.registry_item_id))];
+  if (itemIds.length === 0) return new Set();
+  const [{ data: items }, { data: placements }] = await Promise.all([
+    supabaseAdmin.from("registry_items").select("registry_id").in("id", itemIds),
+    supabaseAdmin.from("registry_item_placements").select("registry_id").in("item_id", itemIds),
+  ]);
+  const registryIds = [
+    ...new Set([...(items || []), ...(placements || [])].map((row) => (row as { registry_id: string }).registry_id)),
+  ];
+  if (registryIds.length === 0) return new Set();
+  const { data: registries } = await supabaseAdmin.from("registries").select("slug").in("id", registryIds);
+  return new Set(((registries || []) as { slug: string }[]).map((r) => r.slug));
 }
 
 /**

@@ -9,6 +9,7 @@ import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { exchangeKind, formatEventDate, MIN_EXCHANGE_PARTICIPANTS } from "@shared/events";
+import { addressAudience, addressSummary } from "@shared/exchange-addresses";
 
 import { Icon, type IconName } from "@/components/icon";
 import { Button, Card, Divider, haptic, IconButton, Text } from "@/components/ui";
@@ -97,12 +98,20 @@ function EveryoneGivesPanel({
   const taking = guests.filter((g) => g.in_exchange);
   const withList = taking.filter((g) => g.wishlist_url);
   const waiting = guests.filter((g) => g.rsvp_status === "pending").length;
+  const withoutAddress = exchange.mailed ? taking.filter((g) => !g.shipping_address).length : 0;
+  const summary = [
+    exchange.budget ? `About ${exchange.budget} a gift` : null,
+    exchange.mailed ? "Gifts are mailed" : null,
+    exchange.mailed ? addressSummary(addressAudience(exchange)) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <PanelCard
       icon="people"
       title="Everyone gives everyone"
-      summary={exchange.budget ? `About ${exchange.budget} a gift` : ""}
+      summary={summary}
       onEditSettings={onEditSettings}
     >
       <Text variant="callout">
@@ -115,6 +124,9 @@ function EveryoneGivesPanel({
                   ? "1 has"
                   : `${withList.length} have`
             } added a wishlist.`}
+        {withoutAddress > 0
+          ? ` ${withoutAddress === 1 ? "1 still needs" : `${withoutAddress} still need`} to add a shipping address.`
+          : ""}
         {waiting > 0 ? ` ${waiting === 1 ? "1 guest hasn't" : `${waiting} guests haven't`} answered yet.` : ""}
       </Text>
 

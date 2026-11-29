@@ -114,6 +114,13 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - A guest's phone number (`event_guests.phone`) is only for texting them their invitation from the host's own phone: the messaging app opens with their personal link (`src/lib/text-invites.ts`) and the host taps Send. Regibee sends no texts. The tap marks the guest invited (`markTextInvited`). Only hosts see the number.
 - The invitation's design is its color (`theme_color`), the pattern on its band (`header_pattern`) and the font of its name (`title_font`). The patterns are the list headers' (`src/lib/list-headers.ts`), drawn in white over the color. The choices and ready-made styles are in `src/lib/event-design.ts`. The website draws the fonts from `src/app/invitation-fonts.ts`, kept apart from `src/app/fonts.ts` so a new font doesn't re-capture every story. The phone app uses the closest system font.
 
+## Gift exchange addresses
+
+- Either kind of gift exchange can say "gifts are mailed" (`gift_exchanges.mailed`). Each guest taking part then gives a shipping address with their RSVP (`event_guests.shipping_address`), and the RSVP asks only "are you in?".
+- In a name draw, only the person who draws a guest sees their address.
+- When everyone gives everyone, the host chooses who sees each address (`gift_exchanges.address_audience`, `20261129093316_everyone_exchange_addresses.sql`): every guest taking part, or only a guest who has reserved a gift from that person's list through the invitation. The rule and its tests are in `src/lib/exchange-addresses.ts`, which the phone app shares.
+- `guestAddressesFor` (`src/lib/events-server.ts`) picks the addresses a viewer may see, and the invitation's loader puts only those on everyone's wishlists. Hosts see whether a guest added one (`guestForHost`), not the address. Any new place that shows a guest's address must go through `guestAddressesFor`.
+
 ## Gift profiles
 
 - A person's gift profile (birthday, sizes, colors, likes, things to skip, notes) is in `profiles.gift_profile`. The rules are in `src/lib/gift-profile.ts`.

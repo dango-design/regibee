@@ -7,6 +7,7 @@
 
 import type { EventDetails, ExchangeGiftee, ExchangeKind, GiftExchange, GuestWishList, LinkedRegistry, RsvpStatus } from "./events";
 import type { InvitationUpdate } from "./event-updates";
+import type { AddressAudience } from "./exchange-addresses";
 import type { InvitationComments, InvitationGuestList } from "./event-guest-list";
 import type { RsvpClosedReason } from "./event-rsvp-rules";
 import type { EventGroupGift } from "./group-gifts";
@@ -113,8 +114,11 @@ export interface InvitationRsvp {
   maxPartySize: number;
   /** Ask how many of the party are kids. */
   askKids: boolean;
-  /** The event's gift exchange, when it has one. */
-  exchange: { kind: ExchangeKind; mailed: boolean; drawn: boolean } | null;
+  /**
+   * The event's gift exchange, when it has one. `addresses` says who sees the
+   * guest's shipping address, when everyone gives everyone and gifts are mailed.
+   */
+  exchange: { kind: ExchangeKind; mailed: boolean; drawn: boolean; addresses?: AddressAudience } | null;
   /** Everyone gives everyone: the guest's wishlist, for the step after they RSVP. */
   wishlist: RsvpWishlistData | null;
   /** The event's day is over. */
@@ -139,7 +143,7 @@ export interface InvitationPageData {
   event: InvitationEvent;
   /** The registries the event links, in order. */
   registries: InvitationRegistry[];
-  exchange: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at"> | null;
+  exchange: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
   /**
    * Everyone gives everyone: each guest's wishlist, for the event's guests
    * and hosts only. Null for anyone else, who sees only the host's lists.

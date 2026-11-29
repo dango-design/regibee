@@ -84,6 +84,36 @@ export const EveryoneGivesEveryone: Story = {
 };
 
 /**
+ * Everyone gives everyone, with gifts mailed. There's no get-together, so the
+ * guest says whether they're in, and gives a shipping address. The line under
+ * it says who sees it, as the host chose.
+ */
+export const EveryoneGivesEveryoneMailed: Story = {
+  args: {
+    exchange: { kind: "everyone", mailed: true, drawn: false, addresses: "givers" },
+    wishlist: { current: null, giftIdeas: null, account: null, saveAction: fn(async () => ({ error: null })) },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Going" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "I'm in" }));
+    const address = canvas.getByRole("textbox", { name: /Shipping address/ });
+    await expect(canvas.getByText("Only people who reserve a gift from your list see it.")).toBeVisible();
+    await expect(address).toBeRequired();
+    await userEvent.type(address, "Fiyero Tigelaar{enter}12 Vinkus Rd{enter}Kiamo Ko, OZ 10001");
+    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(args.submitAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "yes",
+          exchange: { join: true, shippingAddress: "Fiyero Tigelaar\n12 Vinkus Rd\nKiamo Ko, OZ 10001" },
+        }),
+      ),
+    );
+  },
+};
+
+/**
  * Everyone gives everyone, for a guest who isn't signed in. After they send
  * their RSVP, they can make a free account and a list, log in to use one they
  * have, or paste a link from another store.
