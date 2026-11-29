@@ -12,6 +12,7 @@ import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { submitRsvp, type RsvpInput } from "@/lib/actions/events";
 import type { ExchangeKind } from "@/lib/events";
+import { addressFieldHint, type AddressAudience } from "@/lib/exchange-addresses";
 import {
   MAX_CLAIM_NOTE_LENGTH,
   describeClaim,
@@ -71,7 +72,7 @@ export interface RsvpFormProps {
   /** Ask how many of the party are kids. */
   askKids?: boolean;
   /** The event's gift exchange, when it has one. A missing kind is a draw. */
-  exchange?: { kind?: ExchangeKind; mailed: boolean; drawn: boolean } | null;
+  exchange?: { kind?: ExchangeKind; mailed: boolean; drawn: boolean; addresses?: AddressAudience } | null;
   /**
    * Everyone gives everyone: the guest's wishlist and lists to pick from, for
    * the step after they say they're coming (rsvp-wishlist-step.tsx).
@@ -111,7 +112,8 @@ export function RsvpForm({
   const router = useRouter();
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
   const everyone = exchange?.kind === "everyone";
-  const exchangeOnly = Boolean(exchange?.mailed) && !everyone;
+  // Mailed gifts: there's no get-together, so the exchange is the whole event.
+  const exchangeOnly = Boolean(exchange?.mailed);
   // No party to come to: no party size, and answers that fit.
   const noParty = exchangeOnly || mealTrain;
   const rows = signup?.rows ?? [];
@@ -320,7 +322,7 @@ export function RsvpForm({
       // When everyone gives everyone, the wishlist comes after, in its own step.
       exchange: exchange
         ? everyone
-          ? { join: inExchange }
+          ? { join: inExchange, ...(exchange.mailed && inExchange ? { shippingAddress: address } : {}) }
           : { join: inExchange, wishlistUrl, giftIdeas, shippingAddress: address }
         : undefined,
       signups: signup
@@ -503,6 +505,19 @@ export function RsvpForm({
               </ul>
             )}
           </fieldset>
+        )}
+
+        {everyone && attending && exchange?.mailed && (
+          <TextArea
+            label="Shipping address"
+            value={address}
+            onChange={setAddress}
+            rows={3}
+            maxLength={300}
+            isRequired
+            placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
+            hint={addressFieldHint(exchange.addresses ?? "guests")}
+          />
         )}
 
         {everyone && attending && !guest?.wishlistUrl && !guest?.giftIdeas && (

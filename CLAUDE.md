@@ -102,6 +102,13 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - For an occasion without gifts, the New picker skips "How do gifts work?", the event form puts its Gifts step last, after the RSVPs (`newEventSteps` in `src/lib/event-steps.ts`), and the host's event page shows one "Add a gift list or note" link instead of the Gifts card until the host adds something. The website and the phone app both do this.
 - The guest page (`src/components/event-invitation.tsx`) shows gift sections only when the event has gifts. Its top is about the event: the name, a countdown, a button to the RSVP form and the details.
 
+## Gift exchange addresses
+
+- Either kind of gift exchange can say "gifts are mailed" (`gift_exchanges.mailed`). Each guest taking part then gives a shipping address with their RSVP (`event_guests.shipping_address`), and the RSVP asks only "are you in?".
+- In a name draw, only the person who draws a guest sees their address.
+- When everyone gives everyone, the host chooses who sees each address (`gift_exchanges.address_audience`, `20261129093316_everyone_exchange_addresses.sql`): every guest taking part, or only a guest who has reserved a gift from that person's list through the invitation. The rule and its tests are in `src/lib/exchange-addresses.ts`, which the phone app shares.
+- `guestAddressesFor` (`src/lib/events-server.ts`) picks the addresses a viewer may see, and the invitation's loader puts only those on everyone's wishlists. Hosts see whether a guest added one (`guestForHost`), not the address. Any new place that shows a guest's address must go through `guestAddressesFor`.
+
 ## Gift profiles
 
 - A person's gift profile (birthday, sizes, colors, likes, things to skip, notes) is in `profiles.gift_profile`. The rules are in `src/lib/gift-profile.ts`.

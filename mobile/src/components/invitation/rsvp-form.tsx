@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import type { InvitationPageData } from "@shared/invitation-page-types";
+import { addressFieldHint } from "@shared/exchange-addresses";
 import { answerLabel, answerLines, plusOneCount, readAnswers, type RsvpAnswers, type RsvpQuestion } from "@shared/rsvp-questions";
 import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsLabel, type GuestSignupRow } from "@shared/signups";
 
@@ -91,7 +92,8 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   const token = page.guestToken;
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
   const everyone = exchange?.kind === "everyone";
-  const exchangeOnly = Boolean(exchange?.mailed) && !everyone;
+  // Mailed gifts: there's no get-together, so the exchange is the whole event.
+  const exchangeOnly = Boolean(exchange?.mailed);
   // No party to come to: no party size, and answers that fit.
   const noParty = exchangeOnly || mealTrain;
   const rows = signup?.rows ?? [];
@@ -288,7 +290,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         // When everyone gives everyone, the wishlist comes after, in its own step.
         exchange: exchange
           ? everyone
-            ? { join: inExchange }
+            ? { join: inExchange, ...(exchange.mailed && inExchange ? { shippingAddress: address } : {}) }
             : { join: inExchange, wishlistUrl, giftIdeas, shippingAddress: address }
           : undefined,
         signups: signup ? (answer === "no" ? [] : [...picks].map(([itemId, itemNote]) => ({ itemId, note: itemNote }))) : undefined,
@@ -467,6 +469,20 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             })
           )}
         </View>
+      ) : null}
+
+      {everyone && attending && exchange?.mailed ? (
+        <Field
+          label="Shipping address"
+          value={address}
+          onChangeText={setAddress}
+          multiline
+          maxLength={300}
+          autoComplete="postal-address"
+          textContentType="fullStreetAddress"
+          placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
+          hint={addressFieldHint(exchange.addresses ?? "guests")}
+        />
       ) : null}
 
       {everyone && attending && !guest?.wishlistUrl && !guest?.giftIdeas ? (

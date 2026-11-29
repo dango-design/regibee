@@ -1,10 +1,11 @@
 import { Fragment } from "react";
-import { ExternalLink, Gift, Users } from "lucide-react";
+import { ExternalLink, Gift, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { InvitationRegistry } from "@/components/event-invitation";
 import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
 import { initialsFor } from "@/lib/initials";
 import { storeName, type GuestWishList } from "@/lib/events";
+import type { AddressAudience } from "@/lib/exchange-addresses";
 import { cx } from "@/lib/utils/cx";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
@@ -24,6 +25,10 @@ export interface GuestWishListsProps {
   giftNote?: string | null;
   /** About how much each gift costs: "$25". */
   budget?: string | null;
+  /** There's no get-together: gifts are mailed. */
+  mailed?: boolean;
+  /** Mailed gifts: who sees each guest's address. The rows carry the ones this viewer may see. */
+  addresses?: AddressAudience;
   /**
    * The event's slug and the guest's RSVP token. With both, a Regibee list's
    * button goes through the event's gift link, so the list knows who the
@@ -48,6 +53,7 @@ function ListRow({
   isYou = false,
   detail,
   giftIdeas,
+  address,
   href,
   external = false,
   button,
@@ -58,6 +64,8 @@ function ListRow({
   isYou?: boolean;
   detail: string | null;
   giftIdeas?: string | null;
+  /** Mailed gifts: where to send theirs, when the viewer may see it. */
+  address?: string | null;
   /**
    * Where the list opens. Null for a guest with no list, and on your own row
    * when it's a Regibee list your account doesn't own.
@@ -92,6 +100,13 @@ function ListRow({
             <p className="mt-1 text-sm whitespace-pre-line text-secondary">
               <Gift aria-hidden="true" className="mr-1 inline size-3.5 align-[-2px] text-tertiary" />
               {giftIdeas}
+            </p>
+          )}
+          {address && (
+            <p className="mt-1 flex items-start gap-1 text-sm text-secondary">
+              <MapPin aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-tertiary" />
+              <span className="sr-only">Shipping address: </span>
+              <span className="whitespace-pre-line break-words">{address}</span>
             </p>
           )}
         </div>
@@ -162,6 +177,8 @@ export function GuestWishLists({
   registries = [],
   giftNote = null,
   budget = null,
+  mailed = false,
+  addresses = "guests",
   eventSlug,
   guestToken,
   waitingCount = 0,
@@ -214,7 +231,17 @@ export function GuestWishLists({
             Everyone&apos;s wishlists
           </h2>
           {giftNote && <p className="mt-1 whitespace-pre-line text-secondary">{giftNote}</p>}
-          {budget && <p className="mt-1 text-secondary">About {budget} a gift.</p>}
+          {(budget || mailed) && (
+            <p className="mt-1 text-secondary">
+              {[budget ? `About ${budget} a gift.` : null, mailed ? "Gifts are mailed." : null]
+                .filter(Boolean)
+                .join(" ")}
+            </p>
+          )}
+          {/* Only guests see addresses, so only they're told when one shows. */}
+          {mailed && addresses === "givers" && lists !== null && guestToken && (
+            <p className="mt-1 text-sm text-tertiary">Someone&apos;s address shows once you reserve a gift from their list.</p>
+          )}
           {/* Someone with the link who isn't a guest sees only the host's
               lists, so they're told where the rest are. */}
           {lists === null && <p className="mt-1 text-secondary">Guests see each other&apos;s lists here.</p>}
@@ -293,6 +320,7 @@ export function GuestWishLists({
                           : "No wishlist yet"
                   }
                   giftIdeas={entry.giftIdeas}
+                  address={entry.shippingAddress}
                   href={href}
                   external={!entry.registry}
                   button={entry.isYou ? "See your list" : seeListLabel(entry.name)}

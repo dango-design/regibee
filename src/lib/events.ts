@@ -7,6 +7,7 @@ import { themeForTint, type OccasionTheme } from "./occasion-theme";
 import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasions";
 import type { QuestionKind, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
+import type { AddressAudience } from "./exchange-addresses";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -197,6 +198,12 @@ export interface GiftExchange {
   draw_by: string | null;
   /** No get-together: gifts are mailed, so everyone gives a shipping address. */
   mailed: boolean;
+  /**
+   * Everyone gives everyone, with mailed gifts: who sees each guest's
+   * address (src/lib/exchange-addresses.ts). Missing on rows read before it
+   * existed, which show addresses to every guest.
+   */
+  address_audience?: AddressAudience;
   drawn_at: string | null;
   created_at: string;
   updated_at: string;
@@ -251,6 +258,11 @@ export interface GuestWishList {
   /** When it's a Regibee list: its title and slug. */
   registry: { title: string; slug: string } | null;
   giftIdeas: string | null;
+  /**
+   * Gifts are mailed: their shipping address, only when the viewer may see it
+   * (seesGuestAddress in src/lib/exchange-addresses.ts). Missing otherwise.
+   */
+  shippingAddress?: string | null;
   /** More of the guest's own lists, in the order they added them. */
   more?: GuestMoreList[];
   /**

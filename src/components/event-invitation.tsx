@@ -42,7 +42,7 @@ export interface EventInvitationProps {
   /** @deprecated One registry, from before events could link several. Use registries. */
   registry?: LinkedRegistry | null;
   /** The event's gift exchange, when it has one. */
-  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at"> | null;
+  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
   /**
    * Everyone gives everyone: each guest's wishlist, for the event's guests
    * and hosts only. They share one section with the lists the host linked.
@@ -409,6 +409,8 @@ export function EventInvitation({
             registries={registries}
             giftNote={event.gift_note}
             budget={exchange.budget}
+            mailed={exchange.mailed}
+            addresses={exchange.address_audience}
             themeColor={hostColor}
             eventSlug={eventSlug}
             guestToken={guestToken}

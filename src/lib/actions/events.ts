@@ -56,6 +56,7 @@ import {
   type ParsedGuest,
   type RsvpStatus,
 } from "@/lib/events";
+import { isAddressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
@@ -244,7 +245,15 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
 
 type ExchangeForm =
   | { enabled: false }
-  | { enabled: true; kind: ExchangeKind; budget: string | null; draw_by: string | null; mailed: boolean };
+  | {
+      enabled: true;
+      kind: ExchangeKind;
+      budget: string | null;
+      draw_by: string | null;
+      mailed: boolean;
+      /** Everyone gives everyone, with mailed gifts: who sees each address. */
+      address_audience?: AddressAudience;
+    };
 
 // The gift exchange settings. Missing fields mean the form didn't include
 // them, which leaves the exchange as it is.
@@ -256,13 +265,16 @@ function readExchangeForm(formData: FormData): ExchangeForm | null | { error: st
   const kind: ExchangeKind = isExchangeKind(rawKind) ? rawKind : "draw";
   const drawBy = dateField(formData, "exchangeDrawBy");
   if (drawBy === "invalid") return { error: "The draw date doesn't look right." };
-  // Everyone gives everyone has no draw, and guests bring their gifts.
+  // Everyone gives everyone has no draw. Either kind can mail its gifts.
+  const mailed = formData.get("exchangeMailed") === "true";
+  const rawAudience = formData.get("exchangeAddresses");
   return {
     enabled: true,
     kind,
     budget: text(formData, "exchangeBudget", 40),
     draw_by: kind === "draw" ? drawBy : null,
-    mailed: kind === "draw" && formData.get("exchangeMailed") === "true",
+    mailed,
+    ...(kind === "everyone" && mailed && isAddressAudience(rawAudience) ? { address_audience: rawAudience } : {}),
   };
 }
 
@@ -413,6 +425,9 @@ async function saveExchange(eventId: string, form: ExchangeForm): Promise<{ erro
     draw_by: form.draw_by,
     mailed: form.mailed,
     ...(form.kind !== "draw" || existing?.kind !== undefined ? { kind: form.kind } : {}),
+    // Only sent when the host chose it, so other saves work on a database
+    // the 20261129093316 migration hasn't reached yet.
+    ...(form.address_audience ? { address_audience: form.address_audience } : {}),
   };
   const { error } = existing
     ? await supabaseAdmin.from("gift_exchanges").update(values).eq("event_id", eventId)
@@ -1289,6 +1304,13 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
     if (inExchange && (!everyone || input.exchange.giftIdeas !== undefined)) {
       response.gift_ideas = input.exchange.giftIdeas?.trim().slice(0, 1000) || null;
     }
+    // Everyone gives everyone, with mailed gifts: the address comes with the
+    // RSVP. Older app builds don't send one, so a missing one keeps what's saved.
+    if (inExchange && everyone && exchange.mailed && input.exchange.shippingAddress !== undefined) {
+      const address = input.exchange.shippingAddress.trim().slice(0, 300) || null;
+      if (!address) return { error: "Add a shipping address, so the others can mail your gifts." };
+      response.shipping_address = address;
+    }
     if (inExchange && !everyone) {
       const address = input.exchange.shippingAddress?.trim().slice(0, 300) || null;
       if (exchange.mailed && !address) {
@@ -1880,6 +1902,7 @@ async function copyEventForNextYear(
       draw_by: nextYear(exchange.draw_by),
       mailed: exchange.mailed,
       ...(exchange.kind ? { kind: exchange.kind } : {}),
+      ...(exchange.address_audience ? { address_audience: exchange.address_audience } : {}),
     });
     const pairs = exclusions
       .map((x) => [newIdFor(x.guest_a), newIdFor(x.guest_b)] as const)

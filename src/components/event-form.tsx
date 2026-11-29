@@ -25,6 +25,7 @@ import {
   type ExchangeKind,
   type GiftExchange,
 } from "@/lib/events";
+import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { startingExchange } from "@/lib/occasions";
 import { hidesAddressUntilSignup } from "@/lib/signups";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
@@ -107,7 +108,7 @@ export interface EventFormProps {
    */
   startRegistryId?: string | null;
   /** The event's gift exchange, when it has one. */
-  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at"> | null;
+  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult>;
@@ -203,6 +204,7 @@ export function EventForm({
   const [budget, setBudget] = useState(exchange?.budget ?? "");
   const [drawBy, setDrawBy] = useState(exchange?.draw_by ?? "");
   const [mailed, setMailed] = useState(exchange?.mailed ?? false);
+  const [addresses, setAddresses] = useState<AddressAudience>(addressAudience(exchange));
   const drawn = Boolean(exchange?.drawn_at);
   // Choosing an occasion on a new event sets its defaults, but never undoes
   // a choice the host made themselves.
@@ -405,6 +407,7 @@ export function EventForm({
     data.set("exchangeBudget", budget);
     data.set("exchangeDrawBy", drawBy);
     data.set("exchangeMailed", String(mailed));
+    data.set("exchangeAddresses", addresses);
     return data;
   };
 
@@ -717,17 +720,41 @@ export function EventForm({
               Nobody sees what&apos;s been reserved from their own list until the day after.
             </p>
           )}
-          {kind === "draw" && (
-            <Checkbox
-              isSelected={mailed}
-              onChange={setMailed}
-              label={<span className="font-normal">There&apos;s no get-together: gifts are mailed</span>}
-              hint={
-              brief
+          <Checkbox
+            isSelected={mailed}
+            onChange={setMailed}
+            label={<span className="font-normal">There&apos;s no get-together: gifts are mailed</span>}
+            hint={
+              brief || kind === "everyone"
                 ? undefined
                 : "Guests give a shipping address. Only the person who draws them sees it."
             }
-            />
+          />
+          {kind === "everyone" && mailed && (
+            <div className="flex flex-col gap-2">
+              <p id="exchange-addresses-label" className="text-sm font-medium text-secondary">
+                Who sees each guest&apos;s address
+              </p>
+              <div role="group" aria-labelledby="exchange-addresses-label" className="grid gap-2 sm:grid-cols-2">
+                {ADDRESS_AUDIENCES.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={addresses === option.value}
+                    onClick={() => setAddresses(option.value)}
+                    className={cx(
+                      "flex cursor-pointer flex-col gap-1 rounded-xl border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid",
+                      addresses === option.value
+                        ? "border-brand-solid bg-brand-primary ring-1 ring-brand-solid"
+                        : "border-secondary hover:border-primary",
+                    )}
+                  >
+                    <span className="font-medium text-primary">{option.label}</span>
+                    {!brief && <span className="text-sm text-tertiary">{option.hint}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
         </>
       )}

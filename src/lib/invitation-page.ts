@@ -17,6 +17,7 @@ import {
   getGifteeFor,
   getGiftExchange,
   getGuestWishLists,
+  guestAddressesFor,
   getInvitationUpdates,
   getSignupSheet,
   registrySlugFromLink,
@@ -25,6 +26,7 @@ import {
 import { hidesAddressUntilSignup, signupRowsForGuest, withAddressFor } from "@/lib/signups";
 import { storedAnswers, storedQuestions } from "@/lib/rsvp-questions";
 import { eventHasPassed, exchangeKind, googleCalendarUrl, type EventDetails, type EventGuest } from "@/lib/events";
+import { addressAudience } from "@/lib/exchange-addresses";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import type {
@@ -227,8 +229,21 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     ...list,
     ownListId: myLists.find((mine) => mine.slug === list.slug)?.id ?? null,
   }));
+  // Mailed gifts: each guest's address, only where the host's rule lets this
+  // viewer see it. Nobody without their own guest link sees any.
+  const audience = addressAudience(exchange);
+  const addresses =
+    showGuestLists && exchange?.mailed
+      ? await guestAddressesFor(
+          event.id,
+          guest ? { id: guest.id, in_exchange: guest.in_exchange } : null,
+          audience,
+          guestLists,
+        )
+      : new Map<string, string>();
   const wishLists = guestLists.map((entry) => ({
     ...entry,
+    ...(addresses.has(entry.guestId) ? { shippingAddress: addresses.get(entry.guestId) } : {}),
     ...(ownList && entry === ownEntry ? { ownListId: ownList.id } : {}),
     ...(entry === ownEntry && ownMore.length > 0 ? { more: ownMore } : {}),
     ...(guestFollows?.has(entry.guestId) ? { follow: guestFollows.get(entry.guestId) } : {}),
@@ -270,6 +285,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
           draw_by: exchange.draw_by,
           mailed: exchange.mailed,
           drawn_at: exchange.drawn_at,
+          ...(everyone && exchange.mailed ? { address_audience: audience } : {}),
         }
       : null,
     wishLists: showGuestLists ? { lists: wishLists, waitingCount: waiting } : null,
@@ -304,7 +320,12 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       maxPartySize: event.max_party_size,
       askKids: event.ask_kids,
       exchange: exchange
-        ? { kind: exchangeKind(exchange), mailed: exchange.mailed, drawn: Boolean(exchange.drawn_at) }
+        ? {
+            kind: exchangeKind(exchange),
+            mailed: exchange.mailed,
+            drawn: Boolean(exchange.drawn_at),
+            ...(everyone && exchange.mailed ? { addresses: audience } : {}),
+          }
         : null,
       wishlist,
       passed: eventHasPassed(event, yesterday),

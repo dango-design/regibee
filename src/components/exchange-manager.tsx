@@ -22,6 +22,7 @@ import {
   type ExchangeStatus,
   type GiftExchange,
 } from "@/lib/events";
+import { addressAudience, addressSummary } from "@/lib/exchange-addresses";
 
 type ActionResult = { error: string | null };
 
@@ -43,13 +44,13 @@ const DEFAULT_ACTIONS: ExchangeActions = {
 
 export interface ExchangeManagerProps {
   eventId: string;
-  exchange: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at">;
+  exchange: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience">;
   status: ExchangeStatus;
   /**
    * The guest list, as hosts see it: with no pairs, wishlists or addresses.
    * wishlist_url is "added" when the guest added one.
    */
-  guests: (Pick<EventGuest, "id" | "name" | "rsvp_status" | "in_exchange"> & Partial<Pick<EventGuest, "wishlist_url">>)[];
+  guests: (Pick<EventGuest, "id" | "name" | "rsvp_status" | "in_exchange"> & Partial<Pick<EventGuest, "wishlist_url" | "shipping_address">>)[];
   exclusions: { guest_a: string; guest_b: string }[];
   /** Where Edit goes. The demo passes its own. */
   editHref: string;
@@ -95,6 +96,14 @@ function EveryoneGivesManager({
   const taking = guests.filter((g) => g.in_exchange);
   const withList = taking.filter((g) => g.wishlist_url);
   const waiting = guests.filter((g) => g.rsvp_status === "pending").length;
+  const withoutAddress = exchange.mailed ? taking.filter((g) => !g.shipping_address).length : 0;
+  const summary = [
+    exchange.budget ? `About ${exchange.budget} a gift` : null,
+    exchange.mailed ? "Gifts are mailed" : null,
+    exchange.mailed ? addressSummary(addressAudience(exchange)) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <section aria-labelledby="exchange-manager-heading" className="flex flex-col gap-4 rounded-2xl bg-mint-50 dark:bg-mint-500/10 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -106,7 +115,7 @@ function EveryoneGivesManager({
             <h2 id="exchange-manager-heading" className="text-lg font-semibold text-primary">
               Everyone gives everyone
             </h2>
-            {exchange.budget && <p className="text-sm text-tertiary">About {exchange.budget} a gift</p>}
+            {summary && <p className="text-sm text-tertiary">{summary}</p>}
           </div>
         </div>
         <Link href={editHref} className="text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11">
@@ -124,6 +133,9 @@ function EveryoneGivesManager({
                   ? "1 has"
                   : `${withList.length} have`
             } added a wishlist.`}
+        {withoutAddress > 0
+          ? ` ${withoutAddress === 1 ? "1 still needs" : `${withoutAddress} still need`} to add a shipping address.`
+          : ""}
         {waiting > 0 ? ` ${waiting === 1 ? "1 guest hasn't" : `${waiting} guests haven't`} answered yet.` : ""}
       </p>
 

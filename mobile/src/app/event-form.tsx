@@ -48,6 +48,7 @@ import {
   type ExchangeKind,
 } from "@shared/events";
 import type { EventFormData } from "@shared/events-page-types";
+import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@shared/exchange-addresses";
 import {
   MAX_OPTIONS,
   MAX_QUESTION_LABEL_LENGTH,
@@ -304,6 +305,7 @@ function EventForm({
   const [budget, setBudget] = useState(exchange?.budget ?? "");
   const [drawBy, setDrawBy] = useState(exchange?.draw_by ?? "");
   const [mailed, setMailed] = useState(exchange?.mailed ?? false);
+  const [addresses, setAddresses] = useState<AddressAudience>(addressAudience(exchange));
   const drawn = Boolean(exchange?.drawn_at);
   // Choosing an occasion on a new event sets its defaults, but never undoes
   // a choice the host made themselves.
@@ -531,6 +533,7 @@ function EventForm({
     exchangeBudget: budget,
     exchangeDrawBy: drawBy,
     exchangeMailed: String(mailed),
+    exchangeAddresses: addresses,
   });
 
   const submit = async () => {
@@ -857,15 +860,56 @@ function EventForm({
             Nobody sees what's been reserved from their own list until the day after.
           </Text>
         ) : null}
-        {kind === "draw" ? (
-          <Section>
-            <ToggleRow
-              label="There's no get-together: gifts are mailed"
-              hint={brief ? undefined : "Guests give a shipping address. Only the person who draws them sees it."}
-              value={mailed}
-              onValueChange={setMailed}
-            />
-          </Section>
+        <Section>
+          <ToggleRow
+            label="There's no get-together: gifts are mailed"
+            hint={
+              brief || kind === "everyone"
+                ? undefined
+                : "Guests give a shipping address. Only the person who draws them sees it."
+            }
+            value={mailed}
+            onValueChange={setMailed}
+          />
+        </Section>
+        {kind === "everyone" && mailed ? (
+          <View style={{ gap: spacing.sm }}>
+            <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+              Who sees each guest&apos;s address
+            </Text>
+            {ADDRESS_AUDIENCES.map((option) => {
+              const selected = addresses === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    haptic();
+                    setAddresses(option.value);
+                  }}
+                  style={({ pressed }) => ({
+                    gap: 4,
+                    padding: spacing.md,
+                    borderRadius: radius.lg,
+                    borderWidth: selected ? 2 : 1,
+                    borderColor: selected ? theme.tint : theme.border,
+                    backgroundColor: selected ? theme.tintSoft : theme.surface,
+                    opacity: pressed ? 0.8 : 1,
+                  })}
+                >
+                  <Text variant="callout" style={{ fontWeight: "600" }}>
+                    {option.label}
+                  </Text>
+                  {brief ? null : (
+                    <Text variant="footnote" tone="tertiary">
+                      {option.hint}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
         ) : null}
       </View>
     ) : null;
