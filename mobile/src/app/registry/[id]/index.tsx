@@ -2,13 +2,13 @@
 // from the same loader (src/lib/list-page.ts on the website).
 //
 // The top looks like the page guests see (src/components/wish-list-hero.tsx):
-// a tinted, dotted band with the title, and a card hanging off its edge. The
-// card holds how much has been gifted and one short row for each thing that
-// needs the owner, such as a linked event or suggestions. Each row opens its
-// own screen, so the items start within the first screen. The owner's tools
-// are in the header, as on the website's band: Share, a crossed-out gift when
-// gifts are hidden from the owner, and the "…" menu, which starts with who can
-// open the list.
+// a band in the color and pattern the owner chose, with the title, and a card
+// hanging off its edge. The card holds how much has been gifted and one short
+// row for each thing that needs the owner, such as a linked event or
+// suggestions. Each row opens its own screen, so the items start within the
+// first screen. The owner's tools are in the header, as on the website's band:
+// Share, a crossed-out gift when gifts are hidden from the owner, and the "…"
+// menu, which starts with who can open the list and has the Header picker.
 
 import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -35,6 +35,7 @@ import { copyForRegistry } from "@shared/registry-copy";
 import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
 
+import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
 import { ItemRow, type ItemActions } from "@/components/item-row";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
@@ -73,8 +74,6 @@ import { fonts, radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import type { CashFund, Gift, Item, RegistryDetail } from "@/lib/types";
 
-/** The gap between the band's dots, as on the website. */
-const DOT_GAP = 20;
 /** How far the card overlaps the band's bottom edge. */
 const CARD_OVERLAP = 40;
 
@@ -235,6 +234,7 @@ export default function RegistryScreen() {
           },
         ]
       : []),
+    { label: "Header", icon: "paintbrush", onPress: () => router.push({ pathname: "/registry/[id]/header", params: { id: r.id } }) },
     { label: "Settings", icon: "settings", onPress: openSettings },
   ];
 
@@ -463,7 +463,7 @@ function ListHeader({
 
   return (
     <View style={{ paddingBottom: spacing.sm }}>
-      <DottedBand bleed={bandTop + 200} header={header}>
+      <Band bleed={bandTop + 200} header={header}>
         <View style={styles.bandInner}>
           {r.photo_url ? (
             <Image
@@ -488,7 +488,7 @@ function ListHeader({
             {detail.role === "manager" ? <Pill label="Manager" icon="people" /> : null}
           </View>
         </View>
-      </DottedBand>
+      </Band>
 
       <SummaryCard detail={detail} />
 
@@ -526,41 +526,17 @@ function CategoryChips({
 }
 
 /**
- * The guest page's band, in the color the owner chose. It reaches up by
- * `bleed` behind the header and past the top when pulled down, so no strip
- * of another colour shows above it.
- *
- * Only the Dots pattern is drawn here so far. The website's other patterns
- * are SVG tiles, and the app draws those bands plain until it can show them.
+ * The guest page's band, in the color and pattern the owner chose. It reaches
+ * up by `bleed` behind the header and past the top when pulled down, so no
+ * strip of another colour shows above it.
  */
-function DottedBand({ bleed, header, children }: { bleed: number; header: BandHeader; children: React.ReactNode }) {
+function Band({ bleed, header, children }: { bleed: number; header: BandHeader; children: React.ReactNode }) {
   const theme = useTheme();
-  const [size, setSize] = useState({ width: 0, height: 0 });
   const tones = theme.dark ? header.color.dark : header.color.light;
-  const color = tones.pattern;
-  const dots = header.pattern.id === "dots";
-  const cols = dots ? Math.ceil(size.width / DOT_GAP) : 0;
-  const rows = dots ? Math.ceil(size.height / DOT_GAP) : 0;
   return (
-    <View
-      style={{ backgroundColor: tones.bg, paddingBottom: CARD_OVERLAP + spacing.lg }}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout;
-        if (width !== size.width || height !== size.height) setSize({ width, height });
-      }}
-    >
+    <View style={{ backgroundColor: tones.bg, paddingBottom: CARD_OVERLAP + spacing.lg }}>
       <View style={{ position: "absolute", left: 0, right: 0, top: -bleed, height: bleed, backgroundColor: tones.bg }} />
-      <View pointerEvents="none" style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants">
-        {Array.from({ length: rows }, (_, row) => (
-          <View key={row} style={{ flexDirection: "row", height: DOT_GAP }}>
-            {Array.from({ length: cols }, (_, col) => (
-              <View key={col} style={{ width: DOT_GAP, height: DOT_GAP, alignItems: "center", justifyContent: "center" }}>
-                <View style={{ width: 2.8, height: 2.8, borderRadius: 1.4, backgroundColor: color }} />
-              </View>
-            ))}
-          </View>
-        ))}
-      </View>
+      <BandPattern patternId={header.pattern.id} color={tones.pattern} />
       {children}
     </View>
   );

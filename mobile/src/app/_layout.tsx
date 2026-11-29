@@ -98,6 +98,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="registry/[id]/settings" options={{ title: "Settings", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/checklist" options={{ title: "Checklist", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/checklist-entry" options={{ presentation: "modal", title: "Checklist" }} />
+          <Stack.Screen name="registry/[id]/header" options={{ presentation: "modal", title: "Header" }} />
           <Stack.Screen name="registry/[id]/suggestions" options={{ title: "Suggestions Inbox", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/perks" options={{ title: "Store perks", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/gifts" options={{ title: "Gift activity", headerBackButtonDisplayMode: "minimal" }} />

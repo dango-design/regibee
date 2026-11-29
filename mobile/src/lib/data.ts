@@ -12,6 +12,7 @@ import type { DetailField, ShownSide } from "@shared/item-details";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
 import { FUNDS_POSITION_SETTING, type FundsPosition } from "@shared/gifts";
+import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
 import { orderLists } from "@shared/list-order";
 
 import { act, ApiError, form, loadPage, runAction } from "@/lib/api";
@@ -686,6 +687,21 @@ export function useSetFundsPosition(registryId: string) {
     (detail, position) => ({
       ...detail,
       registry: { ...detail.registry, settings: { ...detail.registry.settings, [FUNDS_POSITION_SETTING]: position } },
+    })
+  );
+}
+
+/** The band's color and pattern, from the Header picker. The website's is ListHeaderPicker. */
+export function useSetListHeader(registryId: string) {
+  return useListChange<HeaderChoice>(
+    () => registryId,
+    async (choice) => {
+      if (isDemo()) return demo.updateSettings(registryId, { [HEADER_SETTING]: choice });
+      await act("registry.setListHeader", registryId, choice);
+    },
+    (detail, choice) => ({
+      ...detail,
+      registry: { ...detail.registry, settings: { ...detail.registry.settings, [HEADER_SETTING]: choice } },
     })
   );
 }
