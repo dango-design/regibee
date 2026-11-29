@@ -49,3 +49,20 @@ export function smsLink(phone: string | null, body: string, platform: "ios" | "a
   // An iPhone needs the "&" even with no number, as in "sms:&body=".
   return `sms:${to}${separator}body=${encodeURIComponent(body)}`;
 }
+
+/** Which form of sms: link a browser needs, from its user agent. */
+export function smsPlatform(userAgent: string): "ios" | "android" {
+  return /android/i.test(userAgent) ? "android" : "ios";
+}
+
+/**
+ * The guests "Text invitations" walks through, in list order: those with a
+ * phone number who haven't been sent the invitation or answered yet. A guest
+ * without a number is left out, since the host would have to pick who gets
+ * each text. They can still be texted one at a time from their details.
+ */
+export function textQueue<G extends { phone?: string | null; invited_at: string | null; rsvp_status: string }>(
+  guests: G[],
+): G[] {
+  return guests.filter((g) => Boolean(g.phone) && !g.invited_at && g.rsvp_status === "pending");
+}

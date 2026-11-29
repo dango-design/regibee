@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Check, Copy, Download, Loader2, Mail, MessageSquareText, Pencil, Send, Trash2, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -45,7 +45,8 @@ import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
-import { formatPhone, smsLink, textInviteMessage } from "@/lib/text-invites";
+import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
+import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
 import { markTextInvited } from "@/lib/actions/events";
 
 type ActionResult = { error: string | null };
@@ -248,6 +249,8 @@ export function EventGuestManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingGroup, setSavingGroup] = useState(false);
   const [pickingFollowed, setPickingFollowed] = useState(false);
+  // The guests "Text invitations" walks through, taken when it opened.
+  const [texting, setTexting] = useState<TextableGuest[] | null>(null);
 
   const now = Date.now();
   // Matches sendEventInvites: guests who already replied, including people
@@ -262,6 +265,9 @@ export function EventGuestManager({
       (!g.reminded_at || now - Date.parse(g.reminded_at) >= 24 * 60 * 60 * 1000),
   );
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
+  const textable = textQueue(guests);
+  // Everyone not sent the invitation yet, by email or by text.
+  const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
   const shown = filter === "all" ? guests : guests.filter((g) => g.rsvp_status === filter);
   const editingGuest = guests.find((g) => g.id === editingId) ?? null;
 
@@ -424,7 +430,7 @@ export function EventGuestManager({
       ))}
 
       {/* Sending */}
-      {(uninvited.length > 0 || remindable.length > 0) && (
+      {(notSent > 0 || remindable.length > 0) && (
         <div className="rounded-2xl bg-brand-primary p-4">
           {confirming ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -456,11 +462,11 @@ export function EventGuestManager({
                 </span>
                 <div>
                   <p className="font-medium text-primary">
-                    {uninvited.length > 0
-                      ? `${uninvited.length === 1 ? "1 guest hasn't" : `${uninvited.length} guests haven't`} been sent the invitation`
+                    {notSent > 0
+                      ? `${notSent === 1 ? "1 guest hasn't" : `${notSent} guests haven't`} been sent the invitation`
                       : `${remindable.length === 1 ? "1 guest hasn't" : `${remindable.length} guests haven't`} replied yet`}
                   </p>
-                  {uninvited.length === 0 && (
+                  {notSent === 0 && (
                     <p className="text-sm text-tertiary">Each guest gets at most one a day.</p>
                   )}
                 </div>
@@ -471,6 +477,19 @@ export function EventGuestManager({
                     <span className="inline-flex items-center gap-1.5">
                       <Send className="size-4" />
                       Send invitations
+                    </span>
+                  </Button>
+                )}
+                {textable.length > 0 && (
+                  <Button
+                    variant={uninvited.length > 0 ? "outline" : "default"}
+                    onClick={() =>
+                      setTexting(textable.map((g) => ({ id: g.id, name: g.name, phone: g.phone as string })))
+                    }
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageSquareText className="size-4" />
+                      Text {textable.length}
                     </span>
                   </Button>
                 )}
@@ -755,6 +774,24 @@ export function EventGuestManager({
         />
       )}
 
+      {texting && (
+        <TextInvitesDialog
+          open
+          guests={texting}
+          eventTitle={eventTitle}
+          hostedBy={hostedBy}
+          linkFor={(guestId) => {
+            const guest = guests.find((g) => g.id === guestId);
+            return guest ? linkFor(guest) : "";
+          }}
+          markTexted={(guestId) => actions.markTexted(eventId, guestId)}
+          onClose={(texted) => {
+            setTexting(null);
+            if (texted > 0) router.refresh();
+          }}
+        />
+      )}
+
       {pickingFollowed && (
         <InviteFollowedDialog
           people={followedPeople}
@@ -879,6 +916,8 @@ function GuestDialog({
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  // After "Text it" opened Messages for a guest not invited yet: ask whether it went.
+  const [askTexted, setAskTexted] = useState(false);
 
   // An email from the guest's account is theirs to change, not the host's.
   const detailsChanged =
@@ -890,12 +929,15 @@ function GuestDialog({
   const textHref = smsLink(
     guest.phone ?? null,
     textInviteMessage({ eventTitle, hostName: hostedBy, url: rsvpLink }),
-    typeof navigator !== "undefined" && /android/i.test(navigator.userAgent) ? "android" : "ios",
+    smsPlatform(typeof navigator !== "undefined" ? navigator.userAgent : ""),
   );
+  // Regibee can't tell whether the text went, so the guest counts as invited
+  // only once the host says they sent it.
   const markTexted = async () => {
-    if (guest.invited_at) return;
     const result = await actions.markTexted(eventId, guest.id);
-    if (!result.error) onSaved();
+    setAskTexted(false);
+    if (result.error) setError(result.error);
+    else onSaved();
   };
   const rsvpChanged =
     status !== guest.rsvp_status ||
@@ -1042,14 +1084,19 @@ function GuestDialog({
                   {copied ? "Copied" : "Copy link"}
                 </span>
               </Button>
-              <Button variant="outline" size="sm" asChild>
-                <a href={textHref} onClick={markTexted}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <MessageSquareText className="size-4" />
-                    Text it
-                  </span>
-                </a>
-              </Button>
+              {/* A plain link styled as a button: Button's asChild drops onClick
+                  from links, and this click is how the dialog knows to ask
+                  whether the text went. */}
+              <a
+                href={textHref}
+                onClick={() => !guest.invited_at && setAskTexted(true)}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <MessageSquareText className="size-4" />
+                  Text it
+                </span>
+              </a>
               {canEmail(guest) && (
                 <Button variant="outline" size="sm" onClick={sendInvite} disabled={busy !== null}>
                   <span className="inline-flex items-center gap-1.5">
@@ -1059,6 +1106,17 @@ function GuestDialog({
                 </Button>
               )}
             </div>
+            {askTexted && (
+              <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
+                <p className="text-sm font-medium text-primary">Did you send it?</p>
+                <Button size="sm" onClick={markTexted}>
+                  Yes, mark as invited
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setAskTexted(false)}>
+                  No
+                </Button>
+              </div>
+            )}
           </div>
 
           {error && (
