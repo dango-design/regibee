@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, Copy, Download, Loader2, Mail, Pencil, Send, Trash2, UserPlus, Users } from "lucide-react";
+import { Bell, Check, Copy, Download, Loader2, Mail, MessageSquareText, Pencil, Send, Trash2, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -45,6 +45,8 @@ import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
+import { formatPhone, smsLink, textInviteMessage } from "@/lib/text-invites";
+import { markTextInvited } from "@/lib/actions/events";
 
 type ActionResult = { error: string | null };
 
@@ -53,7 +55,13 @@ export interface GuestManagerActions {
   sendInvites: (eventId: string, guestIds?: string[]) => Promise<ActionResult & { sent?: number }>;
   sendReminders: (eventId: string) => Promise<ActionResult & { sent?: number }>;
   setRsvp: (eventId: string, guestId: string, status: RsvpStatus, partySize: number) => Promise<ActionResult>;
-  updateGuest: (eventId: string, guestId: string, changes: { name: string; email: string | null }) => Promise<ActionResult>;
+  updateGuest: (
+    eventId: string,
+    guestId: string,
+    changes: { name: string; email: string | null; phone?: string | null },
+  ) => Promise<ActionResult>;
+  /** The host texted the guest their link from their own phone, so they count as invited. */
+  markTexted: (eventId: string, guestId: string) => Promise<ActionResult>;
   removeGuest: (eventId: string, guestId: string) => Promise<ActionResult>;
   copyGuests: (
     eventId: string,
@@ -73,6 +81,7 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
   sendReminders: sendEventReminders,
   setRsvp: setGuestRsvp,
   updateGuest: updateEventGuest,
+  markTexted: markTextInvited,
   removeGuest: removeEventGuest,
   copyGuests: copyGuestsFromEvent,
   inviteGroup: inviteGroupToEvent,
@@ -115,6 +124,12 @@ export interface EventGuestManagerProps {
   questions?: RsvpQuestion[];
   /** Stand-ins for the follow server actions, for stories and the demo. */
   followActions?: FollowActions;
+  /** The event's limit on how many come, or null for none. */
+  capacity?: number | null;
+  /** Spots left under the limit, or null with no limit. */
+  spotsLeft?: number | null;
+  /** "Hosted by" on the invitation, for the text a host sends a guest. */
+  hostedBy?: string | null;
 }
 
 type Filter = "all" | RsvpStatus;
@@ -124,6 +139,7 @@ const STATUS_STYLES: Record<RsvpStatus, string> = {
   maybe: "bg-sunshine-100 dark:bg-sunshine-400/15 text-sunshine-900 dark:text-sunshine-200",
   no: "bg-secondary text-tertiary",
   pending: "bg-brand-primary text-brand-secondary",
+  waitlist: "bg-sunshine-50 dark:bg-sunshine-400/10 text-sunshine-900 dark:text-sunshine-200 ring-1 ring-inset ring-sunshine-300 dark:ring-sunshine-400/30",
 };
 
 function formatShortDate(iso: string) {
@@ -215,6 +231,9 @@ export function EventGuestManager({
   signups,
   questions = [],
   followActions,
+  capacity = null,
+  spotsLeft = null,
+  hostedBy = null,
 }: EventGuestManagerProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...actionOverrides };
@@ -364,11 +383,17 @@ export function EventGuestManager({
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat
-          label="Going"
+          label={capacity ? `Going, of ${capacity}` : "Going"}
           value={summary.attending}
-          detail={`${summary.yes === 1 ? "1 RSVP" : `${summary.yes} RSVPs`}${
-            askKids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
-          }`}
+          detail={[
+            `${summary.yes === 1 ? "1 RSVP" : `${summary.yes} RSVPs`}${
+              askKids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
+            }`,
+            spotsLeft === 0 ? "Full" : null,
+            summary.waitlist > 0 ? `${summary.waitlist} waiting` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         />
         <Stat
           label="Maybe"
@@ -560,8 +585,8 @@ export function EventGuestManager({
         )}
         {withoutEmail > 0 && (
           <p className="mt-2 text-sm text-tertiary">
-            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, copy
-            their RSVP link from Edit.
+            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text
+            or copy their RSVP link from Edit.
           </p>
         )}
       </section>
@@ -592,7 +617,7 @@ export function EventGuestManager({
 
         {guests.length > 0 && (
           <div role="group" aria-label="Show" className="mt-3 flex flex-wrap gap-2">
-            {(["all", "yes", "maybe", "no", "pending"] as Filter[]).map((value) => {
+            {(["all", "yes", "maybe", ...(summary.waitlist > 0 ? ["waitlist"] : []), "no", "pending"] as Filter[]).map((value) => {
               const count = value === "all" ? guests.length : summary[value];
               return (
                 <button
@@ -646,7 +671,8 @@ export function EventGuestManager({
                       )}
                     >
                       {RSVP_LABELS[guest.rsvp_status]}
-                      {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && guest.party_size > 1
+                      {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist") &&
+                      guest.party_size > 1
                         ? ` · ${guest.party_size}`
                         : ""}
                       {askKids && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && guest.kids_count > 0
@@ -665,6 +691,7 @@ export function EventGuestManager({
                   </div>
                   <p className="truncate text-sm text-tertiary">
                     {emailLabel(guest)}
+                    {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
                     {" · "}
                     {guest.added_by_guest
                       ? "RSVPed from the event link"
@@ -720,6 +747,8 @@ export function EventGuestManager({
           eventId={eventId}
           maxPartySize={maxPartySize}
           rsvpLink={linkFor(editingGuest)}
+          eventTitle={eventTitle}
+          hostedBy={hostedBy}
           actions={actions}
           onClose={() => setEditingId(null)}
           onSaved={() => router.refresh()}
@@ -825,6 +854,8 @@ function GuestDialog({
   eventId,
   maxPartySize,
   rsvpLink,
+  eventTitle,
+  hostedBy,
   actions,
   onClose,
   onSaved,
@@ -833,12 +864,15 @@ function GuestDialog({
   eventId: string;
   maxPartySize: number;
   rsvpLink: string;
+  eventTitle: string;
+  hostedBy: string | null;
   actions: GuestManagerActions;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(guest.name);
   const [email, setEmail] = useState(guest.email ?? "");
+  const [phone, setPhone] = useState(guest.phone ?? "");
   const [status, setStatus] = useState<RsvpStatus>(guest.rsvp_status);
   const [partySize, setPartySize] = useState(String(Math.max(guest.party_size, 1)));
   const [busy, setBusy] = useState<"save" | "send" | "remove" | null>(null);
@@ -848,7 +882,21 @@ function GuestDialog({
 
   // An email from the guest's account is theirs to change, not the host's.
   const detailsChanged =
-    name.trim() !== guest.name || (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email);
+    name.trim() !== guest.name ||
+    (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
+    (phone.trim() || null) !== (guest.phone ?? null);
+  // Opens the host's messaging app with the guest's own link in a text
+  // (src/lib/text-invites.ts). Regibee sends nothing itself.
+  const textHref = smsLink(
+    guest.phone ?? null,
+    textInviteMessage({ eventTitle, hostName: hostedBy, url: rsvpLink }),
+    typeof navigator !== "undefined" && /android/i.test(navigator.userAgent) ? "android" : "ios",
+  );
+  const markTexted = async () => {
+    if (guest.invited_at) return;
+    const result = await actions.markTexted(eventId, guest.id);
+    if (!result.error) onSaved();
+  };
   const rsvpChanged =
     status !== guest.rsvp_status ||
     ((status === "yes" || status === "maybe") && Number(partySize) !== guest.party_size);
@@ -857,7 +905,11 @@ function GuestDialog({
     setBusy("save");
     setError("");
     if (detailsChanged) {
-      const result = await actions.updateGuest(eventId, guest.id, { name, email: email.trim() || null });
+      const result = await actions.updateGuest(eventId, guest.id, {
+        name,
+        email: email.trim() || null,
+        phone: phone.trim() || null,
+      });
       if (result.error) {
         setError(result.error);
         setBusy(null);
@@ -938,18 +990,35 @@ function GuestDialog({
             ) : (
               <Input label="Email" type="email" value={email} onChange={setEmail} />
             )}
+            <Input
+              label="Phone (optional)"
+              type="tel"
+              value={phone}
+              onChange={setPhone}
+              maxLength={40}
+              hint="For texting them their link. Only hosts see it."
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
               label="RSVP"
               value={status}
               onChange={(value) => setStatus(value as RsvpStatus)}
-              options={(["pending", "yes", "maybe", "no"] as RsvpStatus[]).map((value) => ({
+              // A waitlisted guest shows as waiting. The host can move them to going.
+              options={(
+                [
+                  "pending",
+                  "yes",
+                  "maybe",
+                  "no",
+                  ...(guest.rsvp_status === "waitlist" ? ["waitlist"] : []),
+                ] as RsvpStatus[]
+              ).map((value) => ({
                 value,
                 label: RSVP_LABELS[value],
               }))}
             />
-            {(status === "yes" || status === "maybe") && maxPartySize > 1 && (
+            {(status === "yes" || status === "maybe" || status === "waitlist") && maxPartySize > 1 && (
               <SelectField
                 label="People"
                 value={partySize}
@@ -972,6 +1041,14 @@ function GuestDialog({
                   {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
                   {copied ? "Copied" : "Copy link"}
                 </span>
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <a href={textHref} onClick={markTexted}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <MessageSquareText className="size-4" />
+                    Text it
+                  </span>
+                </a>
               </Button>
               {canEmail(guest) && (
                 <Button variant="outline" size="sm" onClick={sendInvite} disabled={busy !== null}>

@@ -7,6 +7,7 @@
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
+import { loadInvitationComments } from "@/lib/event-comments-server";
 import {
   eventTypeLabel,
   exchangeStatus,
@@ -84,6 +85,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       imageUrl: event.image_url,
       summary: summarizeRsvps(event.event_guests),
       coHost: event.owner_id !== viewer.id,
+      cancelled: Boolean(event.cancelled_at),
     };
     if (event.event_date && event.event_date < today) past.push(card);
     else upcoming.push(card);
@@ -102,6 +104,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       hostedBy: event.hosted_by,
       rsvp: event.rsvp_status,
       guestToken: event.guest_token,
+      cancelled: Boolean(event.cancelled_at),
     };
     if (event.event_date && event.event_date < today) invitedPast.push(invite);
     else invited.push(invite);
@@ -137,7 +140,7 @@ export async function loadEventPage(eventId: string): Promise<EventPageData | nu
   if (!found) return null;
   const { event, isOwner } = found;
 
-  const [allGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed] =
+  const [allGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -151,6 +154,7 @@ export async function loadEventPage(eventId: string): Promise<EventPageData | nu
       getSignupSheet(event.id),
       getEventMessages(event.id, 5),
       listFollowedAccounts(viewer.id),
+      loadInvitationComments(event, { guestId: null, hostId: viewer.id }),
     ]);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
@@ -203,6 +207,7 @@ export async function loadEventPage(eventId: string): Promise<EventPageData | nu
     messages,
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
+    comments,
     followedPeople: followed.map((person) => ({
       publicId: person.public_id,
       name: displayName(person),

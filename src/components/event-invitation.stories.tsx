@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { EventInvitation, type InvitationRegistry } from "./event-invitation";
 import { RsvpForm } from "./rsvp-form";
+import { EventComments } from "./event-comments";
 import {
   SAMPLE_TODAY,
   sampleEvent,
@@ -591,4 +592,170 @@ export const DarkWithHostColor: Story = {
   ...NoPictureAlreadyReplied,
   args: { event: { ...NoPictureAlreadyReplied.args!.event!, theme_color: "#a0e4d4" } },
   parameters: { theme: "dark" },
+};
+
+// ── Designs, guest lists, comments and cancelling ───────────
+
+const sampleComments = {
+  comments: [
+    {
+      id: "c2",
+      name: "Aunt Linda",
+      body: "Parking is easiest on Elm Street. See you all Saturday!",
+      created_at: "2026-03-08T18:30:00Z",
+      fromHost: true,
+      mine: false,
+    },
+    {
+      id: "c1",
+      name: "Elphaba",
+      body: "Can't wait! Anyone want to carpool from downtown?",
+      created_at: "2026-03-07T21:05:00Z",
+      fromHost: false,
+      mine: false,
+    },
+  ],
+  canPost: true,
+  canModerate: false,
+};
+
+const sampleGuestList = {
+  goingCount: 9,
+  going: [
+    { name: "Glinda", extra: 1, isYou: true },
+    { name: "Elphaba", extra: 0, isYou: false },
+    { name: "Nessa", extra: 2, isYou: false },
+    { name: "Fiyero", extra: 0, isYou: false },
+    { name: "Boq", extra: 1, isYou: false },
+  ],
+  maybe: [{ name: "Madame Morrible", extra: 0, isYou: false }],
+  waitlistCount: 0,
+};
+
+/**
+ * No picture, with the host's design: a color, a pattern and a font for the
+ * name. A guest on their own link sees who's coming and the comments.
+ */
+export const DesignedWithGuestListAndComments: Story = {
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      event_type: "birthday",
+      title: "Max Turns 30",
+      theme_color: "#f9eb80",
+      header_pattern: "confetti",
+      title_font: "playful",
+    },
+    replyCta: null,
+    guestList: sampleGuestList,
+  },
+  render: (args) => (
+    <EventInvitation
+      {...args}
+      reply={
+        <RsvpForm
+          slug={sampleEvent.slug}
+          guest={{ name: "Glinda", status: "yes", partySize: 2, note: null }}
+          token="token-g1"
+          openRsvp
+          maxPartySize={2}
+          passed={false}
+          submitAction={submitAction}
+        />
+      }
+      comments={
+        <EventComments
+          slug={sampleEvent.slug}
+          token="token-g1"
+          wall={sampleComments}
+          timeZone="America/Los_Angeles"
+          postAction={fn(async () => ({ error: "This is a story, so nothing was posted." }))}
+          deleteAction={fn(async () => ({ error: null }))}
+        />
+      }
+    />
+  ),
+};
+
+/** A script font and flowers, for a bridal shower. */
+export const ScriptFontAndFlowers: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      event_type: "bridal_shower",
+      title: "Olivia's Bridal Shower",
+      theme_color: "#a0e4d4",
+      header_pattern: "flowers",
+      title_font: "script",
+    },
+  },
+};
+
+/** The host cancelled the event: the page stays up, says so with their note, and takes no RSVPs. */
+export const Cancelled: Story = {
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      cancelled_at: "2026-03-10T00:00:00Z",
+      cancel_note: "So sorry, the baby came early! We'll celebrate with a sip and see once everyone's settled.",
+    },
+  },
+  render: (args) => (
+    <EventInvitation
+      {...args}
+      reply={
+        <RsvpForm
+          slug={sampleEvent.slug}
+          guest={null}
+          token={null}
+          openRsvp
+          maxPartySize={2}
+          passed={false}
+          closed="cancelled"
+          submitAction={submitAction}
+        />
+      }
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "This event is cancelled" })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Your answer" })).toBeNull();
+  },
+};
+
+/** An event online only: the link to join shows with the details, and the event is full. */
+export const OnlineAndFull: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      location_name: null,
+      location_address: null,
+      video_url: "https://zoom.us/j/123456789",
+    },
+    replyCta: "RSVP",
+  },
+  render: (args) => (
+    <EventInvitation
+      {...args}
+      reply={
+        <RsvpForm
+          slug={sampleEvent.slug}
+          guest={null}
+          token={null}
+          openRsvp
+          maxPartySize={2}
+          passed={false}
+          spotsLeft={0}
+          submitAction={submitAction}
+        />
+      }
+    />
+  ),
 };

@@ -37,7 +37,12 @@ export type AnalyticsEvents = {
   group_gift_pledge: NoProperties;
   event_created: { occasion: string };
   event_invites_sent: { count: number };
+  /** The host texted a guest their link from their own phone. */
+  event_invites_texted: { count: number };
+  event_cancelled: { emailed: number };
   rsvp_submitted: { answer: string };
+  /** Never add the comment's words or who wrote it. */
+  event_comment_posted: { from_host: boolean };
   /** Never add a property: a gift idea and what's in it must stay secret. */
   gift_idea_saved: NoProperties;
   follow_requested: NoProperties;

@@ -19,7 +19,8 @@ export default async function EventsPage() {
     summary: event.summary,
     manageHref: `/dashboard/events/${event.id}`,
     publicHref: `/e/${event.slug}`,
-    badge: event.coHost ? "Co-host" : undefined,
+    badge: event.cancelled ? "Cancelled" : event.coHost ? "Co-host" : undefined,
+    cancelled: event.cancelled,
   });
 
   // Someone else's event opens its invitation on the viewer's own guest link,
@@ -35,6 +36,8 @@ export default async function EventsPage() {
     hostedBy: event.hostedBy,
     rsvp: event.rsvp,
     href: `/e/${event.slug}?g=${encodeURIComponent(event.guestToken)}`,
+    badge: event.cancelled ? "Cancelled" : undefined,
+    cancelled: event.cancelled,
   });
 
   return (

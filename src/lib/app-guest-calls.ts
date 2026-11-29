@@ -25,6 +25,10 @@ export const GUEST_LOADERS: readonly string[] = ["invitationPage", "publicList"]
 /** Server actions ("<module>.<name>" in src/app/api/app/action/route.ts) a guest session may call. */
 export const GUEST_ACTIONS: readonly string[] = [
   "events.submitRsvp",
+  // A guest on their own link posts on the invitation's comment wall, and
+  // deletes their own comments. Both find the guest by their token.
+  "eventComments.postEventComment",
+  "eventComments.deleteEventComment",
   "registry.reserveItem",
   "registry.confirmGift",
   "registry.releaseGift",

@@ -33,6 +33,7 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
   const { data } = await supabaseAdmin
     .from("events")
     .select("*")
+    .is("cancelled_at", null)
     .eq("remind_day_before", true)
     .gte("event_date", from)
     .lte("event_date", to);
@@ -120,6 +121,7 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
   const { data } = await supabaseAdmin
     .from("events")
     .select("*")
+    .is("cancelled_at", null)
     .eq("auto_rsvp_reminder", true)
     .gte("rsvp_by", addDays(today, RSVP_REMINDER_DAYS - 1))
     .lte("rsvp_by", addDays(today, RSVP_REMINDER_DAYS + 1));
@@ -194,6 +196,7 @@ export async function processExchangeReminders(now: Date = new Date()): Promise<
   const { data } = await supabaseAdmin
     .from("events")
     .select("*")
+    .is("cancelled_at", null)
     .gte("event_date", addDays(today, 1))
     .lte("event_date", addDays(today, 9));
   const result: ReminderJobResult = { events: 0, emails: 0 };

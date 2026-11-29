@@ -7,6 +7,8 @@
 
 import type { EventDetails, ExchangeGiftee, ExchangeKind, GiftExchange, GuestWishList, LinkedRegistry, RsvpStatus } from "./events";
 import type { InvitationUpdate } from "./event-updates";
+import type { InvitationComments, InvitationGuestList } from "./event-guest-list";
+import type { RsvpClosedReason } from "./event-rsvp-rules";
 import type { EventGroupGift } from "./group-gifts";
 import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
@@ -30,7 +32,12 @@ export type InvitationEvent = Pick<
   | "image_url"
   | "rsvp_by"
 > &
-  Partial<Pick<EventDetails, "gift_note" | "theme_color">>;
+  Partial<
+    Pick<
+      EventDetails,
+      "gift_note" | "theme_color" | "video_url" | "cancelled_at" | "cancel_note" | "header_pattern" | "title_font"
+    >
+  >;
 
 /** A registry linked to the event, as the invitation shows it. */
 export interface InvitationRegistry extends LinkedRegistry {
@@ -118,6 +125,13 @@ export interface InvitationRsvp {
   mealTrain: boolean;
   /** What the host asks besides how many are coming. */
   questions: RsvpQuestion[];
+  /**
+   * Why the event takes no more RSVPs, besides its day passing (`passed`):
+   * "cancelled" or "deadline". Missing from older servers.
+   */
+  closed?: RsvpClosedReason | null;
+  /** Spots left under the event's limit, or null when it has none. A "yes" past it goes on the waitlist. */
+  spotsLeft?: number | null;
 }
 
 export interface InvitationPageData {
@@ -154,6 +168,14 @@ export interface InvitationPageData {
   rsvp: InvitationRsvp;
   /** Group gifts started from this event, on a guest's own link only. */
   groupGifts: EventGroupGift[];
+  /**
+   * Who's coming, when the host shows the guest list
+   * (src/lib/event-guest-list.ts). Names only for guests on their own link
+   * and hosts. Null when the host keeps it hidden. Missing from older servers.
+   */
+  guestList?: InvitationGuestList | null;
+  /** The comment wall, for guests on their own link and hosts, when the host allows comments. */
+  comments?: InvitationComments | null;
 }
 
 /**
