@@ -4,6 +4,7 @@ import { LISTED_REGISTRY_COLUMNS, type ListedRegistry } from "@/lib/registry-lis
 import type { PersonSummary } from "@/lib/follows";
 import { isEmail } from "@/lib/events";
 import {
+  exchangeFinished,
   MAX_GROUP_MEMBERS,
   MAX_GROUPS_PER_OWNER,
   newPeople,
@@ -64,15 +65,26 @@ export async function getGroupMembers(groupId: string): Promise<GroupMember[]> {
 export async function listGroupEvents(groupId: string): Promise<GroupEvent[]> {
   const { data } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_date, created_at, gift_exchanges(drawn_at)")
+    .select("id, slug, title, event_date, created_at, gift_exchanges(drawn_at, kind)")
     .eq("group_id", groupId)
     .order("created_at", { ascending: false });
-  type Exchange = { drawn_at: string | null };
-  type Row = Omit<GroupEvent, "hasExchange" | "drawn"> & { gift_exchanges: Exchange | Exchange[] | null };
+  type Exchange = { drawn_at: string | null; kind: string | null };
+  type Row = Omit<GroupEvent, "hasExchange" | "drawn" | "exchangeKind" | "finished"> & {
+    gift_exchanges: Exchange | Exchange[] | null;
+  };
+  // An event isn't over until its day has ended everywhere, so compare with
+  // yesterday in UTC, as the invitation page does.
+  const today = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return ((data || []) as Row[]).map(({ gift_exchanges, ...event }) => {
     // gift_exchanges is keyed by event_id, so there's at most one.
     const exchange = Array.isArray(gift_exchanges) ? gift_exchanges[0] : gift_exchanges;
-    return { ...event, hasExchange: Boolean(exchange), drawn: Boolean(exchange?.drawn_at) };
+    const listed = {
+      ...event,
+      hasExchange: Boolean(exchange),
+      drawn: Boolean(exchange?.drawn_at),
+      exchangeKind: exchange?.kind === "everyone" ? ("everyone" as const) : ("draw" as const),
+    };
+    return { ...listed, finished: Boolean(exchange) && exchangeFinished(listed, today) };
   });
 }
 
