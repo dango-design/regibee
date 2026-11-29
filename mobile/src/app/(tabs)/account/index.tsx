@@ -22,6 +22,7 @@ import { signOut, useSession } from "@/lib/auth";
 import { clearCache } from "@/lib/query";
 import { SITE_URL, supabase } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function AccountScreen() {
   const theme = useTheme();
@@ -74,7 +75,7 @@ export default function AccountScreen() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: theme.background }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+      contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
     >
       <View style={styles.profile}>
         <ProfileAvatar name={name} photoUrl={demo ? null : account.data?.profile.avatar_url} size={60} />

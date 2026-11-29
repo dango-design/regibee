@@ -26,6 +26,7 @@ import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { useConfirmGift, useReleaseGift, useReserveItem, type EventLink } from "@/lib/public-list-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export type GiftStep = "reserve" | "already" | "buy" | "confirm" | "notyet" | "done" | "release" | "details";
 
@@ -423,7 +424,7 @@ export function GiftSheet({
         </View>
         <KeyboardScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}
+          contentContainerStyle={pageContent({ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: insets.bottom + spacing.xxl })}
         >
           {content}
         </KeyboardScrollView>

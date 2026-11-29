@@ -4,7 +4,7 @@
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, RefreshControl, StyleSheet, View } from "react-native";
+import { Alert, RefreshControl, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { eventTypeLabel, formatShortEventDate, MY_RSVP_LABELS, rsvpStatsText, type RsvpStatus } from "@shared/events";
 import type { EventsTabCard, EventsTabInvite } from "@shared/events-page-types";
@@ -21,6 +21,7 @@ import { useEventsTab, useRunEventAction } from "@/lib/events-data";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
+import { Grid, pageContent } from "@/lib/layout";
 
 export default function EventsScreen() {
   const theme = useTheme();
@@ -54,7 +55,7 @@ export default function EventsScreen() {
       <KeyboardScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 120 })}
         refreshControl={
           <RefreshControl
             {...pull}
@@ -107,9 +108,11 @@ export default function EventsScreen() {
                 <Text variant="title" style={{ fontSize: 20 }}>
                   Hosting
                 </Text>
-                {data.upcoming.map((event) => (
-                  <EventCard key={event.id} event={event} today={data.today} />
-                ))}
+                <Grid>
+                  {data.upcoming.map((event) => (
+                    <EventCard key={event.id} event={event} today={data.today} />
+                  ))}
+                </Grid>
               </View>
             ) : null}
 
@@ -118,9 +121,11 @@ export default function EventsScreen() {
                 <Text variant="title" style={{ fontSize: 20, marginTop: spacing.md }}>
                   Invited
                 </Text>
-                {invited.map((event) => (
-                  <InviteCard key={event.id} event={event} today={data.today} />
-                ))}
+                <Grid>
+                  {invited.map((event) => (
+                    <InviteCard key={event.id} event={event} today={data.today} />
+                  ))}
+                </Grid>
               </View>
             ) : null}
 
@@ -129,13 +134,15 @@ export default function EventsScreen() {
                 <Text variant="title" style={{ fontSize: 20, marginTop: spacing.md }}>
                   Past events
                 </Text>
-                {pastEvents.map((entry) =>
-                  entry.kind === "host" ? (
-                    <EventCard key={entry.event.id} event={entry.event} today={data.today} />
-                  ) : (
-                    <InviteCard key={entry.event.id} event={entry.event} today={data.today} showInvited />
-                  ),
-                )}
+                <Grid>
+                  {pastEvents.map((entry) =>
+                    entry.kind === "host" ? (
+                      <EventCard key={entry.event.id} event={entry.event} today={data.today} />
+                    ) : (
+                      <InviteCard key={entry.event.id} event={entry.event} today={data.today} showInvited />
+                    ),
+                  )}
+                </Grid>
               </View>
             ) : null}
 
@@ -148,11 +155,11 @@ export default function EventsScreen() {
 }
 
 /** An event's card, as the website's EventCard (src/components/event-card.tsx) shows it. */
-function EventCard({ event, today }: { event: EventsTabCard; today: string }) {
+function EventCard({ event, today, style }: { event: EventsTabCard; today: string; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
   const open = () => router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } });
   return (
-    <Card onPress={open} accessibilityRole="button">
+    <Card onPress={open} accessibilityRole="button" style={style}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
         {event.imageUrl ? (
           <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />
@@ -223,14 +230,24 @@ const REPLY_PILLS: Record<RsvpStatus, { tone: "neutral" | "tint" | "success"; ic
  * not the host's counts. It opens the invitation on their guest link, where
  * they can RSVP.
  */
-function InviteCard({ event, today, showInvited = false }: { event: EventsTabInvite; today: string; showInvited?: boolean }) {
+function InviteCard({
+  event,
+  today,
+  showInvited = false,
+  style,
+}: {
+  event: EventsTabInvite;
+  today: string;
+  showInvited?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const theme = useTheme();
   const reply = REPLY_PILLS[event.rsvp];
   // Asking for a reply makes sense only before the event.
   const needsReply = event.rsvp === "pending" && (!event.eventDate || event.eventDate >= today);
   const open = () => openSite(`/e/${event.slug}?g=${encodeURIComponent(event.guestToken)}`);
   return (
-    <Card onPress={open} accessibilityRole="link">
+    <Card onPress={open} accessibilityRole="link" style={style}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
         {event.imageUrl ? (
           <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />

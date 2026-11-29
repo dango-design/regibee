@@ -10,6 +10,7 @@ import { signUp } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function SignUpScreen() {
   const theme = useTheme();
@@ -61,7 +62,7 @@ export default function SignUpScreen() {
   }
 
   return (
-    <KeyboardScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg }} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
+    <KeyboardScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={pageContent({ padding: spacing.xl, gap: spacing.lg }, 480)} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
       <AutofillFields>
         <Field
           label="Your name"

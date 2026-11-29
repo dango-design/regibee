@@ -12,6 +12,7 @@ import { Button, Field, haptic, Text } from "@/components/ui";
 import { signIn, useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function SignInScreen() {
   const theme = useTheme();
@@ -45,14 +46,14 @@ export default function SignInScreen() {
   return (
     <KeyboardScrollView
       style={{ backgroundColor: theme.background }}
-      contentContainerStyle={{
+      contentContainerStyle={pageContent({
         flexGrow: 1,
         justifyContent: "center",
         padding: spacing.xl,
         paddingTop: insets.top + spacing.xl,
         paddingBottom: insets.bottom + spacing.xl,
         gap: spacing.xl,
-      }}
+      }, 480)}
       keyboardShouldPersistTaps="handled"
     >
       <View style={{ alignItems: "center", gap: spacing.md }}>

@@ -5,7 +5,7 @@
 
 import * as WebBrowser from "expo-web-browser";
 import { memo } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { guestItemStatus, type GuestItemTagKind, type MyItemGift } from "@shared/gifts";
 import type { PublicListItem } from "@shared/public-list-page-types";
@@ -56,6 +56,7 @@ export const GuestItemCard = memo(function GuestItemCard({
   selfPurchasedLabel,
   shop,
   actions,
+  style,
 }: {
   item: PublicListItem;
   gift?: MyItemGift;
@@ -68,6 +69,8 @@ export const GuestItemCard = memo(function GuestItemCard({
   selfPurchasedLabel: string;
   shop: ItemShop;
   actions: GuestItemActions;
+  /** Lets a grid make the cards in a row the same height. */
+  style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
   const s = guestItemStatus(item, { gift, cookieValue, reservedQty, coveredQty, groupGift, groupGiftsOn, selfPurchasedLabel });
@@ -105,7 +108,7 @@ export const GuestItemCard = memo(function GuestItemCard({
   }
 
   return (
-    <Card style={{ gap: spacing.md, opacity: s.looksDone ? 0.7 : 1, padding: spacing.md }}>
+    <Card style={[{ gap: spacing.md, opacity: s.looksDone ? 0.7 : 1, padding: spacing.md }, style]}>
       <View style={{ flexDirection: "row", gap: spacing.md }}>
         <Pressable
           accessibilityRole={item.external_url ? "link" : undefined}
@@ -163,7 +166,10 @@ export const GuestItemCard = memo(function GuestItemCard({
           </Text>
         </View>
       ) : null}
-      {buttons ? <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: spacing.sm }}>{buttons}</View> : null}
+      {/* At the card's foot, so the buttons line up when cards sit side by side. */}
+      {buttons ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: spacing.sm, marginTop: "auto" }}>{buttons}</View>
+      ) : null}
     </Card>
   );
 });

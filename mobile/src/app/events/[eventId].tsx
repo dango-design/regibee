@@ -31,6 +31,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
+import { pageContent } from "@/lib/layout";
 
 export default function EventScreen() {
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
@@ -170,7 +171,7 @@ export default function EventScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
         refreshControl={
           <RefreshControl
             {...pull}

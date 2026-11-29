@@ -23,6 +23,7 @@ import { Icon } from "@/components/icon";
 import { Button, ErrorState, haptic, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage, useRegistry, useSetListHeader } from "@/lib/data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 // Each swatch with its ring is 44 points, so all seven fit in one row on a phone.
 const SWATCH = 36;
@@ -89,7 +90,7 @@ function Picker({
               : undefined,
         }}
       />
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl }}>
+      <ScrollView contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl })}>
         {/* The band as it will look, with the list's name. */}
         <View
           accessibilityElementsHidden

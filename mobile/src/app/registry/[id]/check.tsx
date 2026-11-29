@@ -17,6 +17,7 @@ import { errorMessage, useHidePlainLinks, useRegistry } from "@/lib/data";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import type { RegistryDetail } from "@/lib/types";
+import { pageContent } from "@/lib/layout";
 
 export default function ItemsToCheckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -45,7 +46,7 @@ export default function ItemsToCheckScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 60 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.md, paddingBottom: 60 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         {/* The website's order: the review, what's missing, then plain links. */}

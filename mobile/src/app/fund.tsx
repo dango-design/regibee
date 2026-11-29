@@ -17,6 +17,7 @@ import { Button, Divider, EmptyState, Field, haptic, IconButton, Pill, Section, 
 import { errorMessage, useDeleteFund, useRegistry, useSaveFund } from "@/lib/data";
 import { formatPrice, parsePrice } from "@/lib/format";
 import { spacing } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 import type { PaymentMethods } from "@shared/types";
 
 export default function FundScreen() {
@@ -120,7 +121,7 @@ export default function FundScreen() {
               : undefined,
         }}
       />
-      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl }} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl })} keyboardShouldPersistTaps="handled">
         <Field label="Fund Name" value={title} onChangeText={setTitle} placeholder="e.g., Diaper Fund" autoCapitalize="words" />
         <Field
           label="Description (optional)"

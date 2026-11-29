@@ -29,6 +29,7 @@ import {
   useStartWishlist,
 } from "@/lib/saved-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 type View_ = "items" | "ideas";
 
@@ -280,7 +281,7 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
         keyExtractor={(i) => i.id}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: selecting ? 160 : 120, flexGrow: 1 }}
+        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.sm, paddingBottom: selecting ? 160 : 120, flexGrow: 1 })}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
@@ -468,7 +469,7 @@ function GiftIdeas({
       keyExtractor={(g) => `person:${g.key}`}
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: theme.background }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 120, flexGrow: 1 }}
+      contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 120, flexGrow: 1 })}
       refreshControl={
         <RefreshControl
           {...pull}

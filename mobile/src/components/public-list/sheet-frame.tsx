@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton, Text } from "@/components/ui";
 import { spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export function SheetFrame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const theme = useTheme();
@@ -32,7 +33,7 @@ export function SheetFrame({ title, onClose, children }: { title: string; onClos
         </View>
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}
+          contentContainerStyle={pageContent({ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: insets.bottom + spacing.xxl })}
         >
           {children}
         </ScrollView>

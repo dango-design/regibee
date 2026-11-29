@@ -6,7 +6,7 @@
 
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, RefreshControl, View } from "react-native";
+import { Alert, RefreshControl, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { looksLikeEmail } from "@shared/email-address";
 import { birthdayCountdown, formatBirthdayDate, sortBirthdays } from "@shared/gift-profile";
@@ -25,6 +25,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import { OpenLinkCard } from "@/components/open-link-card";
+import { Grid, pageContent } from "@/lib/layout";
 
 const MIN_NAME_LENGTH = 3;
 
@@ -63,7 +64,7 @@ export default function FollowingScreen() {
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: theme.background }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }}
+      contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
       refreshControl={
         <RefreshControl
           {...pull}
@@ -104,16 +105,18 @@ export default function FollowingScreen() {
               <Text variant="title" style={{ fontSize: 20 }}>
                 Shared with your groups
               </Text>
-              {sortListedRegistries(data.shared, data.today).map((registry) => (
-                <RegistryCard
-                  key={registry.slug}
-                  registry={registry}
-                  owner={displayName(registry.owner)}
-                  today={data.today}
-                  extra={registry.groupNames.join(", ")}
-                  privateLabel="Your group only"
-                />
-              ))}
+              <Grid gap={spacing.sm}>
+                {sortListedRegistries(data.shared, data.today).map((registry) => (
+                  <RegistryCard
+                    key={registry.slug}
+                    registry={registry}
+                    owner={displayName(registry.owner)}
+                    today={data.today}
+                    extra={registry.groupNames.join(", ")}
+                    privateLabel="Your group only"
+                  />
+                ))}
+              </Grid>
             </View>
           ) : null}
 
@@ -143,9 +146,11 @@ export default function FollowingScreen() {
                       <Text variant="title" style={{ fontSize: 20 }}>
                         {group.title}
                       </Text>
-                      {group.registries.map((registry) => (
-                        <RegistryCard key={registry.slug} registry={registry} owner={displayName(registry.owner)} today={data.today} />
-                      ))}
+                      <Grid gap={spacing.sm}>
+                        {group.registries.map((registry) => (
+                          <RegistryCard key={registry.slug} registry={registry} owner={displayName(registry.owner)} today={data.today} />
+                        ))}
+                      </Grid>
                     </View>
                   ))
               )}
@@ -179,6 +184,7 @@ function RegistryCard({
   today,
   extra,
   privateLabel = "Followers only",
+  style,
 }: {
   registry: ListedRegistry;
   owner: string;
@@ -186,11 +192,13 @@ function RegistryCard({
   extra?: string;
   /** The badge on a list that isn't public: who can see it. */
   privateLabel?: string;
+  /** Lets a grid make the cards in a row the same height. */
+  style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
   const past = isPastEvent(registry, today);
   return (
-    <Card onPress={() => open(`/r/${registry.slug}`)} accessibilityRole="button" style={{ opacity: past ? 0.7 : 1 }}>
+    <Card onPress={() => open(`/r/${registry.slug}`)} accessibilityRole="button" style={[{ opacity: past ? 0.7 : 1 }, style]}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="headline">{registry.title}</Text>

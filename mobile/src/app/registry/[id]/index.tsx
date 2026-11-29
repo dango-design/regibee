@@ -67,6 +67,7 @@ import {
   useUnlinkEvent,
 } from "@/lib/data";
 import { formatDollars, formatEventDate, plural } from "@/lib/format";
+import { column, PAGE_WIDTH, useColumnInset } from "@/lib/layout";
 import { occasionLabel } from "@/lib/occasion";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { registryShareUrl } from "@/lib/supabase";
@@ -426,16 +427,18 @@ function itemChecks(detail: RegistryDetail) {
 function GroupRow({ first, last, children }: { first: boolean; last: boolean; children: React.ReactNode }) {
   const theme = useTheme();
   return (
-    <View
-      style={[
-        { marginHorizontal: spacing.lg, backgroundColor: theme.surface, borderColor: theme.border },
-        styles.groupRow,
-        first && styles.groupFirst,
-        last && styles.groupLast,
-      ]}
-    >
-      {children}
-      {last ? null : <Divider inset={92} />}
+    <View style={column()}>
+      <View
+        style={[
+          { backgroundColor: theme.surface, borderColor: theme.border },
+          styles.groupRow,
+          first && styles.groupFirst,
+          last && styles.groupLast,
+        ]}
+      >
+        {children}
+        {last ? null : <Divider inset={92} />}
+      </View>
     </View>
   );
 }
@@ -490,7 +493,11 @@ function ListHeader({
         </View>
       </Band>
 
-      <SummaryCard detail={detail} />
+      {/* The band stays full width. Everything under it keeps to a column in
+          the middle of a wide screen. */}
+      <View style={[column(), { marginTop: -CARD_OVERLAP }]}>
+        <SummaryCard detail={detail} />
+      </View>
 
       {usedCategories.length > 1 ? (
         <View style={{ paddingTop: spacing.lg }}>
@@ -511,11 +518,13 @@ function CategoryChips({
   selected: string;
   onSelect: (id: string) => void;
 }) {
+  // Scrolls from edge to edge, starting in line with the column.
+  const inset = useColumnInset();
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}
+      contentContainerStyle={{ paddingHorizontal: inset, gap: spacing.sm }}
     >
       <Chip label="All" selected={selected === "all"} onPress={() => onSelect("all")} />
       {categories.map((c) => (
@@ -900,8 +909,6 @@ const styles = StyleSheet.create({
   giftOff: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
   giftOffLine: { position: "absolute", width: 26, height: 2, borderRadius: 1, transform: [{ rotate: "45deg" }] },
   card: {
-    marginTop: -CARD_OVERLAP,
-    marginHorizontal: spacing.lg,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
@@ -916,6 +923,7 @@ const styles = StyleSheet.create({
   rowIcon: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   sectionHeader: {
+    ...column(PAGE_WIDTH, false),
     flexDirection: "row",
     alignItems: "baseline",
     justifyContent: "space-between",

@@ -10,6 +10,7 @@ import { Divider, haptic, IconButton, Section, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { countLabel, listKind, setSavedNotice, usePlaceItems, useSavedItems } from "@/lib/saved-data";
 import { spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function PlaceItemsScreen() {
   const { mode, items } = useLocalSearchParams<{ mode: "add" | "remove"; items: string }>();
@@ -67,7 +68,7 @@ export default function PlaceItemsScreen() {
   }
 
   return (
-    <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
+    <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg })}>
       <Stack.Screen
         options={{
           title: adding ? "Add to list" : "Remove from list",

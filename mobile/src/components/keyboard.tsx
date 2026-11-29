@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState, type Ref } from "react";
-import { View, type ScrollViewInstance, type ViewProps } from "react-native";
+import { StyleSheet, View, type ScrollViewInstance, type ViewProps } from "react-native";
 import {
   KeyboardAwareScrollView,
   KeyboardStickyView,
@@ -8,6 +8,7 @@ import {
 } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { column, PAGE_WIDTH } from "@/lib/layout";
 import { spacing, useTheme } from "@/lib/theme";
 
 /**
@@ -63,17 +64,22 @@ export function KeyboardFooter({
   const theme = useTheme();
   // A footer that goes away leaves no space behind.
   useEffect(() => () => onHeight(0), [onHeight]);
+  // The background and a line along the top reach both edges. The rest of
+  // the style goes on the buttons' column.
+  const { backgroundColor, borderTopWidth, borderTopColor, ...inner } = StyleSheet.flatten(style) ?? {};
   return (
     <KeyboardStickyView offset={{ opened: sink }}>
       <View
-        {...props}
         // Content scrolls under the footer while the keyboard is open.
-        style={[{ backgroundColor: theme.background }, style]}
+        style={{ backgroundColor: backgroundColor ?? theme.background, borderTopWidth, borderTopColor }}
         onLayout={(event) => {
           onHeight(event.nativeEvent.layout.height);
           onLayout?.(event);
         }}
-      />
+      >
+        {/* On a wide screen, the buttons keep to the page's column. */}
+        <View {...props} style={[column(PAGE_WIDTH, false), inner]} />
+      </View>
     </KeyboardStickyView>
   );
 }

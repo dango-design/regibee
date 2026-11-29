@@ -12,6 +12,7 @@ import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { listKind, setSavedNotice, storeDomain, usePlaceItems, useSavedItems } from "@/lib/saved-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { pageContent } from "@/lib/layout";
 
 export default function SavedItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -66,7 +67,7 @@ export default function SavedItemScreen() {
   const meta = [item.price != null ? formatPrice(item.price) : null, storeDomain(item.externalUrl)].filter(Boolean).join(" · ");
 
   return (
-    <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl }}>
+    <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl })}>
       <Stack.Screen
         options={{
           title: "Lists",
