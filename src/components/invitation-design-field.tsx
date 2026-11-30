@@ -72,7 +72,11 @@ export function InvitationDesignField({
                   style={hostColorVars(themeColors(style.color))}
                 >
                   {pattern && <span aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
-                  <span className="relative text-lg font-semibold text-primary" style={titleFontStyle(style.font)}>
+                  {/* transform-gpu draws the name in its own layer, apart from
+                      the see-through pattern under it. Drawn on top of the
+                      pattern, its letters came out slightly different from one
+                      screenshot run to the next. */}
+                  <span className="relative transform-gpu text-lg font-semibold text-primary" style={titleFontStyle(style.font)}>
                     {style.label}
                   </span>
                 </span>

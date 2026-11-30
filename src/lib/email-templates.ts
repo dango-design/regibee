@@ -897,7 +897,7 @@ export function rsvpHostNotificationHtml(opts: {
       ${opts.note ? emailQuote(opts.note, opts.guestName) : ""}
       ${counts ? `<p>${counts}</p>` : ""}
       ${emailButton(opts.manageUrl, "See your guest list")}`,
-    footer: `You're getting this because you host this event and its hosts asked to hear about RSVPs. You can turn these emails off on the event's Edit page.`,
+    footer: `You're getting this because this event's hosts asked to hear about RSVPs. You can turn these emails off on the event's Edit page.`,
   });
 }
 
