@@ -829,7 +829,6 @@ function EventForm({
       onChangeText={setVideoUrl}
       maxLength={500}
       placeholder="zoom.us/j/123456789"
-      hint="Only people with the event link see it."
       autoCapitalize="none"
       autoCorrect={false}
       keyboardType="url"
