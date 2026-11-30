@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { fireEvent, screen } from "storybook/test";
 import { CoverItemDialog, type CoverActions } from "./cover-item-dialog";
 import type { MyItemGift } from "@/lib/gifts";
+import { copyFor } from "@/lib/registry-copy";
 
 const mockActions: CoverActions = {
   give: async () => {
@@ -32,6 +33,9 @@ const meta: Meta<typeof CoverItemDialog> = {
   args: {
     actions: mockActions,
     parentName: "Remi & Max",
+    // A baby registry's words, as the list page passes them.
+    coverFlavor: copyFor({ registryType: "baby" }).coverItemFlavor("Remi & Max"),
+    coverAction: copyFor({ registryType: "baby" }).coverItemAction,
     paymentMethods: {
       venmo: "@remi-and-max",
       paypal: "paypal.me/remiandmax",
