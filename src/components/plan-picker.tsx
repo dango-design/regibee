@@ -339,7 +339,7 @@ export function PlanPicker({
     if (state.gifts === "everyone") {
       summary.push("Guests link their wishlists when they RSVP and see each other's");
     }
-    if (state.gifts === "no_gifts") summary.push("A note on the invitation: “No gifts, please.”");
+    if (state.gifts === "no_gifts") summary.push("Nothing about gifts on the invitation");
     if (state.gifts === "later" && asksGifts) summary.push("Nothing about gifts yet");
     // A potluck or a meal train always starts with its sheet, like a gift exchange with its draw.
     const startsSheet = Boolean(occasion.defaults && "signup" in occasion.defaults);
