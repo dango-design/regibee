@@ -227,3 +227,28 @@ test("a baby registry's managers see its own words for what they bought", () => 
     ["2 bought by you", "1 to buy"],
   );
 });
+
+// ── "0 of 1" ────────────────────────────────────────────────────────────
+
+test("a single item that's taken shows no count, on either view", () => {
+  const one = { quantity_needed: 1, quantity_fulfilled: 1, is_essential: false, is_parent_purchased: false };
+  assert.equal(guestItemStatus(one).quantity, null);
+  assert.deepEqual(guestItemStatus(one).tag, { kind: "gifted", label: "Gifted" });
+  assert.equal(ownerItemStatus(one, [cover(1)]).quantity, null);
+  assert.equal(guestItemStatus({ ...one, quantity_fulfilled: 0 }).quantity, "1 of 1 available");
+  assert.equal(ownerItemStatus({ ...one, quantity_fulfilled: 0 }).quantity, "1 of 1 available");
+
+  // One the owners bought: covered, or not open to covers.
+  const bought = { ...one, is_parent_purchased: true };
+  assert.equal(guestItemStatus(bought, { coveredQty: 1 }).quantity, null);
+  assert.equal(guestItemStatus({ ...bought, guests_can_cover: false }).quantity, null);
+  assert.equal(ownerItemStatus(bought, [cover(1)]).quantity, null);
+  assert.equal(ownerItemStatus({ ...bought, marked_gifted: true }).quantity, null);
+  assert.equal(guestItemStatus(bought).quantity, "1 of 1 available to gift");
+});
+
+test("an item that asks for more keeps its count at zero", () => {
+  const two = { quantity_needed: 2, quantity_fulfilled: 2, is_essential: false, is_parent_purchased: false };
+  assert.equal(guestItemStatus(two).quantity, "0 of 2 available");
+  assert.equal(ownerItemStatus(two, [cover(2)]).quantity, "0 of 2 available");
+});

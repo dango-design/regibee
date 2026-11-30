@@ -703,9 +703,7 @@ function DemoItemCard({
                   {formatPrice(item.price)}
                 </span>
               )}
-              <span className="text-xs">
-                {status.quantity}
-              </span>
+              {status.quantity && <span className="text-xs">{status.quantity}</span>}
             </div>
 
             {linkedStores && !item.is_parent_purchased && (
