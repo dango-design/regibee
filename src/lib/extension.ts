@@ -48,7 +48,7 @@ export interface ExtensionRegistry {
   plainLinks?: Partial<Record<StoreId, number>>;
   /**
    * What this kind of list calls marking an item as one the owner bought,
-   * such as "Mark as bought by parent". Missing from older servers, which
+   * such as "Mark as already bought". Missing from older servers, which
    * can't save the mark, so the popup leaves the checkbox out.
    */
   boughtLabel?: string;

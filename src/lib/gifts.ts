@@ -200,12 +200,16 @@ export type ListProgressPart = "gifted" | "covered" | "bought-by-you" | "to-buy"
  * with nothing in them are left out. "gifted" here is only what guests gave
  * outright, so the counts add up to the total.
  */
-export function listProgressParts(p: ListProgress): { part: ListProgressPart; count: number; label: string }[] {
+export function listProgressParts(
+  p: ListProgress,
+  /** The list's words for what its managers bought, from selfPurchasedProgress in registry-copy.ts. */
+  boughtLabel = "bought by you",
+): { part: ListProgressPart; count: number; label: string }[] {
   const direct = p.gifted - p.covered;
   return [
     { part: "gifted" as const, count: direct, label: `${direct} gifted` },
     { part: "covered" as const, count: p.covered, label: `${p.covered} covered` },
-    { part: "bought-by-you" as const, count: p.boughtByYou, label: `${p.boughtByYou} bought by you` },
+    { part: "bought-by-you" as const, count: p.boughtByYou, label: `${p.boughtByYou} ${boughtLabel}` },
     { part: "to-buy" as const, count: p.toBuy, label: `${p.toBuy} to buy` },
   ].filter((x) => x.count > 0);
 }
@@ -235,7 +239,12 @@ export interface OwnerItemStatus {
  * cancelled ones included. A gift that's only reserved reads as reserved until
  * the guest says they bought it.
  */
-export function ownerItemStatus(item: OwnerItem, purchases: OwnerItemPurchase[] = []): OwnerItemStatus {
+export function ownerItemStatus(
+  item: OwnerItem,
+  purchases: OwnerItemPurchase[] = [],
+  /** The tag for an item the managers bought, from selfPurchasedOwnerTag in registry-copy.ts. */
+  boughtTag = "Purchased by you",
+): OwnerItemStatus {
   const active = purchases.filter((p) => p.status !== "cancelled");
   const given = active.filter((p) => !isOpenReservation(p));
   const needed = item.quantity_needed;
@@ -250,7 +259,7 @@ export function ownerItemStatus(item: OwnerItem, purchases: OwnerItemPurchase[] 
       return { tag: { kind: "gifted", label: `Covered by ${giverNameForOwner(active[0])}${more}` }, quantity: done };
     }
     return {
-      tag: { kind: "purchased-by-you", label: "Purchased by you" },
+      tag: { kind: "purchased-by-you", label: boughtTag },
       quantity: canBeCovered(item) ? `${needed - covered} of ${needed} available to gift` : "Guests can't cover it",
     };
   }
@@ -366,7 +375,7 @@ export function guestItemStatus(
 
   let tag: GuestItemStatus["tag"] = null;
   if (item.is_parent_purchased && item.marked_gifted) tag = { kind: "gifted", label: "Gifted" };
-  else if (item.is_parent_purchased) tag = { kind: "parent-purchased", label: opts.selfPurchasedLabel ?? "Purchased by parent" };
+  else if (item.is_parent_purchased) tag = { kind: "parent-purchased", label: opts.selfPurchasedLabel ?? "Already bought" };
   else if (myGroupGift) tag = { kind: "reserved", label: myGroupGift.organizer ? "Your group gift" : "You're chipping in" };
   else if (myReservation) {
     tag = {

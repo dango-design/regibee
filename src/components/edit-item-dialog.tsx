@@ -784,7 +784,7 @@ export function EditItemDialog({
   const guestHelp = [
     ["Most wanted", "tags it so guests spot it first."],
     ["Open to hand-me-downs", "lets guests give a used one."],
-    [copy.selfPurchasedLabel, "means you bought it already. Guests can pay you back instead."],
+    [copy.selfPurchasedToggle, `means ${copy.selfPurchasedMeans}. ${copy.selfPurchasedGuests}`],
   ];
   // One photo that's already the item's photo leaves nothing to pick.
   const showPhotoChoices = photoChoices.length > 1 || (photoChoices.length === 1 && photoChoices[0] !== imageUrl);
@@ -1249,7 +1249,7 @@ export function EditItemDialog({
                     pressed={parentPurchased}
                     onPress={() => setParentPurchased((on) => !on)}
                   >
-                    {copy.selfPurchasedLabel}
+                    {copy.selfPurchasedToggle}
                   </TogglePill>
                 </div>
                 {guestInfoOpen && (

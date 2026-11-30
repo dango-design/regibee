@@ -40,8 +40,8 @@ function openLink(item: Item) {
 }
 
 /**
- * The website's item card offers "Mark as bought by parent" (or the list's own
- * words) only while the item still needs gifts, and "Mark as unpurchased" once
+ * The website's item card offers "Mark as already bought"
+ * only while the item still needs gifts, and "Mark as unpurchased" once
  * it's marked.
  */
 function boughtAction(item: Item, selfPurchaseButton: string) {
@@ -95,12 +95,15 @@ export const ItemRow = memo(function ItemRow({
   actions,
   linkedStores,
   selfPurchaseButton,
+  selfPurchasedOwnerTag,
   check,
 }: {
   item: Item;
   actions: ItemActions;
-  /** The list's "Mark as bought by parent" wording, from copyFor (src/lib/registry-copy.ts). */
+  /** The list's "Mark as already bought" wording, from copyFor (src/lib/registry-copy.ts). */
   selfPurchaseButton: string;
+  /** The tag on an item a manager bought, "Bought early" or "Purchased by you". Missing means "Purchased by you". */
+  selfPurchasedOwnerTag?: string;
   /**
    * The stores the owner linked in settings, for baby registries. With them, a
    * link that counts toward a store registry says so, by the guest page's rule,
@@ -115,7 +118,7 @@ export const ItemRow = memo(function ItemRow({
 }) {
   const theme = useTheme();
   // What the website's item card says (src/lib/gifts.ts).
-  const s = ownerItemStatus(item, item.purchases);
+  const s = ownerItemStatus(item, item.purchases, selfPurchasedOwnerTag);
   // Gifts of an item the owner bought go as money, not through the link.
   const registryStore =
     linkedStores && !item.is_parent_purchased ? registryStoreFor(item.external_url, linkedStores) : null;

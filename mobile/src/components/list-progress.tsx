@@ -7,7 +7,7 @@ import { useTheme, type Theme } from "@/lib/theme";
 
 /**
  * Each part's color. Covered is gifted's color, lighter, since it is gifted
- * too. Bought by you takes the bee's yellow. What's left to buy is the empty
+ * too. What a manager bought takes the bee's yellow. What's left to buy is the empty
  * track. The website's bar (src/components/list-progress-bar.tsx) uses the
  * same order and meaning.
  */
@@ -22,9 +22,16 @@ function partColor(theme: Theme, part: ListProgressPart) {
  * the owner bought it, what the owner bought, and what's left to buy
  * (listProgress in @shared/gifts).
  */
-export function ListProgressBar({ progress }: { progress: ListProgress }) {
+export function ListProgressBar({
+  progress,
+  boughtLabel,
+}: {
+  progress: ListProgress;
+  /** "bought early" or "bought by you": selfPurchasedProgress in @shared/registry-copy. */
+  boughtLabel?: string;
+}) {
   const theme = useTheme();
-  const parts = listProgressParts(progress);
+  const parts = listProgressParts(progress, boughtLabel);
   const percent = progress.total > 0 ? Math.round((progress.gifted / progress.total) * 100) : 0;
   return (
     <View
@@ -51,7 +58,14 @@ export function ListProgressBar({ progress }: { progress: ListProgress }) {
 }
 
 /** The key under the bar: "4 gifted · 1 covered · 2 bought by you · 5 to buy". */
-export function ListProgressKey({ progress }: { progress: ListProgress }) {
+export function ListProgressKey({
+  progress,
+  boughtLabel,
+}: {
+  progress: ListProgress;
+  /** "bought early" or "bought by you": selfPurchasedProgress in @shared/registry-copy. */
+  boughtLabel?: string;
+}) {
   const theme = useTheme();
   return (
     <View
@@ -59,7 +73,7 @@ export function ListProgressKey({ progress }: { progress: ListProgress }) {
       importantForAccessibility="no-hide-descendants"
       style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 4 }}
     >
-      {listProgressParts(progress).map((p) => (
+      {listProgressParts(progress, boughtLabel).map((p) => (
         <View key={p.part} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <View
             style={{
