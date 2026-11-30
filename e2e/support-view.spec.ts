@@ -75,7 +75,7 @@ test("the support team sees any account and list, read only, and each look is re
   await page.getByRole("link", { name: new RegExp(registry.title) }).click();
   await expect(page.getByRole("heading", { name: registry.title })).toBeVisible();
   await expect(page.getByText(item.title)).toBeVisible();
-  await expect(page.getByText("1 of 1 still needed")).toBeVisible();
+  await expect(page.getByText("1 of 1 available")).toBeVisible();
   await expect(page.getByText(/The owner hides what's been reserved from themselves/)).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   // Read only: nothing to add, edit or delete.
@@ -84,7 +84,7 @@ test("the support team sees any account and list, read only, and each look is re
   // Showing the hidden gifts shows the guest's reservation.
   await page.getByRole("link", { name: "Show hidden gifts" }).click();
   await expect(page.getByText(/Showing the gifts the owner hid from themselves/)).toBeVisible();
-  await expect(page.getByText("0 of 1 still needed")).toBeVisible();
+  await expect(page.getByText("0 of 1 available")).toBeVisible();
   await expect(page.getByText(/Reserved by Glinda Guest/)).toBeVisible();
   await expect(page.getByText(guestEmail)).toBeVisible();
 

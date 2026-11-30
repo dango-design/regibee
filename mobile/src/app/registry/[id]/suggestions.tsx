@@ -7,8 +7,9 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Alert, FlatList, Linking, RefreshControl, ScrollView, View } from "react-native";
 
+import { HeaderMenu } from "@/components/header-menu";
 import { Button, Card, Chip, EmptyState, ErrorState, haptic, LoadingState, Pill, Text } from "@/components/ui";
-import { errorMessage, useAnswerSuggestion, useRegistry, type SuggestionAction } from "@/lib/data";
+import { errorMessage, useAnswerSuggestion, useDeleteSuggestion, useRegistry, type SuggestionAction } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
@@ -48,6 +49,7 @@ export default function SuggestionsScreen() {
   const registry = useRegistry(id);
   const pull = usePullToRefresh(registry.refetch);
   const answer = useAnswerSuggestion(id);
+  const remove = useDeleteSuggestion(id);
   const [filter, setFilter] = useState<Filter>("all");
   const suggestions = registry.data?.suggestions ?? [];
   const shown = filter === "all" ? suggestions : suggestions.filter((s) => s.status === filter);
@@ -59,6 +61,26 @@ export default function SuggestionsScreen() {
       { suggestionId: suggestion.id, action },
       { onError: (e) => Alert.alert("Couldn't save that", errorMessage(e)) }
     );
+  }
+
+  // Deleting is rare, so it sits in each card's "…" menu and asks first. The
+  // same words as the website's dialog.
+  function confirmDelete(suggestion: Suggestion) {
+    const message =
+      suggestion.status === "added"
+        ? "This can't be undone. The item you added from it stays on your list."
+        : suggestion.status === "pending" || suggestion.status === "offering"
+          ? "This can't be undone. To say no, decline it instead."
+          : "This can't be undone.";
+    Alert.alert("Delete this suggestion?", message, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          remove.mutate(suggestion.id, { onError: (e) => Alert.alert("Couldn't delete that", errorMessage(e)) }),
+      },
+    ]);
   }
 
   return (
@@ -92,6 +114,12 @@ export default function SuggestionsScreen() {
                   {suggestion.title}
                 </Text>
                 <Pill label={TAG_LABELS[suggestion.status]} tone={TAG_TONES[suggestion.status]} />
+                <HeaderMenu
+                  size="small"
+                  accessibilityLabel={`More actions for ${suggestion.title}`}
+                  title={suggestion.title}
+                  choices={[{ label: "Delete suggestion", icon: "trash", destructive: true, onPress: () => confirmDelete(suggestion) }]}
+                />
               </View>
               <Text variant="caption" tone="tertiary">
                 {new Date(suggestion.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}

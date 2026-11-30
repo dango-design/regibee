@@ -542,6 +542,9 @@ export const demo = {
     setList(registryId, (l) => ({ ...l, funds: l.funds.filter((f) => f.id !== fundId) }));
     current().gifts.set(registryId, (current().gifts.get(registryId) ?? []).filter((g) => g.cash_fund_id !== fundId));
   },
+  deleteSuggestion(registryId: string, suggestionId: string) {
+    setList(registryId, (l) => ({ ...l, suggestions: l.suggestions.filter((s) => s.id !== suggestionId) }));
+  },
   answerSuggestion(registryId: string, suggestionId: string, action: "add" | "accept" | "decline") {
     const list = listFor(registryId);
     const suggestion = list.suggestions.find((s) => s.id === suggestionId);

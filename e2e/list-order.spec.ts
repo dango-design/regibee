@@ -55,8 +55,16 @@ test("someone puts the lists on their profile in order", async ({ page, browser 
   await signIn(page, me);
   await page.goto("/dashboard/account");
   const section = page.locator("#profile-registries");
-  await section.getByRole("button", { name: "Reorder" }).click();
   const rows = section.getByRole("row");
+  // A click before the page's scripts have loaded does nothing, so click
+  // Reorder until its rows show. Only click while the button still says
+  // Reorder: once open, it says Done, and another click would close it.
+  // allTextContents below doesn't wait, so this also makes sure both rows are there.
+  await expect(async () => {
+    const reorder = section.getByRole("button", { name: "Reorder" });
+    if (await reorder.isVisible()) await reorder.click();
+    await expect(rows).toHaveCount(2, { timeout: 2000 });
+  }).toPass();
   const before = await rows.allTextContents();
   const first = lists.find((list) => before[0].includes(list.title))!;
   const second = lists.find((list) => list !== first)!;

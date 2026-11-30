@@ -230,7 +230,7 @@ type OwnerItemPurchase = PurchaseLike & GiverLike & { quantity?: number | null }
 export interface OwnerItemStatus {
   /** The tag by the item's title. Null while the item still needs gifts. */
   tag: { kind: "purchased-by-you" | "gifted" | "reserved"; label: string } | null;
-  /** "2 of 3 still needed", or "1 of 2 available to gift" once the owner bought it. */
+  /** "2 of 3 available", or "1 of 2 available to gift" once the owner bought it. */
   quantity: string;
 }
 
@@ -251,7 +251,7 @@ export function ownerItemStatus(
 
   if (item.is_parent_purchased) {
     const covered = coveredQuantity(active);
-    const done = `0 of ${needed} still needed`;
+    const done = `0 of ${needed} available`;
     if (item.marked_gifted) return { tag: { kind: "gifted", label: "Marked as gifted" }, quantity: done };
     if (covered >= needed) {
       const others = active.length - 1;
@@ -264,7 +264,7 @@ export function ownerItemStatus(
     };
   }
 
-  const quantity = `${needed - item.quantity_fulfilled} of ${needed} still needed`;
+  const quantity = `${needed - item.quantity_fulfilled} of ${needed} available`;
   if (item.quantity_fulfilled < needed) return { tag: null, quantity };
   if (active.length === 0) return { tag: { kind: "gifted", label: "Gifted" }, quantity };
 
@@ -309,7 +309,7 @@ export interface GuestItemStatus {
   remaining: number;
   /** How many a guest can still give: for an item the owners bought, how many aren't covered yet. */
   availableToGift: number;
-  /** "2 of 3 still needed", or "1 of 2 available to gift" once the owners bought it. */
+  /** "2 of 3 available", or "1 of 2 available to gift" once the owners bought it. */
   quantity: string;
   /** The guest gave this item, or covered it. */
   itemPurchased: boolean;
@@ -397,10 +397,10 @@ export function guestItemStatus(
     remaining,
     availableToGift,
     quantity: !item.is_parent_purchased
-      ? `${remaining} of ${item.quantity_needed} still needed`
+      ? `${remaining} of ${item.quantity_needed} available`
       : canBeCovered(item)
         ? `${availableToGift} of ${item.quantity_needed} available to gift`
-        : `0 of ${item.quantity_needed} still needed`,
+        : `0 of ${item.quantity_needed} available`,
     itemPurchased,
     myReservation,
     myGroupGift,

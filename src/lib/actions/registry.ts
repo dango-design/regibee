@@ -2032,6 +2032,37 @@ export async function declineSuggestion(formData: FormData) {
   return { success: true };
 }
 
+/**
+ * Deletes a guest's suggestion for good, from the "…" menu on its card in the
+ * Suggestions Inbox. Rarely needed: Decline is the usual answer. An item
+ * already added from it stays on the list.
+ */
+export async function deleteSuggestion(formData: FormData) {
+  const supabase = await createClient();
+  const suggestionId = formData.get("suggestionId") as string;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated" };
+
+  // The database has no delete rule for suggestions, so the delete runs with
+  // the service role. Reading it first with the person's own session checks
+  // that they manage its list: only managers can read a list's suggestions.
+  const { data: suggestion } = await supabase
+    .from("suggestions")
+    .select("id, registry_id")
+    .eq("id", suggestionId)
+    .maybeSingle();
+  if (!suggestion) return { error: "Suggestion not found" };
+
+  const { error } = await supabaseAdmin.from("suggestions").delete().eq("id", suggestion.id);
+  if (error) return { error: error.message };
+
+  revalidatePath(`/dashboard/registry/${suggestion.registry_id}`);
+  return { success: true };
+}
+
 // ============================================================================
 // Manager & Invite Actions
 // ============================================================================
