@@ -1,6 +1,7 @@
 // "Messages to guests" on an event's page: the website's GuestMessages
 // (src/components/guest-messages.tsx). A message goes by email with each
-// guest's own RSVP link, and also shows on the invitation.
+// guest's own RSVP link, and also shows on the invitation. The host can edit
+// or delete the ones on the invitation. The emails stay as they were sent.
 
 import { useState } from "react";
 import { View } from "react-native";
@@ -10,13 +11,16 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  showsOnInvitation,
+  type EventMessage,
   type MessageAudience,
 } from "@shared/event-updates";
 
-import { Button, Card, Chip, Divider, Field, haptic, Text } from "@/components/ui";
+import { ConfirmDelete } from "@/components/confirm-delete";
+import { Button, Card, Chip, Divider, Field, haptic, IconButton, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
-import { spacing } from "@/lib/theme";
+import { spacing, useTheme } from "@/lib/theme";
 
 const KIND_LABELS = { message: "Message", change: "New details", reminder: "Day-before reminder" } as const;
 
@@ -34,6 +38,58 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const remindDayBefore = event.remind_day_before ?? true;
+  const theme = useTheme();
+  const [editing, setEditing] = useState<EventMessage | null>(null);
+  const [editSubject, setEditSubject] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<EventMessage | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+
+  function startEdit(message: EventMessage) {
+    setEditing(message);
+    setEditSubject(message.subject);
+    setEditBody(message.body ?? "");
+    setEditError(null);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    setWorking(true);
+    setEditError(null);
+    try {
+      await run(
+        "eventMessages.editEventUpdate",
+        event.id,
+        editing.id,
+        editing.kind === "message" ? { subject: editSubject, body: editBody } : { body: editBody },
+      );
+      haptic("success");
+      setEditing(null);
+      setNotice({ text: "Update saved", error: false });
+    } catch (e) {
+      setEditError(errorMessage(e));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setWorking(true);
+    setDeleteError(null);
+    try {
+      await run("eventMessages.deleteEventUpdate", event.id, deleting.id);
+      haptic("success");
+      setDeleting(null);
+      setNotice({ text: "Update deleted", error: false });
+    } catch (e) {
+      setDeleteError(errorMessage(e));
+    } finally {
+      setWorking(false);
+    }
+  }
 
   async function send() {
     if (!body.trim()) {
@@ -127,21 +183,102 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
           {messages.map((message, index) => (
             <View key={message.id} style={{ gap: 2 }}>
               {index > 0 ? <Divider /> : null}
-              <Text variant="subhead" style={{ fontWeight: "600", marginTop: index > 0 ? spacing.sm : 0 }}>
-                {message.subject}
-              </Text>
-              <Text variant="caption" tone="tertiary">
-                {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
-                {message.recipients === 0 && message.kind !== "reminder"
-                  ? "Invitation only"
-                  : message.recipients === 1
-                    ? "1 guest"
-                    : `${message.recipients} guests`}
-              </Text>
+              {editing?.id === message.id ? (
+                <View style={{ gap: spacing.md, marginTop: index > 0 ? spacing.sm : 0 }}>
+                  <Text variant="footnote" tone="secondary">
+                    {message.recipients > 0
+                      ? "This changes the invitation. The email guests got stays the same."
+                      : "This changes the invitation."}
+                  </Text>
+                  {message.kind === "message" ? (
+                    <Field
+                      label="Subject"
+                      value={editSubject}
+                      onChangeText={setEditSubject}
+                      maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
+                    />
+                  ) : null}
+                  <Field
+                    label={message.kind === "message" ? "Message" : "What changed"}
+                    value={editBody}
+                    onChangeText={setEditBody}
+                    multiline
+                    maxLength={MAX_MESSAGE_BODY_LENGTH}
+                  />
+                  {editError ? (
+                    <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+                      {editError}
+                    </Text>
+                  ) : null}
+                  <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                    <Button title="Cancel" size="small" variant="ghost" disabled={working} onPress={() => setEditing(null)} />
+                    <Button title="Save" size="small" loading={working} onPress={saveEdit} />
+                  </View>
+                </View>
+              ) : (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: spacing.md,
+                    marginTop: index > 0 ? spacing.sm : 0,
+                  }}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="subhead" style={{ fontWeight: "600" }}>
+                      {message.subject}
+                    </Text>
+                    <Text variant="caption" tone="tertiary">
+                      {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
+                      {message.recipients === 0 && message.kind !== "reminder"
+                        ? "Invitation only"
+                        : message.recipients === 1
+                          ? "1 guest"
+                          : `${message.recipients} guests`}
+                    </Text>
+                  </View>
+                  {showsOnInvitation(message) ? (
+                    <>
+                      <IconButton
+                        icon="edit"
+                        size={18}
+                        color={theme.textSecondary}
+                        accessibilityLabel={`Edit "${message.subject}"`}
+                        onPress={() => startEdit(message)}
+                      />
+                      <IconButton
+                        icon="trash"
+                        size={18}
+                        color={theme.textSecondary}
+                        accessibilityLabel={`Delete "${message.subject}"`}
+                        onPress={() => {
+                          setDeleteError(null);
+                          setDeleting(message);
+                        }}
+                      />
+                    </>
+                  ) : null}
+                </View>
+              )}
             </View>
           ))}
         </View>
       ) : null}
+      <ConfirmDelete
+        visible={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title="Delete this update?"
+        message={
+          deleting && deleting.recipients > 0
+            ? "It comes off the invitation. Guests keep the email they got."
+            : "It comes off the invitation."
+        }
+        phrase={null}
+        confirmLabel="Delete update"
+        working={working}
+        error={deleteError}
+        onConfirm={confirmDelete}
+      />
     </Card>
   );
 }

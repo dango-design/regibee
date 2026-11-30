@@ -1,6 +1,7 @@
 // Emails a host sends guests after the invitation (#100): a message the host
 // writes, the automatic email when the date, time or place changes, and the
-// reminder the day before. Each is logged on event_messages. The senders are
+// reminder the day before. Each is logged on event_messages. A host can edit
+// or delete the ones the invitation shows (removed_at). The senders are
 // in src/lib/email.ts, the actions in src/lib/actions/event-messages.ts and
 // updateEvent, and the daily job in src/lib/event-reminders-server.ts.
 //
@@ -44,23 +45,67 @@ export type InvitationUpdate = Pick<EventMessage, "id" | "subject" | "body" | "c
   kind: "message" | "change";
 };
 
+/**
+ * Whether the invitation shows this: a message, or a change with its line. A
+ * change's body is the line the invitation shows, and changes logged before
+ * #129 have none. A host can edit or delete only these.
+ */
+export function showsOnInvitation(message: Pick<EventMessage, "kind" | "body">): boolean {
+  return (message.kind === "message" || message.kind === "change") && Boolean(message.body?.trim());
+}
+
 /** The messages and changes the invitation shows, newest first as given. */
 export function invitationUpdates(
   messages: Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at">[],
 ): InvitationUpdate[] {
-  return messages
-    .filter(
-      // A change's body is the line the invitation shows. Changes logged
-      // before #129 have none.
-      (m) => (m.kind === "message" || m.kind === "change") && Boolean(m.body?.trim()),
-    )
-    .map((m) => ({
-      id: m.id,
-      kind: m.kind as InvitationUpdate["kind"],
-      subject: m.subject,
-      body: m.body,
-      created_at: m.created_at,
-    }));
+  return messages.filter(showsOnInvitation).map((m) => ({
+    id: m.id,
+    kind: m.kind as InvitationUpdate["kind"],
+    subject: m.subject,
+    body: m.body,
+    created_at: m.created_at,
+  }));
+}
+
+/**
+ * The updates a guest sees on their own link. A line about a new date, time
+ * or place from before the guest had the invitation is left out: they only
+ * ever saw the new details, so it isn't news to them. The host's own messages
+ * all stay, since "Parking is behind the building" still helps a late guest.
+ *
+ * A guest has had the invitation since it was sent to them or they answered
+ * it, whichever came first, or else since they were put on the list (the host
+ * may have handed them the link then). With no guest, on the plain event
+ * link, every update shows.
+ */
+export function updatesForGuest<U extends Pick<InvitationUpdate, "kind" | "created_at">>(
+  updates: U[],
+  guest: { invited_at: string | null; responded_at: string | null; created_at: string } | null,
+): U[] {
+  if (!guest) return updates;
+  const known = [guest.invited_at, guest.responded_at].filter((t): t is string => Boolean(t)).map((t) => Date.parse(t));
+  const since = known.length > 0 ? Math.min(...known) : Date.parse(guest.created_at);
+  if (Number.isNaN(since)) return updates;
+  return updates.filter((u) => u.kind !== "change" || Date.parse(u.created_at) >= since);
+}
+
+/**
+ * A host's edit to an update, trimmed and cut to length, or the error to
+ * show. A message keeps a subject and a body. A change is one line, so only
+ * its body changes.
+ */
+export function cleanUpdateEdit(
+  kind: "message" | "change",
+  input: { subject?: string; body: string },
+): { error: null; fields: { subject?: string; body: string } } | { error: string } {
+  const body = (input.body ?? "").trim().slice(0, MAX_MESSAGE_BODY_LENGTH);
+  if (kind === "change") {
+    return body ? { error: null, fields: { body } } : { error: "Write what changed." };
+  }
+  const subject = (input.subject ?? "").trim().slice(0, MAX_MESSAGE_SUBJECT_LENGTH);
+  if (!subject) return { error: "Add a subject." };
+  if (!body) return { error: "Write your message." };
+  return { error: null, fields: { subject, body } };
 }
 
 /**

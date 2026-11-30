@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Mail, Send } from "lucide-react";
+import { Loader2, Mail, Pencil, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,11 +10,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
-import { sendEventMessage } from "@/lib/actions/event-messages";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { deleteEventUpdate, editEventUpdate, sendEventMessage } from "@/lib/actions/event-messages";
 import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  showsOnInvitation,
   type EventMessage,
   type MessageAudience,
 } from "@/lib/event-updates";
@@ -23,6 +25,14 @@ type SendAction = (
   eventId: string,
   input: { audience: MessageAudience; subject: string; body: string },
 ) => Promise<{ error: string | null; sent?: number }>;
+
+type EditAction = (
+  eventId: string,
+  messageId: string,
+  input: { subject?: string; body: string },
+) => Promise<{ error: string | null }>;
+
+type DeleteAction = (eventId: string, messageId: string) => Promise<{ error: string | null }>;
 
 const KIND_LABELS: Record<EventMessage["kind"], string> = {
   message: "Message",
@@ -46,13 +56,16 @@ export interface GuestMessagesProps {
   /** Where Edit goes, to turn the reminder on or off. */
   editHref: string;
   sendAction?: SendAction;
+  editAction?: EditAction;
+  deleteAction?: DeleteAction;
 }
 
 /**
  * Telling guests things after the invitation: "Message everyone going", and a
  * list of what went out, including the automatic emails about a new date, time
  * or place and the day-before reminder. Messages and changes also show on the
- * invitation, so a message can go out with nobody to email.
+ * invitation, so a message can go out with nobody to email. The host can edit
+ * or delete the ones on the invitation. The emails stay as they were sent.
  */
 export function GuestMessages({
   eventId,
@@ -62,6 +75,8 @@ export function GuestMessages({
   remindDayBefore,
   editHref,
   sendAction = sendEventMessage,
+  editAction = editEventUpdate,
+  deleteAction = deleteEventUpdate,
 }: GuestMessagesProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -70,6 +85,59 @@ export function GuestMessages({
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+
+  // The update being edited or deleted, kept while its dialog closes.
+  const [editing, setEditing] = useState<EventMessage | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editSubject, setEditSubject] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [deleting, setDeleting] = useState<EventMessage | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [changeError, setChangeError] = useState("");
+
+  const startEdit = (message: EventMessage) => {
+    setEditing(message);
+    setEditSubject(message.subject);
+    setEditBody(message.body ?? "");
+    setChangeError("");
+    setEditOpen(true);
+  };
+
+  const saveEdit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editing) return;
+    setWorking(true);
+    setChangeError("");
+    const result = await editAction(
+      eventId,
+      editing.id,
+      editing.kind === "message" ? { subject: editSubject, body: editBody } : { body: editBody },
+    );
+    setWorking(false);
+    if (result.error) {
+      setChangeError(result.error);
+      return;
+    }
+    toast.success("Update saved");
+    setEditOpen(false);
+    router.refresh();
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setWorking(true);
+    setChangeError("");
+    const result = await deleteAction(eventId, deleting.id);
+    setWorking(false);
+    if (result.error) {
+      setChangeError(result.error);
+      return;
+    }
+    toast.success("Update deleted");
+    setDeleteOpen(false);
+    router.refresh();
+  };
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -123,16 +191,44 @@ export function GuestMessages({
         {messages.length > 0 && (
           <ul className="flex flex-col gap-2 border-t border-secondary pt-3">
             {messages.map((message) => (
-              <li key={message.id} className="text-sm">
-                <p className="truncate font-medium text-primary">{message.subject}</p>
-                <p className="text-tertiary">
-                  {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
-                  {message.recipients === 0 && message.kind !== "reminder"
-                    ? "Invitation only"
-                    : message.recipients === 1
-                      ? "1 guest"
-                      : `${message.recipients} guests`}
-                </p>
+              <li key={message.id} className="flex items-start gap-1 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-primary">{message.subject}</p>
+                  <p className="text-tertiary">
+                    {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
+                    {message.recipients === 0 && message.kind !== "reminder"
+                      ? "Invitation only"
+                      : message.recipients === 1
+                        ? "1 guest"
+                        : `${message.recipients} guests`}
+                  </p>
+                </div>
+                {showsOnInvitation(message) && (
+                  <div className="flex shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="max-sm:size-11"
+                      aria-label={`Edit "${message.subject}"`}
+                      onClick={() => startEdit(message)}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="max-sm:size-11"
+                      aria-label={`Delete "${message.subject}"`}
+                      onClick={() => {
+                        setDeleting(message);
+                        setChangeError("");
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -196,6 +292,70 @@ export function GuestMessages({
           </form>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={editOpen} onOpenChange={(next) => !working && setEditOpen(next)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit update</DialogTitle>
+            <DialogDescription>
+              {editing && editing.recipients > 0
+                ? "This changes the invitation. The email guests got stays the same."
+                : "This changes the invitation."}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEdit} className="flex flex-col gap-4">
+            {editing?.kind === "message" && (
+              <Input
+                label="Subject"
+                value={editSubject}
+                onChange={setEditSubject}
+                maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
+                isRequired
+              />
+            )}
+            <TextArea
+              label={editing?.kind === "message" ? "Message" : "What changed"}
+              value={editBody}
+              onChange={setEditBody}
+              rows={editing?.kind === "message" ? 5 : 3}
+              maxLength={MAX_MESSAGE_BODY_LENGTH}
+              isRequired
+            />
+            {changeError && (
+              <p role="alert" className="text-sm text-error-primary">
+                {changeError}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <Button type="submit" disabled={working}>
+                <span className="inline-flex items-center gap-1.5">
+                  {working && <Loader2 className="size-4 animate-spin" />}
+                  {working ? "Saving…" : "Save"}
+                </span>
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)} disabled={working}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDeleteDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete this update?"
+        description={
+          deleting && deleting.recipients > 0
+            ? "It comes off the invitation. Guests keep the email they got."
+            : "It comes off the invitation."
+        }
+        phrase={null}
+        confirmLabel="Delete update"
+        working={working}
+        error={changeError || undefined}
+        onConfirm={confirmDelete}
+      />
     </Card>
   );
 }
