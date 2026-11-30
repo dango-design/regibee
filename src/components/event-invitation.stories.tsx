@@ -311,11 +311,11 @@ export const WithRegistriesPhone: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("region", { name: "Gifts" })).toBeNull();
     await expect(canvas.getByText(/^Gifts are optional/)).toBeVisible();
-    const lists = canvas.getAllByRole("link", { name: /still needed$/ });
+    const lists = canvas.getAllByRole("link", { name: /available$/ });
     await expect(lists).toHaveLength(2);
-    await expect(lists[0]).toHaveAccessibleName(/23 gifts still needed$/);
+    await expect(lists[0]).toHaveAccessibleName(/23 gifts available$/);
     await expect(lists[0]).toHaveAttribute("href", expect.stringContaining(`/e/${sampleEvent.slug}/gifts?g=token-g1`));
-    await expect(lists[1]).toHaveAccessibleName(/1 gift still needed$/);
+    await expect(lists[1]).toHaveAccessibleName(/1 gift available$/);
   },
 };
 

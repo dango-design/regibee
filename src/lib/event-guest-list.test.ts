@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanComment, guestListName, invitationGuestList, MAX_COMMENT_LENGTH } from "./event-guest-list.ts";
-import { cleanPhone, formatPhone, smsLink, textInviteMessage } from "./text-invites.ts";
+import { cleanPhone, formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "./text-invites.ts";
 
 const guests = [
   { id: "a", name: "Maya", rsvp_status: "yes", party_size: 3 },
@@ -58,4 +58,20 @@ test("a text invite opens the messaging app with the guest's link", () => {
   assert.equal(smsLink("4155550134", "hi there", "ios"), "sms:4155550134&body=hi%20there");
   assert.equal(smsLink("4155550134", "hi", "android"), "sms:4155550134?body=hi");
   assert.equal(smsLink(null, "hi", "ios"), "sms:&body=hi");
+  assert.equal(smsPlatform("Mozilla/5.0 (Linux; Android 14; Pixel 8)"), "android");
+  assert.equal(smsPlatform("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), "ios");
+});
+
+test("Text invitations walks through guests with a number who haven't been invited or answered", () => {
+  const list = [
+    { id: "a", phone: "4155550134", invited_at: null, rsvp_status: "pending" },
+    { id: "b", phone: null, invited_at: null, rsvp_status: "pending" },
+    { id: "c", phone: "4155550135", invited_at: "2026-11-01T00:00:00Z", rsvp_status: "pending" },
+    { id: "d", phone: "4155550136", invited_at: null, rsvp_status: "yes" },
+    { id: "e", phone: "4155550137", invited_at: null, rsvp_status: "pending" },
+  ];
+  assert.deepEqual(
+    textQueue(list).map((g) => g.id),
+    ["a", "e"],
+  );
 });

@@ -15,11 +15,12 @@ import { canEmail, emailLabel } from "@shared/guest-emails";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
-import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage } from "@shared/text-invites";
+import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage, textQueue } from "@shared/text-invites";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
+import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Button, Card, Chip, Divider, Field, haptic, IconButton, Pill, Stepper, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -113,6 +114,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [pickingFollowed, setPickingFollowed] = useState(false);
   // Which list of choices is open: the host's groups, or their other events.
   const [choosing, setChoosing] = useState<"group" | "copy" | null>(null);
+  // The guests "Text invitations" walks through, taken when it started.
+  const [texting, setTexting] = useState<EventGuest[] | null>(null);
   // Builds of the website before it sent these get none.
   const followedPeople = data.followedPeople ?? [];
 
@@ -130,6 +133,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       (!g.reminded_at || now - Date.parse(g.reminded_at) >= 24 * 60 * 60 * 1000)
   );
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
+  const textable = textQueue(guests);
+  // Everyone not sent the invitation yet, by email or by text.
+  const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
   const shown = filter === "all" ? guests : guests.filter((g) => g.rsvp_status === filter);
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
   const meals = mealCounts(
@@ -341,14 +347,23 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         </Card>
       ))}
 
-      {uninvited.length > 0 || remindable.length > 0 ? (
+      {texting ? (
+        <TextInvitesCard
+          data={data}
+          guests={texting}
+          onDone={(texted) => {
+            setTexting(null);
+            if (texted > 0) setMessage({ text: `Marked ${texted === 1 ? "1 guest" : `${texted} guests`} as invited`, error: false });
+          }}
+        />
+      ) : notSent > 0 || remindable.length > 0 ? (
         <Card>
           <Text variant="subhead" style={{ fontWeight: "600" }}>
-            {uninvited.length > 0
-              ? `${uninvited.length === 1 ? "1 guest hasn't" : `${uninvited.length} guests haven't`} been sent the invitation`
+            {notSent > 0
+              ? `${notSent === 1 ? "1 guest hasn't" : `${notSent} guests haven't`} been sent the invitation`
               : `${remindable.length === 1 ? "1 guest hasn't" : `${remindable.length} guests haven't`} replied yet`}
           </Text>
-          {uninvited.length === 0 ? (
+          {notSent === 0 ? (
             <Text variant="footnote" tone="secondary">
               Each guest gets at most one a day.
             </Text>
@@ -357,12 +372,24 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             {uninvited.length > 0 ? (
               <Button title="Send invitations" icon="send" size="small" loading={busy === "invite"} onPress={() => send("invite")} />
             ) : null}
+            {textable.length > 0 ? (
+              <Button
+                title={`Text ${textable.length}`}
+                icon="message"
+                size="small"
+                variant={uninvited.length > 0 ? "secondary" : "primary"}
+                onPress={() => {
+                  setMessage(null);
+                  setTexting(textable);
+                }}
+              />
+            ) : null}
             {remindable.length > 0 ? (
               <Button
                 title={`Remind ${remindable.length}`}
                 icon="bell"
                 size="small"
-                variant={uninvited.length > 0 ? "secondary" : "primary"}
+                variant={uninvited.length > 0 || textable.length > 0 ? "secondary" : "primary"}
                 loading={busy === "remind"}
                 onPress={() => send("remind")}
               />
@@ -797,6 +824,8 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
+  // After "Text it" opened Messages for a guest not invited yet: ask whether it went.
+  const [askTexted, setAskTexted] = useState(false);
   // The website offers up to the event's limit, or what the guest already has when that's more.
   const maxParty = Math.max(data.event.max_party_size || 1, guest.party_size || 1);
   const link = `${SITE_URL}/e/${data.event.slug}?g=${encodeURIComponent(guest.token)}`;
@@ -818,8 +847,9 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
   /**
    * Opens the phone's messaging app with the guest's own link in a text
    * (src/lib/text-invites.ts). Regibee sends nothing itself. The number in the
-   * field fills in the recipient; with none, the host picks who to send it to. A
-   * guest not invited yet then counts as invited, as on the website.
+   * field fills in the recipient; with none, the host picks who to send it to.
+   * Regibee can't tell whether the text went, so a guest not invited yet counts
+   * as invited only once the host says they sent it, as on the website.
    */
   async function textIt() {
     const body = textInviteMessage({ eventTitle: data.event.title, hostName: data.event.hosted_by, url: link });
@@ -832,12 +862,7 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
       setError("This phone can't send texts.");
       return;
     }
-    if (guest.invited_at) return;
-    try {
-      await run("events.markTextInvited", data.event.id, guest.id);
-    } catch {
-      // The text still went to the messaging app. Only the "invited" mark is missing.
-    }
+    if (!guest.invited_at) setAskTexted(true);
   }
 
   function save() {
@@ -981,6 +1006,29 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
             />
           ) : null}
         </View>
+        {askTexted ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
+            <Text variant="footnote" style={{ fontWeight: "600" }}>
+              Did you send it?
+            </Text>
+            <Button
+              title="Yes, mark as invited"
+              size="small"
+              loading={busy === "texted"}
+              onPress={() =>
+                attempt(
+                  "texted",
+                  () => run("events.markTextInvited", data.event.id, guest.id),
+                  () => {
+                    setAskTexted(false);
+                    setSentNotice(`Marked ${guest.name} as invited`);
+                  }
+                )
+              }
+            />
+            <Button title="No" size="small" variant="ghost" onPress={() => setAskTexted(false)} />
+          </View>
+        ) : null}
       </View>
       {error ? (
         <Text variant="footnote" tone="danger">

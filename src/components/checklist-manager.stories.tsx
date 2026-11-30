@@ -70,17 +70,35 @@ export const Empty: Story = {
   args: { data: pageWith([]) },
 };
 
-/** "Add to registry" asks whether the owner has a particular one in mind. */
+/**
+ * "Add to registry" asks whether the owner has a particular one in mind, for
+ * an entry with no picks.
+ */
 export const AskingWhichOne: Story = {
+  args: { data: pageWith([]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Fitted Crib Sheets, the fourth essential: the three before it have picks.
+    await userEvent.click((await canvas.findAllByRole("button", { name: /Add to registry/ }))[3]);
+    const body = within(document.body);
+    const heading = await body.findByRole("heading", { name: "Have specific fitted crib sheets in mind?" });
+    // The dialog fades in from opacity 0, so wait for it to finish instead of
+    // checking once. A single check failed whenever it landed mid-fade.
+    await waitFor(() => expect(heading).toBeVisible());
+    await waitFor(() => expect(body.getByRole("button", { name: "No, guests can choose" })).toBeVisible());
+  },
+};
+
+/** An entry with picks shows what to think about and a few popular products instead. */
+export const ChoosingAPick: Story = {
   args: { data: pageWith([]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click((await canvas.findAllByRole("button", { name: /Add to registry/ }))[0]);
     const body = within(document.body);
-    const heading = await body.findByRole("heading", { name: "Have a specific crib in mind?" });
-    // The dialog fades in from opacity 0, so wait for it to finish instead of
-    // checking once. A single check failed whenever it landed mid-fade.
+    const heading = await body.findByRole("heading", { name: "Popular picks" });
+    // The dialog fades in, as above.
     await waitFor(() => expect(heading).toBeVisible());
-    await waitFor(() => expect(body.getByRole("button", { name: "No, guests can choose" })).toBeVisible());
+    await waitFor(() => expect(body.getByRole("button", { name: "Let guests choose" })).toBeVisible());
   },
 };

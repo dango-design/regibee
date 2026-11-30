@@ -76,7 +76,8 @@ interface AddItemDialogProps {
   storesWithRegistryLinks?: StoreId[];
   /**
    * Open on load with this link, and its product name when known, filled in,
-   * then read the link. For links shared to the site from a phone (/share).
+   * then read the link. For links shared to the site from a phone (/share),
+   * and the baby checklist's picks (src/lib/checklist-picks.ts).
    */
   openWithLink?: { url: string; title?: string };
   /**

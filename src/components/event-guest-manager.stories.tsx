@@ -69,6 +69,49 @@ export const ConfirmingSend: Story = {
   },
 };
 
+/**
+ * Two guests not invited yet have phone numbers, so "Text 2" walks through
+ * them: each step opens Messages with the guest's own link, and the host says
+ * whether they sent it.
+ */
+export const TextingInvitations: Story = {
+  args: {
+    guests: sampleGuests.map((g) =>
+      g.id === "g6" ? { ...g, phone: "4155550134" } : g.id === "g7" ? { ...g, phone: "+14155550199" } : g,
+    ),
+    hostedBy: "Aunt Linda",
+    actions: { ...meta.args?.actions, markTexted: ok },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Text 2" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText("Madame Morrible")).toBeInTheDocument();
+    await expect(dialog.getByRole("link", { name: "Open Messages" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("sms:4155550134"),
+    );
+  },
+};
+
+/** After Messages opened: the guest counts as invited only once the host says it went. */
+export const TextingInvitationsSent: Story = {
+  ...TextingInvitations,
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async (context) => {
+    await TextingInvitations.play?.(context);
+    const dialog = within(await screen.findByRole("dialog"));
+    const open = dialog.getByRole("link", { name: "Open Messages" });
+    // The sms: link would leave the page, so only its click handler runs.
+    open.addEventListener("click", (e) => e.preventDefault(), { once: true });
+    await userEvent.click(open);
+    await expect(dialog.getByText("Did you send it to Madame Morrible?")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Sent" }));
+    await expect(ok).toHaveBeenCalledWith(sampleEvent.id, "g6");
+    await expect(dialog.getByText("Doctor Dillamond")).toBeInTheDocument();
+  },
+};
+
 /** A guest's Edit button: their details, their RSVP, and their own link. */
 export const EditingGuest: Story = {
   parameters: { chromatic: { disableSnapshot: true } },

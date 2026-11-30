@@ -64,7 +64,7 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   const nextGuest = await browser.newContext();
   const nextGuestPage = await nextGuest.newPage();
   await nextGuestPage.goto(`/r/${registry.slug}`);
-  await expect(nextGuestPage.getByText("0 of 1 still needed")).toBeVisible();
+  await expect(nextGuestPage.getByText("0 of 1 available")).toBeVisible();
   await expect(nextGuestPage.getByText("Gifted", { exact: true })).toBeVisible();
   await nextGuest.close();
 
@@ -78,7 +78,7 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   // The registry page says so with a crossed-out gift in the band. A click
   // explains it and links to the Gift Activity tab, which has the whole notice.
   await expect(page.getByRole("button", { name: "Gifts hidden from you" })).toBeVisible();
-  await expect(page.getByText("1 of 1 still needed")).toBeVisible();
+  await expect(page.getByText("1 of 1 available")).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   const hidden = page.getByRole("button", { name: "Gifts hidden from you" });
   await waitForReact(hidden);
@@ -93,7 +93,7 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   await page.goto(`/r/${registry.slug}`);
   await expect(page.getByText("What's been reserved is hidden from you")).toBeVisible();
-  await expect(page.getByText("1 of 1 still needed")).toBeVisible();
+  await expect(page.getByText("1 of 1 available")).toBeVisible();
   await expect(page.getByText("Gifted", { exact: true })).toHaveCount(0);
 
   // Sam still sees who gave it.
@@ -159,7 +159,7 @@ test("an event's invitation doesn't show the owner what's been reserved on their
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
   await guestPage.goto(`/e/${event.slug}`);
-  await expect(guestPage.getByText("1 gift still needed")).toBeVisible();
+  await expect(guestPage.getByText("1 gift available")).toBeVisible();
   await guest.close();
 
   // Hal, the list's owner, sees both as still needed.
@@ -167,6 +167,6 @@ test("an event's invitation doesn't show the owner what's been reserved on their
   const hostPage = await host.newPage();
   await signIn(hostPage, hal);
   await hostPage.goto(`/e/${event.slug}`);
-  await expect(hostPage.getByText("2 gifts still needed")).toBeVisible();
+  await expect(hostPage.getByText("2 gifts available")).toBeVisible();
   await host.close();
 });
