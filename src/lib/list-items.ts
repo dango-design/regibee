@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { reservationsHiddenFrom } from "@/lib/gifts";
+import { applyOrder } from "@/lib/manual-order";
 
 // The items on a list. An item's home list is registry_items.registry_id, the
 // list it was first saved to. A placement in registry_item_placements puts it
@@ -58,6 +59,25 @@ function byListOrder(a: ItemRow, b: ItemRow) {
   return a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
 }
 
+/**
+ * Each list's saved item order (registries.item_order), keyed by list id.
+ * Before 20261130100430_item_order.sql runs, the column doesn't exist, and
+ * items keep their old order: oldest first.
+ */
+export async function loadItemOrders(registryIds: string[]): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  if (registryIds.length === 0) return result;
+  const { data, error } = await supabaseAdmin.from("registries").select("id, item_order").in("id", registryIds);
+  if (error) {
+    if (error.code === "42703" || error.code === "PGRST204") return result;
+    throw error;
+  }
+  for (const row of data ?? []) {
+    if (Array.isArray(row.item_order)) result.set(row.id as string, row.item_order as string[]);
+  }
+  return result;
+}
+
 /** The placements on these lists. */
 export async function loadPlacements(registryIds: string[]): Promise<Placement[]> {
   if (registryIds.length === 0) return [];
@@ -89,8 +109,10 @@ async function loadPlacementsOfItems(itemIds: string[]): Promise<Placement[]> {
 }
 
 /**
- * Every item on each of these lists, keyed by list id: the items saved to it,
- * then the ones placed on it, in list order. `columns` is what to read from
+ * Every item on each of these lists, keyed by list id: the items saved to it
+ * and the ones placed on it, in the order its managers put them
+ * (src/lib/manual-order.ts). Items they haven't moved come after, oldest
+ * first. `columns` is what to read from
  * registry_items, and must include the columns in ItemRow.
  */
 export async function loadItemsForLists<T extends ItemRow>(
@@ -100,9 +122,10 @@ export async function loadItemsForLists<T extends ItemRow>(
   const result = new Map<string, ListItem<T>[]>(registryIds.map((id) => [id, []]));
   if (registryIds.length === 0) return result;
 
-  const [{ data: home, error: homeError }, placements] = await Promise.all([
+  const [{ data: home, error: homeError }, placements, orders] = await Promise.all([
     supabaseAdmin.from("registry_items").select(columns).in("registry_id", registryIds),
     loadPlacements(registryIds),
+    loadItemOrders(registryIds),
   ]);
   if (homeError) throw homeError;
 
@@ -132,7 +155,10 @@ export async function loadItemsForLists<T extends ItemRow>(
     }
   }
 
-  for (const items of result.values()) items.sort(byListOrder);
+  for (const [registryId, items] of result) {
+    items.sort(byListOrder);
+    result.set(registryId, applyOrder(items, orders.get(registryId)));
+  }
   return result;
 }
 

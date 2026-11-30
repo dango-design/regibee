@@ -1,12 +1,13 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import { Alert, RefreshControl, View } from "react-native";
+import { ScrollViewContainer } from "react-native-reorderable-list";
 
 import { ComingUp } from "@/components/home/coming-up";
 import { HomeNote } from "@/components/home/home-note";
 import { HomeSection } from "@/components/home/home-section";
 import { ListCoverCard } from "@/components/home/list-cover-card";
-import { ListOrderRows } from "@/components/list-order-rows";
+import { ListOrderRows, REORDER_HINT } from "@/components/list-order-rows";
 import { PlayUpdateNotice } from "@/components/play-update-notice";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage, homeLists, useDashboard, useSaveListOrder } from "@/lib/data";
@@ -88,14 +89,19 @@ export default function HomeScreen() {
         }
       >
         {reordering ? (
-          <ListOrderRows
-            lists={lists}
-            onMove={(ids) =>
-              saveOrder.mutate(ids, {
-                onError: (error) => Alert.alert("That order didn't save", errorMessage(error)),
-              })
-            }
-          />
+          <View style={{ gap: spacing.md }}>
+            <Text variant="footnote" tone="secondary">
+              {REORDER_HINT}
+            </Text>
+            <ListOrderRows
+              lists={lists}
+              onMove={(ids) =>
+                saveOrder.mutate(ids, {
+                  onError: (error) => Alert.alert("That order didn't save", errorMessage(error)),
+                })
+              }
+            />
+          </View>
         ) : (
           <ListCards lists={lists} today={data.today} />
         )}
@@ -111,7 +117,9 @@ export default function HomeScreen() {
           ),
         }}
       />
-      <ScrollView
+      {/* Its Reorder mode drags rows inside the page (ListOrderRows), which
+          needs this kind of scroll view. */}
+      <ScrollViewContainer
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, paddingTop: spacing.xs, gap: spacing.xl, flexGrow: 1 }, WIDE_PAGE_WIDTH)}
@@ -156,7 +164,7 @@ export default function HomeScreen() {
             ) : null}
           </>
         )}
-      </ScrollView>
+      </ScrollViewContainer>
     </>
   );
 }

@@ -8,6 +8,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
 import { Alert, Platform } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
 import { useAnalyticsAccount, useScreenViews } from "@/lib/analytics";
@@ -27,19 +28,23 @@ export default function RootLayout() {
   });
 
   return (
-    // Shares are cleared once the owner saves or cancels them, not when the app
-    // goes to the background, so a share isn't lost while they sign in.
-    <ShareIntentProvider options={{ resetOnBackground: false, disabled: Platform.OS === "web" }}>
-      {/* Lets KeyboardAwareScrollView keep the field being typed in above the
-          keyboard. Android doesn't shrink an edge-to-edge app for it. */}
-      <KeyboardProvider>
-        <QueryProvider>
-          <AuthProvider>
-            <RootNavigator ready={fontsLoaded || Boolean(fontError)} />
-          </AuthProvider>
-        </QueryProvider>
-      </KeyboardProvider>
-    </ShareIntentProvider>
+    // Dragging rows into order (react-native-reorderable-list) needs Gesture
+    // Handler's root view around the whole app.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* Shares are cleared once the owner saves or cancels them, not when the
+          app goes to the background, so a share isn't lost while they sign in. */}
+      <ShareIntentProvider options={{ resetOnBackground: false, disabled: Platform.OS === "web" }}>
+        {/* Lets KeyboardAwareScrollView keep the field being typed in above the
+            keyboard. Android doesn't shrink an edge-to-edge app for it. */}
+        <KeyboardProvider>
+          <QueryProvider>
+            <AuthProvider>
+              <RootNavigator ready={fontsLoaded || Boolean(fontError)} />
+            </AuthProvider>
+          </QueryProvider>
+        </KeyboardProvider>
+      </ShareIntentProvider>
+    </GestureHandlerRootView>
   );
 }
 

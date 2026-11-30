@@ -88,6 +88,15 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - The rules and their tests are in `src/lib/list-order.ts`, which the phone app shares. A list missing from an order, like a new one, goes first. A profile with no saved order shows the soonest date first, as before.
 - `setListOrder` and `setProfileListOrder` (`src/lib/actions/list-order.ts`) save them with the service-role client, since signed-in sessions can't write those columns.
 - `DashboardData.lists` holds the ordered lists. `owned` and `shared` stay for older app builds.
+- On the website, the My registries cards can also be dragged straight into place (`DragSort`, `src/components/drag-sort.tsx`): press and move with a mouse, or hold first on a touch screen. Reorder stays, for the keyboard and screen readers.
+
+## Item order
+
+- A list's managers drag its items into order on the list's page, like issues in Linear. Dropping an item in another category's section moves it to that category. The order is the list's, not each manager's: guests see it too.
+- It's saved as `registries.item_order`, a list of item ids that includes items placed from other lists (`20261130100430_item_order.sql`). `moveListItem` (`src/lib/actions/item-order.ts`) saves a move. It takes where the item landed (before or after another item) and works out the new order from the list as it is now, so a page that's out of date still moves only that item.
+- `loadItemsForLists` (`src/lib/list-items.ts`) applies the order, so every page and the phone app get items in it. Items missing from it, like new ones, go after the rest, oldest first. The rules and their tests are in `src/lib/manual-order.ts`, which has no imports so the phone app can share it.
+- In the phone app, a long press doesn't drag. Items are moved in Reorder mode, from the list's "…" menu (`mobile/src/components/item-reorder-list.tsx`), and the home and profile screens' Reorder buttons drag the same way. A long press on an item opens its quick-actions card instead (`mobile/src/components/item-quick-actions.tsx`).
+- A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts, and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
 
 ## List headers
 

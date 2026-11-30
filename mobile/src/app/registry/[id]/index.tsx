@@ -12,7 +12,7 @@
 
 import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -37,6 +37,8 @@ import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, t
 
 import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
+import { ItemQuickActions } from "@/components/item-quick-actions";
+import { ItemReorderList } from "@/components/item-reorder-list";
 import { ItemRow, type ItemActions } from "@/components/item-row";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import {
@@ -58,6 +60,8 @@ import {
   removeItemWording,
   useDeleteItem,
   useDismissEventPrompt,
+  useMoveItem,
+  placeOf,
   useRegistry,
   useSetBoughtChoice,
   useSetFundsPosition,
@@ -94,6 +98,16 @@ export default function RegistryScreen() {
   const { mutate: toggleItem } = useToggleItem();
   const { mutate: setBoughtChoice } = useSetBoughtChoice();
   const { mutate: removeItem } = useDeleteItem();
+  const { mutate: moveItem } = useMoveItem();
+  // The item whose long-press card is open (src/components/item-quick-actions.tsx).
+  const [quickItem, setQuickItem] = useState<Item | null>(null);
+  // Reorder mode: the items as plain rows to drag into place.
+  const [reordering, setReordering] = useState(false);
+  // The actions below stay the same object, so they read the list from here.
+  const latest = useRef(registry.data);
+  useEffect(() => {
+    latest.current = registry.data;
+  });
 
   const actions: ItemActions = useMemo(
     () => ({
@@ -121,9 +135,20 @@ export default function RegistryScreen() {
           },
         ]);
       },
+      changeCategory: (item, categoryId) => {
+        const detail = latest.current;
+        if (!detail) return;
+        haptic("success");
+        // It keeps its place in the list's order.
+        moveItem(
+          { registryId: item.registry_id, itemId: item.id, target: placeOf(detail, item.id), categoryId },
+          { onError: (e) => Alert.alert("Couldn't move it", errorMessage(e)) }
+        );
+      },
+      showQuickActions: (item) => setQuickItem(item),
     }),
     // mutate is stable, so the rows don't all redraw while a change saves.
-    [toggleItem, setBoughtChoice, removeItem]
+    [toggleItem, setBoughtChoice, removeItem, moveItem]
   );
 
   const data = registry.data;
@@ -237,6 +262,7 @@ export default function RegistryScreen() {
         ]
       : []),
     { label: "Header", icon: "paintbrush", onPress: () => router.push({ pathname: "/registry/[id]/header", params: { id: r.id } }) },
+    ...(data.items.length > 1 ? [{ label: "Reorder items", icon: "list" as const, onPress: () => setReordering(true) }] : []),
     { label: "Settings", icon: "settings", onPress: openSettings },
   ];
 
@@ -278,6 +304,33 @@ export default function RegistryScreen() {
     const next = e.nativeEvent.contentOffset.y - restOffset > 120;
     if (next !== scrolled) setScrolled(next);
   };
+
+  if (reordering) {
+    return (
+      <>
+        <Stack.Screen
+          options={{
+            title: "Reorder items",
+            headerStyle: { backgroundColor: theme.background },
+            headerRight: () => <Button title="Done" size="small" onPress={() => setReordering(false)} />,
+          }}
+        />
+        <ItemReorderList
+          items={data.items}
+          categories={data.categories}
+          bottomInset={spacing.xxl + insets.bottom}
+          header={
+            <Text variant="footnote" tone="secondary" style={[column(), { paddingTop: spacing.lg }]}>
+              Hold an item, then drag it. Guests see this order too.
+            </Text>
+          }
+          onMove={(move) =>
+            moveItem({ registryId: r.id, ...move }, { onError: (e) => Alert.alert("That move didn't save", errorMessage(e)) })
+          }
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -391,6 +444,15 @@ export default function RegistryScreen() {
           </Pressable>
         </View>
       </View>
+      <ItemQuickActions
+        item={quickItem}
+        onClose={() => setQuickItem(null)}
+        actions={actions}
+        categories={data.categories}
+        selfPurchaseButton={selfPurchaseButton}
+        selfPurchasedOwnerTag={copy.selfPurchasedOwnerTag}
+        onOpen={(item) => router.push({ pathname: "/item/[id]", params: { id: item.id, registryId: item.registry_id } })}
+      />
     </>
   );
 }
