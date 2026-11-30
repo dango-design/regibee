@@ -74,6 +74,8 @@ export interface OwnerListTopProps {
   manager?: boolean;
   /** Where the items stand (listProgress in src/lib/gifts.ts). Null while reservations are hidden, since the count would be wrong. */
   progress: ListProgress | null;
+  /** The progress key's words for what managers bought: selfPurchasedProgress (src/lib/registry-copy.ts). */
+  boughtLabel?: string;
   /**
    * Reservations are hidden from the owner. `href` opens the Gift Activity
    * tab and `settingsHref` the setting. `next` and `turnedOnByExchange` fill
@@ -142,6 +144,7 @@ export function OwnerListTop({
   links,
   manager = false,
   progress,
+  boughtLabel,
   hidden,
   events,
   planPrompt = false,
@@ -171,8 +174,8 @@ export function OwnerListTop({
             </span>
             <span className="tabular-nums">{Math.round(percent)}%</span>
           </div>
-          <ListProgressBar progress={progress} label="Items gifted" />
-          <ListProgressKey progress={progress} />
+          <ListProgressBar progress={progress} label="Items gifted" boughtLabel={boughtLabel} />
+          <ListProgressKey progress={progress} boughtLabel={boughtLabel} />
         </div>
       ),
     });

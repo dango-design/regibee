@@ -3,7 +3,7 @@ import { cx } from "@/lib/utils/cx";
 
 /**
  * Each part's color. Covered is a lighter shade of gifted, since it is gifted
- * too. Bought by you takes the yellow of the "Purchased by parent" tag. What's
+ * too. What a manager bought takes the yellow of its tag. What's
  * left to buy is the empty track. Palette colors stay the same in dark mode.
  */
 const PART_FILL: Record<ListProgressPart, string> = {
@@ -21,11 +21,14 @@ const PART_FILL: Record<ListProgressPart, string> = {
 export function ListProgressBar({
   progress,
   label,
+  boughtLabel,
   className,
 }: {
   progress: ListProgress;
   /** The bar's accessible name, such as "Items gifted". */
   label: string;
+  /** "bought early" or "bought by you": selfPurchasedProgress in src/lib/registry-copy.ts. */
+  boughtLabel?: string;
   className?: string;
 }) {
   const parts = listProgressParts(progress).filter((p) => p.part !== "to-buy");
@@ -37,7 +40,7 @@ export function ListProgressBar({
       aria-valuenow={percent}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuetext={listProgressParts(progress)
+      aria-valuetext={listProgressParts(progress, boughtLabel)
         .map((p) => p.label)
         .join(", ")}
       className={cx("flex h-2 w-full overflow-hidden rounded-full bg-quaternary", className)}
@@ -54,10 +57,19 @@ export function ListProgressBar({
 }
 
 /** The key under the bar: "4 gifted · 1 covered · 2 bought by you · 5 to buy". */
-export function ListProgressKey({ progress, className }: { progress: ListProgress; className?: string }) {
+export function ListProgressKey({
+  progress,
+  boughtLabel,
+  className,
+}: {
+  progress: ListProgress;
+  /** "bought early" or "bought by you": selfPurchasedProgress in src/lib/registry-copy.ts. */
+  boughtLabel?: string;
+  className?: string;
+}) {
   return (
     <ul aria-hidden="true" className={cx("flex flex-wrap gap-x-3 gap-y-1 text-xs text-tertiary", className)}>
-      {listProgressParts(progress).map((p) => (
+      {listProgressParts(progress, boughtLabel).map((p) => (
         <li key={p.part} className="inline-flex items-center gap-1.5">
           <span
             className={cx(

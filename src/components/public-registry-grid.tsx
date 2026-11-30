@@ -86,6 +86,7 @@ interface Props {
   suggestButton: ReactNode;
   selfPurchasedLabel?: string;
   coverFlavor?: string;
+  coverAction?: string;
   /** Stores where the owner has their own registry. Ids only: guests never
    *  get the owner's store registry links. */
   linkedStores?: StoreId[];
@@ -160,8 +161,9 @@ export function PublicRegistryGrid({
   openGift,
   coverCounts,
   suggestButton,
-  selfPurchasedLabel = "Purchased by parent",
+  selfPurchasedLabel = "Already bought",
   coverFlavor,
+  coverAction,
   linkedStores = [],
   showStoreRegistries = false,
   actions,
@@ -466,6 +468,7 @@ export function PublicRegistryGrid({
                     shippingAddress={shippingAddress}
                     selfPurchasedLabel={selfPurchasedLabel}
                     coverFlavor={coverFlavor}
+                    coverAction={coverAction}
                     linkedStores={linkedStores}
                     showStoreRegistries={showStoreRegistries}
                     actions={actions}
@@ -499,6 +502,7 @@ export function PublicRegistryGrid({
                   shippingAddress={shippingAddress}
                   selfPurchasedLabel={selfPurchasedLabel}
                   coverFlavor={coverFlavor}
+                  coverAction={coverAction}
                   linkedStores={linkedStores}
                   showStoreRegistries={showStoreRegistries}
                   actions={actions}
@@ -534,8 +538,9 @@ function PublicItemCard({
   paymentMethods,
   parentName,
   shippingAddress,
-  selfPurchasedLabel = "Purchased by parent",
+  selfPurchasedLabel = "Already bought",
   coverFlavor,
+  coverAction,
   linkedStores,
   showStoreRegistries,
   actions,
@@ -555,6 +560,7 @@ function PublicItemCard({
   shippingAddress?: string;
   selfPurchasedLabel?: string;
   coverFlavor?: string;
+  coverAction?: string;
   linkedStores: StoreId[];
   showStoreRegistries: boolean;
   actions?: GiftActions;
@@ -676,6 +682,7 @@ function PublicItemCard({
                 paymentMethods={paymentMethods}
                 parentName={parentName}
                 coverFlavor={coverFlavor}
+                coverAction={coverAction}
                 gift={myItemGift}
                 initialStep={openStep}
                 actions={actions?.cover?.(item.id)}

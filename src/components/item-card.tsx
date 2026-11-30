@@ -12,6 +12,7 @@ import { EditItemDialog } from "@/components/edit-item-dialog";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
 import { StoreRegistryLine } from "@/components/store-registry-line";
 import { ownerItemStatus } from "@/lib/gifts";
+import { copyFor } from "@/lib/registry-copy";
 import type { RetailerRegistry, StoreId } from "@/lib/retailers";
 import { formatPrice } from "@/lib/money";
 import { cx } from "@/lib/utils/cx";
@@ -57,7 +58,7 @@ interface ItemCardProps {
   ownerLists?: { id: string; title: string }[];
 }
 
-export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, highlightId, purchases, selfPurchaseButtonLabel = "Mark as bought by parent", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists }: ItemCardProps) {
+export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, highlightId, purchases, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists }: ItemCardProps) {
   const [toggling, startToggle] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [giftDetailOpen, setGiftDetailOpen] = useState(false);
@@ -65,7 +66,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   const isHighlighted = highlightId === item.id;
   const isFulfilled = item.quantity_fulfilled >= item.quantity_needed;
   // The app's item row shows the same status (src/lib/gifts.ts).
-  const status = ownerItemStatus(item, purchases);
+  const status = ownerItemStatus(item, purchases, copyFor({ registryType, eventType: eventType as never }).selfPurchasedOwnerTag);
   const hasGifts = (purchases || []).some((p) => p.status !== "cancelled");
 
   useEffect(() => {

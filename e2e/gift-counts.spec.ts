@@ -114,7 +114,7 @@ test("unmarking already bought keeps guests' gifts counted (#119)", async ({ pag
   // The list has one item, so this is its menu. Marking it bought is in the
   // card's "…" menu.
   const menu = page.getByRole("button", { name: /^More actions for / }).first();
-  const markBought = page.getByRole("menuitem", { name: /Mark as (bought by parent|already bought)/ });
+  const markBought = page.getByRole("menuitem", { name: /Mark as (bought early|already bought)/ });
   const unmark = page.getByRole("menuitem", { name: "Mark as unpurchased" });
   await waitForReact(menu);
   await menu.click();

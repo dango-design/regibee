@@ -1001,13 +1001,13 @@ export function ItemEditor({
           <Divider inset={52} />
           <SwitchRow
             icon="checkCircle"
-            // The website's add dialog says "Mark as bought by parent", and its edit dialog "Purchased by parent".
+            // The website's add dialog says "Mark as bought early", and its edit dialog "Bought early".
             label={
               mode === "edit"
-                ? copyForRegistry(detail.data?.registry).selfPurchasedLabel
+                ? copyForRegistry(detail.data?.registry).selfPurchasedToggle
                 : copyForRegistry(detail.data?.registry).selfPurchaseButton
             }
-            description={mode === "edit" ? "Guests can pay you back instead." : undefined}
+            description={mode === "edit" ? copyForRegistry(detail.data?.registry).selfPurchasedGuests : undefined}
             value={bought}
             onValueChange={setBought}
           />

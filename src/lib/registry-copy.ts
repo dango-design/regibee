@@ -19,9 +19,24 @@ export interface RegistryCopy {
   honoreeLabel: string;
   honoreePlaceholder: string;
   titlePlaceholder: string;
+  /** The tag guests see on an item a manager bought. */
   selfPurchasedLabel: string;
+  /** The menu item and add-item checkbox that mark an item as bought by a manager. */
   selfPurchaseButton: string;
+  /** The edit dialog's toggle for an item a manager bought. */
+  selfPurchasedToggle: string;
+  /** The tag managers see on an item they bought, until guests cover it. */
+  selfPurchasedOwnerTag: string;
+  /** What the toggle means, after "<toggle> means ". */
+  selfPurchasedMeans: string;
+  /** What guests can do with an item a manager bought, in the edit dialog. */
+  selfPurchasedGuests: string;
+  /** The managers' progress bar key for items they bought: "2 bought early". */
+  selfPurchasedProgress: string;
+  /** The first sentence of the guest's gift dialog for an item a manager bought. */
   coverItemFlavor: (honoree: string) => string;
+  /** The second sentence: how the guest gives it. */
+  coverItemAction: string;
   emailFooterLine: string;
   checklistAvailable: boolean;
 }
@@ -33,10 +48,19 @@ const BABY: RegistryCopy = {
   honoreeLabel: "Parent Names",
   honoreePlaceholder: 'e.g., "Denise & Brian"',
   titlePlaceholder: "The Smith Family Baby Registry",
-  selfPurchasedLabel: "Purchased by parent",
-  selfPurchaseButton: "Mark as bought by parent",
+  // A baby registry's parents often buy something before the shower, when
+  // they find a deal or the one they want. Guests can still give it by
+  // covering the cost, and the words make that feel like a normal gift.
+  selfPurchasedLabel: "Bought early for baby",
+  selfPurchaseButton: "Mark as bought early",
+  selfPurchasedToggle: "Bought early",
+  selfPurchasedOwnerTag: "Bought early",
+  selfPurchasedMeans: "you already got it",
+  selfPurchasedGuests: "Guests can still gift it by covering the cost.",
+  selfPurchasedProgress: "bought early",
   coverItemFlavor: (honoree) =>
-    `${honoree} found a deal for this one and now it's on its way to baby.`,
+    `${honoree} already ordered this one for baby, so there's no need to buy at a store.`,
+  coverItemAction: "Gift it by covering the cost directly to them.",
   emailFooterLine:
     "You're receiving this because someone interacted with your baby registry.",
   checklistAvailable: true,
@@ -51,8 +75,14 @@ const PERSONAL_DEFAULTS: RegistryCopy = {
   titlePlaceholder: "Alex's Wishlist",
   selfPurchasedLabel: "Already bought",
   selfPurchaseButton: "Mark as already bought",
+  selfPurchasedToggle: "Already bought",
+  selfPurchasedOwnerTag: "Purchased by you",
+  selfPurchasedMeans: "you bought it already",
+  selfPurchasedGuests: "Guests can pay you back instead.",
+  selfPurchasedProgress: "bought by you",
   coverItemFlavor: (honoree) =>
     `${honoree} found a deal for this one and now it's on its way.`,
+  coverItemAction: "Give it by sending them the money for it.",
   emailFooterLine:
     "You're receiving this because someone interacted with your registry.",
   checklistAvailable: false,

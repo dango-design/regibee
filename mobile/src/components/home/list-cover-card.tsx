@@ -12,6 +12,7 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "rea
 
 import { listVisibility } from "@shared/list-access";
 import { countdownLabel, listTint } from "@shared/occasions";
+import { copyForRegistry } from "@shared/registry-copy";
 
 import { Icon, type IconName } from "@/components/icon";
 import { useTintColors } from "@/components/invitation/colors";
@@ -152,7 +153,7 @@ export function ListCoverCard({
           <>
             {registry.totalItems > 0 ? (
               registry.progress ? (
-                <ListProgressBar progress={registry.progress} />
+                <ListProgressBar progress={registry.progress} boughtLabel={copyForRegistry(registry).selfPurchasedProgress} />
               ) : (
                 <ProgressBar value={progress} />
               )

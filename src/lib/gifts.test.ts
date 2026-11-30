@@ -11,6 +11,7 @@ import {
   itemAsUnreserved,
   itemProgress,
   listProgress,
+  listProgressParts,
   ownerItemStatus,
   readReservationPrivacy,
   reservationsHiddenFrom,
@@ -211,6 +212,20 @@ test("the owner sees what they chose for an item they bought", () => {
     kind: "gifted",
     label: "Covered by Ana + 1 other",
   });
+});
+
+test("a baby registry's managers see its own words for what they bought", () => {
+  const bought = { ...item, quantity_fulfilled: 2, is_parent_purchased: true };
+  assert.deepEqual(ownerItemStatus(bought, [], "Bought early").tag, { kind: "purchased-by-you", label: "Bought early" });
+  const progress = { total: 3, toBuy: 1, boughtByYou: 2, gifted: 0, covered: 0 };
+  assert.deepEqual(
+    listProgressParts(progress, "bought early").map((p) => p.label),
+    ["2 bought early", "1 to buy"],
+  );
+  assert.deepEqual(
+    listProgressParts(progress).map((p) => p.label),
+    ["2 bought by you", "1 to buy"],
+  );
 });
 
 // ── "0 of 1" ────────────────────────────────────────────────────────────

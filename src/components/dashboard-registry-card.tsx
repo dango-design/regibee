@@ -8,7 +8,7 @@ import { RegistryIcon } from "@/components/registry-icon";
 import type { DashboardManager } from "@/lib/dashboard-page-types";
 import type { ListProgress } from "@/lib/gifts";
 import { countdownLabel, occasionTheme } from "@/lib/occasion-theme";
-import { occasionLabel } from "@/lib/registry-copy";
+import { copyFor, occasionLabel } from "@/lib/registry-copy";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 import { cx } from "@/lib/utils/cx";
 
@@ -137,7 +137,11 @@ export function DashboardRegistryCard({
           <>
             {totalItems > 0 &&
               (parts ? (
-                <ListProgressBar progress={parts} label={`Items gifted for ${title}`} />
+                <ListProgressBar
+                  progress={parts}
+                  label={`Items gifted for ${title}`}
+                  boughtLabel={copyFor({ registryType, eventType }).selfPurchasedProgress}
+                />
               ) : (
                 <Progress value={progress} aria-label={`Items gifted for ${title}`} />
               ))}

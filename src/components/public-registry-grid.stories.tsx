@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { PublicRegistryGrid } from "./public-registry-grid";
 import { SuggestItemDialog } from "./suggest-item-dialog";
+import { copyFor } from "@/lib/registry-copy";
 
 const base = {
   image_url: null,
@@ -14,10 +15,18 @@ const base = {
   category_id: "nursery",
 };
 
+const BABY = copyFor({ registryType: "baby" });
+
 const meta: Meta<typeof PublicRegistryGrid> = {
   title: "Components/PublicRegistryGrid",
   component: PublicRegistryGrid,
   parameters: { layout: "padded" },
+  // A baby registry's words for what the parents bought, as the page passes them.
+  args: {
+    selfPurchasedLabel: BABY.selfPurchasedLabel,
+    coverFlavor: BABY.coverItemFlavor("Remi & Max"),
+    coverAction: BABY.coverItemAction,
+  },
 };
 export default meta;
 type Story = StoryObj<typeof PublicRegistryGrid>;

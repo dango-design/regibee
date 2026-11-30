@@ -618,6 +618,7 @@ function DemoItemCard({
   onToggleParentPurchased,
   onClick,
   selfPurchaseButton,
+  selfPurchasedOwnerTag,
   linkedStores,
   purchases,
 }: {
@@ -625,8 +626,10 @@ function DemoItemCard({
   categoryName?: string;
   onToggleParentPurchased: (id: string) => void;
   onClick: () => void;
-  /** "Mark as bought by parent", or the personal registry's wording. */
+  /** "Mark as already bought", or the list's own wording. */
   selfPurchaseButton: string;
+  /** "Bought early" or "Purchased by you": the list's own wording. */
+  selfPurchasedOwnerTag: string;
   /** The stores the owner linked, for baby registries. Unset hides the store registry line. */
   linkedStores?: StoreId[];
   /** This item's demo gifts. */
@@ -634,7 +637,7 @@ function DemoItemCard({
 }) {
   const isFulfilled = item.quantity_fulfilled >= item.quantity_needed;
   // The same words as the real item card and the app (src/lib/gifts.ts).
-  const status = ownerItemStatus(item, purchases);
+  const status = ownerItemStatus(item, purchases, selfPurchasedOwnerTag);
   const ownerActions: RowAction[] = [
     ...(item.external_url ? [{ id: "shop", label: "Shop", icon: ExternalLink }] : []),
     ...(item.is_parent_purchased
@@ -1251,6 +1254,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
       onToggleParentPurchased={handleToggleParentPurchased}
       onClick={() => setEditingItem(item)}
       selfPurchaseButton={copy.selfPurchaseButton}
+      selfPurchasedOwnerTag={copy.selfPurchasedOwnerTag}
       linkedStores={registry.registry_type === "baby" ? linkedRegistries.map((r) => r.store) : undefined}
       purchases={purchases.filter((p) => p.registry_item_id === item.id)}
     />
@@ -1295,6 +1299,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
             eventPromptDismissed || linkedEvents.length > 0 ? `/demo/dashboard/events/new?registry=${registry.id}` : null,
         }}
         progress={progress}
+        boughtLabel={copy.selfPurchasedProgress}
         events={linkedEvents}
         planPrompt={!eventPromptDismissed}
         checklist={

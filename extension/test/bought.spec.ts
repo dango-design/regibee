@@ -1,4 +1,4 @@
-// "Mark as bought by parent" on the product form: the item is saved as one
+// "Mark as bought early" on the product form: the item is saved as one
 // the owner bought, and a list with a zip code adds estimated sales tax to
 // its price, as the site's add-item dialog does. These use a small made-up
 // product page, not a saved one, so they run on any computer.
@@ -21,7 +21,7 @@ const PRODUCT_PAGE = `<!doctype html>
   <body><h1>Snuggle Bundle</h1></body>
 </html>`;
 
-const LABEL = "Mark as bought by parent";
+const LABEL = "Mark as bought early";
 const WITH_TAX: ExtensionRegistry = { ...REGISTRY, boughtLabel: LABEL, addsTax: true };
 const NO_ZIP: ExtensionRegistry = { ...REGISTRY, boughtLabel: LABEL, addsTax: false };
 
