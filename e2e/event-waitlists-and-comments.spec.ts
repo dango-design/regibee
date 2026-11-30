@@ -181,8 +181,12 @@ test("Text invitations walks through guests with a number and marks only the one
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
-  await page.getByRole("button", { name: "Text 2" }).click();
   const dialog = page.getByRole("dialog", { name: "Text invitations" });
+  // A click that lands before the page's scripts have loaded does nothing, so it's tried again.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Text 2" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
   // Both guests were added at the same moment, so either can come first.
   const shownFirst = dialog.getByText(/^(Ann|Ben)$/);
   await expect(shownFirst).toBeVisible();
