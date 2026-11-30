@@ -96,8 +96,10 @@ export const STORES: StoreInfo[] = [
     domain: "target.com",
     hosts: ["target.com"],
     // Registry item links are /p/<slug>/-/A-<tcin> with registryId and
-    // itemLineNum, plus regMode, pageFrom, lnk and others. They come from the
-    // owner's view, /gift-registry/my-registry.
+    // itemLineNum, plus regMode, pageFrom, lnk and others. Target shows one
+    // when the owner opens an item on their own view,
+    // /gift-registry/my-registry. The page itself has no item links:
+    // targetRegistryItemLink builds the same link.
     links: {
       registryParams: ["registryId"],
       productPath: /^\/p\//i,
@@ -106,9 +108,12 @@ export const STORES: StoreInfo[] = [
     },
     openRegistryStep:
       "Open your own registry view at target.com/gift-registry/my-registry, not the guest view.",
-    // UNVERIFIED: the owner view needed a fresh sign-in, so nobody has read
-    // it yet. The guest view (/gift-registry/gift-giver) has no item links at
-    // all, so the extension can't read that one.
+    // Checked on a real owner view on 2026-11-29: each item is a card with
+    // the product's path and Target's id for the item, and the extension
+    // builds the registry link from those (see targetRegistryItemLink). Still
+    // unverified until the built extension has read a real page. The guest
+    // view (/gift-registry/gift-giver) has no item links at all, so the
+    // extension can't read that one.
     registryPage: {
       path: /^\/gift-registry\//i,
       openUrl: "https://www.target.com/gift-registry/my-registry",
@@ -277,6 +282,50 @@ export function storeItemKey(raw: string | null | undefined): string | null {
   // Amazon product IDs are uppercase; the others are digits or lowercase slugs.
   const id = store.id === "amazon" ? match[1].toUpperCase() : match[1].toLowerCase();
   return `${store.id}:${id}`;
+}
+
+/**
+ * The registry link for one item on Target's owner view
+ * (/gift-registry/my-registry), built the way Target builds it when the owner
+ * opens the item. The page has no item links of its own: each item card holds
+ * only a plain product path, such as "/p/<slug>/-/A-<tcin>?preselect=<tcin>".
+ *
+ * - productPath: the card's product path. When it picks a size or color with
+ *   `preselect`, the link goes to that one, as Target's does.
+ * - pageUrl: the registry page's address, which carries registryId.
+ * - itemLineNum: Target's id for the item on the registry, from the card.
+ *
+ * Null when the page has no registryId or the path isn't a product page.
+ */
+export function targetRegistryItemLink(productPath: string, pageUrl: string, itemLineNum: string): string | null {
+  let page: URL;
+  let product: URL;
+  try {
+    page = new URL(pageUrl);
+    product = new URL(productPath, "https://www.target.com");
+  } catch {
+    return null;
+  }
+  const registryId = page.searchParams.get("registryId");
+  const match = product.pathname.match(/^\/p\/([^/]*)\/-\/A-(\d+)\/?$/i);
+  if (!registryId || !match || !itemLineNum) return null;
+  const tcin = product.searchParams.get("preselect")?.match(/^\d+$/)?.[0] ?? match[2];
+
+  const link = new URL(`/p/${match[1]}/-/A-${tcin}`, "https://www.target.com");
+  // The same params as Target's own link, in its order, less the ones that
+  // only lead the owner back to their page: backLinkUrl, backLinkName and
+  // registryTitle.
+  const type = page.searchParams.get("type")?.toLowerCase();
+  link.searchParams.set("regMode", page.searchParams.get("regMode") ?? "REGST");
+  link.searchParams.set("registryId", registryId);
+  link.searchParams.set("lnk", "reg_items_view");
+  link.searchParams.set("pageFrom", "myitems");
+  if (type) {
+    link.searchParams.set("reg_type", type);
+    link.searchParams.set("registryType", type);
+  }
+  link.searchParams.set("itemLineNum", itemLineNum);
+  return link.toString();
 }
 
 /** Stores the browser extension can read registries from. */

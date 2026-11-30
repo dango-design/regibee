@@ -148,7 +148,8 @@ export default function RegistryScreen() {
 
   const r = data.registry;
   const shareUrl = registryShareUrl(r.slug);
-  const selfPurchaseButton = copyForRegistry(r).selfPurchaseButton;
+  const copy = copyForRegistry(r);
+  const selfPurchaseButton = copy.selfPurchaseButton;
   const visibility = listVisibility(r);
   const access =
     visibility === "private"
@@ -340,6 +341,7 @@ export default function RegistryScreen() {
                 actions={actions}
                 linkedStores={linkedStores}
                 selfPurchaseButton={selfPurchaseButton}
+                selfPurchasedOwnerTag={copy.selfPurchasedOwnerTag}
                 check={checks.get(item.id)}
               />
             </GroupRow>
@@ -601,6 +603,7 @@ function HiddenGiftsButton({ detail, onSettings }: { detail: RegistryDetail; onS
 function SummaryCard({ detail }: { detail: RegistryDetail }) {
   const theme = useTheme();
   const r = detail.registry;
+  const boughtLabel = copyForRegistry(r).selfPurchasedProgress;
   const id = r.id;
   const dismiss = useDismissEventPrompt(id);
   const unlink = useUnlinkEvent(id);
@@ -727,8 +730,8 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
               {Math.round(completion * 100)}%
             </Text>
           </View>
-          <ListProgressBar progress={progress} />
-          <ListProgressKey progress={progress} />
+          <ListProgressBar progress={progress} boughtLabel={boughtLabel} />
+          <ListProgressKey progress={progress} boughtLabel={boughtLabel} />
         </View>
       ) : null}
       {rows.map(({ key, ...row }, index) => (

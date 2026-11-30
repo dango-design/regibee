@@ -210,6 +210,7 @@ export default async function RegistryManagePage({
               : null,
         }}
         manager={!data.isOwner}
+        boughtLabel={copy.selfPurchasedProgress}
         header={listHeader(headerChoice(registry.settings))}
         customize={
           <ListHeaderPicker

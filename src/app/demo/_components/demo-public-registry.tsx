@@ -223,6 +223,7 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
           reservedCounts={reservedCounts}
           selfPurchasedLabel={copy.selfPurchasedLabel}
           coverFlavor={copy.coverItemFlavor(parentName)}
+          coverAction={copy.coverItemAction}
           linkedStores={isBaby ? parseRetailerRegistries(registry.settings).map((r) => r.store) : []}
           showStoreRegistries={isBaby}
           actions={actions}
