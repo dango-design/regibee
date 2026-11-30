@@ -84,8 +84,8 @@ test("the support team sees any account and list, read only, and each look is re
   // Showing the hidden gifts shows the guest's reservation.
   await page.getByRole("link", { name: "Show hidden gifts" }).click();
   await expect(page.getByText(/Showing the gifts the owner hid from themselves/)).toBeVisible();
-  await expect(page.getByText("0 of 1 available")).toBeVisible();
   await expect(page.getByText(/Reserved by Glinda Guest/)).toBeVisible();
+  await expect(page.getByText(/of 1 available/)).toHaveCount(0);
   await expect(page.getByText(guestEmail)).toBeVisible();
 
   // A pasted list link finds the list.

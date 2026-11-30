@@ -209,7 +209,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
                   {formatPrice(item.price)}
                 </span>
               )}
-              <span className="text-xs">{status.quantity}</span>
+              {status.quantity && <span className="text-xs">{status.quantity}</span>}
             </div>
 
             {/* Gifts of an item the owner bought go as money, not through the link. */}

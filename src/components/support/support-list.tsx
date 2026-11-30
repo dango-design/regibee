@@ -53,7 +53,8 @@ function ItemRow({ item, purchases }: { item: ListPageItem; purchases: ListPageP
         {tag && <SupportTag tone={tag.kind === "reserved" ? "warning" : "success"}>{tag.label}</SupportTag>}
       </div>
       <p className="text-tertiary">
-        {item.price !== null ? formatPrice(item.price) : "No price"} · {status.quantity}
+        {item.price !== null ? formatPrice(item.price) : "No price"}
+        {status.quantity && ` · ${status.quantity}`}
         {item.otherLists.length > 0 && ` · Also on ${item.otherLists.join(", ")}`}
       </p>
       {item.notes && <p className="mt-1 text-secondary">{item.notes}</p>}

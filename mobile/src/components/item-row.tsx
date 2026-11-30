@@ -128,7 +128,7 @@ export const ItemRow = memo(function ItemRow({
   const content = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${item.title}${s.tag ? `, ${s.tag.label}` : ""}${check ? `, ${check}` : ""}${item.price ? `, ${formatPrice(item.price)}` : ""}, ${s.quantity}${registryStore ? `, counts toward your ${registryStore.name} registry` : ""}${item.is_essential ? ", most wanted" : ""}`}
+      accessibilityLabel={`${item.title}${s.tag ? `, ${s.tag.label}` : ""}${check ? `, ${check}` : ""}${item.price ? `, ${formatPrice(item.price)}` : ""}${s.quantity ? `, ${s.quantity}` : ""}${registryStore ? `, counts toward your ${registryStore.name} registry` : ""}${item.is_essential ? ", most wanted" : ""}`}
       accessibilityHint="Opens the item to edit it"
       // On iPhone the Link below opens it and adds the long-press menu.
       onPress={ios ? undefined : () => router.push(href)}
@@ -164,7 +164,7 @@ export const ItemRow = memo(function ItemRow({
               {formatPrice(item.price)}
             </Text>
           ) : null}
-          <Text variant="footnote">{s.quantity}</Text>
+          {s.quantity ? <Text variant="footnote">{s.quantity}</Text> : null}
         </View>
         {item.notes ? (
           <Text variant="footnote" tone="tertiary" numberOfLines={2}>

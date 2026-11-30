@@ -226,8 +226,21 @@ type OwnerItemPurchase = PurchaseLike & GiverLike & { quantity?: number | null }
 export interface OwnerItemStatus {
   /** The tag by the item's title. Null while the item still needs gifts. */
   tag: { kind: "purchased-by-you" | "gifted" | "reserved"; label: string } | null;
-  /** "2 of 3 available", or "1 of 2 available to gift" once the owner bought it. */
-  quantity: string;
+  /**
+   * "2 of 3 available", or "1 of 2 available to gift" once the owner bought it.
+   * Null for a single item that's taken: its tag already says so.
+   */
+  quantity: string | null;
+}
+
+/**
+ * "2 of 3 available". Null for "0 of 1": a single item's tag already says
+ * it's taken. Items that ask for more keep "0 of 3", since a tag about one
+ * guest's own gift doesn't say whether the rest are gone.
+ */
+function availableCount(left: number, needed: number, words = "available"): string | null {
+  if (needed === 1 && left <= 0) return null;
+  return `${left} of ${needed} ${words}`;
 }
 
 /**
@@ -242,7 +255,7 @@ export function ownerItemStatus(item: OwnerItem, purchases: OwnerItemPurchase[] 
 
   if (item.is_parent_purchased) {
     const covered = coveredQuantity(active);
-    const done = `0 of ${needed} available`;
+    const done = availableCount(0, needed);
     if (item.marked_gifted) return { tag: { kind: "gifted", label: "Marked as gifted" }, quantity: done };
     if (covered >= needed) {
       const others = active.length - 1;
@@ -251,11 +264,11 @@ export function ownerItemStatus(item: OwnerItem, purchases: OwnerItemPurchase[] 
     }
     return {
       tag: { kind: "purchased-by-you", label: "Purchased by you" },
-      quantity: canBeCovered(item) ? `${needed - covered} of ${needed} available to gift` : "Guests can't cover it",
+      quantity: canBeCovered(item) ? availableCount(needed - covered, needed, "available to gift") : "Guests can't cover it",
     };
   }
 
-  const quantity = `${needed - item.quantity_fulfilled} of ${needed} available`;
+  const quantity = availableCount(needed - item.quantity_fulfilled, needed);
   if (item.quantity_fulfilled < needed) return { tag: null, quantity };
   if (active.length === 0) return { tag: { kind: "gifted", label: "Gifted" }, quantity };
 
@@ -300,8 +313,11 @@ export interface GuestItemStatus {
   remaining: number;
   /** How many a guest can still give: for an item the owners bought, how many aren't covered yet. */
   availableToGift: number;
-  /** "2 of 3 available", or "1 of 2 available to gift" once the owners bought it. */
-  quantity: string;
+  /**
+   * "2 of 3 available", or "1 of 2 available to gift" once the owners bought it.
+   * Null for a single item that's taken: its tag already says so.
+   */
+  quantity: string | null;
   /** The guest gave this item, or covered it. */
   itemPurchased: boolean;
   /** The guest reserved it and hasn't said they bought it yet. */
@@ -388,10 +404,10 @@ export function guestItemStatus(
     remaining,
     availableToGift,
     quantity: !item.is_parent_purchased
-      ? `${remaining} of ${item.quantity_needed} available`
+      ? availableCount(remaining, item.quantity_needed)
       : canBeCovered(item)
-        ? `${availableToGift} of ${item.quantity_needed} available to gift`
-        : `0 of ${item.quantity_needed} available`,
+        ? availableCount(availableToGift, item.quantity_needed, "available to gift")
+        : availableCount(0, item.quantity_needed),
     itemPurchased,
     myReservation,
     myGroupGift,
