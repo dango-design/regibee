@@ -171,6 +171,8 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - Each item or gift fund counts for at most one entry. `checklist_entry` on `registry_items` and `cash_funds` saves the owner's choice: an entry's key, `none`, or null to match by its name. The rules and their tests are in `src/lib/checklist-matching.ts`, which the app shares.
 - Never change an entry's `key`: saved choices point at it. To rename an entry, change its `name` and add the old one to `formerNames`. Add the words stores use for it to `aliases`.
 - Adding from the checklist asks whether the owner has a specific one in mind. Yes opens the add item dialog with a link field. No adds the entry with no product, and guests choose one. Neither marks it Most wanted.
+- Entries where people compare brands, such as car seats and strollers, have picks instead of that question: a few points on what to think about, and two or three popular products (`src/lib/checklist-picks.ts`). Adding a pick opens the add item dialog with its link, which reads the page as if the owner had pasted it. The website's dialog is `src/components/checklist-picks-dialog.tsx`, and the app's screen is `mobile/src/app/registry/[id]/checklist-picks.tsx`.
+- Products change, sell out and get recalled. Check every pick's link, price and recalls (CPSC, and NHTSA for car seats) again when `PICKS_CHECKED` is more than three months old. Pick links carry no query string: no affiliate tags until that's decided, with a privacy policy change.
 
 ## Barcode numbers
 

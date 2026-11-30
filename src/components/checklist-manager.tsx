@@ -35,6 +35,7 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { AddItemDialog } from "@/components/add-item-dialog";
 import { AddCashFundDialog } from "@/components/add-cash-fund-dialog";
 import { ChecklistEntryDialog } from "@/components/checklist-entry-picker";
+import { ChecklistPicksDialog } from "@/components/checklist-picks-dialog";
 import {
   DEFAULT_CHECKLIST,
   checklistPrice,
@@ -44,6 +45,7 @@ import {
   type ChecklistSource,
 } from "@/lib/checklist-data";
 import { CHECKLIST_NONE, entryTakes, specificQuestion } from "@/lib/checklist-matching";
+import { pickTitle, picksFor, type ChecklistPick } from "@/lib/checklist-picks";
 import type { ChecklistPageData, ChecklistPageThing } from "@/lib/checklist-page-types";
 import { addRegistryItem, setChecklistEntry, toggleChecklistDismissed } from "@/lib/actions/registry";
 
@@ -103,10 +105,16 @@ export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   // The entry whose "Have a specific one in mind?" question is open.
   const [asking, setAsking] = useState<{ entry: ChecklistItem; category: ChecklistCategory } | null>(null);
-  // The entry the add item dialog is open for, to add a specific product.
-  const [addingSpecific, setAddingSpecific] = useState<{ entry: ChecklistItem; category: ChecklistCategory } | null>(
-    null,
-  );
+  // The entry whose picks are open (src/lib/checklist-picks.ts), for entries
+  // that have them. They take the place of the question above.
+  const [choosingPick, setChoosingPick] = useState<{ entry: ChecklistItem; category: ChecklistCategory } | null>(null);
+  // The entry the add item dialog is open for, to add a specific product, and
+  // the pick whose link it reads, if one was chosen.
+  const [addingSpecific, setAddingSpecific] = useState<{
+    entry: ChecklistItem;
+    category: ChecklistCategory;
+    pick?: ChecklistPick;
+  } | null>(null);
   const [fundEntry, setFundEntry] = useState<ChecklistItem | null>(null);
   // Something on the list being moved to another entry.
   const [moving, setMoving] = useState<ChecklistPageThing | null>(null);
@@ -140,6 +148,7 @@ export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
   /** Adds the entry with no product, so guests choose one. */
   const addPlaceholder = async (entry: ChecklistItem, category: ChecklistCategory) => {
     setAsking(null);
+    setChoosingPick(null);
     setBusy(entry.key);
     const formData = new FormData();
     formData.set("title", entry.name);
@@ -159,6 +168,7 @@ export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
 
   const startAdding = (entry: ChecklistItem, category: ChecklistCategory) => {
     if (entry.fund) setFundEntry(entry);
+    else if (picksFor(entry)) setChoosingPick({ entry, category });
     else setAsking({ entry, category });
   };
 
@@ -372,10 +382,28 @@ export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
         </DialogContent>
       </Dialog>
 
+      {choosingPick && (
+        <ChecklistPicksDialog
+          entry={choosingPick.entry}
+          picks={picksFor(choosingPick.entry)!}
+          onOpenChange={(open) => !open && setChoosingPick(null)}
+          onPick={(pick) => {
+            setAddingSpecific({ ...choosingPick, pick });
+            setChoosingPick(null);
+          }}
+          onOther={() => {
+            setAddingSpecific(choosingPick);
+            setChoosingPick(null);
+          }}
+          onGuestsChoose={() => addPlaceholder(choosingPick.entry, choosingPick.category)}
+        />
+      )}
+
       {addingSpecific && (
         <AddItemDialog
           key={addingSpecific.entry.key}
           open
+          openWithLink={addingSpecific.pick ? { url: addingSpecific.pick.url, title: pickTitle(addingSpecific.pick) } : undefined}
           onOpenChange={(open) => !open && setAddingSpecific(null)}
           registryId={registryId}
           categories={data.categories}
