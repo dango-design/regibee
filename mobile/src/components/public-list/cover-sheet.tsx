@@ -66,7 +66,6 @@ export function CoverSheet({
   const available = Math.max(availableToGift, 1);
   const amountFor = (qty: number) => (item.price ? item.price * qty : null);
   const amount = amountFor(quantity);
-  const giftAmount = gift ? amountFor(gift.quantity) : null;
   const sentLabel = (value: number | null) => (value != null ? formatPrice(value) : "it");
   const busy = cover.isPending || release.isPending;
 
@@ -119,7 +118,8 @@ export function CoverSheet({
     content = (
       <>
         <Text variant="callout" tone="secondary">
-          {page.coverFlavor || `${parentName} already bought this one.`} Give it by sending them the money for it.
+          {page.coverFlavor || `${parentName} already bought this one.`}{" "}
+          {page.coverAction ?? "Give it by sending them the money for it."}
         </Text>
         <ItemPhoto item={item} />
         <View style={{ gap: spacing.md }}>
@@ -187,8 +187,8 @@ export function CoverSheet({
         </View>
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
           {prefill?.secretGiver
-            ? `${parentName} will see ${SECRET_GIVER_NAME} sent ${sentLabel(giftAmount)} for the ${item.title}.`
-            : `${parentName} will see you sent ${sentLabel(giftAmount)} for the ${item.title}.`}{" "}
+            ? `${parentName} will see the ${item.title} is from ${SECRET_GIVER_NAME}.`
+            : `${parentName} will see the ${item.title} is from you.`}{" "}
           We emailed you a copy. ❤️
         </Text>
         <Button title="Done" onPress={onClose} />
@@ -199,7 +199,7 @@ export function CoverSheet({
     content = (
       <>
         <Text variant="callout" tone="secondary">
-          You sent {sentLabel(giftAmount)} for the {item.title}
+          You gave the {item.title}
           {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
         </Text>
         <ItemPhoto item={item} />

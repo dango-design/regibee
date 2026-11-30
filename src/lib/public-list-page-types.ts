@@ -102,6 +102,8 @@ export interface PublicListPageData {
   selfPurchasedLabel: string;
   /** What the cover dialog says about giving money for an item the owners bought. */
   coverFlavor: string;
+  /** How the guest gives it, after coverFlavor. Missing from older servers. */
+  coverAction?: string;
   /** The person's sizes and likes, as far as the viewer may see them. Wishlists only. */
   giftProfile: GiftProfile | null;
   showBirthday: boolean;

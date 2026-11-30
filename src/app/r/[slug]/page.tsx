@@ -236,6 +236,7 @@ export default async function PublicRegistryPage({
               coverCounts={page.coverCounts}
               selfPurchasedLabel={page.selfPurchasedLabel}
               coverFlavor={page.coverFlavor}
+              coverAction={page.coverAction}
               linkedStores={page.linkedStores}
               showStoreRegistries={page.showStoreRegistries}
               groupGifts={

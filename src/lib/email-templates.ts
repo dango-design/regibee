@@ -241,10 +241,10 @@ export function itemCoveredBuyerHtml(opts: {
   return emailLayout({
     preheader: `${opts.parentName} will see it's from you.`,
     eyebrow: opts.registryTitle,
-    heading: opts.amount != null ? `Thanks for sending ${formatPrice(opts.amount)}!` : "Thanks for your gift!",
+    heading: `Thanks for gifting the ${opts.itemTitle}!`,
     body: `
       ${emailItemCard({ title: opts.itemTitle, imageUrl: opts.itemImageUrl, details: itemDetails({ quantity: opts.quantity }) })}
-      <p>${escapeHtml(opts.parentName)} bought this themselves, and your money covers it. They'll see it's from you.</p>
+      <p>You covered the cost of the ${escapeHtml(opts.itemTitle)}, which makes this your gift. ${escapeHtml(opts.parentName)} will see it's from you. Thank you!</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
       ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}
       <p style="${EMAIL_SMALL_STYLE}">Didn't send it after all? Undo the gift, and it goes back on the list.</p>`,
@@ -338,10 +338,10 @@ export function itemCoveredOwnerHtml(opts: {
   return emailLayout({
     preheader: `It went straight to you, so look for it in Venmo, PayPal or Zelle.`,
     eyebrow: opts.registryTitle,
-    heading: `${opts.buyerName} sent you ${sent}`,
+    heading: `${opts.buyerName} gifted the ${opts.itemTitle}`,
     body: `
       ${emailItemCard({ title: opts.itemTitle, imageUrl: opts.itemImageUrl, details: itemDetails({ quantity: opts.quantity }) })}
-      <p>It's for something you bought yourself. It went straight to you, so look for it in Venmo, PayPal or Zelle.</p>
+      <p>They sent you ${sent} for it. It went straight to you, so look for it in Venmo, PayPal or Zelle.</p>
       ${opts.message ? emailQuote(opts.message, opts.buyerName) : ""}
       ${emailButton(opts.dashboardLink, "See your gifts")}`,
     footer: managerFooter(opts.registryTitle, opts.settingsUrl),

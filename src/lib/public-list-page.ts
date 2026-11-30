@@ -670,6 +670,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     giftProfileName: honoreeDisplayName(registry, owner?.name ?? "this list's owner"),
     selfPurchasedLabel: copy.selfPurchasedLabel,
     coverFlavor: copy.coverItemFlavor(parentName),
+    coverAction: copy.coverItemAction,
     giftProfile,
     showBirthday,
     hideReservations,

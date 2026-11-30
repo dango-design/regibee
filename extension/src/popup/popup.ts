@@ -1260,7 +1260,7 @@ function showProduct(ctx: ProductContext) {
 
   const essential = h("input", { type: "checkbox", id: "essential" }) as HTMLInputElement;
 
-  // "Mark as bought by parent": guests can then cover the item's cost. With a
+  // "Mark as already bought": guests can then cover the item's cost. With a
   // zip code on the list, estimated sales tax goes on the price, as in the
   // site's add-item dialog.
   const bought = h("input", { type: "checkbox", id: "bought" }) as HTMLInputElement;

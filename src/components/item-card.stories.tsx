@@ -26,7 +26,7 @@ export default meta;
 type Story = StoryObj<typeof ItemCard>;
 
 // Still needed: product photo, "Most wanted" tag, and the "…" menu with
-// Shop and "Mark as bought by parent".
+// Shop and "Mark as already bought".
 export const WithImage: Story = {
   args: {
     item: {
@@ -70,7 +70,7 @@ export const Fulfilled: Story = {
   },
 };
 
-// Bought by the parents: grey card, "Purchased by you" tag, and an undo button.
+// Bought by the parents: grey card, "Bought early" tag, and an undo button.
 export const ParentPurchased: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: {

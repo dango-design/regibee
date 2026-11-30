@@ -25,7 +25,7 @@ async function choicesOf(itemId: string) {
   return data;
 }
 
-const MARK_BOUGHT = /Mark as (bought by parent|already bought)/;
+const MARK_BOUGHT = /Mark as (bought early|already bought)/;
 
 /** Picks an entry from the item's "…" menu, and waits until the save is on screen. */
 async function choose(page: Page, entry: string | RegExp, next: string | RegExp) {

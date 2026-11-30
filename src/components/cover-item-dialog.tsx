@@ -59,6 +59,8 @@ interface CoverItemDialogProps {
   paymentMethods?: PaymentMethods;
   parentName?: string;
   coverFlavor?: string;
+  /** How the guest gives it: coverItemAction in src/lib/registry-copy.ts. */
+  coverAction?: string;
   /** This visitor's gift on the item, if they have one. */
   gift?: MyItemGift | null;
   /** The demo and stories pass their own. */
@@ -81,6 +83,7 @@ export function CoverItemDialog({
   paymentMethods,
   parentName = "The Registry Owner",
   coverFlavor,
+  coverAction = "Give it by sending them the money for it.",
   gift: giftProp = null,
   actions,
   initialStep,
@@ -106,7 +109,6 @@ export function CoverItemDialog({
   const quantity = Math.max(1, Math.min(Math.max(available, 1), parseInt(quantityInput, 10) || 1));
   const amountFor = (qty: number) => (item.price ? item.price * qty : null);
   const amount = amountFor(quantity);
-  const giftAmount = gift ? amountFor(gift.quantity) : null;
   const sentLabel = (value: number | null) => (value != null ? formatPrice(value) : "it");
 
   // The page refreshes after each action, and its data wins.
@@ -233,7 +235,7 @@ export function CoverItemDialog({
         <DialogHeader className="pr-8">
           <DialogTitle>Gift the {item.title}</DialogTitle>
           <DialogDescription>
-            {coverFlavor || `${parentName} already bought this one.`} Give it by sending them the money for it.
+            {coverFlavor || `${parentName} already bought this one.`} {coverAction}
           </DialogDescription>
         </DialogHeader>
         <ItemPhotoPanel imageUrl={item.image_url} title={item.title} />
@@ -322,8 +324,8 @@ export function CoverItemDialog({
         <DialogTitle className="text-xl font-bold text-primary">Thank you!</DialogTitle>
         <p className="text-secondary">
           {prefill?.secretGiver
-            ? `${parentName} will see ${SECRET_GIVER_NAME} sent ${sentLabel(giftAmount)} for the ${item.title}.`
-            : `${parentName} will see you sent ${sentLabel(giftAmount)} for the ${item.title}.`}{" "}
+            ? `${parentName} will see the ${item.title} is from ${SECRET_GIVER_NAME}.`
+            : `${parentName} will see the ${item.title} is from you.`}{" "}
           We emailed you a copy. ❤️
         </p>
         <Button onClick={close}>Done</Button>
@@ -335,7 +337,7 @@ export function CoverItemDialog({
         <DialogHeader className="pr-8">
           <DialogTitle>Your gift</DialogTitle>
           <DialogDescription>
-            You sent {sentLabel(giftAmount)} for the {item.title}
+            You gave the {item.title}
             {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
           </DialogDescription>
         </DialogHeader>
