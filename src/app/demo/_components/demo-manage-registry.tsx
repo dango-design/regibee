@@ -20,11 +20,15 @@ import {
   FolderOpen,
   Pencil,
   Loader2,
-  Lightbulb,
   DollarSign,
 } from "lucide-react";
 import { Link01 } from "@untitledui/icons";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import {
+  SuggestionInbox,
+  type Suggestion,
+  type SuggestionHandlers,
+} from "@/app/(protected)/dashboard/registry/[registryId]/suggestion-inbox";
 import { ItemImage } from "@/components/item-image";
 import { ItemImageField } from "@/components/item-image-field";
 import { Button } from "@/components/ui/button";
@@ -95,18 +99,6 @@ interface DemoPurchase {
   message: string | null;
   created_at: string;
   item_title: string;
-}
-
-interface DemoSuggestion {
-  id: string;
-  title: string;
-  external_url: string | null;
-  price: number | null;
-  notes: string | null;
-  suggested_by_name: string;
-  suggested_by_email: string | null;
-  status: "pending" | "accepted" | "declined";
-  created_at: string;
 }
 
 // The demo saves nothing, so an "uploaded" photo is a URL to the file in this
@@ -936,107 +928,6 @@ function DemoGiftActivity({ purchases, items }: { purchases: DemoPurchase[]; ite
   );
 }
 
-function DemoSuggestionInbox({
-  suggestions,
-  onAccept,
-  onDecline,
-}: {
-  suggestions: DemoSuggestion[];
-  onAccept: (suggestion: DemoSuggestion) => void;
-  onDecline: (id: string) => void;
-}) {
-  return (
-    <>
-      <div className="mb-6">
-        <h2 className="text-xl font-semibold">Suggestion Inbox</h2>
-      </div>
-
-      {suggestions.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <Lightbulb className="h-8 w-8 text-tertiary mb-2" />
-            <p className="text-tertiary">No suggestions yet.</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {[...suggestions]
-            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-            .map((suggestion) => (
-              <Card key={suggestion.id} className="py-0">
-                <CardContent className="p-4">
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex-1 min-w-0 text-base font-semibold text-secondary">{suggestion.title}</span>
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium shrink-0 ${
-                          suggestion.status === "pending"
-                            ? "border-gray-500 text-primary"
-                            : suggestion.status === "accepted"
-                              ? "bg-brand-solid border-brand-solid text-primary_on-brand"
-                              : "bg-blush-200 dark:bg-blush-300/20 border-blush-200 dark:border-blush-700/60 text-primary"
-                        }`}
-                      >
-                        {suggestion.status === "pending"
-                          ? "Pending"
-                          : suggestion.status === "accepted"
-                            ? "Added"
-                            : "Declined"}
-                      </span>
-                      <span className="text-xs text-secondary shrink-0">
-                        {new Date(suggestion.created_at).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                          timeZone: "UTC",
-                        })}
-                      </span>
-                    </div>
-                    {suggestion.price != null && (
-                      <p className="text-sm font-semibold text-secondary">{formatPrice(suggestion.price)}</p>
-                    )}
-                    <div className="flex items-center gap-2.5 text-xs text-secondary">
-                      <span>Suggested by {suggestion.suggested_by_name}</span>
-                      {suggestion.suggested_by_email && <span>{suggestion.suggested_by_email}</span>}
-                    </div>
-                    {suggestion.notes && <p className="text-xs text-secondary">&ldquo;{suggestion.notes}&rdquo;</p>}
-                    <div className="flex items-center justify-between pt-2">
-                      {suggestion.external_url ? (
-                        <Button variant="outline" size="sm" asChild>
-                          <a href={suggestion.external_url} target="_blank" rel="noopener noreferrer">
-                            <span className="inline-flex items-center gap-1.5">
-                              <ExternalLink className="h-4 w-4 shrink-0" />
-                              Shop
-                            </span>
-                          </a>
-                        </Button>
-                      ) : (
-                        <div />
-                      )}
-                      {suggestion.status === "pending" && (
-                        <div className="flex gap-2">
-                          <Button variant="destructive-outline" size="sm" onClick={() => onDecline(suggestion.id)}>
-                            Decline
-                          </Button>
-                          <Button size="sm" onClick={() => onAccept(suggestion)}>
-                            <span className="inline-flex items-center gap-1.5">
-                              <Plus className="h-4 w-4 shrink-0" />
-                              Add to registry
-                            </span>
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-        </div>
-      )}
-    </>
-  );
-}
-
 /** The cash fund server actions, done to the page's list of funds instead. */
 const demoFundActions = (setFunds: React.Dispatch<React.SetStateAction<DemoCashFund[]>>) => ({
   add: async (_registryId: string, formData: FormData) => {
@@ -1089,7 +980,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
   const [funds, setFunds] = useState(registry.cashFunds);
   const [purchases] = useState<DemoPurchase[]>(registry.purchases);
   const [editingItem, setEditingItem] = useState<DemoItem | null>(null);
-  const [suggestions, setSuggestions] = useState<DemoSuggestion[]>(registry.suggestions);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>(registry.suggestions);
 
   const copy = copyForRegistry(registry);
   const fundActions = demoFundActions(setFunds);
@@ -1169,7 +1060,22 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
     setCategories((prev) => prev.filter((cat) => cat.id !== id));
   };
 
-  const handleAcceptSuggestion = (suggestion: DemoSuggestion) => {
+  // The inbox's buttons, done to the page's list of suggestions instead.
+  const suggestionHandlers: SuggestionHandlers = {
+    add: async (suggestion) => handleAddSuggestion(suggestion),
+    acceptOffering: async (suggestion) => setSuggestionStatus(suggestion.id, "accepted"),
+    decline: async (suggestion) => setSuggestionStatus(suggestion.id, "declined"),
+    remove: async (suggestion) => {
+      setSuggestions((prev) => prev.filter((s) => s.id !== suggestion.id));
+      return {};
+    },
+  };
+
+  const setSuggestionStatus = (id: string, status: Suggestion["status"]) => {
+    setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)));
+  };
+
+  const handleAddSuggestion = (suggestion: Suggestion) => {
     const newItem: DemoItem = {
       id: `item-${Date.now()}`,
       title: suggestion.title,
@@ -1187,11 +1093,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
       sort_order: items.length,
     };
     setItems((prev) => [...prev, newItem]);
-    setSuggestions((prev) => prev.map((s) => (s.id === suggestion.id ? { ...s, status: "accepted" as const } : s)));
-  };
-
-  const handleDeclineSuggestion = (id: string) => {
-    setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status: "declined" as const } : s)));
+    setSuggestionStatus(suggestion.id, "added");
   };
 
   const totalItems = items.length;
@@ -1432,11 +1334,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
             <DemoGiftActivity purchases={purchases} items={items} />
           }
           suggestionsContent={
-            <DemoSuggestionInbox
-              suggestions={suggestions}
-              onAccept={handleAcceptSuggestion}
-              onDecline={handleDeclineSuggestion}
-            />
+            <SuggestionInbox suggestions={suggestions} registryId={registry.id} handlers={suggestionHandlers} />
           }
           perksContent={
             perkRows.length > 0 ? (
