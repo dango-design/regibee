@@ -44,7 +44,8 @@ const linkedRegistries: RetailerRegistry[] = [
 // days into the 60-day window before the due date, so Amazon's and Babylist's
 // completion discounts are open and Target's opens soon. Amazon's first gift
 // unlocked its welcome box, Target's kit is ready from the start, the owner
-// already asked for Walmart's, and Babylist's waits for a first gift. Walmart
+// already asked for Walmart's, and Babylist's waits for the owner's own
+// Babylist Shop order. Walmart
 // isn't linked, so it offers to link it.
 export const AllStates: Story = {
   args: {

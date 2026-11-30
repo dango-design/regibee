@@ -702,12 +702,10 @@ async function admitFromWaitlist(event: EventDetails) {
   if (toEmail.length === 0) return;
   const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
   after(async () => {
-    const registries = await getEventRegistries(event.id);
     for (const guest of toEmail) {
       await notifyWaitlistAdmitted({
         allow,
         event,
-        registries,
         guest: { name: guest.name, email: guest.email!, token: guest.token },
         partySize: guest.party_size,
       });

@@ -1,7 +1,7 @@
 // The toolbar popup. On a store registry page it lists the items that aren't
-// on Regibee yet; on an Elfster wishlist it does the same for its wishes; on
-// a product page it offers to add that item; anywhere else it shows the
-// stores and settings.
+// on Regibee yet; on an Elfster wishlist or a Babylist registry it does the
+// same for their items; on a product page it offers to add that item;
+// anywhere else it shows the stores and settings.
 
 import {
   importItemKey,
@@ -23,8 +23,15 @@ import {
 } from "@/lib/extension";
 import { categoryName, MAX_CATEGORY_NAME_LENGTH, suggestCategory } from "@/lib/item-categories";
 import { classifyStoreLink, EXTENSION_STORES, getStore, storeItemKey, type StoreId, type StoreInfo } from "@/lib/retailers";
-import { ELFSTER_ORIGINS, ELFSTER_WISHLISTS_URL, isElfsterWishlistUrl } from "@/lib/wishlist-import";
+import {
+  babylistListSlug,
+  BABYLIST_REGISTRY_URL,
+  ELFSTER_ORIGINS,
+  ELFSTER_WISHLISTS_URL,
+  isElfsterWishlistUrl,
+} from "@/lib/wishlist-import";
 import { REGIBEE_URL, VERSION_NAME } from "../config";
+import { readBabylistRegistry } from "../babylist-reader";
 import { readElfsterWishlist, type WishlistPage } from "../elfster-reader";
 import { readProductPage, type ProductPage } from "../product-reader";
 import {
@@ -452,37 +459,47 @@ function showAdded(user: { name: string }, store: StoreInfo, registryId: string,
   );
 }
 
-// ── An Elfster wishlist ──────────────────────────────────────────────────
+// ── An Elfster wishlist or a Babylist registry ───────────────────────────
 
-function wishlistRow(title: string | null, detail: string) {
+/** What the popup calls each site's lists. */
+const LIST_SITES: Record<WishlistPage["site"], { name: string; list: string }> = {
+  elfster: { name: "Elfster", list: "wishlist" },
+  babylist: { name: "Babylist", list: "registry" },
+};
+
+function wishlistRow(wishlist: WishlistPage, detail: string) {
+  const site = LIST_SITES[wishlist.site];
   return h(
     "div",
     { className: "store-row" },
-    h("span", { className: "initial", "aria-hidden": "true" }, "E"),
+    h("span", { className: "initial", "aria-hidden": "true" }, initialOf(site.name)),
     h(
       "div",
       { className: "stack" },
-      h("h1", { className: "name" }, title ? `${title} on Elfster` : "Elfster wishlist"),
+      h("h1", { className: "name" }, wishlist.title ? `${wishlist.title} on ${site.name}` : `${site.name} ${site.list}`),
       h("span", { className: "muted" }, detail)
     )
   );
 }
 
 function showCouldntReadWishlist(user: { name: string }, wishlist: WishlistPage, retry: () => void) {
+  const { list } = LIST_SITES[wishlist.site];
   render(
     header(user),
     h(
       "main",
       { className: "body" },
-      wishlistRow(wishlist.title, wishlist.failed ? "Couldn't read this wishlist" : "No items found"),
+      wishlistRow(wishlist, wishlist.failed ? `Couldn't read this ${list}` : "No items found"),
       h(
         "p",
         { className: "lead" },
         wishlist.failed
-          ? "We couldn't read this wishlist. Reload the page, then try again."
+          ? wishlist.site === "babylist"
+            ? "We couldn't read this registry. Make sure you're signed in to Babylist, reload the page, then try again."
+            : "We couldn't read this wishlist. Reload the page, then try again."
           : wishlist.received > 0
             ? "Everything on this wishlist is marked as received on Elfster, so there's nothing to add."
-            : "This wishlist has no items yet."
+            : `This ${list} has no items yet.`
       ),
       h("div", { className: "footer-actions" }, h("button", { type: "button", className: "button secondary", onclick: retry }, "Try again"))
     )
@@ -507,9 +524,13 @@ interface WishlistContext {
 }
 
 /**
- * The wishes on the Elfster wishlist the owner has open, with the ones that
- * aren't on Regibee yet ticked. Always asks first: there's no automatic mode
- * here, since the owner may be looking at someone else's wishlist.
+ * The items on the Elfster wishlist or Babylist registry the owner has open,
+ * with the ones that aren't on Regibee yet ticked. Always asks first: there's
+ * no automatic mode here, since the owner may be looking at someone else's
+ * list.
+ *
+ * Only an Elfster wishlist can be kept in sync. A Babylist registry has no
+ * `wishlistId`, which leaves out everything about syncing.
  *
  * A registry can be kept in sync with the wishlist (src/lib/wishlist-import.ts).
  * Then each visit here sends every wish to Regibee, so gifts bought or
@@ -521,6 +542,7 @@ async function showWishlist(ctx: WishlistContext) {
   let registryId = ctx.registryId;
   const registryTitle = () => registries.find((r) => r.id === registryId)?.title ?? "your registry";
   const wishlistId = wishlist.wishlistId;
+  const { list } = LIST_SITES[wishlist.site];
 
   // One row for each item: Elfster lets the same wish be added twice.
   const byKey = new Map<string, ImportItem>();
@@ -531,7 +553,7 @@ async function showWishlist(ctx: WishlistContext) {
   const items = [...byKey].map(([key, item]) => ({ key, item }));
   const found = `${plural(items.length, "item")} found`;
 
-  render(header(user), h("main", { className: "body" }, wishlistRow(wishlist.title, found), h("p", { className: "muted" }, "Checking Regibee…")));
+  render(header(user), h("main", { className: "body" }, wishlistRow(wishlist, found), h("p", { className: "muted" }, "Checking Regibee…")));
 
   const checked = await ask<ImportCheckResponse>({
     type: "import-check",
@@ -610,14 +632,14 @@ async function showWishlist(ctx: WishlistContext) {
       h(
         "main",
         { className: "body" },
-        wishlistRow(wishlist.title, items.length === 0 ? `${plural(wishlist.received, "item")} received` : summary),
+        wishlistRow(wishlist, items.length === 0 ? `${plural(wishlist.received, "item")} received` : summary),
         registries.length > 1 && registrySelect(registries, registryId, "Add to", onRegistryChange),
         h(
           "p",
           { className: "lead" },
           items.length === 0
             ? "Everything on this wishlist is marked as received on Elfster, so there's nothing to add."
-            : `Everything on this wishlist is already on ${registryTitle()}.`
+            : `Everything on this ${list} is already on ${registryTitle()}.`
         ),
         receivedNote,
         syncRow,
@@ -752,7 +774,7 @@ async function showWishlist(ctx: WishlistContext) {
     h(
       "main",
       { className: "body" },
-      wishlistRow(wishlist.title, summary),
+      wishlistRow(wishlist, summary),
       registrySelect(registries, registryId, "Add to", onRegistryChange),
       h("div", { className: "picker" }, h("ul", { className: "items" }, ...itemRows), alreadyRow),
       receivedNote,
@@ -921,32 +943,40 @@ function showHome(state: PopupState, user: { name: string }, data: RegistriesRes
     );
   });
 
-  // Elfster isn't a store: there's nothing to check on its own, so the row
-  // only says how to bring a wishlist over.
-  const elfsterItem = h(
-    "li",
-    {},
-    h("span", { className: "initial", "aria-hidden": "true" }, "E"),
+  // Elfster and Babylist aren't stores here: there's nothing to check on
+  // their own, so each row only says how to bring a list over.
+  const listSiteItem = (name: string, hint: string, url: string, label: string) =>
     h(
-      "span",
-      { className: "stack" },
-      h("span", { className: "name", style: "font-weight: 600" }, "Elfster"),
-      h("span", { className: "muted" }, "Open a wishlist, then click the Regibee button")
-    ),
-    h(
-      "a",
-      {
-        className: "open",
-        href: ELFSTER_WISHLISTS_URL,
-        "aria-label": "Open your Elfster wishlists",
-        onclick: (e: Event) => {
-          e.preventDefault();
-          openTab(ELFSTER_WISHLISTS_URL);
+      "li",
+      {},
+      h("span", { className: "initial", "aria-hidden": "true" }, initialOf(name)),
+      h("span", { className: "stack" }, h("span", { className: "name", style: "font-weight: 600" }, name), h("span", { className: "muted" }, hint)),
+      h(
+        "a",
+        {
+          className: "open",
+          href: url,
+          "aria-label": label,
+          onclick: (e: Event) => {
+            e.preventDefault();
+            openTab(url);
+          },
         },
-      },
-      "Open",
-      icon(EXTERNAL, 14)
-    )
+        "Open",
+        icon(EXTERNAL, 14)
+      )
+    );
+  const elfsterItem = listSiteItem(
+    "Elfster",
+    "Open a wishlist, then click the Regibee button",
+    ELFSTER_WISHLISTS_URL,
+    "Open your Elfster wishlists"
+  );
+  const babylistItem = listSiteItem(
+    "Babylist",
+    "Open your registry, then click the Regibee button",
+    BABYLIST_REGISTRY_URL,
+    "Open Babylist"
   );
 
   const modeRadio = (mode: Mode, label: string) =>
@@ -994,7 +1024,7 @@ function showHome(state: PopupState, user: { name: string }, data: RegistriesRes
         { className: "lead" },
         "Open a store registry or a product page to add items."
       ),
-      h("ul", { className: "stores" }, ...storeItems, elfsterItem),
+      h("ul", { className: "stores" }, ...storeItems, elfsterItem, babylistItem),
       data.registries.length > 1 &&
         registrySelect(data.registries, registryId, "New items go to", async (id) => {
           await ask({ type: "set-registry", registryId: id });
@@ -1856,14 +1886,16 @@ async function readProduct(tab: chrome.tabs.Tab | null): Promise<ProductPage | n
 }
 
 /**
- * The Elfster wishlist on the tab, or null on any other page. Like the
- * product reader, it runs in the page only because the owner clicked the
- * button.
+ * The Elfster wishlist or Babylist registry on the tab, or null on any other
+ * page. Like the product reader, it runs in the page only because the owner
+ * clicked the button.
  */
 async function readWishlist(tab: chrome.tabs.Tab | null): Promise<WishlistPage | null> {
-  if (tab?.id === undefined || !isElfsterWishlistUrl(tab.url)) return null;
+  if (tab?.id === undefined) return null;
+  const func = isElfsterWishlistUrl(tab.url) ? readElfsterWishlist : babylistListSlug(tab.url) ? readBabylistRegistry : null;
+  if (!func) return null;
   try {
-    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readElfsterWishlist });
+    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func });
     const page = injection?.result as WishlistPage | undefined;
     return page?.isWishlist ? page : null;
   } catch {
@@ -1931,7 +1963,7 @@ async function start() {
     });
   }
 
-  // An Elfster wishlist, unless the owner right-clicked to add the page itself.
+  // An Elfster wishlist or Babylist registry, unless the owner right-clicked to add the page itself.
   const wishlist = menuClick ? null : await readWishlist(tab);
   if (wishlist) {
     // Everything received still syncs, so guests see those as taken.

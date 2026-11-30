@@ -17,6 +17,9 @@ Open your registry on Amazon, Walmart, Target or Pottery Barn Kids, and Regibee 
 BRING IN AN ELFSTER WISHLIST
 Open a wishlist on elfster.com and click the Regibee button. Regibee lists the items that aren't on your Regibee list yet, each with its name, price, picture, note and the link to its shop. Pick the ones to add. Keep the list in sync, and gifts bought on Elfster show as taken to your Regibee guests, so nobody buys the same thing twice. Let it sync in the background, and it syncs each time you open the list on Regibee too.
 
+BRING IN A BABYLIST REGISTRY
+Open your registry on babylist.com and click the Regibee button. Regibee lists the items that aren't on your Regibee list yet, each with its name, price, picture, note and link. Pick the ones to add.
+
 ADD ANYTHING FROM ANY SHOP
 On a product page, click the Regibee button, choose "Add to Regibee" in the right-click menu, or press Alt+Shift+R. The name, price and pictures are filled in for you.
 
@@ -59,7 +62,7 @@ Adds products and store registry items to the user's Regibee gift lists while th
   ```
 - **activeTab:**
   ```
-  When the user clicks the toolbar button, the "Add to Regibee" menu item or the keyboard shortcut, the extension reads the product on the current tab (name, price, pictures, barcode number) to fill in the add-item form. On a wishlist on elfster.com, it reads that wishlist's items instead (name, price, picture, quantity, note and the link to each item's shop), so the user can pick which to add to their Regibee list. If the user keeps a Regibee list in sync with the wishlist, it also reads how many of each item have been bought or received on Elfster, so Regibee can show those items as taken to the list's guests. It never shows those counts to the user. It doesn't read the tab at any other time.
+  When the user clicks the toolbar button, the "Add to Regibee" menu item or the keyboard shortcut, the extension reads the product on the current tab (name, price, pictures, barcode number) to fill in the add-item form. On a wishlist on elfster.com, it reads that wishlist's items instead (name, price, picture, quantity, note and the link to each item's shop), so the user can pick which to add to their Regibee list. On a registry on babylist.com, it does the same for that registry's items, through Babylist's API as the signed-in Babylist user. It doesn't read what's been bought on Babylist. If the user keeps a Regibee list in sync with the wishlist, it also reads how many of each item have been bought or received on Elfster, so Regibee can show those items as taken to the list's guests. It never shows those counts to the user. It doesn't read the tab at any other time.
   ```
 - **scripting:**
   ```
