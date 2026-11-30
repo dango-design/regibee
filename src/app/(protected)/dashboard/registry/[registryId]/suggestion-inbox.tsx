@@ -1,9 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Lightbulb } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ExternalLink, Lightbulb, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { RowActionsMenu } from "@/components/row-actions-menu";
+import { deleteSuggestion } from "@/lib/actions/registry";
 import { SuggestionActions } from "./suggestion-actions";
 import { formatPrice } from "@/lib/money";
 
@@ -47,6 +51,12 @@ const TAG_LABELS: Record<SuggestionStatus, string> = {
   declined: "Declined",
 };
 
+function deleteDescription(status: SuggestionStatus | undefined): string {
+  if (status === "added") return "This can't be undone. The item you added from it stays on your list.";
+  if (status === "pending" || status === "offering") return "This can't be undone. To say no, decline it instead.";
+  return "This can't be undone.";
+}
+
 export function SuggestionInbox({
   suggestions,
   registryId,
@@ -54,7 +64,28 @@ export function SuggestionInbox({
   suggestions: Suggestion[];
   registryId: string;
 }) {
+  const router = useRouter();
   const [filter, setFilter] = useState<FilterMode>("all");
+  // Deleting is rare, so it sits in each card's "…" menu and asks first.
+  const [toDelete, setToDelete] = useState<Suggestion | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  async function confirmDelete() {
+    if (!toDelete) return;
+    setDeleting(true);
+    setDeleteError(undefined);
+    const formData = new FormData();
+    formData.set("suggestionId", toDelete.id);
+    const result = await deleteSuggestion(formData);
+    setDeleting(false);
+    if (result.error) {
+      setDeleteError(result.error);
+      return;
+    }
+    setToDelete(null);
+    router.refresh();
+  }
 
   const filtered =
     filter === "all"
@@ -154,6 +185,15 @@ export function SuggestionInbox({
                             year: "numeric",
                           })}
                         </span>
+                        <RowActionsMenu
+                          label={`More actions for ${suggestion.title}`}
+                          actions={[{ id: "delete", label: "Delete suggestion", icon: Trash2, destructive: true }]}
+                          onAction={() => {
+                            setDeleteError(undefined);
+                            setToDelete(suggestion);
+                          }}
+                          className="-my-1.5 -mr-2 shrink-0"
+                        />
                       </div>
                       {suggestion.price && (
                         <p className="text-sm font-semibold text-secondary">
@@ -204,6 +244,18 @@ export function SuggestionInbox({
           </div>
         </div>
       )}
+
+      <ConfirmDeleteDialog
+        open={toDelete !== null}
+        onOpenChange={(open) => !open && setToDelete(null)}
+        title="Delete this suggestion?"
+        description={deleteDescription(toDelete?.status)}
+        phrase={null}
+        confirmLabel="Delete"
+        working={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+      />
     </>
   );
 }
