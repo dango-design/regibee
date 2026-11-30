@@ -44,6 +44,8 @@ import {
   EXCHANGE_KINDS,
   exchangeKind,
   GIFT_NOTE_PRESETS,
+  giftNoteAfterPreset,
+  giftNotePresetChosen,
   MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
   type EventType,
@@ -879,7 +881,13 @@ function EventForm({
       <Label>Gift note (optional)</Label>
       <View accessibilityLabel="Ready-made gift notes" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         {GIFT_NOTE_PRESETS.map((preset) => (
-          <Chip key={preset.label} label={preset.label} selected={giftNote === preset.text} onPress={() => setGiftNote(preset.text)} />
+          <Chip
+            key={preset.label}
+            label={preset.label}
+            selected={giftNotePresetChosen(giftNote, preset.text)}
+            // Tapping the chosen note again clears it.
+            onPress={() => setGiftNote(giftNoteAfterPreset(giftNote, preset.text))}
+          />
         ))}
       </View>
       <Field
