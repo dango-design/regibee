@@ -64,8 +64,9 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   const nextGuest = await browser.newContext();
   const nextGuestPage = await nextGuest.newPage();
   await nextGuestPage.goto(`/r/${registry.slug}`);
-  await expect(nextGuestPage.getByText("0 of 1 available")).toBeVisible();
   await expect(nextGuestPage.getByText("Gifted", { exact: true })).toBeVisible();
+  // A single item that's taken shows its tag and no count.
+  await expect(nextGuestPage.getByText(/of 1 available/)).toHaveCount(0);
   await nextGuest.close();
 
   // Maya sees nothing reserved: on the dashboard, the registry page, its

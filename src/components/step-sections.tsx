@@ -262,7 +262,10 @@ export function StepSection({
           aria-labelledby={headerId}
           inert={!isOpen}
           onKeyDown={onKeyDown}
-          className="min-h-0 overflow-hidden"
+          // relative: React Aria hides each checkbox's real input with
+          // absolute positioning. Without a positioned panel, those inputs
+          // escape overflow-hidden and make the page taller than the form.
+          className="relative min-h-0 overflow-hidden"
         >
           <div className="px-4 pt-1 pb-4">{children}</div>
         </div>

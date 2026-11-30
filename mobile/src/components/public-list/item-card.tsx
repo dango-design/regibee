@@ -133,9 +133,11 @@ export const GuestItemCard = memo(function GuestItemCard({
                 {formatPrice(item.price)}
               </Text>
             ) : null}
-            <Text variant="footnote" tone="secondary">
-              {s.quantity}
-            </Text>
+            {s.quantity ? (
+              <Text variant="footnote" tone="secondary">
+                {s.quantity}
+              </Text>
+            ) : null}
           </View>
           {shop.shopName && item.external_url ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

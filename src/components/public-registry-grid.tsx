@@ -625,7 +625,7 @@ function PublicItemCard({
                   {formatPrice(item.price)}
                 </span>
               )}
-              <span className="text-xs text-secondary">{status.quantity}</span>
+              {status.quantity && <span className="text-xs text-secondary">{status.quantity}</span>}
             </div>
             {store && (
               <span className="inline-flex items-center gap-1 text-xs text-tertiary">
