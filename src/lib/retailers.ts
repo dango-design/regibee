@@ -155,12 +155,14 @@ export const STORES: StoreInfo[] = [
       hosts: ["potterybarnkids.com"],
       productId: /^\/products\/([^/?#]+)/i,
     },
-    // UNVERIFIED: nobody has opened a Pottery Barn Kids registry page yet, so
-    // both the path and the page to open are best guesses.
+    // The owner's registry page is /registry/<id>/registry-list.html. Each
+    // item's name link has the price on the end of its aria-label, which
+    // the reader takes off (src/lib/store-item-name.ts). Checked on a real
+    // registry on 2026-11-30.
     registryPage: {
       path: /\/registry\//i,
       openUrl: "https://www.potterybarnkids.com/registry/",
-      verified: false,
+      verified: true,
     },
   },
   {

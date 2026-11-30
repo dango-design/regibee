@@ -13,6 +13,7 @@ import {
 import { storeItemKey } from "@/lib/retailers";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
 import { storeDomain, track } from "@/lib/analytics-server";
+import { categoriesForNewItems, removeEmptiedCategories, removeUnusedCategories } from "@/lib/new-item-categories-server";
 
 // Undo only removes items the extension could just have added: no gifts
 // against them yet, and added in the last day.
@@ -68,10 +69,11 @@ export async function POST(request: Request) {
     return NextResponse.json(empty);
   }
 
+  const categories = await categoriesForNewItems(supabase, registryId, toAdd);
   const { data: inserted, error } = await supabase
     .from("registry_items")
     .insert(
-      toAdd.map((item) => ({
+      toAdd.map((item, index) => ({
         registry_id: registryId,
         title: item.title,
         external_url: item.url,
@@ -79,10 +81,14 @@ export async function POST(request: Request) {
         price: item.price,
         quantity_needed: item.quantity,
         quantity_fulfilled: 0,
+        category_id: categories.ids[index],
       }))
     )
     .select("id, title, external_url");
-  if (error) return jsonError("Couldn't add the items.", 500);
+  if (error) {
+    await removeUnusedCategories(supabase, registryId, categories.added);
+    return jsonError("Couldn't add the items.", 500);
+  }
 
   if (inserted && inserted.length > 0) {
     // One event for the batch: the items come from one store page.
@@ -196,15 +202,19 @@ export async function DELETE(request: Request) {
     return jsonError("You don't manage that registry.", 403);
   }
 
+  const since = new Date(Date.now() - UNDO_WINDOW_MS);
   const { data: removed, error } = await supabase
     .from("registry_items")
     .delete()
     .eq("registry_id", registryId)
     .in("id", itemIds)
     .eq("quantity_fulfilled", 0)
-    .gte("created_at", new Date(Date.now() - UNDO_WINDOW_MS).toISOString())
-    .select("id");
+    .gte("created_at", since.toISOString())
+    .select("id, category_id");
   if (error) return jsonError("Couldn't remove the items.", 500);
+  // The add may have made categories for these items. Take away the ones they leave empty.
+  const emptied = (removed ?? []).map((row) => row.category_id as string | null).filter((id) => id !== null);
+  await removeEmptiedCategories(supabase, registryId, emptied, since);
 
   revalidatePath(`/dashboard/registry/${registryId}`);
   const response: UndoResponse = { removed: removed?.length ?? 0 };

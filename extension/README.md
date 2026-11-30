@@ -86,7 +86,7 @@ Everything store-specific is in `src/lib/retailers.ts`: link rules, product IDs,
 | Amazon | The owner's "Your registry" page | Yes: all 29 items, with links, names and pictures; prices for all but unavailable items |
 | Walmart | The registry page | Yes: all 23 items; prices for all but out-of-stock items |
 | Target | The owner's view, `gift-registry/my-registry` | Partly. On November 29, 2026 the reader found 23 of 24 items on a real owner view, with links, names, prices and pictures. The 24th was discontinued. Not yet checked through the installed extension. The guest view has no item links, so the popup asks for the owner's view |
-| Pottery Barn Kids | Registry pages | No |
+| Pottery Barn Kids | The registry page, `registry/<id>/registry-list.html` | Yes: on November 30, 2026 the reader, run on a real 3-item registry page, read every item's link, name, price, picture and how many were asked for. Each item's link has its price on the end of its label, which the reader takes off. There's no saved copy of the page for the tests yet |
 | Babylist | Not as a store | Read through its API instead. See "Babylist" below |
 
 The reader (`src/reader.ts`) works the same way for every store: it finds the registry item links by the store's rules, then reads each item from the smallest part of the page around its links that holds no other item. It doesn't depend on a store's class names, but a redesign can still break it.
