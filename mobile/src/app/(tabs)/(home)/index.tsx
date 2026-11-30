@@ -13,6 +13,7 @@ import { ListUpdates } from "@/components/home/list-updates";
 import { NeedsYou } from "@/components/home/needs-you";
 import { PlayUpdateNotice } from "@/components/play-update-notice";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage, homeLists, useDashboard } from "@/lib/data";
 import { Grid, pageContent, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -36,6 +37,7 @@ export default function HomeScreen() {
   const theme = useTheme();
   const dashboard = useDashboard();
   const pull = usePullToRefresh(dashboard.refetch);
+  const update = useUpdateStatus(dashboard, pull.refreshing);
   const data = dashboard.data;
   const wide = useWideWindow();
 
@@ -48,6 +50,8 @@ export default function HomeScreen() {
   const header = (
     <Stack.Screen
       options={{
+        // "Updating…" while a saved copy reloads (src/components/update-status.tsx).
+        ...updatingHeader(update, theme.textSecondary, { largeTitle: true }),
         headerRight: () => (
           <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
             <IconButton icon="add" accessibilityLabel="Start something new" onPress={() => router.push("/new")} />
@@ -109,6 +113,8 @@ export default function HomeScreen() {
       >
         {/* A newer build on Google Play. Android only. */}
         <PlayUpdateNotice />
+
+        {update === "failed" ? <UpdateFailedNotice onRetry={() => dashboard.refetch()} /> : null}
 
         {featured ? <FeaturedEvent event={featured.event} when={featured.when} /> : null}
 

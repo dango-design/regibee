@@ -10,6 +10,7 @@ import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native
 import { ListCoverCard } from "@/components/home/list-cover-card";
 import { ListOrderRows } from "@/components/list-order-rows";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState, Text } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage, homeLists, useDashboard, useSaveListOrder } from "@/lib/data";
 import { Grid, pageContent, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -19,6 +20,7 @@ export default function GiftListsScreen() {
   const theme = useTheme();
   const dashboard = useDashboard();
   const pull = usePullToRefresh(dashboard.refetch);
+  const update = useUpdateStatus(dashboard, pull.refreshing);
   const data = dashboard.data;
   const lists = data ? homeLists(data) : [];
   const [reordering, setReordering] = useState(false);
@@ -31,6 +33,8 @@ export default function GiftListsScreen() {
     <>
       <Stack.Screen
         options={{
+          // "Updating…" while a saved copy reloads (src/components/update-status.tsx).
+          ...updatingHeader(update, theme.textSecondary, { largeTitle: true }),
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
               {canReorder ? (
@@ -58,6 +62,7 @@ export default function GiftListsScreen() {
         contentContainerStyle={pageContent({ padding: spacing.lg, paddingTop: spacing.xs, gap: spacing.xl, flexGrow: 1 }, WIDE_PAGE_WIDTH)}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
+        {data && update === "failed" ? <UpdateFailedNotice onRetry={() => dashboard.refetch()} /> : null}
         {!data ? (
           dashboard.isPending ? (
             <LoadingState />

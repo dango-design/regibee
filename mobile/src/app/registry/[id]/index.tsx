@@ -53,6 +53,7 @@ import {
   Text,
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import {
   errorMessage,
   removeItemWording,
@@ -84,6 +85,7 @@ export default function RegistryScreen() {
   const insets = useSafeAreaInsets();
   const registry = useRegistry(id);
   const pull = usePullToRefresh(registry.refetch);
+  const update = useUpdateStatus(registry, pull.refreshing);
   const [categoryFilter, setCategoryFilter] = useState<string | "all">("all");
   // The header shows the list's name once the band's title has scrolled away.
   const [scrolled, setScrolled] = useState(false);
@@ -263,6 +265,11 @@ export default function RegistryScreen() {
         categoryFilter={categoryFilter}
         onCategory={setCategoryFilter}
         bandTop={insets.top}
+        notice={
+          update === "failed" ? (
+            <UpdateFailedNotice title="Couldn't update this list" onRetry={() => registry.refetch()} />
+          ) : null
+        }
       />
       {fundsAt === "top" ? funds : null}
     </>
@@ -273,6 +280,7 @@ export default function RegistryScreen() {
   // gone by about 120 points down the band.
   const band = listHeader(headerChoice(r.settings));
   const bandColor = theme.dark ? band.color.dark.bg : band.color.light.bg;
+  const bandInk = theme.dark ? band.color.dark.ink : band.color.light.ink;
   const restOffset = Platform.OS === "ios" ? -(insets.top + 44) : 0;
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = e.nativeEvent.contentOffset.y - restOffset > 120;
@@ -284,6 +292,8 @@ export default function RegistryScreen() {
       <Stack.Screen
         options={{
           title: scrolled ? r.title : "",
+          // The title spot is empty at the top of the list, so the reload says so there.
+          ...updatingHeader(update, scrolled ? theme.textSecondary : bandInk),
           // At the top, the header takes the band's colour, so the band
           // starts at the top of the screen.
           headerStyle: { backgroundColor: scrolled ? theme.background : bandColor },
@@ -450,12 +460,15 @@ function ListHeader({
   categoryFilter,
   onCategory,
   bandTop,
+  notice,
 }: {
   detail: RegistryDetail;
   categoryFilter: string;
   onCategory: (id: string) => void;
   /** How far the band reaches up behind the header and status bar. */
   bandTop: number;
+  /** Shown under the card, such as when the list couldn't be updated. */
+  notice?: React.ReactNode;
 }) {
   const theme = useTheme();
   const r = detail.registry;
@@ -499,6 +512,7 @@ function ListHeader({
           the middle of a wide screen. */}
       <View style={[column(), { marginTop: -CARD_OVERLAP }]}>
         <SummaryCard detail={detail} />
+        {notice ? <View style={{ paddingTop: spacing.md }}>{notice}</View> : null}
       </View>
 
       {usedCategories.length > 1 ? (
