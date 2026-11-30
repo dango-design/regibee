@@ -77,7 +77,7 @@ export interface DemoSuggestion {
   notes: string | null;
   suggested_by_name: string;
   suggested_by_email: string | null;
-  status: "pending" | "accepted" | "declined";
+  status: "pending" | "offering" | "added" | "accepted" | "declined";
   created_at: string;
 }
 
