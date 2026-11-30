@@ -14,6 +14,7 @@ import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Button, Card, Divider, ErrorState, haptic, LoadingState, Pill, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useAccountPage, useRunPeopleAction } from "@/lib/people-data";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
@@ -23,6 +24,7 @@ export default function FollowsScreen() {
   const theme = useTheme();
   const page = useAccountPage();
   const pull = usePullToRefresh(page.refetch);
+  const update = useUpdateStatus(page, pull.refreshing);
   const { run } = useRunPeopleAction();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export default function FollowsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Follows" }} />
+      <Stack.Screen options={{ title: "Follows", ...updatingHeader(update, theme.textSecondary) }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
@@ -158,6 +160,7 @@ export default function FollowsScreen() {
           />
         }
       >
+        {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
         {error ? (
           <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
             {error}

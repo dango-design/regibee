@@ -9,6 +9,7 @@ import { ListCoverCard } from "@/components/home/list-cover-card";
 import { ListOrderRows } from "@/components/list-order-rows";
 import { PlayUpdateNotice } from "@/components/play-update-notice";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState, Text } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage, homeLists, useDashboard, useSaveListOrder } from "@/lib/data";
 import { Grid, pageContent, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -25,6 +26,7 @@ export default function HomeScreen() {
   const theme = useTheme();
   const dashboard = useDashboard();
   const pull = usePullToRefresh(dashboard.refetch);
+  const update = useUpdateStatus(dashboard, pull.refreshing);
   const data = dashboard.data;
   // Every list they own or help manage, in their order. A list someone else
   // also manages shows their faces on its card.
@@ -106,6 +108,7 @@ export default function HomeScreen() {
     <>
       <Stack.Screen
         options={{
+          ...updatingHeader(update, theme.textSecondary, { largeTitle: true }),
           headerRight: () => (
             <IconButton icon="add" accessibilityLabel="Start something new" onPress={() => router.push("/new")} />
           ),
@@ -128,6 +131,7 @@ export default function HomeScreen() {
           )
         ) : (
           <>
+            {update === "failed" ? <UpdateFailedNotice onRetry={() => dashboard.refetch()} /> : null}
             {notes}
             {wide && hasLists && (data.upcomingEvents?.length ?? 0) > 0 ? (
               // A wide screen: what's coming up goes in a column at the right
