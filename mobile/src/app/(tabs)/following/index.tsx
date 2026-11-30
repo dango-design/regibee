@@ -1,4 +1,4 @@
-// The Following tab: finding people, birthdays coming up, lists shared with
+// The Friends tab (route "following"): finding people, birthdays coming up, lists shared with
 // your groups, and the lists of people who approved your follow. The
 // website's (src/components/following-feed.tsx, people-search.tsx and
 // birthdays-coming-up.tsx), from the same loader (src/lib/people-page.ts).
@@ -287,7 +287,7 @@ function PeopleSearch() {
       }
     };
     // Someone you already follow shows as "Following" with no button, as on
-    // the website. Unfollowing is on the Account tab.
+    // the website. Unfollowing is on the Account screen.
     if (person.state === "none") go("follows.requestFollow", "pending");
     else if (person.state === "pending")
       Alert.alert(`Withdraw your request to follow ${name}?`, undefined, [
