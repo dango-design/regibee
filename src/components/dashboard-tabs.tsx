@@ -89,9 +89,10 @@ export function DashboardTabs({
     <div className="container mx-auto px-4 pt-6">
       <nav aria-label="Dashboard">
         {/* On phones the five tabs share the width by the length of their
-            labels, in a smaller size, so "Gift lists" stays on one line.
-            A phone too narrow for them scrolls them sideways. */}
-        <ul className="scrollbar-hide flex gap-3 border-b border-secondary max-sm:overflow-x-auto sm:gap-8">
+            labels, in a smaller size and closer together, so all five fit on
+            a 320px phone and "Gift lists" stays on one line. A narrower
+            screen scrolls them sideways. */}
+        <ul className="scrollbar-hide flex gap-2 border-b border-secondary max-sm:overflow-x-auto sm:gap-8">
           {tabs.map((tab) => {
             const current =
               currentHref === tab.href || (tab.hasViews && currentHref.startsWith(`${tab.href}/`));
@@ -102,7 +103,7 @@ export function DashboardTabs({
                   onNavigate={() => setClickedHref(tab.href)}
                   aria-current={current ? "page" : undefined}
                   className={cx(
-                    "relative flex min-h-12 w-full items-center justify-center font-display text-[15px] font-semibold whitespace-nowrap outline-focus-ring sm:text-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 sm:justify-start",
+                    "relative flex min-h-12 w-full items-center justify-center font-display text-[15px] font-semibold max-[359px]:text-sm whitespace-nowrap outline-focus-ring sm:text-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 sm:justify-start",
                     current ? "text-primary" : "text-tertiary hover:text-primary",
                   )}
                 >
