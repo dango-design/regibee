@@ -6,7 +6,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 
-import type { PerkTone, StorePerksRow } from "@shared/store-perks";
+import { canMarkRequested, welcomeBoxLabel, type PerkTone, type StorePerksRow } from "@shared/store-perks";
 
 import { Notice } from "@/components/notice";
 import { Button, Card, ErrorState, LoadingState, Pill, Section, SwitchRow, Text } from "@/components/ui";
@@ -114,16 +114,14 @@ export default function PerksScreen() {
                   <Pill
                     tone={box === "done" ? "neutral" : box === "waiting" ? "neutral" : "success"}
                     icon={box === "done" ? "check" : undefined}
-                    label={`${capitalize(row.welcomeBox.name)} · ${
-                      box === "done" ? "Requested" : box === "waiting" ? "After first gift" : "Ready to request"
-                    }`}
+                    label={`${capitalize(row.welcomeBox.name)} · ${welcomeBoxLabel(row.welcomeBox)}`}
                   />
                 ) : null}
                 {row.perks.map((p) => (
                   <Pill key={p.label} tone={PILL_TONE[p.tone]} icon={p.tone === "done" ? "check" : undefined} label={`${p.label} · ${p.status}`} />
                 ))}
               </View>
-              {box === "ready" && !row.welcomeBox?.afterGift ? (
+              {row.welcomeBox && canMarkRequested(row.welcomeBox) ? (
                 <Button title="I requested it" size="small" variant="secondary" onPress={() => done(row.storeId, true)} />
               ) : null}
               {box === "done" ? <Button title="Undo" size="small" variant="ghost" onPress={() => done(row.storeId, false)} /> : null}

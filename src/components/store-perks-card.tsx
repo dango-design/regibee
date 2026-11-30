@@ -8,7 +8,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { updateStorePerks } from "@/lib/actions/registry";
 import { cn } from "@/lib/utils";
 import type { StoreId } from "@/lib/retailers";
-import type { PerkTone, StorePerksRow } from "@/lib/store-perks";
+import {
+  canMarkRequested,
+  welcomeBoxLabel,
+  welcomeBoxStatus,
+  type PerkTone,
+  type StorePerksRow,
+} from "@/lib/store-perks";
 import { registrySettingsHref } from "@/lib/registry-settings-sections";
 
 type SaveAction = (
@@ -112,8 +118,7 @@ export function StorePerksCard({
   // undoing it) shows straight away.
   const welcomeStatus = (row: StorePerksRow): "waiting" | "ready" | "done" | null => {
     if (!row.welcomeBox) return null;
-    if (done.has(row.storeId)) return "done";
-    return row.welcomeBox.afterGift && row.giftCount === 0 ? "waiting" : "ready";
+    return welcomeBoxStatus({ ...row.welcomeBox, done: done.has(row.storeId), giftCount: row.giftCount });
   };
 
   // Welcome boxes a reserved gift has unlocked get a banner, since that's news.
@@ -205,13 +210,7 @@ export function StorePerksCard({
                     {row.welcomeBox && status && (
                       <PerkPill
                         label={capitalize(row.welcomeBox.name)}
-                        status={
-                          status === "done"
-                            ? "Requested"
-                            : status === "waiting"
-                              ? "After first gift"
-                              : "Ready to request"
-                        }
+                        status={welcomeBoxLabel({ status, needs: row.welcomeBox.needs })}
                         tone={status === "done" ? "done" : status === "waiting" ? "waiting" : "ready"}
                       />
                     )}
@@ -220,7 +219,7 @@ export function StorePerksCard({
                     ))}
                   </ul>
                   {/* Boxes a gift unlocked already have the banner's button. */}
-                  {status === "ready" && !row.welcomeBox?.afterGift && (
+                  {row.welcomeBox && status && canMarkRequested({ ...row.welcomeBox, status }) && (
                     <button
                       type="button"
                       disabled={saving}
