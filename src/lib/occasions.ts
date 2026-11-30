@@ -368,7 +368,7 @@ export function listTitleFor(occasion: Occasion, name: string): string {
  * - everyone: everyone gives everyone. Each guest links a wishlist when they RSVP.
  * - exchange: draw names (a Secret Santa).
  * - signup: a sign-up sheet, for things to bring or days to help (src/lib/signups.ts).
- * - no_gifts: a "No gifts, please" note.
+ * - no_gifts: nothing about gifts on the invitation, not even a note.
  * - later: nothing about gifts yet. The picker's Skip button sends this, so
  *   every occasion allows it.
  */
@@ -384,7 +384,7 @@ export const GIFT_PLAN_LABELS: Record<GiftPlan, { label: string; hint: string }>
   },
   exchange: { label: "Draw names", hint: "Each person gives one gift to the name they draw." },
   signup: { label: "A sign-up sheet", hint: "Guests pick what to bring, or a day to help." },
-  no_gifts: { label: "No gifts", hint: "The invitation says \"No gifts, please.\"" },
+  no_gifts: { label: "No gifts", hint: "Nothing about gifts on the invitation." },
   later: { label: "Decide later", hint: "Set up gifts from the event later." },
 };
 
@@ -492,9 +492,6 @@ export function startingExchange(id: string): { on: boolean; kind: "draw" | "eve
   const exchange = isOccasionId(id) ? occasionFor(id).defaults?.exchange : undefined;
   return { on: Boolean(exchange), kind: exchange ?? "everyone" };
 }
-
-/** The note a "No gifts" plan puts on the invitation. */
-export const NO_GIFTS_NOTE = "No gifts, please. Your company is the best present.";
 
 /** What the name field asks, by who it's for. Null when it's not asked. */
 export function nameLabelFor(audience: Audience): string | null {
