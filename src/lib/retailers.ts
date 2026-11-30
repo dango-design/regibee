@@ -29,6 +29,8 @@ interface LinkRules {
    * registry link and a plain link to the same product count as one item.
    */
   productId: RegExp;
+  /** The store's registry and list pages, which hold many items. A link to one isn't an item link. */
+  listPath: RegExp;
 }
 
 /**
@@ -54,6 +56,8 @@ export interface StoreInfo {
   links?: LinkRules;
   /** The copy-link step that says which page to copy from, when it matters. */
   openRegistryStep?: string;
+  /** The copy-link step that says how to copy the item's link, when the store's registry page has no item links to copy. */
+  copyItemLinkStep?: string;
   /** Missing when the extension can't read this store's registry yet. Needs `links` too. */
   registryPage?: RegistryPage;
 }
@@ -78,6 +82,7 @@ export const STORES: StoreInfo[] = [
       productPath: /\/(dp|gp\/product|clp)\//i,
       hosts: ["amazon.com"],
       productId: /\/(?:dp|gp\/product|clp)\/([A-Z0-9]{10})(?=[/?#]|$)/i,
+      listPath: /^\/(baby-reg|registries|hz\/wishlist)(\/|$)/i,
     },
     openRegistryStep:
       'Open the "Your registry" page on amazon.com, not the registry home page.',
@@ -105,9 +110,15 @@ export const STORES: StoreInfo[] = [
       productPath: /^\/p\//i,
       hosts: ["target.com"],
       productId: /\/A-(\d+)(?=[/?#]|$)/i,
+      listPath: /^\/gift-registry(\/|$)/i,
     },
     openRegistryStep:
       "Open your own registry view at target.com/gift-registry/my-registry, not the guest view.",
+    // Target's registry page has no item links to right-click, and the
+    // page's own address is the whole registry's. Opening an item gives its
+    // registry link.
+    copyItemLinkStep:
+      "Click the item to open it, then copy the address from the top of the browser. On a phone, use Share, then Copy.",
     // Checked on a real owner view on 2026-11-29: each item is a card with
     // the product's path and Target's id for the item, and the extension
     // builds the registry link from those (see targetRegistryItemLink). Still
@@ -133,6 +144,7 @@ export const STORES: StoreInfo[] = [
       productPath: /^\/ip\//i,
       hosts: ["walmart.com"],
       productId: /^\/ip\/(?:[^/?#]+\/)?(\d+)(?=[/?#]|$)/i,
+      listPath: /^\/(registry|lists)(\/|$)/i,
     },
     // Checked on a real registry: the registry page lists every item with its
     // registry link, even without signing in.
@@ -154,6 +166,7 @@ export const STORES: StoreInfo[] = [
       productPath: /^\/products\//i,
       hosts: ["potterybarnkids.com"],
       productId: /^\/products\/([^/?#]+)/i,
+      listPath: /^\/registry(\/|$)/i,
     },
     // The owner's registry page is /registry/<id>/registry-list.html. Each
     // item's name link has the price on the end of its aria-label, which
@@ -251,6 +264,22 @@ export function classifyStoreLink(
 }
 
 /**
+ * The store whose registry or list page this link opens, or null. Such a link
+ * holds every item on the registry, so a guest sent there has to find the
+ * item themselves. It's "unknown" to classifyStoreLink.
+ */
+export function storeListPageFor(raw: string | null | undefined): StoreInfo | null {
+  const url = parseUrl(raw);
+  if (!url) return null;
+  const store = detectStore(url.toString());
+  const rules = store?.links;
+  if (!store || !rules) return null;
+  const hostname = url.hostname.toLowerCase();
+  if (!rules.hosts.some((h) => hostMatches(hostname, h))) return null;
+  return rules.listPath.test(url.pathname) ? store : null;
+}
+
+/**
  * The store whose registry a gift bought through this link counts toward, or
  * null. A registry item link counts on its own. A link we can't classify, such
  * as a short link, counts only if the owner linked that store.
@@ -330,6 +359,69 @@ export function targetRegistryItemLink(productPath: string, pageUrl: string, ite
   return link.toString();
 }
 
+/** A name's words, lowercased, without punctuation or marks like ™. */
+function nameWords(title: string | null | undefined): string[] {
+  return (title ?? "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f™®©]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/**
+ * Whether two names are for the same item: the same words, or every word of
+ * the shorter one is in the longer one. A one-word name only matches the same
+ * one word, since "Stroller" fits too many items.
+ */
+export function sameItemName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
+  if (short.length === 0) return false;
+  if (short.length === 1 && long.length !== 1) return false;
+  const words = new Set(long);
+  return short.every((w) => words.has(w));
+}
+
+/**
+ * Items on a list whose link opens a store's whole registry page, matched by
+ * name to the items read from that store's registry, so each can get its own
+ * registry link. The page's link names no product, so the name is all there
+ * is to go on. A match counts only when it's the one match both ways, and
+ * the product isn't on the list already.
+ */
+export function planRegistryPageSwaps(
+  existing: { id: string; title: string; external_url: string | null }[],
+  incoming: { url: string; title?: string | null }[]
+): { id: string; title: string; key: string; from: string; to: string }[] {
+  const onList = new Set(existing.map((row) => storeItemKey(row.external_url)).filter((key) => key !== null));
+  const candidates: { key: string; url: string; title: string; store: StoreId }[] = [];
+  const seen = new Set<string>();
+  for (const item of incoming) {
+    const key = storeItemKey(item.url);
+    const link = classifyStoreLink(item.url);
+    if (!key || !item.title || link?.kind !== "registry" || onList.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    candidates.push({ key, url: item.url, title: item.title, store: link.store.id });
+  }
+  if (candidates.length === 0) return [];
+
+  const rows = existing.filter((row) => storeListPageFor(row.external_url));
+  const matchesFor = (row: (typeof rows)[number]) => {
+    const store = storeListPageFor(row.external_url)!.id;
+    return candidates.filter((c) => c.store === store && sameItemName(row.title, c.title));
+  };
+  const swaps: { id: string; title: string; key: string; from: string; to: string }[] = [];
+  for (const row of rows) {
+    const matches = matchesFor(row);
+    if (matches.length !== 1) continue;
+    const [match] = matches;
+    // Two list items that both fit this one product: leave both.
+    if (rows.some((other) => other.id !== row.id && matchesFor(other).some((c) => c.key === match.key))) continue;
+    swaps.push({ id: row.id, title: row.title, key: match.key, from: row.external_url!, to: match.url });
+  }
+  return swaps;
+}
+
 /** Stores the browser extension can read registries from. */
 export const EXTENSION_STORES: StoreInfo[] = STORES.filter((s) => s.links && s.registryPage);
 
@@ -394,7 +486,8 @@ export function copyLinkSteps(store: StoreInfo): string[] {
   return [
     `Add the item to your ${store.name} registry.`,
     store.openRegistryStep ?? `Open your registry on ${store.domain}.`,
-    "Right-click the item's name and choose Copy Link Address. On a phone, press and hold the name instead.",
+    store.copyItemLinkStep ??
+      "Right-click the item's name and choose Copy Link Address. On a phone, press and hold the name instead.",
     "Paste the link here.",
   ];
 }

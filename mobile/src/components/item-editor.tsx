@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   classifyStoreLink,
+  storeListPageFor,
   copyLinkSteps,
   storesWithRegistryLinks,
   type RetailerRegistry,
@@ -1276,7 +1277,9 @@ function StoreLinkStatus({
   // Only warn when the owner has a registry at this store. Otherwise the
   // warning would be noise.
   const linked = linkedRegistries.find((r) => r.store === store.id);
-  if (!linked && !registryLinkStores.includes(store.id)) {
+  // The address of the store's registry page, not of an item on it.
+  const listPage = !!storeListPageFor(link);
+  if (!listPage && !linked && !registryLinkStores.includes(store.id)) {
     // The website opens Settings in a new tab and keeps the dialog. Here
     // Settings is another screen, so ask before leaving the form.
     const openSettings = () =>
@@ -1317,7 +1320,7 @@ function StoreLinkStatus({
       </View>
     );
   }
-  if (kind !== "plain") return null;
+  if (!listPage && kind !== "plain") return null;
 
   const color = { color: theme.onAccentSoft };
   return (
@@ -1326,13 +1329,15 @@ function StoreLinkStatus({
       <View style={{ flex: 1, gap: spacing.sm }}>
         <Text variant="footnote" style={color}>
           <Text variant="footnote" style={[color, { fontWeight: "600" }]}>
-            This looks like a regular {store.name} link.
+            {listPage ? `This link opens a whole ${store.name} registry.` : `This looks like a regular ${store.name} link.`}
           </Text>{" "}
-          Gifts bought through it may not count toward your {store.name} registry.
+          {listPage
+            ? "Guests would have to find the item there."
+            : `Gifts bought through it may not count toward your ${store.name} registry.`}
         </Text>
         <View style={{ gap: 2 }}>
           <Text variant="footnote" style={[color, { fontWeight: "600" }]}>
-            To use your registry link instead
+            {listPage ? "To use the item's link instead" : "To use your registry link instead"}
           </Text>
           {copyLinkSteps(store).map((step, index) => (
             <Text key={step} variant="footnote" style={color}>
