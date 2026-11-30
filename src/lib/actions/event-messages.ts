@@ -11,8 +11,10 @@ import {
   MAX_MESSAGES_PER_DAY,
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
+  cleanUpdateEdit,
   isMessageAudience,
   messageRecipients,
+  showsOnInvitation,
   type MessageAudience,
 } from "@/lib/event-updates";
 
@@ -99,4 +101,75 @@ export async function sendEventMessage(
   revalidatePath(`/e/${event.slug}`);
   if (error) return { error: `${error} ${sent} sent.` };
   return { error: null, sent };
+}
+
+/**
+ * The update a host may edit or delete: one of this event's, still posted,
+ * that the invitation shows. Day-before reminders aren't on the invitation,
+ * so there's nothing of theirs to change.
+ */
+async function updateForHost(eventId: string, messageId: string) {
+  const { user, error: authError } = await requireAccount();
+  if (authError || !user) return { error: authError ?? "You need an account to do this." } as const;
+  const found = await getEventForManager(eventId, user.id);
+  if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
+  const { data } = await supabaseAdmin
+    .from("event_messages")
+    .select("id, kind, body")
+    .eq("id", messageId)
+    .eq("event_id", eventId)
+    .is("removed_at", null)
+    .maybeSingle();
+  const update = data as { id: string; kind: "message" | "change" | "reminder"; body: string | null } | null;
+  if (!update || !showsOnInvitation(update)) return { error: "That update isn't on the invitation anymore." } as const;
+  return { error: null, event: found.event, kind: update.kind as "message" | "change" } as const;
+}
+
+/**
+ * Changes the words of an update on the invitation: a message's subject and
+ * body, or the line about a new date, time or place. Emails already sent stay
+ * as they were, and nobody is emailed again.
+ */
+export async function editEventUpdate(
+  eventId: string,
+  messageId: string,
+  input: { subject?: string; body: string },
+): Promise<Result> {
+  const access = await updateForHost(eventId, messageId);
+  if (access.error !== null) return { error: access.error };
+  const edit = cleanUpdateEdit(access.kind, input ?? { body: "" });
+  if (edit.error !== null) return { error: edit.error };
+  const { error } = await supabaseAdmin
+    .from("event_messages")
+    .update(edit.fields)
+    .eq("id", messageId)
+    .eq("event_id", eventId);
+  if (error) {
+    console.error("[event-messages] Failed to edit an update:", error);
+    return { error: "That didn't save. Try again." };
+  }
+  revalidatePath(`/dashboard/events/${eventId}`);
+  revalidatePath(`/e/${access.event.slug}`);
+  return { error: null };
+}
+
+/**
+ * Takes an update off the invitation and the host's page. The row stays,
+ * marked removed, so it still counts toward the day's messages.
+ */
+export async function deleteEventUpdate(eventId: string, messageId: string): Promise<Result> {
+  const access = await updateForHost(eventId, messageId);
+  if (access.error !== null) return { error: access.error };
+  const { error } = await supabaseAdmin
+    .from("event_messages")
+    .update({ removed_at: new Date().toISOString() })
+    .eq("id", messageId)
+    .eq("event_id", eventId);
+  if (error) {
+    console.error("[event-messages] Failed to delete an update:", error);
+    return { error: "That wasn't deleted. Try again." };
+  }
+  revalidatePath(`/dashboard/events/${eventId}`);
+  revalidatePath(`/e/${access.event.slug}`);
+  return { error: null };
 }

@@ -253,6 +253,107 @@ test("with nobody to email, the host's message is posted on the invitation", asy
   await expect(updates.getByText("Come in through the side gate.")).toBeVisible();
 });
 
+test("the host edits an update's words, then deletes it", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event, guests } = await createEvent(host.id, { event_type: "baby_shower" }, [
+    { name: "Texted", email: null, rsvp_status: "yes" },
+  ]);
+  const { error } = await db.from("event_messages").insert({
+    event_id: event.id,
+    sent_by: host.id,
+    kind: "message",
+    audience: "going",
+    subject: "Parking",
+    body: "Parking is behind the building.",
+    recipients: 0,
+  });
+  if (error) throw error;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    await page.getByRole("button", { name: 'Edit "Parking"' }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("textbox", { name: "Subject" }).fill("Where to park");
+  await dialog.getByRole("textbox", { name: "Message" }).fill("Park on Rose Street.");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Where to park")).toBeVisible();
+
+  // The guest sees the new words.
+  await page.goto(guests[0].rsvpPath);
+  const updates = page.getByRole("region", { name: "Updates from the host" });
+  await expect(updates.getByText("Where to park")).toBeVisible();
+  await expect(updates.getByText("Park on Rose Street.")).toBeVisible();
+  await expect(page.getByText("Parking is behind the building.")).toBeHidden();
+
+  // Deleting takes it off the invitation and the host's page.
+  await page.goto(`/dashboard/events/${event.id}`);
+  await expect(async () => {
+    await page.getByRole("button", { name: 'Delete "Where to park"' }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Delete update" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Where to park")).toBeHidden();
+  await page.goto(guests[0].rsvpPath);
+  await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Updates from the host" })).toBeHidden();
+  // The row stays, so it still counts toward the day's messages.
+  const { data: rows } = await db.from("event_messages").select("removed_at").eq("event_id", event.id);
+  expect(rows).toHaveLength(1);
+  expect(rows![0].removed_at).not.toBeNull();
+});
+
+test("a guest invited after a new time doesn't see it as an update", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const hour = 60 * 60 * 1000;
+  const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Early", email: uniqueEmail("early"), invited_at: new Date(Date.now() - 48 * hour).toISOString() },
+    { name: "Late", email: uniqueEmail("late"), invited_at: new Date(Date.now() - hour).toISOString() },
+  ]);
+  const posted = new Date(Date.now() - 24 * hour).toISOString();
+  const { error } = await db.from("event_messages").insert([
+    {
+      event_id: event.id,
+      sent_by: host.id,
+      kind: "change",
+      audience: "not_declined",
+      subject: `New time: ${event.title}`,
+      body: "New time. It's now 3:30 PM.",
+      recipients: 1,
+      created_at: posted,
+    },
+    {
+      event_id: event.id,
+      sent_by: host.id,
+      kind: "message",
+      audience: "going",
+      subject: "Parking",
+      body: "Parking is behind the building.",
+      recipients: 0,
+      created_at: posted,
+    },
+  ]);
+  if (error) throw error;
+
+  const updates = page.getByRole("region", { name: "Updates from the host" });
+  await page.goto(guests[0].rsvpPath);
+  await expect(updates.getByText("New time. It's now 3:30 PM.")).toBeVisible();
+  await expect(updates.getByText("Parking is behind the building.")).toBeVisible();
+
+  // The later guest only ever saw the new time. The host's message still shows.
+  await page.goto(guests[1].rsvpPath);
+  await expect(updates.getByText("Parking is behind the building.")).toBeVisible();
+  await expect(updates.getByText("New time. It's now 3:30 PM.")).toBeHidden();
+
+  // The plain link has no guest to compare, so it shows both.
+  await page.goto(`/e/${event.slug}`);
+  await expect(updates.getByText("New time. It's now 3:30 PM.")).toBeVisible();
+});
+
 test("the day before, everyone going gets one reminder", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const tomorrow = nextDate(dateIn("America/Los_Angeles"));

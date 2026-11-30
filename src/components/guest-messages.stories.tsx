@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
 import { GuestMessages } from "./guest-messages";
 import { sampleEvent } from "@/lib/event-sample-data";
 import type { EventMessage } from "@/lib/event-updates";
@@ -23,7 +23,7 @@ const messages: EventMessage[] = [
     kind: "change",
     audience: "not_declined",
     subject: "New time: Remi's Baby Shower",
-    body: null,
+    body: "New time. It's now Saturday, March 14, 2026, 3:30 PM PDT.",
     recipients: 18,
     created_at: "2026-03-05T19:00:00Z",
   },
@@ -52,6 +52,8 @@ const meta: Meta<typeof GuestMessages> = {
     remindDayBefore: true,
     editHref: "#",
     sendAction: fn(async () => ({ error: null, sent: 12 })),
+    editAction: fn(async () => ({ error: null })),
+    deleteAction: fn(async () => ({ error: null })),
   },
   decorators: [
     (Story) => (
@@ -64,8 +66,73 @@ const meta: Meta<typeof GuestMessages> = {
 export default meta;
 type Story = StoryObj<typeof GuestMessages>;
 
-/** What went out: a message, the email about a new time, and the day-before reminder. */
-export const WithHistory: Story = {};
+/**
+ * What went out: a message, the email about a new time, and the day-before
+ * reminder. The two on the invitation can be edited or deleted.
+ */
+export const WithHistory: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("button", { name: /^Edit / })).toHaveLength(2);
+    await expect(canvas.getAllByRole("button", { name: /^Delete / })).toHaveLength(2);
+  },
+};
+
+/** Changing the words of a message that was already emailed. */
+export const EditingAMessage: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: 'Edit "Parking for Saturday"' }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText(/The email guests got stays the same/)).toBeInTheDocument();
+    await expect(dialog.getByRole("textbox", { name: /^Message/ })).toHaveValue("Parking on Sunnyside fills up fast.");
+  },
+};
+
+/** Saving sends the new subject and message. */
+export const SavingAnEdit: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: 'Edit "Parking for Saturday"' }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const message = dialog.getByRole("textbox", { name: /^Message/ });
+    // userEvent.type doesn't reach React in these fields (see create-registry-form.stories.tsx).
+    await fireEvent.input(message, { target: { value: "Park on Rose Street." } });
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.editAction).toHaveBeenCalledWith(sampleEvent.id, "m1", {
+      subject: "Parking for Saturday",
+      body: "Park on Rose Street.",
+    });
+  },
+};
+
+/** The line about a new time has no subject to edit, only the line. */
+export const EditingAChange: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /^Edit "New time/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("textbox", { name: /^What changed/ })).toHaveValue(
+      "New time. It's now Saturday, March 14, 2026, 3:30 PM PDT.",
+    );
+    await expect(dialog.queryByRole("textbox", { name: /^Subject/ })).not.toBeInTheDocument();
+  },
+};
+
+/** Deleting asks first, and says the emails stay. */
+export const DeletingAnUpdate: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: 'Delete "Parking for Saturday"' }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText(/Guests keep the email they got/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete update" }));
+    await expect(args.deleteAction).toHaveBeenCalledWith(sampleEvent.id, "m1");
+  },
+};
 
 /** Nothing sent yet, and the host turned the reminder off. */
 export const NothingSentYet: Story = {
