@@ -749,6 +749,25 @@ export function useAnswerSuggestion(registryId: string) {
   );
 }
 
+/** "Delete suggestion" in a suggestion's "…" menu. Rare: Decline is the usual answer. */
+export function useDeleteSuggestion(registryId: string) {
+  return useListChange<string>(
+    () => registryId,
+    async (suggestionId) => {
+      if (isDemo()) return demo.deleteSuggestion(registryId, suggestionId);
+      await act("registry.deleteSuggestion", form({ suggestionId }));
+    },
+    (detail, suggestionId) => {
+      const suggestions = detail.suggestions.filter((s) => s.id !== suggestionId);
+      return {
+        ...detail,
+        suggestions,
+        pendingSuggestions: suggestions.filter((s) => s.status === "pending" || s.status === "offering").length,
+      };
+    }
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Notices on a list
 // ---------------------------------------------------------------------------
