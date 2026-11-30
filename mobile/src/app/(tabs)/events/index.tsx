@@ -15,6 +15,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, IconButton, LoadingState, Pill, Section, Text } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { useEventsTab, useRunEventAction } from "@/lib/events-data";
@@ -28,6 +29,7 @@ export default function EventsScreen() {
   const { demo } = useSession();
   const tab = useEventsTab();
   const pull = usePullToRefresh(tab.refetch);
+  const update = useUpdateStatus(tab, pull.refreshing);
 
   if (demo) {
     return (
@@ -49,6 +51,7 @@ export default function EventsScreen() {
     <>
       <Stack.Screen
         options={{
+          ...updatingHeader(update, theme.textSecondary, { largeTitle: true }),
           headerRight: () => <IconButton icon="add" accessibilityLabel="Start something new" onPress={() => router.push({ pathname: "/new", params: { first: "events" } })} />,
         }}
       />
@@ -71,6 +74,7 @@ export default function EventsScreen() {
           )
         ) : (
           <>
+            {update === "failed" ? <UpdateFailedNotice onRetry={() => tab.refetch()} /> : null}
             {data.linked.length > 0 ? (
               <View style={{ gap: spacing.sm }}>
                 <Text variant="headline">Celebrating you</Text>

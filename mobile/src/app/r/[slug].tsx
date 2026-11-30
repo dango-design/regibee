@@ -42,6 +42,7 @@ import { Button, Card, EmptyState, Field, IconButton, LoadingState, ProgressBar,
 import { errorMessage } from "@/lib/data";
 import { formatDollars, formatPrice } from "@/lib/format";
 import { useConfirmGift, usePublicList, type EventLink } from "@/lib/public-list-data";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -82,6 +83,7 @@ export default function PublicListScreen() {
   const theme = useTheme();
   const page = usePublicList(slug, link);
   const pull = usePullToRefresh(page.refetch);
+  const update = useUpdateStatus(page, pull.refreshing);
   const confirm = useConfirmGift();
   const [sheet, setSheet] = useState<{ itemId: string; step: GiftStep } | null>(null);
   // The other sheets: one at a time, like the gift sheet.
@@ -177,6 +179,7 @@ export default function PublicListScreen() {
       <Stack.Screen
         options={{
           title: data.registry.title,
+          ...updatingHeader(update, theme.textSecondary),
           headerRight: () => <IconButton icon="share" accessibilityLabel="Share the list's link" onPress={share} />,
         }}
       />
@@ -188,6 +191,7 @@ export default function PublicListScreen() {
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         <PublicListHero page={data} />
+        {update === "failed" ? <UpdateFailedNotice title="Couldn't update this list" onRetry={() => page.refetch()} /> : null}
 
         {data.hideReservations ? <HiddenNotice page={data} /> : null}
         {data.santaFor ? (
