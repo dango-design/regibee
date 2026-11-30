@@ -81,9 +81,9 @@ test("joining a gift exchange leaves other lists alone", () => {
 
 const open = { quantity_needed: 2, quantity_fulfilled: 0, is_essential: false, is_parent_purchased: false };
 
-test("an open item says how many are still needed and offers its buttons", () => {
+test("an open item says how many are available and offers its buttons", () => {
   const s = guestItemStatus(open, { groupGiftsOn: true });
-  assert.equal(s.quantity, "2 of 2 still needed");
+  assert.equal(s.quantity, "2 of 2 available");
   assert.equal(s.tag, null);
   assert.equal(s.showsActions, true);
   assert.equal(s.canStartGroupGift, true);
@@ -136,7 +136,7 @@ test("an item the owners won't let guests cover is done for guests", () => {
   const bought = { ...open, is_parent_purchased: true, guests_can_cover: false };
   const s = guestItemStatus(bought, { selfPurchasedLabel: "Already bought" });
   assert.equal(s.availableToGift, 0);
-  assert.equal(s.quantity, "0 of 2 still needed");
+  assert.equal(s.quantity, "0 of 2 available");
   assert.deepEqual(s.tag, { kind: "parent-purchased", label: "Already bought" });
   assert.equal(s.showsActions, false);
   assert.equal(s.looksDone, true);

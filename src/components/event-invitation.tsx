@@ -421,7 +421,7 @@ export function EventInvitation({
                     linked.itemsLeft !== undefined
                       ? linked.itemsLeft === 0
                         ? "Every gift is taken"
-                        : `${linked.itemsLeft} ${linked.itemsLeft === 1 ? "gift" : "gifts"} still needed`
+                        : `${linked.itemsLeft} ${linked.itemsLeft === 1 ? "gift" : "gifts"} available`
                       : null,
                   ]
                     .filter(Boolean)
