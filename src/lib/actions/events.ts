@@ -103,7 +103,6 @@ import {
   sendListRequest,
 } from "@/lib/event-email";
 import {
-  NO_GIFTS_NOTE,
   giftPlansFor,
   isOccasionId,
   listTitleFor,
@@ -2564,7 +2563,8 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
       event_date: mealTrain ? null : date || null,
       ask_kids: Boolean(defaults?.askKids),
       rsvp_questions: defaultQuestions(defaults?.questions),
-      gift_note: input.gifts === "no_gifts" ? NO_GIFTS_NOTE : (defaults?.giftNote ?? null),
+      // "No gifts" puts nothing about gifts on the invitation, not even the occasion's note.
+      gift_note: input.gifts === "no_gifts" ? null : (defaults?.giftNote ?? null),
     })
     .select("*")
     .single();

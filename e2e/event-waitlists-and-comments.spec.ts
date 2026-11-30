@@ -181,24 +181,32 @@ test("Text invitations walks through guests with a number and marks only the one
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
-  await page.getByRole("button", { name: "Text 2" }).click();
   const dialog = page.getByRole("dialog", { name: "Text invitations" });
-  await expect(dialog.getByText("Ann", { exact: true })).toBeVisible();
+  // A click that lands before the page's scripts have loaded does nothing, so it's tried again.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Text 2" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  // Both guests were added at the same moment, so either can come first.
+  const shownFirst = dialog.getByText(/^(Ann|Ben)$/);
+  await expect(shownFirst).toBeVisible();
+  const [sent, skipped] = (await shownFirst.textContent()) === "Ann" ? ["Ann", "Ben"] : ["Ben", "Ann"];
+  const phones: Record<string, string> = { Ann: "4155550134", Ben: "4155550135" };
   const open = dialog.getByRole("link", { name: "Open Messages" });
-  await expect(open).toHaveAttribute("href", /^sms:4155550134&body=.*%3Fg%3D/);
+  await expect(open).toHaveAttribute("href", new RegExp(`^sms:${phones[sent]}&body=.*%3Fg%3D`));
   // An sms: link leaves the page in a real browser. Here only its click handler matters.
   await open.evaluate((a) => a.addEventListener("click", (e) => e.preventDefault(), { once: true }));
   await open.click();
   await dialog.getByRole("button", { name: "Sent" }).click();
-  await expect(dialog.getByText("Ben", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(skipped, { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Skip" }).click();
   await expect(dialog.getByText("Done. 1 guest marked as invited.")).toBeVisible();
 
-  const { data: saved } = await db.from("event_guests").select("name, invited_at").eq("event_id", event.id).order("name");
-  expect(saved?.map((g) => [g.name, Boolean(g.invited_at)])).toEqual([
-    ["Ann", true],
-    ["Ben", false],
-  ]);
+  const { data: saved } = await db.from("event_guests").select("name, invited_at").eq("event_id", event.id);
+  expect(Object.fromEntries((saved ?? []).map((g) => [g.name, Boolean(g.invited_at)]))).toEqual({
+    [sent]: true,
+    [skipped]: false,
+  });
 });
 
 test("co-hosts get the RSVP email too", async ({ page }) => {

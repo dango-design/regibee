@@ -41,7 +41,7 @@ export function NavRow({
         {label}
       </Text>
       {detail ? (
-        <Text variant="footnote" tone="tertiary">
+        <Text variant="footnote" tone="tertiary" numberOfLines={1} style={{ maxWidth: "60%" }}>
           {detail}
         </Text>
       ) : null}

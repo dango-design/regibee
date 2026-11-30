@@ -7,14 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import { deleteSuggestion } from "@/lib/actions/registry";
+import { acceptOffering, acceptSuggestion, declineSuggestion, deleteSuggestion } from "@/lib/actions/registry";
 import { SuggestionActions } from "./suggestion-actions";
 import { formatPrice } from "@/lib/money";
 
-type SuggestionStatus = "pending" | "offering" | "added" | "accepted" | "declined";
+export type SuggestionStatus = "pending" | "offering" | "added" | "accepted" | "declined";
 type FilterMode = "all" | SuggestionStatus;
 
-interface Suggestion {
+export interface Suggestion {
   id: string;
   title: string;
   external_url: string | null;
@@ -51,6 +51,18 @@ const TAG_LABELS: Record<SuggestionStatus, string> = {
   declined: "Declined",
 };
 
+/**
+ * What the inbox's buttons do. The owner's page saves through the server
+ * actions. The demo (/demo) passes its own, which change its copy in the
+ * browser, so both show the same inbox.
+ */
+export interface SuggestionHandlers {
+  add: (suggestion: Suggestion) => Promise<unknown>;
+  acceptOffering: (suggestion: Suggestion) => Promise<unknown>;
+  decline: (suggestion: Suggestion) => Promise<unknown>;
+  remove: (suggestion: Suggestion) => Promise<{ error?: string }>;
+}
+
 function deleteDescription(status: SuggestionStatus | undefined): string {
   if (status === "added") return "This can't be undone. The item you added from it stays on your list.";
   if (status === "pending" || status === "offering") return "This can't be undone. To say no, decline it instead.";
@@ -60,11 +72,30 @@ function deleteDescription(status: SuggestionStatus | undefined): string {
 export function SuggestionInbox({
   suggestions,
   registryId,
+  handlers,
 }: {
   suggestions: Suggestion[];
   registryId: string;
+  handlers?: SuggestionHandlers;
 }) {
   const router = useRouter();
+  const form = (suggestion: Suggestion) => {
+    const formData = new FormData();
+    formData.set("suggestionId", suggestion.id);
+    formData.set("registryId", registryId);
+    return formData;
+  };
+  const actions: SuggestionHandlers = handlers ?? {
+    add: (s) => acceptSuggestion(form(s)),
+    acceptOffering: (s) => acceptOffering(form(s)),
+    decline: (s) => declineSuggestion(form(s)),
+    remove: async (s) => {
+      const result = await deleteSuggestion(form(s));
+      if ("error" in result) return { error: result.error };
+      router.refresh();
+      return {};
+    },
+  };
   const [filter, setFilter] = useState<FilterMode>("all");
   // Deleting is rare, so it sits in each card's "…" menu and asks first.
   const [toDelete, setToDelete] = useState<Suggestion | null>(null);
@@ -75,16 +106,13 @@ export function SuggestionInbox({
     if (!toDelete) return;
     setDeleting(true);
     setDeleteError(undefined);
-    const formData = new FormData();
-    formData.set("suggestionId", toDelete.id);
-    const result = await deleteSuggestion(formData);
+    const result = await actions.remove(toDelete);
     setDeleting(false);
     if (result.error) {
       setDeleteError(result.error);
       return;
     }
     setToDelete(null);
-    router.refresh();
   }
 
   const filtered =
@@ -230,9 +258,10 @@ export function SuggestionInbox({
                         )}
                         {(suggestion.status === "pending" || suggestion.status === "offering") && (
                           <SuggestionActions
-                            suggestionId={suggestion.id}
-                            registryId={registryId}
                             status={suggestion.status}
+                            onAdd={() => actions.add(suggestion)}
+                            onAcceptOffering={() => actions.acceptOffering(suggestion)}
+                            onDecline={() => actions.decline(suggestion)}
                           />
                         )}
                       </div>

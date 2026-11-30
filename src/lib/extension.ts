@@ -12,6 +12,7 @@ import {
   type StoreId,
 } from "@/lib/retailers";
 import { titleKey, type ImportItem } from "@/lib/wishlist-import";
+import { withoutPriceTail } from "@/lib/store-item-name";
 
 export type { ImportItem } from "@/lib/wishlist-import";
 
@@ -333,8 +334,11 @@ export function parseStoreItem(
   // Keep the link as the store wrote it: the query string carries the registry tracking.
   const url = value.url.trim();
 
+  // Installed extensions read Pottery Barn Kids names with the price on the end. Take it off here too.
   const title =
-    typeof value.title === "string" ? value.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_LENGTH) : "";
+    typeof value.title === "string"
+      ? withoutPriceTail(value.title.replace(/\s+/g, " ").trim()).slice(0, MAX_TITLE_LENGTH)
+      : "";
   if (!title) return null;
 
   const price =

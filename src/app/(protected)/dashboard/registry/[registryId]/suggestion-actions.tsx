@@ -3,47 +3,27 @@
 import { useState } from "react";
 import { Plus, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { acceptSuggestion, acceptOffering, declineSuggestion } from "@/lib/actions/registry";
 
 type SuggestionStatus = "pending" | "offering" | "added" | "accepted" | "declined";
 
 interface SuggestionActionsProps {
-  suggestionId: string;
-  registryId: string;
   status: SuggestionStatus;
+  onAdd: () => Promise<unknown>;
+  onAcceptOffering: () => Promise<unknown>;
+  onDecline: () => Promise<unknown>;
 }
 
 export function SuggestionActions({
-  suggestionId,
-  registryId,
   status,
+  onAdd,
+  onAcceptOffering,
+  onDecline,
 }: SuggestionActionsProps) {
   const [loading, setLoading] = useState(false);
 
-  const handleAddToRegistry = async () => {
+  const run = (action: () => Promise<unknown>) => async () => {
     setLoading(true);
-    const formData = new FormData();
-    formData.set("suggestionId", suggestionId);
-    formData.set("registryId", registryId);
-    await acceptSuggestion(formData);
-    setLoading(false);
-  };
-
-  const handleAcceptOffering = async () => {
-    setLoading(true);
-    const formData = new FormData();
-    formData.set("suggestionId", suggestionId);
-    formData.set("registryId", registryId);
-    await acceptOffering(formData);
-    setLoading(false);
-  };
-
-  const handleDecline = async () => {
-    setLoading(true);
-    const formData = new FormData();
-    formData.set("suggestionId", suggestionId);
-    formData.set("registryId", registryId);
-    await declineSuggestion(formData);
+    await action();
     setLoading(false);
   };
 
@@ -53,14 +33,14 @@ export function SuggestionActions({
         <Button
           variant="destructive-outline"
           size="sm"
-          onClick={handleDecline}
+          onClick={run(onDecline)}
           disabled={loading}
         >
           Decline
         </Button>
         <Button
           size="sm"
-          onClick={handleAddToRegistry}
+          onClick={run(onAdd)}
           disabled={loading}
         >
           <span className="inline-flex items-center gap-1.5">
@@ -78,14 +58,14 @@ export function SuggestionActions({
         <Button
           variant="destructive-outline"
           size="sm"
-          onClick={handleDecline}
+          onClick={run(onDecline)}
           disabled={loading}
         >
           Decline
         </Button>
         <Button
           size="sm"
-          onClick={handleAcceptOffering}
+          onClick={run(onAcceptOffering)}
           disabled={loading}
         >
           <span className="inline-flex items-center gap-1.5">

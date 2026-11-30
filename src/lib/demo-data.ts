@@ -845,6 +845,17 @@ export function demoSuggestions(today: string) {
       created_at: at(3, "09:15"),
     },
     {
+      id: "suggestion-5",
+      title: "Wooden Play Gym",
+      external_url: "https://www.example.com/play-gym",
+      price: 89.99,
+      notes: "I'd love to get this one for you!",
+      suggested_by_name: "Neighbor Tin Man",
+      suggested_by_email: null,
+      status: "offering" as const,
+      created_at: at(4, "10:30"),
+    },
+    {
       id: "suggestion-3",
       title: "Baby Björn Bouncer Bliss",
       external_url: null,
@@ -852,7 +863,7 @@ export function demoSuggestions(today: string) {
       notes: null,
       suggested_by_name: "Coworker Lion",
       suggested_by_email: "lion@example.com",
-      status: "accepted" as const,
+      status: "added" as const,
       created_at: at(6, "11:00"),
     },
     {

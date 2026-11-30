@@ -4,6 +4,7 @@ import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@
 import { importItemKey, isUuid, MAX_ITEMS_PER_REQUEST, type ImportResponse } from "@/lib/extension";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
 import { parseImportItem, type ImportItem } from "@/lib/wishlist-import";
+import { categoriesForNewItems, removeUnusedCategories } from "@/lib/new-item-categories-server";
 
 // POST { registryId, items } → adds the items of a wishlist from another
 // site (Elfster) that aren't on the registry yet. Unlike POST
@@ -59,10 +60,11 @@ export async function POST(request: Request) {
     return NextResponse.json(empty);
   }
 
+  const categories = await categoriesForNewItems(supabase, registryId, toAdd);
   const { data: inserted, error } = await supabase
     .from("registry_items")
     .insert(
-      toAdd.map((item) => ({
+      toAdd.map((item, index) => ({
         registry_id: registryId,
         title: item.title,
         external_url: item.url,
@@ -72,10 +74,14 @@ export async function POST(request: Request) {
         quantity_fulfilled: 0,
         is_essential: item.isEssential,
         notes: item.notes,
+        category_id: categories.ids[index],
       }))
     )
     .select("id, title, external_url");
-  if (error) return jsonError("Couldn't add the items.", 500);
+  if (error) {
+    await removeUnusedCategories(supabase, registryId, categories.added);
+    return jsonError("Couldn't add the items.", 500);
+  }
 
   revalidatePath(`/dashboard/registry/${registryId}`);
   const response: ImportResponse = {

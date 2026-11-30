@@ -1,7 +1,7 @@
 // The add and edit item form. Paste or share a link and it fills in the name,
 // price and pictures; everything stays editable.
 
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -25,6 +25,8 @@ import {
 import { copyForRegistry } from "@shared/registry-copy";
 import { nameFromProductUrl } from "@shared/shared-link";
 
+import { ChoiceSheet, type SheetChoice } from "@/components/choice-sheet";
+import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
@@ -209,9 +211,10 @@ export function ItemEditor({
   // Looking on the store's page for photos only, from "Look for photos on …".
   const [photosOnly, setPhotosOnly] = useState(false);
   const [photoStatus, setPhotoStatus] = useState<string | null>(null);
-  // Lists the item was added to since the form opened, and which list picker is open.
+  // Lists the item was added to since the form opened.
   const [addedTo, setAddedTo] = useState<{ id: string; title: string }[]>([]);
-  const [placing, setPlacing] = useState<"add" | "move" | null>(null);
+  // Which bottom sheet is open: photo options, the category picker, or the list to add or move the item to.
+  const [picker, setPicker] = useState<"photo" | "category" | "add" | "move" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const savedLink = item?.external_url ? normalizeLink(item.external_url) : null;
@@ -445,7 +448,7 @@ export function ItemEditor({
   function addToAnotherList(list: { id: string; title: string }) {
     if (!item) return;
     setError(null);
-    setNotice(null);
+    setNotice(`Adding to ${list.title}…`);
     addToList.mutate(
       { item, listId: list.id, listTitle: list.title },
       {
@@ -455,9 +458,11 @@ export function ItemEditor({
           // The category it went under on that list, from the website's addItemsToList.
           const category = (result as { category?: unknown } | null | undefined)?.category;
           setNotice(typeof category === "string" ? `Added to ${list.title} under ${category}.` : `Added to ${list.title}.`);
-          setPlacing(null);
         },
-        onError: (e) => setError(errorMessage(e)),
+        onError: (e) => {
+          setNotice(null);
+          setError(errorMessage(e));
+        },
       }
     );
   }
@@ -466,7 +471,7 @@ export function ItemEditor({
   function moveToAnotherList(list: { id: string; title: string }) {
     if (!item) return;
     setError(null);
-    setNotice(null);
+    setNotice(`Moving to ${list.title}…`);
     moveToList.mutate(
       { item, listId: list.id },
       {
@@ -474,7 +479,10 @@ export function ItemEditor({
           haptic("success");
           onDone({ type: "deleted", registryId: item.registry_id });
         },
-        onError: (e) => setError(errorMessage(e)),
+        onError: (e) => {
+          setNotice(null);
+          setError(errorMessage(e));
+        },
       }
     );
   }
@@ -633,9 +641,92 @@ export function ItemEditor({
   const saveTitle =
     mode === "edit" ? "Save changes" : duplicate && confirmedDuplicate ? "Add it again" : "Add item";
 
+  const categoryLabel =
+    categories.find((c) => c.id === categoryId)?.name ??
+    (suggestedCategory !== null ? `${suggestedCategory} (new)` : "None");
+  const pickCategory = (id: string | null) => {
+    setCategoryId(id);
+    setSuggestedCategory(null);
+    setCategoryTouched(true);
+  };
+  const categoryChoices: SheetChoice[] = [
+    { key: "none", label: "No category", selected: categoryId === null && suggestedCategory === null, onPress: () => pickCategory(null) },
+    ...categories.map((c) => ({ key: c.id, label: c.name, selected: c.id === categoryId, onPress: () => pickCategory(c.id) })),
+    ...(suggestedCategory !== null
+      ? [{ key: "suggested", label: `${suggestedCategory} (new)`, selected: categoryId === null, onPress: () => setCategoryId(null) }]
+      : []),
+    { key: "new", label: "New category…", onPress: () => setNewCategory("") },
+  ];
+  const photoChoices: SheetChoice[] = [
+    { key: "upload", label: "Upload a photo", onPress: () => void choosePhoto() },
+    ...(!showImageLink ? [{ key: "link", label: "Use an image link", onPress: () => setShowImageLink(true) }] : []),
+    // Editing an item with a store link: the store page's other photos, to pick from.
+    ...(mode === "edit" && openUrl && store && !readingUrl
+      ? [{ key: "find", label: `Look for photos on ${store}`, onPress: findPhotos }]
+      : []),
+    ...(imageUrl
+      ? [
+          {
+            key: "remove",
+            label: "Remove photo",
+            destructive: true,
+            onPress: () => {
+              setImageUrl(null);
+              setShowImageLink(false);
+            },
+          },
+        ]
+      : []),
+  ];
+  const busyPlacing = addToList.isPending || moveToList.isPending;
+  const moreActions: HeaderMenuChoice[] = [
+    ...(openUrl && !readingUrl
+      ? [
+          { label: "Read the page again", icon: "refresh" as const, onPress: () => startReading(link) },
+        ]
+      : []),
+    ...(listsToOffer.length > 0 && !busyPlacing
+      ? [
+          { label: "Add to another list", icon: "addToList" as const, onPress: () => setPicker("add") },
+          { label: "Move to another list", icon: "moveToList" as const, onPress: () => setPicker("move") },
+        ]
+      : []),
+    ...(item
+      ? [{ label: removeItemWording({ title: item.title, otherLists }).button, icon: "trash" as const, destructive: true, onPress: confirmDelete }]
+      : []),
+  ];
+
   return (
     <>
       {readingUrl ? <ProductReader key={readingUrl} url={readingUrl} onResult={onProduct} /> : null}
+      {/* Editing: the actions people rarely need go in the header's "…" menu,
+          as the website's edit dialog keeps them in its More actions menu. */}
+      {mode === "edit" && item ? (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <HeaderMenu accessibilityLabel="More actions" title={item.title} choices={moreActions} />
+            ),
+          }}
+        />
+      ) : null}
+      <ChoiceSheet visible={picker === "photo"} onClose={() => setPicker(null)} title="Photo" choices={photoChoices} />
+      <ChoiceSheet
+        visible={picker === "category"}
+        onClose={() => setPicker(null)}
+        title="Category"
+        choices={categoryChoices}
+      />
+      <ChoiceSheet
+        visible={picker === "add" || picker === "move"}
+        onClose={() => setPicker(null)}
+        title={picker === "move" ? "Move it to which list? Its gifts go with it." : "Add it to which list as well?"}
+        choices={listsToOffer.map((list) => ({
+          key: list.id,
+          label: list.title,
+          onPress: () => (picker === "move" ? moveToAnotherList(list) : addToAnotherList(list)),
+        }))}
+      />
       <KeyboardScrollView
         bottomOffset={keyboardFooter.bottomOffset}
         style={{ flex: 1, backgroundColor: theme.background }}
@@ -653,6 +744,11 @@ export function ItemEditor({
               Also on {listNames(otherLists)}. Changes show there too.
             </Text>
           </View>
+        ) : null}
+        {notice ? (
+          <Text variant="footnote" tone="secondary" accessibilityLiveRegion="polite">
+            {notice}
+          </Text>
         ) : null}
 
         {mode === "add" && registries && (registries.length > 1 || onChooseGiftIdea) ? (
@@ -703,8 +799,11 @@ export function ItemEditor({
             keyboardType="url"
             textContentType="URL"
             returnKeyType="go"
+            hint={!link && mode === "add" ? "Or share a product to Regibee from a store's app or website." : undefined}
             trailing={
-              link ? (
+              !link ? (
+                <PasteLinkButton compact onPaste={startReading} />
+              ) : (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
                   {openUrl ? <OpenLinkButton url={openUrl} /> : null}
                   <IconButton
@@ -719,26 +818,11 @@ export function ItemEditor({
                     }}
                   />
                 </View>
-              ) : null
+              )
             }
           />
-          {!link ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-              <PasteLinkButton onPaste={startReading} />
-              <Text variant="footnote" tone="tertiary" style={{ flex: 1 }}>
-                Or share a product to Regibee from a store's app or website.
-              </Text>
-            </View>
-          ) : null}
-          {mode === "edit" && openUrl && !readingUrl ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              <Button title="Read the page again" icon="refresh" size="small" variant="ghost" onPress={() => startReading(link)} />
-              {savedLink && openUrl !== savedLink ? (
-                <Button title="Keep the current link" size="small" variant="ghost" onPress={keepCurrentLink} />
-              ) : null}
-            </View>
-          ) : null}
-          {mode === "edit" && readingUrl && !photosOnly && savedLink && readingUrl !== savedLink ? (
+          {/* Editing, after the link changed: put the saved one back. */}
+          {mode === "edit" && savedLink && openUrl !== savedLink && (readingUrl ? !photosOnly : openUrl) ? (
             <View style={{ flexDirection: "row" }}>
               <Button title="Keep the current link" size="small" variant="ghost" onPress={keepCurrentLink} />
             </View>
@@ -770,11 +854,42 @@ export function ItemEditor({
 
         {/* Pictures */}
         <View style={{ gap: spacing.sm }}>
-          {images.length > 0 || imageUrl ? (
+          {/* The photo is the button for changing it. Without one, a single "Add photo". */}
+          {imageUrl ? (
             <View style={{ alignItems: "center" }}>
-              <ItemImage uri={imageUrl} size={180} rounded={radius.lg} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Photo options"
+                accessibilityState={{ busy: uploading }}
+                disabled={uploading}
+                onPress={() => {
+                  haptic();
+                  setPicker("photo");
+                }}
+                style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+              >
+                <ItemImage uri={imageUrl} size={180} rounded={radius.lg} />
+                <View style={[styles.photoBadge, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                  {uploading ? (
+                    <ActivityIndicator size="small" color={theme.tint} />
+                  ) : (
+                    <Icon name="edit" size={15} color={theme.tint} weight="semibold" />
+                  )}
+                </View>
+              </Pressable>
             </View>
-          ) : null}
+          ) : (
+            <View style={{ flexDirection: "row", justifyContent: "center" }}>
+              <Button
+                title="Add photo"
+                icon="camera"
+                size="small"
+                variant="secondary"
+                loading={uploading}
+                onPress={() => setPicker("photo")}
+              />
+            </View>
+          )}
             {images.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}>
                 {images.map((uri) => (
@@ -814,49 +929,21 @@ export function ItemEditor({
               Choose a photo
             </Text>
           ) : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, justifyContent: "center" }}>
-            <Button
-              title={imageUrl ? "Change photo" : "Upload photo"}
-              icon="camera"
-              size="small"
-              variant="secondary"
-              loading={uploading}
-              onPress={choosePhoto}
-            />
-            {!showImageLink ? (
-              <Button title="Image link" icon="link" size="small" variant="ghost" onPress={() => setShowImageLink(true)} />
-            ) : null}
-            {imageUrl ? (
-              <Button
-                title="Remove"
-                size="small"
-                variant="ghost"
-                onPress={() => {
-                  setImageUrl(null);
-                  setShowImageLink(false);
-                }}
-              />
-            ) : null}
-            {mode === "edit" && openUrl && store ? (
-              <Button
-                title={`Look for photos on ${store}`}
-                icon="image"
-                size="small"
-                variant="ghost"
-                loading={photosOnly}
-                disabled={Boolean(readingUrl)}
-                onPress={findPhotos}
-              />
-            ) : null}
-          </View>
-          {photoStatus ? (
+          {photosOnly ? (
+            <View style={[styles.status, { justifyContent: "center" }]} accessibilityLiveRegion="polite">
+              <ActivityIndicator size="small" color={theme.tint} />
+              <Text variant="footnote" tone="secondary">
+                Looking for photos on {store ?? "the store"}…
+              </Text>
+            </View>
+          ) : photoStatus ? (
             <Text variant="footnote" tone="tertiary" style={{ textAlign: "center" }} accessibilityLiveRegion="polite">
               {photoStatus}
             </Text>
           ) : null}
           {showImageLink ? (
             <Field
-              label="Image link (optional)"
+              label="Image link"
               value={imageUrl ?? ""}
               onChangeText={(text) => setImageUrl(text.trim() || null)}
               placeholder="https://"
@@ -937,41 +1024,27 @@ export function ItemEditor({
           </View>
         </View>
 
-        {/* Category */}
+        {/* Where it goes on the list: its category, and on a baby list, its checklist entry */}
         {registryId ? (
           <View style={{ gap: spacing.sm }}>
-            <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-              Category
-            </Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              <Chip
-                label="No category"
-                selected={categoryId === null && suggestedCategory === null}
-                onPress={() => {
-                  setCategoryId(null);
-                  setSuggestedCategory(null);
-                  setCategoryTouched(true);
-                }}
-              />
-              {categories.map((c) => (
-                <Chip
-                  key={c.id}
-                  label={c.name}
-                  selected={c.id === categoryId}
-                  onPress={() => {
-                    setCategoryId(c.id);
-                    setSuggestedCategory(null);
-                    setCategoryTouched(true);
-                  }}
-                />
-              ))}
-              {suggestedCategory !== null ? (
-                <Chip label={`${suggestedCategory} (new)`} selected={categoryId === null} onPress={() => setCategoryId(null)} />
+            <Section>
+              <NavRow icon="folder" label="Category" detail={categoryLabel} onPress={() => setPicker("category")} />
+              {/* Which baby checklist entry it counts for, as in the website's edit
+                  dialog. Choosing saves at once, apart from the form. */}
+              {mode === "edit" && item && checklistShown ? (
+                <>
+                  <Divider inset={52} />
+                  <NavRow
+                    icon="checklist"
+                    label="Checklist"
+                    detail={checklistEntry(countedEntry(checklistItem).key)?.entry.name ?? "Not counted"}
+                    onPress={() =>
+                      router.push({ pathname: "/registry/[id]/checklist-entry", params: { id: registryId, thing: item.id, kind: "item" } })
+                    }
+                  />
+                </>
               ) : null}
-              {newCategory === null ? (
-                <Chip label="+ New category" selected={false} onPress={() => setNewCategory("")} />
-              ) : null}
-            </View>
+            </Section>
             {newCategory !== null ? (
               <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center" }}>
                 <View style={{ flex: 1 }}>
@@ -1046,81 +1119,7 @@ export function ItemEditor({
           multiline
         />
 
-        {/* Which baby checklist entry it counts for, as in the website's edit
-            dialog. Choosing saves at once, apart from the form. */}
-        {mode === "edit" && item && registryId && checklistShown ? (
-          <Section>
-            <NavRow
-              icon="checklist"
-              label="Checklist"
-              detail={checklistEntry(countedEntry(checklistItem).key)?.entry.name ?? "Not counted"}
-              onPress={() =>
-                router.push({ pathname: "/registry/[id]/checklist-entry", params: { id: registryId, thing: item.id, kind: "item" } })
-              }
-            />
-          </Section>
-        ) : null}
-
         {mode === "edit" && item ? <ItemGifts item={item} /> : null}
-
-        {/* The website's edit dialog keeps these in its More actions menu. */}
-        {listsToOffer.length > 0 ? (
-          <View style={{ gap: spacing.sm }}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              <Button
-                title="Add to another list"
-                icon="add"
-                size="small"
-                variant={placing === "add" ? "primary" : "secondary"}
-                onPress={() => setPlacing(placing === "add" ? null : "add")}
-              />
-              <Button
-                title="Move to another list"
-                icon="arrowUp"
-                size="small"
-                variant={placing === "move" ? "primary" : "secondary"}
-                onPress={() => setPlacing(placing === "move" ? null : "move")}
-              />
-            </View>
-            {placing ? (
-              <View style={{ gap: spacing.sm }}>
-                <Text variant="footnote" tone="secondary">
-                  {placing === "add"
-                    ? "Add it to which list as well?"
-                    : "Move it to which list? Its gifts go with it."}
-                </Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, opacity: addToList.isPending || moveToList.isPending ? 0.5 : 1 }}>
-                  {listsToOffer.map((list) => (
-                    <Chip
-                      key={list.id}
-                      label={list.title}
-                      selected={false}
-                      onPress={() => {
-                        if (addToList.isPending || moveToList.isPending) return;
-                        if (placing === "add") addToAnotherList(list);
-                        else moveToAnotherList(list);
-                      }}
-                    />
-                  ))}
-                </View>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        {notice ? (
-          <Text variant="footnote" tone="secondary" accessibilityLiveRegion="polite">
-            {notice}
-          </Text>
-        ) : null}
-
-        {mode === "edit" && item ? (
-          <Button
-            title={removeItemWording({ title: item.title, otherLists }).button}
-            variant="danger"
-            icon="trash"
-            onPress={confirmDelete}
-          />
-        ) : null}
       </KeyboardScrollView>
 
       <KeyboardFooter
@@ -1423,6 +1422,18 @@ function ReadStatus({
 
 const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 20 },
+  // The pencil on the photo's corner, which says the photo can be tapped.
+  photoBadge: {
+    position: "absolute",
+    right: -6,
+    bottom: -6,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   openButton: {
     flexDirection: "row",
     alignItems: "center",
