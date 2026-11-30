@@ -1181,7 +1181,6 @@ async function notifyOneHostOfRsvp(hostId: string, opts: Parameters<typeof notif
 /** Tells a waitlisted guest a spot opened and they're going now. */
 export async function notifyWaitlistAdmitted(opts: {
   event: EventDetails;
-  registries: LinkedRegistry[];
   guest: { name: string; email: string; token: string };
   partySize: number;
 } & Limited) {
@@ -1198,7 +1197,7 @@ export async function notifyWaitlistAdmitted(opts: {
       html: waitlistAdmittedHtml({
         guestName: opts.guest.name,
         partySize: opts.partySize,
-        event: eventEmailDetails(event, opts.registries),
+        event: eventEmailDetails(event),
         rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
         calendarUrl: googleCalendarUrl(event, eventUrl),
         icsUrl: `${eventUrl}/calendar`,
