@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { Platform, View } from "react-native";
 
 import { ItemEditor } from "@/components/item-editor";
@@ -31,15 +30,7 @@ export default function EditItemScreen() {
             Platform.OS === "ios"
               ? () => <IconButton icon="close" accessibilityLabel="Close" onPress={() => router.back()} />
               : undefined,
-          headerRight: item?.external_url
-            ? () => (
-                <IconButton
-                  icon="external"
-                  accessibilityLabel="Open store page"
-                  onPress={() => WebBrowser.openBrowserAsync(item.external_url!)}
-                />
-              )
-            : undefined,
+          // The editor puts its "…" menu on the right. The link field has its own Open button.
         }}
       />
       {item ? (
