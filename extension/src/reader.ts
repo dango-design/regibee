@@ -8,7 +8,7 @@
 // to break.
 
 import type { StoreItem } from "@/lib/extension";
-import { classifyStoreLink, storeItemKey, type StoreInfo } from "@/lib/retailers";
+import { classifyStoreLink, storeItemKey, targetRegistryItemLink, type StoreInfo } from "@/lib/retailers";
 
 // How far up from a link to look for the rest of its item.
 const MAX_DEPTH = 12;
@@ -87,9 +87,11 @@ function bestImage(card: Element, base: string): string | null {
   return best?.src ?? null;
 }
 
-function bestTitle(links: HTMLAnchorElement[], card: Element): string {
+function bestTitle(links: ItemLink[], card: Element): string {
+  const named = links.find((l) => l.title)?.title;
+  if (named) return named;
   const candidates: string[] = [];
-  for (const a of links) {
+  for (const { el: a } of links) {
     candidates.push(textOf(a), clean(a.getAttribute("aria-label")), clean(a.getAttribute("title")));
     for (const img of a.querySelectorAll("img")) candidates.push(clean(img.getAttribute("alt")));
   }
@@ -100,31 +102,71 @@ function bestTitle(links: HTMLAnchorElement[], card: Element): string {
   return usable[0] ?? "";
 }
 
-export function readRegistryItems(root: ParentNode, store: StoreInfo, baseUrl: string): StoreItem[] {
-  // Group the page's registry links by product, in page order.
-  const linksByKey = new Map<string, HTMLAnchorElement[]>();
-  const keyOfLink = new Map<Element, string>();
+/** An element on the page that stands for one item, and the item's registry link. */
+interface ItemLink {
+  el: Element;
+  href: string;
+  /** The item's name, when the page shows it somewhere bestTitle wouldn't pick. */
+  title?: string;
+}
+
+function anchorLinks(root: ParentNode, baseUrl: string): ItemLink[] {
+  const links: ItemLink[] = [];
   for (const a of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-    let href: string;
     try {
-      href = new URL(a.getAttribute("href")!, baseUrl).toString();
+      links.push({ el: a, href: new URL(a.getAttribute("href")!, baseUrl).toString() });
     } catch {
-      continue;
+      // Not a usable address.
     }
-    const link = classifyStoreLink(href);
-    if (link?.store.id !== store.id || link.kind !== "registry") continue;
-    const key = storeItemKey(href);
+  }
+  return links;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Target's owner view has no item links. Each item is a card with the class
+ * "registryItem <Target's id for the item>", and a button that holds the
+ * product's path in its hreflang attribute and opens the item's details.
+ * Build each one's registry link from those. A discontinued item has no
+ * product button, so it's skipped.
+ */
+function targetItemLinks(root: ParentNode, baseUrl: string): ItemLink[] {
+  const links: ItemLink[] = [];
+  for (const card of root.querySelectorAll(".registryItem")) {
+    const lineNum = [...card.classList].find((c) => UUID.test(c));
+    const button = card.querySelector("[hreflang^='/p/']");
+    if (!lineNum || !button) continue;
+    const href = targetRegistryItemLink(button.getAttribute("hreflang")!, baseUrl, lineNum);
+    if (!href) continue;
+    // The button's text runs the badges, price, name and ratings together. Its picture's alt is the name.
+    const title = clean(button.querySelector("img[alt]")?.getAttribute("alt"));
+    links.push({ el: button, href, title: title.length >= 3 ? title : undefined });
+  }
+  return links;
+}
+
+export function readRegistryItems(root: ParentNode, store: StoreInfo, baseUrl: string): StoreItem[] {
+  const candidates = anchorLinks(root, baseUrl);
+  if (store.id === "target") candidates.push(...targetItemLinks(root, baseUrl));
+
+  // Group the page's registry links by product, in page order.
+  const linksByKey = new Map<string, ItemLink[]>();
+  const keyOfLink = new Map<Element, string>();
+  for (const link of candidates) {
+    const kind = classifyStoreLink(link.href);
+    if (kind?.store.id !== store.id || kind.kind !== "registry") continue;
+    const key = storeItemKey(link.href);
     if (!key) continue;
-    keyOfLink.set(a, key);
+    keyOfLink.set(link.el, key);
     const group = linksByKey.get(key);
-    if (group) group.push(a);
-    else linksByKey.set(key, [a]);
+    if (group) group.push(link);
+    else linksByKey.set(key, [link]);
   }
 
   const holdsOtherItem = (el: Element, key: string) => {
-    for (const a of el.querySelectorAll("a[href]")) {
-      const other = keyOfLink.get(a);
-      if (other && other !== key) return true;
+    for (const [other, otherKey] of keyOfLink) {
+      if (otherKey !== key && el.contains(other)) return true;
     }
     return false;
   };
@@ -133,9 +175,9 @@ export function readRegistryItems(root: ParentNode, store: StoreInfo, baseUrl: s
   for (const [key, links] of linksByKey) {
     // Climb from the first link until the next step up would take in another
     // item. Stop early at the first box that has both a picture and a price.
-    let card: Element = links[0];
+    let card: Element = links[0].el;
     let complete: Element | null = null;
-    let el: Element | null = links[0].parentElement;
+    let el: Element | null = links[0].el.parentElement;
     for (let depth = 0; el && depth < MAX_DEPTH; depth++, el = el.parentElement) {
       if (holdsOtherItem(el, key)) break;
       card = el;
@@ -150,7 +192,7 @@ export function readRegistryItems(root: ParentNode, store: StoreInfo, baseUrl: s
     if (!title) continue;
 
     items.push({
-      url: new URL(links[0].getAttribute("href")!, baseUrl).toString(),
+      url: links[0].href,
       title,
       price: parsePrice(text),
       imageUrl: bestImage(box, baseUrl),
