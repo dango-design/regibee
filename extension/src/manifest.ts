@@ -5,7 +5,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 import { ELFSTER_ORIGINS } from "@/lib/wishlist-import";
 
 /** Change this when the extension does something new. Builds from main add a fourth part. */
-export const EXTENSION_VERSION = "0.5.0";
+export const EXTENSION_VERSION = "0.6.0";
 
 /** Set by .github/workflows/extension-publish.yml. Local builds have neither. */
 export interface BuildInfo {

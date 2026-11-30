@@ -1,7 +1,8 @@
-// Bringing a wishlist from another site into Regibee. For now that's Elfster:
-// the browser extension reads the wishlist the owner has open
-// (extension/src/elfster-reader.ts) and sends its items to
-// /api/extension/import.
+// Bringing a wishlist from another site into Regibee: an Elfster wishlist or
+// a Babylist registry. The browser extension reads the list the owner has
+// open (extension/src/elfster-reader.ts, extension/src/babylist-reader.ts)
+// and sends its items to /api/extension/import. Only Elfster wishlists can be
+// kept in sync.
 //
 // Unlike a store registry import, an item can link to any shop, or to none.
 // This file has no imports, so the unit tests can run it.
@@ -68,6 +69,29 @@ export const ELFSTER_SYNC_PAGE = "https://www.elfster.com/robots.txt";
 
 /** At most this often, a list's page asks the extension to sync each of its Elfster wishlists. */
 export const ELFSTER_SYNC_EVERY_MS = 60 * 60 * 1000;
+
+// A Babylist registry's page: www.babylist.com/list/<slug> for its owner, and
+// my.babylist.com/<slug> for guests. The reader has its own copy.
+const BABYLIST_LIST = /^(?:(?:www\.)?babylist\.com\/list|my\.babylist\.com)\/([a-z0-9][a-z0-9-]{0,99})\/?$/i;
+
+/**
+ * Where the extension's home screen sends the owner to find their Babylist
+ * registry. Babylist has no address that opens the owner's own registry, but
+ * this page has a "Your registry" link.
+ */
+export const BABYLIST_REGISTRY_URL = "https://www.babylist.com/registry/home";
+
+/** The slug of the Babylist registry whose page this is, or null for any other page. */
+export function babylistListSlug(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
+    return `${url.hostname}${url.pathname}`.match(BABYLIST_LIST)?.[1]?.toLowerCase() ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** True for a page on elfster.com. */
 export function isElfsterUrl(raw: string | null | undefined): boolean {

@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "November 29, 2026",
+  effectiveDate: "November 30, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -505,6 +505,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 wishlist, it also reads how many of each item have been bought or received on Elfster, and sends
                 those counts to Regibee each time you open the wishlist there. Regibee uses them only to show
                 those items as taken to your guests, and never shows them to you.
+              </li>
+              <li>
+                <strong className="font-semibold text-primary">A Babylist registry, when you ask.</strong> When you
+                click its toolbar button on a registry on babylist.com, it reads that registry&apos;s items from
+                Babylist as whoever is signed in there: their names, prices, pictures, quantities, notes and links.
+                It doesn&apos;t read what&apos;s been bought. It compares them with your Regibee registry and adds the
+                ones you pick.
               </li>
               <li>
                 <strong className="font-semibold text-primary">A synced Elfster wishlist, in the background, if you

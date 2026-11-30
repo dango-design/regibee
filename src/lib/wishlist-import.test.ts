@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  babylistListSlug,
   ELFSTER_SYNC_PAGE,
   isElfsterUrl,
   isElfsterWishlistUrl,
@@ -27,6 +28,23 @@ test("only one wishlist's page on elfster.com counts", () => {
   assert.equal(isElfsterWishlistUrl(`http://www.elfster.com/profile/${USER}/wish-lists/${LIST}`), false);
   assert.equal(isElfsterWishlistUrl(null), false);
   assert.equal(isElfsterWishlistUrl("not a link"), false);
+});
+
+test("a Babylist registry's page, for its owner or a guest, gives its slug", () => {
+  assert.equal(babylistListSlug("https://www.babylist.com/list/baby-reg-example"), "baby-reg-example");
+  assert.equal(babylistListSlug("https://babylist.com/list/Baby-Reg-Example/?ref=nav"), "baby-reg-example");
+  assert.equal(babylistListSlug("https://my.babylist.com/baby-reg-example#items"), "baby-reg-example");
+  // Other pages on Babylist.
+  assert.equal(babylistListSlug("https://www.babylist.com/registry/home"), null);
+  assert.equal(babylistListSlug("https://www.babylist.com/list"), null);
+  assert.equal(babylistListSlug("https://www.babylist.com/gp/some-product/123/456"), null);
+  assert.equal(babylistListSlug("https://my.babylist.com/baby-reg-example/extra"), null);
+  // Other sites, and plain http.
+  assert.equal(babylistListSlug("https://notbabylist.com/list/baby-reg-example"), null);
+  assert.equal(babylistListSlug("https://babylist.com.example.com/list/baby-reg-example"), null);
+  assert.equal(babylistListSlug("http://www.babylist.com/list/baby-reg-example"), null);
+  assert.equal(babylistListSlug(null), null);
+  assert.equal(babylistListSlug("not a link"), null);
 });
 
 test("the extension reads a synced wishlist in the background only from elfster.com", () => {

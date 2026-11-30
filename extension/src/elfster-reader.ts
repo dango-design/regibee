@@ -32,10 +32,16 @@
 
 import type { ImportItem } from "@/lib/wishlist-import";
 
+/**
+ * A list on another site, read for the popup's import screen. The Babylist
+ * reader (src/babylist-reader.ts) returns the same shape.
+ */
 export interface WishlistPage {
-  /** False when the page isn't one wishlist on elfster.com. */
+  /** The site the list is on. */
+  site: "elfster" | "babylist";
+  /** False when the page isn't one wishlist on elfster.com, or one registry on babylist.com. */
   isWishlist: boolean;
-  /** The id in the wishlist's address. */
+  /** The id in the wishlist's address, for keeping a list in sync. Always null on Babylist, which can't be synced. */
   wishlistId: string | null;
   /** The wishlist's name on Elfster, when it could be read. */
   title: string | null;
@@ -56,7 +62,7 @@ export interface WishlistPage {
  * wishlist from any page on elfster.com.
  */
 export async function readElfsterWishlist(wishlistId?: unknown): Promise<WishlistPage> {
-  const page: WishlistPage = { isWishlist: false, wishlistId: null, title: null, items: [], wishes: [], received: 0, failed: false };
+  const page: WishlistPage = { site: "elfster", isWishlist: false, wishlistId: null, title: null, items: [], wishes: [], received: 0, failed: false };
   // The same page isElfsterWishlistUrl (src/lib/wishlist-import.ts) accepts.
   if (location.protocol !== "https:" || !/(^|\.)elfster\.com$/i.test(location.hostname)) return page;
   const id =

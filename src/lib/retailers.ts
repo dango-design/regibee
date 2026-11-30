@@ -163,9 +163,11 @@ export const STORES: StoreInfo[] = [
     name: "Babylist",
     domain: "babylist.com",
     hosts: ["babylist.com"],
-    // UNVERIFIED: the only sample is a Babylist Shop product page
-    // (/gp/<slug>/<num>/<num>, no query string). We don't know what a
-    // Babylist registry item link looks like, so its links stay "unknown".
+    // Babylist has no registry item links: its items link to Babylist's own
+    // product page (/gp/<slug>/<num>/<num>, no query string), or to another
+    // shop. So its links stay "unknown", and the extension doesn't read it as
+    // a store. It brings in a Babylist registry through Babylist's API
+    // instead (extension/src/babylist-reader.ts). Checked 2026-11-30.
   },
 ];
 

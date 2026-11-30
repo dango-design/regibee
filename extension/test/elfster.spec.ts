@@ -101,6 +101,7 @@ test("reads each wish with its shop link, price, picture, quantity and note", as
   // Bought, not received: offered like any other, and only `given` says so.
   const boardGame = { url: "https://shop.example.com/p/5", title: "Board game", price: 15, imageUrl: PICTURE, quantity: 1, notes: null, isEssential: false, wishId: wishId(5), received: 0, given: 1 };
   expect(page).toEqual({
+    site: "elfster",
     isWishlist: true,
     wishlistId: LIST_ID,
     title: "My Wish List",
