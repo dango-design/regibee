@@ -14,6 +14,10 @@ export interface RegistrySettings {
   retailer_registries?: RetailerRegistry[];
   /** True once a manager dismissed the "Planning a party?" prompt on the registry's page. */
   event_prompt_dismissed?: boolean;
+  /** True once a manager dismissed the "Finish setting up" card (src/lib/list-setup.ts). */
+  setup_dismissed?: boolean;
+  /** True once a manager copied the list's link, for the card's Share step. */
+  setup_shared?: boolean;
   [key: string]: unknown;
 }
 

@@ -12,6 +12,8 @@ import { PriceCheck } from "@/components/price-check";
 import { ElfsterSync } from "@/components/elfster-sync";
 import { SortIntoCategoriesButton } from "@/components/sort-into-categories-button";
 import { DetailReview } from "@/components/detail-review";
+import { ListSetupCard } from "@/components/list-setup-card";
+import { setListSetup } from "@/lib/actions/registry";
 import { RegistryTabs } from "@/components/registry-tabs";
 import { StorePerksCard } from "@/components/store-perks-card";
 import { SuggestionInbox } from "./suggestion-inbox";
@@ -72,6 +74,8 @@ export default async function RegistryManagePage({
     plainLinkGroups,
     perkRows,
     zipCode,
+    askForZip = false,
+    setup = null,
     canPlanEvents,
     eventPromptDismissed,
     pendingSuggestionCount,
@@ -199,6 +203,12 @@ export default async function RegistryManagePage({
         // canPlanEvents is false only for a guest account, which has no profile.
         access={{ visibility, audience, href: registrySettingsHref(registryId, "sharing"), noProfile: !canPlanEvents }}
         sharePath={registryUrl}
+        // Copying the link from Share ticks the setup card's Share step too.
+        linkCopiedAction={
+          setup?.steps.some((step) => step.id === "share" && !step.done)
+            ? setListSetup.bind(null, registryId, { shared: true })
+            : undefined
+        }
         links={{
           preview: registryUrl,
           settings: `/dashboard/registry/${registryId}/settings`,
@@ -253,9 +263,20 @@ export default async function RegistryManagePage({
               <h2 className="text-xl font-semibold">Registry Items</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <AddCashFundDialog registryId={registryId} paymentMethods={paymentMethods} />
-                <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} openWithLink={sharedLink ?? undefined} />
+                <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} askForZip={askForZip} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} openWithLink={sharedLink ?? undefined} />
               </div>
             </div>
+
+            {setup && (
+              <ListSetupCard
+                registryId={registryId}
+                steps={setup.steps}
+                boughtItemId={setup.boughtItemId}
+                paymentsHref={registrySettingsHref(registryId, "payment-methods")}
+                sharePath={registryUrl}
+                className="mb-6"
+              />
+            )}
 
             <DetailReview registryId={registryId} reviews={detailReview} className="mb-6" />
 
@@ -297,7 +318,7 @@ export default async function RegistryManagePage({
                         <AddItemDialog
                           registryId={registryId}
                           categories={allCategories}
-                          zipCode={zipCode}
+                          zipCode={zipCode} askForZip={askForZip}
                           registryType={registry.registry_type}
                           eventType={registry.event_type}
                           linkedRegistries={linkedRegistries}
@@ -313,7 +334,7 @@ export default async function RegistryManagePage({
                         />
                       </>
                     ) : (
-                      <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} />
+                      <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} askForZip={askForZip} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} />
                     )}
                   </div>
                 </CardContent>
@@ -344,7 +365,7 @@ export default async function RegistryManagePage({
                               registryId={registryId}
                               isOwner
                               categories={allCategories}
-                              zipCode={zipCode}
+                              zipCode={zipCode} askForZip={askForZip}
                               highlightId={highlight}
                               purchases={purchasesByItemId.get(item.id)}
                               selfPurchaseButtonLabel={copy.selfPurchaseButton}
@@ -377,7 +398,7 @@ export default async function RegistryManagePage({
                             registryId={registryId}
                             isOwner
                             categories={allCategories}
-                            zipCode={zipCode}
+                            zipCode={zipCode} askForZip={askForZip}
                             highlightId={highlight}
                             purchases={purchasesByItemId.get(item.id)}
                             selfPurchaseButtonLabel={copy.selfPurchaseButton}

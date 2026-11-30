@@ -12,6 +12,7 @@ import { EditItemDialog } from "@/components/edit-item-dialog";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
 import { StoreRegistryLine } from "@/components/store-registry-line";
 import { ownerItemStatus } from "@/lib/gifts";
+import { onShowItem } from "@/lib/show-item-event";
 import { copyFor } from "@/lib/registry-copy";
 import type { RetailerRegistry, StoreId } from "@/lib/retailers";
 import { formatPrice } from "@/lib/money";
@@ -40,6 +41,8 @@ interface ItemCardProps {
   isOwner?: boolean;
   categories?: { id: string; name: string }[];
   zipCode?: string;
+  /** The list has no zip code, so the edit dialog asks for one when the item is marked as bought. */
+  askForZip?: boolean;
   highlightId?: string;
   purchases?: Purchase[];
   selfPurchaseButtonLabel?: string;
@@ -58,10 +61,12 @@ interface ItemCardProps {
   ownerLists?: { id: string; title: string }[];
 }
 
-export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, highlightId, purchases, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists }: ItemCardProps) {
+export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, askForZip, highlightId, purchases, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists }: ItemCardProps) {
   const [toggling, startToggle] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [giftDetailOpen, setGiftDetailOpen] = useState(false);
+  // The setup card's "Show me" opened the dialog, on what the guest options mean.
+  const [showGuestHelp, setShowGuestHelp] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const isHighlighted = highlightId === item.id;
   const isFulfilled = item.quantity_fulfilled >= item.quantity_needed;
@@ -74,6 +79,15 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
       cardRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [isHighlighted]);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    return onShowItem(item.id, () => {
+      cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setShowGuestHelp(true);
+      setEditOpen(true);
+    });
+  }, [isOwner, item.id]);
 
   // The action returns before the page's updated item arrives. In a
   // transition, `toggling` stays true until the new item is on screen, so the
@@ -263,10 +277,15 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
         registryId={registryId}
         categories={categories}
         zipCode={zipCode}
+        askForZip={askForZip}
+        showGuestHelp={showGuestHelp}
         registryType={registryType}
         eventType={eventType as never}
         open={editOpen}
-        onOpenChange={setEditOpen}
+        onOpenChange={(open) => {
+          setEditOpen(open);
+          if (!open) setShowGuestHelp(false);
+        }}
         linkedRegistries={linkedRegistries}
         storesWithRegistryLinks={storesWithRegistryLinks}
         otherLists={otherLists}

@@ -309,6 +309,8 @@ export const demo = {
       perkEmails: parseStorePerksState(settings).emails,
       readyPerkCount: readyPerkCount(perkRows),
       zipCode: settings?.tax_enabled !== false ? ((settings?.zip_code as string | undefined) ?? null) : null,
+      askForZip: false,
+      setup: null,
       canPlanEvents: false,
       eventPromptDismissed: true,
       showPlanEventButton: false,

@@ -19,6 +19,7 @@ import {
 import { buildStorePerks, parseStorePerksState, readyPerkCount, type StorePerksRow } from "@/lib/store-perks";
 import { checklistStatus } from "@/lib/checklist-matching";
 import { copyForRegistry } from "@/lib/registry-copy";
+import { setupSteps, showSetup } from "@/lib/list-setup";
 import {
   fundAsRevealed,
   isGiftRevealed,
@@ -384,6 +385,27 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   const canPlanEvents = !viewer.isAnonymous;
   const eventPromptDismissed = settings?.event_prompt_dismissed === true;
 
+  // The "Finish setting up" card (src/lib/list-setup.ts). Only gifts the
+  // owner can see count as shared, so the step never gives away a hidden one.
+  const paymentMethods = settings?.payment_methods as Record<string, unknown> | undefined;
+  const steps = setupSteps({
+    itemCount: allItems.length + allFunds.length,
+    boughtCount: allItems.filter((item) => item.is_parent_purchased).length,
+    hasPaymentMethods: Boolean(paymentMethods?.venmo || paymentMethods?.paypal || paymentMethods?.zelle),
+    isPrivate: registry.is_private === true,
+    shared: settings?.setup_shared === true || allPurchases.length > 0 || linkedEvents.length > 0,
+    boughtLabel: copy.selfPurchasedToggle,
+  });
+  // The first item on the page that a manager could still mark as bought.
+  const categoryOrder = new Map((categories || []).map((category: { id: string }, index: number) => [category.id, index]));
+  const place = (item: ListPageItem) => (item.category_id ? categoryOrder.get(item.category_id) ?? Infinity : Infinity);
+  const boughtItem = allItems
+    .filter((item) => !item.is_parent_purchased && item.quantity_fulfilled < item.quantity_needed)
+    .sort((a, b) => place(a) - place(b))[0];
+  const setup = showSetup(steps, settings?.setup_dismissed === true)
+    ? { steps, boughtItemId: boughtItem?.id ?? null }
+    : null;
+
   return {
     registry,
     isOwner: viewer.isOwner,
@@ -411,6 +433,9 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     perkEmails: parseStorePerksState(settings).emails,
     readyPerkCount: readyPerkCount(perkRows),
     zipCode: taxEnabled ? (settings?.zip_code as string | undefined) : undefined,
+    // A list with a zip code and tax turned off chose that, so it isn't asked.
+    askForZip: !settings?.zip_code,
+    setup,
     canPlanEvents,
     eventPromptDismissed,
     showPlanEventButton: canPlanEvents && eventPromptDismissed && linkedEvents.length === 0,
