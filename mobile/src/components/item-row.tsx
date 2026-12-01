@@ -3,7 +3,7 @@ import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { ownerItemStatus } from "@shared/gifts";
-import { registryStoreFor, type StoreId } from "@shared/retailers";
+import { registryStoreFor, storeListPageFor, type StoreId } from "@shared/retailers";
 
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
@@ -107,6 +107,8 @@ export const ItemRow = memo(function ItemRow({
   // Gifts of an item the owner bought go as money, not through the link.
   const registryStore =
     linkedStores && !item.is_parent_purchased ? registryStoreFor(item.external_url, linkedStores) : null;
+  // The link opens the store's whole registry, so guests have to find the item there.
+  const listPage = linkedStores && !item.is_parent_purchased ? storeListPageFor(item.external_url) : null;
   // The list goes with the item, so the edit form opens it as this list shows
   // it. An item on two lists has a category on each.
   const href = { pathname: "/item/[id]", params: { id: item.id, registryId: item.registry_id } } as const;
@@ -114,7 +116,7 @@ export const ItemRow = memo(function ItemRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${item.title}${s.tag ? `, ${s.tag.label}` : ""}${check ? `, ${check}` : ""}${item.price ? `, ${formatPrice(item.price)}` : ""}${s.quantity ? `, ${s.quantity}` : ""}${registryStore ? `, counts toward your ${registryStore.name} registry` : ""}${item.is_essential ? ", most wanted" : ""}`}
+      accessibilityLabel={`${item.title}${s.tag ? `, ${s.tag.label}` : ""}${check ? `, ${check}` : ""}${item.price ? `, ${formatPrice(item.price)}` : ""}${s.quantity ? `, ${s.quantity}` : ""}${listPage ? `, link opens the whole ${listPage.name} registry` : registryStore ? `, counts toward your ${registryStore.name} registry` : ""}${item.is_essential ? ", most wanted" : ""}`}
       accessibilityHint="Opens the item to edit it"
       accessibilityActions={[{ name: "longpress", label: "More actions" }]}
       onAccessibilityAction={(event) => {
@@ -167,7 +169,11 @@ export const ItemRow = memo(function ItemRow({
             {alsoOn(item.otherLists)}
           </Text>
         ) : null}
-        {registryStore ? (
+        {listPage ? (
+          <Text variant="footnote" tone="secondary" numberOfLines={1} style={{ fontWeight: "600" }}>
+            Link opens the whole {listPage.name} registry
+          </Text>
+        ) : registryStore ? (
           <Text variant="footnote" tone="tertiary" numberOfLines={1}>
             Counts toward your {registryStore.name} registry
           </Text>

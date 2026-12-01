@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import {
   classifyStoreLink,
   copyLinkSteps,
+  storeListPageFor,
   type RetailerRegistry,
   type StoreId,
   type StoreInfo,
@@ -46,6 +47,36 @@ export function StoreLinkNotice({
   if (!result || dismissedFor === url) return null;
   const { store, kind } = result;
   const linked = linkedRegistries.find((r) => r.store === store.id);
+
+  // The address of the store's registry page, not of an item on it. Guests
+  // would land on the whole registry and have to find the item.
+  if (storeListPageFor(url)) {
+    return (
+      <div className={cn("space-y-2.5 rounded-lg border border-warning-200 dark:border-warning-800 bg-warning-primary p-3", className)}>
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-warning-700 dark:text-warning-300" aria-hidden="true" />
+          <p className="text-sm text-warning-800 dark:text-warning-300">
+            <span className="font-semibold">This link opens a whole {store.name} registry.</span>{" "}
+            Guests would have to find the item there.
+          </p>
+        </div>
+        <div className="space-y-2 pl-6.5">
+          <p className="text-xs font-semibold text-warning-800 dark:text-warning-300">To use the item&apos;s link instead</p>
+          <CopySteps store={store} className="text-warning-800 dark:text-warning-300" />
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            {linked && <OpenRegistryLink store={store} url={linked.url} />}
+            <button
+              type="button"
+              onClick={() => setDismissedFor(url)}
+              className="min-h-9 px-1 text-sm font-semibold text-warning-800 dark:text-warning-300 underline underline-offset-2"
+            >
+              Use this link anyway
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // A registry link names the owner's store registry, so it speaks for itself
   // whether or not they've linked that store in settings.

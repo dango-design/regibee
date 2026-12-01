@@ -186,6 +186,15 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - A baby registry's words for it are "Bought early": "Bought early for baby" on the guest page, and a gift dialog that says the parents already ordered it, so guests cover the cost instead of buying it at a store. Other lists say "Already bought". The words are in `src/lib/registry-copy.ts`, which the phone app shares.
 - An item a manager bought counts as gifted only once guests cover every one, or the manager marks it as gifted. Until then it counts as "bought by you". `quantity_fulfilled` still equals `quantity_needed` for it, since nothing is left for guests to reserve, so never count gifts from `quantity_fulfilled` alone. Use `listProgress` and `itemProgress` in `src/lib/gifts.ts`, as the managers' progress bar, the dashboard cards and the guest page's count do.
 
+## Setting up a list
+
+- A list's page shows its managers a "Finish setting up" card above the items: add an item, mark something as bought, add how guests pay, share the link. The steps and their tests are in `src/lib/list-setup.ts`, which the phone app shares. The website's card is `src/components/list-setup-card.tsx`, and the app's is `mobile/src/components/list-setup-card.tsx`.
+- Each step is worked out from the list by its loader (`setup` in `src/lib/list-page.ts`), so it ticks itself wherever the thing was done. Only Share needs saving: copying or sharing the link sets `settings.setup_shared`, and a gift the owner can see or a linked event counts too. A private list has no Share step.
+- The X hides the card for every manager (`settings.setup_dismissed`, saved by `setListSetup`). It also goes once every step is done.
+- The card has no step for the browser extension, because its store listing is still private to testers. Add one when it goes public.
+- A list with no zip code asks for one in the add and edit item dialogs, and the app's item form, when an item is marked as bought (`TaxZipPrompt`, `askForZip` from the loader). A full zip code is saved to the list (`saveTaxZip`) and adds estimated sales tax to the price. A list that has a zip code with tax turned off isn't asked.
+- Marking an item as bought in a dialog adds the tax to a price that's already filled in, and unmarking takes it off. The item card's "…" menu marks it without opening a dialog, so it adds no tax.
+
 ## Baby checklist
 
 - A baby registry has a checklist of what most new parents need (`src/lib/checklist-data.ts`). The website's page is `src/components/checklist-manager.tsx`, loaded by `src/lib/checklist-page.ts`. The phone app's screen is `mobile/src/app/registry/[id]/checklist.tsx`.

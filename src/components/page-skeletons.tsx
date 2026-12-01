@@ -59,10 +59,9 @@ export function DashboardSkeleton({ title = "Home", message = "Loading Home" }: 
   return (
     <div className="container mx-auto px-4 pt-6 pb-8" aria-busy="true">
       <LoadingMessage>{message}</LoadingMessage>
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="sr-only">{title}</h1>
-        </div>
+      <h1 className="sr-only">{title}</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
         <Button asChild>
           <Link href="/dashboard/new">
             <span className="inline-flex items-center gap-1.5">
@@ -73,7 +72,7 @@ export function DashboardSkeleton({ title = "Home", message = "Loading Home" }: 
         </Button>
       </div>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-8 grid sm:mt-0 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <RegistryCardSkeleton />
         <RegistryCardSkeleton />
         <RegistryCardSkeleton />
@@ -108,10 +107,9 @@ export function EventsSkeleton() {
   return (
     <div className="container mx-auto px-4 pt-6 pb-8" aria-busy="true">
       <LoadingMessage>Loading your events</LoadingMessage>
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="sr-only">Events</h1>
-        </div>
+      <h1 className="sr-only">Events</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
         <Button asChild>
           <Link href="/dashboard/new?first=events">
             <span className="inline-flex items-center gap-1.5">
@@ -122,7 +120,7 @@ export function EventsSkeleton() {
         </Button>
       </div>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-8 grid sm:mt-0 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <EventCardSkeleton />
         <EventCardSkeleton />
         <EventCardSkeleton />

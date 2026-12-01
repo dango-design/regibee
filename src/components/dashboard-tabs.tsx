@@ -3,6 +3,8 @@
 import Link, * as nextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/utils/cx";
 
 // Storybook swaps next/link for a mock that has no useLinkStatus, so stories
@@ -55,11 +57,31 @@ function TabStatus({ label, current }: { label: string; current: boolean }) {
 }
 
 /**
+ * The New button for a tab, or null for a tab without one. Home and Gift
+ * lists open "Start something new", and Events opens it with events first.
+ * The demo has no picker: its Home tab sends people to sign up, and its
+ * Events tab opens the demo's event form.
+ */
+function newButtonFor(tabHref: string, basePath: string): { label: string; href: string } | null {
+  if (tabHref === `${basePath}/dashboard` || tabHref === `${basePath}/dashboard/lists`) {
+    return basePath ? { label: "New Registry", href: "/signup" } : { label: "New", href: "/dashboard/new" };
+  }
+  if (tabHref === `${basePath}/dashboard/events`) {
+    return { label: "New", href: basePath ? `${basePath}/dashboard/events/new` : "/dashboard/new?first=events" };
+  }
+  return null;
+}
+
+/**
  * The Home, Gift lists, Saved, Events and Friends tabs at the top of the
  * dashboard. Each tab is its own page with its own URL and data, but the tabs
  * stay on screen while you switch. Guests have no lists of their own, can't
  * plan events and can't follow anyone, so they only get Home. The account
  * settings are in the account menu at the top right (account-menu.tsx).
+ *
+ * On a screen wider than a phone, the New button for Home, Gift lists and
+ * Events sits at the right end of the tab row. A phone's tabs fill the row,
+ * so there each page draws its own button under them (`sm:hidden`).
  */
 export function DashboardTabs({
   hasAccount,
@@ -85,17 +107,24 @@ export function DashboardTabs({
     href: `${basePath}${tab.href}`,
   }));
 
+  const currentTab = tabs.find(
+    (tab) => currentHref === tab.href || (tab.hasViews && currentHref.startsWith(`${tab.href}/`)),
+  );
+  const newButton = currentTab ? newButtonFor(currentTab.href, basePath) : null;
+
   return (
+    // The line under the tabs runs under the button too. On phones it stays
+    // on the list, which scrolls.
     <div className="container mx-auto px-4 pt-6">
-      <nav aria-label="Dashboard">
+      <div className="flex items-center justify-between gap-4 border-secondary sm:border-b">
+      <nav aria-label="Dashboard" className="min-w-0 flex-1">
         {/* On phones the five tabs share the width by the length of their
             labels, in a smaller size and closer together, so all five fit on
             a 320px phone and "Gift lists" stays on one line. A narrower
             screen scrolls them sideways. */}
-        <ul className="scrollbar-hide flex gap-2 border-b border-secondary max-sm:overflow-x-auto sm:gap-8">
+        <ul className="scrollbar-hide flex gap-2 border-secondary max-sm:overflow-x-auto max-sm:border-b sm:gap-8">
           {tabs.map((tab) => {
-            const current =
-              currentHref === tab.href || (tab.hasViews && currentHref.startsWith(`${tab.href}/`));
+            const current = tab.href === currentTab?.href;
             return (
               <li key={tab.href} className="flex max-sm:flex-auto">
                 <Link
@@ -114,6 +143,17 @@ export function DashboardTabs({
           })}
         </ul>
       </nav>
+      {newButton && (
+        <Button asChild className="max-sm:hidden">
+          <Link href={newButton.href}>
+            <span className="inline-flex items-center gap-1.5">
+              <Plus className="h-4 w-4 shrink-0" />
+              {newButton.label}
+            </span>
+          </Link>
+        </Button>
+      )}
+      </div>
     </div>
   );
 }

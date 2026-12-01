@@ -27,3 +27,9 @@ export async function getEstimatedTax(
     taxRate: tax.rate,
   };
 }
+
+/** Whether this is a US zip code the tax estimate knows. */
+export function isKnownZip(zipCode: string): boolean {
+  const location = zipcodes.lookup(zipCode);
+  return Boolean(location && location.country === "US");
+}

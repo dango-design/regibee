@@ -7,6 +7,7 @@ import {
   detectStore,
   EXTENSION_STORES,
   extensionStoreForPage,
+  planRegistryPageSwaps,
   storeItemKey,
   type RetailerRegistry,
   type StoreId,
@@ -88,6 +89,12 @@ export interface IdeaResponse {
 export interface CheckRequest {
   registryId: string;
   urls: string[];
+  /**
+   * The same items with their names, so an item saved with the link to the
+   * store's whole registry page can be matched by name. Missing from older
+   * versions.
+   */
+  items?: { url: string; title: string }[];
 }
 
 export interface CheckResponse {
@@ -95,7 +102,8 @@ export interface CheckResponse {
   existing: string[];
   /**
    * The ones among `existing` that are on the registry with a plain store
-   * link, so a registry link can replace it. Missing from older servers.
+   * link, or with the link to the store's whole registry page, so a registry
+   * link can replace it. Missing from older servers.
    */
   plain?: string[];
 }
@@ -115,10 +123,12 @@ export interface LinkResponse {
  * Which items on a registry get a registry link in place of their plain one:
  * a plain product link at the same store, for the same product. A registry
  * link that's already there, even one from another store registry, stays.
+ * An item whose link opens the store's whole registry page gets the registry
+ * link of the item with its name (planRegistryPageSwaps).
  */
 export function planLinkSwaps(
   existing: { id: string; title: string; external_url: string | null }[],
-  incoming: { url: string }[]
+  incoming: { url: string; title?: string | null }[]
 ): { id: string; title: string; key: string; from: string; to: string }[] {
   const registryLinks = new Map<string, string>();
   for (const item of incoming) {
@@ -134,7 +144,7 @@ export function planLinkSwaps(
     const to = key ? registryLinks.get(key) : undefined;
     if (key && to) swaps.push({ id: row.id, title: row.title, key, from: row.external_url, to });
   }
-  return swaps;
+  return [...swaps, ...planRegistryPageSwaps(existing, incoming)];
 }
 
 /** An item added from a product page, with the add-item dialog's fields. */

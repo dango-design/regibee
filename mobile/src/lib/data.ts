@@ -171,6 +171,9 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     perkEmails: data.perkEmails,
     readyPerkCount: data.readyPerkCount,
     zipCode: data.zipCode ?? null,
+    // Older servers send neither.
+    askForZip: data.askForZip ?? false,
+    setup: data.setup ?? null,
     canPlanEvents: data.canPlanEvents,
     eventPromptDismissed: data.eventPromptDismissed,
     showPlanEventButton: data.showPlanEventButton,
@@ -650,6 +653,17 @@ export async function estimateTax(zipCode: string, price: number) {
   return act<{ priceWithTax: string; taxRate: number } | null>("tax.estimateTax", zipCode, price);
 }
 
+/**
+ * Saves the zip code from the item form's sales tax prompt to the list, and
+ * answers with the tax on the price, as the website's dialogs do
+ * (registry.saveTaxZip). `tax` is null with no price, or no sales tax there.
+ */
+export async function saveTaxZip(registryId: string, zipCode: string, price: number | null) {
+  type Saved = { error: string } | { error: null; zipCode: string; tax: { priceWithTax: string; taxRate: number } | null };
+  if (isDemo()) return { error: null, zipCode, tax: null } as Saved;
+  return act<Saved>("registry.saveTaxZip", registryId, zipCode, price);
+}
+
 // ---------------------------------------------------------------------------
 // Gift funds
 // ---------------------------------------------------------------------------
@@ -840,6 +854,25 @@ export function useDismissEventPrompt(registryId: string) {
       await act("registry.dismissEventPrompt", registryId);
     },
     (detail) => ({ ...detail, eventPromptDismissed: true, showPlanEventButton: detail.linkedEvents.length === 0 })
+  );
+}
+
+/**
+ * Saves a change to the "Finish setting up" card, as the website's does:
+ * `dismissed` hides it for good, and `shared` ticks its Share step.
+ */
+export function useListSetup(registryId: string) {
+  return useListChange<{ dismissed?: true; shared?: true }>(
+    () => registryId,
+    async (change) => {
+      if (isDemo()) return;
+      await act("registry.setListSetup", registryId, change);
+    },
+    (detail, change) => {
+      if (change.dismissed || !detail.setup) return { ...detail, setup: null };
+      const steps = detail.setup.steps.map((step) => (step.id === "share" ? { ...step, done: true } : step));
+      return { ...detail, setup: steps.some((step) => !step.done) ? { ...detail.setup, steps } : null };
+    }
   );
 }
 

@@ -68,6 +68,8 @@ export interface OwnerListTopProps {
   access: { visibility: ListVisibility; audience: ProfileAudience; href: string; noProfile?: boolean };
   /** The list's own link, "/r/<slug>". Share copies it. */
   sharePath: string;
+  /** Called after Share copies the link, to tick the setup card's Share step (src/lib/list-setup.ts). */
+  linkCopiedAction?: () => Promise<unknown>;
   /** The ⋯ menu's links. `plan` shows "Plan an event" when it's set. */
   links: { preview: string; settings: string; plan?: string | null };
   /** The viewer co-manages the list instead of owning it. */
@@ -141,6 +143,7 @@ export function OwnerListTop({
   dateLabel,
   access,
   sharePath,
+  linkCopiedAction,
   links,
   manager = false,
   progress,
@@ -282,6 +285,7 @@ export function OwnerListTop({
           <ShareButton
             registryId={registryId}
             path={sharePath}
+            onCopied={linkCopiedAction}
             access={access}
             events={events}
             manager={manager}
@@ -407,6 +411,7 @@ function Panel({ className, ...props }: Omit<AriaPopoverProps, "className"> & { 
 function ShareButton({
   registryId,
   path,
+  onCopied,
   access,
   events,
   manager,
@@ -414,6 +419,7 @@ function ShareButton({
 }: {
   registryId: string;
   path: string;
+  onCopied?: () => Promise<unknown>;
   access: OwnerListTopProps["access"];
   events: BannerEvent[];
   manager: boolean;
@@ -459,6 +465,7 @@ function ShareButton({
       await navigator.clipboard.writeText(link);
       setCopied(true);
       trackClick("link_copied", { page: "list" });
+      void onCopied?.();
     } catch {
       setCopied(false);
     }

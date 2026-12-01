@@ -5,6 +5,7 @@
 
 import type { EventType } from "./events";
 import type { DetailField, ShownSide } from "./item-details";
+import type { SetupStep } from "./list-setup";
 import type { RetailerRegistry, StoreId } from "./retailers";
 import type { StorePerksRow } from "./store-perks";
 import type { PersonalEventType, RegistryType } from "./types";
@@ -199,6 +200,18 @@ export interface ListPageData {
   perkEmails: boolean;
   readyPerkCount: number;
   zipCode?: string;
+  /**
+   * No zip code is saved, so marking an item as bought asks for one, to add
+   * sales tax. Missing from older servers' answers.
+   */
+  askForZip?: boolean;
+  /**
+   * The "Finish setting up" card (src/lib/list-setup.ts), or null once a
+   * manager dismissed it or every step is done. `boughtItemId` is the first
+   * item nobody has bought or given yet, for the bought step's "Show me".
+   * Missing from older servers' answers.
+   */
+  setup?: { steps: SetupStep[]; boughtItemId: string | null } | null;
   canPlanEvents: boolean;
   eventPromptDismissed: boolean;
   showPlanEventButton: boolean;

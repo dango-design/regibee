@@ -47,6 +47,7 @@ export default async function EventsPage() {
         past={data.past.map(toCard)}
         invited={data.invited.map(toInviteCard)}
         invitedPast={data.invitedPast.map(toInviteCard)}
+        hostInvites={data.hostInvites}
         linked={data.linked.map((event) => ({
           id: event.id,
           title: event.title,
