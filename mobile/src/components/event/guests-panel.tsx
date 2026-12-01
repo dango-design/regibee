@@ -20,6 +20,7 @@ import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage, 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
+import { JoinRequests } from "@/components/event/join-requests";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { Button, Card, Chip, Divider, Field, haptic, IconButton, Pill, Stepper, Text } from "@/components/ui";
@@ -38,7 +39,16 @@ function formatShortDate(iso: string) {
 // The actions that add guests, whose notices show by the add card.
 const ADD_ACTIONS = new Set(["add", "group", "followed", "copy"]);
 
-const STATUS_TONE = { yes: "success", maybe: "accent", no: "neutral", pending: "tint", waitlist: "accent" } as const;
+const STATUS_TONE = {
+  yes: "success",
+  maybe: "accent",
+  no: "neutral",
+  pending: "tint",
+  waitlist: "accent",
+  // Requests show in JoinRequests, not on the list.
+  requested: "tint",
+  declined: "neutral",
+} as const;
 
 /** "Added 2 guests. 1 already on the list." */
 function addedText(added: number, skipped: number) {
@@ -637,6 +647,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
       {noticeByAdd ? null : notice}
 
+      <JoinRequests data={data} />
+
       <View style={{ gap: spacing.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text variant="title" style={{ fontSize: 20 }}>
@@ -672,7 +684,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             {(["all", "yes", "maybe", ...(summary.waitlist > 0 ? ["waitlist"] : []), "no", "pending"] as Filter[]).map((value) => (
               <Chip
                 key={value}
-                label={`${value === "all" ? "All" : RSVP_LABELS[value]} (${value === "all" ? guests.length : summary[value]})`}
+                label={`${value === "all" ? "All" : RSVP_LABELS[value]} (${value === "all" ? guests.length : value === "declined" ? 0 : summary[value]})`}
                 selected={filter === value}
                 onPress={() => setFilter(value)}
               />

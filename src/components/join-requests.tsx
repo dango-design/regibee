@@ -1,0 +1,182 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check, ChevronDown, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { approveJoinRequest, declineJoinRequest } from "@/lib/actions/events";
+import type { EventGuest } from "@/lib/events";
+import { initialsFor } from "@/lib/initials";
+import { answerLabel, answerLines, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
+import { cx } from "@/lib/utils/cx";
+
+type ActionResult = { error: string | null };
+
+export interface JoinRequestActions {
+  approve: (eventId: string, guestId: string) => Promise<ActionResult & { status?: "yes" | "maybe" | "waitlist" }>;
+  decline: (eventId: string, guestId: string) => Promise<ActionResult>;
+}
+
+const DEFAULT_ACTIONS: JoinRequestActions = { approve: approveJoinRequest, decline: declineJoinRequest };
+
+/** What approving told the host, by what the request saved as. */
+function approvedToast(name: string, status: "yes" | "maybe" | "waitlist" | undefined): string {
+  if (status === "waitlist") return `${name} is on the waitlist. The event is full.`;
+  if (status === "maybe") return `${name} is on the guest list as a maybe.`;
+  return `${name} is going.`;
+}
+
+/**
+ * Requests to join, above the host's guest list, on an event set to "Ask to
+ * join" (src/lib/event-rsvp-rules.ts). Each waiting request has Approve and
+ * Decline. Declined ones fold away below, and can still be approved.
+ */
+export function JoinRequests({
+  eventId,
+  requests,
+  maxPartySize,
+  askKids = false,
+  questions = [],
+  actions: overrides,
+}: {
+  eventId: string;
+  requests: EventGuest[];
+  maxPartySize: number;
+  askKids?: boolean;
+  questions?: RsvpQuestion[];
+  actions?: Partial<JoinRequestActions>;
+}) {
+  const router = useRouter();
+  const actions = { ...DEFAULT_ACTIONS, ...overrides };
+  const [busy, setBusy] = useState<string | null>(null);
+  const [showDeclined, setShowDeclined] = useState(false);
+  const waiting = requests.filter((r) => r.rsvp_status === "requested");
+  const declined = requests.filter((r) => r.rsvp_status === "declined");
+  if (requests.length === 0) return null;
+
+  const approve = async (request: EventGuest) => {
+    setBusy(request.id);
+    const result = await actions.approve(eventId, request.id);
+    setBusy(null);
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(approvedToast(request.name, result.status));
+    router.refresh();
+  };
+
+  const decline = async (request: EventGuest) => {
+    setBusy(request.id);
+    const result = await actions.decline(eventId, request.id);
+    setBusy(null);
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(`Declined ${request.name}`);
+    router.refresh();
+  };
+
+  const row = (request: EventGuest) => {
+    const answer = request.requested_status === "maybe" ? "Maybe" : "Going";
+    const party = maxPartySize > 1 && request.party_size > 1 ? ` · ${request.party_size}` : "";
+    const kids =
+      askKids && request.kids_count > 0 ? ` (${request.kids_count} ${request.kids_count === 1 ? "kid" : "kids"})` : "";
+    const isDeclined = request.rsvp_status === "declined";
+    return (
+      <li key={request.id} className="flex flex-wrap items-start gap-3 p-4">
+        <span
+          aria-hidden="true"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary"
+        >
+          {initialsFor(request.name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium text-primary">{request.name}</span>
+            <span
+              className={cx(
+                "rounded-full px-2 py-0.5 text-xs font-medium",
+                isDeclined ? "bg-secondary text-tertiary" : "bg-brand-primary text-brand-secondary",
+              )}
+            >
+              {isDeclined ? "Declined" : `${answer}${party}${kids}`}
+            </span>
+          </div>
+          {request.email && <p className="truncate text-sm text-tertiary">{request.email}</p>}
+          {!isDeclined &&
+            answerLines(questions, storedAnswers(request.answers), request.name).map((line) => (
+              <p key={line.label} className="mt-1 text-sm text-secondary">
+                <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}
+              </p>
+            ))}
+          {!isDeclined && request.rsvp_note && (
+            <p className="mt-1 text-sm whitespace-pre-line text-secondary">“{request.rsvp_note}”</p>
+          )}
+        </div>
+        <div className="flex gap-2 max-sm:w-full max-sm:pl-12">
+          {!isDeclined && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => decline(request)}
+              aria-label={`Decline ${request.name}`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <X className="size-4" />
+                Decline
+              </span>
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant={isDeclined ? "outline" : "default"}
+            disabled={busy !== null}
+            onClick={() => approve(request)}
+            aria-label={`Approve ${request.name}`}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="size-4" />
+              Approve
+            </span>
+          </Button>
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <section aria-labelledby="join-requests-heading">
+      <h2 id="join-requests-heading" className="text-xl font-semibold">
+        Asking to join{waiting.length > 0 ? ` (${waiting.length})` : ""}
+      </h2>
+      {waiting.length > 0 ? (
+        <>
+          <p className="mt-1 text-sm text-tertiary">Approving or declining emails them.</p>
+          <ul className="mt-3 divide-y divide-secondary rounded-xl border border-secondary">{waiting.map(row)}</ul>
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-tertiary">No requests waiting.</p>
+      )}
+      {declined.length > 0 && (
+        <div className="mt-3">
+          <button
+            type="button"
+            aria-expanded={showDeclined}
+            onClick={() => setShowDeclined(!showDeclined)}
+            className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
+          >
+            Declined ({declined.length})
+            <ChevronDown aria-hidden="true" className={cx("size-4 transition-transform", showDeclined && "rotate-180")} />
+          </button>
+          {showDeclined && (
+            <ul className="mt-2 divide-y divide-secondary rounded-xl border border-secondary">{declined.map(row)}</ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

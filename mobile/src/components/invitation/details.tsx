@@ -198,6 +198,7 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
       event.location_address ||
       event.video_url ||
       page.addressHidden ||
+      page.detailsHidden ||
       event.rsvp_by ||
       giftRow,
   );
@@ -305,6 +306,13 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
             <DetailRow icon="location">
               <Text variant="callout" tone="secondary">
                 The drop-off address shows here once you sign up for a day.
+              </Text>
+            </DetailRow>
+          ) : null}
+          {page.detailsHidden && !page.addressHidden ? (
+            <DetailRow icon="location">
+              <Text variant="callout" tone="secondary">
+                The address shows here once you&apos;re on the guest list.
               </Text>
             </DetailRow>
           ) : null}

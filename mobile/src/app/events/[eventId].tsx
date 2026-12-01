@@ -13,6 +13,7 @@ import { deletePhrase } from "@shared/delete-confirmation";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { appleMapsUrl, formatEventDate, mapsUrl } from "@shared/events";
 import { usuallyHasGifts } from "@shared/occasions";
+import { joinMode, joinModeText } from "@shared/event-rsvp-rules";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { ConfirmDelete } from "@/components/confirm-delete";
@@ -255,8 +256,13 @@ export default function EventScreen() {
           <View style={{ padding: spacing.lg, gap: spacing.sm }}>
             <View style={{ gap: 2 }}>
               <Text variant="footnote" tone="tertiary">
-                {event.open_rsvp ? "Anyone with the link can RSVP." : "Only invited guests can RSVP."}
+                {joinModeText(joinMode(event))}
               </Text>
+              {event.hide_address ? (
+                <Text variant="footnote" tone="tertiary">
+                  Only guests see the address and video link.
+                </Text>
+              ) : null}
               {event.show_guest_list ? (
                 <Text variant="footnote" tone="tertiary">
                   Guests see who&apos;s coming.

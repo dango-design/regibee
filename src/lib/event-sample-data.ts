@@ -120,6 +120,39 @@ export const sampleGuests: EventGuest[] = [
  * Two registries the shower links: the parents' main registry (the same one
  * as sampleRegistry) and their list of books for the baby.
  */
+/** People who asked to join an event set to "Ask to join": two waiting, one declined. */
+export const sampleJoinRequests: EventGuest[] = [
+  guest({
+    id: "r1",
+    name: "Madame Morrible",
+    email: "morrible@example.com",
+    rsvp_status: "requested",
+    requested_status: "yes",
+    party_size: 2,
+    rsvp_note: "Nessa's friend from Shiz. We'd love to come!",
+    responded_at: "2026-02-20T17:00:00Z",
+    added_by_guest: true,
+  }),
+  guest({
+    id: "r2",
+    name: "Chistery",
+    email: "chistery@example.com",
+    rsvp_status: "requested",
+    requested_status: "maybe",
+    responded_at: "2026-02-21T09:30:00Z",
+    added_by_guest: true,
+  }),
+  guest({
+    id: "r3",
+    name: "Dr. Dillamond",
+    email: "dillamond@example.com",
+    rsvp_status: "declined",
+    requested_status: "yes",
+    responded_at: "2026-02-19T12:00:00Z",
+    added_by_guest: true,
+  }),
+];
+
 export const sampleLinkedRegistries = [
   {
     id: SAMPLE_REGISTRY_ID,

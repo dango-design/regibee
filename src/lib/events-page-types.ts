@@ -118,6 +118,11 @@ export interface EventPageData {
   replyToEmail: string | null;
   /** Without who drew whom, or what guests told only their Secret Santa. */
   guests: EventGuest[];
+  /**
+   * Requests to join, waiting ('requested') or declined, oldest first. They
+   * aren't in `guests`. Missing from older servers.
+   */
+  requests?: EventGuest[];
   registries: { id: string; slug: string; title: string; honoree: string | null }[];
   exchange: GiftExchange | null;
   exchangeStatus: ExchangeStatus | null;

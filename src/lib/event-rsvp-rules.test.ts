@@ -2,6 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   admitRsvp,
+  approvedStatus,
+  isIn,
+  isJoinMode,
+  isRequest,
+  joinMode,
+  joinModeColumns,
+  privateDetailsHidden,
+  requestedAnswer,
+  withPrivateDetailsFor,
   cleanVideoUrl,
   goingCount,
   readCapacity,
@@ -99,4 +108,63 @@ test("a link for joining online gets https and must be a web address", () => {
   assert.equal(cleanVideoUrl("javascript:alert(1)"), "invalid");
   assert.equal(cleanVideoUrl("not a link"), "invalid");
   assert.equal(videoHost("https://www.zoom.us/j/1"), "zoom.us");
+});
+
+test("the plain link's three choices read from and save to two columns", () => {
+  assert.equal(joinMode({ open_rsvp: true }), "open");
+  assert.equal(joinMode({ open_rsvp: true, ask_to_join: false }), "open");
+  assert.equal(joinMode({ open_rsvp: true, ask_to_join: true }), "ask");
+  // Asking to join only counts while the plain link takes RSVPs.
+  assert.equal(joinMode({ open_rsvp: false, ask_to_join: true }), "invited");
+  assert.deepEqual(joinModeColumns("open"), { open_rsvp: true, ask_to_join: false });
+  assert.deepEqual(joinModeColumns("ask"), { open_rsvp: true, ask_to_join: true });
+  assert.deepEqual(joinModeColumns("invited"), { open_rsvp: false, ask_to_join: false });
+  assert.equal(isJoinMode("ask"), true);
+  assert.equal(isJoinMode("closed"), false);
+});
+
+test("requests aren't in, guests on their own link and hosts are", () => {
+  assert.equal(isRequest("requested"), true);
+  assert.equal(isRequest("declined"), true);
+  assert.equal(isRequest("waitlist"), false);
+  assert.equal(isIn({ isHost: true, guestStatus: null }), true);
+  assert.equal(isIn({ isHost: false, guestStatus: null }), false);
+  assert.equal(isIn({ isHost: false, guestStatus: "pending" }), true);
+  assert.equal(isIn({ isHost: false, guestStatus: "no" }), true);
+  assert.equal(isIn({ isHost: false, guestStatus: "requested" }), false);
+  assert.equal(isIn({ isHost: false, guestStatus: "declined" }), false);
+});
+
+test("approving a request saves its answer under the limit", () => {
+  const going = [guest("a", "yes", 8), guest("r", "requested", 2)];
+  const request = (requested_status: string | null, party_size = 2) => ({ id: "r", rsvp_status: "requested", party_size, requested_status });
+  assert.equal(approvedStatus({ capacity: null, guests: going, request: request("yes", 20) }), "yes");
+  assert.equal(approvedStatus({ capacity: 10, guests: going, request: request("yes") }), "yes");
+  assert.equal(approvedStatus({ capacity: 10, guests: going, request: request("yes", 3) }), "waitlist");
+  assert.equal(approvedStatus({ capacity: 8, guests: going, request: request("maybe") }), "maybe");
+  // A request saved without an answer asked to come.
+  assert.equal(approvedStatus({ capacity: 10, guests: going, request: request(null) }), "yes");
+  assert.equal(requestedAnswer("no"), "yes");
+});
+
+test("a hidden address and video link show only to people who are in", () => {
+  const event = {
+    hide_address: true,
+    location_name: "Sandra's",
+    location_address: "1 Main St",
+    location_place_id: "abc",
+    video_url: "https://zoom.us/j/1",
+  };
+  assert.deepEqual(withPrivateDetailsFor(event, false), {
+    ...event,
+    location_address: null,
+    location_place_id: null,
+    video_url: null,
+  });
+  assert.equal(withPrivateDetailsFor(event, true), event);
+  assert.equal(privateDetailsHidden(event, false), true);
+  assert.equal(privateDetailsHidden(event, true), false);
+  const shown = { ...event, hide_address: false };
+  assert.equal(withPrivateDetailsFor(shown, false), shown);
+  assert.equal(privateDetailsHidden({ hide_address: true, location_address: null, video_url: null }, false), false);
 });

@@ -48,6 +48,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-02",
+    size: "big",
+    icon: "event",
+    title: "Approve who joins your event",
+    body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests. The phone app gets it with its next update.",
+  },
+  {
     date: "2026-12-01",
     size: "small",
     title: "List and event cards show your header's color and pattern when there's no photo",

@@ -58,7 +58,18 @@ import {
 } from "@/lib/events";
 import { isAddressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
-import { admitRsvp, cleanVideoUrl, readCapacity, rsvpClosedReason, waitlistToAdmit } from "@/lib/event-rsvp-rules";
+import {
+  admitRsvp,
+  approvedStatus,
+  cleanVideoUrl,
+  isJoinMode,
+  isRequest,
+  joinMode,
+  joinModeColumns,
+  readCapacity,
+  rsvpClosedReason,
+  waitlistToAdmit,
+} from "@/lib/event-rsvp-rules";
 import { readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
@@ -72,7 +83,11 @@ import { displayName } from "@/lib/profile-link";
 import { getSessionUser } from "@/lib/viewer";
 import {
   confirmRsvpToGuest,
+  joinRequestHeadline,
   notifyHostOfRsvp,
+  notifyHostsOfJoinRequest,
+  notifyJoinApproved,
+  notifyJoinDeclined,
   notifyWaitlistAdmitted,
   rsvpHeadline,
   sendEventCancelledEmails,
@@ -230,6 +245,11 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
     return raw === null ? undefined : raw === "true";
   };
   const closeAtRsvpBy = flag("closeAtRsvpBy");
+  const hideAddress = flag("hideAddress");
+  // Who can RSVP from the plain link. Older app builds send only openRsvp, as
+  // a boolean, and keep what's saved for asking to join.
+  const rawJoin = formData.get("joinMode");
+  const join = isJoinMode(rawJoin) ? joinModeColumns(rawJoin) : null;
   const showGuestList = flag("showGuestList");
   const allowComments = flag("allowComments");
   const rawPattern = formData.get("headerPattern");
@@ -261,7 +281,8 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       message: text(formData, "message", 2000),
       rsvp_by: rsvpBy,
       max_party_size: maxPartySize,
-      open_rsvp: formData.get("openRsvp") !== "false",
+      ...(join ?? { open_rsvp: formData.get("openRsvp") !== "false" }),
+      ...(hideAddress !== undefined && { hide_address: hideAddress }),
       email_host_on_rsvp: formData.get("emailHostOnRsvp") !== "false",
       gift_note: text(formData, "giftNote", MAX_GIFT_NOTE_LENGTH),
       ask_kids: formData.get("askKids") === "true",
@@ -920,7 +941,9 @@ export async function addEventGuests(
   }
   if (cleaned.length === 0) return { error: "Add a name for each guest." };
 
-  const existing = await getEventGuests(eventId);
+  // Someone who asked to join already has a row with their email: the host
+  // approves them in Requests instead.
+  const existing = await getEventGuests(eventId, { withRequests: true });
   const knownEmails = new Set(existing.map((g) => g.email?.toLowerCase()).filter(Boolean));
   const toAdd: (typeof cleaned)[number][] = [];
   let alreadyListed = 0;
@@ -982,7 +1005,7 @@ export async function inviteFollowedPeople(
   if (people.length === 0) return { error: "You can only invite people you follow." };
 
   const [existing, accounts] = await Promise.all([
-    getEventGuests(eventId),
+    getEventGuests(eventId, { withRequests: true }),
     Promise.all(people.map((person) => supabaseAdmin.auth.admin.getUserById(person.id))),
   ]);
   const knownEmails = new Set(existing.map((g) => g.email?.toLowerCase()).filter(Boolean));
@@ -1068,7 +1091,9 @@ export async function setGuestRsvp(
 
   const size =
     status === "no" ? 0 : Math.min(Math.max(Math.round(partySize) || 1, 1), MAX_PARTY_SIZE_LIMIT);
-  const { error } = await supabaseAdmin
+  // A request to join is approved or declined, never set by hand: approving
+  // tells the person they're in.
+  const { data: saved, error } = await supabaseAdmin
     .from("event_guests")
     .update({
       rsvp_status: status,
@@ -1076,14 +1101,199 @@ export async function setGuestRsvp(
       responded_at: status === "pending" ? null : new Date().toISOString(),
     })
     .eq("id", guestId)
-    .eq("event_id", eventId);
+    .eq("event_id", eventId)
+    .not("rsvp_status", "in", "(requested,declined)")
+    .select("id");
   if (error) return { error: "The RSVP wasn't saved. Try again." };
+  if (!saved || saved.length === 0) return { error: "Approve or decline this request instead." };
   // Someone who isn't coming isn't bringing anything: free their spots.
   if (status === "no") await releaseSignups(eventId, guestId);
   // A host can set "yes" over the limit. Anything else may open a spot.
   if (status !== "yes") await admitFromWaitlist(access.event);
   revalidateEvent(access.event);
   return { error: null };
+}
+
+// ── Requests to join ─────────────────────────────────────────
+
+/**
+ * A host lets in someone who asked to join. Their answer is saved as if they
+ * had RSVPed now, through the event's limit: a "yes" that doesn't fit goes on
+ * the waitlist. A declined request can be approved too. Emails the person
+ * their own link.
+ */
+export async function approveJoinRequest(eventId: string, guestId: string): Promise<Result<{ status: "yes" | "maybe" | "waitlist" }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const event = access.event;
+
+  const { data: row } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, name, email, token, rsvp_status, requested_status, party_size, responded_at")
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .maybeSingle();
+  if (!row || !isRequest(row.rsvp_status as string)) return { error: "That request wasn't found. It may have been answered already." };
+  const request = row as Pick<EventGuest, "id" | "name" | "email" | "token" | "rsvp_status" | "requested_status" | "party_size">;
+
+  const [guests, exchange] = await Promise.all([getEventGuests(event.id), getGiftExchange(event.id)]);
+  const status = approvedStatus({ capacity: event.capacity, guests, request });
+  const update: Record<string, unknown> = { rsvp_status: status, responded_at: new Date().toISOString() };
+  // Everyone gives everyone: every guest who's coming takes part.
+  if (exchange && exchangeKind(exchange) === "everyone") update.in_exchange = true;
+  const { data: saved, error } = await supabaseAdmin
+    .from("event_guests")
+    .update(update)
+    .eq("id", request.id)
+    .in("rsvp_status", ["requested", "declined"])
+    .select("id");
+  if (error || !saved || saved.length === 0) return { error: "The request wasn't approved. Try again." };
+
+  if (request.email) {
+    const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+    const guest = { name: request.name, email: request.email, token: request.token };
+    after(() => notifyJoinApproved({ allow, event, guest, status, partySize: request.party_size }));
+  }
+  revalidateEvent(event);
+  return { error: null, status };
+}
+
+/**
+ * A host turns down a request to join. The row stays as 'declined', so the
+ * same email can't ask again and a host can still approve it later. Sends
+ * the person a short email.
+ */
+export async function declineJoinRequest(eventId: string, guestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const event = access.event;
+  const { data: saved, error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ rsvp_status: "declined" })
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .eq("rsvp_status", "requested")
+    .select("name, email");
+  if (error) return { error: "The request wasn't declined. Try again." };
+  const declined = saved?.[0] as { name: string; email: string | null } | undefined;
+  if (!declined) return { error: "That request wasn't found. It may have been answered already." };
+
+  // A cancelled event already says so on its page: no second email.
+  if (declined.email && !event.cancelled_at) {
+    const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+    const guest = { name: declined.name, email: declined.email };
+    after(() => notifyJoinDeclined({ allow, event, guest }));
+  }
+  revalidateEvent(event);
+  return { error: null };
+}
+
+/**
+ * Someone asking to join from the plain link, or changing a request they
+ * already sent (with its token). Saves the answer they asked with, their
+ * party, answers and note as a request, and tells the hosts. Sign-ups and
+ * the gift exchange wait until they're approved: then their own link lets
+ * them change their RSVP like any guest.
+ */
+async function submitJoinRequest(
+  event: EventDetails,
+  input: RsvpInput,
+  request: {
+    existingId: string | null;
+    partySize: number;
+    kidsCount: number;
+    note: string | null;
+    answers: RsvpAnswers;
+    questions: ReturnType<typeof storedQuestions>;
+  },
+): Promise<Result<{ token: string; requested: true }>> {
+  if (input.status === "no") {
+    return { error: request.existingId ? "Your request is with the host. Get in touch with them to take it back." : "Choose an answer." };
+  }
+  const answer = input.status;
+  const row = {
+    rsvp_status: "requested",
+    requested_status: answer,
+    party_size: request.partySize,
+    kids_count: request.kidsCount,
+    rsvp_note: request.note,
+    answers: request.answers,
+    responded_at: new Date().toISOString(),
+  };
+
+  let guest: { id: string; name: string; token: string };
+  if (request.existingId) {
+    const { data, error } = await supabaseAdmin
+      .from("event_guests")
+      .update(row)
+      .eq("id", request.existingId)
+      .eq("rsvp_status", "requested")
+      .select("id, name, token")
+      .maybeSingle();
+    if (error || !data) return { error: "Your request wasn't saved. Try again." };
+    guest = data;
+  } else {
+    const name = input.name?.trim().slice(0, 100) ?? "";
+    const email = input.email?.trim().toLowerCase() ?? "";
+    if (!name) return { error: "Add your name." };
+    if (!isEmail(email)) return { error: "Add your email address, so the host can reach you." };
+    const { count } = await supabaseAdmin
+      .from("event_guests")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", event.id);
+    if ((count ?? 0) >= MAX_GUESTS_PER_EVENT) {
+      return { error: "This guest list is full. Get in touch with the host." };
+    }
+    const { data, error } = await supabaseAdmin
+      .from("event_guests")
+      .insert({ ...row, event_id: event.id, name, email, token: generateGuestToken(), added_by_guest: true })
+      .select("id, name, token")
+      .single();
+    if (error?.code === "23505") {
+      return {
+        error:
+          "That email has already asked or is on the guest list. Open the link in your invitation email, or get in touch with the host.",
+      };
+    }
+    if (error || !data) return { error: "Your request wasn't sent. Try again." };
+    guest = data;
+  }
+
+  // Only a new request tells the hosts. Changing one that's waiting doesn't.
+  if (!request.existingId) {
+    after(async () => {
+      const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+      const hostIds = await eventHostIds(event);
+      const { count: waiting } = await supabaseAdmin
+        .from("event_guests")
+        .select("id", { count: "exact", head: true })
+        .eq("event_id", event.id)
+        .eq("rsvp_status", "requested");
+      await Promise.all([
+        sendPush(hostIds, {
+          title: joinRequestHeadline(event, guest.name),
+          body: request.partySize > 1 && !hidesAddressUntilSignup(event.event_type) ? `${request.partySize} people` : undefined,
+          path: `/events/${event.id}`,
+        }),
+        notifyHostsOfJoinRequest({
+          allow,
+          event,
+          hostIds,
+          guestName: guest.name,
+          answer,
+          partySize: request.partySize,
+          note: request.note,
+          waiting: waiting ?? 1,
+          answers: answerLines(request.questions, request.answers, guest.name),
+        }),
+      ]);
+    });
+  }
+
+  track("rsvp_submitted", { guest: true }, { answer: "requested" });
+  revalidateEvent(event);
+  return { error: null, token: guest.token, requested: true };
 }
 
 /**
@@ -1398,14 +1608,18 @@ async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, guestEm
 /**
  * A guest's RSVP. Needs no account: a guest with a personal link is found by
  * its token, and anyone else can add themselves when the host left open RSVPs
- * on. Returns the guest's token, so the page can show their own link.
+ * on. Returns the guest's token, so the page can show their own link. On an
+ * event set to "Ask to join", someone on the plain link sends a request
+ * instead (submitJoinRequest), and `requested` says so.
  *
  * With a gift exchange, the RSVP also says whether the guest is in it, with
  * their wishlist, gift ideas and (when gifts are mailed) shipping address.
  * Once names are drawn, nobody joins or leaves from here; the host handles
  * that. Guests can still update their wishlist and address.
  */
-export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: string; waitlisted?: boolean }>> {
+export async function submitRsvp(
+  input: RsvpInput,
+): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean }>> {
   if (!["yes", "no", "maybe"].includes(input.status)) return { error: "Choose an answer." };
 
   const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
@@ -1463,6 +1677,24 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
       .maybeSingle();
     if (!data) return { error: "This RSVP link no longer works. Ask the host for a new one." };
     existing = data;
+  }
+
+  // "Ask to join": someone on the plain link asks, and a host approves them.
+  // A guest with their own link isn't affected, unless that link is their
+  // request's.
+  if (existing?.rsvp_status === "declined") return { error: "The host couldn't add you to this event." };
+  if (existing ? existing.rsvp_status === "requested" : joinMode(event) === "ask") {
+    if (!existing && exchange?.drawn_at && exchange.mailed) {
+      return { error: "Names for the gift exchange have been drawn, so it's closed to new people. Ask the host." };
+    }
+    return submitJoinRequest(event, input, {
+      existingId: existing?.id ?? null,
+      partySize,
+      kidsCount,
+      note,
+      answers,
+      questions,
+    });
   }
 
   // With a limit on how many come, a "yes" that doesn't fit waits for a spot
@@ -2041,7 +2273,7 @@ export async function copyGuestsFromEvent(
     return { error: "You can only copy guests from an event you host." };
   }
   const source = await getEventGuests(sourceEventId);
-  const existing = await getEventGuests(eventId);
+  const existing = await getEventGuests(eventId, { withRequests: true });
   const emails = new Set(existing.map((g) => g.email?.toLowerCase()).filter(Boolean));
   const names = new Set(existing.filter((g) => !g.email).map((g) => g.name.toLowerCase()));
   const accounts = new Set(existing.map((g) => g.profile_id).filter(Boolean));
@@ -2110,6 +2342,9 @@ async function copyEventForNextYear(
       rsvp_by: nextYear(old.rsvp_by),
       max_party_size: old.max_party_size,
       open_rsvp: old.open_rsvp,
+      // Sent only when on, so a copy still works before the migration runs.
+      ...(old.ask_to_join && { ask_to_join: true }),
+      ...(old.hide_address && { hide_address: true }),
       email_host_on_rsvp: old.email_host_on_rsvp,
       gift_note: old.gift_note,
       ask_kids: old.ask_kids,
@@ -2253,7 +2488,7 @@ export async function inviteGroupToEvent(
   const group = await getGroupForOwner(groupId, access.user.id);
   if (!group) return { error: "You can only invite your own groups." };
 
-  const [members, existing] = await Promise.all([getGroupMembers(groupId), getEventGuests(eventId)]);
+  const [members, existing] = await Promise.all([getGroupMembers(groupId), getEventGuests(eventId, { withRequests: true })]);
   const toAdd = newPeople(existing, members);
   if (existing.length + toAdd.length > MAX_GUESTS_PER_EVENT) {
     return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };

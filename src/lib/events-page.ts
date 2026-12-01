@@ -21,6 +21,7 @@ import {
 import {
   getEventForManager,
   getEventGuests,
+  getEventRequests,
   getEventHosts,
   getEventMessages,
   getEventRegistries,
@@ -183,7 +184,7 @@ async function buildEventPage(
   viewer: { id: string; email: string | null },
 ): Promise<EventPageData> {
 
-  const [allGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments] =
+  const [allGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, requests] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -198,6 +199,7 @@ async function buildEventPage(
       getEventMessages(event.id, 12),
       listFollowedAccounts(viewer.id),
       loadInvitationComments(event, { guestId: null, hostId: viewer.id }),
+      getEventRequests(event.id),
     ]);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
@@ -233,6 +235,8 @@ async function buildEventPage(
       ...showEmailTo(guestForHost(g), viewer.id, mutualIds),
       follow: follows.get(g.id) ?? null,
     })),
+    // Kept apart from `guests`, so older app builds never see a request.
+    requests: requests.map((r) => guestForHost(r)),
     registries: registries.map((r) => ({ id: r.id, slug: r.slug, title: r.title, honoree: r.honoree })),
     exchange,
     exchangeStatus: status,

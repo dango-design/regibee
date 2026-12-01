@@ -261,13 +261,22 @@ export function isDaysBefore(
  * Who gets the "cancelled" email when the owner cancels or deletes an event:
  * guests with an email address who haven't said no, and who were sent the
  * invitation or answered it (someone who RSVPed from the event link was
- * never sent it). Nobody, for an event whose day has passed.
+ * never sent it). Requests to join are left out. Nobody, for an event whose
+ * day has passed.
  */
 export function cancellationRecipients<
   G extends { email: string | null; invited_at: string | null; rsvp_status: string; responded_at?: string | null },
 >(event: { event_date: string | null; time_zone: string | null }, guests: G[], now: Date = new Date()): G[] {
   if (event.event_date && event.event_date < dateIn(event.time_zone, now)) return [];
-  return guests.filter((g) => g.email && (g.invited_at || g.responded_at) && g.rsvp_status !== "no");
+  // A request to join isn't a guest, even one waiting for a host.
+  return guests.filter(
+    (g) =>
+      g.email &&
+      (g.invited_at || g.responded_at) &&
+      g.rsvp_status !== "no" &&
+      g.rsvp_status !== "requested" &&
+      g.rsvp_status !== "declined",
+  );
 }
 
 /** The line the delete dialog adds when guests will be emailed, or "". */

@@ -27,6 +27,9 @@ import {
   dayBeforeReminderHtml,
   eventCancelledHtml,
   waitlistAdmittedHtml,
+  joinRequestHostHtml,
+  joinRequestApprovedHtml,
+  joinRequestDeclinedHtml,
   giftRemovedBuyerHtml,
   welcomeHtml,
   followApprovedHtml,
@@ -860,6 +863,49 @@ export const WaitlistAdmitted: Story = {
       calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
       icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar",
     }),
+  },
+};
+
+// On an event set to "Ask to join": tells each host someone asked.
+export const JoinRequestHost: Story = {
+  args: {
+    subject: "Madame Morrible asked to join Remi's Baby Shower",
+    to: "linda@example.com",
+    html: joinRequestHostHtml({
+      hostName: "Linda",
+      guestName: "Madame Morrible",
+      answer: "yes",
+      partySize: 2,
+      note: "Nessa's friend from Shiz. We'd love to come!",
+      eventTitle: "Remi's Baby Shower",
+      waiting: 3,
+      manageUrl: "https://regibee.com/dashboard/events/abc",
+    }),
+  },
+};
+
+// A host approved a request to join, so the person gets their own link.
+export const JoinRequestApproved: Story = {
+  args: {
+    subject: "You're in: Remi's Baby Shower",
+    html: joinRequestApprovedHtml({
+      guestName: "Madame Morrible",
+      status: "yes",
+      partySize: 2,
+      event: sampleEventEmailWithGifts,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// A host declined a request to join. It says nothing about the event's details.
+export const JoinRequestDeclined: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    subject: "Your request to join Remi's Baby Shower",
+    html: joinRequestDeclinedHtml({ guestName: "Madame Morrible", eventTitle: "Remi's Baby Shower" }),
   },
 };
 

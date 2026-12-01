@@ -35,11 +35,15 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
   if (input.token) {
     const { data: guest } = await supabaseAdmin
       .from("event_guests")
-      .select("id, name")
+      .select("id, name, rsvp_status")
       .eq("event_id", event.id)
       .eq("token", input.token)
       .maybeSingle();
     if (!guest) return { error: "This link no longer works. Ask the host for a new one." };
+    // Someone who asked to join posts once a host lets them in.
+    if (guest.rsvp_status === "requested" || guest.rsvp_status === "declined") {
+      return { error: "You can post once the host approves your request." };
+    }
     return { kind: "guest", event, guestId: guest.id as string, name: guest.name as string };
   }
 
