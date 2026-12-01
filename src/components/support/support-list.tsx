@@ -1,5 +1,6 @@
 // One list on the support pages (/support/lists/[registryId]): who owns and
 // manages it, then the list's manage page as its owner sees it, read only.
+// Its Settings and Checklist pages are at /settings and /checklist under it.
 // See "Support view" in CLAUDE.md.
 
 import Link from "next/link";
@@ -100,6 +101,24 @@ export function SupportListView({
                     /r/{registry.slug}
                   </a>
                 ),
+            },
+            {
+              label: "The owner's other pages",
+              value: (
+                <>
+                  <Link href={`${listHref}/settings`} className="underline underline-offset-2">
+                    Settings
+                  </Link>
+                  {page.showChecklist && (
+                    <>
+                      {" · "}
+                      <Link href={`${listHref}/checklist`} className="underline underline-offset-2">
+                        Checklist
+                      </Link>
+                    </>
+                  )}
+                </>
+              ),
             },
             { label: "Made", value: supportDate(registry.created_at as string | undefined) },
             { label: "Old links", value: facts.oldLinkCount === 0 ? "None" : String(facts.oldLinkCount) },

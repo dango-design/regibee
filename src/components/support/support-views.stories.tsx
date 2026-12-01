@@ -8,6 +8,12 @@ import { SupportAccountView } from "./support-account";
 import { SupportEventView } from "./support-event";
 import { SupportListView } from "./support-list";
 import { SupportSearch } from "./support-search";
+import { SupportListSubpage } from "./support-list-subpage";
+import { RegistrySettingsView } from "@/components/registry-settings-view";
+import { ChecklistManager } from "@/components/checklist-manager";
+import { checklistStatus, countedEntry } from "@/lib/checklist-matching";
+import type { ChecklistPageData } from "@/lib/checklist-page-types";
+import type { RegistrySettingsData } from "@/lib/registry-settings-types";
 
 // The support team's pages (/support). The data is made up. The list and
 // event pages show the manager's own page under the support facts, read only.
@@ -266,5 +272,102 @@ const eventPage = {
 export const Event: Story = {
   render: () => (
     <SupportEventView page={eventPage} owner={{ id: OWNER_ID, name: "Remi Chen", email: "remi@example.com" }} />
+  ),
+};
+
+const settings: RegistrySettingsData = {
+  registry: {
+    title: "Remi & Max's Baby Registry",
+    parent_names: "Remi & Max",
+    honoree_names: "Remi & Max",
+    event_date: "2027-02-14",
+    description: "Thank you for celebrating with us!",
+    photo_url: null,
+    is_public: false,
+    is_private: false,
+    listed_on_profile: true,
+    profile_audience: "followers",
+    slug: "remi-max-s-baby-registry-k7m2p9qx4tab",
+    owner_id: OWNER_ID,
+    registry_type: "baby",
+    event_type: null,
+    settings: {
+      payment_methods: { venmo: "@remi-chen" },
+      shipping_address: "Remi Chen\n123 Main Street\nPortland, OR 97201",
+      zip_code: "97201",
+      hide_reservations: true,
+    } as RegistrySettingsData["registry"]["settings"],
+  },
+  categories: [
+    { id: "c1", name: "Nursery", sort_order: 0 },
+    { id: "c2", name: "Feeding", sort_order: 1 },
+  ],
+  currentUserId: OWNER_ID,
+  hasProfile: true,
+  managers: [
+    { id: "m1", userId: OWNER_ID, role: "owner", name: "Remi Chen", email: "remi@example.com", createdAt: "2026-10-03T16:00:00Z" },
+    {
+      id: "m2",
+      userId: "00000000-0000-4000-8000-000000000007",
+      role: "manager",
+      name: "Max Chen",
+      email: "max@example.com",
+      createdAt: "2026-10-04T16:00:00Z",
+    },
+  ],
+  invites: [
+    {
+      id: "inv1",
+      email: "grandma@example.com",
+      max_uses: 1,
+      use_count: 0,
+      expires_at: "2027-11-28T00:00:00Z",
+      created_at: "2026-11-21T00:00:00Z",
+    },
+  ],
+  groups: { groups: [{ id: "g1", name: "The Chens", memberCount: 6 }], sharedWith: ["g1"] },
+};
+
+export const ListSettings: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportListSubpage registryId={LIST_ID} title={settings.registry.title}>
+      <RegistrySettingsView registryId={LIST_ID} initial={settings} readOnly />
+    </SupportListSubpage>
+  ),
+};
+
+const checklistThings = [
+  { id: "i1", kind: "item" as const, title: "Babyletto Hudson 3-in-1 Convertible Crib" },
+  { id: "i2", kind: "item" as const, title: "Hatch Rest Sound Machine" },
+  { id: "f1", kind: "fund" as const, title: "Diaper Fund" },
+];
+const checklistStatusNow = checklistStatus(checklistThings, []);
+const checklist: ChecklistPageData = {
+  registry: { id: LIST_ID, title: "Remi & Max's Baby Registry" },
+  categories: [{ id: "c1", name: "Nursery" }],
+  paymentMethods: null,
+  things: checklistThings.map((thing) => ({
+    id: thing.id,
+    kind: thing.kind,
+    title: thing.title,
+    image_url: null,
+    placed: false,
+    entry: countedEntry(thing).key,
+    chosen: countedEntry(thing).chosen,
+  })),
+  dismissed: checklistStatusNow.dismissed,
+  done: checklistStatusNow.done,
+  total: checklistStatusNow.total,
+  essentialsDone: checklistStatusNow.essentialsDone,
+  essentialsTotal: checklistStatusNow.essentialsTotal,
+};
+
+export const Checklist: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportListSubpage registryId={LIST_ID} title={checklist.registry.title}>
+      <ChecklistManager data={checklist} readOnly />
+    </SupportListSubpage>
   ),
 };

@@ -1,0 +1,26 @@
+import { notFound } from "next/navigation";
+import { RegistrySettingsView } from "@/components/registry-settings-view";
+import { SupportListSubpage } from "@/components/support/support-list-subpage";
+import { loadListSettingsForSupport, recordSupportView, requireSupport } from "@/lib/support";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function SupportListSettingsPage({ params }: { params: Promise<{ registryId: string }> }) {
+  const support = await requireSupport();
+  const { registryId } = await params;
+  if (!UUID.test(registryId)) notFound();
+
+  // The list's Settings page as its owner sees it, with the data the
+  // managers' page loads in the browser.
+  const data = await loadListSettingsForSupport(registryId);
+  if (!data) notFound();
+
+  // Recorded before anything is shown. If it can't be saved, the page fails.
+  await recordSupportView({ supportUserId: support.id, what: "list", accountId: data.registry.owner_id, registryId });
+
+  return (
+    <SupportListSubpage registryId={registryId} title={data.registry.title}>
+      <RegistrySettingsView registryId={registryId} initial={data} readOnly />
+    </SupportListSubpage>
+  );
+}
