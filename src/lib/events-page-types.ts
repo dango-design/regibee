@@ -19,6 +19,10 @@ export interface EventsTabCard {
   /** "6:00 PM PT", or null without a time. */
   time: string | null;
   imageUrl: string | null;
+  /** The invitation's color (events.theme_color), for the card when there's no picture. Missing from older servers. */
+  themeColor?: string | null;
+  /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
+  headerPattern?: string | null;
   summary: RsvpSummary;
   /** Someone else made it; the viewer co-hosts it. */
   coHost: boolean;
@@ -36,6 +40,10 @@ export interface EventsTabInvite {
   /** "6:00 PM PT", or null without a time. */
   time: string | null;
   imageUrl: string | null;
+  /** The invitation's color (events.theme_color), for the card when there's no picture. Missing from older servers. */
+  themeColor?: string | null;
+  /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
+  headerPattern?: string | null;
   /** The "Hosted by" line on the invitation, or null when the host left it empty. */
   hostedBy: string | null;
   /** The viewer's own reply. */
