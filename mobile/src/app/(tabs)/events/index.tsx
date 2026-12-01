@@ -9,9 +9,12 @@ import { Alert, RefreshControl, StyleSheet, View, type StyleProp, type ViewStyle
 import { eventTypeLabel, formatShortEventDate, MY_RSVP_LABELS, rsvpStatsText, type RsvpStatus } from "@shared/events";
 import type { EventsTabCard, EventsTabInvite } from "@shared/events-page-types";
 import { memberCountLabel } from "@shared/groups";
+import { eventPattern } from "@shared/event-design";
 import { countdownLabel } from "@shared/occasions";
 
+import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
+import { useInvitationColors } from "@/components/invitation/colors";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, IconButton, LoadingState, Pill, Section, Text } from "@/components/ui";
@@ -179,19 +182,35 @@ export default function EventsScreen() {
 }
 
 /** An event's card, as the website's EventCard (src/components/event-card.tsx) shows it. */
+/**
+ * An event card's picture: the invitation's uploaded picture, or without one,
+ * its band in the host's color and pattern, as the website's card draws it
+ * (src/components/event-card.tsx).
+ */
+function EventThumb({ event }: { event: EventsTabCard | EventsTabInvite }) {
+  const theme = useTheme();
+  const colors = useInvitationColors(event.themeColor, event.eventType);
+  if (event.imageUrl) return <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />;
+  return (
+    <View style={[styles.thumb, { backgroundColor: colors.fill, alignItems: "center", justifyContent: "center", overflow: "hidden" }]}>
+      {/* White over the color, as on the invitation's band. */}
+      <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
+        <BandPattern patternId={eventPattern(event.headerPattern).id} color="#FFFFFF" />
+      </View>
+      <View style={[styles.thumbIcon, { backgroundColor: theme.surface }]}>
+        <Icon name={event.eventType === "meal_train" ? "heart" : "party"} size={16} color={colors.ink} />
+      </View>
+    </View>
+  );
+}
+
 function EventCard({ event, today, style }: { event: EventsTabCard; today: string; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
   const open = () => router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } });
   return (
     <Card onPress={open} accessibilityRole="button" style={style}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
-        {event.imageUrl ? (
-          <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />
-        ) : (
-          <View style={[styles.thumb, { backgroundColor: theme.accentSoft, alignItems: "center", justifyContent: "center" }]}>
-            <Icon name="party" size={24} color={theme.onAccentSoft} />
-          </View>
-        )}
+        <EventThumb event={event} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="caption" tone="tertiary" style={{ textTransform: "uppercase", letterSpacing: 0.4 }}>
             {eventTypeLabel(event.eventType)}
@@ -276,13 +295,7 @@ function InviteCard({
   return (
     <Card onPress={open} accessibilityRole="link" style={style}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
-        {event.imageUrl ? (
-          <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />
-        ) : (
-          <View style={[styles.thumb, { backgroundColor: theme.accentSoft, alignItems: "center", justifyContent: "center" }]}>
-            <Icon name="party" size={24} color={theme.onAccentSoft} />
-          </View>
-        )}
+        <EventThumb event={event} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="caption" tone="tertiary" style={{ textTransform: "uppercase", letterSpacing: 0.4 }}>
             {eventTypeLabel(event.eventType)}
@@ -383,4 +396,5 @@ function GroupsSection({ groups }: { groups: { id: string; name: string; memberC
 
 const styles = StyleSheet.create({
   thumb: { width: 60, height: 60, borderRadius: radius.md },
+  thumbIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });

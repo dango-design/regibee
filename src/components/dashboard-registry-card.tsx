@@ -4,9 +4,10 @@ import { Card } from "@/components/ui/card";
 import { ListProgressBar } from "@/components/list-progress-bar";
 import { ManagerAvatars } from "@/components/manager-avatars";
 import { Progress } from "@/components/ui/progress";
-import { RegistryIcon } from "@/components/registry-icon";
 import type { DashboardManager } from "@/lib/dashboard-page-types";
 import type { ListProgress } from "@/lib/gifts";
+import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
+import { listHeader, type HeaderChoice } from "@/lib/list-headers";
 import { countdownLabel, occasionTheme } from "@/lib/occasion-theme";
 import { copyFor, occasionLabel } from "@/lib/registry-copy";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
@@ -28,8 +29,14 @@ export interface DashboardRegistryCardProps {
   /** Gifts reserved in the last 7 days. */
   giftsThisWeek: number;
   manageHref: string;
-  /** The list's photo fills the cover. Without one, the cover takes the occasion's color and icon. */
+  /** The list's photo fills the cover. Without one, the cover is the list's header band. */
   photoUrl?: string | null;
+  /**
+   * The header the owner picked for the list's page (headerChoice of its
+   * settings). The cover draws it when there's no photo. Without one, it's
+   * the default light teal with dots.
+   */
+  header?: HeaderChoice | null;
   /** Only its owner and co-managers can open it. The cover says so. */
   isPrivate?: boolean;
   /**
@@ -48,8 +55,9 @@ export interface DashboardRegistryCardProps {
 
 /**
  * A list on the My registries tab. The cover across the top is the list's
- * photo, or its occasion's color and icon (src/lib/occasion-theme.ts), and
- * counts down to its date. Under it are the title, a progress bar and one
+ * photo, or without one, the band from the top of the list's page in the
+ * color and pattern its owner picked (src/lib/list-headers.ts). It counts
+ * down to its date. Under it are the title, a progress bar and one
  * line about its gifts. A list someone else also manages shows their faces
  * at the cover's right (ManagerAvatars). Its total value, who gave what and the link to its
  * public page are on the list's own page. A click anywhere on the card opens
@@ -68,6 +76,7 @@ export function DashboardRegistryCard({
   giftsThisWeek,
   manageHref,
   photoUrl,
+  header,
   isPrivate = false,
   reservationsHidden = false,
   managers = [],
@@ -83,23 +92,17 @@ export function DashboardRegistryCard({
 
   return (
     <Card className="group/card clickable-card gap-0 overflow-hidden py-0">
-      <div className={cx("relative h-28 overflow-hidden", theme.bg)}>
-        {photoUrl ? (
+      <div
+        className={cx("relative h-28 overflow-hidden", !photoUrl && HEADER_BAND)}
+        style={photoUrl ? undefined : listHeaderVars(listHeader(header))}
+      >
+        {photoUrl && (
           // The title follows, so the photo needs no alt text of its own.
           <img src={photoUrl} alt="" className="absolute inset-0 size-full object-cover" />
-        ) : (
-          <RegistryIcon
-            registryType={registryType}
-            eventType={eventType}
-            className={cx(
-              "absolute -top-3 -right-4 size-36 stroke-[1.25] opacity-25 motion-safe:group-hover/card:animate-wiggle",
-              theme.icon,
-            )}
-          />
         )}
         <div className="relative flex items-center gap-2 p-3.5">
           {countdown && (
-            <span className={cx("rounded-full bg-primary px-2.5 py-1 text-xs font-semibold", theme.text)}>
+            <span className={cx("rounded-full bg-primary px-2.5 py-1 text-xs font-semibold", photoUrl ? theme.text : HEADER_INK)}>
               {countdown}
             </span>
           )}
@@ -125,7 +128,7 @@ export function DashboardRegistryCard({
             {title}
           </Link>
         </Heading>
-        {/* The cover's color and icon show the occasion, so its name is only read out. */}
+        {/* Only read out: the card shows the occasion's name nowhere else. */}
         <p className="sr-only">{occasionLabel(registryType, eventType)}</p>
 
         {reservationsHidden ? (
