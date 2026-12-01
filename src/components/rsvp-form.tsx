@@ -233,13 +233,14 @@ export function RsvpForm({
             </Tooltip>
           )}
         </div>
-        <p className="mt-1 text-tertiary">
-          {current.status === "no"
-            ? "Thanks for letting the host know."
-            : current.status === "waitlist"
-              ? "The event is full. If a spot opens up, you're in."
-              : "Thanks! The host has your answer."}
-        </p>
+        {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
+        {current.status === "waitlist" ? (
+          <p className="mt-1 text-tertiary">The event is full. If a spot opens up, you&apos;re in.</p>
+        ) : saved ? (
+          <p className="mt-1 text-tertiary">
+            {current.status === "no" ? "Thanks for letting the host know." : "Thanks! The host has your answer."}
+          </p>
+        ) : null}
         {closed === "deadline" && (
           <p className="mt-1 text-sm text-tertiary">
             RSVPs are closed. To change your answer, get in touch with the host.
