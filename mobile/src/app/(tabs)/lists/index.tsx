@@ -5,10 +5,11 @@
 
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Alert, Pressable, RefreshControl, View } from "react-native";
+import { ScrollViewContainer } from "react-native-reorderable-list";
 
 import { ListCoverCard } from "@/components/home/list-cover-card";
-import { ListOrderRows } from "@/components/list-order-rows";
+import { ListOrderRows, REORDER_HINT } from "@/components/list-order-rows";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage, homeLists, useDashboard, useSaveListOrder } from "@/lib/data";
@@ -56,7 +57,9 @@ export default function GiftListsScreen() {
           ),
         }}
       />
-      <ScrollView
+      {/* Its Reorder mode drags rows inside the page (ListOrderRows), which
+          needs this kind of scroll view. */}
+      <ScrollViewContainer
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, paddingTop: spacing.xs, gap: spacing.xl, flexGrow: 1 }, WIDE_PAGE_WIDTH)}
@@ -80,14 +83,19 @@ export default function GiftListsScreen() {
             }
           />
         ) : reordering ? (
-          <ListOrderRows
-            lists={lists}
-            onMove={(ids) =>
-              saveOrder.mutate(ids, {
-                onError: (error) => Alert.alert("That order didn't save", errorMessage(error)),
-              })
-            }
-          />
+          <View style={{ gap: spacing.md }}>
+            <Text variant="footnote" tone="secondary">
+              {REORDER_HINT}
+            </Text>
+            <ListOrderRows
+              lists={lists}
+              onMove={(ids) =>
+                saveOrder.mutate(ids, {
+                  onError: (error) => Alert.alert("That order didn't save", errorMessage(error)),
+                })
+              }
+            />
+          </View>
         ) : (
           <Grid minColumnWidth={300} pageWidth={WIDE_PAGE_WIDTH}>
             {lists.map((registry) => (
@@ -100,7 +108,7 @@ export default function GiftListsScreen() {
             ))}
           </Grid>
         )}
-      </ScrollView>
+      </ScrollViewContainer>
     </>
   );
 }

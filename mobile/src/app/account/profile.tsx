@@ -5,6 +5,7 @@
 import { Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Share, View } from "react-native";
+import { ScrollViewContainer } from "react-native-reorderable-list";
 
 import { MAX_PUBLIC_NOTE_LENGTH } from "@shared/gift-profile";
 import { LIST_ACCESS, listVisibility, profileAudience, type ProfileAudience } from "@shared/list-access";
@@ -15,7 +16,7 @@ import { occasionLabel } from "@shared/registry-copy";
 
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
-import { ListOrderRows } from "@/components/list-order-rows";
+import { ListOrderRows, REORDER_HINT } from "@/components/list-order-rows";
 import { ProfileAudienceChips } from "@/components/profile-audience-chips";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, Card, ErrorState, Field, haptic, LoadingState, SwitchRow, Text } from "@/components/ui";
@@ -38,6 +39,9 @@ export default function ProfileScreen() {
     <>
       <Stack.Screen options={{ title: "Your profile" }} />
       <KeyboardScrollView
+        // Its Reorder mode drags rows inside the page (ListOrderRows), which
+        // needs this kind of scroll view.
+        ScrollViewComponent={ScrollViewContainer as never}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -298,7 +302,7 @@ function ProfileRegistries({ registries }: { registries: AccountRegistry[] }) {
       </View>
       <Text variant="footnote" tone="secondary">
         {reordering
-          ? "The order people see on your profile."
+          ? `The order people see on your profile. ${REORDER_HINT}`
           : "Choose who sees each one on your profile. Friends are people you follow who follow you back."}
       </Text>
       {registries.length === 0 ? (
