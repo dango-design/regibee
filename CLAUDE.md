@@ -15,9 +15,10 @@ These notes are for anyone changing or running the live app, people and Claude a
 | Google Play Console | The Android app's listing and testing tracks | Testers install from the internal testing track. `eas build --profile testing --auto-submit` uploads to it. |
 | Chrome Web Store | The browser extension's listing. Chrome installs and updates the extension from it | One listing, private to testers for now. `.github/workflows/extension-publish.yml` sends each merge to main that changes the extension for review, with the `CWS_*` secrets. Google reviews every version, which usually takes a few days. See "Publishing" in [extension/README.md](extension/README.md). |
 | PostHog (US Cloud) | Usage analytics: counts of what people do on the website, in the app and through the extension | Two projects: one for production, one for the app's preview and testing builds. Either Brian or Denise can manage it. See "Analytics" below. |
+| Google Maps Platform | Place suggestions on the event form | The server calls the Places API (New) with `GOOGLE_PLACES_API_KEY`. Set a daily quota on the API in Google Cloud so going past the free amount turns suggestions off instead of sending a bill. See "Event places" below. |
 | Chromatic | Visual tests of the Storybook stories | The project is in the `dango-design` Chromatic account, on the free plan. Its id is in `chromatic.config.json`. |
 
-Vercel holds these env vars for production, preview and development: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY` and `NEXT_PUBLIC_SITE_URL`. Production alone also has `NEXT_PUBLIC_POSTHOG_KEY`, `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` (see "Analytics"). Run `vercel env pull .env.local` to copy them to your machine.
+Vercel holds these env vars for production, preview and development: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY` and `NEXT_PUBLIC_SITE_URL`. `GOOGLE_PLACES_API_KEY` turns on place suggestions; without it the event form shows plain fields. Production alone also has `NEXT_PUBLIC_POSTHOG_KEY`, `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` (see "Analytics"). Run `vercel env pull .env.local` to copy them to your machine.
 
 ## Database changes
 
@@ -134,6 +135,14 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - A guest's phone number (`event_guests.phone`) is only for texting them their invitation from the host's own phone: the messaging app opens with their personal link (`src/lib/text-invites.ts`) and the host taps Send. Regibee sends no texts, so it can't tell whether one went: the guest counts as invited only once the host says they sent it (`markTextInvited`). "Text N" on the guest list walks through every guest with a number who hasn't been invited or answered (`textQueue`), one text at a time: `TextInvitesDialog` on the website, `TextInvitesCard` in the app. Only hosts see the number.
 - Regibee doesn't send texts itself on purpose. Sending from its own number would cost about a cent per text and need carrier registration (10DLC or toll-free verification) with an opt-in the guest gave themselves, which a number the host typed in isn't.
 - The invitation's design is its color (`theme_color`), the pattern on its band (`header_pattern`) and the font of its name (`title_font`). The patterns are the list headers' (`src/lib/list-headers.ts`), drawn in white over the color. The choices and ready-made styles are in `src/lib/event-design.ts`. The website draws the fonts from `src/app/invitation-fonts.ts`, kept apart from `src/app/fonts.ts` so a new font doesn't re-capture every story. The phone app uses the closest system font.
+
+## Event places
+
+- The event form's Place and Address fields suggest places from Google as the host types, on the website (`PlaceFields`, `src/components/place-fields.tsx`) and in the phone app (`mobile/src/components/event/place-fields.tsx`). The rules and their tests are in `src/lib/place-search.ts`, which the app shares.
+- Only the server talks to Google (`src/lib/places-server.ts`), through the server actions `suggestPlaces` and `pickPlace` (`src/lib/actions/places.ts`), which need a signed-in account. The app calls the same actions. With no `GOOGLE_PLACES_API_KEY`, they answer `off` and the fields stay plain.
+- Picking a business fills in the Place, the Address and `events.location_place_id`, Google's id for the place. Picking a plain address fills in only the Address. Typing in either field by hand clears the id, and so does the server when an older app build changes the place without sending one.
+- Maps links (`mapsUrl`, `appleMapsUrl`) search the address alone, since a name like "Sandra and Chris'" sends Maps looking for a business. With a place id, they add the name and open that exact place. A meal train hides the place id along with its address (`withAddressFor`).
+- Google's terms ask for its attribution next to its suggestions: the lists end with "Google Maps". The privacy policy names Google Maps and what it gets: what the host types and their rough location from their IP address.
 
 ## Gift exchange addresses
 

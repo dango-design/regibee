@@ -78,6 +78,7 @@ import {
 
 import { DateField } from "@/components/date-field";
 import { InvitationDesignField } from "@/components/event/invitation-design-field";
+import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { ThemeColorField } from "@/components/event/theme-color-field";
 import { Icon } from "@/components/icon";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
@@ -272,6 +273,13 @@ function EventForm({
   const [timeZone, setTimeZone] = useState(data.event?.time_zone || deviceTimeZone());
   const [locationName, setLocationName] = useState(data.event?.location_name ?? "");
   const [locationAddress, setLocationAddress] = useState(data.event?.location_address ?? "");
+  const [locationPlaceId, setLocationPlaceId] = useState<string | null>(data.event?.location_place_id ?? null);
+  const place: PlaceValue = { name: locationName, address: locationAddress, placeId: locationPlaceId };
+  const setPlace = (next: PlaceValue) => {
+    setLocationName(next.name);
+    setLocationAddress(next.address);
+    setLocationPlaceId(next.placeId);
+  };
   const [message, setMessage] = useState(data.event?.message ?? "");
   const [rsvpBy, setRsvpBy] = useState(data.event?.rsvp_by ?? "");
   const [maxPartySize, setMaxPartySize] = useState(data.event?.max_party_size ?? 2);
@@ -531,6 +539,7 @@ function EventForm({
     timeZone,
     locationName,
     locationAddress,
+    locationPlaceId: locationPlaceId ?? "",
     message,
     rsvpBy,
     maxPartySize: String(maxPartySize),
@@ -1068,28 +1077,20 @@ function EventForm({
             </View>
           </View>
           {hidesAddress ? (
-            <Field
-              label="Drop-off address"
-              value={locationAddress}
-              onChangeText={setLocationAddress}
-              maxLength={300}
-              multiline
-              placeholder={"123 Main St\nSan Francisco, CA 94102"}
-              hint="Only people who sign up for a day see it."
-              textContentType="fullStreetAddress"
+            <PlaceFields
+              value={place}
+              onChange={setPlace}
+              addressOnly
+              addressLabel="Drop-off address"
+              addressHint="Only people who sign up for a day see it."
             />
           ) : (
             <>
-              <Field label="Place" value={locationName} onChangeText={setLocationName} maxLength={120} placeholder={`e.g., "Grandma's house"`} />
-              <Field
-                label="Address"
-                value={locationAddress}
-                onChangeText={setLocationAddress}
-                maxLength={300}
-                multiline
-                placeholder={"123 Main St\nSan Francisco, CA 94102"}
-                hint="Only people with the event link see it."
-                textContentType="fullStreetAddress"
+              <PlaceFields
+                value={place}
+                onChange={setPlace}
+                namePlaceholder={`e.g., "Grandma's house"`}
+                addressHint="Only people with the event link see it."
               />
               {videoField}
             </>
@@ -1256,35 +1257,21 @@ function EventForm({
 
         {hidesAddressUntilSignup(eventType) ? (
           <Group title="Where to drop off" onLayout={(event) => sectionLayout("where", event)}>
-            <Field
-              label="Drop-off address"
-              value={locationAddress}
-              onChangeText={setLocationAddress}
-              maxLength={300}
-              multiline
-              placeholder={"123 Main St\nSan Francisco, CA 94102"}
-              hint="Only people who sign up for a day see it."
-              textContentType="fullStreetAddress"
+            <PlaceFields
+              value={place}
+              onChange={setPlace}
+              addressOnly
+              addressLabel="Drop-off address"
+              addressHint="Only people who sign up for a day see it."
             />
           </Group>
         ) : (
           <Group title="Where" onLayout={(event) => sectionLayout("where", event)}>
-            <Field
-              label="Place"
-              value={locationName}
-              onChangeText={setLocationName}
-              maxLength={120}
-              placeholder={`e.g., "Grandma's house" or "The Garden Room"`}
-            />
-            <Field
-              label="Address"
-              value={locationAddress}
-              onChangeText={setLocationAddress}
-              maxLength={300}
-              multiline
-              placeholder={"123 Main St\nSan Francisco, CA 94102"}
-              hint="Only people with the event link see it."
-              textContentType="fullStreetAddress"
+            <PlaceFields
+              value={place}
+              onChange={setPlace}
+              namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
+              addressHint="Only people with the event link see it."
             />
             {videoField}
           </Group>

@@ -12,6 +12,7 @@ import * as groups from "@/lib/actions/groups";
 import * as itemDetails from "@/lib/actions/item-details";
 import * as itemOrder from "@/lib/actions/item-order";
 import * as listOrder from "@/lib/actions/list-order";
+import * as places from "@/lib/actions/places";
 import * as profile from "@/lib/actions/profile";
 import * as registry from "@/lib/actions/registry";
 import * as saved from "@/lib/actions/saved";
@@ -51,6 +52,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   itemDetails,
   itemOrder,
   listOrder,
+  places,
   profile,
   registry,
   saved,

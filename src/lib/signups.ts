@@ -299,5 +299,6 @@ export function withAddressFor<T extends { event_type: string; location_name: st
   signedUp: boolean,
 ): T {
   if (!hidesAddressUntilSignup(event.event_type) || signedUp) return event;
-  return { ...event, location_name: null, location_address: null };
+  // Google's place id points at the place too, so it goes with the address.
+  return { ...event, location_name: null, location_address: null, ...("location_place_id" in event && { location_place_id: null }) };
 }

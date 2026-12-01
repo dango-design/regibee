@@ -11,7 +11,7 @@ import { Alert, Linking, Platform, Pressable, RefreshControl, Share, StyleSheet,
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import type { EditEventSection } from "@shared/edit-event-sections";
-import { eventLocationText, formatEventDate, mapsUrl } from "@shared/events";
+import { appleMapsUrl, formatEventDate, mapsUrl } from "@shared/events";
 import { usuallyHasGifts } from "@shared/occasions";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
@@ -63,14 +63,9 @@ export default function EventScreen() {
   const showGiftsCard =
     data.registries.length > 0 || data.listRequests.length > 0 || Boolean(event.gift_note) || usuallyHasGifts(event.event_type);
   const publicUrl = `${SITE_URL}/e/${event.slug}`;
-  // The address in the phone's maps app: Apple Maps on iPhone, and whichever
+  // The place in the phone's maps app: Apple Maps on iPhone, and whichever
   // app handles Google Maps links on Android.
-  const address = event.location_address?.trim() ? eventLocationText(event) : null;
-  const directions = address
-    ? Platform.OS === "ios"
-      ? `https://maps.apple.com/?q=${encodeURIComponent(address)}`
-      : mapsUrl(event)
-    : null;
+  const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
   // Links to a part of the event open the edit form at that section, like the website's.
   const edit = (section?: EditEventSection) =>
     router.push({ pathname: "/event-form", params: section ? { eventId: event.id, section } : { eventId: event.id } });

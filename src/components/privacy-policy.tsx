@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "November 30, 2026",
+  effectiveDate: "December 1, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -670,6 +670,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Expo</strong> builds the app, delivers its updates,
                 and sends its notifications through Apple and Google. Each notification goes with your phone&apos;s
                 token, and holds the words you see.
+              </li>
+              <li>
+                <strong className="font-semibold text-primary">Google Maps</strong> suggests places when you type
+                in an event&apos;s Place or Address field. It gets what you type there and your rough location,
+                worked out from your IP address, so nearby places come first. It doesn&apos;t get your name, your
+                email or anything else about the event. When you pick a place, we save Google&apos;s ID for it with the
+                event, so the maps link opens that place.
               </li>
               <li>
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and

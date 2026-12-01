@@ -62,6 +62,7 @@ import { admitRsvp, cleanVideoUrl, readCapacity, rsvpClosedReason, waitlistToAdm
 import { readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
+import { cleanPlaceId } from "@/lib/place-search";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
 import { newPeople, personKey, type Person } from "@/lib/groups";
@@ -233,6 +234,12 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
   const allowComments = flag("allowComments");
   const rawPattern = formData.get("headerPattern");
   const rawFont = formData.get("titleFont");
+  const locationAddress = text(formData, "locationAddress", 300);
+  // Google's id for a place picked from the suggestions. It only means
+  // something with an address. Missing, as from an older app, keeps what's
+  // saved unless the place changed (updateEvent).
+  const rawPlaceId = formData.get("locationPlaceId");
+  const placeId = rawPlaceId === null ? undefined : locationAddress ? cleanPlaceId(rawPlaceId) : null;
 
   const rawPartySize = Number(formData.get("maxPartySize") ?? 2);
   const maxPartySize = Number.isInteger(rawPartySize)
@@ -249,7 +256,8 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       end_time: endTime,
       time_zone: timeZone,
       location_name: text(formData, "locationName", 120),
-      location_address: text(formData, "locationAddress", 300),
+      location_address: locationAddress,
+      ...(placeId !== undefined && { location_place_id: placeId }),
       message: text(formData, "message", 2000),
       rsvp_by: rsvpBy,
       max_party_size: maxPartySize,
@@ -620,6 +628,15 @@ export async function updateEvent(eventId: string, formData: FormData): Promise<
   if ("error" in links) return { error: links.error };
 
   const changes: Record<string, unknown> = { ...form.fields };
+  // An older app build doesn't send the place id. If it changed the place,
+  // the saved id points at the old one, so drop it.
+  if (
+    form.fields.location_place_id === undefined &&
+    ((access.event.location_name ?? null) !== form.fields.location_name ||
+      (access.event.location_address ?? null) !== form.fields.location_address)
+  ) {
+    changes.location_place_id = null;
+  }
   const imageUrl = formData.get("imageUrl");
   if (typeof imageUrl === "string") {
     if (imageUrl && !imageUrl.startsWith(eventImageUrlPrefix(eventId))) {
@@ -642,7 +659,7 @@ export async function updateEvent(eventId: string, formData: FormData): Promise<
   // A new date, time or place goes to everyone who might come, unless the
   // host unticked "Email guests about the change" (say, to fix a typo). A
   // cancelled event tells nobody.
-  const nextEvent = { ...access.event, ...form.fields } as EventDetails;
+  const nextEvent = { ...access.event, ...changes } as EventDetails;
   const parts = changedParts(access.event, nextEvent);
   if (parts.length > 0 && formData.get("notifyGuests") !== "false" && !access.event.cancelled_at) {
     const before = access.event;
@@ -2032,6 +2049,7 @@ async function copyEventForNextYear(
       time_zone: old.time_zone,
       location_name: old.location_name,
       location_address: old.location_address,
+      location_place_id: old.location_place_id ?? null,
       message: old.message,
       image_url: old.image_url,
       rsvp_by: nextYear(old.rsvp_by),
