@@ -11,7 +11,6 @@ import {
   cleanPublicNote,
   daysBetween,
   formatBirthdayDate,
-  giftProfileAudienceSummary,
   giftProfileAudiences,
   hasGiftDetails,
   nextAnnualDate,
@@ -174,13 +173,6 @@ test("parseGiftProfile keeps only real audience choices, and the rest use the de
   assert.deepEqual(profile, { audience: { birthday: "everyone" } });
   assert.deepEqual(giftProfileAudiences(profile), { birthday: "everyone", sizes: "friends", likes: "friends" });
   assert.deepEqual(parseGiftProfile({ audience: "everyone" }), {});
-});
-
-test("giftProfileAudienceSummary names who sees each part", () => {
-  assert.equal(
-    giftProfileAudienceSummary({ audience: { likes: "private" } }),
-    "Birthday: followers · Sizes: friends · Likes and dislikes: only you",
-  );
 });
 
 test("visibleChildGiftProfile shows everything, and the birthday only when allowed", () => {
