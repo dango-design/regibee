@@ -103,6 +103,8 @@ export interface ReserveItemDialogProps {
   initialStep?: OpenGift["step"];
   /** Replaces the card's buttons, as the reservation banner does. */
   renderTrigger?: (controls: GiftTriggerControls) => React.ReactNode;
+  /** On a clickable card: a click anywhere on it does what the main button does. */
+  wholeCard?: boolean;
 }
 
 function hostName(url: string): string {
@@ -153,6 +155,22 @@ const cancelButton =
   "inline-flex items-center text-sm underline underline-offset-2 opacity-80 hover:opacity-100 max-sm:-my-2 max-sm:min-h-11";
 const noteText = "text-center text-xs text-tertiary";
 
+/**
+ * Makes a click anywhere on the card do what its main button does (card-link
+ * in globals.css). The button stays the one keyboards and screen readers use.
+ */
+export function CardClickLayer({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-hidden="true"
+      tabIndex={-1}
+      className="card-link absolute inset-0"
+      onClick={onClick}
+    />
+  );
+}
+
 export function ReserveItemDialog({
   item,
   parentName = "The Registry Owner",
@@ -163,6 +181,7 @@ export function ReserveItemDialog({
   actions,
   initialStep,
   renderTrigger,
+  wholeCard,
 }: ReserveItemDialogProps) {
   const act: GiftActions = { ...SERVER_ACTIONS, ...actions };
   // A guest from an event invitation: their name and email start filled in.
@@ -368,18 +387,22 @@ export function ReserveItemDialog({
   } else if (!gift) {
     if (remaining > 0) {
       trigger = (
-        <Button onClick={() => openAt("reserve")}>
-          <span className="inline-flex items-center gap-1.5">
-            <Gift className="h-4 w-4 shrink-0" />
-            Gift this
-          </span>
-        </Button>
+        <>
+          {wholeCard && <CardClickLayer onClick={() => openAt("reserve")} />}
+          <Button onClick={() => openAt("reserve")}>
+            <span className="inline-flex items-center gap-1.5">
+              <Gift className="h-4 w-4 shrink-0" />
+              Gift this
+            </span>
+          </Button>
+        </>
       );
     }
   } else if (gift.status === "reserved") {
     trigger = (
       <div className="flex items-center gap-3">
-        <button type="button" className={textButton} onClick={() => openAt("release")}>
+        {wholeCard && <CardClickLayer onClick={() => openAt("buy")} />}
+        <button type="button" className={`${textButton} card-action`} onClick={() => openAt("release")}>
           Release
         </button>
         <Button onClick={() => openAt("buy")}>Finish gift</Button>
@@ -387,9 +410,12 @@ export function ReserveItemDialog({
     );
   } else {
     trigger = (
-      <button type="button" className={textButton} onClick={() => openAt("details")}>
-        View your gift
-      </button>
+      <>
+        {wholeCard && <CardClickLayer onClick={() => openAt("details")} />}
+        <button type="button" className={textButton} onClick={() => openAt("details")}>
+          View your gift
+        </button>
+      </>
     );
   }
 

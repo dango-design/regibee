@@ -584,10 +584,18 @@ function PublicItemCard({
     endedLinkOpen: openStep === "ended",
   });
   const { availableToGift, itemPurchased, myGroupGift, looksDone, canStartGroupGift } = status;
+  // A click anywhere on the card does what its main button does. A card with
+  // no button, like one that's all gifted, isn't clickable.
+  const opensGift =
+    status.showsActions &&
+    (Boolean(myGroupGift) ||
+      Boolean(myItemGift) ||
+      (item.is_parent_purchased ? availableToGift > 0 : status.remaining > 0));
 
   return (
     <Card
-      className={`py-0 gap-0 rounded-2xl shadow-none ${
+      // Always relative: the click layer must never reach past its card.
+      className={`relative py-0 gap-0 rounded-2xl shadow-none ${opensGift ? "clickable-card " : ""}${
         looksDone
           ? "border-tertiary"
           : item.is_parent_purchased
@@ -665,15 +673,23 @@ function PublicItemCard({
         {status.showsActions && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             {myGroupGift ? (
-              <Link
-                href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
-                className={buttonVariants({ variant: "outline" })}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Open group gift
-                </span>
-              </Link>
+              <>
+                <Link
+                  href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  className="card-link absolute inset-0"
+                />
+                <Link
+                  href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Open group gift
+                  </span>
+                </Link>
+              </>
             ) : item.is_parent_purchased ? (
               // Pay first, then say so: the gift is saved as given at once.
               <CoverItemDialog
@@ -687,6 +703,7 @@ function PublicItemCard({
                 initialStep={openStep}
                 actions={actions?.cover?.(item.id)}
                 demo={demo}
+                wholeCard
               />
             ) : (
               // One way in: the dialog takes the guest through reserving,
@@ -714,6 +731,7 @@ function PublicItemCard({
                   shippingAddress={shippingAddress}
                   initialStep={openStep}
                   actions={actions?.reserve?.(item.id)}
+                  wholeCard
                 />
               </>
             )}

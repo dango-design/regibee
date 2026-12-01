@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PaymentOptions } from "@/components/payment-methods-display";
-import type { OpenGift } from "@/components/reserve-item-dialog";
+import { CardClickLayer, type OpenGift } from "@/components/reserve-item-dialog";
 import {
   coverParentPurchasedItem,
   releaseGift,
@@ -69,6 +69,8 @@ interface CoverItemDialogProps {
   initialStep?: OpenGift["step"];
   /** The demo registry: pay buttons don't open anything. */
   demo?: boolean;
+  /** On a clickable card: a click anywhere on it does what the main button does. */
+  wholeCard?: boolean;
 }
 
 // Text buttons get a 44px tap target on phones.
@@ -88,6 +90,7 @@ export function CoverItemDialog({
   actions,
   initialStep,
   demo,
+  wholeCard,
 }: CoverItemDialogProps) {
   const act: CoverActions = { ...SERVER_ACTIONS, ...actions };
   // A guest from an event invitation: their name and email start filled in.
@@ -201,21 +204,27 @@ export function CoverItemDialog({
   let trigger: React.ReactNode = null;
   if (gift) {
     trigger = (
-      <button type="button" className={textButton} onClick={() => openAt("details")}>
-        View your gift
-      </button>
+      <>
+        {wholeCard && <CardClickLayer onClick={() => openAt("details")} />}
+        <button type="button" className={textButton} onClick={() => openAt("details")}>
+          View your gift
+        </button>
+      </>
     );
   } else if (available > 0) {
     trigger = (
-      <Button
-        className="!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900"
-        onClick={() => openAt("pay")}
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <HandCoins className="h-4 w-4 shrink-0" />
-          Gift this
-        </span>
-      </Button>
+      <>
+        {wholeCard && <CardClickLayer onClick={() => openAt("pay")} />}
+        <Button
+          className="!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900"
+          onClick={() => openAt("pay")}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <HandCoins className="h-4 w-4 shrink-0" />
+            Gift this
+          </span>
+        </Button>
+      </>
     );
   }
 
