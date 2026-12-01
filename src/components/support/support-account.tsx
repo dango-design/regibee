@@ -1,7 +1,7 @@
 // One account on the support pages (/support/users/[userId]). See "Support
 // view" in CLAUDE.md.
 
-import { eventTypeLabel } from "@/lib/events";
+import { RSVP_LABELS, eventTypeLabel } from "@/lib/events";
 import { NO_RECIPIENT_LABEL } from "@/lib/gift-ideas";
 import { formatPrice } from "@/lib/money";
 import { LIST_ACCESS, listVisibility } from "@/lib/list-access";
@@ -94,19 +94,40 @@ export function SupportAccountView({ account }: { account: SupportAccount }) {
       <SupportSection title="Events they host" count={account.events.length}>
         <SupportRows empty="No events.">
           {account.events.map((event) => (
-            <SupportRow key={event.id}>
+            <SupportLinkRow key={event.id} href={`/support/events/${event.id}`}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-medium text-primary">{event.title}</span>
                 {!event.owns && <SupportTag>Co-host</SupportTag>}
+                {event.cancelled && <SupportTag tone="warning">Cancelled</SupportTag>}
               </div>
               <p className="text-tertiary">
                 {eventTypeLabel(event.eventType)} · {supportDate(event.eventDate)} ·{" "}
                 {count(event.guestCount, "guest", "guests")}
               </p>
-            </SupportRow>
+            </SupportLinkRow>
           ))}
         </SupportRows>
       </SupportSection>
+
+      {account.invitations.length > 0 && (
+        <SupportSection title="Events they're invited to" count={account.invitations.length}>
+          <SupportRows empty="">
+            {account.invitations.map((event) => (
+              <SupportLinkRow key={event.id} href={`/support/events/${event.id}`}>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium text-primary">{event.title}</span>
+                  <SupportTag>{RSVP_LABELS[event.rsvp]}</SupportTag>
+                  {event.cancelled && <SupportTag tone="warning">Cancelled</SupportTag>}
+                </div>
+                <p className="text-tertiary">
+                  {eventTypeLabel(event.eventType)} · {supportDate(event.eventDate)}
+                  {event.hostedBy && ` · Hosted by ${event.hostedBy}`}
+                </p>
+              </SupportLinkRow>
+            ))}
+          </SupportRows>
+        </SupportSection>
+      )}
 
       <SupportSection title="Gift ideas" count={account.giftIdeas.length}>
         <SupportRows empty="No gift ideas.">
