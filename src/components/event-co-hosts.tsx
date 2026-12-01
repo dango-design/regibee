@@ -215,8 +215,9 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
           })}
           {invites.map((pending) => (
             <li key={pending.id} className="flex items-center justify-between gap-2 text-sm">
-              <span className="min-w-0 truncate text-tertiary">
-                {pending.email ?? "Shared link"} · invited · {coHostRoleLabel(readCoHostRole(pending.role))}
+              <span className="flex min-w-0 flex-col text-tertiary">
+                <span className="truncate">{pending.email ?? "Shared link"}</span>
+                <span className="text-xs">Invited · {coHostRoleLabel(readCoHostRole(pending.role))}</span>
               </span>
               {canInvite && (
                 <RowActionsMenu
@@ -231,36 +232,36 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
         </ul>
         {canInvite && (
           <>
-            <form onSubmit={invite} className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
-                <Input
-                  label="Invite a co-host"
-                  type="email"
-                  value={email}
-                  onChange={(value) => {
-                    setEmail(value);
-                    setError("");
-                  }}
-                  placeholder="their@email.com"
-                  autoComplete="off"
-                />
-              </div>
-              <SelectField
-                aria-label="What co-hosts you invite can do"
-                value={role}
-                onChange={(value) => setRole(readCoHostRole(value))}
-                options={CO_HOST_ROLES}
-                className="w-32 shrink-0"
+            <form onSubmit={invite} className="flex flex-col gap-2">
+              <Input
+                label="Invite a co-host"
+                type="email"
+                value={email}
+                onChange={(value) => {
+                  setEmail(value);
+                  setError("");
+                }}
+                placeholder="their@email.com"
+                autoComplete="off"
               />
-              <Button
-                type="submit"
-                variant="outline"
-                className="h-10 shrink-0"
-                disabled={busy || !email.trim()}
-                aria-label="Send co-host invitation"
-              >
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
-              </Button>
+              <div className="flex items-center gap-2">
+                <SelectField
+                  aria-label="What co-hosts you invite can do"
+                  value={role}
+                  onChange={(value) => setRole(readCoHostRole(value))}
+                  options={CO_HOST_ROLES}
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="h-10 shrink-0"
+                  disabled={busy || !email.trim()}
+                  aria-label="Send co-host invitation"
+                >
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
+                </Button>
+              </div>
             </form>
             <button
               type="button"

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { EventCoHosts } from "./event-co-hosts";
 import { sampleEvent } from "@/lib/event-sample-data";
 
@@ -59,7 +59,8 @@ export const ChoosingARole: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /What co-hosts you invite can do/ }));
     const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByRole("option", { name: "Can view" })).toBeVisible();
+    // The list fades in, so wait until it shows.
+    await waitFor(() => expect(body.getByRole("option", { name: "Can view" })).toBeVisible());
   },
 };
 
@@ -71,7 +72,7 @@ export const CoHostMenu: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "More actions for Grandma Jo" }));
     const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByRole("menuitem", { name: "Make owner" })).toBeVisible();
+    await waitFor(() => expect(body.getByRole("menuitem", { name: "Make owner" })).toBeVisible());
   },
 };
 
@@ -82,8 +83,9 @@ export const HandingOff: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "More actions for Grandma Jo" }));
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await body.findByRole("menuitem", { name: "Make owner" }));
-    await expect(await body.findByRole("dialog", { name: "Make Grandma Jo the owner?" })).toBeVisible();
+    await waitFor(() => expect(body.getByRole("menuitem", { name: "Make owner" })).toBeVisible());
+    await userEvent.click(body.getByRole("menuitem", { name: "Make owner" }));
+    await waitFor(() => expect(body.getByRole("dialog", { name: "Make Grandma Jo the owner?" })).toBeVisible());
   },
 };
 
