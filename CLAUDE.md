@@ -431,6 +431,8 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - The updates are in `src/lib/whats-new.ts`, newest first. When a pull request adds something people will notice, add a line there in the same PR. Leave out fixes and changes nobody sees.
 - Only describe what people can use today. A change that waits for a new extension version or app build says so until it's out.
 - Closing the box saves the newest update's date in the browser's localStorage (`regibee_updates_seen`), so each browser shows it once. Updates from before an account was made don't show, so a new account sees nothing.
+- A big update can carry a `link`, shown under its sentence. The Android card's asks to join the test on Google Play by email (`ANDROID_BETA_EMAIL`).
+- Changing a line doesn't reopen the box for people who closed it. Only a newer line does.
 - The phone app doesn't show it yet.
 
 ## Issues and follow-ups
