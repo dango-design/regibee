@@ -271,9 +271,11 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
-  const dialog = page.getByRole("dialog");
+  // The "…" menu is a dialog too while it closes, so name the one wanted.
+  const dialog = page.getByRole("dialog", { name: "Edit update" });
   await expect(async () => {
-    await page.getByRole("button", { name: 'Edit "Parking"' }).click();
+    await page.getByRole("button", { name: 'More actions for "Parking"' }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click({ timeout: 1000 });
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Subject" }).fill("Where to park");
@@ -291,12 +293,14 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
 
   // Deleting takes it off the invitation and the host's page.
   await page.goto(`/dashboard/events/${event.id}`);
+  const confirm = page.getByRole("dialog", { name: "Delete this update?" });
   await expect(async () => {
-    await page.getByRole("button", { name: 'Delete "Where to park"' }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
+    await page.getByRole("button", { name: 'More actions for "Where to park"' }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click({ timeout: 1000 });
+    await expect(confirm).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await dialog.getByRole("button", { name: "Delete update" }).click();
-  await expect(dialog).toBeHidden();
+  await confirm.getByRole("button", { name: "Delete update" }).click();
+  await expect(confirm).toBeHidden();
   await expect(page.getByText("Where to park")).toBeHidden();
   await page.goto(guests[0].rsvpPath);
   await expect(page.getByRole("heading", { name: event.title })).toBeVisible();

@@ -11,6 +11,7 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { deleteEventUpdate, editEventUpdate, sendEventMessage } from "@/lib/actions/event-messages";
 import {
   MAX_MESSAGE_BODY_LENGTH,
@@ -189,49 +190,50 @@ export function GuestMessages({
           </span>
         </Button>
         {messages.length > 0 && (
-          <ul className="flex flex-col gap-2 border-t border-secondary pt-3">
-            {messages.map((message) => (
-              <li key={message.id} className="flex items-start gap-1 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-primary">{message.subject}</p>
-                  <p className="text-tertiary">
-                    {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
-                    {message.recipients === 0 && message.kind !== "reminder"
-                      ? "Invitation only"
-                      : message.recipients === 1
-                        ? "1 guest"
-                        : `${message.recipients} guests`}
-                  </p>
-                </div>
-                {showsOnInvitation(message) && (
-                  <div className="flex shrink-0">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="max-sm:size-11"
-                      aria-label={`Edit "${message.subject}"`}
-                      onClick={() => startEdit(message)}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="max-sm:size-11"
-                      aria-label={`Delete "${message.subject}"`}
-                      onClick={() => {
-                        setDeleting(message);
-                        setChangeError("");
-                        setDeleteOpen(true);
-                      }}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+          <div className="flex flex-col gap-2 border-t border-secondary pt-3">
+            <p className="text-sm font-medium text-secondary">Sent</p>
+            <ul className="flex flex-col gap-2">
+              {messages.map((message) => (
+                <li key={message.id} className="rounded-lg bg-secondary p-3">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium break-words text-primary">{message.subject}</p>
+                      <p className="mt-0.5 text-sm text-tertiary">
+                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
+                        {message.recipients === 0 && message.kind !== "reminder"
+                          ? "Invitation only"
+                          : message.recipients === 1
+                            ? "1 guest"
+                            : `${message.recipients} guests`}
+                      </p>
+                    </div>
+                    {showsOnInvitation(message) && (
+                      <RowActionsMenu
+                        label={`More actions for "${message.subject}"`}
+                        className="-mt-1 -mr-1 max-sm:size-11"
+                        actions={[
+                          { id: "edit", label: "Edit", icon: Pencil },
+                          { id: "delete", label: "Delete", icon: Trash2, destructive: true },
+                        ]}
+                        onAction={(id) => {
+                          if (id === "edit") {
+                            startEdit(message);
+                          } else {
+                            setDeleting(message);
+                            setChangeError("");
+                            setDeleteOpen(true);
+                          }
+                        }}
+                      />
+                    )}
                   </div>
-                )}
-              </li>
-            ))}
-          </ul>
+                  {message.body?.trim() && (
+                    <p className="mt-2 line-clamp-4 text-sm whitespace-pre-line text-secondary">{message.body}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </CardContent>
 

@@ -25,8 +25,11 @@ export function GuestRowsForm({
   adding,
   onAdd,
   onInvalid,
+  autoFocus = false,
 }: {
   adding: boolean;
+  /** Put the cursor in the first name, for a form the host just opened. */
+  autoFocus?: boolean;
   /** Adds the guests. Resolves true when they were added, to empty the form. */
   onAdd: (guests: ParsedGuest[]) => Promise<boolean>;
   /** A row needs fixing before anything is sent. */
@@ -91,7 +94,7 @@ export function GuestRowsForm({
                 onChange={(value) => change(row.id, "name", value)}
                 isInvalid={invalid?.id === row.id && invalid.field === "name"}
                 // A row the host just added: they're about to type in it.
-                autoFocus={!first}
+                autoFocus={first ? autoFocus : true}
                 autoComplete="off"
                 enterKeyHint="next"
                 className="sm:flex-1"
