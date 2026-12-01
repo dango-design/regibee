@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { fn } from "storybook/test";
 import { WhatsNewDialog, WhatsNewPopup } from "./whats-new-popup";
 import { PHONE_MODES } from "@/stories/viewports";
-import type { Update } from "@/lib/whats-new";
+import { ANDROID_BETA_EMAIL, type Update } from "@/lib/whats-new";
 
 // Stories use their own updates, so adding a line to src/lib/whats-new.ts
 // doesn't re-capture them.
@@ -27,6 +27,7 @@ const updates: Update[] = [
     icon: "phone",
     title: "Regibee for Android",
     body: "Share a product from the Amazon, Target or Walmart app straight to your list. The iPhone app is coming soon.",
+    link: { label: "Join the Android beta", href: ANDROID_BETA_EMAIL },
   },
   { date: "2026-11-30", size: "small", title: "Pick light or dark mode under Appearance in the account menu." },
   { date: "2026-11-30", size: "small", title: "Choose how you hear about gifts: an email for each one, once a day, or off." },
