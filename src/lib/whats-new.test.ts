@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UPDATES, newestUpdateDate, popupUpdates, unseenUpdates, type Update } from "./whats-new.ts";
+import { POPUP_LIMITS, UPDATES, newestUpdateDate, popupUpdates, unseenUpdates, type Update } from "./whats-new.ts";
 
 test("each kind of update is newest first, with a real date", () => {
   for (const size of ["big", "small"] as const) {
@@ -43,8 +43,15 @@ test("unseenUpdates leaves out what was seen and what came before the account", 
 });
 
 test("popupUpdates keeps the newest few of each kind", () => {
-  const { big, small } = popupUpdates(sample);
-  assert.deepEqual(big.map((u) => u.title), ["A", "B", "C"]);
+  const many: Update[] = Array.from({ length: POPUP_LIMITS.big + 2 }, (_, i) => ({
+    date: "2026-11-30",
+    size: "big",
+    icon: "extension",
+    title: `big ${i}`,
+    body: "b",
+  }));
+  const { big, small } = popupUpdates([...many, ...sample.filter((u) => u.size === "small")]);
+  assert.deepEqual(big.map((u) => u.title), many.slice(0, POPUP_LIMITS.big).map((u) => u.title));
   assert.deepEqual(small.map((u) => u.title), ["e"]);
 });
 

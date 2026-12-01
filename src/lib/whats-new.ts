@@ -2,7 +2,7 @@
 // (src/components/whats-new-popup.tsx). Newest first.
 //
 // The box opens once, the next time someone opens a signed-in page after a new
-// update is added here. It shows the newest few "big" updates, with a sentence
+// update is added here. It shows the newest "big" updates, with a sentence
 // each, and a few "small" ones as single lines. Add a line here when a change
 // is one people would want to hear about, in the same pull request.
 //
@@ -14,6 +14,8 @@
 export type UpdateIcon =
   | "extension"
   | "event"
+  | "phone"
+  | "exchange"
   | "palette"
   | "moon"
   | "price"
@@ -22,7 +24,7 @@ export type UpdateIcon =
   | "eye";
 
 export type Update = {
-  /** The day it reached regibee.com, as YYYY-MM-DD. */
+  /** The day it was added to the box, as YYYY-MM-DD. The box shows lines newer than an account. */
   date: string;
   title: string;
   /** A sentence or two under a big update's title. Small updates are one line. */
@@ -32,65 +34,47 @@ export type Update = {
   icon?: UpdateIcon;
 };
 
+// The first batch is for people who have hardly used Regibee yet, so it covers
+// everything big from the weeks before the box existed. Its lines share one
+// date, the day the box shipped.
 export const UPDATES: Update[] = [
   {
     date: "2026-11-30",
     size: "big",
     icon: "extension",
     title: "Bring your lists over from Elfster, Babylist and Target",
-    body: "Open your Elfster wishlist, Babylist registry or Target registry, click the Regibee extension and pick the items to add. An Elfster wishlist can stay in sync, so gifts bought there show as taken here.",
+    body: "The Regibee extension for Chrome brings over your Elfster wishlist, Babylist registry or Target registry in a few clicks. An Elfster wishlist can stay in sync, so gifts bought there show as taken here. It also keeps your prices current.",
   },
   {
     date: "2026-11-30",
     size: "big",
-    icon: "checklist",
-    title: "Product picks on the baby checklist",
-    body: "For car seats, strollers, cribs and more, the checklist shows what to look for and a few popular choices you can add in one click.",
-  },
-  {
-    date: "2026-11-29",
-    size: "big",
     icon: "event",
-    title: "More for event hosts",
-    body: "Text invitations from your own phone, show guests who's coming, let them leave comments, set a guest limit with a waitlist, and cancel an event without deleting it.",
+    title: "More control for event hosts",
+    body: "Text invitations from your phone, set a guest limit with a waitlist, show who's coming, and let guests comment. Design the invitation, skip gifts for a potluck, and cancel without deleting.",
   },
   {
-    date: "2026-11-29",
+    date: "2026-11-30",
+    size: "big",
+    icon: "phone",
+    title: "Regibee for Android",
+    body: "Share a product from the Amazon, Target or Walmart app, or from your browser, straight to your list. Regibee links open in the app. The iPhone app is coming soon.",
+  },
+  {
+    date: "2026-11-30",
+    size: "big",
+    icon: "exchange",
+    title: "Gift exchanges",
+    body: "Run a Secret Santa name draw, or have everyone give everyone, from an event or a group. Gifts can be mailed, and the host chooses who sees each address.",
+  },
+  {
+    date: "2026-11-30",
     size: "big",
     icon: "palette",
-    title: "Make your invitation and lists your own",
-    body: "Pick a color, pattern and font for an invitation, and a color and pattern for the top of each list.",
+    title: "Lists your way",
+    body: "Pick a color and pattern for each list's header, and drag lists and items into order. Keep a list private, share it with only the people who have the link, or make it public.",
   },
   {
-    date: "2026-11-28",
-    size: "big",
-    icon: "event",
-    title: "Events without gifts",
-    body: "Potlucks, game nights and lunches put the event first. Add a gift list or a note later, if you want one.",
-  },
-  {
-    date: "2026-11-27",
-    size: "big",
-    icon: "price",
-    title: "Prices that keep up with the store",
-    body: "With the extension, opening your list checks a few store prices and shows you any that changed. It can also fill in photos and prices that are missing.",
-  },
-  {
-    date: "2026-11-26",
-    size: "big",
-    icon: "eye",
-    title: "Choose who sees what on your profile",
-    body: "Each list on your profile, and each part of your gift profile, can show to friends, followers or everyone. You can add a profile photo too.",
-  },
-  {
-    date: "2026-11-26",
-    size: "big",
-    icon: "moon",
-    title: "Dark mode",
-    body: "Regibee follows your device's light or dark setting.",
-  },
-  {
-    date: "2026-11-15",
+    date: "2026-11-30",
     size: "big",
     icon: "idea",
     title: "Gift ideas, just for you",
@@ -99,67 +83,27 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-30",
     size: "small",
-    title: "Hosts can edit or delete an update on the invitation.",
+    title: "Pick light or dark mode under Appearance in the account menu.",
   },
   {
     date: "2026-11-30",
     size: "small",
-    title: "Delete a suggestion a guest sent.",
+    title: "The baby checklist suggests popular car seats, strollers and cribs you can add in one click.",
   },
   {
     date: "2026-11-30",
     size: "small",
-    title: "A baby registry says “Bought early” for what the parents already ordered, so guests can cover the cost.",
+    title: "Choose who sees your birthday, sizes and likes on your profile.",
   },
   {
-    date: "2026-11-29",
-    size: "small",
-    title: "A gift exchange can have gifts mailed. The host chooses who sees each address.",
-  },
-  {
-    date: "2026-11-28",
-    size: "small",
-    title: "Lists you help manage sit with your own, and Reorder puts them in the order you want.",
-  },
-  {
-    date: "2026-11-27",
+    date: "2026-11-30",
     size: "small",
     title: "Choose how you hear about gifts: an email for each one, once a day, or off.",
-  },
-  {
-    date: "2026-11-27",
-    size: "small",
-    title: "RSVP emails come with a calendar file.",
-  },
-  {
-    date: "2026-11-27",
-    size: "small",
-    title: "Guests can copy your payment handles for a gift fund.",
-  },
-  {
-    date: "2026-11-26",
-    size: "small",
-    title: "New items get a category, and “Sort into categories” tidies the ones in Other.",
-  },
-  {
-    date: "2026-11-24",
-    size: "small",
-    title: "Guests can cancel a reservation right after making it.",
-  },
-  {
-    date: "2026-11-23",
-    size: "small",
-    title: "Add several guests to an event at once by typing them in.",
-  },
-  {
-    date: "2026-11-15",
-    size: "small",
-    title: "A list can be private, open to anyone with the link, or public.",
   },
 ];
 
 /** How many of each kind the box shows at most. */
-export const POPUP_LIMITS = { big: 3, small: 3 };
+export const POPUP_LIMITS = { big: 6, small: 4 };
 
 /**
  * The updates someone hasn't seen yet: newer than the last one they closed the

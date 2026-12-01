@@ -416,7 +416,7 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 
 ## What's new
 
-- A What's new box opens once on signed-in pages after new updates are added (`WhatsNewPopup`, `src/components/whats-new-popup.tsx`, in the signed-in layout). It shows the newest three big updates, with a sentence each, and three small ones as single lines.
+- A What's new box opens once on signed-in pages after new updates are added (`WhatsNewPopup`, `src/components/whats-new-popup.tsx`, in the signed-in layout). It shows up to six big updates, with a sentence each, and four small ones as single lines (`POPUP_LIMITS`).
 - The updates are in `src/lib/whats-new.ts`, newest first. When a pull request adds something people will notice, add a line there in the same PR. Leave out fixes and changes nobody sees.
 - Only describe what people can use today. A change that waits for a new extension version or app build says so until it's out.
 - Closing the box saves the newest update's date in the browser's localStorage (`regibee_updates_seen`), so each browser shows it once. Updates from before an account was made don't show, so a new account sees nothing.

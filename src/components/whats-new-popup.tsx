@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CalendarHeart, ClipboardCheck, Eye, Lightbulb, Moon, Palette, Puzzle, Tag, type LucideIcon } from "lucide-react";
+import { CalendarHeart, ClipboardCheck, Eye, Gift, Lightbulb, Moon, Palette, Puzzle, Smartphone, Tag, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -23,6 +23,8 @@ const SEEN_KEY = "regibee_updates_seen";
 const ICONS: Record<UpdateIcon, LucideIcon> = {
   extension: Puzzle,
   event: CalendarHeart,
+  phone: Smartphone,
+  exchange: Gift,
   palette: Palette,
   moon: Moon,
   price: Tag,
@@ -79,7 +81,7 @@ export function WhatsNewDialog({ updates, open, onClose }: { updates: Update[]; 
   const { big, small } = popupUpdates(updates);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-h-[calc(100dvh-4rem)] sm:overflow-y-auto sm:overscroll-contain">
         <DialogHeader>
           <DialogTitle>What&apos;s new</DialogTitle>
         </DialogHeader>
@@ -114,8 +116,13 @@ export function WhatsNewDialog({ updates, open, onClose }: { updates: Update[]; 
           </div>
         )}
 
-        {/* Sticky, so "Got it" stays in view on a short phone. */}
-        <DialogFooter sticky>
+        {/* Sticky, so "Got it" stays in view while the updates scroll, on a
+            phone and on a short laptop screen. DialogFooter's own sticky only
+            covers phones; the sm: classes match DialogContent's p-6. */}
+        <DialogFooter
+          sticky
+          className="sm:sticky sm:-bottom-6 sm:z-10 sm:-mx-6 sm:-mb-6 sm:border-t sm:border-secondary sm:bg-primary sm:px-6 sm:py-4"
+        >
           <Button onClick={onClose}>Got it</Button>
         </DialogFooter>
       </DialogContent>
