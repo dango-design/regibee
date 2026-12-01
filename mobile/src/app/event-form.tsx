@@ -1117,7 +1117,7 @@ function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint="Only people with the event link see it."
+                addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
               />
               {videoField}
             </>
@@ -1299,7 +1299,7 @@ function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint="Only people with the event link see it."
+              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
             />
             {videoField}
           </Group>
