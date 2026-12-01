@@ -225,7 +225,7 @@ export const WritingAMessage: Story = {
  * message shows only on those guests' own links.
  */
 export const WritingToGuestsWhoHaventReplied: Story = {
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
@@ -233,6 +233,19 @@ export const WritingToGuestsWhoHaventReplied: Story = {
     await userEvent.click(await screen.findByRole("option", { name: "No reply yet (5)" }));
     await expect(dialog.getByText("2 of them have no email address, so they won't get it.")).toBeInTheDocument();
     await expect(dialog.getByText(/shows on their own invitation links/)).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: "Send to 3 guests" })).toBeInTheDocument();
+  },
+};
+
+/** Sending to guests who haven't replied sends that audience. */
+export const SendingToGuestsWhoHaventReplied: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "No reply yet (5)" }));
     await fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Can you come?" } });
     await userEvent.click(dialog.getByRole("button", { name: "Send to 3 guests" }));
     await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, {
