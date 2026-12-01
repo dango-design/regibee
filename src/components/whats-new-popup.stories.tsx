@@ -12,19 +12,25 @@ const updates: Update[] = [
     size: "big",
     icon: "extension",
     title: "Bring your lists over from Elfster, Babylist and Target",
-    body: "Open your Elfster wishlist, Babylist registry or Target registry, click the Regibee extension and pick the items to add.",
+    body: "The Regibee extension for Chrome brings over your Elfster wishlist, Babylist registry or Target registry in a few clicks.",
   },
   {
-    date: "2026-11-29",
+    date: "2026-11-30",
     size: "big",
     icon: "event",
-    title: "More for event hosts",
-    body: "Text invitations from your own phone, show guests who's coming, let them leave comments, set a guest limit with a waitlist, and cancel an event without deleting it.",
+    title: "More control for event hosts",
+    body: "Text invitations from your phone, set a guest limit with a waitlist, show who's coming, and let guests comment.",
   },
-  { date: "2026-11-26", size: "big", icon: "moon", title: "Dark mode", body: "Regibee follows your device's light or dark setting." },
-  { date: "2026-11-30", size: "small", title: "Delete a suggestion a guest sent." },
-  { date: "2026-11-27", size: "small", title: "Choose how you hear about gifts: an email for each one, once a day, or off." },
-  { date: "2026-11-23", size: "small", title: "Add several guests to an event at once by typing them in." },
+  {
+    date: "2026-11-30",
+    size: "big",
+    icon: "phone",
+    title: "Regibee for Android",
+    body: "Share a product from the Amazon, Target or Walmart app straight to your list. The iPhone app is coming soon.",
+  },
+  { date: "2026-11-30", size: "small", title: "Pick light or dark mode under Appearance in the account menu." },
+  { date: "2026-11-30", size: "small", title: "Choose how you hear about gifts: an email for each one, once a day, or off." },
+  { date: "2026-11-30", size: "small", title: "Choose who sees your birthday, sizes and likes on your profile." },
 ];
 
 const meta: Meta<typeof WhatsNewDialog> = {
