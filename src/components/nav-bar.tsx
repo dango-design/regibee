@@ -31,7 +31,7 @@ export interface NavAccount {
 }
 
 // Signed-in people get just the logo and their account menu. The logo goes to
-// the dashboard, where My registries, Events and Following are tabs
+// Home, where Home, Gift lists, Saved, Events and Friends are tabs
 // (src/components/dashboard-tabs.tsx).
 export function NavBar({
   account,

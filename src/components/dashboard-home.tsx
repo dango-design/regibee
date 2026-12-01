@@ -3,12 +3,17 @@ import type { ReactNode } from "react";
 import { Link2, Plus, UserPlus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { DashboardRegistryCard } from "@/components/dashboard-registry-card";
+import { HomeFollowRequests } from "@/components/home-follow-requests";
+import { DetailReviewRows, FeaturedEvent, FollowingUpdates, ListUpdates } from "@/components/home-feed";
 import { HomeLists } from "@/components/home-lists";
+import { HomeSection } from "@/components/home-section";
 import type { SaveListOrder } from "@/components/list-order-editor";
 import { PandaMark } from "@/components/panda-mark";
 import { UpcomingEvents } from "@/components/upcoming-events";
 import { setListOrder } from "@/lib/actions/list-order";
 import type { DashboardCard, DashboardData } from "@/lib/dashboard-page-types";
+import { featuredEvent, HOME_LISTS_SHOWN } from "@/lib/home-feed";
 import { cx } from "@/lib/utils/cx";
 
 /** What a list's card needs. DashboardCard has it all; the demo builds just this. */
@@ -30,7 +35,8 @@ export type HomeList = Pick<
 >;
 
 export interface DashboardHomeProps
-  extends Pick<DashboardData, "giftsThisWeek" | "followRequestCount" | "showProfilePrompt" | "upcomingEvents" | "today"> {
+  extends Pick<DashboardData, "followRequestCount" | "showProfilePrompt" | "upcomingEvents" | "today">,
+    Partial<Pick<DashboardData, "followRequests" | "detailReviews" | "updates" | "followingUpdates" | "birthdays">> {
   /**
    * Every list they own or help manage, in their order. A list someone else
    * also manages shows their faces on its card.
@@ -44,6 +50,10 @@ export interface DashboardHomeProps
   newButton?: { label: string; href: string };
   /** Shown under the top row, like the demo's tour. */
   intro?: ReactNode;
+  /** Now, as an ISO time, for "2 hours ago". Passed in so stories stay the same. */
+  now: string;
+  /** Where "See all" goes for the lists. The demo has no Gift lists tab, so it passes none. */
+  allListsHref?: string;
 }
 
 /** A one-line note that asks the person to do something. The whole row is the link. */
@@ -88,45 +98,113 @@ function HomeNote({
 }
 
 /**
- * The My registries tab: first what's waiting on the person, then their
- * events, then their lists. On a wide screen the events sit in a column at
- * the right. The real page (src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx)
- * and the demo both draw this, and the phone app's home screen follows it
- * (mobile/src/app/(tabs)/(home)/index.tsx).
+ * Home: what matters to the person right now, most urgent first. An event
+ * today or tomorrow, then what's waiting on them, their events, what
+ * happened on their lists, what people they follow added, and the first few
+ * of their lists. Each section shows only when it has something. On a wide
+ * screen, the events and lists sit in a column at the right.
+ *
+ * The real page (src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx)
+ * and the demo both draw this, and the phone app's Home tab follows it
+ * (mobile/src/app/(tabs)/(home)/index.tsx). Every list is on the Gift lists
+ * tab (GiftListsPage).
  */
 export function DashboardHome({
   lists,
-  saveOrder = setListOrder,
-  giftsThisWeek,
   followRequestCount,
   showProfilePrompt,
   upcomingEvents,
   today,
+  now: nowIso,
+  followRequests,
+  detailReviews = [],
+  updates = [],
+  followingUpdates = [],
+  birthdays = [],
   basePath = "",
   newButton = { label: "New", href: `${basePath}/dashboard/new` },
   intro,
+  allListsHref,
 }: DashboardHomeProps) {
-  const hasEvents = upcomingEvents.length > 0;
+  const now = new Date(nowIso);
+  const featured = featuredEvent(upcomingEvents, today);
+  const comingUp = featured ? upcomingEvents.filter((event) => event.id !== featured.event.id) : upcomingEvents;
   const hasNoLists = lists.length === 0;
-  // Two columns of cards next to the events, three when the lists have the width.
-  const grid = cx("grid gap-5 sm:grid-cols-2", !hasEvents && "lg:grid-cols-3");
+  const shownLists = lists.slice(0, HOME_LISTS_SHOWN);
+
+  // Without the request list (the demo), the requests show as one note.
+  const answerHere = Boolean(followRequests && followRequests.length > 0);
+  const needsYou =
+    answerHere || (followRequestCount > 0 && !followRequests) || detailReviews.length > 0 || showProfilePrompt;
+  const hasFeed = Boolean(featured) || needsYou || updates.length > 0 || followingUpdates.length > 0 || birthdays.length > 0;
+
+  const needsYouSection = needsYou && (
+    <HomeSection id="needs-you" title="Needs you" className="lg:col-start-1">
+      <div className="flex flex-col gap-3">
+        {answerHere && <HomeFollowRequests requests={followRequests!} total={followRequestCount} basePath={basePath} />}
+        {!followRequests && followRequestCount > 0 && (
+          <HomeNote
+            href={`${basePath}/dashboard/account#follow-requests`}
+            icon={UserPlus}
+            tone="blush"
+            text={followRequestCount === 1 ? "1 person wants to follow you" : `${followRequestCount} people want to follow you`}
+            action={{ short: "Review", long: "Review requests" }}
+          />
+        )}
+        <DetailReviewRows reviews={detailReviews} basePath={basePath} />
+        {showProfilePrompt && (
+          <HomeNote
+            href={`${basePath}/dashboard/account#profile-registries`}
+            icon={Link2}
+            tone="brand"
+            text="Give friends one link to all your registries"
+            action={{ short: "Choose", long: "Choose registries" }}
+          />
+        )}
+      </div>
+    </HomeSection>
+  );
+
+  const listsSection = (columns: string, className?: string) =>
+    shownLists.length > 0 && (
+      <HomeSection
+        id="your-lists"
+        title="Your lists"
+        className={className}
+        more={allListsHref && lists.length > shownLists.length ? { title: `See all ${lists.length}`, href: allListsHref } : undefined}
+      >
+        <div className={cx("grid gap-5", columns)}>
+          {shownLists.map((list) => (
+            <DashboardRegistryCard
+              key={list.id}
+              title={list.title}
+              registryType={list.registry_type}
+              eventType={list.event_type}
+              eventDate={list.event_date}
+              today={today}
+              totalItems={list.totalItems}
+              fulfilledItems={list.fulfilledItems}
+              progress={list.progress}
+              giftsThisWeek={list.giftsThisWeek}
+              manageHref={`${basePath}/dashboard/registry/${list.id}`}
+              photoUrl={list.photo_url}
+              isPrivate={list.is_private}
+              reservationsHidden={list.reservationsHidden}
+              managers={list.managers}
+              headingLevel={3}
+            />
+          ))}
+        </div>
+      </HomeSection>
+    );
 
   return (
-    <div className="container mx-auto flex flex-col gap-6 px-4 pt-6 pb-8">
-      {/* The My registries tab is the visible title (see (tabs)/layout.tsx). */}
-      <h1 className="sr-only">My Registries</h1>
-      {/* On wider screens the New button is in the tab row (DashboardTabs),
-          so this row is only the gift count there. */}
-      <div className={cx("flex items-center justify-between gap-4", giftsThisWeek === 0 && "sm:hidden")}>
-        <div>
-          {giftsThisWeek > 0 && (
-            <p className="flex items-start gap-2 text-tertiary">
-              <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-mint-500" />
-              {giftsThisWeek === 1 ? "1 gift reserved this week" : `${giftsThisWeek} gifts reserved this week`}
-            </p>
-          )}
-        </div>
-        <Button asChild className="sm:hidden">
+    <div className="container mx-auto px-4 pt-6 pb-8">
+      {/* The Home tab is the visible title (see (tabs)/layout.tsx). */}
+      <h1 className="sr-only">Home</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
+        <Button asChild>
           <Link href={newButton.href}>
             <span className="inline-flex items-center gap-1.5">
               <Plus className="h-4 w-4 shrink-0" />
@@ -136,64 +214,112 @@ export function DashboardHome({
         </Button>
       </div>
 
-      {intro && <div>{intro}</div>}
+      {intro && <div className="mt-6 sm:mt-0">{intro}</div>}
 
-      {/* What's waiting on the person. These show with no lists too:
-          someone with no list can still have follow requests. */}
-      {(followRequestCount > 0 || showProfilePrompt) && (
-        <div className="flex flex-col gap-3">
-          {followRequestCount > 0 && (
-            <HomeNote
-              href={`${basePath}/dashboard/account#follow-requests`}
-              icon={UserPlus}
-              tone="blush"
-              text={
-                followRequestCount === 1
-                  ? "1 person wants to follow you"
-                  : `${followRequestCount} people want to follow you`
-              }
-              action={{ short: "Review", long: "Review requests" }}
-            />
+      {hasFeed ? (
+        // One column on a phone. On a wide screen, Coming up takes a column
+        // at the right, across every row, and the rest stack at the left.
+        // The last row (1fr) takes up whatever height Coming up adds, so the
+        // left column stays packed. Each section is drawn once.
+        <div
+          className={cx(
+            "mt-6 grid gap-10",
+            !intro && "sm:mt-0",
+            comingUp.length > 0 && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[repeat(5,auto)_1fr] lg:gap-x-12",
           )}
-          {showProfilePrompt && (
-            <HomeNote
-              href={`${basePath}/dashboard/account#profile-registries`}
-              icon={Link2}
-              tone="brand"
-              text="Give friends one link to all your registries"
-              action={{ short: "Choose", long: "Choose registries" }}
-            />
+        >
+          {featured && (
+            <FeaturedEvent event={featured.event} when={featured.when} basePath={basePath} className="lg:col-start-1" />
           )}
+          {needsYouSection}
+          {/* On a phone, Coming up comes before the updates, as in the app. */}
+          <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:col-start-2 lg:row-[1/-1]" />
+          <ListUpdates updates={updates} now={now} basePath={basePath} className="lg:col-start-1" />
+          <FollowingUpdates
+            updates={followingUpdates}
+            birthdays={birthdays}
+            today={today}
+            now={now}
+            basePath={basePath}
+            className="lg:col-start-1"
+          />
+          {listsSection("sm:grid-cols-2", "lg:col-start-1")}
+        </div>
+      ) : (
+        // Nothing new: the events and the lists, as the page was before Home.
+        <div className={cx("mt-8 grid gap-10", !intro && "sm:mt-0", comingUp.length > 0 && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12")}>
+          {/* First on a phone, in the right-hand column on a wide screen. */}
+          <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:order-2" />
+          <div className="flex min-w-0 flex-col gap-10 lg:order-1">
+            {listsSection(cx("sm:grid-cols-2", comingUp.length === 0 && "lg:grid-cols-3"))}
+          </div>
         </div>
       )}
 
-      <div className={cx("grid gap-10", hasEvents && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12")}>
-        {/* First on a phone, in the right-hand column on a wide screen. */}
-        <UpcomingEvents events={upcomingEvents} today={today} basePath={basePath} className="lg:order-2" />
+      {hasNoLists && <NoListsYet newHref={newButton.href} />}
+    </div>
+  );
+}
 
-        <div className="flex min-w-0 flex-col gap-10 lg:order-1">
-          {lists.length > 0 && (
-            <HomeLists lists={lists} save={saveOrder} today={today} basePath={basePath} gridClassName={grid} />
-          )}
+/** What someone with no lists sees, on Home and on the Gift lists tab. */
+function NoListsYet({ newHref }: { newHref: string }) {
+  return (
+    <Card className="mt-10">
+      <CardContent className="flex flex-col items-center justify-center py-16">
+        <PandaMark className="h-20 w-auto" />
+        <h2 className="mt-4 text-xl font-semibold">No gift lists yet</h2>
+        <Button className="mt-6" asChild>
+          <Link href={newHref}>
+            <span className="inline-flex items-center gap-1.5">
+              <Plus className="h-4 w-4 shrink-0" />
+              Start something new
+            </span>
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
-          {hasNoLists && (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-16">
-                <PandaMark className="h-20 w-auto" />
-                <h2 className="mt-4 text-xl font-semibold">No registries yet</h2>
-                <Button className="mt-6" asChild>
-                  <Link href={newButton.href}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Plus className="h-4 w-4 shrink-0" />
-                      Start something new
-                    </span>
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-        </div>
+/**
+ * The Gift lists tab: every list the person owns or helps manage, in their
+ * own order, with Reorder. The phone app's Gift lists tab shows the same
+ * (mobile/src/app/(tabs)/lists/index.tsx).
+ */
+export function GiftListsPage({
+  lists,
+  today,
+  saveOrder = setListOrder,
+  basePath = "",
+  newButton = { label: "New", href: `${basePath}/dashboard/new` },
+}: {
+  lists: HomeList[];
+  today: string;
+  saveOrder?: SaveListOrder;
+  basePath?: string;
+  newButton?: { label: string; href: string };
+}) {
+  return (
+    <div className="container mx-auto px-4 pt-6 pb-8">
+      <h1 className="sr-only">Gift lists</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
+        <Button asChild>
+          <Link href={newButton.href}>
+            <span className="inline-flex items-center gap-1.5">
+              <Plus className="h-4 w-4 shrink-0" />
+              {newButton.label}
+            </span>
+          </Link>
+        </Button>
       </div>
+      {lists.length > 0 ? (
+        <div className="mt-6 sm:mt-0">
+          <HomeLists lists={lists} save={saveOrder} today={today} basePath={basePath} gridClassName="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" />
+        </div>
+      ) : (
+        <NoListsYet newHref={newButton.href} />
+      )}
     </div>
   );
 }

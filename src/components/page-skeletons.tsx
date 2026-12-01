@@ -51,12 +51,15 @@ function RegistryCardSkeleton() {
   );
 }
 
-/** Matches src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx. */
-export function DashboardSkeleton() {
+/**
+ * Matches Home (src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx) and
+ * the Gift lists tab (../lists/page.tsx), which pass their own title.
+ */
+export function DashboardSkeleton({ title = "Home", message = "Loading Home" }: { title?: string; message?: string } = {}) {
   return (
     <div className="container mx-auto px-4 pt-6 pb-8" aria-busy="true">
-      <LoadingMessage>Loading your registries</LoadingMessage>
-      <h1 className="sr-only">My Registries</h1>
+      <LoadingMessage>{message}</LoadingMessage>
+      <h1 className="sr-only">{title}</h1>
       {/* On wider screens the New button is in the tab row (DashboardTabs). */}
       <div className="flex justify-end sm:hidden">
         <Button asChild>
