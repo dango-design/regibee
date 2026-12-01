@@ -270,7 +270,7 @@ export function AccountSettings({
   /** How they hear about gifts on their lists. Leave out to hide the section. */
   giftEmails?: GiftEmails;
   giftEmailsAction?: React.ComponentProps<typeof GiftEmailsSetting>["action"];
-  /** Stand-ins for the account API in the Delete account card. The demo passes them. */
+  /** Stand-ins for the account API in the Account management card. The demo passes them. */
   deleteAccountActions?: React.ComponentProps<typeof DeleteAccountCard>;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
@@ -343,7 +343,7 @@ export function AccountSettings({
     ...(giftEmails !== undefined ? [{ id: "gift-emails", label: "Gift emails" }] : []),
     ...(birthdayEmails !== undefined ? [{ id: "birthday-emails", label: "Birthday emails" }] : []),
     { id: "profile-registries", label: "Registries on your profile" },
-    { id: "delete-account", label: "Delete account" },
+    { id: "account-management", label: "Account management" },
   ];
 
   return (

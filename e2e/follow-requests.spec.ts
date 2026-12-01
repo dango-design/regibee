@@ -79,12 +79,12 @@ test("someone approves a follow request on Home, and goes from the account menu 
   // The navigation follows the page as it scrolls, and goes to a section when
   // picked. Before React takes over the page, the link still scrolls there,
   // but nothing moves focus to the section.
-  const deleteAccount = nav.getByRole("link", { name: "Delete account" });
-  await waitForReact(deleteAccount);
-  await deleteAccount.click();
-  await expect(page.getByRole("heading", { name: "Delete account" })).toBeFocused();
-  await expect(nav.getByRole("link", { name: "Delete account" })).toHaveAttribute("aria-current", "location");
-  await expect(page).toHaveURL(/#delete-account$/);
+  const accountManagement = nav.getByRole("link", { name: "Account management" });
+  await waitForReact(accountManagement);
+  await accountManagement.click();
+  await expect(page.getByRole("heading", { name: "Account management" })).toBeFocused();
+  await expect(nav.getByRole("link", { name: "Account management" })).toHaveAttribute("aria-current", "location");
+  await expect(page).toHaveURL(/#account-management$/);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(nav.getByRole("link", { name: "Your profile", exact: true })).toHaveAttribute("aria-current", "location");
 });
