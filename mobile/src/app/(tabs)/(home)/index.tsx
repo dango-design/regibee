@@ -26,17 +26,17 @@ import { spacing, useTheme } from "@/lib/theme";
 //
 // 1. An event today or tomorrow, in a large card.
 // 2. Needs you: follow requests, details to review, the profile prompt.
-// 3. Your lists: the first few, in a row that scrolls sideways. The Gift
-//    lists tab has them all.
-// 4. Coming up: the next events.
-// 5. On your lists: gifts, items, suggestions and RSVPs lately.
-// 6. From people you follow: items they added, and birthdays.
+// 3. Coming up: the next events.
+// 4. On your lists: gifts, items, suggestions and RSVPs lately.
+// 5. From people you follow: items they added, and birthdays.
+// 6. Your lists: the first few. The Gift lists tab has them all.
 //
-// The lists come before the updates so a busy day doesn't push them off the
-// screen. On a wide screen, Coming up and the lists sit in a column at the
-// right of the updates. With nothing new, the lists fill the page's width
-// under Coming up. Older servers send none of the new sections, so those
-// show nothing.
+// On a wide screen, Coming up sits in a column at the right of the updates.
+// On a busy day (4 or 5 has something) the updates can run long, so the
+// lists move up: on a phone, to a row that scrolls sideways right after
+// Needs you, and on a wide screen, under Coming up in the right-hand column.
+// The website's Home does the same. Older servers send none of the new
+// sections, so those show nothing.
 export default function HomeScreen() {
   const theme = useTheme();
   const dashboard = useDashboard();
@@ -89,8 +89,7 @@ export default function HomeScreen() {
   const comingUp = (
     <ComingUp events={(data.upcomingEvents ?? []).filter((event) => event.id !== featured?.event.id)} today={data.today} />
   );
-  // Something to show above the lists, so they move up instead of waiting
-  // under it.
+  // Something for the left column on a wide screen.
   const hasUpdates =
     data.followRequestCount > 0 ||
     (data.detailReviews?.length ?? 0) > 0 ||
@@ -98,6 +97,9 @@ export default function HomeScreen() {
     (data.updates?.length ?? 0) > 0 ||
     (data.followingUpdates?.length ?? 0) > 0 ||
     (data.birthdays?.length ?? 0) > 0;
+  // The updates can run long. Needs you and the event card can't.
+  const busy =
+    (data.updates?.length ?? 0) > 0 || (data.followingUpdates?.length ?? 0) > 0 || (data.birthdays?.length ?? 0) > 0;
   const hasComingUp = (data.upcomingEvents ?? []).some((event) => event.id !== featured?.event.id);
   const shownLists = lists.slice(0, HOME_LISTS_SHOWN);
   const openList = (id: string) => router.push({ pathname: "/registry/[id]", params: { id } });
@@ -162,20 +164,24 @@ export default function HomeScreen() {
 
         {featured ? <FeaturedEvent event={featured.event} when={featured.when} /> : null}
 
-        {wide && hasUpdates && (hasComingUp || shownLists.length > 0) ? (
-          // The updates at the left, Coming up and the lists at the right.
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.xxl }}>
-            <View style={{ flex: 1, minWidth: 0, gap: spacing.xl }}>
-              <NeedsYou data={data} />
-              <ListUpdates updates={data.updates ?? []} now={now} />
-              <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
+        {wide && hasUpdates && (hasComingUp || (busy && shownLists.length > 0)) ? (
+          <>
+            {/* The updates at the left, Coming up at the right, and the lists
+                under it on a busy day. */}
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.xxl }}>
+              <View style={{ flex: 1, minWidth: 0, gap: spacing.xl }}>
+                <NeedsYou data={data} />
+                <ListUpdates updates={data.updates ?? []} now={now} />
+                <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
+              </View>
+              <View style={{ width: SIDE_COLUMN, gap: spacing.xl }}>
+                {comingUp}
+                {busy ? yourLists("column") : null}
+              </View>
             </View>
-            <View style={{ width: SIDE_COLUMN, gap: spacing.xl }}>
-              {comingUp}
-              {yourLists("column")}
-            </View>
-          </View>
-        ) : !wide && (hasUpdates || featured) ? (
+            {busy ? null : yourLists("grid")}
+          </>
+        ) : !wide && busy ? (
           <>
             {/* On a phone, the lists come right after Needs you, in a row, so
                 a busy day doesn't push them off the screen. */}
@@ -187,7 +193,7 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
-            {/* Nothing new, or a wide screen with no side column: one column. */}
+            {/* A quiet day, or a wide screen with no side column: one column. */}
             <NeedsYou data={data} />
             {comingUp}
             <ListUpdates updates={data.updates ?? []} now={now} />

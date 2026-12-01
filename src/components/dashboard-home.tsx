@@ -99,12 +99,12 @@ function HomeNote({
 
 /**
  * Home: what matters to the person right now, most urgent first. An event
- * today or tomorrow, then what's waiting on them, the first few of their
- * lists, their events, what happened on their lists and what people they
- * follow added. Each section shows only when it has something. The lists
- * come before the updates so a busy day doesn't push them off the screen:
- * on a phone they're one row that scrolls sideways, and on a wide screen
- * they sit under the events in a column at the right.
+ * today or tomorrow, then what's waiting on them, their events, what
+ * happened on their lists, what people they follow added, and the first few
+ * of their lists. Each section shows only when it has something. On a wide
+ * screen, the events sit in a column at the right. On a busy day the updates
+ * can run long, so the lists move up: on a phone to a row that scrolls
+ * sideways after Needs you, and on a wide screen under the events.
  *
  * The real page (src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx)
  * and the demo both draw this, and the phone app's Home tab follows it
@@ -138,9 +138,12 @@ export function DashboardHome({
   const answerHere = Boolean(followRequests && followRequests.length > 0);
   const needsYou =
     answerHere || (followRequestCount > 0 && !followRequests) || detailReviews.length > 0 || showProfilePrompt;
-  const hasFeed = Boolean(featured) || needsYou || updates.length > 0 || followingUpdates.length > 0 || birthdays.length > 0;
-  // On a wide screen, Coming up and the lists sit in a column at the right.
-  const sideColumn = comingUp.length > 0 || shownLists.length > 0;
+  // The updates can run long. Needs you and the event card can't.
+  const busy = updates.length > 0 || followingUpdates.length > 0 || birthdays.length > 0;
+  const hasFeed = Boolean(featured) || needsYou || busy;
+  // On a wide screen, Coming up sits in a column at the right, and so do the
+  // lists on a busy day.
+  const sideColumn = comingUp.length > 0 || (busy && shownLists.length > 0);
 
   const needsYouSection = needsYou && (
     <HomeSection id="needs-you" title="Needs you" className="lg:col-start-1">
@@ -169,8 +172,8 @@ export function DashboardHome({
     </HomeSection>
   );
 
-  // `row` puts the cards in one row that scrolls sideways, below a wide
-  // screen, so a busy Home keeps the lists near the top.
+  // `row` puts the cards in one row that scrolls sideways below a wide
+  // screen, and in one column on a wide screen.
   const listsSection = ({ columns, row = false, className }: { columns?: string; row?: boolean; className?: string }) =>
     shownLists.length > 0 && (
       <HomeSection
@@ -233,15 +236,18 @@ export function DashboardHome({
       {intro && <div className="mt-6 sm:mt-0">{intro}</div>}
 
       {hasFeed ? (
-        // The updates can run long, so the lists don't wait under them.
-        // Below a wide screen it's one column: the lists come right after
-        // Needs you, in a row that scrolls sideways, then Coming up and the
-        // updates. On a wide screen, Coming up and the lists take a column at
-        // the right, across every row, and the rest stack at the left. The
-        // last row (1fr) takes up whatever height that column adds, so the
-        // left column stays packed. Each section is drawn once. The one
-        // column keeps to the page's width (grid-cols-1), so the row of lists
-        // scrolls instead of widening the page.
+        // One column on a phone. On a wide screen, Coming up takes a column
+        // at the right, across every row, and the rest stack at the left.
+        // The last row (1fr) takes up whatever height that column adds, so
+        // the left column stays packed. Each section is drawn once.
+        //
+        // On a busy day the updates can run long, so the lists don't wait
+        // under them. On a phone they come right after Needs you, in a row
+        // that scrolls sideways. On a wide screen they go under Coming up, in
+        // the column at the right. On a quiet day they stay last, at the
+        // left, with more room. The one column keeps to the page's width
+        // (grid-cols-1), so the row of lists scrolls instead of widening the
+        // page.
         <div
           className={cx(
             "mt-6 grid grid-cols-1 gap-10",
@@ -253,14 +259,18 @@ export function DashboardHome({
             <FeaturedEvent event={featured.event} when={featured.when} basePath={basePath} className="lg:col-start-1" />
           )}
           {needsYouSection}
-          {/* Below a wide screen this box leaves no trace, so its two sections
-              sit in the page's one column. On a wide screen it's the right
-              column, with Coming up first. */}
-          {sideColumn && (
-            <div className="contents lg:col-start-2 lg:row-[1/-1] lg:flex lg:flex-col lg:gap-10">
-              {listsSection({ row: true, className: "min-w-0" })}
-              <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:order-first" />
-            </div>
+          {busy ? (
+            // Below a wide screen this box leaves no trace, so its two
+            // sections sit in the page's one column. On a wide screen it's
+            // the right column, with Coming up first.
+            sideColumn && (
+              <div className="contents lg:col-start-2 lg:row-[1/-1] lg:flex lg:flex-col lg:gap-10">
+                {listsSection({ row: true, className: "min-w-0" })}
+                <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:order-first" />
+              </div>
+            )
+          ) : (
+            <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:col-start-2 lg:row-[1/-1]" />
           )}
           <ListUpdates updates={updates} now={now} basePath={basePath} className="lg:col-start-1" />
           <FollowingUpdates
@@ -271,6 +281,7 @@ export function DashboardHome({
             basePath={basePath}
             className="lg:col-start-1"
           />
+          {!busy && listsSection({ columns: "sm:grid-cols-2", className: "lg:col-start-1" })}
         </div>
       ) : (
         // Nothing new: the events and the lists, as the page was before Home.
