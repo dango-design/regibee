@@ -55,6 +55,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "An event's place suggests addresses as you type, and its map link opens the right spot",
   },
   {

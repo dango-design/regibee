@@ -2,6 +2,9 @@
 // The website's GiftProfileForm (src/components/gift-profile-form.tsx), with
 // the same rules (src/lib/gift-profile.ts). It's on the Account screen for your
 // own profile, and in a child's list's settings for theirs.
+//
+// The website drags tags into order. Here, a tap on a tag opens a sheet that
+// moves it earlier or later, to the other list, or removes it.
 
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -26,6 +29,7 @@ import {
   type GiftProfileSizes,
 } from "@shared/gift-profile";
 
+import { ChoiceSheet, type SheetChoice } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
 import { Button, Chip, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -58,6 +62,7 @@ function TagField({
   placeholder,
   tags,
   onTagsChange,
+  onTagPress,
   draft,
   onDraftChange,
 }: {
@@ -66,6 +71,8 @@ function TagField({
   placeholder: string;
   tags: string[];
   onTagsChange: (tags: string[]) => void;
+  /** Opens the sheet to move or remove a tag. */
+  onTagPress: (tag: string) => void;
   draft: string;
   onDraftChange: (draft: string) => void;
 }) {
@@ -97,12 +104,49 @@ function TagField({
       {tags.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
           {tags.map((tag) => (
-            <Chip key={tag} label={`${tag}  ✕`} selected={false} onPress={() => onTagsChange(tags.filter((t) => t !== tag))} />
+            <Chip key={tag} label={tag} selected={false} onPress={() => onTagPress(tag)} />
           ))}
         </View>
       ) : null}
     </View>
   );
+}
+
+type TagList = "likes" | "skip";
+
+const TAG_LIST_LABELS: Record<TagList, string> = { likes: "Likes", skip: "Please skip" };
+
+/** What a tap on a tag offers: move it earlier or later, to the other list, or remove it. */
+function tagChoices(
+  lists: Record<TagList, string[]>,
+  list: TagList,
+  tag: string,
+  onChange: (lists: Record<TagList, string[]>) => void,
+): SheetChoice[] {
+  const tags = lists[list];
+  const index = tags.indexOf(tag);
+  const other: TagList = list === "likes" ? "skip" : "likes";
+  const moveTo = (to: number) => {
+    const next = tags.filter((t) => t !== tag);
+    next.splice(to, 0, tag);
+    onChange({ ...lists, [list]: next });
+  };
+  const choices: SheetChoice[] = [];
+  if (index > 0) choices.push({ label: "Move earlier", onPress: () => moveTo(index - 1) });
+  if (index >= 0 && index < tags.length - 1) choices.push({ label: "Move later", onPress: () => moveTo(index + 1) });
+  const otherTags = lists[other];
+  if (otherTags.length < MAX_TAGS && !otherTags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+    choices.push({
+      label: `Move to ${TAG_LIST_LABELS[other]}`,
+      onPress: () => onChange({ ...lists, [list]: tags.filter((t) => t !== tag), [other]: [...otherTags, tag] }),
+    });
+  }
+  choices.push({
+    label: "Remove",
+    destructive: true,
+    onPress: () => onChange({ ...lists, [list]: tags.filter((t) => t !== tag) }),
+  });
+  return choices;
 }
 
 /** Who sees one part of your own profile, under its heading. */
@@ -160,6 +204,9 @@ export function GiftProfileForm({
   const [likeDraft, setLikeDraft] = useState("");
   const [skip, setSkip] = useState<string[]>(initial.skip ?? []);
   const [skipDraft, setSkipDraft] = useState("");
+  // The tag whose sheet is open. It stays set while the sheet slides away, so
+  // the sheet doesn't go blank.
+  const [picked, setPicked] = useState<{ list: TagList; tag: string; open: boolean } | null>(null);
   const [notes, setNotes] = useState(initial.notes ?? "");
   const [audiences, setAudiences] = useState<GiftProfileAudiences>(giftProfileAudiences(initial));
   const [saving, setSaving] = useState(false);
@@ -288,6 +335,7 @@ export function GiftProfileForm({
         placeholder="Tea, puzzles, hiking"
         tags={likes}
         onTagsChange={setLikes}
+        onTagPress={(tag) => setPicked({ list: "likes", tag, open: true })}
         draft={likeDraft}
         onDraftChange={setLikeDraft}
       />
@@ -296,8 +344,22 @@ export function GiftProfileForm({
         placeholder="Candles, mugs"
         tags={skip}
         onTagsChange={setSkip}
+        onTagPress={(tag) => setPicked({ list: "skip", tag, open: true })}
         draft={skipDraft}
         onDraftChange={setSkipDraft}
+      />
+      <ChoiceSheet
+        visible={picked?.open ?? false}
+        onClose={() => setPicked((current) => current && { ...current, open: false })}
+        title={picked?.tag ?? ""}
+        choices={
+          picked
+            ? tagChoices({ likes, skip }, picked.list, picked.tag, (lists) => {
+                setLikes(lists.likes);
+                setSkip(lists.skip);
+              })
+            : []
+        }
       />
       <Field label="Notes" value={notes} onChangeText={setNotes} placeholder="Anything else givers should know" maxLength={MAX_TEXT_LENGTH} multiline />
 
