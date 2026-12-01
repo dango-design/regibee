@@ -13,6 +13,9 @@ export const RESULTS_DIR = path.join(REPO_ROOT, "test-results", "story-screensho
 export const FONT_CACHE_DIR = path.join(RESULTS_DIR, "fonts");
 // Written by the json reporter. story-screenshots/collect.mjs reads it.
 export const REPORT_FILE = path.join(RESULTS_DIR, "report.json");
+export const HTML_REPORT_DIR = path.join(REPO_ROOT, "playwright-report", "story-screenshots");
+// One zip per machine on GitHub (see reporter below).
+export const BLOB_DIR = path.join(REPO_ROOT, "blob-report", "story-screenshots");
 
 // Set by GitHub Actions (.github/workflows/story-screenshots.yml).
 const onCI = !!process.env.CI;
@@ -34,12 +37,17 @@ export default defineConfig({
   // the test's results. Nothing is written to story-screenshots/baselines during a run:
   // npm run screenshots:accept does that.
   updateSnapshots: "none",
-  reporter: [
-    [onCI ? "dot" : "list"],
-    ["json", { outputFile: REPORT_FILE }],
-    // Before, after and difference pictures for every failed story.
-    ["html", { outputFolder: path.join(REPO_ROOT, "playwright-report", "story-screenshots"), open: "never" }],
-  ],
+  // On GitHub the stories are split across two machines. Each writes a blob
+  // report, and the workflow's last job merges them into the json and html
+  // reports with `playwright merge-reports`, using the same files as here.
+  reporter: onCI
+    ? [["dot"], ["blob", { outputDir: BLOB_DIR }]]
+    : [
+        ["list"],
+        ["json", { outputFile: REPORT_FILE }],
+        // Before, after and difference pictures for every failed story.
+        ["html", { outputFolder: HTML_REPORT_DIR, open: "never" }],
+      ],
   snapshotPathTemplate: path.join(BASELINES_DIR, "{arg}{ext}"),
   outputDir: path.join(RESULTS_DIR, "output"),
   expect: {

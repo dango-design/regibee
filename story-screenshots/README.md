@@ -6,6 +6,7 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 
 - `.github/workflows/story-screenshots.yml` runs on pull requests that change `src/`, `public/`, `.storybook/`, this folder or `package.json`.
 - It builds Storybook, then `stories.spec.ts` opens each story in Chromium with Playwright and takes a picture of the whole page.
+- On GitHub the stories are split across two machines that run at the same time (`--shard=<n>/2`). Each builds Storybook and takes half the pictures. A last job, named **Story screenshots**, merges the two machines' results with `merge.config.ts`, runs `collect.mjs` and keeps the artifacts. That job is the check on the pull request.
 - It waits for each story's play function to finish. A story whose play function throws fails the check. Storybook itself only logs that error and shows the story as it was before the play function, so without this the picture would quietly miss what the play function sets up, such as an open dialog.
 - Stories are served from `https://storybook.test`, a made-up address that Playwright answers from `storybook-static`. It has to be https: Storybook gives a play function the `userEvent` in its context (`async ({ userEvent }) => ...`) only when the browser offers `navigator.clipboard`, and browsers offer that only on https pages and localhost.
 - The baselines are PNG files in `baselines/`, one for each story, named by the story's id. They are committed, so each branch carries its own baselines and a merge brings them to `main`.
@@ -76,6 +77,7 @@ When a story shows up as unstable again and again, fix it, or add it to that lis
 | --- | --- |
 | `stories.spec.ts` | Opens each story and compares its screenshot. |
 | `playwright.config.ts` | Sizes, where results go. |
+| `merge.config.ts` | Merges the two GitHub machines' results into one report. |
 | `collect.mjs` | Runs after the tests on GitHub. Lists what changed and gathers the new pictures into `new-baselines/`. |
 | `accept.mjs` | `npm run screenshots:accept`. |
 | `baselines/` | The saved pictures. |

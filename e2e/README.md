@@ -64,10 +64,14 @@ colima stop
 
 ## On pull requests
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the same two commands on GitHub's servers, for every pull request that changes `src/`, `e2e/`, `supabase/`, `package.json` or `next.config.ts`, and for every push to `main`. It shows on the pull request as **End-to-end tests** and takes about five minutes, mostly to download local Supabase. It needs no secrets.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the same two commands on GitHub's servers, for every pull request that changes `src/` (except story files), `e2e/`, `supabase/`, `package.json` or `next.config.ts`, and for every push to `main`. It shows on the pull request as **End-to-end tests**. It needs no secrets.
+
+The tests are split across four machines that run at the same time, with `--shard=<n>/4`. Each machine starts its own local Supabase and its own site, then runs about a quarter of the test files. Playwright splits by file, so the tests in one file always run in order on one machine. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
+
+To run one machine's share here, add the same option: `npm run test:e2e -- --shard=2/4`.
 
 - On GitHub, a test that fails gets one more try. One that passes the second time shows as flaky in the log. Fix flaky tests, since a test that fails at random teaches people to ignore it.
-- When a test fails, the run keeps its trace as `e2e-test-results` on the run's page for a week. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
+- When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
 - It isn't a required check yet, so a pull request can merge while it runs or fails. Once it has proven reliable, make it required in the repository's branch protection for `main`.
 
 ## Writing tests that don't fail at random
