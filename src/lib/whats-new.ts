@@ -49,6 +49,13 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "Tag your guests",
+    body: "Put tags like Family or Kids table on an event's guests, then filter the guest list or message just one tag. Only hosts see tags.",
+  },
+  {
+    date: "2026-12-01",
     size: "small",
     title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
   },

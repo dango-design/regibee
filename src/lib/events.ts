@@ -137,6 +137,11 @@ export interface EventGuest {
    * and how they follow it now (src/lib/guest-follow-rules.ts).
    */
   follow?: GuestFollow | null;
+  /**
+   * On the host's page only: the ids of the guest's tags (src/lib/guest-tags.ts).
+   * Guests never see their tags, so nothing else sets this.
+   */
+  tag_ids?: string[];
   created_at: string;
 }
 

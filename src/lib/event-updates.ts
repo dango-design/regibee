@@ -33,6 +33,12 @@ export interface EventMessage {
   subject: string;
   body: string | null;
   recipients: number;
+  /**
+   * The guest tag the message went to (src/lib/guest-tags.ts), as it was
+   * named then, or null for a message to everyone in the audience. Only the
+   * host's page reads it.
+   */
+  tag_name?: string | null;
   created_at: string;
 }
 
@@ -48,15 +54,19 @@ export type InvitationUpdate = Pick<EventMessage, "id" | "subject" | "body" | "c
 /**
  * Whether the invitation shows this: a message, or a change with its line. A
  * change's body is the line the invitation shows, and changes logged before
- * #129 have none. A host can edit or delete only these.
+ * #129 have none. A message to a guest tag is left out: anyone with the link
+ * sees the invitation, and the message was meant for that tag. A host can
+ * edit or delete only these.
  */
-export function showsOnInvitation(message: Pick<EventMessage, "kind" | "body">): boolean {
-  return (message.kind === "message" || message.kind === "change") && Boolean(message.body?.trim());
+export function showsOnInvitation(message: Pick<EventMessage, "kind" | "body"> & { tag_name?: string | null }): boolean {
+  return (
+    (message.kind === "message" || message.kind === "change") && Boolean(message.body?.trim()) && !message.tag_name
+  );
 }
 
 /** The messages and changes the invitation shows, newest first as given. */
 export function invitationUpdates(
-  messages: Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at">[],
+  messages: (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & { tag_name?: string | null })[],
 ): InvitationUpdate[] {
   return messages.filter(showsOnInvitation).map((m) => ({
     id: m.id,
