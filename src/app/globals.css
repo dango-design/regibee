@@ -8,8 +8,9 @@
 @plugin "tailwindcss-animate";
 
 /* Dark mode follows the device's setting. The `light-mode` and `dark-mode`
-   classes on <html> force one mode; Storybook uses them. The dark colors are
-   in src/styles/theme.css. */
+   classes on <html> force one mode: the account menu's Appearance choice
+   sets them (src/lib/theme-choice.ts), and so does Storybook. The dark colors
+   are in src/styles/theme.css. */
 @custom-variant dark {
   &:where(.dark-mode, .dark-mode *) {
     @slot;
