@@ -145,6 +145,8 @@ export type InvitedEventEntry = Pick<
   | "end_time"
   | "time_zone"
   | "image_url"
+  | "theme_color"
+  | "header_pattern"
   | "hosted_by"
   | "cancelled_at"
 > & {
@@ -190,7 +192,7 @@ export async function listInvitedEventsForUser(viewer: {
 
   const { data, error } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, hosted_by, cancelled_at")
+    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, hosted_by, cancelled_at")
     .in("id", [...guestByEvent.keys()])
     // A host on their own guest list sees the event under the ones they host.
     .neq("owner_id", viewer.id)

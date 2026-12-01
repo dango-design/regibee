@@ -58,6 +58,7 @@ export function DemoDashboardHome() {
     event_type: registry.event_type,
     event_date: registry.event_date,
     photo_url: null,
+    settings: registry.settings as Record<string, unknown>,
     is_private: false,
     totalItems: registry.items.length,
     ...demoProgress(registry),
