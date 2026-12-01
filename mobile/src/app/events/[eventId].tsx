@@ -333,7 +333,7 @@ export default function EventScreen() {
         ) : null}
 
         {data.exchange && data.exchangeStatus ? <ExchangePanel data={data} onEditSettings={() => edit("exchange")} /> : null}
-        {data.signupSheet ? <SignupPanel data={data} /> : <SignupStarter eventId={event.id} />}
+        {data.signupSheet ? <SignupPanel data={data} /> : null}
 
         <GuestsPanel data={data} />
         {data.comments ? (
@@ -352,6 +352,7 @@ export default function EventScreen() {
             Add a gift list or note
           </Text>
         ) : null}
+        {!data.signupSheet ? <SignupStarter eventId={event.id} /> : null}
       </KeyboardScrollView>
       {data.isOwner && !cancelled ? (
         <CancelEventDialog

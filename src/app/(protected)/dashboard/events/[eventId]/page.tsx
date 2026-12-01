@@ -264,8 +264,6 @@ export default async function ManageEventPage({
             </Card>
           )}
 
-          {!signupSheet && <SignupSheetStarter eventId={event.id} />}
-
           <GuestMessages
             eventId={event.id}
             eventTitle={event.title}
@@ -277,14 +275,19 @@ export default async function ManageEventPage({
 
           <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={viewer.id} />
 
-          {!showGiftsCard && (
-            <Link
-              href={editSectionHref(editPath, "gifts")}
-              className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
-            >
-              <Gift aria-hidden="true" className="size-4" />
-              Add a gift list or note
-            </Link>
+          {(!showGiftsCard || !signupSheet) && (
+            <div className="flex flex-col items-start gap-2">
+              {!showGiftsCard && (
+                <Link
+                  href={editSectionHref(editPath, "gifts")}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
+                >
+                  <Gift aria-hidden="true" className="size-4" />
+                  Add a gift list or note
+                </Link>
+              )}
+              {!signupSheet && <SignupSheetStarter eventId={event.id} />}
+            </div>
           )}
         </aside>
       </div>
