@@ -1,10 +1,10 @@
 // One section of the home screen: a heading, maybe a link to see more, and
 // what's under it.
 //
-// The home screen is a stack of these, so it can show whatever matters most
-// to the person right now. Today that's their events and their lists. Later
-// it may add recent updates, such as gifts and new items on lists they
-// follow or price changes. A new section is one more of these.
+// Home is a stack of these, most urgent first: what needs the person, what's
+// coming up, what happened on their lists, what people they follow added,
+// then their lists. Each shows only when it has something. A new section is
+// one more of these.
 
 import { router, type Href } from "expo-router";
 import type { ReactNode } from "react";

@@ -10,7 +10,7 @@ async function Tabs() {
   return <DashboardTabs hasAccount={Boolean(viewer)} />;
 }
 
-// /dashboard, /dashboard/events and /dashboard/following share this layout, so the tabs stay on
+// The tabs (/dashboard, /dashboard/lists, /dashboard/saved, /dashboard/events and /dashboard/following) share this layout, so the tabs stay on
 // screen while you switch between them. Each tab keeps its own loading.tsx in
 // its own folder. A loading.tsx here would show one tab's skeleton for both.
 export default function DashboardTabsLayout({ children }: { children: React.ReactNode }) {

@@ -16,7 +16,7 @@ export default function FollowingLayout() {
         contentStyle: { backgroundColor: theme.background },
       }}
     >
-      <Stack.Screen name="index" options={{ title: "Following", ...largeTitleOptions }} />
+      <Stack.Screen name="index" options={{ title: "Friends", ...largeTitleOptions }} />
     </Stack>
   );
 }

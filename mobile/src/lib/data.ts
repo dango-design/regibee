@@ -59,13 +59,13 @@ export function useDashboard() {
   });
 }
 
-/** Every list on the home screen, in the person's order. Older servers send no `lists`. */
+/** Every list on Home and the Gift lists tab, in the person's order. Older servers send no `lists`. */
 export function homeLists(data: DashboardData): RegistrySummary[] {
   return data.lists ?? [...data.owned, ...data.shared];
 }
 
 /**
- * Saves the order of the lists on the home screen (listOrder.setListOrder on
+ * Saves the order of the lists on Home and the Gift lists tab (listOrder.setListOrder on
  * the website). The screen shows the new order straight away, and goes back
  * if it doesn't save.
  */

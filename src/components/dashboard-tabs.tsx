@@ -10,15 +10,18 @@ import { cx } from "@/lib/utils/cx";
 const useLinkStatus: () => { pending: boolean } =
   nextLink.useLinkStatus ?? (() => ({ pending: false }));
 
-// Guests (anonymous sessions from reserving a gift) only get My registries.
+// Guests (anonymous sessions from reserving a gift) only get Home.
 // `inDemo: false` leaves a tab out of the demo (/demo), which has no page for it.
 // `hasViews: true` keeps the tab current on its pages below it, like Saved's
 // Gift ideas view at /dashboard/saved/ideas.
+// The phone app's tabs are the same five (mobile/src/app/(tabs)/_layout.tsx).
+// Friends is the page of people you follow; it keeps its old address.
 const TABS = [
-  { href: "/dashboard", label: "My registries", accountOnly: false, inDemo: true, hasViews: false },
+  { href: "/dashboard", label: "Home", accountOnly: false, inDemo: true, hasViews: false },
+  { href: "/dashboard/lists", label: "Gift lists", accountOnly: true, inDemo: false, hasViews: false },
   { href: "/dashboard/saved", label: "Saved", accountOnly: true, inDemo: false, hasViews: true },
   { href: "/dashboard/events", label: "Events", accountOnly: true, inDemo: true, hasViews: false },
-  { href: "/dashboard/following", label: "Following", accountOnly: true, inDemo: true, hasViews: false },
+  { href: "/dashboard/following", label: "Friends", accountOnly: true, inDemo: true, hasViews: false },
 ];
 
 /**
@@ -52,10 +55,11 @@ function TabStatus({ label, current }: { label: string; current: boolean }) {
 }
 
 /**
- * The My registries, Saved, Events and Following tabs at the top of the
+ * The Home, Gift lists, Saved, Events and Friends tabs at the top of the
  * dashboard. Each tab is its own page with its own URL and data, but the tabs
  * stay on screen while you switch. Guests have no lists of their own, can't
- * plan events and can't follow anyone, so they only get My registries.
+ * plan events and can't follow anyone, so they only get Home. The account
+ * settings are in the account menu at the top right (account-menu.tsx).
  */
 export function DashboardTabs({
   hasAccount,
@@ -84,10 +88,11 @@ export function DashboardTabs({
   return (
     <div className="container mx-auto px-4 pt-6">
       <nav aria-label="Dashboard">
-        {/* On phones the four tabs share the width by the length of their
-            labels, in a smaller size, so "My registries" stays on one line.
-            A phone narrower than 360px scrolls them sideways. */}
-        <ul className="scrollbar-hide flex gap-3 border-b border-secondary max-sm:overflow-x-auto sm:gap-8">
+        {/* On phones the five tabs share the width by the length of their
+            labels, in a smaller size and closer together, so all five fit on
+            a 320px phone and "Gift lists" stays on one line. A narrower
+            screen scrolls them sideways. */}
+        <ul className="scrollbar-hide flex gap-2 border-b border-secondary max-sm:overflow-x-auto sm:gap-8">
           {tabs.map((tab) => {
             const current =
               currentHref === tab.href || (tab.hasViews && currentHref.startsWith(`${tab.href}/`));
@@ -98,7 +103,7 @@ export function DashboardTabs({
                   onNavigate={() => setClickedHref(tab.href)}
                   aria-current={current ? "page" : undefined}
                   className={cx(
-                    "relative flex min-h-12 w-full items-center justify-center font-display text-[15px] font-semibold whitespace-nowrap outline-focus-ring sm:text-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 sm:justify-start",
+                    "relative flex min-h-12 w-full items-center justify-center font-display text-[15px] font-semibold max-[359px]:text-sm whitespace-nowrap outline-focus-ring sm:text-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 sm:justify-start",
                     current ? "text-primary" : "text-tertiary hover:text-primary",
                   )}
                 >

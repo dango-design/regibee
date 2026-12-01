@@ -47,6 +47,7 @@ on:
       - src/lib/gift-profile.ts
       - src/lib/gifts.ts
       - src/lib/group-gifts.ts
+      - src/lib/home-feed.ts
       - src/lib/groups.ts
       - src/lib/guest-emails.ts
       - src/lib/guest-follow-rules.ts

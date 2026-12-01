@@ -1,6 +1,6 @@
 // A list of lists to put in order, each with up and down arrows, like the
 // website's ListOrderEditor (src/components/list-order-editor.tsx on the
-// website). The home screen uses it for the person's own order, and the
+// website). The Gift lists tab uses it for the person's own order, and the
 // profile screen for their profile's. The parent saves each move.
 
 import { Pressable, StyleSheet, View } from "react-native";

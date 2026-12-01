@@ -106,6 +106,8 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="registry/[id]/check" options={{ title: "Items to check", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="events/[eventId]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="events/group/[groupId]" options={{ title: "Group", headerBackButtonDisplayMode: "minimal" }} />
+          {/* Opens from the avatar at the top right of Home. */}
+          <Stack.Screen name="account/index" options={{ title: "Account", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="account/profile" options={{ title: "Your profile", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="account/gift-profile" options={{ title: "Gift profile", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="account/follows" options={{ title: "Follows", headerBackButtonDisplayMode: "minimal" }} />

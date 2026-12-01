@@ -1,6 +1,6 @@
 // Birthday, sizes, colors, likes, things to skip and notes, for gift givers.
 // The website's GiftProfileForm (src/components/gift-profile-form.tsx), with
-// the same rules (src/lib/gift-profile.ts). It's on the Account tab for your
+// the same rules (src/lib/gift-profile.ts). It's on the Account screen for your
 // own profile, and in a child's list's settings for theirs.
 
 import { useState } from "react";
