@@ -4,7 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  checkRecordedGift,
   fundAsUnpledged,
+  giftActivityTag,
+  leftToMarkGifted,
   fundsPosition,
   guestItemStatus,
   hidesReservations,
@@ -251,4 +254,47 @@ test("an item that asks for more keeps its count at zero", () => {
   const two = { quantity_needed: 2, quantity_fulfilled: 2, is_essential: false, is_parent_purchased: false };
   assert.equal(guestItemStatus(two).quantity, "0 of 2 available");
   assert.equal(ownerItemStatus(two, [cover(2)]).quantity, "0 of 2 available");
+});
+
+// ── A gift a manager records themselves ─────────────────────────────────
+
+test("any item with some left to give can be marked as gifted", () => {
+  const item = { quantity_needed: 3, quantity_fulfilled: 1, is_parent_purchased: false };
+  assert.equal(leftToMarkGifted(item), 2);
+  assert.equal(leftToMarkGifted({ ...item, quantity_fulfilled: 3 }), 0);
+});
+
+test("an item the owner bought can be marked as gifted until it's covered", () => {
+  const bought = { quantity_needed: 2, quantity_fulfilled: 2, is_parent_purchased: true };
+  assert.equal(leftToMarkGifted(bought), 2);
+  assert.equal(leftToMarkGifted(bought, [{ status: "reserved", quantity: 1 }, { status: "cancelled", quantity: 1 }]), 1);
+  assert.equal(leftToMarkGifted(bought, [{ status: "purchased", quantity: 2 }]), 0);
+  // An older "Mark as gifted" with no giver already counts it as gifted.
+  assert.equal(leftToMarkGifted({ ...bought, marked_gifted: true }), 0);
+});
+
+test("a recorded gift needs who gave it, and takes at most what's left", () => {
+  assert.deepEqual(checkRecordedGift({ name: "  " }, 1), { error: "Add who gave it." });
+  assert.deepEqual(checkRecordedGift({ name: "June", email: "not an email" }, 1), { error: "Check the email address." });
+  assert.deepEqual(checkRecordedGift({ name: "June", quantity: 3 }, 2), { error: "Only 2 left to give." });
+  assert.deepEqual(checkRecordedGift({ name: "June", quantity: 0 }, 2), { error: "Choose how many." });
+  assert.deepEqual(checkRecordedGift({ name: "June" }, 0), { error: "Nothing is left to mark as gifted." });
+  assert.deepEqual(checkRecordedGift({ name: " June ", email: " june@example.com ", note: " At the shower ", quantity: 2 }, 2), {
+    gift: { name: "June", email: "june@example.com", quantity: 2, note: "At the shower" },
+  });
+  assert.deepEqual(checkRecordedGift({ name: "June", email: "", note: "" }, 1), {
+    gift: { name: "June", email: null, quantity: 1, note: null },
+  });
+});
+
+test("a recorded gift reads as marked as gifted, and its giver shows on the item", () => {
+  const recorded = { status: "purchased", reserved_until: null, recorded: true, buyer_name: "June", quantity: 1 };
+  assert.deepEqual(giftActivityTag(recorded), { kind: "gifted", label: "Marked as gifted" });
+  assert.deepEqual(giftActivityTag(recorded, true), { kind: "covered", label: "Marked as gifted" });
+  assert.deepEqual(giftActivityTag({ ...recorded, status: "cancelled" }), { kind: "cancelled", label: "Cancelled" });
+
+  const item = { quantity_needed: 1, quantity_fulfilled: 1, is_parent_purchased: false };
+  assert.deepEqual(ownerItemStatus(item, [recorded]).tag, { kind: "gifted", label: "Gifted by June" });
+  const bought = { quantity_needed: 1, quantity_fulfilled: 1, is_parent_purchased: true };
+  assert.deepEqual(ownerItemStatus(bought, [recorded]).tag, { kind: "gifted", label: "Covered by June" });
 });

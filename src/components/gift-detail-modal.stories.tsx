@@ -1,0 +1,58 @@
+import type { Meta, StoryObj } from "@storybook/react";
+import { GiftDetailModal } from "./gift-detail-modal";
+
+// Server actions can't run in Storybook, so this pretends to remove.
+const mockRemove = async () => ({});
+
+const meta: Meta<typeof GiftDetailModal> = {
+  title: "Components/GiftDetailModal",
+  component: GiftDetailModal,
+  parameters: { layout: "centered" },
+  args: {
+    open: true,
+    onOpenChange: () => {},
+    itemTitle: "Philips Avent Natural Baby Bottles, 4 pack",
+    registryId: "demo",
+    removeAction: mockRemove,
+  },
+};
+export default meta;
+type Story = StoryObj<typeof GiftDetailModal>;
+
+/**
+ * A guest's gift, and one a manager marked themselves. Only the marked one
+ * can be removed here.
+ */
+export const WithMarkedGift: Story = {
+  args: {
+    purchases: [
+      {
+        id: "marked",
+        buyer_name: "Grandma June",
+        buyer_email: "june@example.com",
+        quantity: 1,
+        amount: null,
+        message: "Opened at the shower",
+        status: "purchased",
+        created_at: "2026-11-28T18:00:00Z",
+        registry_item_id: "bottles",
+        cash_fund_id: null,
+        registry_items: { is_parent_purchased: false, price: 32.99 },
+        recorded: true,
+      },
+      {
+        id: "guest",
+        buyer_name: "Alex Kim",
+        buyer_email: "alex@example.com",
+        quantity: 1,
+        amount: null,
+        message: "Congratulations!",
+        status: "purchased",
+        created_at: "2026-11-20T18:00:00Z",
+        registry_item_id: "bottles",
+        cash_fund_id: null,
+        registry_items: { is_parent_purchased: false, price: 32.99 },
+      },
+    ],
+  },
+};

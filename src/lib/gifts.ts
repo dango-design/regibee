@@ -137,6 +137,69 @@ export function coveredQuantity(purchases: { status: string; quantity?: number |
   return purchases.filter((p) => p.status !== "cancelled").reduce((sum, p) => sum + (p.quantity || 1), 0);
 }
 
+// ── A gift a manager records themselves ─────────────────────────────────
+//
+// A list's manager can mark any item as gifted, such as a gift handed over in
+// person. They say who gave it, and can add the giver's email, a note and how
+// many. It's saved as a gift, with `recorded` set, so it counts everywhere a
+// guest's gift does. Nobody is emailed about it
+// (supabase/migrations/20261201082102_record_gifts.sql).
+
+interface MarkableItem extends BoughtItem {
+  quantity_needed: number;
+  quantity_fulfilled: number;
+}
+
+/**
+ * How many of an item a manager can still mark as gifted: for an item they
+ * bought, how many aren't covered yet; for any other, how many aren't given
+ * or reserved yet. `purchases` are the item's gifts, cancelled ones included.
+ * The website's item card and the app's item menu offer "Mark as gifted"
+ * while this is above 0.
+ */
+export function leftToMarkGifted(item: MarkableItem, purchases: { status: string; quantity?: number | null }[] = []): number {
+  if (item.is_parent_purchased) {
+    return item.marked_gifted ? 0 : Math.max(0, item.quantity_needed - coveredQuantity(purchases));
+  }
+  return Math.max(0, item.quantity_needed - item.quantity_fulfilled);
+}
+
+/** What a manager types to mark an item as gifted. */
+export interface RecordedGiftInput {
+  /** Who gave it. */
+  name: string;
+  email?: string;
+  quantity?: number;
+  note?: string;
+}
+
+/** The longest name and note a recorded gift takes. */
+export const RECORDED_GIFT_LIMITS = { name: 100, email: 254, note: 1000 } as const;
+
+/**
+ * Checks what a manager typed. Returns the error to show, or the cleaned-up
+ * gift. `left` is leftToMarkGifted for the item.
+ */
+export function checkRecordedGift(
+  input: Partial<RecordedGiftInput> | null | undefined,
+  left: number,
+): { error: string } | { gift: { name: string; email: string | null; quantity: number; note: string | null } } {
+  const name = String(input?.name ?? "").trim();
+  const email = String(input?.email ?? "").trim();
+  const note = String(input?.note ?? "").trim();
+  const quantity = Number(input?.quantity ?? 1);
+  if (!name) return { error: "Add who gave it." };
+  if (name.length > RECORDED_GIFT_LIMITS.name) return { error: "That name is too long." };
+  if (email && (email.length > RECORDED_GIFT_LIMITS.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    return { error: "Check the email address." };
+  }
+  if (note.length > RECORDED_GIFT_LIMITS.note) return { error: "That note is too long." };
+  if (left < 1) return { error: "Nothing is left to mark as gifted." };
+  if (!Number.isInteger(quantity) || quantity < 1) return { error: "Choose how many." };
+  if (quantity > left) return { error: `Only ${left} left to give.` };
+  return { gift: { name, email: email || null, quantity, note: note || null } };
+}
+
 // ── How far along a list is ─────────────────────────────────────────────
 //
 // Each item is in one of four places. An item the manager bought isn't
@@ -432,7 +495,7 @@ export function guestItemStatus(
 // The website's Gift Activity tab and dashboard cards, and the app's Gifts tab
 // and registry cards, word each gift the same way.
 
-type ActivityPurchase = PurchaseLike & { cash_fund_id?: string | null; quantity?: number | null };
+type ActivityPurchase = PurchaseLike & { cash_fund_id?: string | null; quantity?: number | null; recorded?: boolean | null };
 
 export interface GiftActivityTag {
   kind: "gifted" | "reserved" | "covered" | "contribution" | "cancelled";
@@ -446,6 +509,7 @@ export interface GiftActivityTag {
 export function giftActivityTag(p: ActivityPurchase, itemBoughtByOwner = false): GiftActivityTag {
   if (p.status === "cancelled") return { kind: "cancelled", label: "Cancelled" };
   if (p.cash_fund_id) return { kind: "contribution", label: "Contribution" };
+  if (p.recorded) return { kind: itemBoughtByOwner ? "covered" : "gifted", label: "Marked as gifted" };
   if (itemBoughtByOwner) return { kind: "covered", label: "Covered by guest" };
   if (isOpenReservation(p)) return { kind: "reserved", label: "Reserved by guest" };
   return { kind: "gifted", label: "Gifted by guest" };

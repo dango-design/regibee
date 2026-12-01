@@ -85,7 +85,8 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 
 - The website's tabs and the phone app's tabs are the same five: Home, Gift lists, Saved, Events and Friends. Friends is the page of people you follow, still at `/dashboard/following`. Gift lists is `/dashboard/lists`.
 - The account settings aren't a tab. On the website they're in the account menu at the top right of every page. In the app, Home has a round account button at the top right that opens the Account screen (`mobile/src/app/account/index.tsx`), with a dot when someone wants to follow you.
-- Home shows what matters to the person now, most urgent first, each section only when it has something: an event today or tomorrow that they host or are going to, "Needs you" (follow requests to answer, new prices to review, the profile prompt), Coming up, "On your lists" (gifts, items a co-manager added, suggestions and RSVPs from the last 14 days), "From people you follow" (items they added, and birthdays in the next two weeks), then the first few of their lists. The website's markup is `DashboardHome` (`src/components/dashboard-home.tsx`), and the app's is `mobile/src/app/(tabs)/(home)/index.tsx`.
+- Home shows what matters to the person now, most urgent first, each section only when it has something: an event today or tomorrow that they host or are going to, "Needs you" (follow requests to answer, new prices to review, the profile prompt), Coming up, "On your lists" (gifts, items a co-manager added, suggestions and RSVPs from the last 14 days), "From people you follow" (items they added, and birthdays in the next two weeks), then the first few of their lists.
+- On a busy day, when "On your lists" or "From people you follow" has something, those can run long, so the lists move up. On a phone they come right after "Needs you", in one row of cards that scrolls sideways. On a wide screen they go under Coming up, in the column at the right. On a quiet day they stay last, where they have more room. A new section that can run long counts as busy too (`busy` in both files). The website's markup is `DashboardHome` (`src/components/dashboard-home.tsx`), and the app's is `mobile/src/app/(tabs)/(home)/index.tsx`.
 - `loadDashboard` (`src/lib/dashboard-page.ts`) loads it, with the sections in `src/lib/home-feed-server.ts`. Their words and rules are in `src/lib/home-feed.ts`, which the app shares. A section that fails to load is left out, and Home still shows.
 - The rules for any update on Home: no gift ideas; nothing about gifts on a list whose owner hides what's been reserved; and a followed person's list only if the viewer sees it on their profile (`profileAudience` and `seesOnProfile`), never a private one.
 - `registry_items.added_by` (`20261130092200_item_added_by.sql`) records who added each item. A signed-in session's insert always records that session's user. Items added before it, or by the service-role client without one, have none and aren't shown as added by anyone.
@@ -97,7 +98,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - The rules and their tests are in `src/lib/list-order.ts`, which the phone app shares. A list missing from an order, like a new one, goes first. A profile with no saved order shows the soonest date first, as before.
 - `setListOrder` and `setProfileListOrder` (`src/lib/actions/list-order.ts`) save them with the service-role client, since signed-in sessions can't write those columns.
 - `DashboardData.lists` holds the ordered lists. `owned` and `shared` stay for older app builds. The Gift lists tab calls `loadDashboard({ feed: false })`, which skips Home's sections.
-- On the website, the list cards on Home and the Gift lists tab can also be dragged straight into place (`DragSort`, `src/components/drag-sort.tsx`): press and move with a mouse, or hold first on a touch screen. Reorder stays, for the keyboard and screen readers.
+- On the website, the list cards on the Gift lists tab can also be dragged straight into place (`DragSort`, `src/components/drag-sort.tsx`): press and move with a mouse, or hold first on a touch screen. Reorder stays, for the keyboard and screen readers.
 
 ## Item order
 
@@ -182,9 +183,18 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 ## Items a manager bought
 
 - A list's manager can mark an item as bought by them (`is_parent_purchased`). That isn't a gift: nobody gave it to them. Guests can't reserve it.
-- The manager then chooses, and can change at any time: guests can cover it by sending its price (`guests_can_cover`, on by default), guests can't, or it counts as gifted (`marked_gifted`, which also stops covers). `setBoughtItemChoice` saves it on the website and in the phone app. Unmarking the item as bought puts both back (`20261127093601_bought_item_choices.sql`).
+- The manager then chooses, and can change at any time: guests can cover it by sending its price (`guests_can_cover`, on by default), or guests can't. `setBoughtItemChoice` saves it on the website and in the phone app. The manager can also mark it as gifted and say who paid them back (see "Gifts a manager marks"). Unmarking the item as bought puts both back (`20261127093601_bought_item_choices.sql`).
 - A baby registry's words for it are "Bought early": "Bought early for baby" on the guest page, and a gift dialog that says the parents already ordered it, so guests cover the cost instead of buying it at a store. Other lists say "Already bought". The words are in `src/lib/registry-copy.ts`, which the phone app shares.
-- An item a manager bought counts as gifted only once guests cover every one, or the manager marks it as gifted. Until then it counts as "bought by you". `quantity_fulfilled` still equals `quantity_needed` for it, since nothing is left for guests to reserve, so never count gifts from `quantity_fulfilled` alone. Use `listProgress` and `itemProgress` in `src/lib/gifts.ts`, as the managers' progress bar, the dashboard cards and the guest page's count do.
+- An item a manager bought counts as gifted only once guests cover every one, counting gifts a manager marked. Until then it counts as "bought by you". `quantity_fulfilled` still equals `quantity_needed` for it, since nothing is left for guests to reserve, so never count gifts from `quantity_fulfilled` alone. Use `listProgress` and `itemProgress` in `src/lib/gifts.ts`, as the managers' progress bar, the dashboard cards and the guest page's count do.
+
+## Gifts a manager marks
+
+- A list's manager can mark any item as gifted, bought or not, while some of it is left to give (`leftToMarkGifted` in `src/lib/gifts.ts`). A form asks who gave it, and takes their email, a note and how many. `recordGift` saves it on the website and in the phone app.
+- It's saved in `purchases` like a guest's gift, with `recorded_by` set to the manager (`20261201082102_record_gifts.sql`). So it counts in the progress bar, Gift Activity and the thank-you reminder, and guests see the item as gifted. On an item a manager bought, it covers the item instead, like a guest's cover.
+- Nobody is emailed about a recorded gift: not when it's saved, removed, or deleted with its item. The giver never gave Regibee their address. `giftsOnItems` leaves these gifts out. A new email to gift givers must leave out gifts with `recorded_by` set.
+- Loaders send `recorded: true` instead of the manager's id. A manager removes one from the item's gifts on the website, or from Gift activity in the app, with `cancelReservation`.
+- It isn't offered on an item whose gifts are hidden from the viewer (`giftsHidden`), since the gift would seem to vanish.
+- `marked_gifted`, the older one-tap "Mark as gifted" for bought items, is no longer set. Items that have it still offer "Mark as not gifted".
 
 ## Setting up a list
 
@@ -319,7 +329,7 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 
 - `.github/workflows/chromatic.yml` runs Chromatic on every push. It snapshots only the stories the commit affects: Chromatic follows imports from each changed file up to the stories that use it (`onlyChanged` in `chromatic.config.json`).
 - Chromatic's accessibility tests are turned off on the project's Manage page, since 2026-11-24. They cost a second snapshot for every story. `@storybook/addon-a11y` is still installed, so the Accessibility panel works in local Storybook.
-- Chromatic snapshots 316 of the 495 stories, one snapshot each. The rest have `parameters: { chromatic: { disableSnapshot: true } }`: they still show in Storybook, but Chromatic takes no picture of them and doesn't run their `play` function. They are states close to one that is snapshotted, such as a second phone view or another occasion's wording.
+- Chromatic snapshots 318 of the 500 stories, one snapshot each. The rest have `parameters: { chromatic: { disableSnapshot: true } }`: they still show in Storybook, but Chromatic takes no picture of them and doesn't run their `play` function. They are states close to one that is snapshotted, such as a second phone view or another occasion's wording.
 - When you add stories, leave snapshots on for the ones that show a different layout or a state people often reach: the default, empty, an error, an open dialog, one phone view. Turn them off for the others. Every story file keeps at least one snapshot.
 - A phone story picks its width twice: `globals: { viewport: { value: "mobile1" } }` for Storybook and the story screenshots, and `parameters: { chromatic: { modes: PHONE_MODES } }` (`src/stories/viewports.ts`) for Chromatic. Without a mode, Chromatic lists the story at 1200px. A story with one mode gets one snapshot, at that mode's width, in place of the 1200px one. `DESKTOP_MODES` goes with the `desktop` viewport (1280px). A snapshotted story whose viewport and mode don't match fails the **Story screenshots** check.
 - Chromatic's docs say it reads a story's viewport global. On this project it doesn't: with `parameters.viewport.options` set in `.storybook/preview.ts`, builds still listed every phone story at 1200px. A story given a mode showed at the mode's width, even on a build taken while Chromatic was paused (checked 2026-11-28).
@@ -419,6 +429,15 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - Nothing is sent without a key. On Vercel, set `NEXT_PUBLIC_POSTHOG_KEY` (the production project's token, `phc_…`) for production only, so previews and local runs send nothing. Account deletion needs `POSTHOG_PERSONAL_API_KEY` (a personal API key with the `person:write` scope) and `POSTHOG_PROJECT_ID`. The app reads `EXPO_PUBLIC_POSTHOG_KEY` from its EAS environment: the production project's token in `production`, the second project's in `preview`, and none in `development`.
 - Each PostHog project needs these settings, or the privacy policy is wrong: "Enable cookieless tracking" on (without it, PostHog drops the website's events), "Discard client IP data" on, and session recording, surveys and heatmaps off.
 - A new event or property is a change to what we collect, so it goes with a privacy policy change too.
+
+## Search engines
+
+- Google lists the pages in `src/app/sitemap.ts` and stays out of the paths in `src/app/robots.ts`. Both build addresses from `SITE_ORIGIN` (`src/lib/site-origin.ts`), the www address that regibee.com redirects to.
+- The occasion pages (`/baby-registry`, `/wishlist`, `/invitations`, `/gift-exchange`) are for people who don't know Regibee yet. Their words are in `src/lib/occasion-pages.ts`, and the home page and the footer link all of them. Every feature they list must work today, so check the code before adding one. Add the extension and the phone app once their store listings are public.
+- Every public page sets its own title and description. Without them, Google writes its own from the page's text: before this, the demo dashboard showed in search as "This is a demo dashboard". A client component can't set a title, so a small `layout.tsx` or a server `page.tsx` beside it does.
+- The demo's layout keeps its pages out of search (`noindex`). Only `/demo` and `/demo/dashboard`, which the home page links, ask to be indexed.
+- Don't block `/r`, `/e` or `/u` in robots.txt. A list, event or profile that shouldn't be in search says so on its own page, and a crawler blocked by robots.txt never reads that.
+- A new public page that describes Regibee goes in the sitemap.
 
 ## Privacy policy
 

@@ -316,6 +316,9 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     otherLists: otherListsByItem.get(item.id) ?? [],
     otherListIds: otherListIdsByItem.get(item.id) ?? [],
     ...(priceCheckSettings.has(item.id) ? { priceChecks: priceCheckSettings.get(item.id) } : {}),
+    // The page can't show this item's gifts, so a gift marked on it would
+    // seem to vanish. The item card doesn't offer "Mark as gifted" then.
+    ...(hidesItem(item.id) ? { giftsHidden: true } : {}),
   }));
   const dismissedChecklistItems = (registry.settings as Record<string, unknown> | null)?.checklist_dismissed as string[] | undefined;
   // A checklist entry such as Diaper Fund counts when the list has a fund by that name.
@@ -338,10 +341,13 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   // A Secret Santa's gift shows "Secret Santa" with no email. It's masked
   // here, on the server, so the giver's name and email never reach the
   // browser or the app.
+  // A gift a manager recorded themselves says so, without saying which
+  // manager: the page doesn't need their account id.
   const allPurchases = (hideReservations ? revealedPurchases : mergedPurchases.filter((p: any) => !hidesItem(p.registry_item_id))).map(
-    (p: any) => ({
+    ({ recorded_by, ...p }: any) => ({
       ...maskGiverForOwner(p),
       item_title: p.registry_items?.title || p.cash_funds?.title || "Unknown item",
+      recorded: Boolean(recorded_by),
     }),
   ) as ListPagePurchase[];
 

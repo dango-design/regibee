@@ -3,8 +3,8 @@
 //
 // Home is a stack of these, most urgent first: what needs the person, what's
 // coming up, what happened on their lists, what people they follow added,
-// then their lists. Each shows only when it has something. A new section is
-// one more of these.
+// then their lists, which move up on a busy day. Each shows only when it has
+// something. A new section is one more of these.
 
 import { router, type Href } from "expo-router";
 import type { ReactNode } from "react";

@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { ownerItemStatus } from "@shared/gifts";
+import { leftToMarkGifted, ownerItemStatus } from "@shared/gifts";
 import { registryStoreFor, storeListPageFor, type StoreId } from "@shared/retailers";
 
 import { Icon } from "@/components/icon";
@@ -28,6 +28,8 @@ export interface ItemActions {
   toggleBought: (item: Item) => void;
   /** For an item the owner bought: whether guests can cover it, and whether it counts as gifted. */
   setBoughtChoice: (item: Item, choice: { guestsCanCover?: boolean; markedGifted?: boolean }) => void;
+  /** Opens the form that marks it as gifted (src/app/registry/[id]/mark-gifted.tsx). */
+  markGifted: (item: Item) => void;
   remove: (item: Item) => void;
   /** Moves it to another of the list's categories, or to Other with null. */
   changeCategory: (item: Item, categoryId: string | null) => void;
@@ -49,15 +51,23 @@ export function boughtAction(item: Item, selfPurchaseButton: string) {
 }
 
 /**
+ * How many of it a manager can still mark as gifted, as the website's item card
+ * offers it: any item with some left to give, bought or not (@shared/gifts).
+ * 0 when its gifts are hidden from this account.
+ */
+export function leftToMark(item: Item): number {
+  return item.giftsHidden ? 0 : leftToMarkGifted(item, item.purchases);
+}
+
+/**
  * What the owner can choose for an item they bought, as the website's item
- * card offers it (@shared/gifts): mark it as gifted, or say whether guests can
- * cover it.
+ * card offers it (@shared/gifts): say whether guests can cover it, or take
+ * back an older "Mark as gifted" that didn't say who gave it.
  */
 export function boughtChoices(item: Item): { title: string; icon: string; choice: { guestsCanCover?: boolean; markedGifted?: boolean } }[] {
   if (!item.is_parent_purchased) return [];
   if (item.marked_gifted) return [{ title: "Mark as not gifted", icon: "arrow.uturn.backward", choice: { markedGifted: false } }];
   return [
-    { title: "Mark as gifted", icon: "gift", choice: { markedGifted: true } },
     item.guests_can_cover === false
       ? { title: "Let guests cover it", icon: "dollarsign.circle", choice: { guestsCanCover: true } }
       : { title: "Don't let guests cover it", icon: "nosign", choice: { guestsCanCover: false } },

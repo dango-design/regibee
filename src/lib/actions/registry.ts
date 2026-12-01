@@ -52,7 +52,17 @@ import { parseStorePerksState, storePerksSettings } from "@/lib/store-perks";
 import { MY_GIFTS_COOKIE, MY_GIFTS_COOKIE_OPTIONS, withFundGift, withGift } from "@/lib/my-gifts-cookie";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
 import { eventGuestFromToken, eventIncludesRegistry } from "@/lib/events-server";
-import { canBeCovered, FUNDS_POSITION_SETTING, GIFT_HOLD_DAYS, isOpenReservation, SECRET_GIVER_NAME, type FundsPosition } from "@/lib/gifts";
+import {
+  canBeCovered,
+  checkRecordedGift,
+  FUNDS_POSITION_SETTING,
+  GIFT_HOLD_DAYS,
+  isOpenReservation,
+  leftToMarkGifted,
+  SECRET_GIVER_NAME,
+  type FundsPosition,
+  type RecordedGiftInput,
+} from "@/lib/gifts";
 import {
   releaseExpiredOnItem,
   sendCoverGiftEmails,
@@ -1712,6 +1722,54 @@ export async function setBoughtItemChoice(
 
   revalidateLists(lists);
   return { success: true };
+}
+
+/**
+ * A manager marks an item as gifted themselves and says who gave it
+ * (src/lib/gifts.ts). It's saved as a gift, so it counts like a guest's.
+ * Nobody is emailed. Taking it back is cancelReservation, as for any gift.
+ * The phone app calls this too.
+ */
+export async function recordGift(
+  itemId: string,
+  registryId: string,
+  input: RecordedGiftInput,
+): Promise<{ error: string } | { success: true; purchaseId: string }> {
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+  if (!isUuid(itemId)) return { error: "Item not found" };
+
+  // The item can be on this list through a placement (src/lib/list-items.ts).
+  const [{ data: item }, lists] = await Promise.all([
+    supabaseAdmin
+      .from("registry_items")
+      .select("id, quantity_needed, quantity_fulfilled, is_parent_purchased, marked_gifted, purchases(status, quantity)")
+      .eq("id", itemId)
+      .maybeSingle(),
+    listsForItems([itemId]).then((byItem) => byItem.get(itemId) ?? []),
+  ]);
+  if (!item || !lists.includes(registryId)) return { error: "Item not found" };
+
+  const checked = checkRecordedGift(input, leftToMarkGifted(item, item.purchases ?? []));
+  if ("error" in checked) return checked;
+  const { gift } = checked;
+
+  const { data: purchaseId, error } = await supabaseAdmin.rpc("record_registry_gift", {
+    p_item_id: itemId,
+    p_recorded_by: user.id,
+    p_buyer_name: gift.name,
+    p_buyer_email: gift.email,
+    p_quantity: gift.quantity,
+    p_message: gift.note,
+  });
+  if (error || !purchaseId) {
+    console.error("[gifts] Failed to record a gift:", error);
+    const left = error?.message.match(/^Only (\d+) left to give/);
+    return { error: left ? `Only ${left[1]} left to give.` : "Couldn't save it. Try again." };
+  }
+
+  revalidateLists(lists);
+  return { success: true, purchaseId: purchaseId as string };
 }
 
 export async function cancelReservation(
