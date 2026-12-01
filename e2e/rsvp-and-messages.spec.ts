@@ -685,7 +685,7 @@ test("a guest opening their own link shows as opened, and the host's own visit d
   await page.getByRole("button", { name: "Not opened yet (1)" }).click();
   const list = page.getByRole("list").filter({ hasText: "Waiting" });
   await expect(list.getByText("Not opened yet")).toBeVisible();
-  await expect(page.getByText("Opener")).toHaveCount(0);
+  await expect(page.getByText("Opener", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Opened (1)" }).click();
-  await expect(page.getByText("Opener")).toBeVisible();
+  await expect(page.getByText("Opener", { exact: true })).toBeVisible();
 });
