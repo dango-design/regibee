@@ -12,7 +12,7 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 - It skips the stories Chromatic skips: the ones with `parameters: { chromatic: { disableSnapshot: true } }`.
 - A story with `globals: { viewport: { value: "mobile1" } }` is taken at that viewport's size, such as 320 pixels wide for `mobile1`. The sizes come from `parameters.viewport.options` in `.storybook/preview.ts`. Every other story is 1200 pixels wide.
 - Chromatic takes a story at another width only when the story sets a matching mode (`src/stories/viewports.ts`). A snapshotted story whose viewport and Chromatic mode don't match fails, so the two checks picture the same layout.
-- Any pixel that differs fails the story.
+- Any pixel that differs fails the story, however slightly its colour changed (`maxDiffPixels: 0` and `threshold: 0` in `playwright.config.ts`). Playwright's own default lets each pixel's colour move a little, and that hid a light grey outline taken off a button. The one thing Playwright still ignores is a pixel it reads as the soft edge of text or a curve (anti-aliasing).
 
 ## When the check fails
 
