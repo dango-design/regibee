@@ -3,11 +3,14 @@ import { Suspense } from "react";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { StaleDeployReload } from "@/components/stale-deploy-reload";
 import { Toaster } from "@/components/ui/sonner";
+import { SITE_ORIGIN } from "@/lib/site-origin";
 import { THEME_SCRIPT } from "@/lib/theme-choice";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // Canonical links and the share picture's address are built from it.
+  metadataBase: new URL(SITE_ORIGIN),
   title: "Regibee - One Registry, Every Occasion",
   description:
     "Create a registry for a baby shower, birthday, Christmas, wedding, or any occasion — with items from any store. Share one link with friends and family.",

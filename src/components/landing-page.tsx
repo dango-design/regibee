@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, Baby, Cake, Gift, Link2, PartyPopper, Shield } from "lucide-react";
+import { OccasionLinks } from "@/components/occasion-landing";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
+import { OCCASION_PAGES } from "@/lib/occasion-pages";
 
 // Underlined as well as colored, since they sit inside a line of text. Each
 // link stays on one line, so a phone wraps between them instead of inside one.
@@ -183,6 +185,14 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+
+        {/* The occasion pages. Search engines find them from here and the footer. */}
+        <section className="border-t py-24">
+          <div className="container mx-auto px-4">
+            <h2 className="text-center text-3xl font-bold">Made for Every Occasion</h2>
+            <OccasionLinks pages={OCCASION_PAGES} className="mt-12" />
           </div>
         </section>
 
