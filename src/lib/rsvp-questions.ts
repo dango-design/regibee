@@ -181,26 +181,82 @@ export function answerLines(
   answers: RsvpAnswers,
   guestName?: string,
 ): { label: string; value: string }[] {
-  const plusOnes = questions.find((q) => q.kind === "plus_ones");
-  const names = plusOnes && Array.isArray(answers[plusOnes.id]) ? (answers[plusOnes.id] as string[]) : [];
+  const names = plusOneNames(questions, answers);
   const lines: { label: string; value: string }[] = [];
   for (const question of questions) {
-    const value = answers[question.id];
-    if (value === undefined) continue;
-    if (Array.isArray(value)) {
-      const shown =
-        question.kind === "meal" && names.some(Boolean)
-          ? value
-              .map((pick, i) => (pick ? `${i === 0 ? (guestName ?? "Guest") : names[i - 1] || `Guest ${i + 1}`}: ${pick}` : ""))
-              .filter(Boolean)
-              .join(", ")
-          : value.filter(Boolean).join(", ");
-      if (shown) lines.push({ label: question.label, value: shown });
-    } else if (value) {
-      lines.push({ label: question.label, value });
-    }
+    const value = shownAnswer(question, answers, names, guestName);
+    if (value) lines.push({ label: question.label, value });
   }
   return lines;
+}
+
+function plusOneNames(questions: RsvpQuestion[], answers: RsvpAnswers): string[] {
+  const plusOnes = questions.find((q) => q.kind === "plus_ones");
+  return plusOnes && Array.isArray(answers[plusOnes.id]) ? (answers[plusOnes.id] as string[]) : [];
+}
+
+/** One answer as text to show, or "" when there's none. */
+function shownAnswer(question: RsvpQuestion, answers: RsvpAnswers, names: string[], guestName?: string): string {
+  const value = answers[question.id];
+  if (value === undefined) return "";
+  if (!Array.isArray(value)) return value;
+  return question.kind === "meal" && names.some(Boolean)
+    ? value
+        .map((pick, i) => (pick ? `${i === 0 ? (guestName ?? "Guest") : names[i - 1] || `Guest ${i + 1}`}: ${pick}` : ""))
+        .filter(Boolean)
+        .join(", ")
+    : value.filter(Boolean).join(", ");
+}
+
+/**
+ * The questions that apply to a party of this size. A plus-ones question
+ * applies only when the guest brings someone.
+ */
+export function questionsForParty(questions: RsvpQuestion[], partySize: number): RsvpQuestion[] {
+  return questions.filter((q) => q.kind !== "plus_ones" || plusOneCount(partySize) > 0);
+}
+
+/**
+ * Whether a question still needs something from the guest: a text answer is
+ * empty, or a meal or name is missing for someone in the party.
+ */
+function isMissing(question: RsvpQuestion, answers: RsvpAnswers, partySize: number): boolean {
+  const value = answers[question.id];
+  if (question.kind === "meal" || question.kind === "plus_ones") {
+    const length = question.kind === "meal" ? Math.max(partySize, 1) : plusOneCount(partySize);
+    const list = Array.isArray(value) ? value : [];
+    return Array.from({ length }, (_, i) => list[i]?.trim() ?? "").some((v) => !v);
+  }
+  return typeof value !== "string" || !value.trim();
+}
+
+/**
+ * The questions that apply to the guest's party and aren't fully answered
+ * yet, optional ones included. A required one is missing when the host added
+ * it after the guest answered, or made an optional one required.
+ */
+export function missingAnswers(questions: RsvpQuestion[], answers: RsvpAnswers, partySize: number): RsvpQuestion[] {
+  return questionsForParty(questions, partySize).filter((q) => isMissing(q, answers, partySize));
+}
+
+/**
+ * Every question that applies to the guest, in the host's order, with the
+ * guest's answer as a line to show, or null when they haven't answered it.
+ * The guest's own page uses it, so they can see what they skipped and what
+ * the host added after they RSVP'd.
+ */
+export function answerRows(
+  questions: RsvpQuestion[],
+  answers: RsvpAnswers,
+  partySize: number,
+  guestName?: string,
+): { id: string; label: string; value: string | null }[] {
+  const names = plusOneNames(questions, answers);
+  return questionsForParty(questions, partySize).map((question) => ({
+    id: question.id,
+    label: question.label,
+    value: shownAnswer(question, answers, names, guestName) || null,
+  }));
 }
 
 /** A question as a label before its answer: "Meal choice:", but "Who's coming with you?" as it is. */
