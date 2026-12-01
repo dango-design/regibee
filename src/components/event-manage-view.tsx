@@ -59,6 +59,7 @@ export function EventManageView({
     mealTrain,
     questions,
     audienceCounts,
+    audienceTotals,
     messages,
     time,
     comments,
@@ -279,6 +280,7 @@ export function EventManageView({
             eventId={event.id}
             eventTitle={event.title}
             counts={audienceCounts}
+            totals={audienceTotals}
             messages={messages}
             remindDayBefore={event.remind_day_before ?? true}
             editHref={editSectionHref(editPath, "rsvps")}

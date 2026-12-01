@@ -11,6 +11,8 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  noEmailNotice,
+  postsForEveryone,
   showsOnInvitation,
   type EventMessage,
   type MessageAudience,
@@ -29,9 +31,16 @@ function formatSent(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** Who a sent message went to, as the website's Sent list says it. */
+function sentTo(message: EventMessage): string {
+  if (message.audience === "guest") return message.guest_name ? `To ${message.guest_name}` : "To 1 guest";
+  if (message.recipients === 0 && message.kind !== "reminder") return "Invitation only";
+  return message.recipients === 1 ? "1 guest" : `${message.recipients} guests`;
+}
+
 export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData; onChangeReminder: () => void }) {
   const { run } = useRunEventAction();
-  const { event, audienceCounts: counts, messages } = data;
+  const { event, audienceCounts: counts, audienceTotals: totals, messages } = data;
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState<MessageAudience>("going");
   const [subject, setSubject] = useState(`About ${event.title}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
@@ -92,6 +101,17 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
     }
   }
 
+  const emailed = counts[audience] ?? 0;
+  const total = totals?.[audience] ?? emailed;
+  const everyone = postsForEveryone(audience);
+  // Nobody in a narrow group: nothing to email and no link to post it on.
+  const nobody = !everyone && total === 0;
+  const missing = noEmailNotice(total, emailed);
+  const audiences = (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).filter(
+    // The waitlist only matters on an event with one.
+    (value) => value !== "waitlist" || (totals?.waitlist ?? counts.waitlist ?? 0) > 0 || audience === "waitlist",
+  );
+
   async function send() {
     if (!body.trim()) {
       setNotice({ text: "Write your message.", error: true });
@@ -105,8 +125,10 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
       setNotice({
         text:
           result.sent > 0
-            ? `Sent to ${result.sent === 1 ? "1 guest" : `${result.sent} guests`}, and posted on the invitation`
-            : "Posted on the invitation",
+            ? `Sent to ${result.sent === 1 ? "1 guest" : `${result.sent} guests`}${everyone ? ", and posted on the invitation" : ""}`
+            : everyone
+              ? "Posted on the invitation"
+              : "Posted on their invitations",
         error: false,
       });
       setOpen(false);
@@ -130,22 +152,29 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
       {open ? (
         <View style={{ gap: spacing.md }}>
           <Text variant="footnote" tone="secondary">
-            It&apos;s emailed to guests, and anyone with the invitation&apos;s link can see it there.
+            {everyone
+              ? "It's emailed to guests, and anyone with the invitation's link can see it there."
+              : "It's emailed to them, and shows on their own invitation links."}
           </Text>
           <View style={{ gap: spacing.sm }}>
             <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
               Send to
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              {(Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((value) => (
+              {audiences.map((value) => (
                 <Chip
                   key={value}
-                  label={`${MESSAGE_AUDIENCES[value].label} (${counts[value]})`}
+                  label={`${MESSAGE_AUDIENCES[value].label} (${totals?.[value] ?? counts[value] ?? 0})`}
                   selected={audience === value}
                   onPress={() => setAudience(value)}
                 />
               ))}
             </View>
+            {missing ? (
+              <Text variant="footnote" tone="tertiary">
+                {missing}
+              </Text>
+            ) : null}
           </View>
           <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={MAX_MESSAGE_SUBJECT_LENGTH} />
           <Field
@@ -154,25 +183,32 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
             onChangeText={setBody}
             multiline
             maxLength={MAX_MESSAGE_BODY_LENGTH}
-            placeholder="Parking is behind the building. See you Saturday!"
+            placeholder={
+              audience === "pending"
+                ? "Hope you can make it! Let me know if you can come."
+                : "Parking is behind the building. See you Saturday!"
+            }
           />
           <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <Button title="Cancel" size="small" variant="ghost" onPress={() => setOpen(false)} />
             <Button
               title={
-                counts[audience] === 0
-                  ? "Post on the invitation"
-                  : `Send to ${counts[audience] === 1 ? "1 guest" : `${counts[audience]} guests`}`
+                emailed === 0
+                  ? everyone
+                    ? "Post on the invitation"
+                    : "Post on their invitations"
+                  : `Send to ${emailed === 1 ? "1 guest" : `${emailed} guests`}`
               }
               size="small"
               icon="send"
               loading={sending}
+              disabled={nobody}
               onPress={send}
             />
           </View>
         </View>
       ) : (
-        <Button title="Message everyone going" icon="chat" size="medium" variant="secondary" onPress={() => setOpen(true)} />
+        <Button title="Message guests" icon="chat" size="medium" variant="secondary" onPress={() => setOpen(true)} />
       )}
       {notice ? (
         <Text variant="footnote" tone={notice.error ? "danger" : "success"} accessibilityLiveRegion="polite">
@@ -230,12 +266,7 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
                         {message.subject}
                       </Text>
                       <Text variant="caption" tone="tertiary">
-                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
-                        {message.recipients === 0 && message.kind !== "reminder"
-                          ? "Invitation only"
-                          : message.recipients === 1
-                            ? "1 guest"
-                            : `${message.recipients} guests`}
+                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} · {sentTo(message)}
                       </Text>
                     </View>
                     {showsOnInvitation(message) ? (

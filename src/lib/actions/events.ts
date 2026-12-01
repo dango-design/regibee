@@ -86,6 +86,8 @@ import {
   changeRecipients,
   changeSummary,
   changedParts,
+  cleanReminderNote,
+  remindableGuests,
   someoneHasInvitation,
 } from "@/lib/event-updates";
 import {
@@ -1126,8 +1128,6 @@ export async function removeEventGuest(eventId: string, guestId: string): Promis
 
 // ── Sending ──────────────────────────────────────────────────
 
-const REMINDER_GAP_MS = 24 * 60 * 60 * 1000;
-
 async function hostNameFor(event: EventDetails, userId: string): Promise<string> {
   if (event.hosted_by) return event.hosted_by;
   const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", userId).single();
@@ -1187,21 +1187,22 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
   return { error: null, sent: sentTokens.length };
 }
 
-/** Emails a reminder to invited guests who haven't replied, at most once a day each. */
-export async function sendEventReminders(eventId: string): Promise<Result<{ sent: number }>> {
+/**
+ * Emails a reminder to invited guests who haven't replied, at most once a day
+ * each: the invitation again, with the host's own note on top when they wrote
+ * one. Older app builds send no note.
+ */
+export async function sendEventReminders(
+  eventId: string,
+  input?: { note?: string | null },
+): Promise<Result<{ sent: number }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
 
-  const now = Date.now();
+  const note = cleanReminderNote(input?.note);
   const guests = await getEventGuests(eventId);
-  const recipients = guests.filter(
-    (g) =>
-      g.email &&
-      g.invited_at &&
-      g.rsvp_status === "pending" &&
-      (!g.reminded_at || now - Date.parse(g.reminded_at) >= REMINDER_GAP_MS),
-  ) as (typeof guests[number] & { email: string })[];
+  const recipients = remindableGuests(guests) as (typeof guests[number] & { email: string })[];
   if (recipients.length === 0) {
     return { error: "Everyone invited has replied or got a reminder in the last day." };
   }
@@ -1222,6 +1223,7 @@ export async function sendEventReminders(eventId: string): Promise<Result<{ sent
     replyTo: access.user.email ?? null,
     guests: recipients.slice(0, reservation.granted),
     reminder: true,
+    note,
   });
   await settleEmails(reservation, sentTokens.length);
 

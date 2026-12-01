@@ -49,6 +49,13 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "See who still needs a nudge",
+    body: "Your guest list shows who has opened their invitation and who hasn't. Remind everyone who hasn't replied with a note of your own, or message one guest, or guests by their answer.",
+  },
+  {
+    date: "2026-12-01",
     size: "small",
     title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
   },

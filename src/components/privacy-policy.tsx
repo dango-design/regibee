@@ -272,6 +272,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 you and your co-hosts see the number.
               </li>
               <li>
+                For guests who haven&apos;t replied, you and your co-hosts see whether they&apos;ve opened their own
+                RSVP link yet, and when. We record the first and the latest time a guest opens it, on the website or in
+                the app. We don&apos;t count your own visits, link previews made by messaging apps, or a guest
+                opening the plain event link. We don&apos;t track whether anyone opens our emails.
+              </li>
+              <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
                 invitation, and they all see each comment with the name of the person who posted it. Hosts can
                 delete any comment.
@@ -358,6 +364,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 needs, and the names of the people coming with you. Other guests don&apos;t, except that if the host
                 shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,
                 and how many come with you. Your personal RSVP link has a secret code in it, so keep it to yourself.
+                When you open it, we record when, and the host and their co-hosts can see whether and when you first
+                and last opened it. Nobody else sees this.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Comments.</strong> If the host allows comments, what

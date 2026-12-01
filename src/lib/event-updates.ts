@@ -7,16 +7,163 @@
 //
 // This file has no imports, so the browser, the server and tests can all use it.
 
-export type MessageAudience = "going" | "going_maybe" | "not_declined";
+export type MessageAudience =
+  | "going"
+  | "going_maybe"
+  | "maybe"
+  | "pending"
+  | "waitlist"
+  | "declined"
+  | "not_declined";
 
-export const MESSAGE_AUDIENCES: Record<MessageAudience, { label: string; statuses: string[] }> = {
+/**
+ * Who a host can message, in the order the dialog lists them. `invitedOnly`
+ * leaves out guests who were never sent the invitation and never opened their
+ * link: "No reply yet" is for nudging people who have it.
+ */
+export const MESSAGE_AUDIENCES: Record<MessageAudience, { label: string; statuses: string[]; invitedOnly?: boolean }> = {
   going: { label: "Everyone going", statuses: ["yes"] },
   going_maybe: { label: "Going and maybe", statuses: ["yes", "maybe"] },
+  maybe: { label: "Maybe", statuses: ["maybe"] },
+  pending: { label: "No reply yet", statuses: ["pending"], invitedOnly: true },
+  waitlist: { label: "Waitlist", statuses: ["waitlist"] },
+  declined: { label: "Can't go", statuses: ["no"] },
   not_declined: { label: "Everyone who hasn't said no", statuses: ["yes", "maybe", "pending", "waitlist"] },
 };
 
+/** What event_messages.audience can hold: an audience above, or "guest" for a message to one guest. */
+export type StoredAudience = MessageAudience | "guest";
+
 export function isMessageAudience(value: unknown): value is MessageAudience {
-  return typeof value === "string" && value in MESSAGE_AUDIENCES;
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(MESSAGE_AUDIENCES, value);
+}
+
+/**
+ * The audiences whose messages show on the invitation for anyone with its
+ * plain link. These reach most guests, as they did before the narrower ones
+ * existed. A message to a narrower audience, or to one guest, shows only on
+ * the own links of the guests it's for (updateShowsTo).
+ */
+const PUBLIC_AUDIENCES: readonly string[] = ["going", "going_maybe", "not_declined"];
+
+/** Whether a message to this audience shows on the invitation's plain link. */
+export function postsForEveryone(audience: string | null | undefined): boolean {
+  return !audience || PUBLIC_AUDIENCES.includes(audience);
+}
+
+type AudienceGuest = {
+  rsvp_status: string;
+  invited_at?: string | null;
+  first_opened_at?: string | null;
+};
+
+/** Whether a guest is in an audience now, email or not. */
+export function inAudience(guest: AudienceGuest, audience: MessageAudience): boolean {
+  const rule = MESSAGE_AUDIENCES[audience];
+  if (!rule.statuses.includes(guest.rsvp_status)) return false;
+  return !rule.invitedOnly || Boolean(guest.invited_at) || Boolean(guest.first_opened_at);
+}
+
+/**
+ * Everyone in an audience now, with an email address or not. A guest with
+ * none, like one invited only by text, can't get the email.
+ */
+export function messageAudience<T extends AudienceGuest>(guests: T[], audience: MessageAudience): T[] {
+  return guests.filter((g) => inAudience(g, audience));
+}
+
+/**
+ * For each audience: how many guests are in it, and how many of them have an
+ * email address and will get the message.
+ */
+export function audienceCounts<T extends AudienceGuest & { email: string | null }>(
+  guests: T[],
+): Record<MessageAudience, { total: number; emailed: number }> {
+  return Object.fromEntries(
+    (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => {
+      const members = messageAudience(guests, a);
+      return [a, { total: members.length, emailed: members.filter((g) => Boolean(g.email)).length }];
+    }),
+  ) as Record<MessageAudience, { total: number; emailed: number }>;
+}
+
+/**
+ * "2 of them have no email address, so they won't get it." for the message
+ * dialog, or "" when everyone in the audience will.
+ */
+export function noEmailNotice(total: number, emailed: number): string {
+  const missing = total - emailed;
+  if (missing <= 0) return "";
+  if (emailed === 0) {
+    return missing === 1
+      ? "They have no email address, so they won't get it."
+      : `None of the ${missing} have an email address, so they won't get it.`;
+  }
+  return missing === 1
+    ? "1 of them has no email address, so they won't get it."
+    : `${missing} of them have no email address, so they won't get it.`;
+}
+
+/**
+ * Whether the invitation shows an update to this viewer. Updates to everyone
+ * show on every link. One to a narrower audience shows only on the own link
+ * of a guest who's in that audience now, so a "please reply" note disappears
+ * once they've replied. One to a single guest shows only on that guest's link.
+ */
+export function updateShowsTo(
+  update: { audience?: string | null; guest_id?: string | null },
+  guest: (AudienceGuest & { id: string }) | null,
+): boolean {
+  if (postsForEveryone(update.audience)) return true;
+  if (!guest) return false;
+  if (update.audience === "guest") return update.guest_id === guest.id;
+  return isMessageAudience(update.audience) && inAudience(guest, update.audience);
+}
+
+// ── Reminding guests who haven't replied ─────────────────────
+
+/** The longest note a host can add to the reminder (sendEventReminders). */
+export const MAX_REMINDER_NOTE_LENGTH = 1000;
+
+/** The note the Remind dialog starts with. The host can change it or clear it. */
+export const DEFAULT_REMINDER_NOTE = "Hope you can make it! Let me know if you can come.";
+
+/** A host's reminder note, trimmed and cut to length, or null for none. */
+export function cleanReminderNote(note: unknown): string | null {
+  if (typeof note !== "string") return null;
+  return note.trim().slice(0, MAX_REMINDER_NOTE_LENGTH) || null;
+}
+
+/**
+ * The guests the Remind button emails: invited, with an email address, not
+ * replied, and not reminded in the last day. The same rule on the server, the
+ * website and the phone app. `canEmail` says whether the host's copy of a
+ * guest can be emailed, since a private email shows as null there.
+ */
+export function remindableGuests<
+  T extends { email: string | null; invited_at: string | null; rsvp_status: string; reminded_at: string | null },
+>(guests: T[], now: number = Date.now(), canEmail: (guest: T) => boolean = (g) => Boolean(g.email)): T[] {
+  return guests.filter(
+    (g) =>
+      canEmail(g) &&
+      Boolean(g.invited_at) &&
+      g.rsvp_status === "pending" &&
+      (!g.reminded_at || now - Date.parse(g.reminded_at) >= REMINDER_GAP_MS),
+  );
+}
+
+/** A guest gets the Remind button's email at most this often. */
+export const REMINDER_GAP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Invited guests who haven't replied and can't get the reminder because
+ * they have no email address, like guests invited only by text.
+ */
+export function unremindableGuests<T extends { email: string | null; invited_at: string | null; rsvp_status: string }>(
+  guests: T[],
+  canEmail: (guest: T) => boolean = (g) => Boolean(g.email),
+): T[] {
+  return guests.filter((g) => !canEmail(g) && Boolean(g.invited_at) && g.rsvp_status === "pending");
 }
 
 export const MAX_MESSAGE_SUBJECT_LENGTH = 150;
@@ -29,7 +176,11 @@ export interface EventMessage {
   event_id: string;
   sent_by: string | null;
   kind: "message" | "change" | "reminder";
-  audience: MessageAudience;
+  audience: StoredAudience;
+  /** For a message to one guest: who. */
+  guest_id?: string | null;
+  /** For a message to one guest: their name, from the host's guest list. */
+  guest_name?: string | null;
   subject: string;
   body: string | null;
   recipients: number;
@@ -126,13 +277,12 @@ export function someoneHasInvitation<T extends { email: string | null; rsvp_stat
   );
 }
 
-/** The guests a message goes to: those with an email whose answer fits the audience. */
-export function messageRecipients<T extends { email: string | null; rsvp_status: string }>(
+/** The guests a message goes to: those in the audience with an email address. */
+export function messageRecipients<T extends AudienceGuest & { email: string | null }>(
   guests: T[],
   audience: MessageAudience,
 ): (T & { email: string })[] {
-  const statuses = MESSAGE_AUDIENCES[audience].statuses;
-  return guests.filter((g): g is T & { email: string } => Boolean(g.email) && statuses.includes(g.rsvp_status));
+  return messageAudience(guests, audience).filter((g): g is T & { email: string } => Boolean(g.email));
 }
 
 /**

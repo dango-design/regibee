@@ -6,6 +6,19 @@ import type { EventMessage } from "@/lib/event-updates";
 
 const messages: EventMessage[] = [
   {
+    id: "m5",
+    event_id: sampleEvent.id,
+    sent_by: sampleEvent.owner_id,
+    kind: "message",
+    audience: "guest",
+    guest_id: "g-elphaba",
+    guest_name: "Elphaba Thropp",
+    subject: "About Remi's Baby Shower",
+    body: "Hope you can make it! Let me know if you can come.",
+    recipients: 1,
+    created_at: "2026-03-10T19:00:00Z",
+  },
+  {
     id: "m3",
     event_id: sampleEvent.id,
     sent_by: null,
@@ -54,7 +67,8 @@ const meta: Meta<typeof GuestMessages> = {
   args: {
     eventId: sampleEvent.id,
     eventTitle: sampleEvent.title,
-    counts: { going: 12, going_maybe: 15, not_declined: 19 },
+    counts: { going: 12, going_maybe: 15, maybe: 3, pending: 3, waitlist: 0, declined: 2, not_declined: 19 },
+    totals: { going: 12, going_maybe: 15, maybe: 3, pending: 5, waitlist: 0, declined: 2, not_declined: 21 },
     messages,
     remindDayBefore: true,
     editHref: "#",
@@ -81,7 +95,8 @@ type Story = StoryObj<typeof GuestMessages>;
 export const WithHistory: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("button", { name: /^More actions for / })).toHaveLength(2);
+    await expect(canvas.getAllByRole("button", { name: /^More actions for / })).toHaveLength(3);
+    await expect(canvas.getByText(/To Elphaba Thropp/)).toBeInTheDocument();
     await expect(canvas.getByText("Parking on Sunnyside fills up fast.")).toBeInTheDocument();
   },
 };
@@ -165,7 +180,8 @@ export const NothingSentYet: Story = {
 export const NoEmailAddresses: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: {
-    counts: { going: 0, going_maybe: 0, not_declined: 0 },
+    counts: { going: 0, going_maybe: 0, maybe: 0, pending: 0, waitlist: 0, declined: 0, not_declined: 0 },
+    totals: { going: 4, going_maybe: 5, maybe: 1, pending: 3, waitlist: 0, declined: 0, not_declined: 8 },
     messages: [
       {
         id: "m4",
@@ -184,9 +200,10 @@ export const NoEmailAddresses: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Invitation only/)).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Message everyone going" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("button", { name: "Post on the invitation" })).toBeInTheDocument();
+    await expect(dialog.getByText("None of the 4 have an email address, so they won't get it.")).toBeInTheDocument();
   },
 };
 
@@ -194,10 +211,34 @@ export const NoEmailAddresses: Story = {
 export const WritingAMessage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Message everyone going" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
     // In the document, not "visible": the dialog fades in, and Chromatic
     // snapshots the end of the fade.
     await expect(dialog.getByRole("button", { name: "Send to 12 guests" })).toBeInTheDocument();
+  },
+};
+
+/**
+ * Writing to guests who haven't replied. Two of the five were invited by
+ * text and have no email address, so the dialog says three will get it. The
+ * message shows only on those guests' own links.
+ */
+export const WritingToGuestsWhoHaventReplied: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "No reply yet (5)" }));
+    await expect(dialog.getByText("2 of them have no email address, so they won't get it.")).toBeInTheDocument();
+    await expect(dialog.getByText(/shows on their own invitation links/)).toBeInTheDocument();
+    await fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Can you come?" } });
+    await userEvent.click(dialog.getByRole("button", { name: "Send to 3 guests" }));
+    await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, {
+      audience: "pending",
+      subject: "About Remi's Baby Shower",
+      body: "Can you come?",
+    });
   },
 };

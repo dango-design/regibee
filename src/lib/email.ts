@@ -997,6 +997,8 @@ export async function sendEventInvitations(opts: {
   replyTo: string | null;
   guests: { name: string; email: string; token: string }[];
   reminder?: boolean;
+  /** For a reminder: the host's own note, shown first. */
+  note?: string | null;
 }): Promise<{ sentTokens: string[]; error: string | null }> {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
   const details = eventEmailDetails(
@@ -1025,6 +1027,7 @@ export async function sendEventInvitations(opts: {
             message: opts.event.message,
             rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
             reminder: opts.reminder,
+            note: opts.reminder ? opts.note : null,
           }),
         })),
       );

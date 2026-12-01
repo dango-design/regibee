@@ -14,20 +14,30 @@ import {
   cleanUpdateEdit,
   isMessageAudience,
   messageRecipients,
+  postsForEveryone,
   showsOnInvitation,
   type MessageAudience,
+  type StoredAudience,
 } from "@/lib/event-updates";
 
-// "Message guests" on an event (#100): the host writes to everyone going, or
-// a wider group, by email. Replies go to the host. The message also shows on
-// the invitation for anyone with its link (#129), so guests the host texted
-// the link to see it. With nobody to email, it's only posted there.
+// "Message guests" on an event (#100): the host writes to a group of guests
+// by their answer (MESSAGE_AUDIENCES), or to one guest, by email. Replies go
+// to the host. The message also shows on the invitation (#129), so guests the
+// host texted the link to see it: for everyone with the link when it went to
+// one of the wide groups, and otherwise only on the own links of the guests
+// it's for (updateShowsTo). With nobody to email, it's only posted there.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
 export async function sendEventMessage(
   eventId: string,
-  input: { audience: MessageAudience; subject: string; body: string },
+  input: {
+    audience: MessageAudience;
+    subject: string;
+    body: string;
+    /** To one guest instead of an audience. The audience is then ignored. */
+    guestId?: string | null;
+  },
 ): Promise<Result<{ sent: number }>> {
   const { user, error: authError } = await requireAccount();
   if (authError || !user) return { error: authError ?? "You need an account to do this." };
@@ -35,7 +45,8 @@ export async function sendEventMessage(
   if (!found) return { error: "That event wasn't found, or you can't manage it." };
   const { event } = found;
 
-  if (!isMessageAudience(input.audience)) return { error: "Choose who gets it." };
+  const guestId = typeof input.guestId === "string" && input.guestId ? input.guestId : null;
+  if (!guestId && !isMessageAudience(input.audience)) return { error: "Choose who gets it." };
   const subject = input.subject.trim().slice(0, MAX_MESSAGE_SUBJECT_LENGTH);
   const body = input.body.trim().slice(0, MAX_MESSAGE_BODY_LENGTH);
   if (!subject) return { error: "Add a subject." };
@@ -53,7 +64,20 @@ export async function sendEventMessage(
     return { error: `You can send ${MAX_MESSAGES_PER_DAY} messages a day. Try again tomorrow.` };
   }
 
-  const recipients = messageRecipients(await getEventGuests(eventId), input.audience);
+  const guests = await getEventGuests(eventId);
+  let recipients: ((typeof guests)[number] & { email: string })[];
+  let audience: StoredAudience;
+  if (guestId) {
+    // One guest gets it by email, and it shows only on their own link.
+    const guest = guests.find((g) => g.id === guestId);
+    if (!guest) return { error: "That guest isn't on the list anymore." };
+    if (!guest.email) return { error: `${guest.name} has no email address. Text them their link instead.` };
+    recipients = [guest as typeof guest & { email: string }];
+    audience = "guest";
+  } else {
+    recipients = messageRecipients(guests, input.audience);
+    audience = input.audience;
+  }
 
   let sent = 0;
   let error: string | null = null;
@@ -80,13 +104,29 @@ export async function sendEventMessage(
     await settleEmails(reservation, sent);
     // Nothing went out, so the host tries again rather than posting it twice.
     if (sent === 0) return { error: error ?? "Your message wasn't sent. Try again." };
+    // A message to guests who haven't replied nudges them like a reminder,
+    // so the automatic RSVP reminder doesn't follow it a day later.
+    if (audience === "pending" || audience === "guest") {
+      const nudged = recipients
+        .slice(0, sent)
+        .filter((g) => g.rsvp_status === "pending")
+        .map((g) => g.id);
+      if (nudged.length > 0) {
+        await supabaseAdmin
+          .from("event_guests")
+          .update({ reminded_at: new Date().toISOString() })
+          .eq("event_id", eventId)
+          .in("id", nudged);
+      }
+    }
   }
 
   const { error: saveError } = await supabaseAdmin.from("event_messages").insert({
     event_id: eventId,
     sent_by: user.id,
     kind: "message",
-    audience: input.audience,
+    audience,
+    ...(guestId ? { guest_id: guestId } : {}),
     subject,
     body,
     recipients: sent,
@@ -94,6 +134,7 @@ export async function sendEventMessage(
   if (saveError) {
     console.error("[event-messages] Failed to save a message:", saveError);
     // Emailed but not posted: say so, without inviting a second send.
+    if (sent > 0 && !postsForEveryone(audience)) return { error: `Emailed to ${sent}, but it couldn't be saved.` };
     if (sent > 0) return { error: `Emailed to ${sent}, but it couldn't be posted on the invitation.` };
     return { error: "Your message wasn't posted. Try again." };
   }

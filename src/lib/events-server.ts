@@ -645,7 +645,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, subject, body, recipients, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })
@@ -655,12 +655,17 @@ export async function getEventMessages(eventId: string, limit = 20): Promise<Eve
 
 /**
  * The host's messages and the changes to the date, time or place, newest
- * first, as the invitation shows them to anyone with its link (#129).
+ * first, for the invitation (#129). Each keeps who it was for, so the loader
+ * can leave out the ones meant for other guests (updateShowsTo) before any
+ * reach the page.
  */
-export async function getInvitationUpdates(eventId: string, limit = 10): Promise<InvitationUpdate[]> {
+export async function getInvitationUpdates(
+  eventId: string,
+  limit = 20,
+): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null })[]> {
   const { data, error } = await supabaseAdmin
     .from("event_messages")
-    .select("id, kind, subject, body, created_at")
+    .select("id, kind, subject, body, created_at, audience, guest_id")
     .eq("event_id", eventId)
     .in("kind", ["message", "change"])
     .is("removed_at", null)
@@ -670,7 +675,16 @@ export async function getInvitationUpdates(eventId: string, limit = 10): Promise
     console.error("[event] Failed to load updates:", error);
     return [];
   }
-  return invitationUpdates((data || []) as Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at">[]);
+  const rows = (data || []) as (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & {
+    audience: string | null;
+    guest_id: string | null;
+  })[];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return invitationUpdates(rows).map((update) => ({
+    ...update,
+    audience: byId.get(update.id)?.audience ?? null,
+    guest_id: byId.get(update.id)?.guest_id ?? null,
+  }));
 }
 
 /** Other events the user can manage, newest first, for "copy guests from". */

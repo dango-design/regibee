@@ -129,6 +129,11 @@ export interface EventPageData {
   questions: RsvpQuestion[];
   /** How many guests with an email each "Message guests" choice reaches. */
   audienceCounts: Record<MessageAudience, number>;
+  /**
+   * How many guests each audience holds, with an email address or not.
+   * Missing from servers older than the app build.
+   */
+  audienceTotals?: Record<MessageAudience, number>;
   /** The newest messages to guests. */
   messages: EventMessage[];
   time: string | null;

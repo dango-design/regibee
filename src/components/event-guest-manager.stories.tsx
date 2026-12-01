@@ -386,3 +386,120 @@ export const FollowingGuests: Story = {
     await expect(canvas.getAllByRole("button", { name: /^Requested / })).toHaveLength(2);
   },
 };
+
+// Everyone's been sent the invitation. Of those who haven't replied, Fiyero
+// opened his link, Chistery hasn't, and Shiz was texted it and opened it.
+const nudgeGuests = [
+  ...sampleGuests
+    .filter((g) => g.id !== "g6" && g.id !== "g7")
+    .map((g) =>
+      g.id === "g4"
+        ? { ...g, first_opened_at: "2026-02-04T09:00:00Z", last_opened_at: "2026-02-21T09:00:00Z" }
+        : g,
+    ),
+  {
+    ...sampleGuests[3],
+    id: "g8",
+    name: "Chistery Monkey",
+    email: "chistery@example.com",
+    reminded_at: null,
+    first_opened_at: null,
+  },
+  {
+    ...sampleGuests[3],
+    id: "g9",
+    name: "Shiz Roommate",
+    email: null,
+    phone: "4155550134",
+    reminded_at: null,
+    first_opened_at: "2026-02-05T09:00:00Z",
+    last_opened_at: "2026-02-05T09:00:00Z",
+  },
+];
+
+/**
+ * Under "No reply", whether each guest has opened their own link. Opening
+ * means loading the page, so a texted guest counts once they open it.
+ */
+export const WhoOpenedTheirLink: Story = {
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "No reply (3)" }));
+    const seen = within(canvas.getByRole("group", { name: "Opened their link" }));
+    await expect(seen.getByRole("button", { name: "Opened (2)" })).toBeInTheDocument();
+    await expect(seen.getByRole("button", { name: "Not opened yet (1)" })).toBeInTheDocument();
+    await expect(canvas.getAllByText("Opened")).toHaveLength(2);
+  },
+};
+
+/** Only the guests who haven't opened their link yet. */
+export const NotOpenedYet: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "No reply (3)" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Not opened yet (1)" }));
+    await expect(canvas.getByText("Chistery Monkey")).toBeInTheDocument();
+    await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * "Remind everyone who hasn't replied": the invitation again, with a note
+ * the host can change. Shiz has no email address, so the host texts them.
+ */
+export const RemindingEveryone: Story = {
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 2" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("heading", { name: "Remind everyone who hasn't replied" })).toBeInTheDocument();
+    await expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue(
+      "Hope you can make it! Let me know if you can come.",
+    );
+    await expect(dialog.getByText(/1 more has no email address/)).toBeInTheDocument();
+    await expect(args.actions?.sendReminders).not.toHaveBeenCalled();
+  },
+};
+
+/** Sending the reminder sends the host's note. */
+export const SendingReminders: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 2" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await fill(dialog.getByRole("textbox", { name: "Note" }), "Can you make it Saturday?");
+    await userEvent.click(dialog.getByRole("button", { name: "Send 2 reminders" }));
+    await expect(args.actions?.sendReminders).toHaveBeenCalledWith(sampleEvent.id, { note: "Can you make it Saturday?" });
+  },
+};
+
+/** The envelope on a guest's row writes to that guest alone. */
+export const MessagingOneGuest: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    guests: nudgeGuests,
+    actions: { ...meta.args?.actions, sendMessage: fn(async () => ({ error: null, sent: 1 })) },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    // A guest with no email address has no envelope.
+    await expect(canvas.queryByRole("button", { name: "Message Shiz Roommate" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Message Chistery Monkey" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText("It's emailed to them, and shows on their own invitation link.")).toBeInTheDocument();
+    await fill(dialog.getByRole("textbox", { name: /^Message/ }), "Are you coming?");
+    await userEvent.click(dialog.getByRole("button", { name: "Send" }));
+    await expect(args.actions?.sendMessage).toHaveBeenCalledWith(sampleEvent.id, {
+      audience: "going",
+      subject: `About ${sampleEvent.title}`,
+      body: "Are you coming?",
+      guestId: "g8",
+    });
+  },
+};
