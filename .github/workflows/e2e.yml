@@ -4,7 +4,12 @@ name: End-to-end tests
 # runner, as `npm run e2e:db` and `npm run test:e2e` do on a Mac (see
 # e2e/README.md). It needs no secrets: local Supabase makes its own keys, and
 # every email lands in its Mailpit inbox, so nothing reaches production or a
-# real inbox. Pull requests that change only docs skip it.
+# real inbox. Pull requests that change only docs or stories skip it.
+#
+# The tests are split across four machines that run at the same time, each
+# with its own local Supabase and its own site. On one machine they took
+# 12 to 17 minutes. A last job, named "End-to-end tests", passes only when
+# all four pass, so the pull request still shows one check by that name.
 on:
   pull_request:
     paths:
@@ -15,6 +20,9 @@ on:
       - package-lock.json
       - next.config.ts
       - .github/workflows/e2e.yml
+      # Stories only run in Storybook. The site never imports them.
+      - "!src/**/*.stories.tsx"
+      - "!src/stories/**"
   push:
     branches: [main]
     paths:
@@ -25,20 +33,71 @@ on:
       - package-lock.json
       - next.config.ts
       - .github/workflows/e2e.yml
+      - "!src/**/*.stories.tsx"
+      - "!src/stories/**"
   workflow_dispatch:
 
-# A newer push to the same pull request cancels the run it replaces. On main,
-# each commit gets its own run that nothing cancels, so every merge gets a
-# result even when the next one lands a minute later.
-concurrency:
-  group: e2e-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# The reuse check reads this repository's runs and pull requests.
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
 
 jobs:
+  # A push to a pull request that changes none of the files below `paths`,
+  # such as accepted screenshots or docs, reuses the previous commit's passing
+  # result instead of running the tests again. See e2e/reuse-result.sh. Pushes
+  # to main and runs started by hand always test.
+  changes:
+    name: End-to-end tests (needed?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reused_run: ${{ steps.decide.outputs.reused_run }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          sparse-checkout: e2e/reuse-result.sh
+          sparse-checkout-cone-mode: false
+      - name: Decide whether the tests need to run
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.head_ref }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            bash e2e/reuse-result.sh
+          fi
+
   e2e:
-    name: End-to-end tests
+    name: End-to-end tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # A newer push to the same pull request that runs the tests cancels the
+    # machines still testing an older commit. This sits on the test job, not
+    # the whole workflow, so a push that reuses a result doesn't cancel the run
+    # it is waiting for. On main nothing is cancelled, so every merge gets a
+    # result even when the next one lands a minute later.
+    concurrency:
+      group: e2e-${{ github.event.pull_request.number || github.sha }}-${{ matrix.shard }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    strategy:
+      # A failure on one machine doesn't stop the others, so one run lists
+      # every failing test.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       NEXT_TELEMETRY_DISABLED: 1
     steps:
@@ -66,17 +125,65 @@ jobs:
       - name: Start local Supabase and run the migrations
         run: npm run e2e:db
 
+      # Chromium is kept between runs, under the Playwright version that
+      # downloaded it. The system packages it needs are installed each time.
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: chromium
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for Playwright
+        if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+      - name: Install Chromium's system packages
+        if: steps.chromium.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
+      # Playwright splits the test files into four groups and runs this
+      # machine's group.
       - name: Run the tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
 
       # Each failed test keeps a trace: open it with `npx playwright show-trace`.
       - name: Keep the traces of failed tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-test-results
+          name: e2e-test-results-${{ matrix.shard }}
           path: test-results/e2e
           retention-days: 7
+
+  # The check the pull request shows and the review page waits for.
+  result:
+    name: End-to-end tests
+    needs: [changes, e2e]
+    # Skipped when a newer push cancelled this commit's machines: that
+    # commit's own run gives the result.
+    if: ${{ !cancelled() && needs.e2e.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pass only when every machine passed, or a passing result was reused
+        run: |
+          if [ "${{ needs.changes.result }}" != success ]; then
+            echo "The check that decides whether to run the tests failed. Run this workflow again."
+            exit 1
+          fi
+          case "${{ needs.changes.outputs.run }}" in
+            false)
+              echo "This push changes none of the files the tests depend on, so it reuses the passing result of run ${{ needs.changes.outputs.reused_run }}."
+              exit 0
+              ;;
+            stale)
+              # Fails on purpose, so a later push never reuses this run as if it had passed.
+              echo "A newer commit replaced this one before its tests started. That commit's run has the result."
+              exit 1
+              ;;
+          esac
+          if [ "${{ needs.e2e.result }}" != success ]; then
+            echo "At least one machine's tests failed. Open the failed 'End-to-end tests (n/4)' job to see which."
+            exit 1
+          fi
+          echo "Every machine's tests passed."
