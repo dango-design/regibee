@@ -46,11 +46,6 @@ export const ANDROID_BETA_EMAIL =
 // add a few days later with a newer date, so the box opens once more.
 export const UPDATES: Update[] = [
   {
-    date: "2026-12-01",
-    size: "small",
-    title: "Your lists stay near the top of Home, even on a busy day",
-  },
-  {
     date: "2026-11-30",
     size: "big",
     icon: "extension",
