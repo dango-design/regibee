@@ -40,10 +40,12 @@ export type Update = {
 export const ANDROID_BETA_EMAIL =
   "mailto:support@regibee.com?subject=" + encodeURIComponent("Request to join Regibee Android beta");
 
-// The first batch is for people who have hardly used Regibee yet. Its lines
-// share one date, the day the box shipped. It's kept short on purpose: more of
-// the big changes from before the box existed are saved in issue #430, to
-// add a few days later with a newer date, so the box opens once more.
+// The first batch is for people who have hardly used Regibee yet. It's kept
+// short on purpose: more of the big changes from before the box existed are
+// saved in issue #430, to add a few days later with a newer date, so the box
+// opens once more. Its lines are dated 2026-12-01, not the 2026-11-30 the box
+// first shipped with: the first version had ten lines, and the new date shows
+// this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
@@ -51,21 +53,21 @@ export const UPDATES: Update[] = [
     title: "An event's place suggests addresses as you type, and its map link opens the right spot",
   },
   {
-    date: "2026-11-30",
+    date: "2026-12-01",
     size: "big",
     icon: "extension",
     title: "Bring your lists over from Elfster, Babylist and Target",
     body: "The Regibee extension for Chrome brings over your Elfster wishlist, Babylist registry or Target registry in a few clicks. An Elfster wishlist can stay in sync, so gifts bought there show as taken here. It also keeps your prices current.",
   },
   {
-    date: "2026-11-30",
+    date: "2026-12-01",
     size: "big",
     icon: "event",
     title: "More control for event hosts",
     body: "Text invitations from your phone, set a guest limit with a waitlist, show who's coming, and let guests comment. Design the invitation, skip gifts for a potluck, and cancel without deleting.",
   },
   {
-    date: "2026-11-30",
+    date: "2026-12-01",
     size: "big",
     icon: "phone",
     title: "Regibee for Android",
@@ -73,12 +75,12 @@ export const UPDATES: Update[] = [
     link: { label: "Join the Android beta", href: ANDROID_BETA_EMAIL },
   },
   {
-    date: "2026-11-30",
+    date: "2026-12-01",
     size: "small",
     title: "Pick light or dark mode under Appearance in the account menu.",
   },
   {
-    date: "2026-11-30",
+    date: "2026-12-01",
     size: "small",
     title: "Choose how you hear about gifts: an email for each one, once a day, or off.",
   },
