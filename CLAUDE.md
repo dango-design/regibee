@@ -191,9 +191,18 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 ## Items a manager bought
 
 - A list's manager can mark an item as bought by them (`is_parent_purchased`). That isn't a gift: nobody gave it to them. Guests can't reserve it.
-- The manager then chooses, and can change at any time: guests can cover it by sending its price (`guests_can_cover`, on by default), guests can't, or it counts as gifted (`marked_gifted`, which also stops covers). `setBoughtItemChoice` saves it on the website and in the phone app. Unmarking the item as bought puts both back (`20261127093601_bought_item_choices.sql`).
+- The manager then chooses, and can change at any time: guests can cover it by sending its price (`guests_can_cover`, on by default), or guests can't. `setBoughtItemChoice` saves it on the website and in the phone app. The manager can also mark it as gifted and say who paid them back (see "Gifts a manager marks"). Unmarking the item as bought puts both back (`20261127093601_bought_item_choices.sql`).
 - A baby registry's words for it are "Bought early": "Bought early for baby" on the guest page, and a gift dialog that says the parents already ordered it, so guests cover the cost instead of buying it at a store. Other lists say "Already bought". The words are in `src/lib/registry-copy.ts`, which the phone app shares.
-- An item a manager bought counts as gifted only once guests cover every one, or the manager marks it as gifted. Until then it counts as "bought by you". `quantity_fulfilled` still equals `quantity_needed` for it, since nothing is left for guests to reserve, so never count gifts from `quantity_fulfilled` alone. Use `listProgress` and `itemProgress` in `src/lib/gifts.ts`, as the managers' progress bar, the dashboard cards and the guest page's count do.
+- An item a manager bought counts as gifted only once guests cover every one, counting gifts a manager marked. Until then it counts as "bought by you". `quantity_fulfilled` still equals `quantity_needed` for it, since nothing is left for guests to reserve, so never count gifts from `quantity_fulfilled` alone. Use `listProgress` and `itemProgress` in `src/lib/gifts.ts`, as the managers' progress bar, the dashboard cards and the guest page's count do.
+
+## Gifts a manager marks
+
+- A list's manager can mark any item as gifted, bought or not, while some of it is left to give (`leftToMarkGifted` in `src/lib/gifts.ts`). A form asks who gave it, and takes their email, a note and how many. `recordGift` saves it on the website and in the phone app.
+- It's saved in `purchases` like a guest's gift, with `recorded_by` set to the manager (`20261201082102_record_gifts.sql`). So it counts in the progress bar, Gift Activity and the thank-you reminder, and guests see the item as gifted. On an item a manager bought, it covers the item instead, like a guest's cover.
+- Nobody is emailed about a recorded gift: not when it's saved, removed, or deleted with its item. The giver never gave Regibee their address. `giftsOnItems` leaves these gifts out. A new email to gift givers must leave out gifts with `recorded_by` set.
+- Loaders send `recorded: true` instead of the manager's id. A manager removes one from the item's gifts on the website, or from Gift activity in the app, with `cancelReservation`.
+- It isn't offered on an item whose gifts are hidden from the viewer (`giftsHidden`), since the gift would seem to vanish.
+- `marked_gifted`, the older one-tap "Mark as gifted" for bought items, is no longer set. Items that have it still offer "Mark as not gifted".
 
 ## Setting up a list
 
