@@ -6,7 +6,7 @@ import { ProfileRegistryCard } from "@/components/profile-registry-card";
 import { PandaMark } from "@/components/panda-mark";
 import { GiftProfileCard } from "@/components/gift-profile-card";
 import { ProfileAvatar } from "@/components/profile-avatar";
-import { giftProfileAudienceSummary, hasGiftDetails, type GiftProfile } from "@/lib/gift-profile";
+import { giftProfileAudiences, hasGiftDetails, type GiftProfile } from "@/lib/gift-profile";
 import { displayName as nameToShow } from "@/lib/profile-link";
 import { eventHasPassed, eventTypeLabel } from "@/lib/events";
 import type { SharedEvent } from "@/lib/shared-events";
@@ -119,7 +119,7 @@ export function PublicProfile({
           profile={giftProfile}
           name={displayName}
           showBirthday={showBirthday}
-          caption={isOwnProfile && giftProfileAudienceSummary(giftProfile)}
+          audiences={isOwnProfile ? giftProfileAudiences(giftProfile) : undefined}
           action={
             isOwnProfile && (
               <Link

@@ -36,11 +36,11 @@ export const ForFollowers: Story = {
   args: { showBirthday: true },
 };
 
-// Dorothy's own profile, with the line saying who sees the card.
+// Dorothy's own profile, with an icon on each row for who sees it.
 export const OwnProfile: Story = {
   args: {
     showBirthday: true,
-    caption: "Birthday: followers · Sizes: friends · Likes and dislikes: only you",
+    audiences: { birthday: "followers", sizes: "friends", likes: "private" },
   },
 };
 

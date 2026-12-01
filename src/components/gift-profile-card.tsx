@@ -1,6 +1,14 @@
 import type { ComponentType, ReactNode } from "react";
 import { Ban, Cake, Heart, Palette, Ruler, StickyNote } from "lucide-react";
-import { formatBirthday, hasGiftDetails, sizeSummary, type GiftProfile } from "@/lib/gift-profile";
+import { AudienceIcon } from "@/components/gift-profile-audience-icon";
+import {
+  formatBirthday,
+  hasGiftDetails,
+  sizeSummary,
+  type GiftProfile,
+  type GiftProfileAudience,
+  type GiftProfileAudiences,
+} from "@/lib/gift-profile";
 import { cx } from "@/lib/utils/cx";
 
 export interface GiftProfileCardProps {
@@ -14,8 +22,11 @@ export interface GiftProfileCardProps {
   showBirthday?: boolean;
   /** Goes next to the heading, like an Edit link on your own profile. */
   action?: ReactNode;
-  /** A line under the heading, like who can see the card, on your own profile. */
-  caption?: ReactNode;
+  /**
+   * Who sees each part, on your own profile. Each row then shows a small icon
+   * for its audience, with the words in a tooltip.
+   */
+  audiences?: GiftProfileAudiences;
   className?: string;
 }
 
@@ -39,22 +50,28 @@ function Chips({ tags, tone }: { tags: string[]; tone: "like" | "skip" }) {
   );
 }
 
+type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+
 function Row({
   icon: Icon,
   label,
+  audience,
   children,
 }: {
-  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  icon: Icon;
   label: string;
+  /** Who sees this row, shown only on your own profile. */
+  audience?: GiftProfileAudience;
   children: ReactNode;
 }) {
-  // A <dl> group may hold only its <dt> and <dd>, so the icon sits inside
-  // the <dt>, placed in the left gutter.
+  // A <dl> group may hold only its <dt> and <dd>, so the icons sit inside
+  // the <dt>: the row's own in the left gutter, who sees it on the right.
   return (
     <div className="relative min-w-0 pl-7">
-      <dt className="text-xs font-medium text-tertiary">
+      <dt className="flex items-center justify-between gap-2 text-xs font-medium text-tertiary">
         <Icon className="absolute top-0.5 left-0 size-4 text-fg-quaternary" aria-hidden />
         {label}
+        {audience && <AudienceIcon audience={audience} />}
       </dt>
       <dd className="mt-0.5 break-words text-sm text-primary">{children}</dd>
     </div>
@@ -70,7 +87,7 @@ export function GiftProfileCard({
   name,
   showBirthday = false,
   action,
-  caption,
+  audiences,
   className,
 }: GiftProfileCardProps) {
   const birthday = showBirthday && profile.birthday ? formatBirthday(profile.birthday) : null;
@@ -86,15 +103,14 @@ export function GiftProfileCard({
         <h2 className="min-w-0 break-words font-semibold text-primary">About {name}</h2>
         {action}
       </div>
-      {caption && <p className="mt-1 text-xs text-tertiary">{caption}</p>}
       <dl className="mt-3 space-y-3">
         {birthday && (
-          <Row icon={Cake} label="Birthday">
+          <Row icon={Cake} label="Birthday" audience={audiences?.birthday}>
             {birthday}
           </Row>
         )}
         {sizes.length > 0 && (
-          <Row icon={Ruler} label="Sizes">
+          <Row icon={Ruler} label="Sizes" audience={audiences?.sizes}>
             <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
               {sizes.map((size) => (
                 <li key={size}>{size}</li>
@@ -103,22 +119,22 @@ export function GiftProfileCard({
           </Row>
         )}
         {profile.colors && (
-          <Row icon={Palette} label="Favorite colors">
+          <Row icon={Palette} label="Favorite colors" audience={audiences?.likes}>
             {profile.colors}
           </Row>
         )}
         {likes.length > 0 && (
-          <Row icon={Heart} label="Likes">
+          <Row icon={Heart} label="Likes" audience={audiences?.likes}>
             <Chips tags={likes} tone="like" />
           </Row>
         )}
         {skip.length > 0 && (
-          <Row icon={Ban} label="Please skip">
+          <Row icon={Ban} label="Please skip" audience={audiences?.likes}>
             <Chips tags={skip} tone="skip" />
           </Row>
         )}
         {profile.notes && (
-          <Row icon={StickyNote} label="Notes">
+          <Row icon={StickyNote} label="Notes" audience={audiences?.likes}>
             <p className="whitespace-pre-line">{profile.notes}</p>
           </Row>
         )}
