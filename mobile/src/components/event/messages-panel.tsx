@@ -17,10 +17,11 @@ import {
 } from "@shared/event-updates";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
-import { Button, Card, Chip, Divider, Field, haptic, IconButton, Text } from "@/components/ui";
+import { HeaderMenu } from "@/components/header-menu";
+import { Button, Card, Chip, Divider, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
-import { spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme } from "@/lib/theme";
 
 const KIND_LABELS = { message: "Message", change: "New details", reminder: "Day-before reminder" } as const;
 
@@ -180,11 +181,17 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
       ) : null}
       {messages.length > 0 ? (
         <View style={{ gap: spacing.sm }}>
-          {messages.map((message, index) => (
-            <View key={message.id} style={{ gap: 2 }}>
-              {index > 0 ? <Divider /> : null}
+          <Divider />
+          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+            Sent
+          </Text>
+          {messages.map((message) => (
+            <View
+              key={message.id}
+              style={{ backgroundColor: theme.surfaceAlt, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm }}
+            >
               {editing?.id === message.id ? (
-                <View style={{ gap: spacing.md, marginTop: index > 0 ? spacing.sm : 0 }}>
+                <View style={{ gap: spacing.md }}>
                   <Text variant="footnote" tone="secondary">
                     {message.recipients > 0
                       ? "This changes the invitation. The email guests got stays the same."
@@ -216,49 +223,47 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
                   </View>
                 </View>
               ) : (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: spacing.md,
-                    marginTop: index > 0 ? spacing.sm : 0,
-                  }}
-                >
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="subhead" style={{ fontWeight: "600" }}>
-                      {message.subject}
-                    </Text>
-                    <Text variant="caption" tone="tertiary">
-                      {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
-                      {message.recipients === 0 && message.kind !== "reminder"
-                        ? "Invitation only"
-                        : message.recipients === 1
-                          ? "1 guest"
-                          : `${message.recipients} guests`}
-                    </Text>
+                <>
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text variant="subhead" style={{ fontWeight: "600" }}>
+                        {message.subject}
+                      </Text>
+                      <Text variant="caption" tone="tertiary">
+                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
+                        {message.recipients === 0 && message.kind !== "reminder"
+                          ? "Invitation only"
+                          : message.recipients === 1
+                            ? "1 guest"
+                            : `${message.recipients} guests`}
+                      </Text>
+                    </View>
+                    {showsOnInvitation(message) ? (
+                      <HeaderMenu
+                        size="small"
+                        accessibilityLabel={`More actions for "${message.subject}"`}
+                        title={message.subject}
+                        choices={[
+                          { label: "Edit", icon: "edit", onPress: () => startEdit(message) },
+                          {
+                            label: "Delete",
+                            icon: "trash",
+                            destructive: true,
+                            onPress: () => {
+                              setDeleteError(null);
+                              setDeleting(message);
+                            },
+                          },
+                        ]}
+                      />
+                    ) : null}
                   </View>
-                  {showsOnInvitation(message) ? (
-                    <>
-                      <IconButton
-                        icon="edit"
-                        size={18}
-                        color={theme.textSecondary}
-                        accessibilityLabel={`Edit "${message.subject}"`}
-                        onPress={() => startEdit(message)}
-                      />
-                      <IconButton
-                        icon="trash"
-                        size={18}
-                        color={theme.textSecondary}
-                        accessibilityLabel={`Delete "${message.subject}"`}
-                        onPress={() => {
-                          setDeleteError(null);
-                          setDeleting(message);
-                        }}
-                      />
-                    </>
+                  {message.body?.trim() ? (
+                    <Text variant="footnote" tone="secondary" numberOfLines={4}>
+                      {message.body}
+                    </Text>
                   ) : null}
-                </View>
+                </>
               )}
             </View>
           ))}

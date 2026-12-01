@@ -21,6 +21,7 @@ import { ChoiceSheet } from "@/components/choice-sheet";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
+import { Icon } from "@/components/icon";
 import { Button, Card, Chip, Divider, Field, haptic, IconButton, Pill, Stepper, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -33,6 +34,9 @@ type Filter = "all" | RsvpStatus;
 function formatShortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
+
+// The actions that add guests, whose notices show by the add card.
+const ADD_ACTIONS = new Set(["add", "group", "followed", "copy"]);
 
 const STATUS_TONE = { yes: "success", maybe: "accent", no: "neutral", pending: "tint", waitlist: "accent" } as const;
 
@@ -107,7 +111,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  // `from` is the action it came from, so a notice about adding guests can
+  // show next to the add card when that sits below the list.
+  const [message, setMessage] = useState<{ text: string; error: boolean; from?: string } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   // The name for "Save as a group", while it's being typed.
   const [groupDraft, setGroupDraft] = useState<string | null>(null);
@@ -116,6 +122,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [choosing, setChoosing] = useState<"group" | "copy" | null>(null);
   // The guests "Text invitations" walks through, taken when it started.
   const [texting, setTexting] = useState<EventGuest[] | null>(null);
+  // Whether the list was empty when the screen opened (see addFirst below).
+  const [startedEmpty] = useState(guests.length === 0);
+  // Open from the start on a new event, so it stays open as guests are added.
+  const [addOpen, setAddOpen] = useState(startedEmpty);
+  const [copyOpen, setCopyOpen] = useState(false);
   // Builds of the website before it sent these get none.
   const followedPeople = data.followedPeople ?? [];
 
@@ -152,10 +163,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       const result = await work();
       haptic("success");
       const text = done?.(result);
-      if (text) setMessage({ text, error: false });
+      if (text) setMessage({ text, error: false, from: key });
       return result;
     } catch (e) {
-      setMessage({ text: errorMessage(e), error: true });
+      setMessage({ text: errorMessage(e), error: true, from: key });
       return null;
     } finally {
       setBusy(null);
@@ -212,7 +223,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     });
   }
 
-  const contacts = useContactPicker(fillRow, (text) => setMessage({ text, error: true }));
+  const contacts = useContactPicker(fillRow, (text) => setMessage({ text, error: true, from: "add" }));
 
   function addRows() {
     const result = readGuestRows(rows);
@@ -233,7 +244,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
   function addPasted() {
     if (pastePreview.guests.length === 0) {
-      setMessage({ text: "Paste one guest per line, like: Glinda Upland, glinda@example.com", error: true });
+      setMessage({ text: "Paste one guest per line, like: Glinda Upland, glinda@example.com", error: true, from: "add" });
       return;
     }
     add(pastePreview.guests, "pasted");
@@ -314,6 +325,229 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       }
     );
   }
+
+  // Adding guests is the first thing to do on a new event, so with nobody on
+  // the list the card is open above it. Once there are guests, it sits below
+  // the list, closed. Where it sits is fixed when the screen opens, so the
+  // card doesn't jump away after the first guests are added. The website's
+  // EventGuestManager does the same.
+  const addFirst = startedEmpty || guests.length === 0;
+  const addShown = addOpen || guests.length === 0;
+  // Copying a whole guest list helps on a new event. Later it's tucked behind a link.
+  const copyShown = startedEmpty || copyOpen;
+  const notice = message ? (
+    <Text variant="footnote" tone={message.error ? "danger" : "success"} accessibilityLiveRegion="polite">
+      {message.text}
+    </Text>
+  ) : null;
+  // Below the list, an add's notice shows under the add card, where the host tapped.
+  const noticeByAdd = !addFirst && message?.from !== undefined && ADD_ACTIONS.has(message.from);
+
+  const addSection = (
+    <Card>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }}>
+        {addFirst ? (
+          <Text variant="headline" accessibilityRole="header">
+            Add guests
+          </Text>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: addShown }}
+            onPress={() => {
+              haptic();
+              if (!addOpen) setFocusRowId(rows[0]?.id ?? null);
+              setAddOpen(!addOpen);
+            }}
+            hitSlop={8}
+            style={({ pressed }) => ({
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: spacing.sm,
+              minHeight: 44,
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <Icon name="personAdd" size={18} color={theme.tint} />
+            <Text variant="headline">Add guests</Text>
+            <Icon name={addShown ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
+          </Pressable>
+        )}
+        {addShown ? (
+          <Button
+            title={pasting ? "Type them in" : "Paste a list"}
+            size="small"
+            variant="ghost"
+            onPress={() => {
+              setPasting(!pasting);
+              setFocusRowId(null);
+            }}
+          />
+        ) : null}
+      </View>
+      {addShown ? (
+        <>
+          {pasting ? (
+            <>
+              <Field
+                value={pasted}
+                onChangeText={setPasted}
+                multiline
+                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp"}
+                hint="One guest per line: name and email."
+                autoCapitalize="words"
+                accessibilityLabel="Guest list"
+              />
+              {pasted.trim() ? (
+                <Text variant="footnote" tone="tertiary">
+                  {pastePreview.guests.length === 1 ? "1 guest" : `${pastePreview.guests.length} guests`} ready to add
+                  {pastePreview.skipped.length > 0
+                    ? `. ${pastePreview.skipped.length === 1 ? "1 line" : `${pastePreview.skipped.length} lines`} couldn't be read: ${pastePreview.skipped.slice(0, 3).join("; ")}`
+                    : ""}
+                </Text>
+              ) : null}
+              <Button
+                title="Add guests"
+                icon="personAdd"
+                size="medium"
+                loading={busy === "add"}
+                onPress={addPasted}
+              />
+            </>
+          ) : (
+            <>
+              {rows.map((row, index) => {
+                // The first row has the fields' labels. Each row after it has a
+                // heading with a button that takes it away.
+                const first = index === 0;
+                const errorFor = (field: "name" | "email") =>
+                  invalid?.id === row.id && invalid.field === field ? invalid.text : null;
+                return (
+                  <View key={row.id} style={{ gap: spacing.sm }}>
+                    {first ? null : (
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+                          Guest {index + 1}
+                        </Text>
+                        <IconButton
+                          icon="close"
+                          size={18}
+                          accessibilityLabel={`Remove guest ${index + 1}`}
+                          onPress={() => removeRow(row.id)}
+                        />
+                      </View>
+                    )}
+                    <Field
+                      label={first ? "Name" : undefined}
+                      placeholder={first ? undefined : "Name"}
+                      accessibilityLabel={first ? undefined : `Guest ${index + 1} name`}
+                      value={row.name}
+                      onChangeText={(value) => changeRow(row.id, "name", value)}
+                      error={errorFor("name")}
+                      autoFocus={row.id === focusRowId}
+                      autoCapitalize="words"
+                      textContentType="name"
+                    />
+                    <Field
+                      label={first ? "Email (optional)" : undefined}
+                      placeholder={first ? undefined : "Email (optional)"}
+                      accessibilityLabel={first ? undefined : `Guest ${index + 1} email`}
+                      value={row.email}
+                      onChangeText={(value) => changeRow(row.id, "email", value)}
+                      error={errorFor("email")}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      textContentType="emailAddress"
+                      returnKeyType="done"
+                      onSubmitEditing={addRows}
+                    />
+                    {row.phone ? (
+                      <Text variant="footnote" tone="tertiary">
+                        Phone: {formatPhone(row.phone)}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+                <Button title="Add another guest" icon="add" size="small" variant="secondary" disabled={busy === "add"} onPress={addRow} />
+                {CAN_PICK_CONTACTS ? (
+                  <Button
+                    title="Add from contacts"
+                    icon="contacts"
+                    size="small"
+                    variant="secondary"
+                    disabled={busy === "add"}
+                    onPress={contacts.open}
+                  />
+                ) : null}
+              </View>
+              <Button
+                title={filledGuestRows(rows) > 1 ? `Add ${filledGuestRows(rows)} guests` : "Add"}
+                icon="personAdd"
+                size="medium"
+                loading={busy === "add"}
+                onPress={addRows}
+              />
+            </>
+          )}
+          {followedPeople.length > 0 || data.groups.length > 0 || (copyShown && data.copySources.length > 0) ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+              {followedPeople.length > 0 ? (
+                <Button
+                  title="Invite people you follow"
+                  icon="personAdd"
+                  size="small"
+                  variant="secondary"
+                  onPress={() => setPickingFollowed(true)}
+                />
+              ) : null}
+              {data.groups.length > 0 ? (
+                <Button title="Invite a group…" icon="people" size="small" variant="secondary" loading={busy === "group"} onPress={() => setChoosing("group")} />
+              ) : null}
+              {copyShown && data.copySources.length > 0 ? (
+                <Button
+                  title="Copy guests from another event…"
+                  icon="copy"
+                  size="small"
+                  variant="secondary"
+                  loading={busy === "copy"}
+                  onPress={() => setChoosing("copy")}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          {!copyShown && data.copySources.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                haptic();
+                setCopyOpen(true);
+                setChoosing("copy");
+              }}
+              style={({ pressed }) => ({ alignSelf: "flex-start", minHeight: 44, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text variant="footnote" tone="tertiary" style={{ fontWeight: "500" }}>
+                Copy guests from another event
+              </Text>
+            </Pressable>
+          ) : null}
+        </>
+      ) : null}
+    </Card>
+  );
+
+  // Opens under the add card, wherever that sits.
+  const followedPicker = pickingFollowed ? (
+    <InviteFollowed
+      people={followedPeople}
+      busy={busy === "followed"}
+      onInvite={inviteFollowed}
+      onClose={() => setPickingFollowed(false)}
+    />
+  ) : null;
 
   return (
     <View style={{ gap: spacing.lg }}>
@@ -397,173 +631,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           </View>
         </Card>
       ) : null}
-      {withoutEmail > 0 ? (
-        <Text variant="footnote" tone="tertiary">
-          {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text or copy
-          their RSVP link from Edit.
-        </Text>
-      ) : null}
 
-      <Card>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text variant="headline">Add guests</Text>
-          <Button
-            title={pasting ? "Type them in" : "Paste a list"}
-            size="small"
-            variant="ghost"
-            onPress={() => {
-              setPasting(!pasting);
-              setFocusRowId(null);
-            }}
-          />
-        </View>
-        {pasting ? (
-          <>
-            <Field
-              value={pasted}
-              onChangeText={setPasted}
-              multiline
-              placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp"}
-              hint="One guest per line: name and email."
-              autoCapitalize="words"
-              accessibilityLabel="Guest list"
-            />
-            {pasted.trim() ? (
-              <Text variant="footnote" tone="tertiary">
-                {pastePreview.guests.length === 1 ? "1 guest" : `${pastePreview.guests.length} guests`} ready to add
-                {pastePreview.skipped.length > 0
-                  ? `. ${pastePreview.skipped.length === 1 ? "1 line" : `${pastePreview.skipped.length} lines`} couldn't be read: ${pastePreview.skipped.slice(0, 3).join("; ")}`
-                  : ""}
-              </Text>
-            ) : null}
-            <Button
-              title="Add guests"
-              icon="personAdd"
-              size="medium"
-              loading={busy === "add"}
-              onPress={addPasted}
-            />
-          </>
-        ) : (
-          <>
-            {rows.map((row, index) => {
-              // The first row has the fields' labels. Each row after it has a
-              // heading with a button that takes it away.
-              const first = index === 0;
-              const errorFor = (field: "name" | "email") =>
-                invalid?.id === row.id && invalid.field === field ? invalid.text : null;
-              return (
-                <View key={row.id} style={{ gap: spacing.sm }}>
-                  {first ? null : (
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                      <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-                        Guest {index + 1}
-                      </Text>
-                      <IconButton
-                        icon="close"
-                        size={18}
-                        accessibilityLabel={`Remove guest ${index + 1}`}
-                        onPress={() => removeRow(row.id)}
-                      />
-                    </View>
-                  )}
-                  <Field
-                    label={first ? "Name" : undefined}
-                    placeholder={first ? undefined : "Name"}
-                    accessibilityLabel={first ? undefined : `Guest ${index + 1} name`}
-                    value={row.name}
-                    onChangeText={(value) => changeRow(row.id, "name", value)}
-                    error={errorFor("name")}
-                    autoFocus={row.id === focusRowId}
-                    autoCapitalize="words"
-                    textContentType="name"
-                  />
-                  <Field
-                    label={first ? "Email (optional)" : undefined}
-                    placeholder={first ? undefined : "Email (optional)"}
-                    accessibilityLabel={first ? undefined : `Guest ${index + 1} email`}
-                    value={row.email}
-                    onChangeText={(value) => changeRow(row.id, "email", value)}
-                    error={errorFor("email")}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    textContentType="emailAddress"
-                    returnKeyType="done"
-                    onSubmitEditing={addRows}
-                  />
-                  {row.phone ? (
-                    <Text variant="footnote" tone="tertiary">
-                      Phone: {formatPhone(row.phone)}
-                    </Text>
-                  ) : null}
-                </View>
-              );
-            })}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              <Button title="Add another guest" icon="add" size="small" variant="secondary" disabled={busy === "add"} onPress={addRow} />
-              {CAN_PICK_CONTACTS ? (
-                <Button
-                  title="Add from contacts"
-                  icon="contacts"
-                  size="small"
-                  variant="secondary"
-                  disabled={busy === "add"}
-                  onPress={contacts.open}
-                />
-              ) : null}
-            </View>
-            <Button
-              title={filledGuestRows(rows) > 1 ? `Add ${filledGuestRows(rows)} guests` : "Add"}
-              icon="personAdd"
-              size="medium"
-              loading={busy === "add"}
-              onPress={addRows}
-            />
-          </>
-        )}
-        {followedPeople.length > 0 || data.groups.length > 0 || data.copySources.length > 0 ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {followedPeople.length > 0 ? (
-              <Button
-                title="Invite people you follow"
-                icon="personAdd"
-                size="small"
-                variant="secondary"
-                onPress={() => setPickingFollowed(true)}
-              />
-            ) : null}
-            {data.groups.length > 0 ? (
-              <Button title="Invite a group…" icon="people" size="small" variant="secondary" loading={busy === "group"} onPress={() => setChoosing("group")} />
-            ) : null}
-            {data.copySources.length > 0 ? (
-              <Button
-                title="Copy guests from another event…"
-                icon="copy"
-                size="small"
-                variant="secondary"
-                loading={busy === "copy"}
-                onPress={() => setChoosing("copy")}
-              />
-            ) : null}
-          </View>
-        ) : null}
-      </Card>
+      {addFirst ? addSection : null}
+      {addFirst ? followedPicker : null}
 
-      {pickingFollowed ? (
-        <InviteFollowed
-          people={followedPeople}
-          busy={busy === "followed"}
-          onInvite={inviteFollowed}
-          onClose={() => setPickingFollowed(false)}
-        />
-      ) : null}
-
-      {message ? (
-        <Text variant="footnote" tone={message.error ? "danger" : "success"} accessibilityLiveRegion="polite">
-          {message.text}
-        </Text>
-      ) : null}
+      {noticeByAdd ? null : notice}
 
       <View style={{ gap: spacing.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -634,7 +706,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             ))}
           </View>
         )}
+        {withoutEmail > 0 ? (
+          <Text variant="footnote" tone="tertiary">
+            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text or copy
+            their RSVP link from Edit.
+          </Text>
+        ) : null}
       </View>
+
+      {addFirst ? null : addSection}
+      {addFirst ? null : followedPicker}
+      {noticeByAdd ? notice : null}
+
       <ChoiceSheet visible={choosing === "group"} onClose={() => setChoosing(null)} title="Invite a group" choices={groupChoices} />
       <ChoiceSheet
         visible={choosing === "copy"}
