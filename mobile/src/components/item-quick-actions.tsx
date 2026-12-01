@@ -14,7 +14,7 @@ import { ownerItemStatus } from "@shared/gifts";
 
 import { Icon, type IconName } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
-import { boughtAction, boughtChoices, removeLabel, type ItemActions } from "@/components/item-row";
+import { boughtAction, boughtChoices, leftToMark, removeLabel, type ItemActions } from "@/components/item-row";
 import { Divider, haptic, Pill, Text } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -151,8 +151,12 @@ export function ItemQuickActions({
     },
   ];
 
-  // Less common, so smaller: the choices for an item the owner bought, and the store link.
+  // Less common, so smaller: marking it as gifted, the choices for an item
+  // the owner bought, and the store link.
   const more = [
+    ...(leftToMark(current) > 0
+      ? [{ key: "gifted", label: "Mark as gifted", onPress: () => run(() => actions.markGifted(current)) }]
+      : []),
     ...boughtChoices(current).map((c) => ({
       key: c.title,
       label: c.title,

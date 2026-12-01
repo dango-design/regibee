@@ -123,4 +123,6 @@ export interface Purchase {
    * src/lib/gifts.ts).
    */
   hide_giver?: boolean;
+  /** A list manager marked the item as gifted and typed this in (src/lib/gifts.ts). */
+  recorded?: boolean;
 }

@@ -223,7 +223,18 @@ function giftActions(gift: Gift, cancel: (gift: Gift) => void) {
   if (gift.buyer_email && !gift.hide_giver) {
     buttons.push({ text: `Email ${gift.buyer_name.split(" ")[0]}`, onPress: () => Linking.openURL(`mailto:${gift.buyer_email}`) });
   }
-  if (gift.kind === "item" && gift.status !== "cancelled") {
+  if (gift.kind === "item" && gift.status !== "cancelled" && gift.recorded) {
+    // A gift a manager marked themselves, as the website's "Gifts for …" window removes it.
+    buttons.push({
+      text: "Remove this gift",
+      style: "destructive",
+      onPress: () =>
+        Alert.alert("Remove this gift?", "The item goes back on your list.", [
+          { text: "Keep it", style: "cancel" },
+          { text: "Remove", style: "destructive", onPress: () => cancel(gift) },
+        ]),
+    });
+  } else if (gift.kind === "item" && gift.status !== "cancelled") {
     const what = isOpenReservation(gift) ? "reservation" : "gift";
     buttons.push({
       text: `Cancel this ${what}`,

@@ -151,10 +151,11 @@ export default function RegistryScreen() {
           { onError: (e) => Alert.alert("Couldn't move it", errorMessage(e)) }
         );
       },
+      markGifted: (item) => router.push({ pathname: "/registry/[id]/mark-gifted", params: { id, itemId: item.id } }),
       showQuickActions: (item) => setQuickItem(item),
     }),
     // mutate is stable, so the rows don't all redraw while a change saves.
-    [toggleItem, setBoughtChoice, removeItem, moveItem]
+    [id, toggleItem, setBoughtChoice, removeItem, moveItem]
   );
 
   const data = registry.data;
