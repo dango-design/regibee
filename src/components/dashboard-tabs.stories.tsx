@@ -18,11 +18,21 @@ const meta: Meta<typeof DashboardTabs> = {
 export default meta;
 type Story = StoryObj<typeof DashboardTabs>;
 
-export const MyRegistries: Story = {
+export const Home: Story = {
   render: (args) => (
     <>
       <DashboardTabs {...args} />
       <DashboardSkeleton />
+    </>
+  ),
+};
+
+export const GiftLists: Story = {
+  parameters: { chromatic: { disableSnapshot: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/lists" } } },
+  render: (args) => (
+    <>
+      <DashboardTabs {...args} />
+      <DashboardSkeleton title="Gift lists" message="Loading your lists" />
     </>
   ),
 };
@@ -57,15 +67,15 @@ export const Following: Story = {
   ),
 };
 
-/** Guests can't plan events or follow anyone, so they get only My registries. */
+/** Guests can't plan events or follow anyone, so they get only Home. */
 export const Guest: Story = {
   args: { hasAccount: false },
-  render: MyRegistries.render,
+  render: Home.render,
 };
 
-/** On phones the four tabs share the width and stay on one line each. */
+/** On phones the five tabs share the width and stay on one line each. */
 export const Phone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
-  render: MyRegistries.render,
+  render: Home.render,
 };

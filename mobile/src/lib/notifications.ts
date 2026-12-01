@@ -5,7 +5,7 @@
 // - After sign-in, the app asks once for permission, gets this phone's Expo
 //   push token and saves it for the account (register_push_token).
 // - Signing out deletes the row, while the session can still delete it.
-// - The switch on the Account tab turns them off for this phone: it deletes
+// - The switch on the Account screen turns them off for this phone: it deletes
 //   the row and remembers the choice, so the next sign-in doesn't add it back.
 //
 // Pushes need a development or store build: Expo Go can't get a token. On
@@ -126,7 +126,7 @@ export async function forgetThisPhone() {
   await kvStorage.removeItem(TOKEN_KEY).catch(() => {});
 }
 
-/** The Account tab's switch. `on` is null until it's known. */
+/** The Account screen's switch. `on` is null until it's known. */
 export function useNotificationsSwitch() {
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);

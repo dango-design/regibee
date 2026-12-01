@@ -31,7 +31,7 @@ import { getViewer, getViewerRelation } from "@/lib/viewer";
 import { rsvpClosedReason, spotsLeft } from "@/lib/event-rsvp-rules";
 import { invitationGuestList } from "@/lib/event-guest-list";
 import { loadInvitationComments } from "@/lib/event-comments-server";
-import { dateIn } from "@/lib/event-updates";
+import { dateIn, updatesForGuest } from "@/lib/event-updates";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import type {
   InvitationEvent,
@@ -87,6 +87,9 @@ type InvitationGuest = Pick<
   | "shipping_address"
   | "giftee_id"
   | "answers"
+  | "invited_at"
+  | "responded_at"
+  | "created_at"
 >;
 
 /**
@@ -103,7 +106,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, party_size, kids_count, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers",
+            "id, name, email, rsvp_status, party_size, kids_count, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -122,7 +125,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         : [],
     ));
 
-  const [registries, exchange, signupSheet, updates, guest] = await Promise.all([
+  const [registries, exchange, signupSheet, allUpdates, guest] = await Promise.all([
     getEventRegistries(event.id, { withItems: true, managedByViewer, viewerId: viewer?.id }),
     getGiftExchange(event.id),
     getSignupSheet(event.id),
@@ -130,6 +133,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     getInvitationUpdates(event.id),
     guestRead,
   ]);
+  // On a guest's own link, without the changes from before they had it.
+  const updates = updatesForGuest(allUpdates, guest);
 
   // Group gifts started from this event, on a guest's own link only. Gifts
   // for lists the guest manages stay hidden, so their surprise holds.

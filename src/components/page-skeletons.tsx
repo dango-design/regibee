@@ -51,14 +51,17 @@ function RegistryCardSkeleton() {
   );
 }
 
-/** Matches src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx. */
-export function DashboardSkeleton() {
+/**
+ * Matches Home (src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx) and
+ * the Gift lists tab (../lists/page.tsx), which pass their own title.
+ */
+export function DashboardSkeleton({ title = "Home", message = "Loading Home" }: { title?: string; message?: string } = {}) {
   return (
     <div className="container mx-auto px-4 pt-6 pb-8" aria-busy="true">
-      <LoadingMessage>Loading your registries</LoadingMessage>
+      <LoadingMessage>{message}</LoadingMessage>
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="sr-only">My Registries</h1>
+          <h1 className="sr-only">{title}</h1>
         </div>
         <Button asChild>
           <Link href="/dashboard/new">

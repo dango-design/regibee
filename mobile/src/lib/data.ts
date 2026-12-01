@@ -14,6 +14,7 @@ import { profileAudienceFields, type ListVisibility, type ProfileAudience } from
 import { FUNDS_POSITION_SETTING, type FundsPosition } from "@shared/gifts";
 import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
 import { orderLists } from "@shared/list-order";
+import { moveInOrder, type DropTarget } from "@shared/manual-order";
 
 import { act, ApiError, form, loadPage, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
@@ -59,13 +60,13 @@ export function useDashboard() {
   });
 }
 
-/** Every list on the home screen, in the person's order. Older servers send no `lists`. */
+/** Every list on Home and the Gift lists tab, in the person's order. Older servers send no `lists`. */
 export function homeLists(data: DashboardData): RegistrySummary[] {
   return data.lists ?? [...data.owned, ...data.shared];
 }
 
 /**
- * Saves the order of the lists on the home screen (listOrder.setListOrder on
+ * Saves the order of the lists on Home and the Gift lists tab (listOrder.setListOrder on
  * the website). The screen shows the new order straight away, and goes back
  * if it doesn't save.
  */
@@ -407,6 +408,47 @@ function boughtChoicePatch(choice: { guestsCanCover?: boolean; markedGifted?: bo
     ...(choice.guestsCanCover === undefined ? {} : { guests_can_cover: choice.guestsCanCover }),
     ...(choice.markedGifted === undefined ? {} : { marked_gifted: choice.markedGifted }),
   };
+}
+
+/**
+ * Moves an item on its list: to a new place in the list's order, which
+ * guests see too, and to another category when `categoryId` is given (null
+ * for Other). The website's list page saves its drags the same way
+ * (itemOrder.moveListItem).
+ */
+export function useMoveItem() {
+  return useListChange<{ registryId: string; itemId: string; target: DropTarget; categoryId?: string | null }>(
+    ({ registryId }) => registryId,
+    async ({ registryId, itemId, target, categoryId }) => {
+      if (isDemo()) return demo.moveItem(registryId, itemId, target, categoryId);
+      // Left out, not null, when the category stays: null means Other.
+      await act("itemOrder.moveListItem", registryId, itemId, target, ...(categoryId === undefined ? [] : [categoryId]));
+    },
+    (detail, { itemId, target, categoryId }) => {
+      const byId = new Map(detail.items.map((i) => [i.id, i]));
+      return {
+        ...detail,
+        items: moveInOrder(
+          detail.items.map((i) => i.id),
+          itemId,
+          target
+        ).map((id) => {
+          const item = byId.get(id)!;
+          return id === itemId && categoryId !== undefined ? { ...item, category_id: categoryId } : item;
+        }),
+      };
+    }
+  );
+}
+
+/**
+ * Where an item stays in its list's order: before the item after it, or at
+ * the end. Changing only its category passes this, so it keeps its place.
+ */
+export function placeOf(detail: RegistryDetail, itemId: string): DropTarget {
+  const index = detail.items.findIndex((i) => i.id === itemId);
+  const next = index >= 0 ? detail.items[index + 1] : undefined;
+  return next ? { before: next.id } : { end: true };
 }
 
 /**

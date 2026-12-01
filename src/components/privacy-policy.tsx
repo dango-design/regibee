@@ -237,7 +237,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>Links to your registries at other stores, if you add them.</li>
               <li>
                 If you invite someone to help manage a registry, we email them a link. Once they join, they see and
-                can change everything on it that you can, gift givers&apos; details included.
+                can change everything on it that you can, gift givers&apos; details included. Each of you sees who
+                added each item.
               </li>
             </List>
 

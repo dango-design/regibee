@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useId, useOptimistic, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
-import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, ImagePlus, Images, Info, ListPlus, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, ImagePlus, Images, Info, ListPlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Clipboard, DotsHorizontal, Link01 } from "@untitledui/icons";
 import { Button as AriaButton, SubmenuTrigger } from "react-aria-components";
 import { Button } from "@/components/ui/button";
@@ -166,8 +166,13 @@ function openableLink(raw: string): string | null {
   }
 }
 
-/** A guest option the owner turns on or off, like Most wanted. */
-function TogglePill({
+/**
+ * A guest option the owner turns on or off, like Most wanted. It is a
+ * setting, not an action, so it is a filled chip with square-ish corners and
+ * no outline. That keeps it from looking like the outlined, round buttons in
+ * the footer. A check shows when it is on.
+ */
+function ToggleChip({
   pressed,
   onPress,
   children,
@@ -176,19 +181,18 @@ function TogglePill({
   onPress: () => void;
   children: ReactNode;
 }) {
-  const Icon = pressed ? Check : Plus;
   return (
     <AriaButton
       aria-pressed={pressed}
       onPress={onPress}
       className={cn(
-        "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold outline-brand transition duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 pressing:scale-[0.97] max-sm:min-h-11",
+        "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium outline-brand transition duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11",
         pressed
-          ? "border-brand bg-brand-primary text-brand-secondary hover:bg-brand-secondary"
-          : "border-primary bg-primary text-secondary hover:bg-primary_hover pressing:bg-tertiary",
+          ? "bg-brand-secondary text-brand-primary hover:bg-brand-secondary/75"
+          : "bg-tertiary text-secondary hover:bg-quaternary pressing:bg-quaternary",
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {pressed && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
       {children}
     </AriaButton>
   );
@@ -1281,24 +1285,24 @@ export function EditItemDialog({
                   </Tooltip>
                 </div>
                 <div role="group" aria-labelledby={`${uid}-guests`} className="flex flex-wrap gap-1.5">
-                  <TogglePill
+                  <ToggleChip
                     pressed={mostWanted}
                     onPress={() => setMostWanted((on) => !on)}
                   >
                     Most wanted
-                  </TogglePill>
-                  <TogglePill
+                  </ToggleChip>
+                  <ToggleChip
                     pressed={openToUsed}
                     onPress={() => setOpenToUsed((on) => !on)}
                   >
                     Open to hand-me-downs
-                  </TogglePill>
-                  <TogglePill
+                  </ToggleChip>
+                  <ToggleChip
                     pressed={parentPurchased}
                     onPress={() => changeParentPurchased(!parentPurchased)}
                   >
                     {copy.selfPurchasedToggle}
-                  </TogglePill>
+                  </ToggleChip>
                 </div>
                 {parentPurchased && askForZip && !zipCode && (
                   <TaxZipPrompt registryId={registryId} price={price} onSaved={handleZipSaved} />
@@ -1399,7 +1403,7 @@ export function EditItemDialog({
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.Root>
-            <Button type="button" variant="outline" onClick={() => changeOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => changeOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>

@@ -41,7 +41,7 @@ function tell(title: string, text: string) {
 }
 
 /**
- * The Account tab's "Delete account" row. It asks the server what deleting
+ * The Account screen's "Delete account" row. It asks the server what deleting
  * the account would do and shows that in a dialog. An account with a registry
  * or an event also has to type a sentence there. Then it deletes the account,
  * clears the cache and signs out.
