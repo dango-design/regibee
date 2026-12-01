@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { StaleDeployReload } from "@/components/stale-deploy-reload";
 import { Toaster } from "@/components/ui/sonner";
+import { THEME_SCRIPT } from "@/lib/theme-choice";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -27,7 +28,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   // The browser's own bars match the page: white, or the dark page color
-  // (gray-950) when the device is in dark mode.
+  // (gray-950) when the device is in dark mode. A mode picked in the account
+  // menu changes both (src/lib/theme-choice.ts).
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#110b0a" },
@@ -42,7 +44,12 @@ export default function RootLayout({
   return (
     // The font variables go on <html> because theme tokens such as
     // --font-display are defined on :root and resolve var() there.
-    <html lang="en" className={fontVariables}>
+    // THEME_SCRIPT adds a class to <html> before React loads when someone
+    // picked light or dark, so React mustn't warn that the class differs.
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body
         className="font-sans antialiased"
       >

@@ -610,6 +610,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 it from that browser.
               </li>
               <li>
+                If you pick light or dark in the account menu, your browser remembers it. It stays in your browser
+                and isn&apos;t sent to us.
+              </li>
+              <li>
                 When you&apos;re signed in, your browser remembers the date of the newest update you closed the
                 What&apos;s new box on, so the box shows only once.
               </li>
