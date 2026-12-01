@@ -187,13 +187,16 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
               : `${SUMMARY[current.status]}${current.status !== "no" && size > 1 ? ` (${size} people${kidsText})` : ""}`
         }
       >
-        <Text variant="callout" tone="tertiary">
-          {current.status === "no"
-            ? "Thanks for letting the host know."
-            : current.status === "waitlist"
-              ? "The event is full. If a spot opens up, you're in."
-              : "Thanks! The host has your answer."}
-        </Text>
+        {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
+        {current.status === "waitlist" ? (
+          <Text variant="callout" tone="tertiary">
+            The event is full. If a spot opens up, you're in.
+          </Text>
+        ) : saved ? (
+          <Text variant="callout" tone="tertiary">
+            {current.status === "no" ? "Thanks for letting the host know." : "Thanks! The host has your answer."}
+          </Text>
+        ) : null}
         {closed === "deadline" ? (
           <Text variant="footnote" tone="tertiary">
             RSVPs are closed. To change your answer, get in touch with the host.
