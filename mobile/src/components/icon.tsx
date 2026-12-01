@@ -12,6 +12,8 @@ const ICONS = {
   link: { ios: "link", android: "link" },
   paste: { ios: "doc.on.clipboard", android: "content_paste" },
   chevronRight: { ios: "chevron.right", android: "chevron_right" },
+  chevronDown: { ios: "chevron.down", android: "expand_more" },
+  chevronUp: { ios: "chevron.up", android: "expand_less" },
   person: { ios: "person.crop.circle", android: "person" },
   gift: { ios: "gift", android: "redeem" },
   bag: { ios: "bag", android: "shopping_bag" },
