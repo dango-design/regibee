@@ -9,15 +9,21 @@ export function SupportPage({
   children,
   back,
   recorded = true,
+  wide = false,
 }: {
   children: React.ReactNode;
   /** Where the back link goes. Left out on the search page. */
   back?: { href: string; label: string };
   /** Whether opening this page was recorded. The search page isn't. */
   recorded?: boolean;
+  /**
+   * As wide as a manager's page, for the list and event pages, which show
+   * that page under this one. Its own space below comes from that page.
+   */
+  wide?: boolean;
 }) {
   return (
-    <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
+    <div className={cx("container mx-auto px-4", wide ? "pt-8" : "max-w-2xl py-8 lg:max-w-5xl")}>
       {back && (
         <Link
           href={back.href}
@@ -32,6 +38,7 @@ export function SupportPage({
         <p className="text-secondary">
           <span className="font-semibold text-primary">Support view.</span> Read only: nothing here changes the
           account or sends anyone an email.
+          {wide && " The buttons on the owner’s page below don’t respond."}
           {recorded && " Opening this page was recorded."}
         </p>
       </div>

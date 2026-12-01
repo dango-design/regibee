@@ -32,11 +32,18 @@ export type Update = {
   size: "big" | "small";
   /** The picture on a big update's card. */
   icon?: UpdateIcon;
+  /** A link under a big update's sentence, such as an email to ask to join a test. */
+  link?: { label: string; href: string };
 };
 
-// The first batch is for people who have hardly used Regibee yet, so it covers
-// everything big from the weeks before the box existed. Its lines share one
-// date, the day the box shipped.
+/** The email that asks to join the Android app's test on Google Play. */
+export const ANDROID_BETA_EMAIL =
+  "mailto:support@regibee.com?subject=" + encodeURIComponent("Request to join Regibee Android beta");
+
+// The first batch is for people who have hardly used Regibee yet. Its lines
+// share one date, the day the box shipped. It's kept short on purpose: more of
+// the big changes from before the box existed are saved in issue #430, to
+// add a few days later with a newer date, so the box opens once more.
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
@@ -63,42 +70,12 @@ export const UPDATES: Update[] = [
     icon: "phone",
     title: "Regibee for Android",
     body: "Share a product from the Amazon, Target or Walmart app, or from your browser, straight to your list. Regibee links open in the app. The iPhone app is coming soon.",
-  },
-  {
-    date: "2026-11-30",
-    size: "big",
-    icon: "exchange",
-    title: "Gift exchanges",
-    body: "Run a Secret Santa name draw, or have everyone give everyone, from an event or a group. Gifts can be mailed, and the host chooses who sees each address.",
-  },
-  {
-    date: "2026-11-30",
-    size: "big",
-    icon: "palette",
-    title: "Lists your way",
-    body: "Pick a color and pattern for each list's header, and drag lists and items into order. Keep a list private, share it with only the people who have the link, or make it public.",
-  },
-  {
-    date: "2026-11-30",
-    size: "big",
-    icon: "idea",
-    title: "Gift ideas, just for you",
-    body: "Save ideas for gifts you want to give someone. Only you see them.",
+    link: { label: "Join the Android beta", href: ANDROID_BETA_EMAIL },
   },
   {
     date: "2026-11-30",
     size: "small",
     title: "Pick light or dark mode under Appearance in the account menu.",
-  },
-  {
-    date: "2026-11-30",
-    size: "small",
-    title: "The baby checklist suggests popular car seats, strollers and cribs you can add in one click.",
-  },
-  {
-    date: "2026-11-30",
-    size: "small",
-    title: "Choose who sees your birthday, sizes and likes on your profile.",
   },
   {
     date: "2026-11-30",
