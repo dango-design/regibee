@@ -50,6 +50,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
   },
   {

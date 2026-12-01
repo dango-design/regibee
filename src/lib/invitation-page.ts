@@ -25,10 +25,16 @@ import {
 } from "@/lib/events-server";
 import { hidesAddressUntilSignup, signupRowsForGuest, withAddressFor } from "@/lib/signups";
 import { storedAnswers, storedQuestions } from "@/lib/rsvp-questions";
-import { eventHasPassed, exchangeKind, googleCalendarUrl, type EventDetails, type EventGuest } from "@/lib/events";
+import {
+  eventHasPassed,
+  exchangeKind,
+  googleCalendarUrl,
+  type EventDetails,
+  type EventGuest,
+} from "@/lib/events";
 import { addressAudience } from "@/lib/exchange-addresses";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
-import { rsvpClosedReason, spotsLeft } from "@/lib/event-rsvp-rules";
+import { partyLimitFor, rsvpClosedReason, spotsLeft } from "@/lib/event-rsvp-rules";
 import { invitationGuestList } from "@/lib/event-guest-list";
 import { loadInvitationComments } from "@/lib/event-comments-server";
 import { dateIn, updatesForGuest } from "@/lib/event-updates";
@@ -79,6 +85,7 @@ type InvitationGuest = Pick<
   | "email"
   | "rsvp_status"
   | "party_size"
+  | "max_party_size"
   | "kids_count"
   | "rsvp_note"
   | "token"
@@ -107,7 +114,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, party_size, kids_count, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at",
+            "id, name, email, rsvp_status, party_size, max_party_size, kids_count, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -361,7 +368,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
           }
         : null,
       openRsvp: event.open_rsvp && !(exchange?.drawn_at && exchange.mailed),
-      maxPartySize: event.max_party_size,
+      // The guest's own limit, when the host gave them one.
+      maxPartySize: partyLimitFor(event.max_party_size, guest?.max_party_size),
       askKids: event.ask_kids,
       exchange: exchange
         ? {
