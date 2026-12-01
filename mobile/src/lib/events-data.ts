@@ -16,6 +16,7 @@ import type {
 import type { InvitationPageData } from "@shared/invitation-page-types";
 
 import { isGuestAction } from "@shared/app-guest-calls";
+import type { PlacePick, PlaceSuggestion } from "@shared/place-search";
 
 import { ApiError, loadPage, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
@@ -123,4 +124,20 @@ export function useRunEventAction() {
 /** The id at the end of a page the website would go to, such as /dashboard/events/<id>. */
 export function idFromPath(path: string | undefined | null, prefix: string): string | null {
   return path?.startsWith(prefix) ? path.slice(prefix.length).split(/[/?#]/)[0] || null : null;
+}
+
+/**
+ * Places that match what the host typed in the event form's Place or Address
+ * field (src/lib/place-search.ts on the website). `off` means the website has
+ * no Google key, so the form stops asking.
+ */
+export async function suggestPlaces(text: string, session: string): Promise<{ suggestions: PlaceSuggestion[]; off: boolean }> {
+  const { result } = await runAction<{ suggestions: PlaceSuggestion[]; off?: boolean }>("places.suggestPlaces", text, session);
+  return { suggestions: result?.suggestions ?? [], off: Boolean(result?.off) };
+}
+
+/** What picking a suggestion fills in, or null when Google didn't answer. */
+export async function pickPlace(suggestion: PlaceSuggestion, session: string): Promise<PlacePick | null> {
+  const { result } = await runAction<{ pick: PlacePick | null }>("places.pickPlace", suggestion, session);
+  return result?.pick ?? null;
 }

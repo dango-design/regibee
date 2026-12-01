@@ -7,6 +7,7 @@ import { Gift, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { createEvent, lookupRegistryLink, setEventImage, updateEvent } from "@/lib/actions/events";
@@ -68,6 +69,7 @@ type Values = Pick<
   | "time_zone"
   | "location_name"
   | "location_address"
+  | "location_place_id"
   | "message"
   | "image_url"
   | "rsvp_by"
@@ -176,6 +178,13 @@ export function EventForm({
   const [timeZone, setTimeZone] = useState(initial.time_zone ?? "");
   const [locationName, setLocationName] = useState(initial.location_name ?? "");
   const [locationAddress, setLocationAddress] = useState(initial.location_address ?? "");
+  const [locationPlaceId, setLocationPlaceId] = useState<string | null>(initial.location_place_id ?? null);
+  const place: PlaceValue = { name: locationName, address: locationAddress, placeId: locationPlaceId };
+  const setPlace = (next: PlaceValue) => {
+    setLocationName(next.name);
+    setLocationAddress(next.address);
+    setLocationPlaceId(next.placeId);
+  };
   const [message, setMessage] = useState(initial.message ?? "");
   const [rsvpBy, setRsvpBy] = useState(initial.rsvp_by ?? "");
   const [maxPartySize, setMaxPartySize] = useState(String(initial.max_party_size ?? 2));
@@ -412,6 +421,7 @@ export function EventForm({
     data.set("timeZone", timeZone);
     data.set("locationName", locationName);
     data.set("locationAddress", locationAddress);
+    data.set("locationPlaceId", locationPlaceId ?? "");
     data.set("message", message);
     data.set("rsvpBy", rsvpBy);
     data.set("maxPartySize", maxPartySize);
@@ -913,35 +923,22 @@ export function EventForm({
             className="sm:col-span-2"
           />
           {hidesAddress ? (
-            <TextArea
-              label="Drop-off address"
-              value={locationAddress}
-              onChange={setLocationAddress}
-              maxLength={300}
-              rows={2}
-              placeholder={"123 Main St\nSan Francisco, CA 94102"}
-              hint="Only people who sign up for a day see it."
-              className="sm:col-span-2"
+            <PlaceFields
+              value={place}
+              onChange={setPlace}
+              addressOnly
+              addressLabel="Drop-off address"
+              addressHint="Only people who sign up for a day see it."
+              fieldClassName="sm:col-span-2"
             />
           ) : (
             <>
-              <Input
-                label="Place"
-                value={locationName}
-                onChange={setLocationName}
-                maxLength={120}
-                placeholder={`e.g., "Grandma's house"`}
-                className="sm:col-span-2"
-              />
-              <TextArea
-                label="Address"
-                value={locationAddress}
-                onChange={setLocationAddress}
-                maxLength={300}
-                rows={2}
-                placeholder={"123 Main St\nSan Francisco, CA 94102"}
-                hint="Only people with the event link see it."
-                className="sm:col-span-2"
+              <PlaceFields
+                value={place}
+                onChange={setPlace}
+                namePlaceholder={`e.g., "Grandma's house"`}
+                addressHint="Only people with the event link see it."
+                fieldClassName="sm:col-span-2"
               />
               {videoField}
             </>
@@ -1160,33 +1157,21 @@ export function EventForm({
 
         {hidesAddress ? (
           <Section id="where" title="Where to drop off">
-            <TextArea
-              label="Drop-off address"
-              value={locationAddress}
-              onChange={setLocationAddress}
-              maxLength={300}
-              rows={2}
-              placeholder={"123 Main St\nSan Francisco, CA 94102"}
-              hint="Only people who sign up for a day see it."
+            <PlaceFields
+              value={place}
+              onChange={setPlace}
+              addressOnly
+              addressLabel="Drop-off address"
+              addressHint="Only people who sign up for a day see it."
             />
           </Section>
         ) : (
           <Section id="where" title="Where">
-            <Input
-              label="Place"
-              value={locationName}
-              onChange={setLocationName}
-              maxLength={120}
-              placeholder={`e.g., "Grandma's house" or "The Garden Room"`}
-            />
-            <TextArea
-              label="Address"
-              value={locationAddress}
-              onChange={setLocationAddress}
-              maxLength={300}
-              rows={2}
-              placeholder={"123 Main St\nSan Francisco, CA 94102"}
-              hint="Only people with the event link see it."
+            <PlaceFields
+              value={place}
+              onChange={setPlace}
+              namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
+              addressHint="Only people with the event link see it."
             />
             {videoField}
           </Section>

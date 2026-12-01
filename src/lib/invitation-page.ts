@@ -58,6 +58,7 @@ function invitationEvent(event: EventDetails): InvitationEvent {
     time_zone: event.time_zone,
     location_name: event.location_name,
     location_address: event.location_address,
+    location_place_id: event.location_place_id ?? null,
     message: event.message,
     image_url: event.image_url,
     rsvp_by: event.rsvp_by,

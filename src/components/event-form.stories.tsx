@@ -352,7 +352,7 @@ export const ChangingThePlace: Story = {
     const canvas = within(canvasElement);
     // Set the whole value at once. Typing into this big form doesn't always
     // reach React in the play function, though it does for a person.
-    fireEvent.change(canvas.getByRole("textbox", { name: /^Place/ }), {
+    fireEvent.change(canvas.getByRole("combobox", { name: /^Place/ }), {
       target: { value: "Grandma Jo's garden, in the back" },
     });
     await expect(await canvas.findByRole("checkbox", { name: /Email guests about the new place/ })).toBeChecked();

@@ -36,6 +36,12 @@ export interface EventDetails {
   time_zone: string | null;
   location_name: string | null;
   location_address: string | null;
+  /**
+   * Google's id for the place, when the host picked it from Google's
+   * suggestions (src/lib/place-search.ts). Maps links use it to open that
+   * exact place. Null once the host types the place or address by hand.
+   */
+  location_place_id?: string | null;
   message: string | null;
   image_url: string | null;
   /** YYYY-MM-DD */
@@ -616,12 +622,8 @@ export function googleCalendarUrl(
   return `https://calendar.google.com/calendar/render?${params}`;
 }
 
-/** A Google Maps search for the event's address, or null when it has none. */
-export function mapsUrl(event: Pick<EventDetails, "location_name" | "location_address">): string | null {
-  const query = event.location_address?.trim() ? eventLocationText(event) : null;
-  if (!query) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
+// The map links live in place-search.ts, with the rest of the place rules.
+export { appleMapsUrl, mapSearchText, mapsUrl } from "./place-search";
 
 /** Whether the event's day is before `today` (both YYYY-MM-DD). */
 export function eventHasPassed(event: Pick<EventDetails, "event_date">, today: string): boolean {

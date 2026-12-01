@@ -229,7 +229,7 @@ test("a new time emails everyone who might come, unless the host unticks it", as
   // A small fix with the box unticked emails nobody.
   await page.goto(`/dashboard/events/${event.id}/edit`);
   await expect(async () => {
-    await page.getByRole("textbox", { name: "Place", exact: true }).fill("The park by the lake");
+    await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake");
     await expect(page.getByRole("checkbox", { name: /Email guests about the new place/ })).toBeVisible({ timeout: 1000 });
   }).toPass();
   await page.getByRole("checkbox", { name: /Email guests about the new place/ }).click({ force: true });

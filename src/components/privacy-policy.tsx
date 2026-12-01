@@ -677,6 +677,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 token, and holds the words you see.
               </li>
               <li>
+                <strong className="font-semibold text-primary">Google Maps</strong> suggests places when you type
+                in an event&apos;s Place or Address field. It gets what you type there and your rough location,
+                worked out from your IP address, so nearby places come first. It doesn&apos;t get your name, your
+                email or anything else about the event. When you pick a place, we save Google&apos;s ID for it with the
+                event, so the maps link opens that place.
+              </li>
+              <li>
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and
                 stores the counts in the United States. It gets events such as &ldquo;made a registry&rdquo;,
                 &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo; or &ldquo;opened a page&rdquo;, with your

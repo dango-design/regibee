@@ -36,7 +36,14 @@ export type InvitationEvent = Pick<
   Partial<
     Pick<
       EventDetails,
-      "gift_note" | "theme_color" | "video_url" | "cancelled_at" | "cancel_note" | "header_pattern" | "title_font"
+      | "gift_note"
+      | "theme_color"
+      | "video_url"
+      | "cancelled_at"
+      | "cancel_note"
+      | "header_pattern"
+      | "title_font"
+      | "location_place_id"
     >
   >;
 

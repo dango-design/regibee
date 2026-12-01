@@ -69,6 +69,7 @@ on:
       - src/lib/occasions.ts
       - src/lib/payment-links.ts
       - src/lib/people-page-types.ts
+      - src/lib/place-search.ts
       - src/lib/profile-link.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts

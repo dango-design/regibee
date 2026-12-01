@@ -49,6 +49,11 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
+    size: "small",
+    title: "An event's place suggests addresses as you type, and its map link opens the right spot",
+  },
+  {
+    date: "2026-12-01",
     size: "big",
     icon: "extension",
     title: "Bring your lists over from Elfster, Babylist and Target",
