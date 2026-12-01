@@ -610,6 +610,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 it from that browser.
               </li>
               <li>
+                If you pick light or dark in the account menu, your browser remembers it. It stays in your browser
+                and isn&apos;t sent to us.
+              </li>
+              <li>
                 In the Regibee app, a cookie tells a regibee.com page that it&apos;s showing inside the app, so the
                 page leaves out the website&apos;s top bar.
               </li>

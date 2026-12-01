@@ -940,9 +940,10 @@
        The site follows the device's light or dark setting. The `dark`
        variant (src/app/globals.css) matches when the device is set to dark,
        unless <html> has the `light-mode` class, or whenever <html> has the
-       `dark-mode` class. Storybook uses the two classes to show a story in
-       one mode. It's CSS only, so the browser picks the colors before the
-       first paint and pages never flash light.
+       `dark-mode` class. The Appearance choice in the account menu sets the
+       classes from a script in <head> (src/lib/theme-choice.ts), and
+       Storybook uses them to show a story in one mode. Either way the colors
+       are set before the first paint, so pages never flash light.
 
        The values follow the phone app's dark theme (darkTheme in
        mobile/src/lib/theme.ts): warm gray-950 page, gray-900 panels,

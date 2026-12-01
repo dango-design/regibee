@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ChevronDown, LifeBuoy, LogOut, Settings, UserPlus, UserRound } from "lucide-react";
-import { Button as AriaButton, RouterProvider } from "react-aria-components";
+import { useState } from "react";
+import { ChevronDown, LifeBuoy, LogOut, Moon, MonitorSmartphone, Settings, Sun, SunMoon, UserPlus, UserRound } from "lucide-react";
+import { Button as AriaButton, RouterProvider, SubmenuTrigger } from "react-aria-components";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { cx } from "@/lib/utils/cx";
+import { parseThemeChoice, readThemeChoice, saveThemeChoice } from "@/lib/theme-choice";
 import type { NavAccount } from "@/components/nav-bar";
 
 // The account menu in the top bar. nav-bar.tsx loads it on its own, so
@@ -72,11 +74,42 @@ export function AccountMenu({ account, basePath, demo }: { account: NavAccount; 
             />
             <Dropdown.Item id="account" href={`${basePath}/dashboard/account`} icon={Settings} label="Account settings" />
             {account.support && !demo && <Dropdown.Item id="support" href="/support" icon={LifeBuoy} label="Support" />}
+            <SubmenuTrigger>
+              <Dropdown.Item id="appearance" icon={SunMoon} label="Appearance" />
+              <Dropdown.Popover placement="end top" className="w-48">
+                <AppearanceMenu />
+              </Dropdown.Popover>
+            </SubmenuTrigger>
             <Dropdown.Separator />
             <Dropdown.Item id="sign-out" icon={LogOut} label={demo ? "Leave the demo" : "Sign out"} />
           </Dropdown.Menu>
         </Dropdown.Popover>
       </Dropdown.Root>
     </RouterProvider>
+  );
+}
+
+// Light, dark, or whatever the device is set to. It's saved in this browser
+// only (src/lib/theme-choice.ts). The menu mounts each time it opens, so it
+// reads the saved choice then.
+function AppearanceMenu() {
+  const [choice, setChoice] = useState(readThemeChoice);
+  return (
+    <Dropdown.Menu
+      aria-label="Appearance"
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[choice]}
+      onSelectionChange={(keys) => {
+        if (keys === "all") return;
+        const next = parseThemeChoice(String([...keys][0]));
+        setChoice(next);
+        saveThemeChoice(next);
+      }}
+    >
+      <Dropdown.Item id="device" icon={MonitorSmartphone} label="Match device" />
+      <Dropdown.Item id="light" icon={Sun} label="Light" />
+      <Dropdown.Item id="dark" icon={Moon} label="Dark" />
+    </Dropdown.Menu>
   );
 }
