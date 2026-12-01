@@ -358,6 +358,7 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - `EMAIL_TRANSPORT=mailpit` makes `src/lib/mailer.ts` send to Mailpit instead of Resend. Only the tests set it. Send every email through `src/lib/mailer.ts`, not Resend directly, so tests can catch it. Supabase's account emails are the one exception: local Supabase sends those to Mailpit itself.
 - `.github/workflows/e2e.yml` runs them on pull requests that change `src/` (except story files), `e2e/`, `supabase/`, `package.json` or `next.config.ts`, and on `main`. The check is called **End-to-end tests**. It isn't required yet, so read its result before merging, and don't merge over a failure without knowing why.
 - The tests are split across four GitHub machines that run at the same time (`--shard`), each with its own local Supabase. On one machine they took about 15 minutes. The jobs `End-to-end tests (1/4)` to `(4/4)` run the tests, and the job named **End-to-end tests** passes only when all four pass. A failed test's trace is in the `e2e-test-results-<n>` artifact of the machine that ran it.
+- A push to a pull request that changes none of those files, such as accepted screenshots or docs, doesn't run the tests again. It waits for the previous commit's run and reuses its result if it passed (`e2e/reuse-result.sh`). A push that changes them cancels the older run's machines and tests again. A force push, or any doubt, runs the tests.
 
 ## Account emails
 

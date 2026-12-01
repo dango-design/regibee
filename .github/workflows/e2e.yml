@@ -37,18 +37,61 @@ on:
       - "!src/stories/**"
   workflow_dispatch:
 
-# A newer push to the same pull request cancels the run it replaces. On main,
-# each commit gets its own run that nothing cancels, so every merge gets a
-# result even when the next one lands a minute later.
-concurrency:
-  group: e2e-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# The reuse check reads this repository's runs and pull requests.
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
 
 jobs:
+  # A push to a pull request that changes none of the files below `paths`,
+  # such as accepted screenshots or docs, reuses the previous commit's passing
+  # result instead of running the tests again. See e2e/reuse-result.sh. Pushes
+  # to main and runs started by hand always test.
+  changes:
+    name: End-to-end tests (needed?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reused_run: ${{ steps.decide.outputs.reused_run }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          sparse-checkout: e2e/reuse-result.sh
+          sparse-checkout-cone-mode: false
+      - name: Decide whether the tests need to run
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.head_ref }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            bash e2e/reuse-result.sh
+          fi
+
   e2e:
     name: End-to-end tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # A newer push to the same pull request that runs the tests cancels the
+    # machines still testing an older commit. This sits on the test job, not
+    # the whole workflow, so a push that reuses a result doesn't cancel the run
+    # it is waiting for. On main nothing is cancelled, so every merge gets a
+    # result even when the next one lands a minute later.
+    concurrency:
+      group: e2e-${{ github.event.pull_request.number || github.sha }}-${{ matrix.shard }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       # A failure on one machine doesn't stop the others, so one run lists
       # every failing test.
@@ -116,12 +159,29 @@ jobs:
   # The check the pull request shows and the review page waits for.
   result:
     name: End-to-end tests
-    needs: e2e
-    if: ${{ !cancelled() }}
+    needs: [changes, e2e]
+    # Skipped when a newer push cancelled this commit's machines: that
+    # commit's own run gives the result.
+    if: ${{ !cancelled() && needs.e2e.result != 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Pass only when every machine passed
+      - name: Pass only when every machine passed, or a passing result was reused
         run: |
+          if [ "${{ needs.changes.result }}" != success ]; then
+            echo "The check that decides whether to run the tests failed. Run this workflow again."
+            exit 1
+          fi
+          case "${{ needs.changes.outputs.run }}" in
+            false)
+              echo "This push changes none of the files the tests depend on, so it reuses the passing result of run ${{ needs.changes.outputs.reused_run }}."
+              exit 0
+              ;;
+            stale)
+              # Fails on purpose, so a later push never reuses this run as if it had passed.
+              echo "A newer commit replaced this one before its tests started. That commit's run has the result."
+              exit 1
+              ;;
+          esac
           if [ "${{ needs.e2e.result }}" != success ]; then
             echo "At least one machine's tests failed. Open the failed 'End-to-end tests (n/4)' job to see which."
             exit 1

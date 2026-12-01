@@ -70,6 +70,8 @@ The tests are split across four machines that run at the same time, with `--shar
 
 To run one machine's share here, add the same option: `npm run test:e2e -- --shard=2/4`.
 
+A push to a pull request that changes none of the files above, such as accepted screenshots or docs, doesn't run the tests again. The first job, `End-to-end tests (needed?)`, runs `e2e/reuse-result.sh`. That script waits for the previous commit's run to finish and, if it passed, the check passes and its summary links to the run it reused. A push that does change those files cancels any older run's machines and tests again. So does a force push, a previous run that failed or was cancelled, or any error in the script. GitHub can't tell which files a single push changed when it decides whether to start the workflow: it looks at the whole pull request. That's why the check runs inside the workflow.
+
 - On GitHub, a test that fails gets one more try. One that passes the second time shows as flaky in the log. Fix flaky tests, since a test that fails at random teaches people to ignore it.
 - On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
 - When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
