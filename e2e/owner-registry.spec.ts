@@ -42,10 +42,10 @@ test("an owner makes a baby registry, sees it on the dashboard, and adds, change
   expect(registry).toMatchObject({ owner_id: owner.id, title, registry_type: "baby", is_public: false, is_private: false });
 
   // The dashboard lists it. A join Supabase couldn't resolve once left this
-  // page saying "No registries yet" (CLAUDE.md, "Database changes").
+  // page saying "No registries yet", as it was called then (CLAUDE.md, "Database changes").
   await page.goto("/dashboard");
   await expect(page.getByText(title)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No registries yet" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No gift lists yet" })).toHaveCount(0);
   await page.getByText(title).click();
   await page.waitForURL(`**/dashboard/registry/${registryId}`);
 

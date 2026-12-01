@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { DashboardRegistryCard } from "@/components/dashboard-registry-card";
 import { HomeSection } from "@/components/home-section";
+import { DragSort } from "@/components/drag-sort";
 import { ListOrderEditor, type SaveListOrder } from "@/components/list-order-editor";
 import { orderLists } from "@/lib/list-order";
 import { cx } from "@/lib/utils/cx";
@@ -10,8 +12,9 @@ import type { HomeList } from "@/components/dashboard-home";
 
 /**
  * "Your lists" on the My registries tab: every list the person owns or helps
- * manage, in their own order. Reorder swaps the cards for a list to drag or
- * move with arrows, and Done brings the cards back in the new order.
+ * manage, in their own order. Drag a card to move it (hold it first on a
+ * touch screen). Reorder swaps the cards for a list with arrows, for the
+ * keyboard and screen readers, and Done brings the cards back.
  */
 export function HomeLists({
   lists,
@@ -69,28 +72,51 @@ export function HomeLists({
           />
         </div>
       ) : (
-        <div className={gridClassName}>
-          {shown.map((list) => (
-            <DashboardRegistryCard
-              key={list.id}
-              title={list.title}
-              registryType={list.registry_type}
-              eventType={list.event_type}
-              eventDate={list.event_date}
-              today={today}
-              totalItems={list.totalItems}
-              fulfilledItems={list.fulfilledItems}
-              progress={list.progress}
-              giftsThisWeek={list.giftsThisWeek}
-              manageHref={`${basePath}/dashboard/registry/${list.id}`}
-              photoUrl={list.photo_url}
-              isPrivate={list.is_private}
-              reservationsHidden={list.reservationsHidden}
-              managers={list.managers}
-              headingLevel={3}
-            />
-          ))}
-        </div>
+        <DragSort
+          sections={[
+            {
+              id: "lists",
+              items: shown.map((list) => ({
+                id: list.id,
+                label: list.title,
+                node: (
+                  <DashboardRegistryCard
+                    key={list.id}
+                    title={list.title}
+                    registryType={list.registry_type}
+                    eventType={list.event_type}
+                    eventDate={list.event_date}
+                    today={today}
+                    totalItems={list.totalItems}
+                    fulfilledItems={list.fulfilledItems}
+                    progress={list.progress}
+                    giftsThisWeek={list.giftsThisWeek}
+                    manageHref={`${basePath}/dashboard/registry/${list.id}`}
+                    photoUrl={list.photo_url}
+                    isPrivate={list.is_private}
+                    reservationsHidden={list.reservationsHidden}
+                    managers={list.managers}
+                    headingLevel={3}
+                  />
+                ),
+              })),
+            },
+          ]}
+          gridClassName={gridClassName}
+          disabled={shown.length < 2}
+          renderSection={(_section, cards) => cards}
+          onMove={async ({ layout }) => {
+            const next = layout.lists;
+            const before = order;
+            setOrder(next);
+            const result = await save(next);
+            if (result && result.error) {
+              setOrder(before);
+              toast.error(result.error);
+              return { error: result.error };
+            }
+          }}
+        />
       )}
     </HomeSection>
   );

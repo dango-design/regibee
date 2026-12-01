@@ -66,6 +66,6 @@ test("an account with no dated events sees no Coming up", async ({ page }) => {
   await createEvent(owner.id, `Someday Picnic ${uniqueId()}`, null);
   await signIn(page, owner);
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "No registries yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No gift lists yet" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Coming up" })).toHaveCount(0);
 });

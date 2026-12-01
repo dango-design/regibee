@@ -9,7 +9,9 @@ import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { countFollowRequests } from "@/lib/follows";
 import { formatEventTime, summarizeRsvps } from "@/lib/events";
-import { listEventsForUser, listInvitedEventsForUser, listLinkedEventsForUser } from "@/lib/events-server";
+import { listEventsForUser, listInvitedEventsForUser, listLinkedEventsForUser, type EventListEntry } from "@/lib/events-server";
+import { loadDetailReviews, loadFollowingUpdates, loadFollowRequests, loadSoonBirthdays, loadUpdates } from "@/lib/home-feed-server";
+import { UPDATE_DAYS } from "@/lib/home-feed";
 import { pickUpcomingEvents } from "@/lib/upcoming-events";
 import { getSessionUser } from "@/lib/viewer";
 import { coveredQuantity, giftActivityAction, giverNameForOwner, itemAsUnreserved, listProgress, reservationsHiddenFrom } from "@/lib/gifts";
@@ -99,8 +101,9 @@ function toCard(
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
+// The title is for Home's updates ("Ana is giving Rain jacket").
 const CARD_ITEM_FIELDS =
-  "id, quantity_needed, quantity_fulfilled, is_parent_purchased, guests_can_cover, marked_gifted, price, purchases(id, status, reserved_until, created_at, buyer_name, hide_giver, quantity)";
+  "id, title, quantity_needed, quantity_fulfilled, is_parent_purchased, guests_can_cover, marked_gifted, price, purchases(id, status, reserved_until, created_at, buyer_name, hide_giver, quantity)";
 
 /**
  * Adds the items placed on each list from its owner's other lists
@@ -224,9 +227,8 @@ async function loadListOrder(supabase: ServerClient, userId: string): Promise<st
  * first entry, so one you're invited to that links your list shows your
  * reply, as on the Events tab.
  */
-async function loadUpcomingEvents(user: User, today: string): Promise<DashboardEvent[]> {
-  const [hosted, invited, linked] = await Promise.all([
-    listEventsForUser(user.id),
+async function loadUpcomingEvents(user: User, today: string, hosted: EventListEntry[]): Promise<DashboardEvent[]> {
+  const [invited, linked] = await Promise.all([
     // Invitations to the account's email count only once it's confirmed.
     listInvitedEventsForUser({ id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null }),
     listLinkedEventsForUser(user.id),
@@ -274,8 +276,11 @@ async function loadUpcomingEvents(user: User, today: string): Promise<DashboardE
   );
 }
 
-/** Loads the My registries tab for the signed-in user. Null when signed out. */
-export async function loadDashboard(): Promise<DashboardData | null> {
+/**
+ * Loads Home for the signed-in user. Null when signed out. The Gift lists tab
+ * passes `feed: false`: it shows only the lists, so it skips Home's sections.
+ */
+export async function loadDashboard({ feed = true }: { feed?: boolean } = {}): Promise<DashboardData | null> {
   // The top bar and the tabs look up the same user, and the lookup is cached
   // per request.
   const [supabase, user] = await Promise.all([createClient(), getSessionUser()]);
@@ -287,7 +292,27 @@ export async function loadDashboard(): Promise<DashboardData | null> {
 
   // None of these needs another's result, so they run at the same time.
   // The page waits for the slowest one, not for all of them in a row.
-  const [{ data: registries }, sharedRegistries, followRequestCount, upcomingEvents, listOrder] = await Promise.all([
+  // Guests (anonymous sessions) can't plan events, follow anyone or be followed.
+  const account = !user.is_anonymous;
+  const withFeed = feed && account;
+  const hosted = account
+    ? listEventsForUser(user.id).catch((error) => {
+        console.error("[dashboard] Failed to load hosted events:", error);
+        return [] as EventListEntry[];
+      })
+    : Promise.resolve([] as EventListEntry[]);
+  const since = new Date(now.getTime() - UPDATE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+  const [
+    { data: registries },
+    sharedRegistries,
+    followRequestCount,
+    upcomingEvents,
+    listOrder,
+    followRequests,
+    followingUpdates,
+    birthdays,
+  ] = await Promise.all([
     supabase
       .from("registries")
       .select(REGISTRY_CARD_FIELDS)
@@ -297,13 +322,18 @@ export async function loadDashboard(): Promise<DashboardData | null> {
     user.is_anonymous ? 0 : countFollowRequests(user.id),
     // Guests (anonymous sessions) can't plan events. A failure here leaves
     // "Coming up" out rather than the whole tab.
-    user.is_anonymous
-      ? []
-      : loadUpcomingEvents(user, today).catch((error) => {
-          console.error("[dashboard] Failed to load upcoming events:", error);
-          return [];
-        }),
+    account
+      ? hosted
+          .then((events) => loadUpcomingEvents(user, today, events))
+          .catch((error) => {
+            console.error("[dashboard] Failed to load upcoming events:", error);
+            return [];
+          })
+      : [],
     loadListOrder(supabase, user.id),
+    withFeed ? loadFollowRequests(user.id) : [],
+    withFeed ? loadFollowingUpdates(user.id, since).catch(() => []) : [],
+    withFeed ? loadSoonBirthdays(user.id, today) : [],
   ]);
 
   const owned = registries || [];
@@ -332,6 +362,24 @@ export async function loadDashboard(): Promise<DashboardData | null> {
       .map((p) => p.id),
   ).size;
 
+  const managed = [...owned, ...sharedRegistries];
+  const [detailReviews, updates] = withFeed
+    ? await Promise.all([
+        loadDetailReviews(managed).catch(() => []),
+        loadUpdates({
+          lists: managed,
+          hostedEvents: await hosted,
+          viewerId: user.id,
+          hiddenItemIds,
+          since,
+          today,
+        }).catch((error) => {
+          console.error("[dashboard] Failed to load updates:", error);
+          return [];
+        }),
+      ])
+    : [[], []];
+
   const card = (registry: any, role: DashboardCard["role"]) =>
     toCard(registry, user.id, hiddenItemIds, role, weekAgo, managers.get(registry.id) ?? []);
   const ownedCards = owned.map((registry) => card(registry, "owner"));
@@ -352,5 +400,10 @@ export async function loadDashboard(): Promise<DashboardData | null> {
     showProfilePrompt: !user.is_anonymous && owned.length > 0 && !owned.some((registry) => registry.listed_on_profile),
     upcomingEvents,
     today,
+    followRequests,
+    detailReviews,
+    updates,
+    followingUpdates,
+    birthdays,
   };
 }

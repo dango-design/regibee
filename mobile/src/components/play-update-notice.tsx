@@ -1,4 +1,4 @@
-// The banner at the top of the Registries tab when Google Play has a newer
+// The banner at the top of Home when Google Play has a newer
 // build of the app than the one on this phone. See src/lib/play-update.ts.
 
 import { View } from "react-native";

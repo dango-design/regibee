@@ -1,5 +1,5 @@
 // Following people, your profile and your account settings: what the
-// website's Following tab and Account page load (src/lib/people-page.ts on
+// website's Friends tab and Account page load (src/lib/people-page.ts on
 // the website), and its server actions (src/lib/actions/follows.ts,
 // follow-invites.ts, profile.ts, gift-profile.ts). Follows and most profile
 // settings are only reachable from the website's server.
@@ -11,6 +11,7 @@ import type { AccountPageData, FollowingTabData } from "@shared/people-page-type
 
 import { act, ApiError, form, loadPage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
 
 export const peopleKeys = {
   following: (userId: string) => ["following", userId] as const,
@@ -40,6 +41,29 @@ export function useAccountPage() {
   return usePeoplePage<AccountPageData>(peopleKeys.account(userId), "accountPage");
 }
 
+/**
+ * The account's own name and profile photo, for the avatar at the top of Home
+ * and the top of the Account screen. A signed-in session can read its own
+ * profile row, so this is one small read from the database, not the whole
+ * Account page. Changing the photo or name runs a people action, which
+ * reloads it (usePeopleAction). Not loaded in the demo.
+ */
+export function useMyProfile() {
+  const { userId, demo } = useSession();
+  return useQuery({
+    queryKey: ["profile", userId],
+    enabled: Boolean(userId) && !demo,
+    queryFn: async (): Promise<{ fullName: string | null; photoUrl: string | null }> => {
+      const { data } = await supabase.from("profiles").select("full_name, avatar_url").eq("id", userId).single();
+      return {
+        fullName: (data?.full_name as string | null)?.trim() || null,
+        // New profiles start with an empty string, not null.
+        photoUrl: (data?.avatar_url as string | null) || null,
+      };
+    },
+  });
+}
+
 export interface SearchResult {
   public_id: string;
   full_name: string | null;
@@ -53,7 +77,8 @@ export function searchPeople(query: string) {
 
 /**
  * Runs one of the website's follow or profile actions, then reloads the
- * Following tab, the Account page and the home screen's follow requests.
+ * Friends tab, the Account page, Home's follow requests and the account's
+ * own name and photo.
  */
 export function usePeopleAction() {
   const queryClient = useQueryClient();
