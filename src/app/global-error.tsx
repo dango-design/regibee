@@ -17,7 +17,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
   }, [stale]);
 
   return (
-    <html lang="en" className={fontVariables}>
+    <html lang="en" style={fontVariables}>
       <head>
         <title>Regibee</title>
       </head>

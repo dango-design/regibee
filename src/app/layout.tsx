@@ -49,7 +49,7 @@ export default function RootLayout({
     // --font-display are defined on :root and resolve var() there.
     // THEME_SCRIPT adds a class to <html> before React loads when someone
     // picked light or dark, so React mustn't warn that the class differs.
-    <html lang="en" className={fontVariables} suppressHydrationWarning>
+    <html lang="en" style={fontVariables} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

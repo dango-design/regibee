@@ -17,6 +17,7 @@
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "test:screenshots": "playwright test --config story-screenshots/playwright.config.ts",
     "screenshots:accept": "node story-screenshots/accept.mjs",
+    "fonts:update": "node src/assets/fonts/update.mjs",
     "check:migrations": "node supabase/check-migrations.mjs",
     "auth-emails": "node supabase/auth-emails.mts",
     "test": "node --test src/lib/*.test.ts supabase/*.test.mts"

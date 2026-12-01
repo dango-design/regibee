@@ -1,11 +1,10 @@
 // Takes a screenshot of every Storybook story and compares it with the
 // story's baseline in story-screenshots/baselines. See story-screenshots/README.md.
 
-import { expect, test, type APIResponse, type Page } from "@playwright/test";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { BASELINES_DIR, FONT_CACHE_DIR, STORYBOOK_DIR } from "./playwright.config";
+import { BASELINES_DIR, STORYBOOK_DIR } from "./playwright.config";
 
 type IndexEntry = { type: string; id: string; title: string; name: string };
 
@@ -18,9 +17,6 @@ type IndexEntry = { type: string; id: string; title: string; name: string };
 // `async ({ userEvent }) => userEvent.click(...)` throws, and the story was
 // pictured as if it had no play function.
 const ORIGIN = "https://storybook.test";
-
-// Stories load the site's fonts from here (next/font/google in Storybook).
-const FONT_HOST = "fonts.gstatic.com";
 
 // Every story sees this as the current time, so text such as "in 3 days"
 // reads the same on every run.
@@ -73,24 +69,6 @@ function stories(): IndexEntry[] {
   }
   const index = JSON.parse(readFileSync(indexFile, "utf8")) as { entries: Record<string, IndexEntry> };
   return Object.values(index.entries).filter((entry) => entry.type === "story");
-}
-
-// Downloads each font file once for a run and keeps it in the results folder.
-// Every story after that reads the copy, so a run asks Google for a handful of
-// files, not a few for every story. Returns nothing when the download fails.
-async function cachedFont(url: URL, download: () => Promise<APIResponse>): Promise<string | undefined> {
-  const name = createHash("sha256").update(url.href).digest("hex") + path.extname(url.pathname);
-  const file = path.join(FONT_CACHE_DIR, name);
-  if (existsSync(file)) return file;
-  const response = await download().catch(() => undefined);
-  if (!response?.ok()) return undefined;
-  mkdirSync(FONT_CACHE_DIR, { recursive: true });
-  // Write under another name first: the tests run side by side, and one must
-  // never read a file another has half written.
-  const partial = `${file}.${process.pid}.part`;
-  writeFileSync(partial, await response.body());
-  renameSync(partial, file);
-  return file;
 }
 
 // Applied while a screenshot is taken. canvas-confetti draws on a canvas it
@@ -191,13 +169,8 @@ for (const story of stories()) {
         if (!file.startsWith(STORYBOOK_DIR + path.sep) || !existsSync(file)) return route.fulfill({ status: 404 });
         return route.fulfill({ path: file });
       }
-      if (url.hostname === FONT_HOST) {
-        const file = await cachedFont(url, () => route.fetch());
-        if (!file) return route.abort();
-        // A page may only use a font from another site that allows it.
-        return route.fulfill({ path: file, headers: { "access-control-allow-origin": "*" } });
-      }
-      // Nothing else leaves the machine. A story's outside image shows as a
+      // Nothing leaves the machine. The site's fonts are files in the built
+      // Storybook (src/assets/fonts). A story's outside image shows as a
       // broken image on every run, so the picture stays the same.
       return route.abort();
     });
