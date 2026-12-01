@@ -7,6 +7,8 @@
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
+import { getSupportViewer } from "@/lib/support";
+import type { EventDetails } from "@/lib/events";
 import { loadInvitationComments } from "@/lib/event-comments-server";
 import {
   eventTypeLabel,
@@ -149,7 +151,33 @@ export async function loadEventPage(eventId: string): Promise<EventPageData | nu
   if (!viewer) return null;
   const found = await getEventForManager(eventId, viewer.id);
   if (!found) return null;
-  const { event, isOwner } = found;
+  return buildEventPage(found.event, found.isOwner, { id: viewer.id, email: viewer.email ?? null });
+}
+
+/**
+ * An event's manage page as its owner sees it, for the support team's
+ * read-only page (src/app/(protected)/support/events/[eventId]/page.tsx).
+ * Null unless the signed-in account is on the support team, or when the
+ * event doesn't exist.
+ *
+ * Not in src/lib/app-loaders.ts: the phone app has no support pages.
+ */
+export async function loadEventPageForSupport(eventId: string): Promise<EventPageData | null> {
+  if (!(await getSupportViewer())) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(eventId)) return null;
+  const { data: event } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
+  if (!event) return null;
+  const ownerId = event.owner_id as string;
+  const { data: owner } = await supabaseAdmin.auth.admin.getUserById(ownerId);
+  return buildEventPage(event as EventDetails, true, { id: ownerId, email: owner?.user?.email ?? null });
+}
+
+/** Whose view of the event to build, once the caller has checked access. */
+async function buildEventPage(
+  event: EventDetails,
+  isOwner: boolean,
+  viewer: { id: string; email: string | null },
+): Promise<EventPageData> {
 
   const [allGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments] =
     await Promise.all([
@@ -194,7 +222,7 @@ export async function loadEventPage(eventId: string): Promise<EventPageData | nu
     event,
     isOwner,
     viewerId: viewer.id,
-    replyToEmail: viewer.email ?? null,
+    replyToEmail: viewer.email,
     // The host never sees who drew whom, or the wishlists and addresses guests
     // were told only their Secret Santa sees.
     guests: allGuests.map((g) => ({

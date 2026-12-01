@@ -48,7 +48,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 
 ## Support view
 
-- `/support` lets the support team find any account or list and see it as its owner does, without being invited. The code is in `src/lib/support.ts`, `src/app/(protected)/support` and `src/components/support`. The tables are in `20261123064207_support_view.sql`.
+- `/support` lets the support team find any account or list and see it, and the account's events, as their owner does, without being invited. The code is in `src/lib/support.ts`, `src/app/(protected)/support` and `src/components/support`. The tables are in `20261123064207_support_view.sql` and `20261201082711_support_views_events.sql`.
 - An account is on the support team when its confirmed email address is in `support_emails`. Add someone in the Supabase SQL Editor. Never put their address in a migration or any other file, since the repo is public:
 
   ```sql
@@ -58,9 +58,9 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
   `delete from public.support_emails where email = lower('…')` removes one. Either takes effect on their next page load.
 - Everyone else gets the not-found page at `/support`. The account menu's Support link shows only to the team.
 - The pages call `requireSupport` first, then read with the service-role client. There are no access rules (RLS) for the support team, on purpose: a support account's own session can read no more through the anon key, in the browser, the phone app or the extension, than anyone else's. Each support loader checks `getSupportViewer` again, and none of them are in `src/lib/app-loaders.ts`.
-- A list's support page uses `loadListPageForSupport` (`src/lib/list-page.ts`), which builds the same data as the owner's manage page, as the owner sees it. When you change what the owner's page loads, the support page follows.
-- The pages are read-only for now: no button on them changes anything, and server actions still refuse a support account that doesn't manage the list. To let the team change something later, add that one action on purpose, with its own `isSupportAccount` check and a row in `support_views`.
-- Every account or list the team opens is recorded in `support_views`, and so is showing the gifts an owner hid from themselves. If the row can't be saved, the page fails instead of showing the data. Only people with access to the Supabase project can read it, in the SQL Editor; the migration has a sample query. Owners don't see it.
+- A list's support page shows the list's manage page itself, as the owner sees it: `ListManageView` (`src/components/list-manage-view.tsx`) with `readOnly`, loaded by `loadListPageForSupport` (`src/lib/list-page.ts`). An event's support page (`/support/events/<id>`) does the same with `EventManageView` (`src/components/event-manage-view.tsx`) and `loadEventPageForSupport` (`src/lib/events-page.ts`). The managers' pages render the same two views, so a change to either page shows on the support page too. Above it, the support page adds what the owner's page doesn't say: the owner, co-managers, pending invites and old links.
+- The pages are read-only for now. `readOnly` shows every button but makes it unclickable with the HTML `inert` attribute (`ReadOnly`, `src/components/read-only.tsx`). Only the list's tabs and the event's Preview stay live. It leaves out the parts that ask the browser extension to read store pages (filling in details, price checks, Elfster sync), since they'd run with the support account's extension. A new part of either page that does something on its own when the page opens, with no click, needs the same. Server actions still refuse a support account that doesn't manage the list or host the event. To let the team change something later, add that one action on purpose, with its own `isSupportAccount` check and a row in `support_views`.
+- Every account, list or event the team opens is recorded in `support_views`, and so is showing the gifts an owner hid from themselves. If the row can't be saved, the page fails instead of showing the data. Only people with access to the Supabase project can read it, in the SQL Editor; the migration has a sample query. Owners don't see it.
 - The support pages show gift ideas and account levels, which the rest of the site shows only to the gift idea's owner, or to nobody.
 - The privacy policy's security section says the support team can access the information in an account. Describe the team by its role ("our support team"), not by how many people are on it.
 
@@ -319,7 +319,7 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 
 - `.github/workflows/chromatic.yml` runs Chromatic on every push. It snapshots only the stories the commit affects: Chromatic follows imports from each changed file up to the stories that use it (`onlyChanged` in `chromatic.config.json`).
 - Chromatic's accessibility tests are turned off on the project's Manage page, since 2026-11-24. They cost a second snapshot for every story. `@storybook/addon-a11y` is still installed, so the Accessibility panel works in local Storybook.
-- Chromatic snapshots 316 of the 495 stories, one snapshot each. The rest have `parameters: { chromatic: { disableSnapshot: true } }`: they still show in Storybook, but Chromatic takes no picture of them and doesn't run their `play` function. They are states close to one that is snapshotted, such as a second phone view or another occasion's wording.
+- Chromatic snapshots 318 of the 500 stories, one snapshot each. The rest have `parameters: { chromatic: { disableSnapshot: true } }`: they still show in Storybook, but Chromatic takes no picture of them and doesn't run their `play` function. They are states close to one that is snapshotted, such as a second phone view or another occasion's wording.
 - When you add stories, leave snapshots on for the ones that show a different layout or a state people often reach: the default, empty, an error, an open dialog, one phone view. Turn them off for the others. Every story file keeps at least one snapshot.
 - A phone story picks its width twice: `globals: { viewport: { value: "mobile1" } }` for Storybook and the story screenshots, and `parameters: { chromatic: { modes: PHONE_MODES } }` (`src/stories/viewports.ts`) for Chromatic. Without a mode, Chromatic lists the story at 1200px. A story with one mode gets one snapshot, at that mode's width, in place of the 1200px one. `DESKTOP_MODES` goes with the `desktop` viewport (1280px). A snapshotted story whose viewport and mode don't match fails the **Story screenshots** check.
 - Chromatic's docs say it reads a story's viewport global. On this project it doesn't: with `parameters.viewport.options` set in `.storybook/preview.ts`, builds still listed every phone story at 1200px. A story given a mode showed at the mode's width, even on a build taken while Chromatic was paused (checked 2026-11-28).
@@ -419,6 +419,15 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - Nothing is sent without a key. On Vercel, set `NEXT_PUBLIC_POSTHOG_KEY` (the production project's token, `phc_…`) for production only, so previews and local runs send nothing. Account deletion needs `POSTHOG_PERSONAL_API_KEY` (a personal API key with the `person:write` scope) and `POSTHOG_PROJECT_ID`. The app reads `EXPO_PUBLIC_POSTHOG_KEY` from its EAS environment: the production project's token in `production`, the second project's in `preview`, and none in `development`.
 - Each PostHog project needs these settings, or the privacy policy is wrong: "Enable cookieless tracking" on (without it, PostHog drops the website's events), "Discard client IP data" on, and session recording, surveys and heatmaps off.
 - A new event or property is a change to what we collect, so it goes with a privacy policy change too.
+
+## Search engines
+
+- Google lists the pages in `src/app/sitemap.ts` and stays out of the paths in `src/app/robots.ts`. Both build addresses from `SITE_ORIGIN` (`src/lib/site-origin.ts`), the www address that regibee.com redirects to.
+- The occasion pages (`/baby-registry`, `/wishlist`, `/invitations`, `/gift-exchange`) are for people who don't know Regibee yet. Their words are in `src/lib/occasion-pages.ts`, and the home page and the footer link all of them. Every feature they list must work today, so check the code before adding one. Add the extension and the phone app once their store listings are public.
+- Every public page sets its own title and description. Without them, Google writes its own from the page's text: before this, the demo dashboard showed in search as "This is a demo dashboard". A client component can't set a title, so a small `layout.tsx` or a server `page.tsx` beside it does.
+- The demo's layout keeps its pages out of search (`noindex`). Only `/demo` and `/demo/dashboard`, which the home page links, ask to be indexed.
+- Don't block `/r`, `/e` or `/u` in robots.txt. A list, event or profile that shouldn't be in search says so on its own page, and a crawler blocked by robots.txt never reads that.
+- A new public page that describes Regibee goes in the sitemap.
 
 ## Privacy policy
 
