@@ -50,6 +50,7 @@ import {
   errorMessage,
   estimateTax,
   listNames,
+  saveTaxZip,
   removeItemWording,
   useAddItem,
   useAddItemToList,
@@ -62,6 +63,7 @@ import {
 } from "@/lib/data";
 import { formatGiftDate, giftActivityTag } from "@shared/gifts";
 import { suggestCategory } from "@shared/item-categories";
+import { fiveDigitZip } from "@shared/list-setup";
 import { checklistEntry, countedEntry } from "@shared/checklist-matching";
 import { NavRow } from "@/components/nav-row";
 import { formatPrice, parsePrice } from "@/lib/format";
@@ -203,6 +205,13 @@ export function ItemEditor({
   const [suggestedCategory, setSuggestedCategory] = useState<string | null>(null);
   // The price before estimated sales tax was added, as the website's add dialog shows it.
   const [taxInfo, setTaxInfo] = useState<{ original: string; rate: number } | null>(null);
+  // The sales tax prompt: what's typed, the zip code it saved, and how that went.
+  const [zipText, setZipText] = useState("");
+  const [savedZip, setSavedZip] = useState<string | null>(null);
+  const [zipSaving, setZipSaving] = useState(false);
+  const [zipError, setZipError] = useState<string | null>(null);
+  const [noTaxThere, setNoTaxThere] = useState(false);
+  const latestZip = useRef("");
   const [uploading, setUploading] = useState(false);
   const [showImageLink, setShowImageLink] = useState(false);
   // Editing: what the last read replaced, for the "Was … · Undo" lines.
@@ -247,7 +256,10 @@ export function ItemEditor({
   // Store registries are for baby registries only, as on the website.
   const linkedRegistries = detail.data?.linkedRegistries ?? null;
   // A list with a zip code adds estimated sales tax to what the owner bought.
-  const zipCode = detail.data?.zipCode ?? null;
+  // A list without one asks for it once an item is marked as bought, as the
+  // website's dialogs do (TaxZipPrompt).
+  const zipCode = detail.data?.zipCode ?? savedZip;
+  const askForZip = Boolean(detail.data?.askForZip) && bought && !zipCode;
   // The other lists it's on: the ones the list knows of, then any just added.
   const otherLists = [
     ...(item?.otherLists ?? []),
@@ -398,7 +410,7 @@ export function ItemEditor({
       let nextPrice = product.price.toFixed(2);
       let nextTax: { original: string; rate: number } | null = null;
       // Sales tax goes on what the owner already bought, when the list has a zip code.
-      if (item?.is_parent_purchased && zipCode) {
+      if (bought && zipCode) {
         const result = await estimateTax(zipCode, product.price).catch(() => null);
         if (result) {
           nextTax = { original: nextPrice, rate: result.taxRate };
@@ -443,7 +455,52 @@ export function ItemEditor({
     setPriceText(result.priceWithTax);
     setTaxInfo({ original: price.toFixed(2), rate: result.taxRate });
   }
-  const taxApplies = mode === "edit" ? Boolean(item?.is_parent_purchased) : bought;
+  const taxApplies = bought;
+
+  /**
+   * Marking the item as bought adds tax to a price that's already there, and
+   * unmarking it takes the tax off. An item that was bought when the form
+   * opened may have tax in its price already, so it gets none here.
+   */
+  function changeBought(next: boolean) {
+    setBought(next);
+    if (!next) {
+      if (taxInfo) setPriceText(taxInfo.original);
+      setTaxInfo(null);
+      return;
+    }
+    const value = parsePrice(priceText);
+    if (value != null && value > 0 && !taxInfo && !item?.is_parent_purchased) addTax(value);
+  }
+
+  /** A full zip code in the prompt is saved to the list, and adds tax to the price. */
+  async function changeZip(text: string) {
+    const digits = text.replace(/\D/g, "").slice(0, 5);
+    setZipText(digits);
+    setZipError(null);
+    latestZip.current = digits;
+    const full = fiveDigitZip(digits);
+    if (!full || !registryId) return;
+    setZipSaving(true);
+    const value = parsePrice(priceText);
+    const result = await saveTaxZip(registryId, full, value != null && value > 0 ? value : null).catch(() => ({
+      error: "Couldn't save the zip code. Try again.",
+    }));
+    if (latestZip.current !== digits) return;
+    setZipSaving(false);
+    if (result.error !== null) {
+      setZipError(result.error);
+      return;
+    }
+    setSavedZip(result.zipCode);
+    if (result.tax && value != null) {
+      setPriceText(result.tax.priceWithTax);
+      setTaxInfo({ original: value.toFixed(2), rate: result.tax.taxRate });
+    } else if (value != null && value > 0) {
+      setNoTaxThere(true);
+    }
+    detail.refetch();
+  }
 
   /** Puts the item on another of the owner's lists as well. The form stays open. */
   function addToAnotherList(list: { id: string; title: string }) {
@@ -1083,8 +1140,28 @@ export function ItemEditor({
             }
             description={mode === "edit" ? copyForRegistry(detail.data?.registry).selfPurchasedGuests : undefined}
             value={bought}
-            onValueChange={setBought}
+            onValueChange={changeBought}
           />
+          {askForZip ? (
+            <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
+              <Field
+                label="Zip code, to add sales tax"
+                value={zipText}
+                onChangeText={changeZip}
+                placeholder="12345"
+                keyboardType="number-pad"
+                autoComplete="postal-code"
+                maxLength={5}
+                error={zipError}
+                hint={zipSaving ? "Adding tax…" : undefined}
+              />
+            </View>
+          ) : null}
+          {bought && noTaxThere && !taxInfo ? (
+            <Text variant="footnote" tone="tertiary" style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
+              No sales tax there.
+            </Text>
+          ) : null}
           <Divider inset={52} />
           <SwitchRow
             icon="refresh"

@@ -9,6 +9,7 @@ import type {
   ListPageMissingDetails,
   ListPageSuggestion,
 } from "@shared/list-page-types";
+import type { SetupStep } from "@shared/list-setup";
 import type { ListOccasion } from "@shared/occasions";
 import type { RetailerRegistry, StoreId } from "@shared/retailers";
 import type { StorePerksRow } from "@shared/store-perks";
@@ -201,6 +202,13 @@ export interface RegistryDetail {
   readyPerkCount: number;
   /** Set when the list adds estimated sales tax to what the owner bought. */
   zipCode: string | null;
+  /** No zip code is saved, so marking an item as bought asks for one, to add sales tax. */
+  askForZip: boolean;
+  /**
+   * The "Finish setting up" card (@shared/list-setup), or null once it's
+   * dismissed or done. `boughtItemId` is the item its bought step opens.
+   */
+  setup: { steps: SetupStep[]; boughtItemId: string | null } | null;
   canPlanEvents: boolean;
   eventPromptDismissed: boolean;
   showPlanEventButton: boolean;

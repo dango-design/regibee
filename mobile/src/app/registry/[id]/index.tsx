@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatShortEventDate, eventTypeLabel } from "@shared/events";
 import { LIST_ACCESS, PROFILE_AUDIENCE, listAccess, listVisibility, profileAudience } from "@shared/list-access";
 import { headerChoice, listHeader, type ListHeader as BandHeader } from "@shared/list-headers";
+import type { SetupStepId } from "@shared/list-setup";
 import { copyForRegistry } from "@shared/registry-copy";
 import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
@@ -55,12 +56,14 @@ import {
   Text,
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
+import { ListSetupCard } from "@/components/list-setup-card";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import {
   errorMessage,
   removeItemWording,
   useDeleteItem,
   useDismissEventPrompt,
+  useListSetup,
   useMoveItem,
   placeOf,
   useRegistry,
@@ -95,6 +98,7 @@ export default function RegistryScreen() {
   const [scrolled, setScrolled] = useState(false);
   const sortItems = useSortIntoCategories(id);
   const moveFunds = useSetFundsPosition(id);
+  const listSetup = useListSetup(id);
   const undoSort = useUndoCategorySort(id);
 
   const { mutate: toggleItem } = useToggleItem();
@@ -228,8 +232,25 @@ export default function RegistryScreen() {
     }
     Share.share(
       Platform.OS === "ios" ? { url: shareUrl, message: r.title } : { message: `${r.title}\n${shareUrl}`, title: r.title }
-    );
+    )
+      .then((result) => {
+        // Sharing the link ticks the setup card's Share step, as copying it does on the website.
+        const waiting = data?.setup?.steps.some((step) => step.id === "share" && !step.done);
+        if (waiting && result.action === Share.sharedAction) listSetup.mutate({ shared: true });
+      })
+      .catch(() => {});
   }
+
+  // What each step of "Finish setting up" opens (@shared/list-setup).
+  const boughtItemId = data.setup?.boughtItemId;
+  const setupActions: Partial<Record<SetupStepId, () => void>> = {
+    item: addItem,
+    bought: boughtItemId
+      ? () => router.push({ pathname: "/item/[id]", params: { id: boughtItemId, registryId: r.id } })
+      : undefined,
+    payments: openSettings,
+    share: shareRegistry,
+  };
 
   // The tools that don't need a row on the card live here.
   const moreChoices: HeaderMenuChoice[] = [
@@ -291,6 +312,7 @@ export default function RegistryScreen() {
         categoryFilter={categoryFilter}
         onCategory={setCategoryFilter}
         bandTop={insets.top}
+        setupActions={setupActions}
         notice={
           update === "failed" ? (
             <UpdateFailedNotice title="Couldn't update this list" onRetry={() => registry.refetch()} />
@@ -522,6 +544,7 @@ function ListHeader({
   categoryFilter,
   onCategory,
   bandTop,
+  setupActions,
   notice,
 }: {
   detail: RegistryDetail;
@@ -529,6 +552,8 @@ function ListHeader({
   onCategory: (id: string) => void;
   /** How far the band reaches up behind the header and status bar. */
   bandTop: number;
+  /** What each step of "Finish setting up" opens. */
+  setupActions: Partial<Record<SetupStepId, () => void>>;
   /** Shown under the card, such as when the list couldn't be updated. */
   notice?: React.ReactNode;
 }) {
@@ -540,6 +565,7 @@ function ListHeader({
   // The color and pattern the owner chose on the website (@shared/list-headers).
   const header = listHeader(headerChoice(r.settings));
   const tones = theme.dark ? header.color.dark : header.color.light;
+  const setup = useListSetup(r.id);
 
   return (
     <View style={{ paddingBottom: spacing.sm }}>
@@ -576,6 +602,18 @@ function ListHeader({
         <SummaryCard detail={detail} />
         {notice ? <View style={{ paddingTop: spacing.md }}>{notice}</View> : null}
       </View>
+
+      {detail.setup ? (
+        <View style={[column(), { marginTop: spacing.lg }]}>
+          <ListSetupCard
+            steps={detail.setup.steps}
+            actions={setupActions}
+            onDismiss={() =>
+              setup.mutate({ dismissed: true }, { onError: (e) => Alert.alert("Couldn't hide it", errorMessage(e)) })
+            }
+          />
+        </View>
+      ) : null}
 
       {usedCategories.length > 1 ? (
         <View style={{ paddingTop: spacing.lg }}>

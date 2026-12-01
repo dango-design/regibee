@@ -29,6 +29,7 @@ import { copyFor } from "@/lib/registry-copy";
 import { detectStore, type RetailerRegistry, type StoreId } from "@/lib/retailers";
 import { findSharedLink, nameFromProductUrl } from "@/lib/shared-link";
 import { StoreLinkNotice } from "@/components/store-link-notice";
+import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
 import { ItemImageField } from "@/components/item-image-field";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 
@@ -50,6 +51,8 @@ interface AddItemDialogProps {
   registryId: string;
   categories: Category[];
   zipCode?: string;
+  /** The list has no zip code, so marking the item as bought asks for one (TaxZipPrompt). */
+  askForZip?: boolean;
   registryType?: RegistryType;
   eventType?: PersonalEventType | null;
   defaultValues?: {
@@ -123,7 +126,8 @@ const NEW_CATEGORY_KEY = "__new_category__";
 export function AddItemDialog({
   registryId: defaultRegistryId,
   categories: defaultCategories,
-  zipCode,
+  zipCode: listZipCode,
+  askForZip = false,
   registryType: defaultRegistryType = "baby",
   eventType: defaultEventType = null,
   defaultValues,
@@ -157,6 +161,10 @@ export function AddItemDialog({
   const [parentPurchased, setParentPurchased] = useState(false);
   const [openToUsed, setOpenToUsed] = useState(false);
   const [taxInfo, setTaxInfo] = useState<{ original: string; rate: number } | null>(null);
+  // The zip code the sales tax prompt saved, until the page's own arrives.
+  const [savedZip, setSavedZip] = useState<string | null>(null);
+  const [noTaxThere, setNoTaxThere] = useState(false);
+  const zipCode = listZipCode ?? savedZip ?? undefined;
   const [title, setTitle] = useState(openWithLink?.title || defaultValues?.title || "");
   const [price, setPrice] = useState(defaultValues?.price ? parseFloat(defaultValues.price).toFixed(2) : "");
   const [imageUrl, setImageUrl] = useState("");
@@ -220,6 +228,38 @@ export function AddItemDialog({
   const handlePriceChange = (val: string) => {
     setPrice(val);
     setTaxInfo(null);
+  };
+
+  /**
+   * Marking the item as bought adds estimated sales tax to a price that's
+   * already filled in, and unmarking it takes the tax off again.
+   */
+  const changeParentPurchased = async (bought: boolean) => {
+    setParentPurchased(bought);
+    if (!bought) {
+      if (taxInfo) setPrice(taxInfo.original);
+      setTaxInfo(null);
+      return;
+    }
+    const parsed = parseFloat(price);
+    if (!zipCode || taxInfo || isNaN(parsed) || parsed <= 0) return;
+    const result = await estimateTax(zipCode, parsed);
+    if (result) {
+      setPrice(result.priceWithTax);
+      setTaxInfo({ original: parsed.toFixed(2), rate: result.taxRate });
+    }
+  };
+
+  /** The sales tax prompt saved a zip code: add the tax to the price. */
+  const handleZipSaved = ({ zipCode: zip, tax }: SavedTaxZip) => {
+    setSavedZip(zip);
+    const parsed = parseFloat(price);
+    if (tax) {
+      setPrice(tax.priceWithTax);
+      setTaxInfo({ original: parsed.toFixed(2), rate: tax.taxRate });
+    } else if (parsed > 0) {
+      setNoTaxThere(true);
+    }
   };
 
   const handlePriceBlur = async () => {
@@ -397,6 +437,7 @@ export function AddItemDialog({
     setParentPurchased(false);
     setOpenToUsed(false);
     setTaxInfo(null);
+    setNoTaxThere(false);
     setTitle(defaultValues?.title || "");
     setPrice(defaultValues?.price ? parseFloat(defaultValues.price).toFixed(2) : "");
     setImageUrl("");
@@ -728,9 +769,17 @@ export function AddItemDialog({
             name="isParentPurchased"
             value="true"
             isSelected={parentPurchased}
-            onChange={setParentPurchased}
+            onChange={changeParentPurchased}
             label={copy.selfPurchaseButton}
           />
+          {parentPurchased && askForZip && !saveTo && !zipCode && (
+            <div className="pl-6">
+              <TaxZipPrompt registryId={defaultRegistryId} price={price} onSaved={handleZipSaved} />
+            </div>
+          )}
+          {parentPurchased && noTaxThere && !taxInfo && (
+            <p className="pl-6 text-xs text-tertiary">No sales tax there.</p>
+          )}
 
           <Checkbox
             name="isOpenToUsed"
