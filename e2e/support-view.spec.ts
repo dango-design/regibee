@@ -5,7 +5,16 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
-import { createAccount, createWishlist, db, reserveGift, signIn, uniqueEmail, waitForReact } from "./fixtures";
+import {
+  createAccount,
+  createRegistryWithItem,
+  createWishlist,
+  db,
+  reserveGift,
+  signIn,
+  uniqueEmail,
+  waitForReact,
+} from "./fixtures";
 import { localSupabase } from "./local-supabase";
 
 async function supportViews(supportUserId: string) {
@@ -114,6 +123,32 @@ test("the support team sees any account and list, read only, and each look is re
   await expect(page.getByText("Glinda Guest")).toBeVisible();
   await expect(page.getByText(guestEmail)).toBeVisible();
 
+  // The list's Settings page opens from the list's support page, as the owner
+  // sees it, with its managers. Nothing on it can be clicked either.
+  await page.goto(`/support/lists/${registry.id}`);
+  await page.locator(`a[href="/support/lists/${registry.id}/settings"]`).click();
+  await expect(page.getByRole("heading", { name: "Registry Settings" })).toBeVisible();
+  await expect(page.locator('input[name="title"]')).toHaveValue(registry.title);
+  await expect(page.getByText(owner.email)).toBeVisible();
+  await expect(page.locator("[inert]").getByText("Save changes").first()).toBeAttached();
+  expect(await liveEditButtons(page)).toEqual([]);
+  // A wishlist has no checklist, so its support page doesn't link one.
+  await expect(page.locator(`a[href="/support/lists/${registry.id}/checklist"]`)).toHaveCount(0);
+  // The support pages have a loading screen, so the not-found page answers 200.
+  await page.goto(`/support/lists/${registry.id}/checklist`);
+  await expect(page.getByRole("heading", { name: "This page could not be found." })).toBeVisible();
+
+  // A baby registry's checklist opens as its managers see it. Its filters
+  // still work, and adding from it doesn't.
+  const baby = await createRegistryWithItem();
+  await page.goto(`/support/lists/${baby.registry.id}`);
+  await page.locator(`a[href="/support/lists/${baby.registry.id}/checklist"]`).click();
+  await expect(page.getByRole("heading", { name: "Checklist" })).toBeVisible();
+  const all = page.getByRole("button", { name: "All", exact: true });
+  await all.click();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  expect(await liveEditButtons(page)).toEqual([]);
+
   // The owner's event opens from their account as the owner sees it.
   await page.goto(`/support/users/${owner.id}`);
   await page.getByRole("link", { name: new RegExp(event.title) }).click();
@@ -137,6 +172,12 @@ test("the support team sees any account and list, read only, and each look is re
     { what: "account", account_id: owner.id, registry_id: null, event_id: null },
     { what: "list", account_id: owner.id, registry_id: registry.id, event_id: null },
     { what: "hidden_gifts", account_id: owner.id, registry_id: registry.id, event_id: null },
+    // The list's page again, then its Settings page.
+    { what: "list", account_id: owner.id, registry_id: registry.id, event_id: null },
+    { what: "list", account_id: owner.id, registry_id: registry.id, event_id: null },
+    // The baby registry's page, then its checklist.
+    { what: "list", account_id: baby.owner.id, registry_id: baby.registry.id, event_id: null },
+    { what: "list", account_id: baby.owner.id, registry_id: baby.registry.id, event_id: null },
     { what: "account", account_id: owner.id, registry_id: null, event_id: null },
     { what: "event", account_id: owner.id, registry_id: null, event_id: event.id },
   ]);

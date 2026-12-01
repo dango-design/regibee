@@ -21,20 +21,29 @@ export function RegistryGroupsCard({
   registryId,
   loadAction = getRegistryGroupChoices,
   saveAction = setRegistryGroups,
+  initial,
 }: {
   registryId: string;
+  /**
+   * The owner's groups and the ones the list is shared with, already loaded.
+   * The support team's copy of the page passes them, since loadAction only
+   * answers the owner.
+   */
+  initial?: { groups: GroupSummary[]; sharedWith: string[] };
   /** Reads the owner's groups. Stories pass a stand-in. */
   loadAction?: LoadAction;
   /** Saves the choice. Stories pass a stand-in. */
   saveAction?: SaveAction;
 }) {
-  const [groups, setGroups] = useState<GroupSummary[] | null>(null);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [groups, setGroups] = useState<GroupSummary[] | null>(initial?.groups ?? null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set(initial?.sharedWith));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
+  const preloaded = initial !== undefined;
   useEffect(() => {
+    if (preloaded) return;
     let live = true;
     loadAction(registryId).then((result) => {
       if (!live) return;
@@ -49,7 +58,7 @@ export function RegistryGroupsCard({
     return () => {
       live = false;
     };
-  }, [registryId, loadAction]);
+  }, [registryId, loadAction, preloaded]);
 
   const toggle = (groupId: string, on: boolean) => {
     setSaved(false);

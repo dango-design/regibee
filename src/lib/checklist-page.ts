@@ -4,10 +4,12 @@
 // here, so they count the same things.
 //
 // Server-only: it reads with the service-role client after checking that the
-// signed-in user manages the list.
+// signed-in user manages the list, or is on the support team
+// (loadChecklistPageForSupport).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getSessionUser } from "@/lib/viewer";
+import { getSupportViewer } from "@/lib/support";
 import { loadListItems } from "@/lib/list-items";
 import { checklistStatus, countedEntry, type ChecklistCandidate } from "@/lib/checklist-matching";
 import type { ChecklistPageData, ChecklistPageThing } from "@/lib/checklist-page-types";
@@ -52,7 +54,37 @@ export async function loadChecklistPage(registryId: string): Promise<ChecklistPa
     .maybeSingle();
   if (!registry || registry.registry_type !== "baby") return null;
   if (!(await managesList(registryId, user.id, registry.owner_id as string))) return null;
+  return buildChecklistPage(registry);
+}
 
+/**
+ * A baby registry's checklist as its managers see it, for the support team's
+ * read-only page (src/app/(protected)/support/lists/[registryId]/checklist).
+ * Null unless the signed-in account is on the support team, or when the list
+ * doesn't exist or isn't a baby registry.
+ *
+ * Not in src/lib/app-loaders.ts: the phone app has no support pages.
+ */
+export async function loadChecklistPageForSupport(
+  registryId: string,
+): Promise<{ page: ChecklistPageData; ownerId: string } | null> {
+  if (!(await getSupportViewer())) return null;
+  const { data: registry } = await supabaseAdmin
+    .from("registries")
+    .select("id, title, owner_id, registry_type, settings")
+    .eq("id", registryId)
+    .maybeSingle();
+  if (!registry || registry.registry_type !== "baby") return null;
+  return { page: await buildChecklistPage(registry), ownerId: registry.owner_id as string };
+}
+
+/** The checklist page's data, once the caller has checked who's asking. */
+async function buildChecklistPage(registry: {
+  id: string;
+  title: string;
+  settings: unknown;
+}): Promise<ChecklistPageData> {
+  const registryId = registry.id;
   // "*", so the page still loads before the checklist_entries migration runs.
   const [items, { data: funds, error: fundsError }, { data: categories, error: categoriesError }] = await Promise.all([
     loadListItems<ItemRow>(registryId, "*"),
