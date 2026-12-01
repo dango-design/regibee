@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useId, useOptimistic, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
-import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, ImagePlus, Images, Info, ListPlus, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, ImagePlus, Images, Info, ListPlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Clipboard, DotsHorizontal, Link01 } from "@untitledui/icons";
 import { Button as AriaButton, SubmenuTrigger } from "react-aria-components";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import type { PersonalEventType, RegistryType } from "@/lib/types";
 import { classifyStoreLink, type RetailerRegistry, type StoreId } from "@/lib/retailers";
 import { cn } from "@/lib/utils";
 import { StoreLinkNotice } from "@/components/store-link-notice";
+import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
 import { ItemImage } from "@/components/item-image";
 import { readLinkMessages, storeNameForLink } from "@/components/add-item-dialog";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
@@ -79,6 +80,10 @@ interface EditItemDialogProps {
   registryId: string;
   categories: Category[];
   zipCode?: string;
+  /** The list has no zip code, so marking the item as bought asks for one (TaxZipPrompt). */
+  askForZip?: boolean;
+  /** Open on what the guest options mean. The setup card's "Show me" does (src/lib/show-item-event.ts). */
+  showGuestHelp?: boolean;
   registryType?: RegistryType;
   eventType?: PersonalEventType | null;
   open: boolean;
@@ -161,8 +166,13 @@ function openableLink(raw: string): string | null {
   }
 }
 
-/** A guest option the owner turns on or off, like Most wanted. */
-function TogglePill({
+/**
+ * A guest option the owner turns on or off, like Most wanted. It is a
+ * setting, not an action, so it is a filled chip with square-ish corners and
+ * no outline. That keeps it from looking like the outlined, round buttons in
+ * the footer. A check shows when it is on.
+ */
+function ToggleChip({
   pressed,
   onPress,
   children,
@@ -171,19 +181,18 @@ function TogglePill({
   onPress: () => void;
   children: ReactNode;
 }) {
-  const Icon = pressed ? Check : Plus;
   return (
     <AriaButton
       aria-pressed={pressed}
       onPress={onPress}
       className={cn(
-        "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold outline-brand transition duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 pressing:scale-[0.97] max-sm:min-h-11",
+        "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium outline-brand transition duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11",
         pressed
-          ? "border-brand bg-brand-primary text-brand-secondary hover:bg-brand-secondary"
-          : "border-primary bg-primary text-secondary hover:bg-primary_hover pressing:bg-tertiary",
+          ? "bg-brand-secondary text-brand-primary hover:bg-brand-secondary/75"
+          : "bg-tertiary text-secondary hover:bg-quaternary pressing:bg-quaternary",
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {pressed && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
       {children}
     </AriaButton>
   );
@@ -221,7 +230,9 @@ export function EditItemDialog({
   item,
   registryId,
   categories: initialCategories,
-  zipCode,
+  zipCode: listZipCode,
+  askForZip = false,
+  showGuestHelp = false,
   registryType = "baby",
   eventType = null,
   open,
@@ -266,6 +277,13 @@ export function EditItemDialog({
   const [imageUrl, setImageUrl] = useState(item.image_url || "");
   const [externalUrl, setExternalUrl] = useState(item.external_url || "");
   const [taxInfo, setTaxInfo] = useState<{ original: string; rate: number } | null>(null);
+  // The zip code the sales tax prompt saved, until the page's own arrives.
+  const [savedZip, setSavedZip] = useState<string | null>(null);
+  const [noTaxThere, setNoTaxThere] = useState(false);
+  const zipCode = listZipCode ?? savedZip ?? undefined;
+  useEffect(() => {
+    if (open && showGuestHelp) setGuestInfoOpen(true);
+  }, [open, showGuestHelp]);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [categoryId, setCategoryId] = useState<string | undefined>(
     item.category_id ?? undefined,
@@ -339,11 +357,44 @@ export function EditItemDialog({
     setTaxInfo(null);
   };
 
+  /**
+   * Marking the item as bought adds estimated sales tax to its price, and
+   * unmarking it takes that tax off again. An item that was already bought
+   * when the dialog opened may have tax in its price, so it gets none here.
+   */
+  const changeParentPurchased = async (bought: boolean) => {
+    setParentPurchased(bought);
+    if (!bought) {
+      if (taxInfo) setPrice(taxInfo.original);
+      setTaxInfo(null);
+      return;
+    }
+    const parsed = parseFloat(price);
+    if (item.is_parent_purchased || !zipCode || taxInfo || isNaN(parsed) || parsed <= 0) return;
+    const result = await estimateTax(zipCode, parsed);
+    if (result) {
+      setPrice(result.priceWithTax);
+      setTaxInfo({ original: parsed.toFixed(2), rate: result.taxRate });
+    }
+  };
+
+  /** The sales tax prompt saved a zip code: add the tax to the price. */
+  const handleZipSaved = ({ zipCode: zip, tax }: SavedTaxZip) => {
+    setSavedZip(zip);
+    const parsed = parseFloat(price);
+    if (tax) {
+      setPrice(tax.priceWithTax);
+      setTaxInfo({ original: parsed.toFixed(2), rate: tax.taxRate });
+    } else if (parsed > 0) {
+      setNoTaxThere(true);
+    }
+  };
+
   const handlePriceBlur = async () => {
     if (!price) return;
     const parsed = parseFloat(price);
     if (isNaN(parsed) || parsed <= 0) return;
-    if (!item.is_parent_purchased || !zipCode || taxInfo) {
+    if (!parentPurchased || !zipCode || taxInfo) {
       setPrice(parsed.toFixed(2));
       return;
     }
@@ -421,7 +472,7 @@ export function EditItemDialog({
     if (result.price) {
       let nextPrice = parseFloat(result.price).toFixed(2);
       let nextTax: { original: string; rate: number } | null = null;
-      if (item.is_parent_purchased && zipCode) {
+      if (parentPurchased && zipCode) {
         const taxResult = await estimateTax(zipCode, parseFloat(result.price));
         if (!stillCurrent()) return;
         if (taxResult) {
@@ -691,6 +742,7 @@ export function EditItemDialog({
     setImageUrl(item.image_url || "");
     setExternalUrl(item.external_url || "");
     setTaxInfo(null);
+    setNoTaxThere(false);
     setCategoryId(item.category_id ?? undefined);
     setLinkOpen(!item.external_url);
     setLinkBefore(null);
@@ -1233,25 +1285,31 @@ export function EditItemDialog({
                   </Tooltip>
                 </div>
                 <div role="group" aria-labelledby={`${uid}-guests`} className="flex flex-wrap gap-1.5">
-                  <TogglePill
+                  <ToggleChip
                     pressed={mostWanted}
                     onPress={() => setMostWanted((on) => !on)}
                   >
                     Most wanted
-                  </TogglePill>
-                  <TogglePill
+                  </ToggleChip>
+                  <ToggleChip
                     pressed={openToUsed}
                     onPress={() => setOpenToUsed((on) => !on)}
                   >
                     Open to hand-me-downs
-                  </TogglePill>
-                  <TogglePill
+                  </ToggleChip>
+                  <ToggleChip
                     pressed={parentPurchased}
-                    onPress={() => setParentPurchased((on) => !on)}
+                    onPress={() => changeParentPurchased(!parentPurchased)}
                   >
                     {copy.selfPurchasedToggle}
-                  </TogglePill>
+                  </ToggleChip>
                 </div>
+                {parentPurchased && askForZip && !zipCode && (
+                  <TaxZipPrompt registryId={registryId} price={price} onSaved={handleZipSaved} />
+                )}
+                {parentPurchased && noTaxThere && !taxInfo && (
+                  <p className="text-xs text-tertiary">No sales tax there.</p>
+                )}
                 {guestInfoOpen && (
                   <div id={`${uid}-guests-info`} className="space-y-1 rounded-lg bg-secondary px-3 py-2.5 text-sm text-secondary">
                     {guestHelp.map(([name, what]) => (
@@ -1345,7 +1403,7 @@ export function EditItemDialog({
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown.Root>
-            <Button type="button" variant="outline" onClick={() => changeOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => changeOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>

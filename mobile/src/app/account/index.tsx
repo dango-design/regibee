@@ -1,4 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+// The Account screen: your profile, settings, sign out and deleting the
+// account. It opens from the avatar at the top right of Home, on top of the
+// tabs. The website's Account page is src/components/account-settings.tsx.
+
 import { router } from "expo-router";
 import { useState } from "react";
 import * as Application from "expo-application";
@@ -17,28 +20,19 @@ import { VersionSection } from "@/components/version-section";
 import { useDeleteAccount } from "@/lib/account";
 import { PUSH_SUPPORTED, useNotificationsSwitch } from "@/lib/notifications";
 import { errorMessage } from "@/lib/data";
-import { useAccountPage, useRunPeopleAction } from "@/lib/people-data";
+import { useAccountPage, useMyProfile, useRunPeopleAction } from "@/lib/people-data";
 import { signOut, useSession } from "@/lib/auth";
 import { clearCache } from "@/lib/query";
-import { SITE_URL, supabase } from "@/lib/supabase";
+import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 
 export default function AccountScreen() {
   const theme = useTheme();
   const { session, demo, endDemo } = useSession();
-  const userId = session?.user.id;
-  const profile = useQuery({
-    queryKey: ["profile", userId],
-    enabled: Boolean(userId) && !demo,
-    queryFn: async () => {
-      const { data } = await supabase.from("profiles").select("full_name").eq("id", userId!).single();
-      return { fullName: (data?.full_name as string | null)?.trim() || null };
-    },
-  });
+  // The same name and photo as the avatar at the top of Home. Not loaded in the demo.
+  const profile = useMyProfile();
   const name = demo ? "Remi & Max" : (profile.data?.fullName ?? session?.user.email ?? "You");
-  // The profile photo, from what the website's Account page loads. Not loaded in the demo.
-  const account = useAccountPage();
   const open = (path: string) => WebBrowser.openBrowserAsync(`${SITE_URL}${path}`);
   const deletion = useDeleteAccount();
   const deleteRow = (
@@ -75,10 +69,10 @@ export default function AccountScreen() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: theme.background }}
-      contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
+      contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxl * 2 })}
     >
       <View style={styles.profile}>
-        <ProfileAvatar name={name} photoUrl={demo ? null : account.data?.profile.avatar_url} size={60} />
+        <ProfileAvatar name={name} photoUrl={demo ? null : profile.data?.photoUrl} size={60} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="headline" numberOfLines={1}>
             {name}

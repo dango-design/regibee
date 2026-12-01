@@ -1,10 +1,9 @@
-import { Link, router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
+import { router } from "expo-router";
 import { memo } from "react";
-import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { ownerItemStatus } from "@shared/gifts";
-import { registryStoreFor, type StoreId } from "@shared/retailers";
+import { registryStoreFor, storeListPageFor, type StoreId } from "@shared/retailers";
 
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
@@ -30,21 +29,21 @@ export interface ItemActions {
   /** For an item the owner bought: whether guests can cover it, and whether it counts as gifted. */
   setBoughtChoice: (item: Item, choice: { guestsCanCover?: boolean; markedGifted?: boolean }) => void;
   remove: (item: Item) => void;
+  /** Moves it to another of the list's categories, or to Other with null. */
+  changeCategory: (item: Item, categoryId: string | null) => void;
+  /** Opens the long-press card (src/components/item-quick-actions.tsx). */
+  showQuickActions: (item: Item) => void;
 }
 
 /** The website's item card uses the same tags. */
 const TAG_TONE = { "purchased-by-you": "success", gifted: "success", reserved: "tint" } as const;
-
-function openLink(item: Item) {
-  if (item.external_url) WebBrowser.openBrowserAsync(item.external_url);
-}
 
 /**
  * The website's item card offers "Mark as already bought"
  * only while the item still needs gifts, and "Mark as unpurchased" once
  * it's marked.
  */
-function boughtAction(item: Item, selfPurchaseButton: string) {
+export function boughtAction(item: Item, selfPurchaseButton: string) {
   if (item.is_parent_purchased) return "Mark as unpurchased";
   return item.quantity_fulfilled < item.quantity_needed ? selfPurchaseButton : null;
 }
@@ -54,7 +53,7 @@ function boughtAction(item: Item, selfPurchaseButton: string) {
  * card offers it (@shared/gifts): mark it as gifted, or say whether guests can
  * cover it.
  */
-function boughtChoices(item: Item): { title: string; icon: string; choice: { guestsCanCover?: boolean; markedGifted?: boolean } }[] {
+export function boughtChoices(item: Item): { title: string; icon: string; choice: { guestsCanCover?: boolean; markedGifted?: boolean } }[] {
   if (!item.is_parent_purchased) return [];
   if (item.marked_gifted) return [{ title: "Mark as not gifted", icon: "arrow.uturn.backward", choice: { markedGifted: false } }];
   return [
@@ -66,7 +65,7 @@ function boughtChoices(item: Item): { title: string; icon: string; choice: { gue
 }
 
 /** An item on the owner's other lists only comes off this one, as on the website. */
-function removeLabel(item: Item) {
+export function removeLabel(item: Item) {
   return item.otherLists && item.otherLists.length > 0 ? "Remove from list" : "Remove item";
 }
 
@@ -74,20 +73,6 @@ function removeLabel(item: Item) {
 function alsoOn(lists: string[]) {
   if (lists.length <= 2) return `Also on ${lists.join(" and ")}`;
   return `Also on ${lists[0]} and ${lists.length - 1} more lists`;
-}
-
-/** Long-press options on Android, where there's no native link menu. */
-function showActions(item: Item, actions: ItemActions, selfPurchaseButton: string) {
-  haptic();
-  const bought = boughtAction(item, selfPurchaseButton);
-  Alert.alert(item.title, undefined, [
-    { text: item.is_essential ? "Remove from most wanted" : "Mark most wanted", onPress: () => actions.toggleMostWanted(item) },
-    ...boughtChoices(item).map((c) => ({ text: c.title, onPress: () => actions.setBoughtChoice(item, c.choice) })),
-    ...(bought ? [{ text: bought, onPress: () => actions.toggleBought(item) }] : []),
-    ...(item.external_url ? [{ text: "Shop", onPress: () => openLink(item) }] : []),
-    { text: removeLabel(item), style: "destructive" as const, onPress: () => actions.remove(item) },
-    { text: "Cancel", style: "cancel" as const },
-  ]);
 }
 
 export const ItemRow = memo(function ItemRow({
@@ -122,24 +107,29 @@ export const ItemRow = memo(function ItemRow({
   // Gifts of an item the owner bought go as money, not through the link.
   const registryStore =
     linkedStores && !item.is_parent_purchased ? registryStoreFor(item.external_url, linkedStores) : null;
-  const bought = boughtAction(item, selfPurchaseButton);
+  // The link opens the store's whole registry, so guests have to find the item there.
+  const listPage = linkedStores && !item.is_parent_purchased ? storeListPageFor(item.external_url) : null;
   // The list goes with the item, so the edit form opens it as this list shows
   // it. An item on two lists has a category on each.
   const href = { pathname: "/item/[id]", params: { id: item.id, registryId: item.registry_id } } as const;
 
-  const ios = Platform.OS === "ios";
-  const content = (
+  return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${item.title}${s.tag ? `, ${s.tag.label}` : ""}${check ? `, ${check}` : ""}${item.price ? `, ${formatPrice(item.price)}` : ""}${s.quantity ? `, ${s.quantity}` : ""}${registryStore ? `, counts toward your ${registryStore.name} registry` : ""}${item.is_essential ? ", most wanted" : ""}`}
+      accessibilityLabel={`${item.title}${s.tag ? `, ${s.tag.label}` : ""}${check ? `, ${check}` : ""}${item.price ? `, ${formatPrice(item.price)}` : ""}${s.quantity ? `, ${s.quantity}` : ""}${listPage ? `, link opens the whole ${listPage.name} registry` : registryStore ? `, counts toward your ${registryStore.name} registry` : ""}${item.is_essential ? ", most wanted" : ""}`}
       accessibilityHint="Opens the item to edit it"
-      // On iPhone the Link below opens it and adds the long-press menu.
-      onPress={ios ? undefined : () => router.push(href)}
-      onLongPress={ios ? undefined : () => showActions(item, actions, selfPurchaseButton)}
-      // On iPhone the Link below wraps this, and its trigger drops this
-      // Pressable's style, so the row's layout is on the View inside. The
-      // link shows its own highlight when pressed.
-      style={({ pressed }) => ({ backgroundColor: pressed && !ios ? theme.surfaceAlt : theme.surface })}
+      accessibilityActions={[{ name: "longpress", label: "More actions" }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "longpress") actions.showQuickActions(item);
+      }}
+      onPress={() => router.push(href)}
+      // A little quicker than the system's half second, so it feels instant.
+      delayLongPress={350}
+      onLongPress={() => {
+        haptic();
+        actions.showQuickActions(item);
+      }}
+      style={({ pressed }) => ({ backgroundColor: pressed ? theme.surfaceAlt : theme.surface })}
     >
       <View style={styles.row}>
       <ItemImage uri={item.image_url} size={64} />
@@ -179,7 +169,11 @@ export const ItemRow = memo(function ItemRow({
             {alsoOn(item.otherLists)}
           </Text>
         ) : null}
-        {registryStore ? (
+        {listPage ? (
+          <Text variant="footnote" tone="secondary" numberOfLines={1} style={{ fontWeight: "600" }}>
+            Link opens the whole {listPage.name} registry
+          </Text>
+        ) : registryStore ? (
           <Text variant="footnote" tone="tertiary" numberOfLines={1}>
             Counts toward your {registryStore.name} registry
           </Text>
@@ -189,32 +183,6 @@ export const ItemRow = memo(function ItemRow({
     </Pressable>
   );
 
-  if (!ios) return content;
-
-  return (
-    <Link href={href} asChild>
-      <Link.Trigger>{content}</Link.Trigger>
-      <Link.Menu>
-        <Link.MenuAction
-          title={item.is_essential ? "Remove from most wanted" : "Mark most wanted"}
-          icon={item.is_essential ? "star.slash" : "star"}
-          onPress={() => actions.toggleMostWanted(item)}
-        />
-        {boughtChoices(item).map((c) => (
-          <Link.MenuAction key={c.title} title={c.title} icon={c.icon as never} onPress={() => actions.setBoughtChoice(item, c.choice)} />
-        ))}
-        {bought ? (
-          <Link.MenuAction
-            title={bought}
-            icon={item.is_parent_purchased ? "arrow.uturn.backward" : "bag"}
-            onPress={() => actions.toggleBought(item)}
-          />
-        ) : null}
-        {item.external_url ? <Link.MenuAction title="Shop" icon="safari" onPress={() => openLink(item)} /> : null}
-        <Link.MenuAction title={removeLabel(item)} icon="trash" destructive onPress={() => actions.remove(item)} />
-      </Link.Menu>
-    </Link>
-  );
 });
 
 const styles = StyleSheet.create({

@@ -29,6 +29,7 @@ import { Button, Card, ErrorState, haptic, IconButton, LoadingState, Text } from
 import { errorMessage } from "@/lib/data";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
 import { pickPhoto, uploadEventImage } from "@/lib/photos";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
@@ -40,6 +41,7 @@ export default function EventScreen() {
   const theme = useTheme();
   const page = useEventPage(eventId);
   const pull = usePullToRefresh(page.refetch);
+  const update = useUpdateStatus(page, pull.refreshing);
   const { run } = useRunEventAction();
   const [uploading, setUploading] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -174,6 +176,7 @@ export default function EventScreen() {
       <Stack.Screen
         options={{
           title: event.title,
+          ...updatingHeader(update, theme.textSecondary),
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />
@@ -195,6 +198,7 @@ export default function EventScreen() {
           />
         }
       >
+        {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
         <View style={{ gap: spacing.xs }}>
           <Text variant="footnote" tone="tint" style={{ fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 }}>
             {data.typeLabel}

@@ -14,6 +14,7 @@ import { profileAudienceFields, type ListVisibility, type ProfileAudience } from
 import { FUNDS_POSITION_SETTING, type FundsPosition } from "@shared/gifts";
 import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
 import { orderLists } from "@shared/list-order";
+import { moveInOrder, type DropTarget } from "@shared/manual-order";
 
 import { act, ApiError, form, loadPage, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
@@ -59,13 +60,13 @@ export function useDashboard() {
   });
 }
 
-/** Every list on the home screen, in the person's order. Older servers send no `lists`. */
+/** Every list on Home and the Gift lists tab, in the person's order. Older servers send no `lists`. */
 export function homeLists(data: DashboardData): RegistrySummary[] {
   return data.lists ?? [...data.owned, ...data.shared];
 }
 
 /**
- * Saves the order of the lists on the home screen (listOrder.setListOrder on
+ * Saves the order of the lists on Home and the Gift lists tab (listOrder.setListOrder on
  * the website). The screen shows the new order straight away, and goes back
  * if it doesn't save.
  */
@@ -170,6 +171,9 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     perkEmails: data.perkEmails,
     readyPerkCount: data.readyPerkCount,
     zipCode: data.zipCode ?? null,
+    // Older servers send neither.
+    askForZip: data.askForZip ?? false,
+    setup: data.setup ?? null,
     canPlanEvents: data.canPlanEvents,
     eventPromptDismissed: data.eventPromptDismissed,
     showPlanEventButton: data.showPlanEventButton,
@@ -407,6 +411,47 @@ function boughtChoicePatch(choice: { guestsCanCover?: boolean; markedGifted?: bo
 }
 
 /**
+ * Moves an item on its list: to a new place in the list's order, which
+ * guests see too, and to another category when `categoryId` is given (null
+ * for Other). The website's list page saves its drags the same way
+ * (itemOrder.moveListItem).
+ */
+export function useMoveItem() {
+  return useListChange<{ registryId: string; itemId: string; target: DropTarget; categoryId?: string | null }>(
+    ({ registryId }) => registryId,
+    async ({ registryId, itemId, target, categoryId }) => {
+      if (isDemo()) return demo.moveItem(registryId, itemId, target, categoryId);
+      // Left out, not null, when the category stays: null means Other.
+      await act("itemOrder.moveListItem", registryId, itemId, target, ...(categoryId === undefined ? [] : [categoryId]));
+    },
+    (detail, { itemId, target, categoryId }) => {
+      const byId = new Map(detail.items.map((i) => [i.id, i]));
+      return {
+        ...detail,
+        items: moveInOrder(
+          detail.items.map((i) => i.id),
+          itemId,
+          target
+        ).map((id) => {
+          const item = byId.get(id)!;
+          return id === itemId && categoryId !== undefined ? { ...item, category_id: categoryId } : item;
+        }),
+      };
+    }
+  );
+}
+
+/**
+ * Where an item stays in its list's order: before the item after it, or at
+ * the end. Changing only its category passes this, so it keeps its place.
+ */
+export function placeOf(detail: RegistryDetail, itemId: string): DropTarget {
+  const index = detail.items.findIndex((i) => i.id === itemId);
+  const next = index >= 0 ? detail.items[index + 1] : undefined;
+  return next ? { before: next.id } : { end: true };
+}
+
+/**
  * Takes an item off this list, as the website does: an item that's also on
  * the owner's other lists stays on them. Only an item on no other list is
  * deleted, with guests' gifts on it.
@@ -608,6 +653,17 @@ export async function estimateTax(zipCode: string, price: number) {
   return act<{ priceWithTax: string; taxRate: number } | null>("tax.estimateTax", zipCode, price);
 }
 
+/**
+ * Saves the zip code from the item form's sales tax prompt to the list, and
+ * answers with the tax on the price, as the website's dialogs do
+ * (registry.saveTaxZip). `tax` is null with no price, or no sales tax there.
+ */
+export async function saveTaxZip(registryId: string, zipCode: string, price: number | null) {
+  type Saved = { error: string } | { error: null; zipCode: string; tax: { priceWithTax: string; taxRate: number } | null };
+  if (isDemo()) return { error: null, zipCode, tax: null } as Saved;
+  return act<Saved>("registry.saveTaxZip", registryId, zipCode, price);
+}
+
 // ---------------------------------------------------------------------------
 // Gift funds
 // ---------------------------------------------------------------------------
@@ -798,6 +854,25 @@ export function useDismissEventPrompt(registryId: string) {
       await act("registry.dismissEventPrompt", registryId);
     },
     (detail) => ({ ...detail, eventPromptDismissed: true, showPlanEventButton: detail.linkedEvents.length === 0 })
+  );
+}
+
+/**
+ * Saves a change to the "Finish setting up" card, as the website's does:
+ * `dismissed` hides it for good, and `shared` ticks its Share step.
+ */
+export function useListSetup(registryId: string) {
+  return useListChange<{ dismissed?: true; shared?: true }>(
+    () => registryId,
+    async (change) => {
+      if (isDemo()) return;
+      await act("registry.setListSetup", registryId, change);
+    },
+    (detail, change) => {
+      if (change.dismissed || !detail.setup) return { ...detail, setup: null };
+      const steps = detail.setup.steps.map((step) => (step.id === "share" ? { ...step, done: true } : step));
+      return { ...detail, setup: steps.some((step) => !step.done) ? { ...detail.setup, steps } : null };
+    }
   );
 }
 

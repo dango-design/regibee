@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CalendarHeart, Gift, Plus } from "lucide-react";
+import { CalendarHeart, Gift, Plus, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { AcceptHostInviteButton } from "@/app/host-invite/[token]/accept-host-invite-button";
 import { EventCard, InvitedEventCard, type EventCardProps, type InvitedEventCardProps } from "@/components/event-card";
 
 type HostCard = EventCardProps & { id: string };
@@ -28,6 +29,11 @@ export interface EventsOverviewProps {
    * host's.
    */
   linked?: { id: string; title: string; dateText: string | null; registryTitles: string[]; href: string }[];
+  /**
+   * Invitations to co-host that you haven't accepted. Until you do, the
+   * event isn't among the ones you host.
+   */
+  hostInvites?: { id: string; token: string; title: string; dateText: string | null; inviterName: string }[];
 }
 
 /**
@@ -48,10 +54,39 @@ export function NewEventButton({ basePath = "" }: { basePath?: string }) {
   );
 }
 
+function HostInvites({ invites }: { invites: NonNullable<EventsOverviewProps["hostInvites"]> }) {
+  return (
+    <section aria-labelledby="host-invites-heading" className="mt-8 rounded-2xl bg-brand-primary p-4">
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
+          <UsersRound aria-hidden="true" className="size-4.5 text-brand-tertiary" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="host-invites-heading" className="font-medium text-primary">
+            Co-host invitations
+          </h2>
+          <ul className="mt-2 flex flex-col gap-3">
+            {invites.map((invite) => (
+              <li key={invite.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <p className="min-w-0 text-sm text-secondary">
+                  <strong className="font-medium text-primary">{invite.inviterName}</strong> asked you to co-host{" "}
+                  <strong className="font-medium text-primary">{invite.title}</strong>
+                  {invite.dateText ? ` · ${invite.dateText}` : ""}
+                </p>
+                <AcceptHostInviteButton token={invite.token} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** The Events tab on the dashboard. Its page (dashboard/(tabs)/events) loads the events. */
 function LinkedEvents({ linked }: { linked: NonNullable<EventsOverviewProps["linked"]> }) {
   return (
-    <section aria-labelledby="linked-events-heading" className="mt-8 rounded-2xl bg-blush-50 dark:bg-blush-300/10 p-4">
+    <section aria-labelledby="linked-events-heading" className="rounded-2xl bg-blush-50 dark:bg-blush-300/10 p-4">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
           <Gift aria-hidden="true" className="size-4.5 text-blush-700 dark:text-blush-200" />
@@ -108,24 +143,25 @@ export function EventsOverview({
   invitedPast = [],
   basePath = "",
   linked = [],
+  hostInvites = [],
 }: EventsOverviewProps) {
   const pastEvents = mergePast(past, invitedPast);
   const none = upcoming.length === 0 && invited.length === 0 && pastEvents.length === 0;
 
   return (
-    <div className="container mx-auto px-4 pt-6 pb-8">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          {/* The Events tab is the visible title (see (tabs)/layout.tsx). */}
-          <h1 className="sr-only">Events</h1>
-        </div>
+    <div className="container mx-auto flex flex-col gap-8 px-4 pt-6 pb-8">
+      {/* The Events tab is the visible title (see (tabs)/layout.tsx). */}
+      <h1 className="sr-only">Events</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
         <NewEventButton basePath={basePath} />
       </div>
 
+      {hostInvites.length > 0 && <HostInvites invites={hostInvites} />}
       {linked.length > 0 && <LinkedEvents linked={linked} />}
 
       {none ? (
-        <Card className="mt-8">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <span className="flex size-16 items-center justify-center rounded-full bg-blush-100 dark:bg-blush-300/15">
               <CalendarHeart aria-hidden="true" className="size-8 text-blush-700 dark:text-blush-200" />
@@ -140,7 +176,7 @@ export function EventsOverview({
           </CardContent>
         </Card>
       ) : (
-        <div className="mt-8">
+        <div>
           {upcoming.length > 0 && (
             <EventsSection id="hosting-events-heading" title="Hosting">
               {upcoming.map(({ id, ...card }) => (

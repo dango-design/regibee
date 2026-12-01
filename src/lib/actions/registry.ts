@@ -40,6 +40,8 @@ import {
 import { isUuid } from "@/lib/extension";
 import { gtinChange, normalizeGtin } from "@/lib/gtin";
 import { listsForItems } from "@/lib/list-items";
+import { fiveDigitZip } from "@/lib/list-setup";
+import { getEstimatedTax, isKnownZip } from "@/lib/tax";
 import { checklistEntryNamed, parseChecklistEntry } from "@/lib/checklist-matching";
 import type { RegistryDeletionSummary } from "@/lib/delete-confirmation";
 import { summarizeRegistryDeletion } from "@/lib/registry-deletion-server";
@@ -1407,6 +1409,70 @@ export async function updateZipCode(
   revalidatePath(`/dashboard/registry/${registryId}`);
   revalidatePath(`/dashboard/registry/${registryId}/settings`);
   return { success: true };
+}
+
+/**
+ * Saves the zip code typed into the item dialogs' sales tax prompt, which
+ * shows when an item is marked as bought on a list with none, and turns the
+ * estimates on. With a price, it answers with the tax on it, as estimateTax
+ * does. `tax` is null where there's no sales tax. The phone app calls it too.
+ */
+export async function saveTaxZip(
+  registryId: string,
+  zipCode: string,
+  price?: number | null,
+): Promise<
+  | { error: string }
+  | { error: null; zipCode: string; tax: { priceWithTax: string; taxRate: number } | null }
+> {
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+
+  const zip = typeof zipCode === "string" ? fiveDigitZip(zipCode) : null;
+  if (!zip || !isKnownZip(zip)) return { error: "We don't know that zip code." };
+
+  const supabase = await createClient();
+  const { data: registry } = await supabase.from("registries").select("settings").eq("id", registryId).single();
+  if (!registry) return { error: "Registry not found" };
+
+  const settings = { ...((registry.settings as Record<string, unknown>) || {}), zip_code: zip, tax_enabled: true };
+  const { error } = await supabase.from("registries").update({ settings }).eq("id", registryId);
+  if (error) return { error: error.message };
+
+  const tax = typeof price === "number" && price > 0 ? await getEstimatedTax(zip, price) : null;
+  revalidatePath(`/dashboard/registry/${registryId}`);
+  revalidatePath(`/dashboard/registry/${registryId}/settings`);
+  return { error: null, zipCode: zip, tax };
+}
+
+/**
+ * Saves a change to the "Finish setting up" card on a registry's page
+ * (src/lib/list-setup.ts), for everyone who manages it: `dismissed` hides the
+ * card for good, and `shared` ticks its Share step once someone copied the
+ * link. The phone app calls it too.
+ */
+export async function setListSetup(
+  registryId: string,
+  change: { dismissed?: boolean; shared?: boolean },
+): Promise<{ error: string | null }> {
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+
+  const changes: Record<string, true> = {};
+  if (change?.dismissed === true) changes.setup_dismissed = true;
+  if (change?.shared === true) changes.setup_shared = true;
+  if (Object.keys(changes).length === 0) return { error: "Nothing to change." };
+
+  const supabase = await createClient();
+  const { data: registry } = await supabase.from("registries").select("settings").eq("id", registryId).single();
+  if (!registry) return { error: "Registry not found" };
+
+  const settings = { ...((registry.settings as Record<string, unknown>) || {}), ...changes };
+  const { error } = await supabase.from("registries").update({ settings }).eq("id", registryId);
+  if (error) return { error: error.message };
+
+  revalidatePath(`/dashboard/registry/${registryId}`);
+  return { error: null };
 }
 
 /**

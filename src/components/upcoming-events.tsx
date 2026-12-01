@@ -5,8 +5,17 @@ import { comingUpStatus, daysLeftText, eventDateParts } from "@/lib/events";
 import { countdownLabel, daysUntil } from "@/lib/occasions";
 import { cx } from "@/lib/utils/cx";
 
+/** Where an event opens: its page for a host, else its invitation, on the user's own guest link when they're invited. */
+export function eventHref(event: DashboardEvent, basePath = ""): string {
+  if (event.role === "host") return `${basePath}/dashboard/events/${event.id}`;
+  if (event.role === "guest" && event.guestToken) {
+    return `${basePath}/e/${event.slug}?g=${encodeURIComponent(event.guestToken)}`;
+  }
+  return `${basePath}/e/${event.slug}`;
+}
+
 /**
- * "Coming up" on the My registries tab: the next few events as an agenda,
+ * "Coming up" on Home: the next few events as an agenda,
  * one row per event with its date at the left. Events are plain rows and
  * lists are cards with a colored cover (dashboard-registry-card.tsx), so the
  * two read as different things: dates to keep, and lists to look after. The
@@ -41,12 +50,7 @@ export function UpcomingEvents({
     >
       <ul>
         {events.map((event, index) => {
-          const href =
-            event.role === "host"
-              ? `${basePath}/dashboard/events/${event.id}`
-              : event.role === "guest" && event.guestToken
-                ? `${basePath}/e/${event.slug}?g=${encodeURIComponent(event.guestToken)}`
-                : `${basePath}/e/${event.slug}`;
+          const href = eventHref(event, basePath);
           const { month, day, weekday } = eventDateParts(event.eventDate);
           const days = daysUntil(event.eventDate, today);
           const details = [weekday, event.time, comingUpStatus(event)].filter(Boolean).join(" · ");

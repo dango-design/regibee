@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { expect, screen, userEvent } from "storybook/test";
 import { NavBar } from "./nav-bar";
 import { PHONE_MODES } from "@/stories/viewports";
 
@@ -32,6 +33,16 @@ export const SignedInWithPhoto: Story = {
 export const WithFollowRequests: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: { account: { ...account, followRequestCount: 3 } },
+};
+
+// The account menu open on Appearance, where someone picks light, dark or
+// their device's setting.
+export const AppearanceMenu: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Account menu" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Appearance" }));
+    await expect(await screen.findByRole("menuitemradio", { name: "Match device" })).toBeChecked();
+  },
 };
 
 export const SignedOut: Story = {

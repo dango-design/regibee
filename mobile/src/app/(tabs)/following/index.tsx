@@ -1,10 +1,10 @@
-// The Following tab: finding people, birthdays coming up, lists shared with
+// The Friends tab (route "following"): finding people, birthdays coming up, lists shared with
 // your groups, and the lists of people who approved your follow. The
 // website's (src/components/following-feed.tsx, people-search.tsx and
 // birthdays-coming-up.tsx), from the same loader (src/lib/people-page.ts).
 // Other people's lists and profiles open on the website, as guests see them.
 
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, RefreshControl, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -17,6 +17,7 @@ import { occasionLabel } from "@shared/registry-copy";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { Icon } from "@/components/icon";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -36,6 +37,7 @@ export default function FollowingScreen() {
   const { demo } = useSession();
   const tab = useFollowingTab();
   const pull = usePullToRefresh(tab.refetch);
+  const update = useUpdateStatus(tab, pull.refreshing);
 
   if (demo) {
     return (
@@ -72,6 +74,7 @@ export default function FollowingScreen() {
         />
       }
     >
+      <Stack.Screen options={updatingHeader(update, theme.textSecondary, { largeTitle: true })} />
       <PeopleSearch />
       <OpenLinkCard />
 
@@ -83,6 +86,7 @@ export default function FollowingScreen() {
         )
       ) : (
         <>
+          {update === "failed" ? <UpdateFailedNotice onRetry={() => tab.refetch()} /> : null}
           {data.birthdays.length > 0 ? (
             <Section title="Birthdays coming up">
               {sortBirthdays(data.birthdays).map((birthday, index) => (
@@ -287,7 +291,7 @@ function PeopleSearch() {
       }
     };
     // Someone you already follow shows as "Following" with no button, as on
-    // the website. Unfollowing is on the Account tab.
+    // the website. Unfollowing is on the Account screen.
     if (person.state === "none") go("follows.requestFollow", "pending");
     else if (person.state === "pending")
       Alert.alert(`Withdraw your request to follow ${name}?`, undefined, [

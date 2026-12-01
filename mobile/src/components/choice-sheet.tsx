@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Icon } from "@/components/icon";
 import { Divider, haptic, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -23,6 +24,8 @@ export interface SheetChoice {
   detail?: string;
   /** Shown in red, for a choice that deletes something. */
   destructive?: boolean;
+  /** Has a checkmark, for the current choice when the sheet picks one of several. */
+  selected?: boolean;
   onPress: () => void;
 }
 
@@ -114,21 +117,29 @@ export function ChoiceSheet({
                 {index > 0 ? <Divider inset={spacing.lg} /> : null}
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityState={choice.selected === undefined ? undefined : { selected: choice.selected }}
                   onPress={() => {
                     haptic();
                     onClose();
                     setTimeout(choice.onPress, AFTER_CLOSE_MS);
                   }}
-                  style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}
+                  style={({ pressed }) => [
+                    styles.row,
+                    styles.rowWithCheck,
+                    { backgroundColor: pressed ? theme.surfaceAlt : "transparent" },
+                  ]}
                 >
-                  <Text variant="callout" tone={choice.destructive ? "danger" : undefined} numberOfLines={2}>
-                    {choice.label}
-                  </Text>
-                  {choice.detail ? (
-                    <Text variant="footnote" tone="tertiary" numberOfLines={1}>
-                      {choice.detail}
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="callout" tone={choice.destructive ? "danger" : undefined} numberOfLines={2}>
+                      {choice.label}
                     </Text>
-                  ) : null}
+                    {choice.detail ? (
+                      <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+                        {choice.detail}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {choice.selected ? <Icon name="check" size={18} color={theme.tint} weight="semibold" /> : null}
                 </Pressable>
               </View>
             ))}
@@ -167,5 +178,6 @@ const styles = StyleSheet.create({
   },
   grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, marginBottom: spacing.sm },
   title: { fontWeight: "600", paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  rowWithCheck: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   row: { minHeight: 52, justifyContent: "center", gap: 2, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
 });

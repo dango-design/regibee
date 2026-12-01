@@ -48,7 +48,7 @@ test("someone signs up, confirms their email, and starts on an empty dashboard",
   expectRegibeeEmail(confirm, "Confirm email address", confirmLink);
   await page.goto(confirmLink);
   await page.waitForURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: "No registries yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No gift lists yet" })).toBeVisible();
 
   // Sign-up made their profile from the form, findable by friends unless
   // they untick it.

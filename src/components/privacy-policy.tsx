@@ -237,7 +237,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>Links to your registries at other stores, if you add them.</li>
               <li>
                 If you invite someone to help manage a registry, we email them a link. Once they join, they see and
-                can change everything on it that you can, gift givers&apos; details included.
+                can change everything on it that you can, gift givers&apos; details included. Each of you sees who
+                added each item.
               </li>
             </List>
 
@@ -607,6 +608,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 When you chip in on a group gift, a cookie remembers your pledge for up to a year, so you can change
                 it from that browser.
+              </li>
+              <li>
+                If you pick light or dark in the account menu, your browser remembers it. It stays in your browser
+                and isn&apos;t sent to us.
               </li>
               <li>
                 In the Regibee app, a cookie tells a regibee.com page that it&apos;s showing inside the app, so the

@@ -171,14 +171,7 @@ export const EVENT_TYPE_OPTIONS: EventTypeOption[] = OCCASIONS.map((occasion) =>
   ...("defaults" in occasion ? { defaults: occasion.defaults } : {}),
 }));
 
-/** Ready-made gift notes the host can pick and then edit. */
-export const GIFT_NOTE_PRESETS: { label: string; text: string }[] = [
-  { label: "No gifts", text: "No gifts, please. Your company is the best present." },
-  { label: "Book instead of a card", text: "Instead of a card, bring a favorite children's book with a note inside." },
-  { label: "$5 party", text: "It's a fiver party: if you'd like to give something, put $5 in a card." },
-  { label: "Bring a wrapped gift", text: "Bring one wrapped gift, around $25, for the gift swap." },
-  { label: "In lieu of gifts", text: "In lieu of gifts, please consider a donation to a cause you care about." },
-];
+export { GIFT_NOTE_PRESETS, giftNoteAfterPreset, giftNotePresetChosen } from "./gift-note-presets";
 
 /** Longest gift note. Matches the check on events.gift_note. */
 export const MAX_GIFT_NOTE_LENGTH = 500;

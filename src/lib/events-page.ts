@@ -29,6 +29,7 @@ import {
   getPendingListRequests,
   getSignupSheet,
   listEventsForUser,
+  listHostInvitesForUser,
   listInvitedEventsForUser,
   listLinkedEventsForUser,
   listOtherEventsForCopy,
@@ -46,6 +47,7 @@ import type {
   EventPageData,
   EventsTabCard,
   EventsTabData,
+  EventsTabHostInvite,
   EventsTabInvite,
   GroupPageData,
   PlanPickerData,
@@ -62,15 +64,24 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
   const viewer = await getViewer();
   if (!viewer) return null;
 
-  const [events, invitedEvents, linkedEvents, groups] = await Promise.all([
-    listEventsForUser(viewer.id),
-    // Invitations to the account's email count only once it's confirmed.
-    listInvitedEventsForUser({ id: viewer.id, email: viewer.email_confirmed_at ? (viewer.email ?? null) : null }),
-    listLinkedEventsForUser(viewer.id),
-    listGroupsForOwner(viewer.id),
-  ]);
   // YYYY-MM-DD in UTC, like the other dashboard tabs.
   const today = new Date().toISOString().slice(0, 10);
+  // Invitations to the account's email count only once it's confirmed.
+  const account = { id: viewer.id, email: viewer.email_confirmed_at ? (viewer.email ?? null) : null };
+  const [events, invitedEvents, linkedEvents, groups, pendingHostInvites] = await Promise.all([
+    listEventsForUser(viewer.id),
+    listInvitedEventsForUser(account),
+    listLinkedEventsForUser(viewer.id),
+    listGroupsForOwner(viewer.id),
+    listHostInvitesForUser(account, today),
+  ]);
+  const hostInvites: EventsTabHostInvite[] = pendingHostInvites.map((invite) => ({
+    id: invite.id,
+    token: invite.token,
+    title: invite.eventTitle,
+    dateText: invite.eventDate ? formatShortEventDate(invite.eventDate) : null,
+    inviterName: invite.inviterName,
+  }));
 
   const upcoming: EventsTabCard[] = [];
   const past: EventsTabCard[] = [];
@@ -129,7 +140,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       registryTitles: event.registryTitles,
     }));
 
-  return { upcoming, past, invited, invitedPast, linked, groups, today };
+  return { upcoming, past, invited, invitedPast, linked, hostInvites, groups, today };
 }
 
 /** An event's manage page, for its owner and co-hosts. Null for anyone else. */
@@ -152,7 +163,7 @@ export async function loadEventPage(eventId: string): Promise<EventPageData | nu
       listGroupsForOwner(viewer.id),
       getPendingListRequests(event.id),
       getSignupSheet(event.id),
-      getEventMessages(event.id, 5),
+      getEventMessages(event.id, 12),
       listFollowedAccounts(viewer.id),
       loadInvitationComments(event, { guestId: null, hostId: viewer.id }),
     ]);

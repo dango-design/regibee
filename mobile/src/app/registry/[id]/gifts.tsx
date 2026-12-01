@@ -19,6 +19,7 @@ import { Icon } from "@/components/icon";
 import { Button, Divider, EmptyState, ErrorState, LoadingState, Pill, Text } from "@/components/ui";
 import { errorMessage, useCancelGift, useRegistry } from "@/lib/data";
 import { formatPrice, initials, plural } from "@/lib/format";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { registryShareUrl } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -30,6 +31,7 @@ export default function GiftActivityScreen() {
   const theme = useTheme();
   const registry = useRegistry(id);
   const pull = usePullToRefresh(registry.refetch);
+  const update = useUpdateStatus(registry, pull.refreshing);
   const cancelGift = useCancelGift(id);
   const data = registry.data;
 
@@ -62,7 +64,7 @@ export default function GiftActivityScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Gift activity" }} />
+      <Stack.Screen options={{ title: "Gift activity", ...updatingHeader(update, theme.textSecondary) }} />
       <SectionList
         sections={data.gifts.length > 0 ? [{ title: "gifts", data: data.gifts }] : []}
         keyExtractor={(gift) => gift.id}
@@ -70,7 +72,16 @@ export default function GiftActivityScreen() {
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ paddingTop: spacing.md, paddingBottom: 60 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
-        ListHeaderComponent={data.reservationsHidden ? <HiddenNotice detail={data} onSettings={openSettings} /> : undefined}
+        ListHeaderComponent={
+          <>
+            {update === "failed" ? (
+              <View style={{ marginHorizontal: spacing.lg, marginBottom: spacing.md }}>
+                <UpdateFailedNotice onRetry={() => registry.refetch()} />
+              </View>
+            ) : null}
+            {data.reservationsHidden ? <HiddenNotice detail={data} onSettings={openSettings} /> : null}
+          </>
+        }
         renderItem={({ item: gift, index, section }) => (
           <View
             style={[

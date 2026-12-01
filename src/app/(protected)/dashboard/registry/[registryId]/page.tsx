@@ -12,9 +12,12 @@ import { PriceCheck } from "@/components/price-check";
 import { ElfsterSync } from "@/components/elfster-sync";
 import { SortIntoCategoriesButton } from "@/components/sort-into-categories-button";
 import { DetailReview } from "@/components/detail-review";
+import { ListSetupCard } from "@/components/list-setup-card";
+import { setListSetup } from "@/lib/actions/registry";
 import { RegistryTabs } from "@/components/registry-tabs";
 import { StorePerksCard } from "@/components/store-perks-card";
 import { SuggestionInbox } from "./suggestion-inbox";
+import { ListItemSections, type ItemSection } from "@/components/list-item-sections";
 import { CategoryNav, type CategoryNavItem } from "@/components/category-nav";
 import { getCategorySectionId } from "@/lib/category-section-id";
 import { ScrollToTop } from "@/components/scroll-to-top";
@@ -72,6 +75,8 @@ export default async function RegistryManagePage({
     plainLinkGroups,
     perkRows,
     zipCode,
+    askForZip = false,
+    setup = null,
     canPlanEvents,
     eventPromptDismissed,
     pendingSuggestionCount,
@@ -167,6 +172,63 @@ export default async function RegistryManagePage({
       </div>
     ) : null;
 
+  // Each category's items, then Other. Managers drag items to reorder them
+  // and to move them between categories (src/components/list-item-sections.tsx).
+  const itemCard = (item: ListPageItem) => ({
+    id: item.id,
+    label: item.title,
+    node: (
+      <ItemCard
+        key={item.id}
+        item={item}
+        registryId={registryId}
+        isOwner
+        categories={allCategories}
+        zipCode={zipCode}
+        askForZip={askForZip}
+        highlightId={highlight}
+        purchases={purchasesByItemId.get(item.id)}
+        selfPurchaseButtonLabel={copy.selfPurchaseButton}
+        registryType={registry.registry_type}
+        eventType={registry.event_type}
+        linkedRegistries={linkedRegistries}
+        storesWithRegistryLinks={registryLinkStores}
+        otherLists={otherListsByItem.get(item.id)}
+        otherListIds={item.otherListIds}
+        ownerLists={data.ownerLists}
+      />
+    ),
+  });
+  const itemSections: ItemSection[] = allCategories
+    .filter((category) => (itemsByCategory.get(category.id) || []).length > 0)
+    .map((category) => {
+      const categoryItems = itemsByCategory.get(category.id)!;
+      return {
+        categoryId: category.id,
+        anchorId: getCategorySectionId(category.id),
+        header: (
+          <h3 className="font-display text-lg font-semibold mb-3 flex items-center gap-2">
+            {category.name}
+            <Badge variant="secondary">{categoryItems.length}</Badge>
+          </h3>
+        ),
+        items: categoryItems.map(itemCard),
+      };
+    });
+  if (uncategorizedItems.length > 0) {
+    itemSections.push({
+      categoryId: null,
+      anchorId: getCategorySectionId(null),
+      header: (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-lg font-semibold">Other</h3>
+          <SortIntoCategoriesButton registryId={registryId} count={uncategorizedItems.length} />
+        </div>
+      ),
+      items: uncategorizedItems.map(itemCard),
+    });
+  }
+
   const registryUrl = `/r/${registry.slug}`;
   const accessColumns = {
     is_public: Boolean(registry.is_public),
@@ -199,6 +261,12 @@ export default async function RegistryManagePage({
         // canPlanEvents is false only for a guest account, which has no profile.
         access={{ visibility, audience, href: registrySettingsHref(registryId, "sharing"), noProfile: !canPlanEvents }}
         sharePath={registryUrl}
+        // Copying the link from Share ticks the setup card's Share step too.
+        linkCopiedAction={
+          setup?.steps.some((step) => step.id === "share" && !step.done)
+            ? setListSetup.bind(null, registryId, { shared: true })
+            : undefined
+        }
         links={{
           preview: registryUrl,
           settings: `/dashboard/registry/${registryId}/settings`,
@@ -253,9 +321,20 @@ export default async function RegistryManagePage({
               <h2 className="text-xl font-semibold">Registry Items</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <AddCashFundDialog registryId={registryId} paymentMethods={paymentMethods} />
-                <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} openWithLink={sharedLink ?? undefined} />
+                <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} askForZip={askForZip} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} openWithLink={sharedLink ?? undefined} />
               </div>
             </div>
+
+            {setup && (
+              <ListSetupCard
+                registryId={registryId}
+                steps={setup.steps}
+                boughtItemId={setup.boughtItemId}
+                paymentsHref={registrySettingsHref(registryId, "payment-methods")}
+                sharePath={registryUrl}
+                className="mb-6"
+              />
+            )}
 
             <DetailReview registryId={registryId} reviews={detailReview} className="mb-6" />
 
@@ -297,7 +376,7 @@ export default async function RegistryManagePage({
                         <AddItemDialog
                           registryId={registryId}
                           categories={allCategories}
-                          zipCode={zipCode}
+                          zipCode={zipCode} askForZip={askForZip}
                           registryType={registry.registry_type}
                           eventType={registry.event_type}
                           linkedRegistries={linkedRegistries}
@@ -313,7 +392,7 @@ export default async function RegistryManagePage({
                         />
                       </>
                     ) : (
-                      <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} />
+                      <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} askForZip={askForZip} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} />
                     )}
                   </div>
                 </CardContent>
@@ -326,73 +405,7 @@ export default async function RegistryManagePage({
                 <div className="flex-1 min-w-0 space-y-8">
                   {fundsAt === "top" && fundsSection}
 
-                  {allCategories.map((category) => {
-                    const categoryItems = itemsByCategory.get(category.id) || [];
-                    if (categoryItems.length === 0) return null;
-
-                    return (
-                      <div key={category.id} id={getCategorySectionId(category.id)} className="scroll-mt-20">
-                        <h3 className="font-display text-lg font-semibold mb-3 flex items-center gap-2">
-                          {category.name}
-                          <Badge variant="secondary">{categoryItems.length}</Badge>
-                        </h3>
-                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                          {categoryItems.map((item) => (
-                            <ItemCard
-                              key={item.id}
-                              item={item}
-                              registryId={registryId}
-                              isOwner
-                              categories={allCategories}
-                              zipCode={zipCode}
-                              highlightId={highlight}
-                              purchases={purchasesByItemId.get(item.id)}
-                              selfPurchaseButtonLabel={copy.selfPurchaseButton}
-                              registryType={registry.registry_type}
-                              eventType={registry.event_type}
-                              linkedRegistries={linkedRegistries}
-                              storesWithRegistryLinks={registryLinkStores}
-                              otherLists={otherListsByItem.get(item.id)}
-                              otherListIds={item.otherListIds}
-                              ownerLists={data.ownerLists}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Uncategorized items */}
-                  {(itemsByCategory.get(null) || []).length > 0 && (
-                    <div id={getCategorySectionId(null)} className="scroll-mt-20">
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-display text-lg font-semibold">Other</h3>
-                        <SortIntoCategoriesButton registryId={registryId} count={itemsByCategory.get(null)!.length} />
-                      </div>
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                        {itemsByCategory.get(null)!.map((item) => (
-                          <ItemCard
-                            key={item.id}
-                            item={item}
-                            registryId={registryId}
-                            isOwner
-                            categories={allCategories}
-                            zipCode={zipCode}
-                            highlightId={highlight}
-                            purchases={purchasesByItemId.get(item.id)}
-                            selfPurchaseButtonLabel={copy.selfPurchaseButton}
-                            registryType={registry.registry_type}
-                            eventType={registry.event_type}
-                            linkedRegistries={linkedRegistries}
-                            storesWithRegistryLinks={registryLinkStores}
-                            otherLists={otherListsByItem.get(item.id)}
-                            otherListIds={item.otherListIds}
-                            ownerLists={data.ownerLists}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  <ListItemSections registryId={registryId} sections={itemSections} />
 
                   {fundsAt === "bottom" && fundsSection}
                 </div>

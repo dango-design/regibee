@@ -11,6 +11,7 @@ import { HeaderMenu } from "@/components/header-menu";
 import { Button, Card, Chip, EmptyState, ErrorState, haptic, LoadingState, Pill, Text } from "@/components/ui";
 import { errorMessage, useAnswerSuggestion, useDeleteSuggestion, useRegistry, type SuggestionAction } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import type { Suggestion } from "@/lib/types";
@@ -48,6 +49,7 @@ export default function SuggestionsScreen() {
   const theme = useTheme();
   const registry = useRegistry(id);
   const pull = usePullToRefresh(registry.refetch);
+  const update = useUpdateStatus(registry, pull.refreshing);
   const answer = useAnswerSuggestion(id);
   const remove = useDeleteSuggestion(id);
   const [filter, setFilter] = useState<Filter>("all");
@@ -85,7 +87,7 @@ export default function SuggestionsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Suggestions Inbox" }} />
+      <Stack.Screen options={{ title: "Suggestions Inbox", ...updatingHeader(update, theme.textSecondary) }} />
       <FlatList
         data={shown}
         keyExtractor={(s) => s.id}
@@ -97,6 +99,7 @@ export default function SuggestionsScreen() {
         }
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
+            {update === "failed" ? <UpdateFailedNotice onRetry={() => registry.refetch()} /> : null}
             {suggestions.length > 0 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
                 {FILTERS.map((f) => (
@@ -175,7 +178,7 @@ export default function SuggestionsScreen() {
         ListEmptyComponent={
           registry.isPending ? (
             <LoadingState />
-          ) : registry.isError ? (
+          ) : !registry.data ? (
             <ErrorState message={errorMessage(registry.error)} onRetry={() => registry.refetch()} />
           ) : suggestions.length === 0 ? (
             <EmptyState icon="inbox" title="No suggestions yet" />

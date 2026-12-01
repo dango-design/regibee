@@ -46,6 +46,18 @@ export interface EventsTabInvite {
   cancelled?: boolean;
 }
 
+/** An emailed invitation to co-host that the viewer hasn't accepted yet. */
+export interface EventsTabHostInvite {
+  id: string;
+  /** /host-invite/<token> is where the viewer accepts. */
+  token: string;
+  title: string;
+  /** "Sat, Dec 5", or null without a date. */
+  dateText: string | null;
+  /** Who asked. */
+  inviterName: string;
+}
+
 export interface EventsTabData {
   /** Events the viewer hosts or co-hosts, today and later. Soonest first, with no-date events last. */
   upcoming: EventsTabCard[];
@@ -57,6 +69,8 @@ export interface EventsTabData {
   invitedPast: EventsTabInvite[];
   /** "Celebrating you": other people's upcoming events that link the viewer's lists. */
   linked: { id: string; slug: string; title: string; dateText: string | null; registryTitles: string[] }[];
+  /** Co-host invitations waiting for the viewer's answer. Missing from older servers. */
+  hostInvites?: EventsTabHostInvite[];
   groups: GroupSummary[];
   /** YYYY-MM-DD in UTC. */
   today: string;
