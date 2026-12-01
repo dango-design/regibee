@@ -22,6 +22,8 @@ export default function DemoEventsPage() {
       eventDate: event.event_date,
       time: formatEventTime(event),
       imageUrl: event.image_url,
+      themeColor: event.theme_color,
+      headerPattern: event.header_pattern,
       today,
       summary: summarizeRsvps(event.guests),
       manageHref: `/demo/dashboard/events/${event.id}`,

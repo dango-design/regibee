@@ -14,6 +14,7 @@ import { UpcomingEvents } from "@/components/upcoming-events";
 import { setListOrder } from "@/lib/actions/list-order";
 import type { DashboardCard, DashboardData } from "@/lib/dashboard-page-types";
 import { featuredEvent, HOME_LISTS_SHOWN } from "@/lib/home-feed";
+import { headerChoice } from "@/lib/list-headers";
 import { cx } from "@/lib/utils/cx";
 
 /** What a list's card needs. DashboardCard has it all; the demo builds just this. */
@@ -32,7 +33,9 @@ export type HomeList = Pick<
   | "giftsThisWeek"
   | "reservationsHidden"
   | "managers"
->;
+> &
+  /** For the header band on a card with no photo. The demo and stories can leave it out. */
+  Partial<Pick<DashboardCard, "settings">>;
 
 export interface DashboardHomeProps
   extends Pick<DashboardData, "followRequestCount" | "showProfilePrompt" | "upcomingEvents" | "today">,
@@ -207,6 +210,7 @@ export function DashboardHome({
               giftsThisWeek={list.giftsThisWeek}
               manageHref={`${basePath}/dashboard/registry/${list.id}`}
               photoUrl={list.photo_url}
+              header={headerChoice(list.settings)}
               isPrivate={list.is_private}
               reservationsHidden={list.reservationsHidden}
               managers={list.managers}

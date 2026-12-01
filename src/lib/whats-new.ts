@@ -50,6 +50,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "List and event cards show your header's color and pattern when there's no photo",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
   },
   {
