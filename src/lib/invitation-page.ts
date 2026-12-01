@@ -159,7 +159,9 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
 
   // Whether the person looking hosts the event. Hosts see everyone's
   // wishlists, the guest list and the comments, like a guest on their link.
-  const hostCheck: Promise<boolean> = viewer ? getEventForManager(event.id, viewer.id).then(Boolean) : Promise.resolve(false);
+  // A co-host who can only view reads the comments but can't delete them.
+  const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
+  const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
   // Who's coming, when the host shows it, and the comment wall. Names and
   // comments go only to guests on their own link and hosts. Anyone else on
@@ -176,8 +178,12 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
           hostCheck,
         ]).then(([rows, isHost]) => ({ rows, isHost }))
       : null,
-    hostCheck.then((isHost) =>
-      loadInvitationComments(event, { guestId: guest?.id ?? null, hostId: isHost && viewer ? viewer.id : null }),
+    hostAccess.then((host) =>
+      loadInvitationComments(event, {
+        guestId: guest?.id ?? null,
+        hostId: host && viewer ? viewer.id : null,
+        readOnly: Boolean(host && !host.canEdit),
+      }),
     ),
   ]);
   const shownGuestList =

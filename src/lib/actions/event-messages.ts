@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager, getEventGuests } from "@/lib/events-server";
+import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { sendGuestMessage } from "@/lib/email";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
@@ -33,6 +34,7 @@ export async function sendEventMessage(
   if (authError || !user) return { error: authError ?? "You need an account to do this." };
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." };
+  if (!found.canEdit) return { error: VIEW_ONLY_ERROR };
   const { event } = found;
 
   if (!isMessageAudience(input.audience)) return { error: "Choose who gets it." };
@@ -113,6 +115,7 @@ async function updateForHost(eventId: string, messageId: string) {
   if (authError || !user) return { error: authError ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
+  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
   const { data } = await supabaseAdmin
     .from("event_messages")
     .select("id, kind, body")

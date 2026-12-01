@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Alert, Linking, Platform, Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
 
 import { deletePhrase } from "@shared/delete-confirmation";
+import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { appleMapsUrl, formatEventDate, mapsUrl } from "@shared/events";
 import { usuallyHasGifts } from "@shared/occasions";
@@ -25,6 +26,7 @@ import { MessagesPanel } from "@/components/event/messages-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { ReadOnlyView } from "@/components/read-only-view";
 import { Button, Card, ErrorState, haptic, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
@@ -56,6 +58,9 @@ export default function EventScreen() {
 
   const { event } = data;
   const cancelled = Boolean(event.cancelled_at);
+  // A co-host who can only view sees the screen read-only, like the website:
+  // what only leads to changes is left out, and the panels can't be tapped.
+  const viewOnly = !canEditEvent(pageRole(data));
   // Guests who get the "cancelled" email. A cancelled event emails nobody when it's deleted.
   const cancellationCount = cancellationRecipients(data.event, data.guests).length;
   // A potluck or a game night usually has no gifts. Until the host adds some,
@@ -110,7 +115,7 @@ export default function EventScreen() {
       },
     },
     { label: "Preview", icon: "eye", onPress: () => openSite(publicUrl) },
-    { label: "Plan it again", icon: "refresh", onPress: planAgain },
+    ...(viewOnly ? [] : [{ label: "Plan it again", icon: "refresh" as const, onPress: planAgain }]),
     ...(data.isOwner && !cancelled
       ? [
           {
@@ -175,7 +180,7 @@ export default function EventScreen() {
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />
-              <IconButton icon="edit" accessibilityLabel="Edit" onPress={() => edit()} />
+              {viewOnly ? null : <IconButton icon="edit" accessibilityLabel="Edit" onPress={() => edit()} />}
               <HeaderMenu accessibilityLabel="More actions" title={event.title} choices={moreActions} />
             </View>
           ),
@@ -232,6 +237,14 @@ export default function EventScreen() {
           ) : null}
         </View>
 
+        {viewOnly ? (
+          <Card>
+            <Text variant="footnote" tone="secondary">
+              You can see this event but not change it. Ask the owner if you need to edit.
+            </Text>
+          </Card>
+        ) : null}
+
         {cancelled ? <CancelledBanner eventId={event.id} note={event.cancel_note ?? null} isOwner={data.isOwner} /> : null}
 
         <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
@@ -242,6 +255,12 @@ export default function EventScreen() {
               contentFit="contain"
               accessibilityLabel={`${event.title} invitation`}
             />
+          ) : viewOnly ? (
+            <View style={[styles.addPicture, { backgroundColor: theme.accentSoft }]}>
+              <Text variant="footnote" tone="secondary">
+                No invitation picture yet
+              </Text>
+            </View>
           ) : (
             <Pressable
               accessibilityRole="button"
@@ -269,14 +288,16 @@ export default function EventScreen() {
               ) : null}
             </View>
             <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
-              <Button
-                title={event.image_url ? "Change picture" : "Upload picture"}
-                icon="camera"
-                size="small"
-                variant="secondary"
-                loading={uploading}
-                onPress={changePicture}
-              />
+              {viewOnly ? null : (
+                <Button
+                  title={event.image_url ? "Change picture" : "Upload picture"}
+                  icon="camera"
+                  size="small"
+                  variant="secondary"
+                  loading={uploading}
+                  onPress={changePicture}
+                />
+              )}
               <Button title="Preview" icon="external" size="small" variant="ghost" onPress={() => openSite(publicUrl)} />
             </View>
           </View>
@@ -319,16 +340,26 @@ export default function EventScreen() {
                   {event.gift_note}
                 </Text>
               ) : null}
-              <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={() => edit("gifts")} style={{ fontWeight: "600" }}>
-                {data.registries.length > 0 || event.gift_note ? "Change gifts" : "Link a registry or add a gift note"}
-              </Text>
+              {viewOnly ? null : (
+                <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={() => edit("gifts")} style={{ fontWeight: "600" }}>
+                  {data.registries.length > 0 || event.gift_note ? "Change gifts" : "Link a registry or add a gift note"}
+                </Text>
+              )}
             </View>
           </View>
         </Card>
         ) : null}
 
-        {data.exchange && data.exchangeStatus ? <ExchangePanel data={data} onEditSettings={() => edit("exchange")} /> : null}
-        {data.signupSheet ? <SignupPanel data={data} /> : null}
+        {data.exchange && data.exchangeStatus ? (
+          <ReadOnlyView on={viewOnly}>
+            <ExchangePanel data={data} onEditSettings={() => edit("exchange")} />
+          </ReadOnlyView>
+        ) : null}
+        {data.signupSheet ? (
+          <ReadOnlyView on={viewOnly}>
+            <SignupPanel data={data} />
+          </ReadOnlyView>
+        ) : null}
 
         <GuestsPanel data={data} />
         {data.comments ? (
@@ -340,14 +371,16 @@ export default function EventScreen() {
             audienceNote="On the invitation, for guests on their own link."
           />
         ) : null}
-        <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
+        <ReadOnlyView on={viewOnly}>
+          <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
+        </ReadOnlyView>
         <HostsPanel data={data} onLeft={() => router.back()} />
-        {!showGiftsCard ? (
+        {!showGiftsCard && !viewOnly ? (
           <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={() => edit("gifts")} style={{ fontWeight: "600", paddingVertical: spacing.sm }}>
             Add a gift list or note
           </Text>
         ) : null}
-        {!data.signupSheet ? <SignupStarter eventId={event.id} /> : null}
+        {!data.signupSheet && !viewOnly ? <SignupStarter eventId={event.id} /> : null}
       </KeyboardScrollView>
       {data.isOwner && !cancelled ? (
         <CancelEventDialog
