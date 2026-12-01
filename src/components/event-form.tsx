@@ -18,6 +18,8 @@ import {
   EXCHANGE_KINDS,
   exchangeKind,
   GIFT_NOTE_PRESETS,
+  giftNoteAfterPreset,
+  giftNotePresetChosen,
   MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
   type EventDetails,
@@ -723,16 +725,26 @@ export function EventForm({
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium text-secondary">Gift note (optional)</p>
       <div role="group" aria-label="Ready-made gift notes" className="flex flex-wrap gap-2">
-        {GIFT_NOTE_PRESETS.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            onClick={() => setGiftNote(preset.text)}
-            className="cursor-pointer rounded-full border border-secondary px-3 py-1 text-sm text-secondary transition hover:border-primary max-sm:min-h-11"
-          >
-            {preset.label}
-          </button>
-        ))}
+        {GIFT_NOTE_PRESETS.map((preset) => {
+          const chosen = giftNotePresetChosen(giftNote, preset.text);
+          return (
+            <button
+              key={preset.label}
+              type="button"
+              aria-pressed={chosen}
+              // Tapping the chosen note again clears it.
+              onClick={() => setGiftNote(giftNoteAfterPreset(giftNote, preset.text))}
+              className={cx(
+                "cursor-pointer rounded-full border px-3 py-1 text-sm transition max-sm:min-h-11",
+                chosen
+                  ? "border-brand-solid bg-brand-solid text-primary_on-brand"
+                  : "border-secondary text-secondary hover:border-primary",
+              )}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
       </div>
       <TextArea
         aria-label="Gift note"

@@ -212,11 +212,13 @@ export default function IdeaScreen() {
             keyboardType="url"
             onSubmitEditing={() => link.trim() && read(link)}
             returnKeyType="go"
+            trailing={!link ? <PasteLinkButton compact onPaste={read} /> : null}
           />
-          <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center" }}>
-            {!link ? <PasteLinkButton onPaste={read} /> : null}
-            {link ? <Button title="Fill in" size="small" variant="secondary" loading={Boolean(reading)} onPress={() => read(link)} /> : null}
-          </View>
+          {link ? (
+            <View style={{ flexDirection: "row" }}>
+              <Button title="Fill in" size="small" variant="secondary" loading={Boolean(reading)} onPress={() => read(link)} />
+            </View>
+          ) : null}
           {reading ? (
             <Text variant="footnote" tone="secondary">
               Reading the page…

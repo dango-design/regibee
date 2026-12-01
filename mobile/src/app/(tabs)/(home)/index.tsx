@@ -1,125 +1,111 @@
 import { router, Stack } from "expo-router";
-import { useState } from "react";
-import { Alert, RefreshControl, View } from "react-native";
-import { ScrollViewContainer } from "react-native-reorderable-list";
+import { RefreshControl, ScrollView, View } from "react-native";
 
+import { featuredEvent, HOME_LISTS_SHOWN } from "@shared/home-feed";
+
+import { AccountButton } from "@/components/home/account-button";
 import { ComingUp } from "@/components/home/coming-up";
-import { HomeNote } from "@/components/home/home-note";
+import { FeaturedEvent } from "@/components/home/featured-event";
+import { FollowingUpdates } from "@/components/home/following-updates";
 import { HomeSection } from "@/components/home/home-section";
 import { ListCoverCard } from "@/components/home/list-cover-card";
-import { ListOrderRows, REORDER_HINT } from "@/components/list-order-rows";
+import { ListUpdates } from "@/components/home/list-updates";
+import { NeedsYou } from "@/components/home/needs-you";
 import { PlayUpdateNotice } from "@/components/play-update-notice";
-import { Button, EmptyState, ErrorState, IconButton, LoadingState, Text } from "@/components/ui";
-import { errorMessage, homeLists, useDashboard, useSaveListOrder } from "@/lib/data";
+import { Button, EmptyState, ErrorState, IconButton, LoadingState } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
+import { errorMessage, homeLists, useDashboard } from "@/lib/data";
 import { Grid, pageContent, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
-import type { RegistrySummary } from "@/lib/types";
 
-// The home tab. It shows the website's My registries tab
-// (src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx), from the same
-// loader, as a stack of sections (HomeSection): first what's waiting on the
-// person, then their events, then their lists, in their own order. New kinds of updates can go
-// in as more sections. On a wide screen the lists' cards sit side by side,
-// with Coming up in a column at their right.
+// Home, the first tab. It shows the website's Home
+// (src/components/dashboard-home.tsx), from the same loader
+// (src/lib/dashboard-page.ts), as sections in order of urgency, each only
+// when it has something:
+//
+// 1. An event today or tomorrow, in a large card.
+// 2. Needs you: follow requests, details to review, the profile prompt.
+// 3. Coming up: the next events.
+// 4. On your lists: gifts, items, suggestions and RSVPs lately.
+// 5. From people you follow: items they added, and birthdays.
+// 6. Your lists: the first few. The Gift lists tab has them all.
+//
+// Older servers send none of the new sections, so those show nothing. On a
+// wide screen, Coming up sits in a column at the right of the updates.
 export default function HomeScreen() {
   const theme = useTheme();
   const dashboard = useDashboard();
   const pull = usePullToRefresh(dashboard.refetch);
+  const update = useUpdateStatus(dashboard, pull.refreshing);
   const data = dashboard.data;
-  // Every list they own or help manage, in their order. A list someone else
-  // also manages shows their faces on its card.
-  const lists = data ? homeLists(data) : [];
-  const hasLists = lists.length > 0;
-  const [reordering, setReordering] = useState(false);
-  const saveOrder = useSaveListOrder();
-
-  // On a wide screen, what's coming up goes in a column at the right of the
-  // lists. On a phone it sits above them.
   const wide = useWideWindow();
 
-  // What's waiting on the person. These show with no lists too: someone with
-  // no list can still have follow requests.
-  const notes =
-    data && (data.giftsThisWeek > 0 || data.followRequestCount > 0 || data.showProfilePrompt) ? (
-      <View style={{ gap: spacing.md }}>
-        {data.giftsThisWeek > 0 ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.xs }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.success }} />
-            <Text variant="subhead" tone="secondary">
-              {data.giftsThisWeek === 1 ? "1 gift reserved this week" : `${data.giftsThisWeek} gifts reserved this week`}
-            </Text>
-          </View>
-        ) : null}
-        {data.followRequestCount > 0 ? (
-          <HomeNote
-            icon="personAdd"
-            tint="blushSoft"
-            text={
-              data.followRequestCount === 1
-                ? "1 person wants to follow you"
-                : `${data.followRequestCount} people want to follow you`
-            }
-            action="Review"
-            onPress={() => router.push("/account/follows")}
-          />
-        ) : null}
-        {data.showProfilePrompt ? (
-          <HomeNote
-            icon="link"
-            tint="tealSoft"
-            text="Give friends one link to all your registries"
-            action="Choose"
-            onPress={() => router.push("/account/profile")}
-          />
-        ) : null}
-      </View>
-    ) : null;
+  const lists = data ? homeLists(data) : [];
+  const featured = data ? featuredEvent(data.upcomingEvents ?? [], data.today) : null;
+  // Times like "5 minutes ago" count from when Home last loaded, so they
+  // match the data they're about.
+  const now = new Date(dashboard.dataUpdatedAt);
 
-  const comingUp = data ? <ComingUp events={data.upcomingEvents ?? []} today={data.today} /> : null;
-
-  const listsSection =
-    data && hasLists ? (
-      <HomeSection
-        title="Your lists"
-        action={
-          lists.length > 1 || reordering
-            ? { title: reordering ? "Done" : "Reorder", onPress: () => setReordering((value) => !value) }
-            : undefined
-        }
-      >
-        {reordering ? (
-          <View style={{ gap: spacing.md }}>
-            <Text variant="footnote" tone="secondary">
-              {REORDER_HINT}
-            </Text>
-            <ListOrderRows
-              lists={lists}
-              onMove={(ids) =>
-                saveOrder.mutate(ids, {
-                  onError: (error) => Alert.alert("That order didn't save", errorMessage(error)),
-                })
-              }
-            />
+  const header = (
+    <Stack.Screen
+      options={{
+        // "Updating…" while a saved copy reloads (src/components/update-status.tsx).
+        ...updatingHeader(update, theme.textSecondary, { largeTitle: true }),
+        headerRight: () => (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+            <IconButton icon="add" accessibilityLabel="Start something new" onPress={() => router.push("/new")} />
+            <AccountButton followRequests={data?.followRequestCount ?? 0} />
           </View>
-        ) : (
-          <ListCards lists={lists} today={data.today} />
-        )}
-      </HomeSection>
-    ) : null;
+        ),
+      }}
+    />
+  );
+
+  if (!data) {
+    return (
+      <>
+        {header}
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          style={{ backgroundColor: theme.background }}
+          contentContainerStyle={{ flexGrow: 1 }}
+          refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
+        >
+          {dashboard.isPending ? (
+            <LoadingState />
+          ) : (
+            <ErrorState message={errorMessage(dashboard.error)} onRetry={() => dashboard.refetch()} />
+          )}
+        </ScrollView>
+      </>
+    );
+  }
+
+  const comingUp = (
+    <ComingUp events={(data.upcomingEvents ?? []).filter((event) => event.id !== featured?.event.id)} today={data.today} />
+  );
+  const updates = (
+    <>
+      <NeedsYou data={data} />
+      <ListUpdates updates={data.updates ?? []} now={now} />
+      <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
+    </>
+  );
+  // The side column only when both columns have something in them.
+  const hasUpdates =
+    data.followRequestCount > 0 ||
+    (data.detailReviews?.length ?? 0) > 0 ||
+    data.showProfilePrompt ||
+    (data.updates?.length ?? 0) > 0 ||
+    (data.followingUpdates?.length ?? 0) > 0 ||
+    (data.birthdays?.length ?? 0) > 0;
+  const hasComingUp = (data.upcomingEvents ?? []).some((event) => event.id !== featured?.event.id);
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <IconButton icon="add" accessibilityLabel="Start something new" onPress={() => router.push("/new")} />
-          ),
-        }}
-      />
-      {/* Its Reorder mode drags rows inside the page (ListOrderRows), which
-          needs this kind of scroll view. */}
-      <ScrollViewContainer
+      {header}
+      <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, paddingTop: spacing.xs, gap: spacing.xl, flexGrow: 1 }, WIDE_PAGE_WIDTH)}
@@ -128,62 +114,61 @@ export default function HomeScreen() {
         {/* A newer build on Google Play. Android only. */}
         <PlayUpdateNotice />
 
-        {!data ? (
-          dashboard.isPending ? (
-            <LoadingState />
-          ) : (
-            <ErrorState message={errorMessage(dashboard.error)} onRetry={() => dashboard.refetch()} />
-          )
+        {update === "failed" ? <UpdateFailedNotice onRetry={() => dashboard.refetch()} /> : null}
+
+        {featured ? <FeaturedEvent event={featured.event} when={featured.when} /> : null}
+
+        {wide && hasUpdates && hasComingUp ? (
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.xxl }}>
+            <View style={{ flex: 1, minWidth: 0, gap: spacing.xl }}>{updates}</View>
+            <View style={{ width: SIDE_COLUMN }}>{comingUp}</View>
+          </View>
         ) : (
           <>
-            {notes}
-            {wide && hasLists && (data.upcomingEvents?.length ?? 0) > 0 ? (
-              // A wide screen: what's coming up goes in a column at the right
-              // of the lists.
-              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.xxl }}>
-                <View style={{ flex: 1, minWidth: 0 }}>{listsSection}</View>
-                <View style={{ width: SIDE_COLUMN }}>{comingUp}</View>
-              </View>
-            ) : (
-              <>
-                {comingUp}
-                {listsSection}
-              </>
-            )}
-
-            {!hasLists ? (
-              <EmptyState
-                icon="gift"
-                title="No registries yet"
-                action={
-                  <View style={{ width: "100%", maxWidth: 320 }}>
-                    <Button title="Start something new" icon="add" onPress={() => router.push("/new")} />
-                  </View>
-                }
-              />
-            ) : null}
+            {/* On a phone, Needs you comes before Coming up, then the rest of the updates. */}
+            <NeedsYou data={data} />
+            {comingUp}
+            <ListUpdates updates={data.updates ?? []} now={now} />
+            <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
           </>
         )}
-      </ScrollViewContainer>
+
+        {lists.length > 0 ? (
+          <HomeSection title="Your lists">
+            <Grid minColumnWidth={300} pageWidth={WIDE_PAGE_WIDTH}>
+              {lists.slice(0, HOME_LISTS_SHOWN).map((registry) => (
+                <ListCoverCard
+                  key={registry.id}
+                  registry={registry}
+                  today={data.today}
+                  onPress={() => router.push({ pathname: "/registry/[id]", params: { id: registry.id } })}
+                />
+              ))}
+            </Grid>
+            {lists.length > HOME_LISTS_SHOWN ? (
+              <Button
+                title={`See all ${lists.length} lists`}
+                variant="ghost"
+                size="medium"
+                onPress={() => router.navigate("/lists")}
+              />
+            ) : null}
+          </HomeSection>
+        ) : (
+          <EmptyState
+            icon="gift"
+            title="No gift lists yet"
+            action={
+              <View style={{ width: "100%", maxWidth: 320 }}>
+                <Button title="Start something new" icon="add" onPress={() => router.push("/new")} />
+              </View>
+            }
+          />
+        )}
+      </ScrollView>
     </>
   );
 }
 
-/** The width of "Coming up" at the right of the lists on a wide screen. */
+/** The width of Coming up at the right of the updates on a wide screen. */
 const SIDE_COLUMN = 340;
-
-/** The lists' cards, in columns when there's room. */
-function ListCards({ lists, today }: { lists: RegistrySummary[]; today: string }) {
-  return (
-    <Grid minColumnWidth={300} pageWidth={WIDE_PAGE_WIDTH}>
-      {lists.map((registry) => (
-        <ListCoverCard
-          key={registry.id}
-          registry={registry}
-          today={today}
-          onPress={() => router.push({ pathname: "/registry/[id]", params: { id: registry.id } })}
-        />
-      ))}
-    </Grid>
-  );
-}

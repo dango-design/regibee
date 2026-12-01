@@ -1,6 +1,7 @@
-// Getting from a follow request to approving it. The My registries tab says
-// when someone wants to follow you, and its Review requests button goes to the
-// Follow requests section of the Account page (src/components/account-settings.tsx).
+// Answering follow requests. Home shows the newest few under "Needs you",
+// each with Approve and Decline (src/components/home-follow-requests.tsx).
+// The account menu's Follow requests item goes to the Follow requests section
+// of the Account page (src/components/account-settings.tsx).
 // The page shows its loading skeleton first, so the section isn't there when
 // Next.js handles the link's #fragment: the page's navigation
 // (src/components/section-nav.tsx) goes to it once it is.
@@ -27,15 +28,29 @@ function sectionsNav(page: Page) {
   return page.getByRole("navigation", { name: "Account sections" });
 }
 
-test("someone with a follow request goes from the dashboard straight to it, and approves it", async ({ page }) => {
+test("someone approves a follow request on Home, and goes from the account menu straight to the next one", async ({ page }) => {
   const nell = await createAccount("Nell Needs-Approval");
+  const pia = await createAccount("Pia Home");
   const otto = await createAccount("Otto Asking");
-  await askToFollow(otto.id, nell.id);
+  await askToFollow(pia.id, nell.id);
 
   await signIn(page, nell);
   await page.goto("/dashboard");
-  await expect(page.getByText("1 person wants to follow you")).toBeVisible();
-  await page.getByRole("link", { name: "Review requests" }).click();
+  const needsYou = page.getByRole("region", { name: "Needs you" });
+  await expect(needsYou).toContainText("Pia Home wants to follow you");
+  const approve = needsYou.getByRole("button", { name: "Approve" });
+  await waitForReact(approve);
+  await approve.click();
+  await expect.poll(() => followStatus(pia.id, nell.id)).toBe("approved");
+  // Nothing else is waiting, so the section goes away.
+  await expect(needsYou).toHaveCount(0);
+
+  await askToFollow(otto.id, nell.id);
+  await page.reload();
+  const menu = page.getByRole("button", { name: "Account menu, 1 follow request" });
+  await waitForReact(menu);
+  await menu.click();
+  await page.getByRole("menuitem", { name: /Follow requests/ }).click();
   await page.waitForURL(/\/dashboard\/account#follow-requests$/);
 
   // The section is in view, current in the navigation, and has focus, so

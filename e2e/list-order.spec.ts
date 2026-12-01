@@ -1,6 +1,7 @@
-// The order of a person's lists. The My registries tab shows the lists they
+// The order of a person's lists. The Gift lists tab shows the lists they
 // own and the ones they help manage together, in an order they choose, and a
-// shared list shows the other managers. Their profile shows its lists in
+// shared list shows the other managers. Home shows the first few in the same
+// order. Their profile shows its lists in
 // another order they choose. Both orders stay after a reload.
 
 import { expect, test, type Page } from "@playwright/test";
@@ -23,8 +24,14 @@ test("someone puts their own lists and the ones shared with them in their own or
 
   // Newest first, until they choose an order. The shared list shows its owner.
   await expect.poll(() => cardTitles(page)).toEqual([shared.title, mine.title]);
-  await expect(page.getByTitle("Shared with Fern Friend")).toBeVisible();
+  // Home draws its lists in one place for a phone and another for a wide
+  // screen, and hides the other, so look in the section that shows.
+  await expect(page.getByRole("region", { name: "Your lists" }).getByTitle("Shared with Fern Friend")).toBeVisible();
 
+  // Reorder is on the Gift lists tab.
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Gift lists" }).click();
+  await page.waitForURL(/\/dashboard\/lists$/);
+  await expect.poll(() => cardTitles(page)).toEqual([shared.title, mine.title]);
   await page.getByRole("button", { name: "Reorder" }).click();
   await page.getByRole("button", { name: `Move ${shared.title} down` }).click();
   await expect(page.getByRole("button", { name: `Move ${shared.title} down` })).toBeDisabled();
@@ -36,6 +43,9 @@ test("someone puts their own lists and the ones shared with them in their own or
     .poll(async () => (await db.from("profiles").select("list_order").eq("id", me.id).single()).data?.list_order)
     .toEqual([mine.id, shared.id]);
   await page.reload();
+  await expect.poll(() => cardTitles(page)).toEqual([mine.title, shared.title]);
+  // Home follows the same order.
+  await page.goto("/dashboard");
   await expect.poll(() => cardTitles(page)).toEqual([mine.title, shared.title]);
 });
 

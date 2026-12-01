@@ -570,12 +570,16 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 
 // ── Messages to guests ───────────────────────────────────────
 
-/** What was emailed to the event's guests after the invitation, newest first. */
+/**
+ * What was emailed to the event's guests after the invitation, newest first,
+ * without the updates a host deleted.
+ */
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("*")
+    .select("id, event_id, sent_by, kind, audience, subject, body, recipients, created_at")
     .eq("event_id", eventId)
+    .is("removed_at", null)
     .order("created_at", { ascending: false })
     .limit(limit);
   return (data || []) as EventMessage[];
@@ -591,6 +595,7 @@ export async function getInvitationUpdates(eventId: string, limit = 10): Promise
     .select("id, kind, subject, body, created_at")
     .eq("event_id", eventId)
     .in("kind", ["message", "change"])
+    .is("removed_at", null)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) {

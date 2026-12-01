@@ -14,6 +14,7 @@ import { DetailReview, MissingDetailsNotice } from "@/components/list-details";
 import { Notice } from "@/components/notice";
 import { EmptyState, ErrorState, LoadingState, Text } from "@/components/ui";
 import { errorMessage, useHidePlainLinks, useRegistry } from "@/lib/data";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import type { RegistryDetail } from "@/lib/types";
@@ -24,6 +25,7 @@ export default function ItemsToCheckScreen() {
   const theme = useTheme();
   const registry = useRegistry(id);
   const pull = usePullToRefresh(registry.refetch);
+  const update = useUpdateStatus(registry, pull.refreshing);
   const data = registry.data;
 
   if (!data) {
@@ -42,13 +44,14 @@ export default function ItemsToCheckScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Items to check" }} />
+      <Stack.Screen options={{ title: "Items to check", ...updatingHeader(update, theme.textSecondary) }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.md, paddingBottom: 60 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
+        {update === "failed" ? <UpdateFailedNotice onRetry={() => registry.refetch()} /> : null}
         {/* The website's order: the review, what's missing, then plain links. */}
         <DetailReview registryId={data.registry.id} reviews={data.detailReview} />
         {/* Always here, so it keeps reading while the list reloads after each item. */}

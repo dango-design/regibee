@@ -9,9 +9,12 @@
 
 import type { StoreItem } from "@/lib/extension";
 import { classifyStoreLink, storeItemKey, targetRegistryItemLink, type StoreInfo } from "@/lib/retailers";
+import { withoutPriceTail } from "@/lib/store-item-name";
 
 // How far up from a link to look for the rest of its item.
 const MAX_DEPTH = 12;
+// How much further up to look for how many are wanted.
+const QUANTITY_DEPTH = 3;
 const PRICE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/;
 // Link text that isn't a product name.
 const NOT_A_TITLE = /^(add to cart|add to registry|view|view details|shop|buy|buy now|see (more|details|options)|choose options|\$.*|\d+(\.\d+)?)$/i;
@@ -31,16 +34,19 @@ function parsePrice(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-function parseQuantity(text: string): number {
+/** How many the owner asked for, when the text says. */
+function parseQuantity(text: string): number | null {
   // Walmart's registry page says "0 of 1 purchased": the second number is how many are wanted.
   const ofPurchased = text.match(/(?<!\d)\d{1,2}\s+of\s+(\d{1,2})\s+(?:purchased|bought)\b/i);
   // No \b after the number: inline labels can run together, as in "Requested: 2Purchased: 0".
   const match =
     ofPurchased ??
-    text.match(/\b(?:requested|wants?|needs?)\s*:?\s*(\d{1,2})(?!\d)/i) ??
+    // Pottery Barn Kids says "Asking for: 1".
+    text.match(/\b(?:requested|wants?|needs?|asking for)\s*:?\s*(\d{1,2})(?!\d)/i) ??
     text.match(/(?<!\d)(\d{1,2})\s+(?:needed|requested|wanted)\b/i);
-  const value = match ? Number(match[1]) : 1;
-  return value >= 1 && value <= 99 ? value : 1;
+  if (!match) return null;
+  const value = Number(match[1]);
+  return value >= 1 && value <= 99 ? value : null;
 }
 
 function httpsUrl(raw: string | null | undefined, base: string): string | null {
@@ -96,7 +102,7 @@ function bestTitle(links: ItemLink[], card: Element): string {
     for (const img of a.querySelectorAll("img")) candidates.push(clean(img.getAttribute("alt")));
   }
   for (const img of card.querySelectorAll("img")) candidates.push(clean(img.getAttribute("alt")));
-  const usable = candidates.filter((t) => t.length >= 3 && !NOT_A_TITLE.test(t));
+  const usable = candidates.map(withoutPriceTail).filter((t) => t.length >= 3 && !NOT_A_TITLE.test(t));
   // The longest name is usually the full one; short ones are often cut off.
   usable.sort((a, b) => b.length - a.length);
   return usable[0] ?? "";
@@ -171,6 +177,19 @@ export function readRegistryItems(root: ParentNode, store: StoreInfo, baseUrl: s
     return false;
   };
 
+  // How many are wanted can sit below the box with the picture and price, as
+  // on Pottery Barn Kids, so look a few steps further up for it, still
+  // without taking in another item.
+  const quantityAbove = (box: Element, key: string): number | null => {
+    let el = box.parentElement;
+    for (let depth = 0; el && depth < QUANTITY_DEPTH; depth++, el = el.parentElement) {
+      if (holdsOtherItem(el, key)) return null;
+      const quantity = parseQuantity(textOf(el));
+      if (quantity !== null) return quantity;
+    }
+    return null;
+  };
+
   const items: StoreItem[] = [];
   for (const [key, links] of linksByKey) {
     // Climb from the first link until the next step up would take in another
@@ -196,7 +215,7 @@ export function readRegistryItems(root: ParentNode, store: StoreInfo, baseUrl: s
       title,
       price: parsePrice(text),
       imageUrl: bestImage(box, baseUrl),
-      quantity: parseQuantity(text),
+      quantity: parseQuantity(text) ?? quantityAbove(box, key) ?? 1,
     });
   }
   return items;

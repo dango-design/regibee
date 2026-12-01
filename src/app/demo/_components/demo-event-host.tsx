@@ -381,6 +381,20 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
     return { ...ok, sent: recipients.length };
   };
 
+  const editUpdate = async (_eventId: string, messageId: string, input: { subject?: string; body: string }) => {
+    setMessages((current) =>
+      current.map((m) =>
+        m.id === messageId ? { ...m, subject: input.subject?.trim() || m.subject, body: input.body.trim() } : m,
+      ),
+    );
+    return ok;
+  };
+
+  const deleteUpdate = async (_eventId: string, messageId: string) => {
+    setMessages((current) => current.filter((m) => m.id !== messageId));
+    return ok;
+  };
+
   const coHostActions: CoHostActions = {
     invite: async (_eventId, email) => {
       const address = email.trim().toLowerCase();
@@ -579,6 +593,8 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               remindDayBefore={event.remind_day_before ?? true}
               editHref={editSectionHref(editPath, "rsvps")}
               sendAction={sendMessage}
+              editAction={editUpdate}
+              deleteAction={deleteUpdate}
             />
 
             <EventCoHosts

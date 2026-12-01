@@ -1,8 +1,8 @@
 // A list of lists to put in order, in a screen's Reorder mode, like the
 // website's ListOrderEditor (src/components/list-order-editor.tsx on the
 // website). Hold a row a moment, then drag it. Screen readers get Move up and
-// Move down on each row. The home screen uses it for the person's own order,
-// and the profile screen for their profile's. The parent saves each move.
+// Move down on each row. The Gift lists tab uses it for the person's own
+// order, and the profile screen for their profile's. The parent saves each move.
 //
 // It sits inside the screen's scroll view, which has to be a
 // ScrollViewContainer from react-native-reorderable-list, so the page and the

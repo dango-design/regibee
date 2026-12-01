@@ -12,14 +12,11 @@ import { useDemoToday } from "../demo-today";
 import { DemoOwnerShell } from "../_components/demo-shell";
 import { DemoTour } from "../_components/demo-tour";
 
-/** The demo's My registries tab. Like src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx. */
+/** The demo's Home tab. Like src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx. */
 export default function DemoDashboardPage() {
   const today = useDemoToday();
   const registries = demoOwnRegistries(today);
   const weekAgo = `${addDays(today, -7)}T00:00:00Z`;
-  const giftsThisWeek = registries
-    .flatMap((r) => r.purchases)
-    .filter((p) => p.status !== "cancelled" && p.created_at >= weekAgo).length;
   const requestCount = DEMO_FOLLOWS.requests.length;
   // What the Events tab lists (../dashboard/events/page.tsx): events Remi &
   // Max host, then other people's that link their registries.
@@ -77,11 +74,11 @@ export default function DemoDashboardPage() {
         lists={owned}
         // The demo keeps a new order only until the page reloads.
         saveOrder={async () => ({})}
-        giftsThisWeek={giftsThisWeek}
         followRequestCount={requestCount}
         showProfilePrompt={false}
         upcomingEvents={upcomingEvents}
         today={today}
+        now={new Date().toISOString()}
         basePath="/demo"
         // The demo can't make registries, so this is where you make your own.
         newButton={{ label: "New Registry", href: "/signup" }}

@@ -16,7 +16,7 @@ export default function HomeLayout() {
         contentStyle: { backgroundColor: theme.background },
       }}
     >
-      <Stack.Screen name="index" options={{ title: "My registries", ...largeTitleOptions }} />
+      <Stack.Screen name="index" options={{ title: "Home", ...largeTitleOptions }} />
     </Stack>
   );
 }
