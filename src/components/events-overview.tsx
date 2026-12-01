@@ -51,7 +51,7 @@ export function NewEventButton({ basePath = "" }: { basePath?: string }) {
 /** The Events tab on the dashboard. Its page (dashboard/(tabs)/events) loads the events. */
 function LinkedEvents({ linked }: { linked: NonNullable<EventsOverviewProps["linked"]> }) {
   return (
-    <section aria-labelledby="linked-events-heading" className="mt-8 rounded-2xl bg-blush-50 dark:bg-blush-300/10 p-4">
+    <section aria-labelledby="linked-events-heading" className="rounded-2xl bg-blush-50 dark:bg-blush-300/10 p-4">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
           <Gift aria-hidden="true" className="size-4.5 text-blush-700 dark:text-blush-200" />
@@ -113,19 +113,18 @@ export function EventsOverview({
   const none = upcoming.length === 0 && invited.length === 0 && pastEvents.length === 0;
 
   return (
-    <div className="container mx-auto px-4 pt-6 pb-8">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          {/* The Events tab is the visible title (see (tabs)/layout.tsx). */}
-          <h1 className="sr-only">Events</h1>
-        </div>
+    <div className="container mx-auto flex flex-col gap-8 px-4 pt-6 pb-8">
+      {/* The Events tab is the visible title (see (tabs)/layout.tsx). */}
+      <h1 className="sr-only">Events</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
         <NewEventButton basePath={basePath} />
       </div>
 
       {linked.length > 0 && <LinkedEvents linked={linked} />}
 
       {none ? (
-        <Card className="mt-8">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <span className="flex size-16 items-center justify-center rounded-full bg-blush-100 dark:bg-blush-300/15">
               <CalendarHeart aria-hidden="true" className="size-8 text-blush-700 dark:text-blush-200" />
@@ -140,7 +139,7 @@ export function EventsOverview({
           </CardContent>
         </Card>
       ) : (
-        <div className="mt-8">
+        <div>
           {upcoming.length > 0 && (
             <EventsSection id="hosting-events-heading" title="Hosting">
               {upcoming.map(({ id, ...card }) => (

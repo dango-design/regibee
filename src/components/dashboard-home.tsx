@@ -112,11 +112,13 @@ export function DashboardHome({
   const grid = cx("grid gap-5 sm:grid-cols-2", !hasEvents && "lg:grid-cols-3");
 
   return (
-    <div className="container mx-auto px-4 pt-6 pb-8">
-      <div className="flex items-center justify-between gap-4">
+    <div className="container mx-auto flex flex-col gap-6 px-4 pt-6 pb-8">
+      {/* The My registries tab is the visible title (see (tabs)/layout.tsx). */}
+      <h1 className="sr-only">My Registries</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs),
+          so this row is only the gift count there. */}
+      <div className={cx("flex items-center justify-between gap-4", giftsThisWeek === 0 && "sm:hidden")}>
         <div>
-          {/* The My registries tab is the visible title (see (tabs)/layout.tsx). */}
-          <h1 className="sr-only">My Registries</h1>
           {giftsThisWeek > 0 && (
             <p className="flex items-start gap-2 text-tertiary">
               <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-mint-500" />
@@ -124,7 +126,7 @@ export function DashboardHome({
             </p>
           )}
         </div>
-        <Button asChild>
+        <Button asChild className="sm:hidden">
           <Link href={newButton.href}>
             <span className="inline-flex items-center gap-1.5">
               <Plus className="h-4 w-4 shrink-0" />
@@ -134,12 +136,12 @@ export function DashboardHome({
         </Button>
       </div>
 
-      {intro && <div className="mt-6">{intro}</div>}
+      {intro && <div>{intro}</div>}
 
       {/* What's waiting on the person. These show with no lists too:
           someone with no list can still have follow requests. */}
       {(followRequestCount > 0 || showProfilePrompt) && (
-        <div className="mt-6 flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           {followRequestCount > 0 && (
             <HomeNote
               href={`${basePath}/dashboard/account#follow-requests`}
@@ -165,7 +167,7 @@ export function DashboardHome({
         </div>
       )}
 
-      <div className={cx("mt-8 grid gap-10", hasEvents && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12")}>
+      <div className={cx("grid gap-10", hasEvents && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12")}>
         {/* First on a phone, in the right-hand column on a wide screen. */}
         <UpcomingEvents events={upcomingEvents} today={today} basePath={basePath} className="lg:order-2" />
 

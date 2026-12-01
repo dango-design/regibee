@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, within } from "storybook/test";
 import { DashboardHome, type DashboardHomeProps, type HomeList } from "./dashboard-home";
+import { DashboardTabs } from "./dashboard-tabs";
 
 // A fixed "today", so the countdowns don't change from day to day in Chromatic.
 const TODAY = "2026-11-20";
@@ -52,7 +53,19 @@ const base: DashboardHomeProps = {
 const meta: Meta<typeof DashboardHome> = {
   title: "Components/DashboardHome",
   component: DashboardHome,
+  parameters: {
+    layout: "fullscreen",
+    nextjs: { appDirectory: true, navigation: { pathname: "/dashboard" } },
+  },
   args: base,
+  // The tabs above the page, as on the site: they hold the New button on
+  // wider screens.
+  render: (args) => (
+    <>
+      <DashboardTabs hasAccount />
+      <DashboardHome {...args} />
+    </>
+  ),
 };
 export default meta;
 type Story = StoryObj<typeof DashboardHome>;
