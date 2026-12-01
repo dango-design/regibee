@@ -167,7 +167,10 @@ export function RsvpForm({
   const [answer, setAnswer] = useState<Answer | null>(responded === "waitlist" ? "yes" : responded);
   // RSVPs closed for good: the day passed, the host closed them, or the event is cancelled.
   const locked = passed || Boolean(closed);
-  const [partySize, setPartySize] = useState(String(Math.max(guest?.partySize ?? 1, 1)));
+  // A host may have lowered this guest's limit since they answered.
+  const [partySize, setPartySize] = useState(
+    String(Math.min(Math.max(guest?.partySize ?? 1, 1), Math.max(maxPartySize, 1))),
+  );
   const [kids, setKids] = useState(String(guest?.kidsCount ?? 0));
   const [note, setNote] = useState(guest?.note ?? "");
   const [name, setName] = useState("");

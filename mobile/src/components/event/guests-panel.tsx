@@ -9,10 +9,21 @@ import { useMemo, useRef, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Share, StyleSheet, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
-import { exchangeKind, isEmail, parseGuestList, RSVP_LABELS, summarizeRsvps, type EventGuest, type ParsedGuest, type RsvpStatus } from "@shared/events";
+import {
+  exchangeKind,
+  isEmail,
+  MAX_PARTY_SIZE_LIMIT,
+  parseGuestList,
+  peopleCount,
+  RSVP_LABELS,
+  summarizeRsvps,
+  type EventGuest,
+  type ParsedGuest,
+  type RsvpStatus,
+} from "@shared/events";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
 import { canEmail, emailLabel } from "@shared/guest-emails";
-import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
+import { partyLimitFor, spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
 import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage, textQueue } from "@shared/text-invites";
@@ -995,6 +1006,7 @@ function GuestRow({
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
+          {guest.max_party_size ? ` · Can RSVP for ${peopleCount(guest.max_party_size)}` : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -1091,13 +1103,17 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
   const [phone, setPhone] = useState(guest.phone ?? "");
   const [rsvp, setRsvp] = useState<RsvpStatus>(guest.rsvp_status);
   const [party, setParty] = useState(Math.max(1, guest.party_size || 1));
+  // How many people this guest can RSVP for: null uses the event's limit.
+  const [ownLimit, setOwnLimit] = useState<number | null>(guest.max_party_size ?? null);
+  const eventLimit = data.event.max_party_size || 1;
+  const limit = partyLimitFor(eventLimit, ownLimit);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
   // After "Text it" opened Messages for a guest not invited yet: ask whether it went.
   const [askTexted, setAskTexted] = useState(false);
-  // The website offers up to the event's limit, or what the guest already has when that's more.
-  const maxParty = Math.max(data.event.max_party_size || 1, guest.party_size || 1);
+  // The website offers up to the guest's limit, or what the guest already has when that's more.
+  const maxParty = Math.max(limit, guest.party_size || 1);
   const link = `${SITE_URL}/e/${data.event.slug}?g=${encodeURIComponent(guest.token)}`;
 
   async function attempt(key: string, work: () => Promise<unknown>, after?: () => void) {
@@ -1155,12 +1171,14 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
         if (
           name.trim() !== guest.name ||
           (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
-          (phone.trim() || null) !== (guest.phone ?? null)
+          (phone.trim() || null) !== (guest.phone ?? null) ||
+          ownLimit !== (guest.max_party_size ?? null)
         ) {
           await run("events.updateEventGuest", data.event.id, guest.id, {
             name: name.trim(),
             email: email.trim() || null,
             phone: phone.trim() || null,
+            maxPartySize: ownLimit,
           });
         }
         // The number of people only counts for a guest who is, might be or wants to be coming.
@@ -1215,6 +1233,21 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
       />
       <View style={{ gap: spacing.sm }}>
         <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+          Can RSVP for
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+          <Chip label={`${peopleCount(eventLimit)} (event's limit)`} selected={ownLimit === null} onPress={() => setOwnLimit(null)} />
+          <Chip label="Their own limit" selected={ownLimit !== null} onPress={() => setOwnLimit(ownLimit ?? eventLimit)} />
+        </View>
+        {ownLimit !== null ? (
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text variant="callout">{peopleCount(ownLimit)}</Text>
+            <Stepper value={ownLimit} onChange={setOwnLimit} min={1} max={MAX_PARTY_SIZE_LIMIT} />
+          </View>
+        ) : null}
+      </View>
+      <View style={{ gap: spacing.sm }}>
+        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
           RSVP
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
@@ -1224,7 +1257,7 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
           ))}
         </View>
       </View>
-      {(rsvp === "yes" || rsvp === "maybe" || rsvp === "waitlist") && data.event.max_party_size > 1 ? (
+      {(rsvp === "yes" || rsvp === "maybe" || rsvp === "waitlist") && maxParty > 1 ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
             People

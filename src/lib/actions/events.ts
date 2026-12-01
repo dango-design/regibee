@@ -60,7 +60,14 @@ import {
 } from "@/lib/events";
 import { isAddressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
-import { admitRsvp, cleanVideoUrl, readCapacity, rsvpClosedReason, waitlistToAdmit } from "@/lib/event-rsvp-rules";
+import {
+  admitRsvp,
+  cleanVideoUrl,
+  partyLimitFor,
+  readCapacity,
+  rsvpClosedReason,
+  waitlistToAdmit,
+} from "@/lib/event-rsvp-rules";
 import { readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
@@ -1020,7 +1027,13 @@ export async function inviteFollowedPeople(
 export async function updateEventGuest(
   eventId: string,
   guestId: string,
-  changes: { name: string; email: string | null; phone?: string | null },
+  changes: {
+    name: string;
+    email: string | null;
+    phone?: string | null;
+    /** How many people this guest can RSVP for. Null uses the event's limit. */
+    maxPartySize?: number | null;
+  },
 ): Promise<Result> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
@@ -1031,6 +1044,9 @@ export async function updateEventGuest(
   // Missing, as from an older phone app, keeps the saved number.
   const phone = changes.phone === undefined ? undefined : cleanPhone(changes.phone);
   if (phone === "invalid") return { error: "That phone number doesn't look right." };
+  // Missing, as from an older phone app, keeps the saved limit too.
+  const partyLimit = changes.maxPartySize === undefined ? undefined : readPartyLimit(changes.maxPartySize);
+  if (partyLimit === "invalid") return { error: `Choose from 1 to ${MAX_PARTY_SIZE_LIMIT} people.` };
 
   // An email from the guest's account is theirs: the host can rename them,
   // but not change or see it (src/lib/guest-emails.ts).
@@ -1045,7 +1061,11 @@ export async function updateEventGuest(
 
   const { error } = await supabaseAdmin
     .from("event_guests")
-    .update({ ...(fromAccount ? { name } : { name, email }), ...(phone !== undefined && { phone }) })
+    .update({
+      ...(fromAccount ? { name } : { name, email }),
+      ...(phone !== undefined && { phone }),
+      ...(partyLimit !== undefined && { max_party_size: partyLimit }),
+    })
     .eq("id", guestId)
     .eq("event_id", eventId);
   if (error) {
@@ -1055,6 +1075,13 @@ export async function updateEventGuest(
   }
   revalidateEvent(access.event);
   return { error: null };
+}
+
+/** A guest's own party limit as a host sent it: null for the event's, or 1 to 20. */
+function readPartyLimit(value: unknown): number | null | "invalid" {
+  if (value === null) return null;
+  const limit = Number(value);
+  return Number.isInteger(limit) && limit >= 1 && limit <= MAX_PARTY_SIZE_LIMIT ? limit : "invalid";
 }
 
 /** For a host who heard back by phone or in person. Sends no email. */
@@ -1424,13 +1451,33 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
   // A meal train has no get-together either: "yes" means "I can help".
   const mealTrain = hidesAddressUntilSignup(event.event_type);
 
+  // The guest as they are now, for their party limit and the exchange rules below.
+  let existing: Pick<
+    EventGuest,
+    "id" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status" | "max_party_size"
+  > | null = null;
+  if (input.token) {
+    const { data } = await supabaseAdmin
+      .from("event_guests")
+      .select("id, in_exchange, wishlist_url, gift_ideas, rsvp_status, max_party_size")
+      .eq("event_id", event.id)
+      .eq("token", input.token)
+      .maybeSingle();
+    if (!data) return { error: "This RSVP link no longer works. Ask the host for a new one." };
+    existing = data;
+  }
+
   // A mailed exchange has no get-together: "yes" means "I'm in", for one person.
+  // A host can give one guest a limit of their own (partyLimitFor).
   const partySize =
     input.status === "no"
       ? 0
       : exchange?.mailed || mealTrain
         ? 1
-        : Math.min(Math.max(Math.round(Number(input.partySize)) || 1, 1), event.max_party_size);
+        : Math.min(
+            Math.max(Math.round(Number(input.partySize)) || 1, 1),
+            partyLimitFor(event.max_party_size, existing?.max_party_size),
+          );
   const kidsCount =
     event.ask_kids && input.status !== "no"
       ? Math.min(Math.max(Math.round(Number(input.kidsCount)) || 0, 0), partySize)
@@ -1453,19 +1500,6 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
     answers,
     responded_at: new Date().toISOString(),
   };
-
-  // The guest as they are now, for the exchange rules below.
-  let existing: Pick<EventGuest, "id" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status"> | null = null;
-  if (input.token) {
-    const { data } = await supabaseAdmin
-      .from("event_guests")
-      .select("id, in_exchange, wishlist_url, gift_ideas, rsvp_status")
-      .eq("event_id", event.id)
-      .eq("token", input.token)
-      .maybeSingle();
-    if (!data) return { error: "This RSVP link no longer works. Ask the host for a new one." };
-    existing = data;
-  }
 
   // With a limit on how many come, a "yes" that doesn't fit waits for a spot
   // (src/lib/event-rsvp-rules.ts). Someone already waiting keeps their place
