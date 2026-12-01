@@ -124,8 +124,8 @@ export const sampleGuests: EventGuest[] = [
 export const sampleJoinRequests: EventGuest[] = [
   guest({
     id: "r1",
-    name: "Madame Morrible",
-    email: "morrible@example.com",
+    name: "Shell Thropp",
+    email: "shell@example.com",
     rsvp_status: "requested",
     requested_status: "yes",
     party_size: 2,
@@ -144,8 +144,8 @@ export const sampleJoinRequests: EventGuest[] = [
   }),
   guest({
     id: "r3",
-    name: "Dr. Dillamond",
-    email: "dillamond@example.com",
+    name: "Avaric Tenmeadows",
+    email: "avaric@example.com",
     rsvp_status: "declined",
     requested_status: "yes",
     responded_at: "2026-02-19T12:00:00Z",

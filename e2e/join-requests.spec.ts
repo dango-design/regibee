@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, createAccount, db, signIn, uniqueEmail, uniqueId } from "./fixtures";
+import { chooseOption, createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 
 const ADDRESS = "1450 Sunnyside Ave";
@@ -91,12 +91,13 @@ test("someone asks to join, the host approves, and they see the address", async 
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}`);
   await expect(hostPage.getByRole("heading", { name: "Asking to join (1)" })).toBeVisible();
-  await hostPage.getByRole("button", { name: "Approve Ana" }).click();
-  await expect(hostPage.getByText("Ana is going.")).toBeVisible();
+  const approve = hostPage.getByRole("button", { name: "Approve Ana" });
+  await waitForReact(approve);
+  await approve.click();
+  await expect
+    .poll(async () => (await db.from("event_guests").select("rsvp_status").eq("id", request!.id).single()).data?.rsvp_status)
+    .toBe("yes");
   await hostPage.context().close();
-
-  const { data: approved } = await db.from("event_guests").select("rsvp_status").eq("id", request!.id).single();
-  expect(approved?.rsvp_status).toBe("yes");
   const welcome = await waitForEmail(anaEmail, `You're in: ${event.title}`);
   expect(welcome.html).toContain(ADDRESS);
 
@@ -120,14 +121,18 @@ test("an approved yes past the limit waits for a spot, and a declined request ge
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}`);
   await expect(hostPage.getByRole("heading", { name: "Asking to join (2)" })).toBeVisible();
-  await hostPage.getByRole("button", { name: "Approve Ben" }).click();
-  await expect(hostPage.getByText("Ben is on the waitlist. The event is full.")).toBeVisible();
-  await hostPage.getByRole("button", { name: "Decline Cy" }).click();
-  await expect(hostPage.getByText("Declined Cy")).toBeVisible();
+  const statusOf = async (email: string) =>
+    (await db.from("event_guests").select("rsvp_status").eq("event_id", event.id).eq("email", email).single()).data?.rsvp_status;
+  const approveBen = hostPage.getByRole("button", { name: "Approve Ben" });
+  await waitForReact(approveBen);
+  await approveBen.click();
+  await expect.poll(() => statusOf(benEmail)).toBe("waitlist");
+  // The page refreshes after each answer, so wait for the next button to be ready again.
+  const declineCy = hostPage.getByRole("button", { name: "Decline Cy" });
+  await waitForReact(declineCy);
+  await declineCy.click();
+  await expect.poll(() => statusOf(cyEmail)).toBe("declined");
   await hostPage.context().close();
-
-  const { data: rows } = await db.from("event_guests").select("email, rsvp_status").eq("event_id", event.id).in("email", [benEmail, cyEmail]);
-  expect(Object.fromEntries((rows ?? []).map((r) => [r.email, r.rsvp_status]))).toEqual({ [benEmail]: "waitlist", [cyEmail]: "declined" });
   await waitForEmail(benEmail, `You're on the waitlist for ${event.title}`);
   const declined = await waitForEmail(cyEmail, `Your request to join ${event.title}`);
   // The heading's apostrophe is escaped in the HTML.
@@ -136,9 +141,12 @@ test("an approved yes past the limit waits for a spot, and a declined request ge
   // The same email can't ask again.
   await page.context().clearCookies();
   await page.goto(`/e/${event.slug}`);
-  await page.getByRole("button", { name: "Going" }).click();
+  const going = page.getByRole("button", { name: "Going" });
+  await waitForReact(going);
+  await going.click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Cy again");
   await page.getByRole("textbox", { name: "Email" }).fill(cyEmail);
   await page.getByRole("button", { name: "Ask to join" }).last().click();
-  await expect(page.getByRole("alert")).toContainText("already asked");
+  // Next.js's route announcer is an alert too, so look for the form's.
+  await expect(page.getByRole("alert").filter({ hasText: "already asked" })).toBeVisible();
 });

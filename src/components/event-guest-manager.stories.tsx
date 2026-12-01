@@ -436,9 +436,9 @@ export const WithJoinRequests: Story = {
     const canvas = within(canvasElement);
     const requests = within(canvas.getByRole("region", { name: "Asking to join (2)" }));
     await expect(requests.getByText("Going · 2")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Approve Madame Morrible" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Approve Shell Thropp" }));
     await expect(args.requestActions?.approve).toHaveBeenCalledWith(sampleEvent.id, "r1");
     await userEvent.click(canvas.getByRole("button", { name: /Declined \(1\)/ }));
-    await expect(canvas.getByRole("button", { name: "Approve Dr. Dillamond" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Approve Avaric Tenmeadows" })).toBeVisible();
   },
 };
