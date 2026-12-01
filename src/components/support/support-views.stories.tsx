@@ -1,11 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { ListPageData } from "@/lib/list-page-types";
+import type { EventPageData } from "@/lib/events-page-types";
 import type { SupportAccount, SupportListFacts, SupportSearchResults } from "@/lib/support";
+import { guestForHost } from "@/lib/events";
+import { sampleEvent, sampleGuests } from "@/lib/event-sample-data";
 import { SupportAccountView } from "./support-account";
+import { SupportEventView } from "./support-event";
 import { SupportListView } from "./support-list";
 import { SupportSearch } from "./support-search";
 
-// The support team's pages (/support). The data is made up.
+// The support team's pages (/support). The data is made up. The list and
+// event pages show the manager's own page under the support facts, read only.
 
 const meta: Meta = {
   title: "Pages/Support",
@@ -86,6 +91,18 @@ const account: SupportAccount = {
       eventDate: "2027-01-10",
       guestCount: 18,
       owns: true,
+      cancelled: false,
+    },
+  ],
+  invitations: [
+    {
+      id: "00000000-0000-4000-8000-000000000008",
+      title: "Jo's 70th Birthday",
+      eventType: "birthday",
+      eventDate: "2026-12-12",
+      hostedBy: "The Upland family",
+      rsvp: "yes",
+      cancelled: false,
     },
   ],
   giftIdeas: [
@@ -144,6 +161,7 @@ const page = {
       home_registry_id: LIST_ID,
       placed: false,
       otherLists: [],
+      otherListIds: [],
     },
     {
       id: "i2",
@@ -165,6 +183,7 @@ const page = {
       home_registry_id: LIST_ID,
       placed: false,
       otherLists: ["Remi's Christmas List"],
+      otherListIds: ["00000000-0000-4000-8000-000000000004"],
     },
   ],
   funds: [{ id: "f1", title: "Diaper Fund", description: null, goal_amount: 300, current_amount: 0 }],
@@ -197,6 +216,7 @@ const page = {
   ],
   showChecklist: true,
   checklistProgress: { matched: 2, total: 40 },
+  checklistEssentials: { done: 1, total: 12 },
   plainLinkGroups: [],
   perkRows: [],
   perkEmails: false,
@@ -215,4 +235,36 @@ const facts: SupportListFacts = {
 
 export const List: Story = {
   render: () => <SupportListView page={page} facts={facts} showHiddenGifts={false} ownerHidesGifts />,
+};
+
+const eventPage = {
+  event: { ...sampleEvent, owner_id: OWNER_ID, created_at: "2026-01-20T17:00:00Z" },
+  isOwner: true,
+  viewerId: OWNER_ID,
+  replyToEmail: "remi@example.com",
+  guests: sampleGuests.map(guestForHost),
+  registries: [{ id: LIST_ID, slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: null }],
+  exchange: null,
+  exchangeStatus: null,
+  exclusions: [],
+  hosts: [{ userId: OWNER_ID, name: "Remi Chen", isOwner: true }],
+  invites: [],
+  copySources: [],
+  groups: [],
+  listRequests: [],
+  signupSheet: null,
+  mealTrain: false,
+  questions: [],
+  audienceCounts: { going: 2, going_maybe: 3, not_declined: 4 },
+  messages: [],
+  time: "2:00 PM",
+  typeLabel: "Baby shower",
+  followedPeople: [],
+  comments: null,
+} as unknown as EventPageData;
+
+export const Event: Story = {
+  render: () => (
+    <SupportEventView page={eventPage} owner={{ id: OWNER_ID, name: "Remi Chen", email: "remi@example.com" }} />
+  ),
 };
