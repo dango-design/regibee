@@ -43,8 +43,14 @@ export default defineConfig({
   snapshotPathTemplate: path.join(BASELINES_DIR, "{arg}{ext}"),
   outputDir: path.join(RESULTS_DIR, "output"),
   expect: {
-    // Any pixel that differs fails the test.
-    toMatchSnapshot: { maxDiffPixels: 0 },
+    // Any pixel that differs fails the test. Both settings are needed.
+    // maxDiffPixels counts only the pixels whose colour moved by more than
+    // threshold. Playwright's default threshold is 0.2, which lets a grey move
+    // by about 50 of its 255 steps. At 0.2 a light grey button outline on
+    // white could vanish and the story still passed: PR 416 took the outline
+    // off the edit item dialog's Cancel and the Phone story matched its old
+    // picture. Playwright still ignores pixels it reads as anti-aliasing.
+    toMatchSnapshot: { maxDiffPixels: 0, threshold: 0 },
   },
   use: {
     ...devices["Desktop Chrome"],
