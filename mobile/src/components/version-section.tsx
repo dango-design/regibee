@@ -1,4 +1,4 @@
-// "This version" on the Account tab, in preview builds and while developing:
+// "This version" on the Account screen, in preview builds and while developing:
 // the newest pull request and commit in the code the app is running, which
 // build and update it's on, and a button to check for a newer one right away.
 // The app also checks each time it opens. On Android it also says whether

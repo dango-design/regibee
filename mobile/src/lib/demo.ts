@@ -6,6 +6,7 @@ import { getChecklistProgress } from "@shared/checklist-matching";
 import { PLANNED_CATEGORY_PREFIX, sortPlan } from "@shared/item-categories";
 import type { DashboardCard, DashboardData } from "@shared/dashboard-page-types";
 import { orderLists } from "@shared/list-order";
+import { moveInOrder, type DropTarget } from "@shared/manual-order";
 import {
   DEMO_CASH_FUNDS,
   DEMO_CATEGORIES,
@@ -342,6 +343,20 @@ export const demo = {
   },
   updateItem(itemId: string, patch: Partial<Item>) {
     setItems(itemRegistry(itemId), (items) => items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)));
+  },
+  /** Moves an item in its list's order, and to another category when `categoryId` is given. */
+  moveItem(registryId: string, itemId: string, target: DropTarget, categoryId?: string | null) {
+    setItems(registryId, (items) => {
+      const byId = new Map(items.map((i) => [i.id, i]));
+      return moveInOrder(
+        items.map((i) => i.id),
+        itemId,
+        target
+      ).map((id) => {
+        const item = byId.get(id)!;
+        return id === itemId && categoryId !== undefined ? { ...item, category_id: categoryId } : item;
+      });
+    });
   },
   deleteItem(itemId: string) {
     const registryId = itemRegistry(itemId);

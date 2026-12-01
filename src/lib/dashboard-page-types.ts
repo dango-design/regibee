@@ -3,6 +3,7 @@
 // imports of shareable files, so the app can share it through @shared/*.
 
 import type { EventType, RsvpStatus, RsvpSummary } from "./events";
+import type { UpcomingBirthday } from "./gift-profile";
 import type { ListProgress } from "./gifts";
 import type { PersonalEventType, RegistryType } from "./types";
 
@@ -80,6 +81,77 @@ export interface DashboardEvent {
   guestToken?: string;
 }
 
+/** Someone waiting for the user to approve their follow. */
+export interface DashboardFollowRequest {
+  /** Their profile's public id, which approveFollower and removeFollower take. */
+  publicId: string;
+  /** Their profile's name, or "Regibee member". */
+  name: string;
+  photoUrl: string | null;
+}
+
+/**
+ * A list with details the extension read that no manager has reviewed yet:
+ * new prices from a price check, or a photo and price filled in.
+ */
+export interface DashboardDetailReview {
+  listId: string;
+  listTitle: string;
+  /** How many items have something to review. */
+  items: number;
+  /** Every change is a new price for an item that had one. */
+  pricesOnly: boolean;
+}
+
+/**
+ * Something that happened lately on a list the user manages or an event they
+ * host. Newest first. The text is made by homeUpdateText (src/lib/home-feed.ts).
+ *
+ * - "gifts": guests reserved or gave gifts. `name` is set when there was one.
+ *   Never sent for a list whose owner hides what's been reserved.
+ * - "items": a co-manager added items. `name` is who.
+ * - "suggestions": guests suggested items. `name` is set when there was one.
+ * - "rsvps": guests answered the user's invitation. `yes` counts the ones who
+ *   said yes, and `name` is set when there was one.
+ */
+export interface DashboardUpdate {
+  /** Unique in the list. */
+  id: string;
+  kind: "gifts" | "items" | "suggestions" | "rsvps";
+  /** For "rsvps", the event. Otherwise the list. */
+  targetId: string;
+  /** The list's or event's title. */
+  targetTitle: string;
+  count: number;
+  /** One item's title, when `count` is 1 and the kind has an item. */
+  itemTitle: string | null;
+  /** Who did it, when it was one person. */
+  name: string | null;
+  /** For "items", the co-manager's photo. */
+  photoUrl: string | null;
+  /** For "rsvps", how many said yes. */
+  yes: number;
+  /** The newest of them. ISO time. */
+  at: string;
+}
+
+/** Items someone the user follows added lately to a list the user can see on their profile. */
+export interface DashboardFollowingUpdate {
+  /** The list's id. Unique in the list. */
+  id: string;
+  /** The list's slug, for /r/<slug>. */
+  slug: string;
+  listTitle: string;
+  ownerName: string;
+  ownerPhotoUrl: string | null;
+  /** How many items they added. */
+  count: number;
+  /** Up to three of them, newest first. */
+  items: { id: string; title: string; imageUrl: string | null }[];
+  /** The newest of them. ISO time. */
+  at: string;
+}
+
 export interface DashboardData {
   /** The user's own lists, newest first. */
   owned: DashboardCard[];
@@ -104,4 +176,19 @@ export interface DashboardData {
   upcomingEvents: DashboardEvent[];
   /** YYYY-MM-DD in UTC, for the cards' countdowns. */
   today: string;
+
+  // Home's sections. Each is missing from older servers' answers, and empty
+  // for guests (anonymous sessions) and on the Gift lists tab, which doesn't
+  // show them.
+
+  /** The newest few follow requests, to answer on Home. */
+  followRequests?: DashboardFollowRequest[];
+  /** Lists with new prices or filled-in details to review. */
+  detailReviews?: DashboardDetailReview[];
+  /** What happened lately on the user's lists and events. */
+  updates?: DashboardUpdate[];
+  /** What people the user follows added lately. */
+  followingUpdates?: DashboardFollowingUpdate[];
+  /** Birthdays coming up soon of people the user follows. */
+  birthdays?: UpcomingBirthday[];
 }

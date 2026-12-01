@@ -10,7 +10,7 @@
 // offers to install the new build.
 //
 // Android only. Play only answers for a copy installed from Play: a preview
-// build installed from an EAS link gets an error, which the Account tab shows.
+// build installed from an EAS link gets an error, which the Account screen shows.
 
 import * as Application from "expo-application";
 import * as InAppUpdates from "expo-in-app-updates";
