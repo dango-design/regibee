@@ -18,6 +18,15 @@ const ok = fn(async () => ({ error: null }));
 // fields (see create-registry-form.stories.tsx). Real typing works.
 const fill = (field: HTMLElement, value: string) => fireEvent.input(field, { target: { value } });
 
+// With guests on the list, Add guests starts closed below it.
+const openAdd = (canvas: ReturnType<typeof within>) =>
+  userEvent.click(canvas.getByRole("button", { name: "Add guests" }));
+
+const copySources = [
+  { id: "event-2", title: "Remi's first birthday", guestCount: 14 },
+  { id: "event-3", title: "Book club", guestCount: 6 },
+];
+
 const meta: Meta<typeof EventGuestManager> = {
   title: "Components/EventGuestManager",
   component: EventGuestManager,
@@ -54,10 +63,43 @@ const meta: Meta<typeof EventGuestManager> = {
 export default meta;
 type Story = StoryObj<typeof EventGuestManager>;
 
-export const WithGuests: Story = {};
+/** With guests on the list, Add guests is closed, below it. */
+export const WithGuests: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Add guests" })).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+  },
+};
 
-/** Before anyone's added. */
-export const NoGuests: Story = { args: { guests: [] } };
+/**
+ * Before anyone's added, Add guests is open above the list, with every way
+ * to add people, copying another event's guests included.
+ */
+export const NoGuests: Story = {
+  args: { guests: [], copySources },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
+    await expect(canvas.getByText("Copy guests from another event…")).toBeInTheDocument();
+  },
+};
+
+/**
+ * Opening Add guests on a list that has guests puts the cursor in the name.
+ * Copying another event's guests is a link, since it's mostly for new events.
+ */
+export const AddingMoreGuests: Story = {
+  args: { copySources },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await openAdd(canvas);
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Copy guests from another event" }));
+    await expect(canvas.getByText("Copy guests from another event…")).toBeInTheDocument();
+    await expect(args.actions?.copyGuests).not.toHaveBeenCalled();
+  },
+};
 
 /** Clicking Send invitations asks first, and says where replies go. */
 export const ConfirmingSend: Story = {
@@ -212,6 +254,7 @@ export const InvitingPeopleYouFollow: Story = {
   args: { followedPeople },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await openAdd(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Invite people you follow" }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByText("Their email stays private")).toBeInTheDocument();
@@ -277,6 +320,7 @@ export const PrivateEmail: Story = {
 export const AddingSeveralGuests: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    await openAdd(canvas);
     fill(canvas.getByRole("textbox", { name: "Name" }), "Fiyero Tigelaar");
     await userEvent.click(canvas.getByRole("button", { name: "Add another guest" }));
     await expect(canvas.getByRole("textbox", { name: "Guest 2 name" })).toHaveFocus();
@@ -299,6 +343,7 @@ export const FixingAGuestRow: Story = {
   args: { actions: { addGuests: fn(async () => ({ error: null, added: 2, alreadyListed: 0 })) } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    await openAdd(canvas);
     fill(canvas.getByRole("textbox", { name: "Name" }), "Fiyero Tigelaar");
     fill(canvas.getByRole("textbox", { name: "Email (optional)" }), "fiyero@example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Add another guest" }));

@@ -24,8 +24,12 @@ test("a host adds several guests at once, one row each", async ({ page }) => {
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
+  // Glinda's on the list, so Add guests starts closed, below it.
+  const open = page.getByRole("button", { name: "Add guests" });
+  await waitForReact(open);
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  await open.click();
   const another = page.getByRole("button", { name: "Add another guest" });
-  await waitForReact(another);
 
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Fiyero Tigelaar");
   await page.getByRole("textbox", { name: "Email (optional)" }).fill(fiyero);

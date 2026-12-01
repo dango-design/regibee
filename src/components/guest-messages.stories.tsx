@@ -40,6 +40,13 @@ const messages: EventMessage[] = [
   },
 ];
 
+// Each update on the invitation has a "…" menu with Edit and Delete.
+const choose = async (canvas: ReturnType<typeof within>, subject: string | RegExp, action: "Edit" | "Delete") => {
+  const name = typeof subject === "string" ? `More actions for "${subject}"` : subject;
+  await userEvent.click(canvas.getByRole("button", { name }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: action }));
+};
+
 const meta: Meta<typeof GuestMessages> = {
   title: "Components/GuestMessages",
   component: GuestMessages,
@@ -68,13 +75,24 @@ type Story = StoryObj<typeof GuestMessages>;
 
 /**
  * What went out: a message, the email about a new time, and the day-before
- * reminder. The two on the invitation can be edited or deleted.
+ * reminder, each with its words. The two on the invitation have a "…" menu
+ * to edit or delete them.
  */
 export const WithHistory: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("button", { name: /^Edit / })).toHaveLength(2);
-    await expect(canvas.getAllByRole("button", { name: /^Delete / })).toHaveLength(2);
+    await expect(canvas.getAllByRole("button", { name: /^More actions for / })).toHaveLength(2);
+    await expect(canvas.getByText("Parking on Sunnyside fills up fast.")).toBeInTheDocument();
+  },
+};
+
+/** The "…" menu on an update. */
+export const UpdateMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: 'More actions for "Parking for Saturday"' }));
+    await expect(await screen.findByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+    await expect(screen.getByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
   },
 };
 
@@ -82,7 +100,7 @@ export const WithHistory: Story = {
 export const EditingAMessage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: 'Edit "Parking for Saturday"' }));
+    await choose(canvas, "Parking for Saturday", "Edit");
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByText(/The email guests got stays the same/)).toBeInTheDocument();
     await expect(dialog.getByRole("textbox", { name: /^Message/ })).toHaveValue("Parking on Sunnyside fills up fast.");
@@ -94,7 +112,7 @@ export const SavingAnEdit: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: 'Edit "Parking for Saturday"' }));
+    await choose(canvas, "Parking for Saturday", "Edit");
     const dialog = within(await screen.findByRole("dialog"));
     const message = dialog.getByRole("textbox", { name: /^Message/ });
     // userEvent.type doesn't reach React in these fields (see create-registry-form.stories.tsx).
@@ -112,7 +130,7 @@ export const EditingAChange: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: /^Edit "New time/ }));
+    await choose(canvas, /^More actions for "New time/, "Edit");
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("textbox", { name: /^What changed/ })).toHaveValue(
       "New time. It's now Saturday, March 14, 2026, 3:30 PM PDT.",
@@ -126,7 +144,7 @@ export const DeletingAnUpdate: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: 'Delete "Parking for Saturday"' }));
+    await choose(canvas, "Parking for Saturday", "Delete");
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByText(/Guests keep the email they got/)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Delete update" }));

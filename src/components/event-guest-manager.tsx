@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, Copy, Download, Loader2, Mail, MessageSquareText, Pencil, Send, Trash2, UserPlus, Users } from "lucide-react";
+import { Bell, Check, ChevronDown, Copy, Download, Loader2, Mail, MessageSquareText, Pencil, Send, Trash2, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -249,6 +249,11 @@ export function EventGuestManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingGroup, setSavingGroup] = useState(false);
   const [pickingFollowed, setPickingFollowed] = useState(false);
+  // Whether the list was empty when the page opened (see addFirst below).
+  const [startedEmpty] = useState(guests.length === 0);
+  // Open from the start on a new event, so it stays open as guests are added.
+  const [addOpen, setAddOpen] = useState(startedEmpty);
+  const [copyOpen, setCopyOpen] = useState(false);
   // The guests "Text invitations" walks through, taken when it opened.
   const [texting, setTexting] = useState<TextableGuest[] | null>(null);
 
@@ -385,6 +390,151 @@ export function EventGuestManager({
 
   const confirmCount = confirming === "invite" ? uninvited.length : remindable.length;
 
+  // Adding guests is the first thing to do on a new event, so with nobody on
+  // the list the form is open above it. Once there are guests, it sits below
+  // the list, closed. Where it sits is fixed when the page opens, so the form
+  // doesn't jump away after the first guests are added.
+  const addFirst = startedEmpty || guests.length === 0;
+  const addShown = addOpen || guests.length === 0;
+  // Copying a whole guest list helps on a new event. Later it's tucked behind a link.
+  const copyShown = startedEmpty || copyOpen;
+
+  const addSection = (
+    <section aria-labelledby="add-guests-heading" className="rounded-xl border border-secondary">
+      <div className={cx("flex items-center justify-between gap-2 pr-4", addFirst && "pt-4 pl-4")}>
+        {addFirst ? (
+          <h2 id="add-guests-heading" className="font-semibold text-primary">
+            Add guests
+          </h2>
+        ) : (
+          <h2 id="add-guests-heading">
+            <button
+              type="button"
+              aria-expanded={addShown}
+              aria-controls="add-guests-form"
+              onClick={() => {
+                setAddOpen(!addOpen);
+                setAddError("");
+              }}
+              className="flex cursor-pointer items-center gap-2 rounded-xl p-4 text-left font-semibold text-primary outline-none hover:text-brand-tertiary focus-visible:ring-2 focus-visible:ring-brand-solid"
+            >
+              <UserPlus aria-hidden="true" className="size-4 text-brand-tertiary" />
+              Add guests
+              <ChevronDown
+                aria-hidden="true"
+                className={cx("size-4 text-tertiary transition-transform", addShown && "rotate-180")}
+              />
+            </button>
+          </h2>
+        )}
+        {addShown && (
+          <button
+            type="button"
+            onClick={() => {
+              setPasting(!pasting);
+              setAddError("");
+            }}
+            className="cursor-pointer text-sm font-medium text-brand-tertiary hover:underline max-sm:-my-3 max-sm:min-h-11"
+          >
+            {pasting ? "Type them in" : "Paste a list"}
+          </button>
+        )}
+      </div>
+      {addShown && (
+        <div id="add-guests-form" className={cx("px-4 pb-4", !addFirst && "-mt-3")}>
+          {pasting && (
+            <div className="mt-3 flex flex-col gap-3">
+              <TextArea
+                aria-label="Guest list"
+                value={pasted}
+                onChange={setPasted}
+                rows={6}
+                autoCorrect="off"
+                spellCheck="false"
+                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp"}
+                hint="One guest per line: name and email."
+              />
+              {pasted.trim() && (
+                <p className="text-sm text-tertiary">
+                  {pastePreview.guests.length === 1 ? "1 guest" : `${pastePreview.guests.length} guests`} ready to add
+                  {pastePreview.skipped.length > 0 &&
+                    `. ${pastePreview.skipped.length === 1 ? "1 line" : `${pastePreview.skipped.length} lines`} couldn't be read: ${pastePreview.skipped.slice(0, 3).join("; ")}`}
+                </p>
+              )}
+              <div>
+                <Button onClick={handleAddPasted} disabled={adding}>
+                  <span className="inline-flex items-center gap-1.5">
+                    {adding ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
+                    Add guests
+                  </span>
+                </Button>
+              </div>
+            </div>
+          )}
+          {/* Hidden rather than gone while pasting, so the rows typed stay. */}
+          <div hidden={pasting}>
+            <GuestRowsForm adding={adding} onAdd={add} onInvalid={setAddError} autoFocus={!addFirst} />
+          </div>
+          {(followedPeople.length > 0 || groups.length > 0) && (
+            <div className="mt-4 flex flex-col gap-3 border-t border-secondary pt-4 sm:flex-row sm:items-center">
+              {followedPeople.length > 0 && (
+                <Button variant="outline" onClick={() => setPickingFollowed(true)} disabled={adding} className="shrink-0">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="size-4" />
+                    Invite people you follow
+                  </span>
+                </Button>
+              )}
+              {groups.length > 0 && (
+                <SelectField
+                  aria-label="Invite a group"
+                  value=""
+                  disabled={adding}
+                  onChange={inviteGroup}
+                  placeholder="Invite a group…"
+                  className="sm:flex-1"
+                  options={groups.map((group) => ({
+                    value: group.id,
+                    label: `${group.name} (${memberCountLabel(group.memberCount)})`,
+                  }))}
+                />
+              )}
+            </div>
+          )}
+          {copySources.length > 0 &&
+            (copyShown ? (
+              <div className="mt-4 border-t border-secondary pt-4">
+                <SelectField
+                  aria-label="Copy guests from another event"
+                  value=""
+                  disabled={adding}
+                  onChange={copyFrom}
+                  placeholder="Copy guests from another event…"
+                  options={copySources.map((source) => ({
+                    value: source.id,
+                    label: `${source.title} (${source.guestCount === 1 ? "1 guest" : `${source.guestCount} guests`})`,
+                  }))}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCopyOpen(true)}
+                className="mt-3 cursor-pointer text-sm font-medium text-tertiary hover:text-primary hover:underline max-sm:min-h-11"
+              >
+                Copy guests from another event
+              </button>
+            ))}
+          {addError && (
+            <p role="alert" className="mt-2 text-sm text-error-primary">
+              {addError}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -507,108 +657,7 @@ export function EventGuestManager({
         </div>
       )}
 
-      {/* Adding */}
-      <section aria-labelledby="add-guests-heading" className="rounded-xl border border-secondary p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="add-guests-heading" className="font-semibold text-primary">
-            Add guests
-          </h2>
-          <button
-            type="button"
-            onClick={() => {
-              setPasting(!pasting);
-              setAddError("");
-            }}
-            className="cursor-pointer text-sm font-medium text-brand-tertiary hover:underline max-sm:-my-3 max-sm:min-h-11"
-          >
-            {pasting ? "Type them in" : "Paste a list"}
-          </button>
-        </div>
-        {pasting && (
-          <div className="mt-3 flex flex-col gap-3">
-            <TextArea
-              aria-label="Guest list"
-              value={pasted}
-              onChange={setPasted}
-              rows={6}
-              autoCorrect="off"
-              spellCheck="false"
-              placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp"}
-              hint="One guest per line: name and email."
-            />
-            {pasted.trim() && (
-              <p className="text-sm text-tertiary">
-                {pastePreview.guests.length === 1 ? "1 guest" : `${pastePreview.guests.length} guests`} ready to add
-                {pastePreview.skipped.length > 0 &&
-                  `. ${pastePreview.skipped.length === 1 ? "1 line" : `${pastePreview.skipped.length} lines`} couldn't be read: ${pastePreview.skipped.slice(0, 3).join("; ")}`}
-              </p>
-            )}
-            <div>
-              <Button onClick={handleAddPasted} disabled={adding}>
-                <span className="inline-flex items-center gap-1.5">
-                  {adding ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
-                  Add guests
-                </span>
-              </Button>
-            </div>
-          </div>
-        )}
-        {/* Hidden rather than gone while pasting, so the rows typed stay. */}
-        <div hidden={pasting}>
-          <GuestRowsForm adding={adding} onAdd={add} onInvalid={setAddError} />
-        </div>
-        {followedPeople.length > 0 && (
-          <div className="mt-3 border-t border-secondary pt-3">
-            <Button variant="outline" onClick={() => setPickingFollowed(true)} disabled={adding}>
-              <span className="inline-flex items-center gap-1.5">
-                <Users className="size-4" />
-                Invite people you follow
-              </span>
-            </Button>
-          </div>
-        )}
-        {groups.length > 0 && (
-          <div className="mt-3 border-t border-secondary pt-3">
-            <SelectField
-              aria-label="Invite a group"
-              value=""
-              disabled={adding}
-              onChange={inviteGroup}
-              placeholder="Invite a group…"
-              options={groups.map((group) => ({
-                value: group.id,
-                label: `${group.name} (${memberCountLabel(group.memberCount)})`,
-              }))}
-            />
-          </div>
-        )}
-        {copySources.length > 0 && (
-          <div className="mt-3 border-t border-secondary pt-3">
-            <SelectField
-              aria-label="Copy guests from another event"
-              value=""
-              disabled={adding}
-              onChange={copyFrom}
-              placeholder="Copy guests from another event…"
-              options={copySources.map((source) => ({
-                value: source.id,
-                label: `${source.title} (${source.guestCount === 1 ? "1 guest" : `${source.guestCount} guests`})`,
-              }))}
-            />
-          </div>
-        )}
-        {addError && (
-          <p role="alert" className="mt-2 text-sm text-error-primary">
-            {addError}
-          </p>
-        )}
-        {withoutEmail > 0 && (
-          <p className="mt-2 text-sm text-tertiary">
-            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text
-            or copy their RSVP link from Edit.
-          </p>
-        )}
-      </section>
+      {addFirst && addSection}
 
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
@@ -673,91 +722,30 @@ export function EventGuestManager({
         ) : (
           <ul className="mt-4 divide-y divide-secondary rounded-xl border border-secondary">
             {shown.map((guest) => (
-              <li key={guest.id} className="flex items-start gap-3 p-4">
-                <span
-                  aria-hidden="true"
-                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary"
-                >
-                  {initialsFor(guest.name)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-medium text-primary">{guest.name}</span>
-                    <span
-                      className={cx(
-                        "rounded-full px-2 py-0.5 text-xs font-medium",
-                        STATUS_STYLES[guest.rsvp_status],
-                      )}
-                    >
-                      {RSVP_LABELS[guest.rsvp_status]}
-                      {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist") &&
-                      guest.party_size > 1
-                        ? ` · ${guest.party_size}`
-                        : ""}
-                      {askKids && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && guest.kids_count > 0
-                        ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})`
-                        : ""}
-                    </span>
-                    {hasExchange && guest.in_exchange && (
-                      <span className="rounded-full bg-mint-50 dark:bg-mint-500/10 px-2 py-0.5 text-xs font-medium text-mint-800 dark:text-mint-300">
-                        {everyoneGives
-                          ? guest.wishlist_url
-                            ? "Wishlist added"
-                            : "No wishlist yet"
-                          : `Gift exchange${guest.wishlist_url || guest.gift_ideas ? " · wishlist added" : ""}`}
-                      </span>
-                    )}
-                  </div>
-                  <p className="truncate text-sm text-tertiary">
-                    {emailLabel(guest)}
-                    {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-                    {" · "}
-                    {guest.added_by_guest
-                      ? "RSVPed from the event link"
-                      : guest.invited_at
-                        ? `Invited ${formatShortDate(guest.invited_at)}${guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : ""}`
-                        : "Not sent yet"}
-                  </p>
-                  {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
-                    answerLines(questions, storedAnswers(guest.answers), guest.name).map((line) => (
-                      <p key={line.label} className="mt-1 text-sm text-secondary">
-                        <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}
-                      </p>
-                    ))}
-                  {signups?.[guest.id] && signups[guest.id].length > 0 && (
-                    <p className="mt-1 text-sm text-secondary">
-                      <span className="font-medium text-primary">Signed up for:</span> {signups[guest.id].join(" · ")}
-                    </p>
-                  )}
-                  {guest.rsvp_note && (
-                    <p className="mt-1 text-sm whitespace-pre-line text-secondary">“{guest.rsvp_note}”</p>
-                  )}
-                </div>
-                {/* A guest with a Regibee account this host may be shown
-                    (src/lib/guest-follow-rules.ts). */}
-                {guest.follow && (
-                  <GuestFollowButton
-                    key={`${guest.follow.publicId}:${guest.follow.state}`}
-                    publicId={guest.follow.publicId}
-                    name={guest.name}
-                    state={guest.follow.state}
-                    followsYou={guest.follow.followsYou}
-                    {...followActions}
-                  />
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Edit ${guest.name}`}
-                  onClick={() => setEditingId(guest.id)}
-                >
-                  <Pencil className="size-4" />
-                </Button>
-              </li>
+              <GuestRow
+                key={guest.id}
+                guest={guest}
+                askKids={askKids}
+                hasExchange={hasExchange}
+                everyoneGives={everyoneGives}
+                questions={questions}
+                signups={signups}
+                followActions={followActions}
+                onEdit={() => setEditingId(guest.id)}
+              />
             ))}
           </ul>
         )}
+
+        {withoutEmail > 0 && (
+          <p className="mt-3 text-sm text-tertiary">
+            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text
+            or copy their RSVP link from Edit.
+          </p>
+        )}
       </section>
+
+      {!addFirst && addSection}
 
       {editingGuest && (
         <GuestDialog
@@ -815,6 +803,99 @@ export function EventGuestManager({
         />
       )}
     </div>
+  );
+}
+
+/** One guest on the host's list, with their RSVP, answers and an Edit button. */
+function GuestRow({
+  guest,
+  askKids,
+  hasExchange,
+  everyoneGives,
+  questions,
+  signups,
+  followActions,
+  onEdit,
+}: {
+  guest: EventGuest;
+  askKids: boolean;
+  hasExchange: boolean;
+  everyoneGives: boolean;
+  questions: RsvpQuestion[];
+  signups?: Record<string, string[]>;
+  followActions?: FollowActions;
+  onEdit: () => void;
+}) {
+  return (
+    <li className="flex items-start gap-3 p-4">
+      <span
+        aria-hidden="true"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary"
+      >
+        {initialsFor(guest.name)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium text-primary">{guest.name}</span>
+          <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLES[guest.rsvp_status])}>
+            {RSVP_LABELS[guest.rsvp_status]}
+            {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist") &&
+            guest.party_size > 1
+              ? ` · ${guest.party_size}`
+              : ""}
+            {askKids && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && guest.kids_count > 0
+              ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})`
+              : ""}
+          </span>
+          {hasExchange && guest.in_exchange && (
+            <span className="rounded-full bg-mint-50 dark:bg-mint-500/10 px-2 py-0.5 text-xs font-medium text-mint-800 dark:text-mint-300">
+              {everyoneGives
+                ? guest.wishlist_url
+                  ? "Wishlist added"
+                  : "No wishlist yet"
+                : `Gift exchange${guest.wishlist_url || guest.gift_ideas ? " · wishlist added" : ""}`}
+            </span>
+          )}
+        </div>
+        <p className="truncate text-sm text-tertiary">
+          {emailLabel(guest)}
+          {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
+          {" · "}
+          {guest.added_by_guest
+            ? "RSVPed from the event link"
+            : guest.invited_at
+              ? `Invited ${formatShortDate(guest.invited_at)}${guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : ""}`
+              : "Not sent yet"}
+        </p>
+        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
+          answerLines(questions, storedAnswers(guest.answers), guest.name).map((line) => (
+            <p key={line.label} className="mt-1 text-sm text-secondary">
+              <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}
+            </p>
+          ))}
+        {signups?.[guest.id] && signups[guest.id].length > 0 && (
+          <p className="mt-1 text-sm text-secondary">
+            <span className="font-medium text-primary">Signed up for:</span> {signups[guest.id].join(" · ")}
+          </p>
+        )}
+        {guest.rsvp_note && <p className="mt-1 text-sm whitespace-pre-line text-secondary">“{guest.rsvp_note}”</p>}
+      </div>
+      {/* A guest with a Regibee account this host may be shown
+          (src/lib/guest-follow-rules.ts). */}
+      {guest.follow && (
+        <GuestFollowButton
+          key={`${guest.follow.publicId}:${guest.follow.state}`}
+          publicId={guest.follow.publicId}
+          name={guest.name}
+          state={guest.follow.state}
+          followsYou={guest.follow.followsYou}
+          {...followActions}
+        />
+      )}
+      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
+        <Pencil className="size-4" />
+      </Button>
+    </li>
   );
 }
 
