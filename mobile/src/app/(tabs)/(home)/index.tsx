@@ -26,13 +26,17 @@ import { spacing, useTheme } from "@/lib/theme";
 //
 // 1. An event today or tomorrow, in a large card.
 // 2. Needs you: follow requests, details to review, the profile prompt.
-// 3. Coming up: the next events.
-// 4. On your lists: gifts, items, suggestions and RSVPs lately.
-// 5. From people you follow: items they added, and birthdays.
-// 6. Your lists: the first few. The Gift lists tab has them all.
+// 3. Your lists: the first few, in a row that scrolls sideways. The Gift
+//    lists tab has them all.
+// 4. Coming up: the next events.
+// 5. On your lists: gifts, items, suggestions and RSVPs lately.
+// 6. From people you follow: items they added, and birthdays.
 //
-// Older servers send none of the new sections, so those show nothing. On a
-// wide screen, Coming up sits in a column at the right of the updates.
+// The lists come before the updates so a busy day doesn't push them off the
+// screen. On a wide screen, Coming up and the lists sit in a column at the
+// right of the updates. With nothing new, the lists fill the page's width
+// under Coming up. Older servers send none of the new sections, so those
+// show nothing.
 export default function HomeScreen() {
   const theme = useTheme();
   const dashboard = useDashboard();
@@ -85,14 +89,8 @@ export default function HomeScreen() {
   const comingUp = (
     <ComingUp events={(data.upcomingEvents ?? []).filter((event) => event.id !== featured?.event.id)} today={data.today} />
   );
-  const updates = (
-    <>
-      <NeedsYou data={data} />
-      <ListUpdates updates={data.updates ?? []} now={now} />
-      <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
-    </>
-  );
-  // The side column only when both columns have something in them.
+  // Something to show above the lists, so they move up instead of waiting
+  // under it.
   const hasUpdates =
     data.followRequestCount > 0 ||
     (data.detailReviews?.length ?? 0) > 0 ||
@@ -101,6 +99,52 @@ export default function HomeScreen() {
     (data.followingUpdates?.length ?? 0) > 0 ||
     (data.birthdays?.length ?? 0) > 0;
   const hasComingUp = (data.upcomingEvents ?? []).some((event) => event.id !== featured?.event.id);
+  const shownLists = lists.slice(0, HOME_LISTS_SHOWN);
+  const openList = (id: string) => router.push({ pathname: "/registry/[id]", params: { id } });
+
+  // "row" scrolls sideways, "column" stacks the cards in the side column, and
+  // "grid" fills the page's width.
+  const yourLists = (layout: "row" | "column" | "grid") =>
+    shownLists.length > 0 ? (
+      <HomeSection
+        title="Your lists"
+        more={lists.length > shownLists.length ? { title: `See all ${lists.length}`, href: "/lists" } : undefined}
+      >
+        {layout === "row" ? (
+          // It runs to the screen's edges, and each card stops at the left edge.
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={ROW_CARD_WIDTH + spacing.md}
+            decelerationRate="fast"
+            style={{ marginHorizontal: -spacing.lg }}
+            contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}
+          >
+            {shownLists.map((registry) => (
+              <ListCoverCard
+                key={registry.id}
+                registry={registry}
+                today={data.today}
+                onPress={() => openList(registry.id)}
+                style={{ width: ROW_CARD_WIDTH }}
+              />
+            ))}
+          </ScrollView>
+        ) : layout === "column" ? (
+          <View style={{ gap: spacing.md }}>
+            {shownLists.map((registry) => (
+              <ListCoverCard key={registry.id} registry={registry} today={data.today} onPress={() => openList(registry.id)} />
+            ))}
+          </View>
+        ) : (
+          <Grid minColumnWidth={300} pageWidth={WIDE_PAGE_WIDTH}>
+            {shownLists.map((registry) => (
+              <ListCoverCard key={registry.id} registry={registry} today={data.today} onPress={() => openList(registry.id)} />
+            ))}
+          </Grid>
+        )}
+      </HomeSection>
+    ) : null;
 
   return (
     <>
@@ -118,43 +162,41 @@ export default function HomeScreen() {
 
         {featured ? <FeaturedEvent event={featured.event} when={featured.when} /> : null}
 
-        {wide && hasUpdates && hasComingUp ? (
+        {wide && hasUpdates && (hasComingUp || shownLists.length > 0) ? (
+          // The updates at the left, Coming up and the lists at the right.
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.xxl }}>
-            <View style={{ flex: 1, minWidth: 0, gap: spacing.xl }}>{updates}</View>
-            <View style={{ width: SIDE_COLUMN }}>{comingUp}</View>
+            <View style={{ flex: 1, minWidth: 0, gap: spacing.xl }}>
+              <NeedsYou data={data} />
+              <ListUpdates updates={data.updates ?? []} now={now} />
+              <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
+            </View>
+            <View style={{ width: SIDE_COLUMN, gap: spacing.xl }}>
+              {comingUp}
+              {yourLists("column")}
+            </View>
           </View>
-        ) : (
+        ) : !wide && (hasUpdates || featured) ? (
           <>
-            {/* On a phone, Needs you comes before Coming up, then the rest of the updates. */}
+            {/* On a phone, the lists come right after Needs you, in a row, so
+                a busy day doesn't push them off the screen. */}
             <NeedsYou data={data} />
+            {yourLists("row")}
             {comingUp}
             <ListUpdates updates={data.updates ?? []} now={now} />
             <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
           </>
+        ) : (
+          <>
+            {/* Nothing new, or a wide screen with no side column: one column. */}
+            <NeedsYou data={data} />
+            {comingUp}
+            <ListUpdates updates={data.updates ?? []} now={now} />
+            <FollowingUpdates updates={data.followingUpdates ?? []} birthdays={data.birthdays ?? []} today={data.today} now={now} />
+            {yourLists("grid")}
+          </>
         )}
 
-        {lists.length > 0 ? (
-          <HomeSection title="Your lists">
-            <Grid minColumnWidth={300} pageWidth={WIDE_PAGE_WIDTH}>
-              {lists.slice(0, HOME_LISTS_SHOWN).map((registry) => (
-                <ListCoverCard
-                  key={registry.id}
-                  registry={registry}
-                  today={data.today}
-                  onPress={() => router.push({ pathname: "/registry/[id]", params: { id: registry.id } })}
-                />
-              ))}
-            </Grid>
-            {lists.length > HOME_LISTS_SHOWN ? (
-              <Button
-                title={`See all ${lists.length} lists`}
-                variant="ghost"
-                size="medium"
-                onPress={() => router.navigate("/lists")}
-              />
-            ) : null}
-          </HomeSection>
-        ) : (
+        {lists.length === 0 ? (
           <EmptyState
             icon="gift"
             title="No gift lists yet"
@@ -164,11 +206,14 @@ export default function HomeScreen() {
               </View>
             }
           />
-        )}
+        ) : null}
       </ScrollView>
     </>
   );
 }
 
-/** The width of Coming up at the right of the updates on a wide screen. */
+/** The width of Coming up and the lists at the right of the updates on a wide screen. */
 const SIDE_COLUMN = 340;
+
+/** A list's card in the row on a phone. The next card peeks in at the right. */
+const ROW_CARD_WIDTH = 260;

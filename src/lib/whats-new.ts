@@ -39,6 +39,11 @@ export type Update = {
 // date, the day the box shipped.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-01",
+    size: "small",
+    title: "Your lists stay near the top of Home, even on a busy day",
+  },
+  {
     date: "2026-11-30",
     size: "big",
     icon: "extension",
