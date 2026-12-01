@@ -609,6 +609,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 it from that browser.
               </li>
               <li>
+                When you&apos;re signed in, your browser remembers the date of the newest update you closed the
+                What&apos;s new box on, so the box shows only once.
+              </li>
+              <li>
                 In the Regibee app, a cookie tells a regibee.com page that it&apos;s showing inside the app, so the
                 page leaves out the website&apos;s top bar.
               </li>

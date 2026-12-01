@@ -396,6 +396,14 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - `/privacy` is the privacy policy. The App Store, Google Play and the Chrome Web Store link to it. Its text is in `src/components/privacy-policy.tsx`.
 - When a change collects something new, sends data to a new service, keeps something new on a phone or in the browser, or changes what the extension reads, update that page in the same PR and change its effective date.
 
+## What's new
+
+- A What's new box opens once on signed-in pages after new updates are added (`WhatsNewPopup`, `src/components/whats-new-popup.tsx`, in the signed-in layout). It shows the newest three big updates, with a sentence each, and three small ones as single lines.
+- The updates are in `src/lib/whats-new.ts`, newest first. When a pull request adds something people will notice, add a line there in the same PR. Leave out fixes and changes nobody sees.
+- Only describe what people can use today. A change that waits for a new extension version or app build says so until it's out.
+- Closing the box saves the newest update's date in the browser's localStorage (`regibee_updates_seen`), so each browser shows it once. Updates from before an account was made don't show, so a new account sees nothing.
+- The phone app doesn't show it yet.
+
 ## Issues and follow-ups
 
 - Track follow-up work as GitHub Issues on `dango-design/regibee` (`gh issue create`): anything a PR leaves out, or an idea for later. Don't leave it only in a chat summary or a review page. A PR that fixes an issue says "Fixes #N" in its description, so merging closes it.
