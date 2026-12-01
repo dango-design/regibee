@@ -1,7 +1,7 @@
 // Which code this copy of the app is running: the commit and newest pull
 // request it was built or updated from (app.config.ts puts them in the
 // config's `extra`), and which over-the-air update it's on. Preview builds
-// show it on the Account tab, so you can tell whether you have the latest.
+// show it on the Account screen, so you can tell whether you have the latest.
 
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";

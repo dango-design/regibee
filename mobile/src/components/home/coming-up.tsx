@@ -1,6 +1,7 @@
-// "Coming up" on the home screen: the next few events as an agenda, one row
-// per event with its date at the left, as on the website's My registries tab
-// (src/components/upcoming-events.tsx).
+// "Coming up" on Home: the next few events as an agenda, one row per event
+// with its date at the left, as on the website's Home
+// (src/components/upcoming-events.tsx). An event Home shows in its large
+// card at the top (featured-event.tsx) is left out here.
 //
 // Events are drawn as plain rows on the page, and lists as cards with a
 // colored cover (list-cover-card.tsx), so the two read as different things:
@@ -23,7 +24,8 @@ import { Divider, Text } from "@/components/ui";
 import { fonts, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 
-function openEvent(event: DashboardEvent) {
+/** Opens an event the way its row does: the host's screen, or the invitation. */
+export function openEvent(event: DashboardEvent) {
   if (event.role === "host") {
     router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } });
     return;
