@@ -329,6 +329,11 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - Storybook shows every story in light. A story with `parameters: { theme: "dark" }` shows in dark, and the toolbar's Theme menu shows any story in dark locally. A few page stories have a dark copy. Add one for a new page whose dark mode could break on its own, not for every story.
 - Emails stay light. Email apps handle dark mode in their own ways.
 
+## Fonts
+
+- The site's fonts are files in `src/assets/fonts`, loaded with `next/font/local`. Don't use `next/font/google`: it downloads fonts from Google while a page compiles, and Turbopack now and then failed on what Google sent back, which broke every page using that font. [src/assets/fonts/README.md](src/assets/fonts/README.md) covers how they load.
+- `src/app/site-font-faces.ts` and `src/app/invitation-font-faces.ts` are made by `npm run fonts:update`. To add or change a font, change the list in `src/assets/fonts/update.mjs` and run it.
+
 ## Dropdowns
 
 - Never use a plain `<select>` on the website. The browser draws its menu itself, and it looks out of place. Use `SelectField` (`src/components/base/select/select-field.tsx`), which opens a styled list. For a small filter or sort pill, use `TightSelect`.

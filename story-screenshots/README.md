@@ -55,8 +55,8 @@ The tests need no server and no port. Playwright answers the story's requests st
 
 ## What keeps the pictures the same from run to run
 
-- Requests to anything but the built Storybook and Google's font files are blocked. An image from another site shows as broken every time.
-- Font files are downloaded once for a run, and the test fails if a font didn't load.
+- Requests to anything but the built Storybook are blocked. An image from another site shows as broken every time. The site's fonts are files in the repository (`src/assets/fonts`), so they're part of the built Storybook.
+- The test fails if a font didn't load.
 - The clock is fixed (`NOW` in `stories.spec.ts`), so text such as "in 3 days" doesn't change from day to day. If stories start to show dates that look wrong, move `NOW` and accept the changes.
 - CSS animations are stopped, and the browser reports that the person prefers reduced motion.
 - Confetti is hidden, since its pieces land in random places.

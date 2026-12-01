@@ -1,28 +1,19 @@
-import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
+import type { CSSProperties } from "react";
+import { bricolage, geistMono, geistSans } from "./site-font-faces";
 
-// The root layout and Storybook's preview both import these, so stories
-// render with the same fonts as the site.
-
-// Body text and controls.
-export const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-// Only the invite link on registry settings uses it, so pages don't preload
-// it. It loads when that text shows.
-export const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-  preload: false,
-});
-
-// Headings and the wordmark (--font-display in src/styles/theme.css). The
-// optical-size axis makes large headings tighter and small ones more open.
-export const bricolage = Bricolage_Grotesque({
-  variable: "--font-bricolage",
-  subsets: ["latin"],
-  axes: ["opsz"],
-});
-
-export const fontVariables = [geistSans.variable, geistMono.variable, bricolage.variable].join(" ");
+// The site's fonts, kept in the repository (src/assets/fonts) so building the
+// site never downloads them from Google. The root layout and Storybook's
+// preview both use these, so stories render with the same fonts as the site.
+//
+// They go on <html> as CSS variables. src/app/globals.css and
+// src/styles/theme.css read them:
+// - --font-geist-sans: body text and controls.
+// - --font-geist-mono: only the invite link on registry settings, so pages
+//   don't preload it. It loads when that text shows.
+// - --font-bricolage: headings and the wordmark (--font-display). The
+//   optical-size axis makes large headings tighter and small ones more open.
+export const fontVariables = {
+  "--font-geist-sans": geistSans.fontFamily,
+  "--font-geist-mono": geistMono.fontFamily,
+  "--font-bricolage": bricolage.fontFamily,
+} as CSSProperties;

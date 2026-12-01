@@ -7,7 +7,9 @@ const config: StorybookConfig = {
   // Chromatic skips every accessibility test.
   addons: ["@storybook/addon-a11y"],
   framework: "@storybook/nextjs",
-  staticDirs: ["../public"],
+  // Storybook's next/font/local links each font file at its path in the
+  // repository (src/app/site-font-faces.ts), so serve the folder there.
+  staticDirs: ["../public", { from: "../src/assets/fonts", to: "src/assets/fonts" }],
   env: (config) => ({
     ...config,
     NEXT_PUBLIC_SUPABASE_URL: "https://placeholder.supabase.co",

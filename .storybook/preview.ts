@@ -6,7 +6,7 @@ import "../src/app/globals.css";
 // Match the root layout (src/app/layout.tsx): font variables on <html>, body
 // font on <body>. Then stories, and the dialogs they open in portals, use the
 // site's fonts.
-document.documentElement.classList.add(...fontVariables.split(" "));
+for (const [name, value] of Object.entries(fontVariables)) document.documentElement.style.setProperty(name, String(value));
 document.body.classList.add("font-sans", "antialiased");
 
 // The site follows the device's light or dark setting (src/app/globals.css).

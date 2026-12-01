@@ -9,8 +9,6 @@ export const STORYBOOK_DIR = path.join(REPO_ROOT, "storybook-static");
 // One PNG for each story, named by the story's id.
 export const BASELINES_DIR = path.join(__dirname, "baselines");
 export const RESULTS_DIR = path.join(REPO_ROOT, "test-results", "story-screenshots");
-// Font files downloaded during a run (see cachedFont in stories.spec.ts).
-export const FONT_CACHE_DIR = path.join(RESULTS_DIR, "fonts");
 // Written by the json reporter. story-screenshots/collect.mjs reads it.
 export const REPORT_FILE = path.join(RESULTS_DIR, "report.json");
 export const HTML_REPORT_DIR = path.join(REPO_ROOT, "playwright-report", "story-screenshots");
