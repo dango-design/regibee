@@ -198,3 +198,23 @@ export const CelebratingYou: Story = {
     ],
   },
 };
+
+/**
+ * Maya emailed an invitation to co-host her shower, and it hasn't been
+ * accepted yet. It shows above the events until it is.
+ */
+export const CoHostInvitation: Story = {
+  args: {
+    upcoming: [],
+    past: [],
+    hostInvites: [
+      {
+        id: "invite-1",
+        token: "abc123token",
+        title: sampleEvent.title,
+        dateText: formatShortEventDate(sampleEvent.event_date!),
+        inviterName: "Maya Chen",
+      },
+    ],
+  },
+};

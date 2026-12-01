@@ -190,6 +190,74 @@ export async function listInvitedEventsForUser(viewer: {
   });
 }
 
+export type HostInviteEntry = {
+  /** The invitation's id. */
+  id: string;
+  /** /host-invite/<token> is where the viewer accepts. */
+  token: string;
+  eventTitle: string;
+  eventDate: string | null;
+  /** Who asked. */
+  inviterName: string;
+};
+
+/**
+ * Co-host invitations emailed to the user that they haven't accepted yet.
+ * Until they accept, they aren't a co-host and the event isn't among the
+ * ones they host, so without this an invitation shows nowhere but the email.
+ * Pass the email only once it's confirmed, as with guest invitations. A link
+ * the host shares has no email, so it's never listed. Invitations to events
+ * that are cancelled or over, or that the user already hosts, are left out.
+ */
+export async function listHostInvitesForUser(
+  viewer: { id: string; email: string | null },
+  today: string,
+): Promise<HostInviteEntry[]> {
+  // Invitation emails are stored lowercased.
+  const email = viewer.email?.trim().toLowerCase() || null;
+  if (!email) return [];
+  const { data: invites, error } = await supabaseAdmin
+    .from("event_host_invites")
+    .select("id, event_id, invited_by, token")
+    .eq("email", email)
+    .gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false });
+  if (error) console.error("[events] Failed to list co-host invitations:", error);
+  type Row = { id: string; event_id: string; invited_by: string; token: string };
+  const rows = (invites || []) as Row[];
+  if (rows.length === 0) return [];
+
+  const eventIds = [...new Set(rows.map((row) => row.event_id))];
+  const [{ data: events }, { data: hosted }, { data: inviters }] = await Promise.all([
+    supabaseAdmin.from("events").select("id, title, event_date, owner_id, cancelled_at").in("id", eventIds),
+    supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewer.id).in("event_id", eventIds),
+    supabaseAdmin.from("profiles").select("id, full_name").in("id", [...new Set(rows.map((row) => row.invited_by))]),
+  ]);
+  type EventRow = { id: string; title: string; event_date: string | null; owner_id: string; cancelled_at: string | null };
+  const eventById = new Map(((events || []) as EventRow[]).map((event) => [event.id, event]));
+  const hostedIds = new Set((hosted || []).map((h) => h.event_id as string));
+  const names = new Map((inviters || []).map((p) => [p.id as string, (p.full_name as string | null)?.trim() || "Someone"]));
+
+  const entries: HostInviteEntry[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const event = eventById.get(row.event_id);
+    if (!event || event.cancelled_at || event.owner_id === viewer.id || hostedIds.has(event.id)) continue;
+    if (event.event_date && event.event_date < today) continue;
+    // Invited twice to one event: the newest invitation is enough.
+    if (seen.has(event.id)) continue;
+    seen.add(event.id);
+    entries.push({
+      id: row.id,
+      token: row.token,
+      eventTitle: event.title,
+      eventDate: event.event_date,
+      inviterName: names.get(row.invited_by) ?? "Someone",
+    });
+  }
+  return entries;
+}
+
 /** Ids of the registries the user owns or helps manage. */
 async function managedRegistryIds(userId: string): Promise<string[]> {
   const [{ data: managed }, { data: owned }] = await Promise.all([
