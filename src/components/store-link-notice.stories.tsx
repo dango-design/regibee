@@ -60,6 +60,14 @@ export const AllStates: Story = {
         />
       </section>
       <section className="space-y-2">
+        <h3 className="text-xs font-semibold text-tertiary">The registry page&apos;s link, not an item&apos;s</h3>
+        <StoreLinkNotice
+          url="https://www.target.com/gift-registry/gift-giver?registryId=EXAMPLE&type=BABY"
+          registryId="demo"
+          linkedRegistries={LINKED}
+        />
+      </section>
+      <section className="space-y-2">
         <h3 className="text-xs font-semibold text-tertiary">Can&apos;t tell from the link (a short link)</h3>
         <StoreLinkNotice
           url="https://a.co/d/EXAMPLE"

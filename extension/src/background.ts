@@ -133,7 +133,8 @@ async function link(registryId: string, items: StoreItem[]): Promise<LinkRespons
 async function check(registryId: string, items: StoreItem[]): Promise<CheckResult> {
   const { existing, plain = [] } = await api<CheckResponse>("/api/extension/items/check", {
     method: "POST",
-    body: { registryId, urls: items.map((i) => i.url) },
+    // The names let the server match an item saved with the link to the store's whole registry page.
+    body: { registryId, urls: items.map((i) => i.url), items: items.map((i) => ({ url: i.url, title: i.title })) },
   });
   await markSeen(registryId, existing);
   const plainKeys = new Set(plain);
