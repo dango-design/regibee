@@ -34,6 +34,7 @@ import { KeyboardScrollView } from "@/components/keyboard";
 import { Button, EmptyState, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useInvitationPage } from "@/lib/events-data";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -46,6 +47,7 @@ export default function InvitationScreen() {
   const theme = useTheme();
   const page = useInvitationPage(slug, token);
   const pull = usePullToRefresh(page.refetch);
+  const update = useUpdateStatus(page, pull.refreshing);
   const data = page.data;
   const colors = useInvitationColors(data?.event.theme_color, data?.event.event_type ?? "other");
   const webPath = `/e/${slug}${token ? `?g=${encodeURIComponent(token)}` : ""}`;
@@ -90,6 +92,7 @@ export default function InvitationScreen() {
       <Stack.Screen
         options={{
           title: data.event.title,
+          ...updatingHeader(update, theme.textSecondary),
           headerRight: () => <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />,
         }}
       />
@@ -102,6 +105,7 @@ export default function InvitationScreen() {
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         <InvitationHero page={data} colors={colors} top={top} />
+        {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
         <InvitationDetails page={data} colors={colors} top={top} />
 
         {/* The reply comes right after the details: a guest answers before

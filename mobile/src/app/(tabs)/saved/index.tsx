@@ -14,6 +14,7 @@ import type { SavedItem, SavedList } from "@shared/saved-items-types";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { Button, Chip, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { useSession } from "@/lib/auth";
@@ -140,6 +141,7 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
   const theme = useTheme();
   const saved = useSavedItems();
   const pull = usePullToRefresh(saved.refetch);
+  const update = useUpdateStatus(saved, pull.refreshing);
   const start = useStartWishlist();
   const dismissPrompt = useDismissWishlistPrompt();
   const notice = useSavedNotice("items");
@@ -195,7 +197,9 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
 
   const header = (
     <View style={{ gap: spacing.md, marginBottom: spacing.sm }}>
+      <Stack.Screen options={updatingHeader(update, theme.textSecondary, { largeTitle: true })} />
       <ViewSwitch view={view} onView={onView} />
+      {update === "failed" ? <UpdateFailedNotice onRetry={() => saved.refetch()} /> : null}
       {showWishlistPrompt ? (
         <View style={[styles.callout, { backgroundColor: theme.tintSoft }]}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
@@ -456,6 +460,7 @@ function GiftIdeas({
   const theme = useTheme();
   const ideas = useGiftIdeas();
   const pull = usePullToRefresh(ideas.refetch);
+  const update = useUpdateStatus(ideas, pull.refreshing);
   const bought = useSetIdeaBought();
   const notice = useSavedNotice("ideas");
   const groups = useMemo(() => groupByRecipient(ideas.data ?? []), [ideas.data]);
@@ -478,7 +483,9 @@ function GiftIdeas({
       }
       ListHeaderComponent={
         <View style={{ gap: spacing.md }}>
+          <Stack.Screen options={updatingHeader(update, theme.textSecondary, { largeTitle: true })} />
           <ViewSwitch view={view} onView={onView} />
+          {update === "failed" ? <UpdateFailedNotice onRetry={() => ideas.refetch()} /> : null}
           <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
             <Icon name="lock" size={15} color={theme.textSecondary} />
             <Text variant="subhead" tone="secondary" style={{ flex: 1 }}>

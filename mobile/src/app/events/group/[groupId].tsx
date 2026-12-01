@@ -17,6 +17,7 @@ import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, ErrorState, Field, haptic, IconButton, LoadingState, Section, Text } from "@/components/ui";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
 import { useGroupPage, useRunEventAction } from "@/lib/events-data";
 import { initials } from "@/lib/format";
@@ -27,6 +28,7 @@ export default function GroupScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const theme = useTheme();
   const page = useGroupPage(groupId);
+  const update = useUpdateStatus(page);
   const { run } = useRunEventAction();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
@@ -132,13 +134,14 @@ export default function GroupScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: group.name }} />
+      <Stack.Screen options={{ title: group.name, ...updatingHeader(update, theme.textSecondary) }} />
       <KeyboardScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
       >
+        {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
         {renaming !== null ? (
           <Card>
             <Field label="Rename the group" value={renaming} onChangeText={setRenaming} maxLength={80} autoFocus />

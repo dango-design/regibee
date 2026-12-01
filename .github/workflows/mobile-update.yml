@@ -43,9 +43,11 @@ on:
       - src/lib/exchange-addresses.ts
       - src/lib/gift-emails.ts
       - src/lib/gift-ideas.ts
+      - src/lib/gift-note-presets.ts
       - src/lib/gift-profile.ts
       - src/lib/gifts.ts
       - src/lib/group-gifts.ts
+      - src/lib/home-feed.ts
       - src/lib/groups.ts
       - src/lib/guest-emails.ts
       - src/lib/guest-follow-rules.ts
@@ -59,6 +61,7 @@ on:
       - src/lib/list-headers.ts
       - src/lib/list-order.ts
       - src/lib/list-page-types.ts
+      - src/lib/manual-order.ts
       - src/lib/money.ts
       - src/lib/my-gifts-cookie.ts
       - src/lib/occasion-theme.ts

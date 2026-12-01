@@ -12,7 +12,7 @@
 
 import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -37,6 +37,8 @@ import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, t
 
 import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
+import { ItemQuickActions } from "@/components/item-quick-actions";
+import { ItemReorderList } from "@/components/item-reorder-list";
 import { ItemRow, type ItemActions } from "@/components/item-row";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import {
@@ -53,11 +55,14 @@ import {
   Text,
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
+import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import {
   errorMessage,
   removeItemWording,
   useDeleteItem,
   useDismissEventPrompt,
+  useMoveItem,
+  placeOf,
   useRegistry,
   useSetBoughtChoice,
   useSetFundsPosition,
@@ -84,6 +89,7 @@ export default function RegistryScreen() {
   const insets = useSafeAreaInsets();
   const registry = useRegistry(id);
   const pull = usePullToRefresh(registry.refetch);
+  const update = useUpdateStatus(registry, pull.refreshing);
   const [categoryFilter, setCategoryFilter] = useState<string | "all">("all");
   // The header shows the list's name once the band's title has scrolled away.
   const [scrolled, setScrolled] = useState(false);
@@ -94,6 +100,16 @@ export default function RegistryScreen() {
   const { mutate: toggleItem } = useToggleItem();
   const { mutate: setBoughtChoice } = useSetBoughtChoice();
   const { mutate: removeItem } = useDeleteItem();
+  const { mutate: moveItem } = useMoveItem();
+  // The item whose long-press card is open (src/components/item-quick-actions.tsx).
+  const [quickItem, setQuickItem] = useState<Item | null>(null);
+  // Reorder mode: the items as plain rows to drag into place.
+  const [reordering, setReordering] = useState(false);
+  // The actions below stay the same object, so they read the list from here.
+  const latest = useRef(registry.data);
+  useEffect(() => {
+    latest.current = registry.data;
+  });
 
   const actions: ItemActions = useMemo(
     () => ({
@@ -121,9 +137,20 @@ export default function RegistryScreen() {
           },
         ]);
       },
+      changeCategory: (item, categoryId) => {
+        const detail = latest.current;
+        if (!detail) return;
+        haptic("success");
+        // It keeps its place in the list's order.
+        moveItem(
+          { registryId: item.registry_id, itemId: item.id, target: placeOf(detail, item.id), categoryId },
+          { onError: (e) => Alert.alert("Couldn't move it", errorMessage(e)) }
+        );
+      },
+      showQuickActions: (item) => setQuickItem(item),
     }),
     // mutate is stable, so the rows don't all redraw while a change saves.
-    [toggleItem, setBoughtChoice, removeItem]
+    [toggleItem, setBoughtChoice, removeItem, moveItem]
   );
 
   const data = registry.data;
@@ -237,6 +264,7 @@ export default function RegistryScreen() {
         ]
       : []),
     { label: "Header", icon: "paintbrush", onPress: () => router.push({ pathname: "/registry/[id]/header", params: { id: r.id } }) },
+    ...(data.items.length > 1 ? [{ label: "Reorder items", icon: "list" as const, onPress: () => setReordering(true) }] : []),
     { label: "Settings", icon: "settings", onPress: openSettings },
   ];
 
@@ -263,6 +291,11 @@ export default function RegistryScreen() {
         categoryFilter={categoryFilter}
         onCategory={setCategoryFilter}
         bandTop={insets.top}
+        notice={
+          update === "failed" ? (
+            <UpdateFailedNotice title="Couldn't update this list" onRetry={() => registry.refetch()} />
+          ) : null
+        }
       />
       {fundsAt === "top" ? funds : null}
     </>
@@ -273,17 +306,47 @@ export default function RegistryScreen() {
   // gone by about 120 points down the band.
   const band = listHeader(headerChoice(r.settings));
   const bandColor = theme.dark ? band.color.dark.bg : band.color.light.bg;
+  const bandInk = theme.dark ? band.color.dark.ink : band.color.light.ink;
   const restOffset = Platform.OS === "ios" ? -(insets.top + 44) : 0;
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = e.nativeEvent.contentOffset.y - restOffset > 120;
     if (next !== scrolled) setScrolled(next);
   };
 
+  if (reordering) {
+    return (
+      <>
+        <Stack.Screen
+          options={{
+            title: "Reorder items",
+            headerStyle: { backgroundColor: theme.background },
+            headerRight: () => <Button title="Done" size="small" onPress={() => setReordering(false)} />,
+          }}
+        />
+        <ItemReorderList
+          items={data.items}
+          categories={data.categories}
+          bottomInset={spacing.xxl + insets.bottom}
+          header={
+            <Text variant="footnote" tone="secondary" style={[column(), { paddingTop: spacing.lg }]}>
+              Hold an item, then drag it. Guests see this order too.
+            </Text>
+          }
+          onMove={(move) =>
+            moveItem({ registryId: r.id, ...move }, { onError: (e) => Alert.alert("That move didn't save", errorMessage(e)) })
+          }
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <Stack.Screen
         options={{
           title: scrolled ? r.title : "",
+          // The title spot is empty at the top of the list, so the reload says so there.
+          ...updatingHeader(update, scrolled ? theme.textSecondary : bandInk),
           // At the top, the header takes the band's colour, so the band
           // starts at the top of the screen.
           headerStyle: { backgroundColor: scrolled ? theme.background : bandColor },
@@ -391,6 +454,15 @@ export default function RegistryScreen() {
           </Pressable>
         </View>
       </View>
+      <ItemQuickActions
+        item={quickItem}
+        onClose={() => setQuickItem(null)}
+        actions={actions}
+        categories={data.categories}
+        selfPurchaseButton={selfPurchaseButton}
+        selfPurchasedOwnerTag={copy.selfPurchasedOwnerTag}
+        onOpen={(item) => router.push({ pathname: "/item/[id]", params: { id: item.id, registryId: item.registry_id } })}
+      />
     </>
   );
 }
@@ -450,12 +522,15 @@ function ListHeader({
   categoryFilter,
   onCategory,
   bandTop,
+  notice,
 }: {
   detail: RegistryDetail;
   categoryFilter: string;
   onCategory: (id: string) => void;
   /** How far the band reaches up behind the header and status bar. */
   bandTop: number;
+  /** Shown under the card, such as when the list couldn't be updated. */
+  notice?: React.ReactNode;
 }) {
   const theme = useTheme();
   const r = detail.registry;
@@ -499,6 +574,7 @@ function ListHeader({
           the middle of a wide screen. */}
       <View style={[column(), { marginTop: -CARD_OVERLAP }]}>
         <SummaryCard detail={detail} />
+        {notice ? <View style={{ paddingTop: spacing.md }}>{notice}</View> : null}
       </View>
 
       {usedCategories.length > 1 ? (

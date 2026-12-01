@@ -152,7 +152,7 @@ export async function loadEventPage(eventId: string): Promise<EventPageData | nu
       listGroupsForOwner(viewer.id),
       getPendingListRequests(event.id),
       getSignupSheet(event.id),
-      getEventMessages(event.id, 5),
+      getEventMessages(event.id, 12),
       listFollowedAccounts(viewer.id),
       loadInvitationComments(event, { guestId: null, hostId: viewer.id }),
     ]);

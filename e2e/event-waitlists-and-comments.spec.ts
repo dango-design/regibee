@@ -108,8 +108,13 @@ test("the owner cancels an event: guests get the note and the page says it's can
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Cancel event" }).click();
+  // A click before the page's scripts load opens nothing, so try until the menu shows.
+  const cancelItem = page.getByRole("menuitem", { name: "Cancel event" });
+  await expect(async () => {
+    if (!(await cancelItem.isVisible())) await page.getByRole("button", { name: "More actions" }).click();
+    await expect(cancelItem).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await cancelItem.click();
   await page.getByLabel("Note to guests (optional)").fill("Sorry, the power is out at our place.");
   await page.getByRole("button", { name: "Cancel event" }).click();
   await expect(page.getByRole("heading", { name: "This event is cancelled" })).toBeVisible();
@@ -162,8 +167,14 @@ test("guests on their own link see who's coming and post comments; the host dele
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}`);
   await expect(hostPage.getByText("Who's bringing snacks?")).toBeVisible();
-  await hostPage.getByRole("button", { name: "Delete" }).first().click();
-  await hostPage.getByRole("button", { name: "Delete" }).first().click();
+  // The first click asks. Before the page's scripts load it does nothing, so try until it asks.
+  await expect(async () => {
+    if (!(await hostPage.getByText("Delete this comment?").isVisible())) {
+      await hostPage.getByRole("button", { name: "Delete", exact: true }).first().click();
+    }
+    await expect(hostPage.getByText("Delete this comment?")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await hostPage.getByRole("button", { name: "Delete", exact: true }).first().click();
   await expect(hostPage.getByText("Who's bringing snacks?")).toHaveCount(0);
   const { count } = await db.from("event_comments").select("id", { count: "exact", head: true }).eq("event_id", event.id);
   expect(count).toBe(0);
