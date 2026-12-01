@@ -1,6 +1,6 @@
-// The support team's view of any account and list, at /support. It lets the
-// team see what someone sees when they ask for help, without being invited
-// to their list. See "Support view" in CLAUDE.md and
+// The support team's view of any account, list and event, at /support. It
+// lets the team see what someone sees when they ask for help, without being
+// invited to their list or event. See "Support view" in CLAUDE.md and
 // supabase/migrations/20261123064207_support_view.sql.
 //
 // Server-only. Everything here reads with the service-role client, so each
@@ -12,13 +12,13 @@ import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { DAILY_EMAILS } from "@/lib/account-levels";
-import { listEventsForUser } from "@/lib/events-server";
+import { listEventsForUser, listInvitedEventsForUser } from "@/lib/events-server";
 import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaRow } from "@/lib/gift-ideas";
 import { loadItemsForLists } from "@/lib/list-items";
 import { profilePath } from "@/lib/profile-link";
 import { parseSupportSearch } from "@/lib/support-search";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
-import type { EventType } from "@/lib/events";
+import type { EventType, RsvpStatus } from "@/lib/events";
 
 /** Whether this account is on the support team: its confirmed email is in support_emails. */
 export const isSupportAccount = cache(async (userId: string): Promise<boolean> => {
@@ -51,10 +51,11 @@ export async function requireSupport() {
   return viewer;
 }
 
-export type SupportViewKind = "account" | "list" | "hidden_gifts";
+export type SupportViewKind = "account" | "list" | "hidden_gifts" | "event";
 
 /**
- * Records that someone on the support team opened an account or a list. If
+ * Records that someone on the support team opened an account, a list or an
+ * event. If
  * the record can't be saved, this throws, so the page shows an error instead
  * of the data.
  */
@@ -63,12 +64,16 @@ export async function recordSupportView(opts: {
   what: SupportViewKind;
   accountId: string;
   registryId?: string | null;
+  eventId?: string | null;
 }) {
   const { error } = await supabaseAdmin.from("support_views").insert({
     support_user_id: opts.supportUserId,
     what: opts.what,
     account_id: opts.accountId,
     registry_id: opts.registryId ?? null,
+    // Only set for an event, so list and account rows still save before
+    // 20261201082711_support_views_events.sql has run.
+    ...(opts.eventId ? { event_id: opts.eventId } : {}),
   });
   if (error) throw new Error(`Couldn't record the support view: ${error.message}`);
 }
@@ -208,6 +213,18 @@ export interface SupportEvent {
   guestCount: number;
   /** True when the account owns it, false when it co-hosts. */
   owns: boolean;
+  cancelled: boolean;
+}
+
+/** An event the account is a guest of. */
+export interface SupportInvitation {
+  id: string;
+  title: string;
+  eventType: EventType;
+  eventDate: string | null;
+  hostedBy: string | null;
+  rsvp: RsvpStatus;
+  cancelled: boolean;
 }
 
 export interface SupportAccount {
@@ -226,6 +243,7 @@ export interface SupportAccount {
   ownedLists: SupportList[];
   managedLists: SupportList[];
   events: SupportEvent[];
+  invitations: SupportInvitation[];
   giftIdeas: GiftIdea[];
 }
 
@@ -265,7 +283,10 @@ export async function loadAccountForSupport(userId: string): Promise<SupportAcco
   if (authError || !user || user.is_anonymous) return null;
 
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const [{ data: profile }, { data: level }, { data: sends }, { data: owned }, { data: managed }, events, { data: ideas }] =
+  // Invitations to the account's email count only once it's confirmed, as on
+  // their Events tab (loadEventsTab).
+  const invitedAs = { id: userId, email: user.email_confirmed_at ? (user.email ?? null) : null };
+  const [{ data: profile }, { data: level }, { data: sends }, { data: owned }, { data: managed }, events, invited, { data: ideas }] =
     await Promise.all([
       supabaseAdmin.from("profiles").select("full_name, public_id").eq("id", userId).maybeSingle(),
       supabaseAdmin.rpc("account_level", { p_user: userId }),
@@ -273,6 +294,7 @@ export async function loadAccountForSupport(userId: string): Promise<SupportAcco
       supabaseAdmin.from("registries").select(LIST_COLUMNS).eq("owner_id", userId).order("created_at", { ascending: false }),
       supabaseAdmin.from("registry_managers").select("registry_id").eq("user_id", userId).eq("role", "manager"),
       listEventsForUser(userId),
+      listInvitedEventsForUser(invitedAs),
       supabaseAdmin
         .from("gift_ideas")
         .select(GIFT_IDEA_COLUMNS)
@@ -316,6 +338,16 @@ export async function loadAccountForSupport(userId: string): Promise<SupportAcco
       eventDate: event.event_date ?? null,
       guestCount: event.event_guests?.length ?? 0,
       owns: event.owner_id === userId,
+      cancelled: Boolean(event.cancelled_at),
+    })),
+    invitations: invited.map((event) => ({
+      id: event.id,
+      title: event.title,
+      eventType: event.event_type,
+      eventDate: event.event_date ?? null,
+      hostedBy: event.hosted_by ?? null,
+      rsvp: event.rsvp_status,
+      cancelled: Boolean(event.cancelled_at),
     })),
     giftIdeas: ((ideas ?? []) as GiftIdeaRow[]).map(toGiftIdea),
   };
@@ -378,4 +410,26 @@ export async function loadListFactsForSupport(registryId: string, ownerId: strin
       .map((i) => ({ email: (i.email as string | null) ?? null, expiresAt: i.expires_at as string })),
     oldLinkCount: oldLinkCount ?? 0,
   };
+}
+
+// ── An event's extra facts ──────────────────────────────────────────────
+
+export interface SupportPerson {
+  id: string;
+  name: string | null;
+  email: string | null;
+}
+
+/**
+ * Who owns an event, for the event page on /support. The page below shows
+ * the co-hosts, as the owner sees them. Null when the signed-in account
+ * isn't on the support team.
+ */
+export async function loadEventFactsForSupport(ownerId: string): Promise<SupportPerson | null> {
+  if (!(await getSupportViewer())) return null;
+  const [{ data: profile }, emails] = await Promise.all([
+    supabaseAdmin.from("profiles").select("full_name").eq("id", ownerId).maybeSingle(),
+    emailsFor([ownerId]),
+  ]);
+  return { id: ownerId, name: (profile?.full_name as string | null) ?? null, email: emails.get(ownerId) ?? null };
 }

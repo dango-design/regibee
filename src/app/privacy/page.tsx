@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "Privacy policy | Regibee",
   description:
     "What Regibee collects from registry owners and guests, why, who else handles it, and how to see, change or delete it.",
+  alternates: { canonical: "/privacy" },
 };
 
 export default function PrivacyPage() {
