@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import {
   answerLabel,
   answerLines,
+  answerRows,
   cleanQuestions,
   defaultQuestions,
   mealCounts,
+  missingAnswers,
   readAnswers,
   storedAnswers,
   type RsvpQuestion,
@@ -74,6 +76,37 @@ test("answers read naturally, naming each person's meal", () => {
   assert.deepEqual(storedAnswers({ meal: ["Fish", 3], diet: "x", junk: { a: 1 } }), { meal: ["Fish"], diet: "x" });
   assert.equal(answerLabel("Meal choice"), "Meal choice:");
   assert.equal(answerLabel("Who's coming with you? "), "Who's coming with you?");
+});
+
+test("a guest sees every question that applies, answered or not", () => {
+  // Alex skipped the optional diet question, and the host added a song question later.
+  const song = { id: "song", kind: "text", label: "Song request", required: true, options: [] } satisfies RsvpQuestion;
+  const questions = [...wedding, song];
+  const answers = { meal: ["Fish", "Chicken"], plus_ones: ["Sam"] };
+  assert.deepEqual(answerRows(questions, answers, 2, "You"), [
+    { id: "meal", label: "Meal choice", value: "You: Fish, Sam: Chicken" },
+    { id: "plus_ones", label: "Who's coming with you?", value: "Sam" },
+    { id: "diet", label: "Allergies or dietary needs", value: null },
+    { id: "song", label: "Song request", value: null },
+  ]);
+  assert.deepEqual(
+    missingAnswers(questions, answers, 2).map((q) => q.id),
+    ["diet", "song"],
+  );
+  // Coming alone: no plus-ones question, and one meal is enough.
+  assert.deepEqual(
+    answerRows(questions, { meal: ["Fish"] }, 1).map((row) => row.id),
+    ["meal", "diet", "song"],
+  );
+  assert.deepEqual(
+    missingAnswers(questions, { meal: ["Fish"], diet: " ", song: "Dancing Queen" }, 1).map((q) => q.id),
+    ["diet"],
+  );
+  // A meal missing for one person, or a missing name, still needs answering.
+  assert.deepEqual(
+    missingAnswers(wedding, { meal: ["Fish", ""], plus_ones: [""], diet: "None" }, 2).map((q) => q.id),
+    ["meal", "plus_ones"],
+  );
 });
 
 test("meal counts add up everyone going, and count RSVPs with no answer", () => {

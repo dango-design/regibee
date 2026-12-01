@@ -243,6 +243,62 @@ export const WeddingAnswered: Story = {
   },
 };
 
+// The wedding's questions, and one the host added after Fiyero answered.
+const weddingWithSong = [
+  ...defaultQuestions(["plus_ones", "meal", "diet"]),
+  { id: "song", kind: "text" as const, label: "Song request", required: true, options: [] },
+];
+
+/**
+ * A guest who skipped the optional dietary question, before the host added
+ * a required song request. Every question shows, the ones left say "Not
+ * answered", and a button asks for the required one.
+ */
+export const AnswersToFinish: Story = {
+  args: {
+    guest: {
+      name: "Fiyero",
+      status: "yes",
+      partySize: 2,
+      note: null,
+      answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Elphaba"] },
+    },
+    questions: weddingWithSong,
+    saveAnswersAction: fn(async () => ({ error: null })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("Not answered")).toHaveLength(2);
+    await expect(canvas.getByRole("button", { name: "Answer 1 question" })).toBeVisible();
+  },
+};
+
+/**
+ * The guest answers the song request and changes their own meal, without
+ * redoing the RSVP. Only the answers are sent.
+ */
+export const ChangingAnswers: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: AnswersToFinish.args,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Answer 1 question" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Song request" }), "Dancing Through Life");
+    await userEvent.click(canvas.getByRole("button", { name: "Save answers" }));
+    await waitFor(() =>
+      expect(args.saveAnswersAction).toHaveBeenCalledWith({
+        slug: sampleExchangeEvent.slug,
+        token: "token-g4",
+        answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Elphaba"], song: "Dancing Through Life" },
+      }),
+    );
+    await expect(canvas.getByText("Dancing Through Life")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Edit answers" })).toBeVisible();
+    // Saving answers isn't a new RSVP, so there's no thanks line.
+    await expect(canvas.queryByText(/The host has your answer/)).toBeNull();
+  },
+};
+
 /**
  * Everyone gives everyone, after a Maybe with a note and a wishlist linked.
  * The answer comes first, with a small pencil beside the heading to change

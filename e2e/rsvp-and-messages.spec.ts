@@ -125,6 +125,55 @@ test("the host adds a question of their own, and guests must answer it", async (
   await expect(page.getByText("What song gets you dancing? September")).toBeVisible();
 });
 
+test("a guest answers a question the host added after they RSVP'd, and changes a meal, without a new RSVP", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const song = { id: "song", kind: "text", label: "Song request", required: true, options: [] };
+  const { event, guests } = await createEvent(
+    host.id,
+    { max_party_size: 2, rsvp_questions: [...WEDDING_QUESTIONS, song] },
+    [{ name: "Ann", email: uniqueEmail("ann"), rsvp_status: "yes" }],
+  );
+  // Ann answered before the host added the song request, and skipped diet.
+  await db
+    .from("event_guests")
+    .update({ party_size: 2, answers: { meal: ["Fish", "Chicken"], plus_ones: ["Sam"] } })
+    .eq("id", guests[0].id);
+  const { data: before } = await db.from("event_guests").select("responded_at").eq("id", guests[0].id).single();
+
+  await page.goto(guests[0].rsvpPath);
+  await expect(page.getByRole("heading", { name: "You're going (2 people)" })).toBeVisible();
+  await expect(page.getByText("Not answered")).toHaveCount(2);
+  const hostEmailsBefore = (await emailsTo(host.email)).length;
+  await waitForReact(page.getByRole("button", { name: "Answer 1 question" }));
+  await page.getByRole("button", { name: "Answer 1 question" }).click();
+  // Saving checks the required answer first.
+  await page.getByRole("button", { name: "Save answers" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: 'Answer "Song request".' })).toBeVisible();
+  await page.getByRole("textbox", { name: "Song request" }).fill("September");
+  await chooseOption(page, /For Sam$/, "Vegetarian");
+  await page.getByRole("button", { name: "Save answers" }).click();
+
+  await expect(page.getByText("You: Fish, Sam: Vegetarian")).toBeVisible();
+  await expect(page.getByText("September")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit answers" })).toBeVisible();
+  const { data: saved } = await db
+    .from("event_guests")
+    .select("answers, rsvp_status, party_size, responded_at")
+    .eq("id", guests[0].id)
+    .single();
+  expect(saved).toEqual({
+    answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Sam"], song: "September" },
+    rsvp_status: "yes",
+    party_size: 2,
+    responded_at: before?.responded_at,
+  });
+
+  // It's not a new RSVP, so nobody is emailed. The host reads it on the guest list.
+  await page.reload();
+  await expect(page.getByText("You: Fish, Sam: Vegetarian")).toBeVisible();
+  expect(await emailsTo(host.email)).toHaveLength(hostEmailsBefore);
+});
+
 test("a new time emails everyone who might come, unless the host unticks it", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const emails = { yes: uniqueEmail("yes"), maybe: uniqueEmail("maybe"), invited: uniqueEmail("invited"), no: uniqueEmail("no"), notSent: uniqueEmail("notsent") };

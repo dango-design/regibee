@@ -2,6 +2,8 @@
 // (src/components/rsvp-form.tsx), with the same answers, checks and words.
 // It sends the website's own server action, events.submitRsvp, which saves
 // the answer, takes sign-up spots and sends the guest's and host's emails.
+// After the RSVP, events.saveRsvpAnswers changes only the answers to the
+// host's questions.
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -9,7 +11,15 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { formatEventDate } from "@shared/events";
 import type { InvitationPageData } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
-import { answerLabel, answerLines, plusOneCount, readAnswers, type RsvpAnswers, type RsvpQuestion } from "@shared/rsvp-questions";
+import {
+  answerLabel,
+  answerRows,
+  missingAnswers,
+  plusOneCount,
+  readAnswers,
+  type RsvpAnswers,
+  type RsvpQuestion,
+} from "@shared/rsvp-questions";
 import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsLabel, type GuestSignupRow } from "@shared/signups";
 
 import { Icon, type IconName } from "@/components/icon";
@@ -61,6 +71,8 @@ interface Saved {
   inExchange: boolean;
   picks: Map<string, string>;
   answers: RsvpAnswers;
+  /** Only the answers to the questions changed, so there's no thanks line. */
+  answersOnly?: boolean;
 }
 
 /** A bordered box with the RSVP's heading. */
@@ -160,7 +172,6 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
     const signedUp = rows
       .filter((row) => current.picks.has(row.id))
       .map((row) => describeClaim({ label: row.label, slotDate: row.slotDate, note: current.picks.get(row.id) || null }));
-    const lines = current.status !== "no" ? answerLines(questions, current.answers, "You") : [];
     const changeLabel =
       exchange && current.inExchange && !everyone
         ? "Change your answer or wishlist"
@@ -192,7 +203,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           <Text variant="callout" tone="tertiary">
             The event is full. If a spot opens up, you're in.
           </Text>
-        ) : saved ? (
+        ) : saved && !saved.answersOnly ? (
           <Text variant="callout" tone="tertiary">
             {current.status === "no" ? "Thanks for letting the host know." : "Thanks! The host has your answer."}
           </Text>
@@ -212,17 +223,20 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             We&apos;ll email you who you&apos;re giving to when names are drawn.
           </Text>
         ) : null}
-        {lines.length > 0 ? (
-          <View style={{ gap: 2 }}>
-            {lines.map((line) => (
-              <Text key={line.label} variant="footnote" tone="secondary">
-                <Text variant="footnote" style={{ fontWeight: "600" }}>
-                  {answerLabel(line.label)}{" "}
-                </Text>
-                {line.value}
-              </Text>
-            ))}
-          </View>
+        {current.status !== "no" && questions.length > 0 ? (
+          <YourAnswers
+            questions={questions}
+            answers={current.answers}
+            partySize={Math.max(current.partySize, 1)}
+            // A guest changes their answers on their own link. Once RSVPs
+            // close, they only see them.
+            token={locked ? null : token}
+            slug={page.slug}
+            onSaved={(next) => {
+              setReplies(next);
+              setSaved({ ...current, answers: next, answersOnly: true });
+            }}
+          />
         ) : null}
         {signedUp.length > 0 ? (
           <View style={{ gap: 2 }}>
@@ -617,6 +631,124 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         {responded ? <Button title="Cancel" variant="ghost" disabled={sending} onPress={() => setEditing(false)} /> : null}
       </View>
     </RsvpBox>
+  );
+}
+
+/**
+ * The guest's answers to the host's questions, after they RSVP: the website's
+ * YourAnswers. Every question that applies to their party shows, so they see
+ * what they skipped and what the host added later, and with their link and
+ * RSVPs still open they can fill in or change their answers here.
+ */
+function YourAnswers({
+  questions,
+  answers,
+  partySize,
+  token,
+  slug,
+  onSaved,
+}: {
+  questions: RsvpQuestion[];
+  answers: RsvpAnswers;
+  partySize: number;
+  /** The guest's token, or null when they can't change their answers. */
+  token: string | null;
+  slug: string;
+  onSaved: (answers: RsvpAnswers) => void;
+}) {
+  const { run } = useRunEventAction();
+  const [editing, setEditing] = useState(false);
+  const [replies, setReplies] = useState<RsvpAnswers>(answers);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const rows = answerRows(questions, answers, partySize, "You");
+  // Read-only, an unanswered question has nothing to show.
+  const shown = token ? rows : rows.filter((row) => row.value);
+  const required = missingAnswers(questions, answers, partySize).filter((q) => q.required).length;
+
+  async function save() {
+    // The same check the server makes, so a missing answer shows at once.
+    const checked = readAnswers(questions, replies, partySize);
+    if ("error" in checked) {
+      setError(checked.error);
+      return;
+    }
+    setSending(true);
+    setError("");
+    try {
+      await run("events.saveRsvpAnswers", { slug, token, answers: checked.answers });
+      haptic("success");
+      onSaved(checked.answers);
+      setEditing(false);
+    } catch (e) {
+      haptic("warning");
+      setError(errorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <View style={{ gap: spacing.lg }}>
+        <QuestionFields
+          questions={questions}
+          answers={replies}
+          onChange={(id, value) => {
+            setError("");
+            setReplies((now) => ({ ...now, [id]: value }));
+          }}
+          partySize={partySize}
+        />
+        {error ? (
+          <Text variant="footnote" tone="danger" accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : null}
+        <View style={{ gap: spacing.sm }}>
+          <Button title="Save answers" loading={sending} onPress={save} />
+          <Button
+            title="Cancel"
+            variant="ghost"
+            disabled={sending}
+            onPress={() => {
+              setEditing(false);
+              setError("");
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  if (shown.length === 0) return null;
+  const open = () => {
+    haptic();
+    setReplies(answers);
+    setEditing(true);
+  };
+  return (
+    <View style={{ gap: spacing.md }}>
+      <View style={{ gap: 2 }}>
+        {shown.map((row) => (
+          <Text key={row.id} variant="footnote" tone={row.value ? "secondary" : "tertiary"}>
+            <Text variant="footnote" style={{ fontWeight: "600" }}>
+              {answerLabel(row.label)}{" "}
+            </Text>
+            {row.value ?? "Not answered"}
+          </Text>
+        ))}
+      </View>
+      {token ? (
+        <Button
+          title={required > 0 ? `Answer ${required} ${required === 1 ? "question" : "questions"}` : "Edit answers"}
+          size="small"
+          variant={required > 0 ? "primary" : "secondary"}
+          style={{ alignSelf: "flex-start" }}
+          onPress={open}
+        />
+      ) : null}
+    </View>
   );
 }
 

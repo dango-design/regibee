@@ -10,7 +10,7 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { submitRsvp, type RsvpInput } from "@/lib/actions/events";
+import { saveRsvpAnswers, submitRsvp, type RsvpAnswersInput, type RsvpInput } from "@/lib/actions/events";
 import { formatEventDate, type ExchangeKind } from "@/lib/events";
 import { addressFieldHint, type AddressAudience } from "@/lib/exchange-addresses";
 import {
@@ -23,7 +23,8 @@ import {
 } from "@/lib/signups";
 import {
   answerLabel,
-  answerLines,
+  answerRows,
+  missingAnswers,
   plusOneCount,
   readAnswers,
   type RsvpAnswers,
@@ -97,6 +98,7 @@ export interface RsvpFormProps {
   /** Spots left under the event's limit, or null with no limit. A "yes" past it joins the waitlist. */
   spotsLeft?: number | null;
   submitAction?: (input: RsvpInput) => Promise<{ error: string | null; token?: string; waitlisted?: boolean }>;
+  saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
 }
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
@@ -121,6 +123,7 @@ export function RsvpForm({
   rsvpBy = null,
   spotsLeft = null,
   submitAction = submitRsvp,
+  saveAnswersAction = saveRsvpAnswers,
 }: RsvpFormProps) {
   const router = useRouter();
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
@@ -142,6 +145,8 @@ export function RsvpForm({
     inExchange: boolean;
     picks: Map<string, string>;
     answers: RsvpAnswers;
+    /** Only the answers to the questions changed, so there's no thanks line. */
+    answersOnly?: boolean;
   } | null>(null);
   const current =
     saved ??
@@ -236,7 +241,7 @@ export function RsvpForm({
         {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
         {current.status === "waitlist" ? (
           <p className="mt-1 text-tertiary">The event is full. If a spot opens up, you&apos;re in.</p>
-        ) : saved ? (
+        ) : saved && !saved.answersOnly ? (
           <p className="mt-1 text-tertiary">
             {current.status === "no" ? "Thanks for letting the host know." : "Thanks! The host has your answer."}
           </p>
@@ -254,15 +259,21 @@ export function RsvpForm({
         {exchange && !everyone && current.inExchange && !exchange.drawn && (
           <p className="mt-1 text-sm text-tertiary">We&apos;ll email you when names are drawn.</p>
         )}
-        {current.status !== "no" && answerLines(questions, current.answers, "You").length > 0 && (
-          <dl className="mt-3 flex flex-col gap-1 text-sm">
-            {answerLines(questions, current.answers, "You").map((line) => (
-              <div key={line.label}>
-                <dt className="inline font-medium text-primary">{answerLabel(line.label)} </dt>
-                <dd className="inline text-secondary">{line.value}</dd>
-              </div>
-            ))}
-          </dl>
+        {current.status !== "no" && questions.length > 0 && (
+          <YourAnswers
+            questions={questions}
+            answers={current.answers}
+            partySize={Math.max(current.partySize, 1)}
+            // A guest changes their answers on their own link. Once RSVPs
+            // close, they only see them.
+            token={locked ? null : (token ?? newToken)}
+            slug={slug}
+            saveAction={saveAnswersAction}
+            onSaved={(next) => {
+              setReplies(next);
+              setSaved({ ...current, answers: next, answersOnly: true });
+            }}
+          />
         )}
         {signedUp.length > 0 && (
           <div className="mt-3">
@@ -658,6 +669,129 @@ export function RsvpForm({
         </div>
       </form>
     </section>
+  );
+}
+
+/**
+ * The guest's answers to the host's questions, after they RSVP. Every question
+ * that applies to their party shows, so they see what they skipped and what
+ * the host added later. With their link and RSVPs still open, they can fill
+ * in or change their answers here without redoing the whole RSVP.
+ */
+function YourAnswers({
+  questions,
+  answers,
+  partySize,
+  token,
+  slug,
+  saveAction,
+  onSaved,
+}: {
+  questions: RsvpQuestion[];
+  answers: RsvpAnswers;
+  partySize: number;
+  /** The guest's token, or null when they can't change their answers. */
+  token: string | null;
+  slug: string;
+  saveAction: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
+  onSaved: (answers: RsvpAnswers) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [replies, setReplies] = useState<RsvpAnswers>(answers);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const rows = answerRows(questions, answers, partySize, "You");
+  // Read-only, an unanswered question has nothing to show.
+  const shown = token ? rows : rows.filter((row) => row.value);
+  const required = missingAnswers(questions, answers, partySize).filter((q) => q.required).length;
+
+  if (editing) {
+    const save = async (event: React.FormEvent) => {
+      event.preventDefault();
+      // The same check the server makes, so a missing answer shows at once.
+      const checked = readAnswers(questions, replies, partySize);
+      if ("error" in checked) {
+        setError(checked.error);
+        return;
+      }
+      setSending(true);
+      setError("");
+      const result = await saveAction({ slug, token: token ?? "", answers: checked.answers });
+      setSending(false);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      onSaved(checked.answers);
+      setEditing(false);
+    };
+    return (
+      <form onSubmit={save} aria-label="Your answers" className="mt-4 flex flex-col gap-4">
+        <QuestionFields
+          questions={questions}
+          answers={replies}
+          onChange={(id, value) => {
+            setError("");
+            setReplies((current) => ({ ...current, [id]: value }));
+          }}
+          partySize={partySize}
+        />
+        {error && (
+          <p role="alert" className="text-sm text-error-primary">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={sending}>
+            <span className="inline-flex items-center gap-1.5">
+              {sending && <Loader2 className="size-4 animate-spin" />}
+              {sending ? "Saving…" : "Save answers"}
+            </span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={sending}
+            onClick={() => {
+              setEditing(false);
+              setError("");
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
+  if (shown.length === 0) return null;
+  const open = () => {
+    setReplies(answers);
+    setEditing(true);
+  };
+  return (
+    <div className="mt-3 flex flex-col items-start gap-3">
+      <dl className="flex flex-col gap-1 text-sm">
+        {shown.map((row) => (
+          <div key={row.id}>
+            <dt className="inline font-medium text-primary">{answerLabel(row.label)} </dt>
+            <dd className={cx("inline", row.value ? "text-secondary" : "text-tertiary")}>
+              {row.value ?? "Not answered"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {token &&
+        (required > 0 ? (
+          <Button size="sm" onClick={open}>
+            {`Answer ${required} ${required === 1 ? "question" : "questions"}`}
+          </Button>
+        ) : (
+          <Button size="sm" variant="link" onClick={open}>
+            Edit answers
+          </Button>
+        ))}
+    </div>
   );
 }
 

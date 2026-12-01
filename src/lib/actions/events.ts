@@ -1671,6 +1671,61 @@ export async function submitRsvp(input: RsvpInput): Promise<Result<{ token: stri
   return { error: null, token: guest.token, waitlisted };
 }
 
+export interface RsvpAnswersInput {
+  slug: string;
+  /** The guest's personal token, from their invitation link or their RSVP. */
+  token: string;
+  /** Every answer, by question id. Questions left out are cleared. */
+  answers: RsvpAnswers;
+}
+
+/**
+ * A guest's answers to the host's RSVP questions, changed after they RSVP'd:
+ * ones they skipped, ones the host added later, or a different meal. Only the
+ * answers change. The guest's RSVP, party size and place on the waitlist stay
+ * as they are, and nobody is emailed: hosts see the new answers on the guest
+ * list. The guest is found by their token, like submitRsvp.
+ */
+export async function saveRsvpAnswers(input: RsvpAnswersInput): Promise<Result> {
+  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
+  if (!eventRow) return { error: "This event wasn't found." };
+  const event = eventRow as EventDetails;
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const closed = rsvpClosedReason(event, dateIn(event.time_zone), eventHasPassed(event, yesterday));
+  if (closed === "cancelled") return { error: "This event is cancelled." };
+  if (closed === "passed") return { error: "This event has passed." };
+  if (closed === "deadline") {
+    return { error: `RSVPs closed on ${formatEventDate(event.rsvp_by!)}. Get in touch with the host.` };
+  }
+  if (typeof input.token !== "string" || !input.token) {
+    return { error: "This RSVP link no longer works. Ask the host for a new one." };
+  }
+
+  const { data: guest } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, rsvp_status, party_size")
+    .eq("event_id", event.id)
+    .eq("token", input.token)
+    .maybeSingle();
+  if (!guest) return { error: "This RSVP link no longer works. Ask the host for a new one." };
+  // Someone who can't come, or hasn't answered yet, has no questions to answer.
+  if (!["yes", "maybe", "waitlist"].includes(guest.rsvp_status)) {
+    return { error: "RSVP first, then answer the questions." };
+  }
+
+  const questions = storedQuestions(event.rsvp_questions);
+  const read = readAnswers(questions, input.answers, Math.max(guest.party_size ?? 1, 1));
+  if ("error" in read) return { error: read.error };
+
+  const { error } = await supabaseAdmin.from("event_guests").update({ answers: read.answers }).eq("id", guest.id);
+  if (error) {
+    console.error("[events] Failed to save RSVP answers:", error);
+    return { error: "Your answers weren't saved. Try again." };
+  }
+  revalidateEvent(event);
+  return { error: null };
+}
+
 /** The event's owner first, then its co-hosts: everyone who hears about RSVPs. */
 async function eventHostIds(event: Pick<EventDetails, "id" | "owner_id">): Promise<string[]> {
   const { data } = await supabaseAdmin.from("event_hosts").select("user_id").eq("event_id", event.id);
