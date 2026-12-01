@@ -85,11 +85,11 @@ export function DeleteAccountCard({
 
   return (
     <>
-      <Card id="delete-account" className={cx("border-error-primary/50", SECTION_SCROLL_MARGIN)}>
+      <Card id="account-management" className={cx("border-error-primary/50", SECTION_SCROLL_MARGIN)}>
         <CardHeader>
-          <SectionTitle sectionId="delete-account">Delete account</SectionTitle>
+          <SectionTitle sectionId="account-management">Account management</SectionTitle>
           <CardDescription>
-            Deletes your account, lists, events and profile. This can&apos;t be undone.
+            Deleting your account deletes your lists, events and profile. This can&apos;t be undone.
           </CardDescription>
         </CardHeader>
         <CardContent>
