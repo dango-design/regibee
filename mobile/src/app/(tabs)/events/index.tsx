@@ -75,6 +75,26 @@ export default function EventsScreen() {
         ) : (
           <>
             {update === "failed" ? <UpdateFailedNotice onRetry={() => tab.refetch()} /> : null}
+            {/* A server from before co-host invitations were listed sends none. */}
+            {data.hostInvites?.length ? (
+              <View style={{ gap: spacing.sm }}>
+                <Text variant="headline">Co-host invitations</Text>
+                <Section>
+                  {data.hostInvites.map((invite, index) => (
+                    <View key={invite.id}>
+                      {index > 0 ? <Divider inset={52} /> : null}
+                      <NavRow
+                        icon="people"
+                        label={invite.title}
+                        detail={`${invite.inviterName} asked you to co-host${invite.dateText ? ` · ${invite.dateText}` : ""}`}
+                        onPress={() => openSite(`/host-invite/${invite.token}`)}
+                      />
+                    </View>
+                  ))}
+                </Section>
+              </View>
+            ) : null}
+
             {data.linked.length > 0 ? (
               <View style={{ gap: spacing.sm }}>
                 <Text variant="headline">Celebrating you</Text>
