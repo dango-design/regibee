@@ -583,8 +583,6 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               </CardContent>
             </Card>
 
-            {!sheet && <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} />}
-
             <GuestMessages
               eventId={event.id}
               eventTitle={event.title}
@@ -604,6 +602,8 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               viewerId={DEMO_ME_ID}
               actions={coHostActions}
             />
+
+            {!sheet && <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} />}
           </aside>
         </div>
       </div>
