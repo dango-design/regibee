@@ -48,9 +48,7 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
-    // A day after the lines above, so the box opens again for people who
-    // closed it on 2026-12-01.
-    date: "2026-12-02",
+    date: "2026-12-01",
     size: "big",
     icon: "eye",
     title: "Co-hosts who can only view, and handing off an event",
