@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventGuestManager } from "./event-guest-manager";
 import { guestForHost } from "@/lib/events";
 import {
@@ -165,6 +165,37 @@ export const EditingGuest: Story = {
     // In the document, not "visible": the dialog fades in, and Chromatic
     // snapshots the end of the fade.
     await expect(dialog.getByText(/token-g1/)).toBeInTheDocument();
+  },
+};
+
+/**
+ * A host can let one guest RSVP for more or fewer people than the event's
+ * limit. Elphaba's row says she can RSVP for 4, and the host gives Glinda 3.
+ */
+export const GuestPartyLimit: Story = {
+  args: {
+    guests: sampleGuests.map((g) => (g.id === "g2" ? { ...g, max_party_size: 4 } : g)),
+    actions: { updateGuest: fn(async () => ({ error: null })) },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Can RSVP for 4 people/)).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
+    const dialogElement = await screen.findByRole("dialog");
+    // The dialog fades in, and its dropdown's list fades with it.
+    await waitFor(() => expect(dialogElement).toBeVisible());
+    const dialog = within(dialogElement);
+    await userEvent.click(dialog.getByRole("button", { name: /Can RSVP for/ }));
+    const list = within(document.body);
+    // The list fades in, so an option is in the page a moment before it's visible.
+    await waitFor(() => expect(list.getByRole("option", { name: "3 people" })).toBeVisible());
+    await userEvent.click(list.getByRole("option", { name: "3 people" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions?.updateGuest).toHaveBeenCalledWith(
+      sampleEvent.id,
+      "g1",
+      expect.objectContaining({ maxPartySize: 3 }),
+    );
   },
 };
 

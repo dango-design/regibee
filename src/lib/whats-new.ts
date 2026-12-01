@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "List and event cards show your header's color and pattern when there's no photo",
   },
   {

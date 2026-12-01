@@ -145,7 +145,10 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   // "Ask to join": someone on the plain link sends a request, which a host
   // approves. They can't send a no: there's nothing to say no to yet.
   const asking = Boolean(rsvp.askToJoin) && !guest;
-  const [partySize, setPartySize] = useState(Math.max(guest?.partySize ?? 1, 1));
+  // A host may have lowered this guest's limit since they answered.
+  const [partySize, setPartySize] = useState(
+    Math.min(Math.max(guest?.partySize ?? 1, 1), Math.max(maxPartySize, 1)),
+  );
   const [kids, setKids] = useState(guest?.kidsCount ?? 0);
   const [note, setNote] = useState(guest?.note ?? "");
   const [name, setName] = useState("");

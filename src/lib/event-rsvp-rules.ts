@@ -6,10 +6,20 @@
 //   come first served, skipping a party too big for the spots left.
 // - A host can close RSVPs on the reply-by date (events.close_at_rsvp_by).
 // - A cancelled event (events.cancelled_at) takes no RSVPs.
+// - Each RSVP counts up to the event's max_party_size people, unless the host
+//   gave that guest a limit of their own (event_guests.max_party_size).
 //
 // The website, the server actions and the phone app all use these rules.
 // No imports, so the phone app can share it (@shared/event-rsvp-rules) and
 // its tests run on plain Node.
+
+/**
+ * How many people a guest can RSVP for: the limit the host gave that guest,
+ * or the event's limit when they gave none.
+ */
+export function partyLimitFor(eventLimit: number, guestLimit: number | null | undefined): number {
+  return guestLimit ?? eventLimit;
+}
 
 /** The most people a host can set as an event's limit. Matches the check on events.capacity. */
 export const MAX_CAPACITY = 2000;

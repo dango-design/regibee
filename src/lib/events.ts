@@ -120,6 +120,11 @@ export interface EventGuest {
   /** On a request: the answer it asked with, "yes" or "maybe". Approving saves it. */
   requested_status?: "yes" | "maybe" | null;
   party_size: number;
+  /**
+   * How many people this guest can RSVP for, when the host gave them their own
+   * limit. Null uses the event's max_party_size. Read with partyLimitFor (src/lib/event-rsvp-rules.ts).
+   */
+  max_party_size?: number | null;
   /** Of party_size, how many are kids. Only asked when the event asks. */
   kids_count: number;
   rsvp_note: string | null;
@@ -166,6 +171,11 @@ export const MAX_GUESTS_PER_EVENT = 300;
 
 /** Most people one RSVP can count. Matches the check on events.max_party_size. */
 export const MAX_PARTY_SIZE_LIMIT = 20;
+
+/** "1 person" or "3 people", for a party limit. */
+export function peopleCount(count: number): string {
+  return count === 1 ? "1 person" : `${count} people`;
+}
 
 export interface EventTypeOption {
   value: EventType;

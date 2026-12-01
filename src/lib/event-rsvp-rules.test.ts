@@ -13,6 +13,7 @@ import {
   withPrivateDetailsFor,
   cleanVideoUrl,
   goingCount,
+  partyLimitFor,
   readCapacity,
   rsvpClosedReason,
   spotsLeft,
@@ -167,4 +168,11 @@ test("a hidden address and video link show only to people who are in", () => {
   const shown = { ...event, hide_address: false };
   assert.equal(withPrivateDetailsFor(shown, false), shown);
   assert.equal(privateDetailsHidden({ hide_address: true, location_address: null, video_url: null }, false), false);
+});
+
+test("a guest's own party limit wins over the event's", () => {
+  assert.equal(partyLimitFor(2, null), 2);
+  assert.equal(partyLimitFor(2, undefined), 2);
+  assert.equal(partyLimitFor(1, 4), 4);
+  assert.equal(partyLimitFor(6, 1), 1);
 });
