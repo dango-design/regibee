@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, within } from "storybook/test";
 import { PHONE_MODES } from "@/stories/viewports";
 import { DashboardHome, GiftListsPage, type DashboardHomeProps, type HomeList } from "./dashboard-home";
+import { DashboardTabs } from "./dashboard-tabs";
 
 // A fixed "today" and "now", so the countdowns and "2 hours ago" don't change
 // from day to day in Chromatic.
@@ -204,7 +205,19 @@ const busy: Partial<DashboardHomeProps> = {
 const meta: Meta<typeof DashboardHome> = {
   title: "Components/DashboardHome",
   component: DashboardHome,
+  parameters: {
+    layout: "fullscreen",
+    nextjs: { appDirectory: true, navigation: { pathname: "/dashboard" } },
+  },
   args: base,
+  // The tabs above the page, as on the site: they hold the New button on
+  // wider screens.
+  render: (args) => (
+    <>
+      <DashboardTabs hasAccount />
+      <DashboardHome {...args} />
+    </>
+  ),
 };
 export default meta;
 type Story = StoryObj<typeof DashboardHome>;
@@ -267,12 +280,16 @@ export const NoListsYet: Story = {
 // The Gift lists tab: every list, with Reorder, which swaps the cards for a
 // list to drag or move with arrows.
 export const GiftListsReordering: StoryObj<typeof GiftListsPage> = {
+  parameters: { nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/lists" } } },
   render: () => (
-    <GiftListsPage
-      lists={[christmasList, kitchenList, babyList, grandmaList, housewarmingList]}
-      today={TODAY}
-      saveOrder={async () => ({})}
-    />
+    <>
+      <DashboardTabs hasAccount />
+      <GiftListsPage
+        lists={[christmasList, kitchenList, babyList, grandmaList, housewarmingList]}
+        today={TODAY}
+        saveOrder={async () => ({})}
+      />
+    </>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

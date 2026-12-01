@@ -200,10 +200,10 @@ export function DashboardHome({
 
   return (
     <div className="container mx-auto px-4 pt-6 pb-8">
-      <div className="flex items-center justify-between gap-4">
-        {/* The Home tab is the visible title (see (tabs)/layout.tsx). */}
-        <h1 className="sr-only">Home</h1>
-        <span />
+      {/* The Home tab is the visible title (see (tabs)/layout.tsx). */}
+      <h1 className="sr-only">Home</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
         <Button asChild>
           <Link href={newButton.href}>
             <span className="inline-flex items-center gap-1.5">
@@ -214,7 +214,7 @@ export function DashboardHome({
         </Button>
       </div>
 
-      {intro && <div className="mt-6">{intro}</div>}
+      {intro && <div className="mt-6 sm:mt-0">{intro}</div>}
 
       {hasFeed ? (
         // One column on a phone. On a wide screen, Coming up takes a column
@@ -224,6 +224,7 @@ export function DashboardHome({
         <div
           className={cx(
             "mt-6 grid gap-10",
+            !intro && "sm:mt-0",
             comingUp.length > 0 && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[repeat(5,auto)_1fr] lg:gap-x-12",
           )}
         >
@@ -246,7 +247,7 @@ export function DashboardHome({
         </div>
       ) : (
         // Nothing new: the events and the lists, as the page was before Home.
-        <div className={cx("mt-8 grid gap-10", comingUp.length > 0 && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12")}>
+        <div className={cx("mt-8 grid gap-10", !intro && "sm:mt-0", comingUp.length > 0 && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12")}>
           {/* First on a phone, in the right-hand column on a wide screen. */}
           <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:order-2" />
           <div className="flex min-w-0 flex-col gap-10 lg:order-1">
@@ -300,9 +301,9 @@ export function GiftListsPage({
 }) {
   return (
     <div className="container mx-auto px-4 pt-6 pb-8">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="sr-only">Gift lists</h1>
-        <span />
+      <h1 className="sr-only">Gift lists</h1>
+      {/* On wider screens the New button is in the tab row (DashboardTabs). */}
+      <div className="flex justify-end sm:hidden">
         <Button asChild>
           <Link href={newButton.href}>
             <span className="inline-flex items-center gap-1.5">
@@ -313,7 +314,7 @@ export function GiftListsPage({
         </Button>
       </div>
       {lists.length > 0 ? (
-        <div className="mt-6">
+        <div className="mt-6 sm:mt-0">
           <HomeLists lists={lists} save={saveOrder} today={today} basePath={basePath} gridClassName="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" />
         </div>
       ) : (
