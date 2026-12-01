@@ -32,13 +32,16 @@ import {
   updateEventGuest,
 } from "@/lib/actions/events";
 import {
+  MAX_PARTY_SIZE_LIMIT,
   parseGuestList,
+  peopleCount,
   RSVP_LABELS,
   summarizeRsvps,
   type EventGuest,
   type ParsedGuest,
   type RsvpStatus,
 } from "@/lib/events";
+import { partyLimitFor } from "@/lib/event-rsvp-rules";
 import { canEmail, emailLabel } from "@/lib/guest-emails";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
@@ -71,7 +74,7 @@ export interface GuestManagerActions {
   updateGuest: (
     eventId: string,
     guestId: string,
-    changes: { name: string; email: string | null; phone?: string | null },
+    changes: { name: string; email: string | null; phone?: string | null; maxPartySize?: number | null },
   ) => Promise<ActionResult>;
   /** The host texted the guest their link from their own phone, so they count as invited. */
   markTexted: (eventId: string, guestId: string) => Promise<ActionResult>;
@@ -956,6 +959,7 @@ function GuestRow({
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
+          {guest.max_party_size ? ` · Can RSVP for ${peopleCount(guest.max_party_size)}` : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -1175,6 +1179,10 @@ function GuestDialog({
   const [phone, setPhone] = useState(guest.phone ?? "");
   const [status, setStatus] = useState<RsvpStatus>(guest.rsvp_status);
   const [partySize, setPartySize] = useState(String(Math.max(guest.party_size, 1)));
+  // "event" uses the event's limit. A number is this guest's own.
+  const [partyLimit, setPartyLimit] = useState(guest.max_party_size ? String(guest.max_party_size) : "event");
+  const ownLimit = partyLimit === "event" ? null : Number(partyLimit);
+  const limit = partyLimitFor(maxPartySize, ownLimit);
   const [busy, setBusy] = useState<"save" | "send" | "remove" | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -1186,7 +1194,8 @@ function GuestDialog({
   const detailsChanged =
     name.trim() !== guest.name ||
     (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
-    (phone.trim() || null) !== (guest.phone ?? null);
+    (phone.trim() || null) !== (guest.phone ?? null) ||
+    ownLimit !== (guest.max_party_size ?? null);
   // Opens the host's messaging app with the guest's own link in a text
   // (src/lib/text-invites.ts). Regibee sends nothing itself.
   const textHref = smsLink(
@@ -1214,6 +1223,7 @@ function GuestDialog({
         name,
         email: email.trim() || null,
         phone: phone.trim() || null,
+        maxPartySize: ownLimit,
       });
       if (result.error) {
         setError(result.error);
@@ -1303,6 +1313,18 @@ function GuestDialog({
               maxLength={40}
               hint="For texting them their link. Only hosts see it."
             />
+            <SelectField
+              label="Can RSVP for"
+              value={partyLimit}
+              onChange={setPartyLimit}
+              options={[
+                { value: "event", label: `${peopleCount(maxPartySize)} (event's limit)` },
+                ...Array.from({ length: MAX_PARTY_SIZE_LIMIT }, (_, i) => ({
+                  value: String(i + 1),
+                  label: peopleCount(i + 1),
+                })),
+              ]}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
@@ -1323,12 +1345,13 @@ function GuestDialog({
                 label: RSVP_LABELS[value],
               }))}
             />
-            {(status === "yes" || status === "maybe" || status === "waitlist") && maxPartySize > 1 && (
+            {(status === "yes" || status === "maybe" || status === "waitlist") &&
+              (limit > 1 || guest.party_size > 1) && (
               <SelectField
                 label="People"
                 value={partySize}
                 onChange={setPartySize}
-                options={Array.from({ length: Math.max(maxPartySize, guest.party_size) }, (_, i) => ({
+                options={Array.from({ length: Math.max(limit, guest.party_size) }, (_, i) => ({
                   value: String(i + 1),
                   label: String(i + 1),
                 }))}
