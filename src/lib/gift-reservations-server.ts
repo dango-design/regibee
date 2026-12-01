@@ -438,7 +438,8 @@ export interface GiftOnDeletedItem {
 /**
  * The open gifts with an email address on these items: reservations and
  * gifts guests said they bought. Call it before deleting the items, since a
- * database trigger deletes their gifts with them.
+ * database trigger deletes their gifts with them. A gift a manager recorded
+ * themselves is left out: its giver never gave Regibee their address.
  */
 export async function giftsOnItems(itemIds: string[]): Promise<GiftOnDeletedItem[]> {
   if (itemIds.length === 0) return [];
@@ -446,7 +447,8 @@ export async function giftsOnItems(itemIds: string[]): Promise<GiftOnDeletedItem
     .from("purchases")
     .select("id, registry_item_id, buyer_name, buyer_email, status, hide_giver")
     .in("registry_item_id", itemIds)
-    .in("status", ["reserved", "purchased"]);
+    .in("status", ["reserved", "purchased"])
+    .is("recorded_by", null);
   if (!purchases || purchases.length === 0) return [];
 
   // A hidden giver's real name and address are kept apart (secret_givers).

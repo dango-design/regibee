@@ -10,8 +10,9 @@ import { UsedConditionTag } from "@/components/ui/used-condition-tag";
 import { setBoughtItemChoice, toggleParentPurchased } from "@/lib/actions/registry";
 import { EditItemDialog } from "@/components/edit-item-dialog";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
+import { MarkGiftedDialog } from "@/components/mark-gifted-dialog";
 import { StoreRegistryLine } from "@/components/store-registry-line";
-import { ownerItemStatus } from "@/lib/gifts";
+import { leftToMarkGifted, ownerItemStatus } from "@/lib/gifts";
 import { onShowItem } from "@/lib/show-item-event";
 import { copyFor } from "@/lib/registry-copy";
 import type { RetailerRegistry, StoreId } from "@/lib/retailers";
@@ -36,6 +37,8 @@ interface ItemCardProps {
     notes: string | null;
     category_id: string | null;
     checklist_entry?: string | null;
+    /** Its gifts are hidden from the viewer, so it doesn't offer "Mark as gifted". */
+    giftsHidden?: boolean;
   };
   registryId: string;
   isOwner?: boolean;
@@ -65,6 +68,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   const [toggling, startToggle] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [giftDetailOpen, setGiftDetailOpen] = useState(false);
+  const [markGiftedOpen, setMarkGiftedOpen] = useState(false);
   // The setup card's "Show me" opened the dialog, on what the guest options mean.
   const [showGuestHelp, setShowGuestHelp] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -73,6 +77,9 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   // The app's item row shows the same status (src/lib/gifts.ts).
   const status = ownerItemStatus(item, purchases, copyFor({ registryType, eventType: eventType as never }).selfPurchasedOwnerTag);
   const hasGifts = (purchases || []).some((p) => p.status !== "cancelled");
+  // Any item with some left to give can be marked as gifted, bought or not.
+  const leftToMark = item.giftsHidden ? 0 : leftToMarkGifted(item, purchases);
+  const markGifted: RowAction[] = leftToMark > 0 ? [{ id: "gifted", label: "Mark as gifted", icon: Gift }] : [];
 
   useEffect(() => {
     if (isHighlighted && cardRef.current) {
@@ -115,16 +122,17 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
           ...(item.marked_gifted
             ? [{ id: "not-gifted", label: "Mark as not gifted", icon: Undo2 }]
             : [
-                { id: "gifted", label: "Mark as gifted", icon: Gift },
+                ...markGifted,
                 item.guests_can_cover === false
                   ? { id: "allow-cover", label: "Let guests cover it", icon: HandCoins }
                   : { id: "stop-cover", label: "Don't let guests cover it", icon: CircleOff },
               ]),
           { id: "unbought", label: "Mark as unpurchased", icon: Undo2 },
         ]
-      : !isFulfilled
-        ? [{ id: "bought", label: selfPurchaseButtonLabel, icon: ShoppingBag }]
-        : []),
+      : [
+          ...markGifted,
+          ...(!isFulfilled ? [{ id: "bought", label: selfPurchaseButtonLabel, icon: ShoppingBag }] : []),
+        ]),
   ];
 
   // For the owner, a click anywhere on the card opens the item to edit. The
@@ -260,7 +268,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
               className="card-action"
               onAction={(id) => {
                 if (id === "shop") window.open(item.external_url!, "_blank", "noopener,noreferrer");
-                else if (id === "gifted") handleBoughtChoice({ markedGifted: true });
+                else if (id === "gifted") setMarkGiftedOpen(true);
                 else if (id === "not-gifted") handleBoughtChoice({ markedGifted: false });
                 else if (id === "allow-cover") handleBoughtChoice({ guestsCanCover: true });
                 else if (id === "stop-cover") handleBoughtChoice({ guestsCanCover: false });
@@ -299,6 +307,16 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
         onOpenChange={setGiftDetailOpen}
         itemTitle={item.title}
         purchases={purchases}
+        registryId={registryId}
+      />
+    )}
+    {isOwner && leftToMark > 0 && (
+      <MarkGiftedDialog
+        open={markGiftedOpen}
+        onOpenChange={setMarkGiftedOpen}
+        item={item}
+        registryId={registryId}
+        left={leftToMark}
       />
     )}
     </>

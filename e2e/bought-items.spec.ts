@@ -70,7 +70,7 @@ test("a bought item isn't gifted until a guest covers it, and the owner can stop
   await expect(page.getByText("1 covered")).toBeVisible();
 });
 
-test("marking a bought item as gifted counts it and stops covers, and unmarking resets it", async ({ page, browser }) => {
+test("marking a bought item as gifted covers it and stops covers, and unmarking resets it", async ({ page, browser }) => {
   const owner = await createAccount("Remi Owner");
   const { registry, item } = await createWishlist(owner.id);
   const guest = await asGuest();
@@ -78,12 +78,21 @@ test("marking a bought item as gifted counts it and stops covers, and unmarking 
   await signIn(page, owner);
   await page.goto(`/dashboard/registry/${registry.id}`);
   await choose(page, MARK_BOUGHT, "Mark as gifted");
-  await choose(page, "Mark as gifted", "Mark as not gifted");
+
+  // Marking it opens a form for who gave it, and saves a gift that covers it
+  // (e2e/mark-gifted.spec.ts covers the form).
+  await page.getByRole("button", { name: /^More actions for / }).first().click();
+  await page.getByRole("menuitem", { name: "Mark as gifted" }).click();
+  const dialog = page.getByRole("dialog", { name: /as gifted$/ });
+  await dialog.getByRole("textbox", { name: /^From/ }).fill("Aunt Jo");
+  await dialog.getByRole("button", { name: "Mark as gifted" }).click();
+  await expect(dialog).toBeHidden();
 
   await expect(page.getByText("1 of 1 items gifted")).toBeVisible();
-  await expect(page.getByText("Marked as gifted")).toBeVisible();
+  await expect(page.getByText("Covered by Aunt Jo")).toBeVisible();
+  expect(await choicesOf(item.id)).toMatchObject({ is_parent_purchased: true, marked_gifted: false });
   const { error: refused } = await guest.rpc("cover_parent_item", { p_item_id: item.id, p_buyer_name: "Glinda" });
-  expect(refused?.message).toContain("isn't open to gifts");
+  expect(refused?.message).toContain("Not enough items available");
 
   // The guest page shows it as gifted, with nothing to give.
   const { data: list } = await db.from("registries").select("slug").eq("id", registry.id).single();
@@ -93,7 +102,10 @@ test("marking a bought item as gifted counts it and stops covers, and unmarking 
   await expect(guestPage.getByText("1 of 1 items gifted")).toBeVisible();
   await visitor.close();
 
-  // Unmarking it as bought puts both choices back.
-  await choose(page, "Mark as unpurchased", MARK_BOUGHT);
+  // Unmarking it as bought puts both choices back. Aunt Jo's gift still
+  // counts, as a guest's cover does, so the item reads as gifted by her.
+  await page.getByRole("button", { name: /^More actions for / }).first().click();
+  await page.getByRole("menuitem", { name: "Mark as unpurchased" }).click();
+  await expect(page.getByRole("button", { name: "Gifted by Aunt Jo" })).toBeVisible();
   expect(await choicesOf(item.id)).toMatchObject({ is_parent_purchased: false, guests_can_cover: true, marked_gifted: false });
 });

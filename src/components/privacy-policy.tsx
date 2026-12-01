@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "November 30, 2026",
+  effectiveDate: "December 1, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -235,6 +235,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 your ZIP code to estimate sales tax on prices.
               </li>
               <li>Links to your registries at other stores, if you add them.</li>
+              <li>
+                <strong className="font-semibold text-primary">Gifts you mark yourself.</strong> When you mark an item
+                as gifted, you say who gave it, and you can add their email address and a note. Your co-managers see
+                them too. We don&apos;t email the person you name.
+              </li>
               <li>
                 If you invite someone to help manage a registry, we email them a link. Once they join, they see and
                 can change everything on it that you can, gift givers&apos; details included. Each of you sees who
