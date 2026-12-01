@@ -3,18 +3,21 @@
 //
 // The card keeps to what tells the owner how the list is doing. Its total
 // value, item count, who gave what and the link to its public page are on
-// the list's own screen. The cover is the list's photo, or its occasion's
-// color (the website's occasionTheme) with a large icon. A list someone else
-// also manages shows their faces at the cover's right.
+// the list's own screen. The cover is the list's photo, or without one, the
+// band from the top of the list's screen, in the color and pattern its owner
+// picked (@shared/list-headers), as on the website's card. A list someone
+// else also manages shows their faces at the cover's right.
 
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { listVisibility } from "@shared/list-access";
+import { headerChoice, listHeader } from "@shared/list-headers";
 import { countdownLabel, listTint } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
 
-import { Icon, type IconName } from "@/components/icon";
+import { BandPattern } from "@/components/band-pattern";
+import { Icon } from "@/components/icon";
 import { useTintColors } from "@/components/invitation/colors";
 import { ListProgressBar } from "@/components/list-progress";
 import { ManagerFaces, sharedWithLabel } from "@/components/manager-faces";
@@ -22,25 +25,6 @@ import { ProgressBar, Text } from "@/components/ui";
 import { occasionLabel } from "@/lib/occasion";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import type { RegistrySummary } from "@/lib/types";
-
-/** The large icon on a cover with no photo. */
-function coverIcon(registry: Pick<RegistrySummary, "registry_type" | "event_type">): IconName {
-  if (registry.registry_type === "baby") return "baby";
-  switch (registry.event_type) {
-    case "birthday":
-      return "cake";
-    case "christmas":
-      return "tree";
-    case "wedding":
-      return "heart";
-    case "housewarming":
-      return "home";
-    case "graduation":
-      return "graduation";
-    default:
-      return "gift";
-  }
-}
 
 /** "23 of 48 gifted", or "No items yet". */
 function giftedText(registry: RegistrySummary): string {
@@ -62,6 +46,9 @@ export function ListCoverCard({
 }) {
   const theme = useTheme();
   const colors = useTintColors(listTint(registry.registry_type ?? "baby", registry.event_type));
+  // The header the owner picked, or the default light teal with dots.
+  const header = listHeader(headerChoice(registry.settings));
+  const tones = theme.dark ? header.color.dark : header.color.light;
   // As on the website's card, the countdown shows only while the date is ahead.
   const when =
     registry.event_date && registry.event_date >= today
@@ -102,18 +89,16 @@ export function ListCoverCard({
         style,
       ]}
     >
-      <View style={[styles.cover, { backgroundColor: colors.fill }]}>
+      <View style={[styles.cover, { backgroundColor: registry.photo_url ? colors.fill : tones.bg }]}>
         {registry.photo_url ? (
           <Image source={{ uri: registry.photo_url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" />
         ) : (
-          <View style={styles.art} pointerEvents="none">
-            <Icon name={coverIcon(registry)} size={128} color={colors.art} />
-          </View>
+          <BandPattern patternId={header.pattern.id} color={tones.pattern} />
         )}
         <View style={styles.badges}>
           {when ? (
             <View style={[styles.badge, { backgroundColor: theme.surface }]}>
-              <Text variant="caption" style={{ color: colors.ink, fontWeight: "700" }}>
+              <Text variant="caption" style={{ color: registry.photo_url ? colors.ink : tones.ink, fontWeight: "700" }}>
                 {when}
               </Text>
             </View>
@@ -138,7 +123,7 @@ export function ListCoverCard({
       </View>
 
       <View style={styles.body}>
-        {/* The cover's color and icon show the occasion, so its name is only read out. */}
+        {/* Only read out: the card shows the occasion's name nowhere else. */}
         <Text variant="title" numberOfLines={2} style={{ fontSize: 21, lineHeight: 26 }}>
           {registry.title}
         </Text>
@@ -180,7 +165,6 @@ export function ListCoverCard({
 const styles = StyleSheet.create({
   card: { borderRadius: radius.xl - 2, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   cover: { height: 108, overflow: "hidden" },
-  art: { position: "absolute", right: -14, top: -10 },
   badges: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: 14 },
   badge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
   body: { paddingHorizontal: spacing.lg, paddingTop: 14, paddingBottom: spacing.lg, gap: spacing.sm },
