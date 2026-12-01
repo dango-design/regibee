@@ -57,6 +57,9 @@ export const WithEvents: Story = {
         eventDate: "2026-04-18",
         time: "7 – 11 PM PDT",
         imageUrl: null,
+        // No picture, so the card draws the invitation's color and pattern.
+        themeColor: "#d9c8f0",
+        headerPattern: "balloons",
         summary: { guests: 0, attending: 0, maybe: 0, pending: 0, invited: 0 },
         badge: "Co-host",
       },
