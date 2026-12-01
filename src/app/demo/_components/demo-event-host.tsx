@@ -163,6 +163,7 @@ function guestActions(guests: EventGuest[], setGuests: SetGuests, today: string)
                 name: changes.name.trim(),
                 email: changes.email?.toLowerCase() ?? null,
                 ...(changes.phone !== undefined && { phone: changes.phone }),
+                ...(changes.maxPartySize !== undefined && { max_party_size: changes.maxPartySize }),
               }
             : g,
         ),
