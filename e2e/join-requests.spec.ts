@@ -130,7 +130,8 @@ test("an approved yes past the limit waits for a spot, and a declined request ge
   expect(Object.fromEntries((rows ?? []).map((r) => [r.email, r.rsvp_status]))).toEqual({ [benEmail]: "waitlist", [cyEmail]: "declined" });
   await waitForEmail(benEmail, `You're on the waitlist for ${event.title}`);
   const declined = await waitForEmail(cyEmail, `Your request to join ${event.title}`);
-  expect(declined.html).toContain("The host can't add you this time");
+  // The heading's apostrophe is escaped in the HTML.
+  expect(declined.html).toContain("add you this time");
 
   // The same email can't ask again.
   await page.context().clearCookies();
