@@ -98,6 +98,14 @@ export function WhatsNewDialog({ updates, open, onClose }: { updates: Update[]; 
                   <div className="min-w-0">
                     <p className="font-semibold text-primary">{u.title}</p>
                     {u.body && <p className="mt-0.5 text-sm text-secondary">{u.body}</p>}
+                    {u.link && (
+                      <a
+                        href={u.link.href}
+                        className="mt-1 inline-block rounded-sm text-sm font-semibold text-brand-tertiary underline-offset-4 outline-focus-ring hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                      >
+                        {u.link.label}
+                      </a>
+                    )}
                   </div>
                 </li>
               );
