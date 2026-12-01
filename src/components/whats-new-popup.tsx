@@ -114,7 +114,8 @@ export function WhatsNewDialog({ updates, open, onClose }: { updates: Update[]; 
           </div>
         )}
 
-        <DialogFooter>
+        {/* Sticky, so "Got it" stays in view on a short phone. */}
+        <DialogFooter sticky>
           <Button onClick={onClose}>Got it</Button>
         </DialogFooter>
       </DialogContent>
