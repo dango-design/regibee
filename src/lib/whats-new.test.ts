@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { POPUP_LIMITS, UPDATES, newestUpdateDate, popupUpdates, unseenUpdates, type Update } from "./whats-new.ts";
+import { ANDROID_BETA_EMAIL, POPUP_LIMITS, UPDATES, newestUpdateDate, popupUpdates, unseenUpdates, type Update } from "./whats-new.ts";
 
 test("each kind of update is newest first, with a real date", () => {
   for (const size of ["big", "small"] as const) {
@@ -23,6 +23,11 @@ test("big updates have an icon and a sentence; small ones are one line", () => {
       assert.ok(u.body, u.title);
     } else {
       assert.equal(u.body, undefined, u.title);
+      assert.equal(u.link, undefined, u.title);
+    }
+    if (u.link) {
+      assert.ok(u.link.label, u.title);
+      assert.match(u.link.href, /^(https:\/\/|mailto:|\/)/, u.title);
     }
   }
 });
@@ -58,4 +63,12 @@ test("popupUpdates keeps the newest few of each kind", () => {
 test("newestUpdateDate", () => {
   assert.equal(newestUpdateDate(sample), "2026-11-30");
   assert.equal(newestUpdateDate([]), null);
+});
+
+test("the Android beta email goes to support with the request as its subject", () => {
+  assert.equal(
+    ANDROID_BETA_EMAIL,
+    "mailto:support@regibee.com?subject=Request%20to%20join%20Regibee%20Android%20beta",
+  );
+  assert.ok(UPDATES.some((u) => u.link?.href === ANDROID_BETA_EMAIL));
 });
