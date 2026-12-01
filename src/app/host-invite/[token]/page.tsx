@@ -7,6 +7,7 @@ import { Logo } from "@/components/logo";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { formatEventDate } from "@/lib/events";
 import { getSessionUser } from "@/lib/viewer";
+import { readCoHostRole } from "@/lib/event-host-roles";
 import { AcceptHostInviteButton } from "./accept-host-invite-button";
 
 export const metadata: Metadata = { title: "Co-host an event | Regibee", robots: { index: false, follow: false } };
@@ -24,7 +25,7 @@ export default async function HostInvitePage({ params }: { params: Promise<{ tok
   const { token } = await params;
   const { data: invite } = await supabaseAdmin
     .from("event_host_invites")
-    .select("event_id, invited_by, expires_at")
+    .select("event_id, invited_by, expires_at, role")
     .eq("token", token)
     .maybeSingle();
 
@@ -65,6 +66,9 @@ export default async function HostInvitePage({ params }: { params: Promise<{ tok
           <strong>{inviterName}</strong> asked you to co-host <strong>{eventTitle}</strong>
           {event?.event_date ? ` on ${formatEventDate(event.event_date)}` : ""}.
         </p>
+        {readCoHostRole(invite.role) === "view" && (
+          <p className="text-sm text-tertiary">You&apos;ll see the guest list and RSVPs, but won&apos;t be able to change the event.</p>
+        )}
         {user && !user.is_anonymous ? (
           <AcceptHostInviteButton token={token} />
         ) : (

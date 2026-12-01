@@ -48,6 +48,15 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    // A day after the lines above, so the box opens again for people who
+    // closed it on 2026-12-01.
+    date: "2026-12-02",
+    size: "big",
+    icon: "eye",
+    title: "Co-hosts who can only view, and handing off an event",
+    body: "Invite a co-host who sees the guest list and RSVPs but can't change anything, like a parent or the venue. You can also make a co-host the event's owner.",
+  },
+  {
     date: "2026-12-01",
     size: "small",
     title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
