@@ -22,6 +22,7 @@ import {
   getEventForEditor,
   getEventForManager,
   getEventGuests,
+  getEventRequests,
   getEventHosts,
   getEventMessages,
   getEventRegistries,
@@ -201,7 +202,7 @@ async function buildEventPage(
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -219,6 +220,7 @@ async function buildEventPage(
       // Guest tags are for hosts only, and this page is only built for them
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),
+      getEventRequests(event.id),
     ]);
   const allGuests = withTagIds(untaggedGuests, guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
@@ -263,6 +265,8 @@ async function buildEventPage(
       ...(canEdit ? showEmailTo(guestForHost(g), viewer.id, mutualIds) : guestForViewer(showEmailTo(guestForHost(g), viewer.id, mutualIds))),
       follow: follows.get(g.id) ?? null,
     })),
+    // Kept apart from `guests`, so older app builds never see a request.
+    requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),
     registries: registries.map((r) => ({ id: r.id, slug: r.slug, title: r.title, honoree: r.honoree })),
     exchange,
     exchangeStatus: status,

@@ -33,12 +33,17 @@ async function eventTags(eventId: string): Promise<GuestTag[]> {
   return (data || []) as GuestTag[];
 }
 
-/** The ids given that are this event's guests. */
+/** The ids given that are this event's guests. Requests to join aren't guests yet. */
 async function eventGuestIds(eventId: string, guestIds: unknown): Promise<string[] | null> {
   if (!Array.isArray(guestIds)) return null;
   const ids = [...new Set(guestIds.filter((id): id is string => typeof id === "string" && UUID.test(id)))];
   if (ids.length === 0 || ids.length > MAX_GUESTS_PER_EVENT) return null;
-  const { data } = await supabaseAdmin.from("event_guests").select("id").eq("event_id", eventId).in("id", ids);
+  const { data } = await supabaseAdmin
+    .from("event_guests")
+    .select("id")
+    .eq("event_id", eventId)
+    .in("id", ids)
+    .not("rsvp_status", "in", "(requested,declined)");
   const found = (data || []).map((row) => row.id as string);
   return found.length > 0 ? found : null;
 }

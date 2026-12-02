@@ -36,7 +36,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@shared/event-design";
-import { MAX_CAPACITY } from "@shared/event-rsvp-rules";
+import { JOIN_MODES, MAX_CAPACITY, joinMode, type JoinMode } from "@shared/event-rsvp-rules";
 import { changedParts, changeSummary } from "@shared/event-updates";
 import {
   COMMON_TIME_ZONES,
@@ -283,7 +283,12 @@ function EventForm({
   const [message, setMessage] = useState(data.event?.message ?? "");
   const [rsvpBy, setRsvpBy] = useState(data.event?.rsvp_by ?? "");
   const [maxPartySize, setMaxPartySize] = useState(data.event?.max_party_size ?? 2);
-  const [openRsvp, setOpenRsvp] = useState(data.event?.open_rsvp ?? true);
+  // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
+  const [join, setJoin] = useState<JoinMode>(
+    joinMode({ open_rsvp: data.event?.open_rsvp ?? true, ask_to_join: data.event?.ask_to_join }),
+  );
+  const openRsvp = join !== "invited";
+  const [hideAddress, setHideAddress] = useState(data.event?.hide_address ?? false);
   const [emailHost, setEmailHost] = useState(data.event?.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(data.event?.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(data.event?.gift_note ?? "");
@@ -494,6 +499,7 @@ function EventForm({
     message,
     maxPartySize,
     openRsvp,
+    askToJoin: join === "ask",
     rsvpBy,
   };
   const stepOrder = newEventSteps(eventType, exchangeOn);
@@ -544,6 +550,8 @@ function EventForm({
     rsvpBy,
     maxPartySize: String(maxPartySize),
     openRsvp: String(openRsvp),
+    joinMode: join,
+    hideAddress: String(hideAddress),
     emailHostOnRsvp: String(emailHost),
     askKids: String(askKids),
     rsvpQuestions: JSON.stringify(questions),
@@ -850,6 +858,25 @@ function EventForm({
   const capacityNumber = Number(capacity.trim());
   const capacityWrong =
     capacity.trim() !== "" && (!Number.isInteger(capacityNumber) || capacityNumber < 1 || capacityNumber > MAX_CAPACITY);
+  /** Who can RSVP from the event link: anyone, people who ask, or only invited guests. */
+  const joinField = (
+    <View style={{ gap: spacing.sm }}>
+      <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+        Who can RSVP from the event link
+      </Text>
+      <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        {JOIN_MODES.map((mode) => (
+          <Chip key={mode.value} label={mode.label} selected={join === mode.value} onPress={() => setJoin(mode.value)} />
+        ))}
+      </View>
+      {join === "ask" ? (
+        <Text variant="footnote" tone="tertiary">
+          You approve each person. Guests you invite with their own link don&apos;t ask.
+        </Text>
+      ) : null}
+    </View>
+  );
+
   /** The guest limit. */
   const capacityField = (
     <Field
@@ -1090,7 +1117,7 @@ function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint="Only people with the event link see it."
+                addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
               />
               {videoField}
             </>
@@ -1164,8 +1191,9 @@ function EventForm({
             </Text>
           </View>
           {capacityField}
+          {joinField}
           <Section>
-            <SwitchRow label="Anyone with the event link can RSVP" value={openRsvp} onValueChange={setOpenRsvp} />
+            <SwitchRow label="Show the address and video link only to guests" value={hideAddress} onValueChange={setHideAddress} />
             <Divider inset={spacing.lg} />
             <SwitchRow label="Ask how many kids are coming" value={askKids} onValueChange={changeAskKids} />
             <Divider inset={spacing.lg} />
@@ -1271,7 +1299,7 @@ function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint="Only people with the event link see it."
+              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
             />
             {videoField}
           </Group>
@@ -1308,11 +1336,12 @@ function EventForm({
             </Text>
           </View>
           {capacityField}
+          {joinField}
           <Section>
             <SwitchRow
-              label="Anyone with the event link can RSVP"
-              value={openRsvp}
-              onValueChange={setOpenRsvp}
+              label="Show the address and video link only to guests"
+              value={hideAddress}
+              onValueChange={setHideAddress}
             />
             <Divider inset={spacing.lg} />
             <SwitchRow

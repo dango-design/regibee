@@ -100,12 +100,26 @@ export async function getEventForEditor(
   return found?.canEdit ? found : null;
 }
 
-export async function getEventGuests(eventId: string): Promise<EventGuest[]> {
+/**
+ * The event's guests. Requests to join ('requested' and 'declined') aren't
+ * guests, so they're left out unless `withRequests` asks for them: every
+ * email, reminder, count and copy of the guest list skips them this way.
+ */
+export async function getEventGuests(eventId: string, opts: { withRequests?: boolean } = {}): Promise<EventGuest[]> {
+  let query = supabaseAdmin.from("event_guests").select("*").eq("event_id", eventId);
+  if (!opts.withRequests) query = query.not("rsvp_status", "in", "(requested,declined)");
+  const { data } = await query.order("created_at");
+  return (data || []) as EventGuest[];
+}
+
+/** Requests to join the event, waiting or declined, oldest first. Only for its hosts. */
+export async function getEventRequests(eventId: string): Promise<EventGuest[]> {
   const { data } = await supabaseAdmin
     .from("event_guests")
     .select("*")
     .eq("event_id", eventId)
-    .order("created_at");
+    .in("rsvp_status", ["requested", "declined"])
+    .order("responded_at", { ascending: true, nullsFirst: false });
   return (data || []) as EventGuest[];
 }
 
@@ -186,6 +200,8 @@ export async function listInvitedEventsForUser(viewer: {
   // One guest row per event. A row linked to the account comes first and wins.
   const guestByEvent = new Map<string, GuestRow>();
   for (const row of [...(byAccount.data || []), ...(byEmail.data || [])] as GuestRow[]) {
+    // A request to join isn't an invitation. Older app builds can't show one either.
+    if (row.rsvp_status === "requested" || row.rsvp_status === "declined") continue;
     if (!hostedIds.has(row.event_id) && !guestByEvent.has(row.event_id)) guestByEvent.set(row.event_id, row);
   }
   if (guestByEvent.size === 0) return [];
@@ -795,6 +811,8 @@ export async function eventGuestFromToken(
     .select("id, name, email, giftee_id")
     .eq("event_id", event.id)
     .eq("token", token)
+    // A request to join isn't a guest until a host approves it.
+    .not("rsvp_status", "in", "(requested,declined)")
     .maybeSingle();
   if (!guest) return null;
 

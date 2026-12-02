@@ -51,6 +51,13 @@ export const UPDATES: Update[] = [
     date: "2026-12-01",
     size: "big",
     icon: "event",
+    title: "Approve who joins your event",
+    body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests. The phone app gets it with its next update.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
     title: "Tag your guests",
     body: "Put tags like Family or Kids table on an event's guests, then filter the guest list or message just one tag. Only hosts see tags.",
   },
@@ -60,6 +67,11 @@ export const UPDATES: Update[] = [
     icon: "eye",
     title: "Co-hosts who can only view, and handing off an event",
     body: "Invite a co-host who sees the guest list and RSVPs but can't change anything, like a parent or the venue. You can also make a co-host the event's owner.",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Share one item from a list: its link opens the list with that item first",
   },
   {
     date: "2026-12-01",
