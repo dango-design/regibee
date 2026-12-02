@@ -1,6 +1,6 @@
 "use client";
 
-import { AudienceButton } from "@/components/audience-button";
+import { AudienceButton, type AudienceChange } from "@/components/audience-button";
 import {
   profileAudienceButtonLabel,
   profileAudienceNote,
@@ -20,8 +20,9 @@ import { clampProfileAudience, type ListVisibility, type ProfileAudience } from 
  * the field shows and sends the nearest choice that it does allow, and keeps
  * the owner's choice in case they switch the access back.
  *
- * It only calls `onChange`. The page decides when to save, and the hidden
- * fields send the choice with its form.
+ * The page decides when to save. On a form, the hidden fields send the
+ * choice with it. A page that saves on each pick passes `savesOnChange` and
+ * returns the save's promise from `onChange`, and the row shows "Saved".
  */
 export function ProfileListingField({
   visibility,
@@ -29,13 +30,16 @@ export function ProfileListingField({
   onChange,
   hasShippingAddress = false,
   listTitle = null,
+  savesOnChange = false,
 }: {
   visibility: ListVisibility;
   audience: ProfileAudience;
-  onChange: (audience: ProfileAudience) => void;
+  onChange: AudienceChange<ProfileAudience>;
   hasShippingAddress?: boolean;
   /** The list's name, for the choices' title. */
   listTitle?: string | null;
+  /** Each pick saves straight away: show "Saved" when `onChange`'s promise resolves. */
+  savesOnChange?: boolean;
 }) {
   if (visibility === "private") {
     return (
@@ -57,7 +61,7 @@ export function ProfileListingField({
       <p className="text-sm font-medium text-secondary">On your profile</p>
       <AudienceButton<ProfileAudience>
         showLabel
-        savesOnChange={false}
+        savesOnChange={savesOnChange}
         value={shown}
         options={profileAudienceOptions(visibility)}
         title={profileAudienceTitle(listTitle)}
