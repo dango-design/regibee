@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/extension";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
 import { eventGuestFromToken, eventIncludesRegistry } from "@/lib/events-server";
 import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
-import { GIFT_HOLD_DAYS, GROUP_GIFT_HOLD_DAYS } from "@/lib/gifts";
+import { DEFAULT_GIFT_HOLD_HOURS, GROUP_GIFT_HOLD_DAYS } from "@/lib/gifts";
 import {
   releaseExpiredOnItem,
   sendGiftConfirmedEmails,
@@ -153,7 +153,8 @@ export async function startGroupGift(input: {
     p_buyer_name: groupGiftReservationName(profile?.full_name as string | null),
     p_buyer_email: user.email ?? null,
     p_message: null,
-    p_hold_days: GIFT_HOLD_DAYS,
+    // Replaced with the group gift's own hold just below.
+    p_hold_hours: DEFAULT_GIFT_HOLD_HOURS,
   });
   if (reserveError || typeof purchaseId !== "string") {
     if (reserveError?.message.startsWith("Not enough quantity")) {

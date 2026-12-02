@@ -23,9 +23,11 @@ import {
 } from "@/lib/actions/registry";
 import { formatPrice } from "@/lib/money";
 import {
-  GIFT_HOLD_DAYS,
+  DEFAULT_GIFT_HOLD_HOURS,
   SECRET_GIVER_NAME,
   formatReservedUntil,
+  holdLength,
+  type GiftHold,
   type GiftLinkStep,
   type MyItemGift,
 } from "@/lib/gifts";
@@ -33,7 +35,7 @@ import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { ItemPhotoPanel } from "@/components/item-image";
 
 // Giving an item: the guest fills in their details and presses one button,
-// Reserve and buy. That holds the item for GIFT_HOLD_DAYS. On the owners' own
+// Reserve and buy. That holds the item for as long as the list chose. On the owners' own
 // store registry it also opens the store, which has their address. Otherwise
 // it shows the address, with one button that copies it and opens the store.
 // Back on this tab, the dialog asks whether they bought it.
@@ -97,6 +99,8 @@ export interface ReserveItemDialogProps {
   registryStoreName?: string;
   /** The store's name, like "Amazon". Falls back to the link's host. */
   storeName?: string;
+  /** The list the guest is on and how long it holds a gift. Without it, the item's home list decides, and the dialog says 24 hours. */
+  hold?: GiftHold;
   /** The demo and stories pass their own. */
   actions?: Partial<GiftActions>;
   /** Opens the dialog at this step on load, from a link in the guest's email. */
@@ -160,6 +164,7 @@ export function ReserveItemDialog({
   shippingAddress,
   registryStoreName,
   storeName,
+  hold,
   actions,
   initialStep,
   renderTrigger,
@@ -259,6 +264,7 @@ export function ReserveItemDialog({
     setLoading(true);
     setError("");
     formData.set("itemId", item.id);
+    if (hold) formData.set("listId", hold.listId);
     if (step === "already") formData.set("alreadyBought", "1");
 
     const result = await act.reserve(formData);
@@ -497,7 +503,9 @@ export function ReserveItemDialog({
             (oneTap ? (
               newTabNote
             ) : (
-              <p className={noteText}>We&apos;ll hold it for you for {GIFT_HOLD_DAYS} days.</p>
+              <p className={noteText}>
+                We&apos;ll hold it for you for {holdLength(hold?.hours ?? DEFAULT_GIFT_HOLD_HOURS)}.
+              </p>
             ))}
         </div>
         <div className="flex justify-center">

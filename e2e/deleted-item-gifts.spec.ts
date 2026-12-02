@@ -93,7 +93,7 @@ test("an owner removes an item a guest reserved, and the guest's gift goes with 
   const guestContext = await browser.newContext();
   const guestPage = await guestContext.newPage();
   await reserveGift(guestPage, { slug: registry.slug, name: "Glinda Guest", email: guestEmail });
-  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 2 days`);
+  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
   const { data: gift } = await db.from("purchases").select("id").eq("registry_item_id", item.id).single();
   expect(gift).not.toBeNull();
 

@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RegistryDeletionSummary } from "@shared/delete-confirmation";
 import type { GiftProfile } from "@shared/gift-profile";
+import { GIFT_HOLD_SETTING } from "@shared/gifts";
 import type { ListVisibility, ProfileAudience } from "@shared/list-access";
 import type { RetailerRegistry } from "@shared/retailers";
 
@@ -95,6 +96,14 @@ export function useSaveReservationPrivacy(registryId: string) {
       });
     }
     await act("registry.updateReservationPrivacy", registryId, input);
+  });
+}
+
+/** How long a reservation on the list holds an item, in hours. Any manager can change it. */
+export function useSaveGiftHold(registryId: string) {
+  return useSettingsChange(registryId, async (hours: number) => {
+    if (isDemo()) return demo.updateSettings(registryId, { [GIFT_HOLD_SETTING]: hours });
+    await act("registry.setGiftHold", registryId, hours);
   });
 }
 

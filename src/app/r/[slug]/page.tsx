@@ -15,7 +15,7 @@ import { listHeader } from "@/lib/list-headers";
 import { OwnerChip } from "@/components/owner-chip";
 import { FollowButton } from "@/components/follow-button";
 import { Nav } from "@/components/nav";
-import { SECRET_GIVER_NAME, isGiftLinkStep } from "@/lib/gifts";
+import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, isGiftLinkStep } from "@/lib/gifts";
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { FellowGuestsNotice } from "@/components/fellow-guests-notice";
 import type { OpenGift } from "@/components/reserve-item-dialog";
@@ -228,6 +228,7 @@ export default async function PublicRegistryPage({
               parentName={parentName}
               paymentMethods={page.paymentMethods ?? undefined}
               shippingAddress={page.shippingAddress ?? undefined}
+              giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
               myGifts={page.myGifts}
               myItemGifts={page.myItemGifts}
               reservedCounts={page.reservedCounts}

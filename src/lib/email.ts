@@ -4,7 +4,7 @@ import { parseGiftEmails, type GiftEmails } from "./gift-emails";
 import { sendPush } from "./push-server";
 import { supabaseAdmin } from "./supabase-admin";
 import { formatPrice } from "./money";
-import { SECRET_GIVER_NAME, hidesReservations } from "./gifts";
+import { SECRET_GIVER_NAME, hidesReservations, holdLength } from "./gifts";
 import { itemsHiddenFromOwner } from "./list-items";
 import {
   itemReservedBuyerHtml,
@@ -251,7 +251,7 @@ export async function confirmItemReserved(opts: ReservationEmailOpts) {
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
-      subject: `You reserved "${opts.itemTitle}". It's held for ${opts.holdDays} days`,
+      subject: `You reserved "${opts.itemTitle}". It's held for ${holdLength(opts.holdHours)}`,
       html: itemReservedBuyerHtml(opts),
     });
   } catch (err) {

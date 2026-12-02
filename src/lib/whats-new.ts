@@ -50,6 +50,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "Reserved gifts are held for 24 hours, or choose 12 hours to a week in a list's settings",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "List and event cards show your header's color and pattern when there's no photo",
   },
   {

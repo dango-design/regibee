@@ -6,7 +6,8 @@ import { processGiftDigests, processThanksReminders } from "@/lib/gift-digest-se
 export const dynamic = "force-dynamic";
 
 // Vercel Cron calls this once a day (see vercel.json): it releases gift
-// reservations that ran out, reveals hidden gifts the day after an event
+// reservations that ran out (the hourly /api/cron/gift-holds does too, so this
+// run only matters if that job isn't set up), reveals hidden gifts the day after an event
 // (src/lib/gift-reveals-server.ts), and sends the daily gift summaries and
 // thank-you reminders (src/lib/gift-digest-server.ts). Vercel sends the CRON_SECRET env var as a
 // bearer token, so without it nothing runs.

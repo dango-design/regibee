@@ -116,6 +116,8 @@ export interface PublicListPageData {
   cashFunds: PublicListFund[];
   /** Whether the funds go above the items or after them. Older loaders sent none: read it as "top". */
   fundsPosition?: FundsPosition;
+  /** How many hours a reservation on this list holds an item. Older loaders sent none: read it as 24. */
+  giftHoldHours?: number;
   paymentMethods: PaymentMethods | null;
   /** Only for a guest with a live reservation on this list. */
   shippingAddress: string | null;
