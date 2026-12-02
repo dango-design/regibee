@@ -34,6 +34,8 @@ import {
 import {
   MAX_PARTY_SIZE_LIMIT,
   parseGuestList,
+  partyLimitChoices,
+  partyLimitText,
   peopleCount,
   RSVP_LABELS,
   summarizeRsvps,
@@ -863,7 +865,11 @@ function GuestRow({
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-          {guest.max_party_size ? ` · Can RSVP for ${peopleCount(guest.max_party_size)}` : ""}
+          {guest.max_party_size
+            ? guest.max_party_size >= MAX_PARTY_SIZE_LIMIT
+              ? " · No party limit"
+              : ` · Can RSVP for ${peopleCount(guest.max_party_size)}`
+            : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -1136,11 +1142,16 @@ function GuestDialog({
               value={partyLimit}
               onChange={setPartyLimit}
               options={[
-                { value: "event", label: `${peopleCount(maxPartySize)} (event's limit)` },
-                ...Array.from({ length: MAX_PARTY_SIZE_LIMIT }, (_, i) => ({
-                  value: String(i + 1),
-                  label: peopleCount(i + 1),
-                })),
+                { value: "event", label: `${partyLimitText(maxPartySize)} (event's limit)` },
+                ...partyLimitChoices(guest.max_party_size)
+                  // When the event has no limit, the event's choice above says so.
+                  .filter(
+                    (limit) =>
+                      limit < MAX_PARTY_SIZE_LIMIT ||
+                      maxPartySize < MAX_PARTY_SIZE_LIMIT ||
+                      guest.max_party_size === limit,
+                  )
+                  .map((limit) => ({ value: String(limit), label: partyLimitText(limit) })),
               ]}
             />
           </div>

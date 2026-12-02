@@ -23,6 +23,7 @@ import {
   giftNotePresetChosen,
   MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
+  partyLimitChoices,
   type EventDetails,
   type EventType,
   type ExchangeKind,
@@ -511,9 +512,9 @@ export function EventForm({
 
   // ── Fields both layouts show ─────────────────────────────────
 
-  const partySizeOptions = Array.from({ length: MAX_PARTY_SIZE_LIMIT }, (_, i) => ({
-    value: String(i + 1),
-    label: i === 0 ? "1 (just the guest)" : String(i + 1),
+  const partySizeOptions = partyLimitChoices(initial.max_party_size).map((limit) => ({
+    value: String(limit),
+    label: limit === 1 ? "1 (just the guest)" : limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : String(limit),
   }));
   const changeAskKids = (value: boolean) => {
     setAskKids(value);
