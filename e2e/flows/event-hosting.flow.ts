@@ -337,13 +337,13 @@ test("event hosting flow", async ({ page, browser }) => {
 
   const dialog = page.getByRole("dialog");
   await expect(async () => {
-    await page.getByRole("button", { name: "Message everyone going" }).click();
+    await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building. Come in through the side gate.");
   await flow.page(page, {
     id: "host-message-dialog",
-    via: "Message everyone going",
+    via: "Message guests",
     focus: dialog,
     lane: "host",
     who: HOST,

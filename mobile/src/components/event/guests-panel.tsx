@@ -29,6 +29,15 @@ import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
 import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage, textQueue } from "@shared/text-invites";
 import {
+  DEFAULT_REMINDER_NOTE,
+  MAX_MESSAGE_BODY_LENGTH,
+  MAX_MESSAGE_SUBJECT_LENGTH,
+  MAX_REMINDER_NOTE_LENGTH,
+  remindableGuests,
+  unremindableGuests,
+} from "@shared/event-updates";
+import { SEEN_LABELS, seenState, type SeenState } from "@shared/guest-opens";
+import {
   ALL_TAGS,
   guestsWithTag,
   liveTagFilter,
@@ -104,6 +113,8 @@ function guestListCsv(data: EventPageData) {
       ...questions.map((q) => q.label),
       "Note",
       "Invited",
+      "Opened",
+      "Last opened",
     ],
     ...guests.map((g) => [
       g.name,
@@ -120,6 +131,8 @@ function guestListCsv(data: EventPageData) {
       }),
       g.rsvp_note,
       g.invited_at ? new Date(g.invited_at).toISOString().slice(0, 10) : "",
+      g.first_opened_at ? new Date(g.first_opened_at).toISOString().slice(0, 10) : "",
+      g.last_opened_at ? new Date(g.last_opened_at).toISOString().slice(0, 10) : "",
     ]),
   ];
   return rows.map((row) => row.map(csvCell).join(",")).join("\n");
@@ -149,6 +162,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(capacity, guests);
   const [filter, setFilter] = useState<Filter>("all");
+  // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
+  const [seen, setSeen] = useState<"all" | SeenState>("all");
+  // The note for "Remind everyone who hasn't replied", while it's open.
+  const [reminderNote, setReminderNote] = useState<string | null>(null);
   // The add guests form: a name and an optional email on each row, like the
   // website's GuestRowsForm (src/components/guest-rows-form.tsx).
   const nextRowId = useRef(1);
@@ -188,18 +205,22 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // who added themselves from the event link, don't need the invitation. A
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
   const uninvited = guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending");
-  const remindable = guests.filter(
-    (g) =>
-      canEmail(g) &&
-      g.invited_at &&
-      g.rsvp_status === "pending" &&
-      (!g.reminded_at || now - Date.parse(g.reminded_at) >= 24 * 60 * 60 * 1000)
-  );
+  // Matches sendEventReminders (src/lib/event-updates.ts).
+  const remindable = remindableGuests(guests, now, canEmail);
+  const unremindable = unremindableGuests(guests, canEmail).length;
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
   // Everyone not sent the invitation yet, by email or by text.
   const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
-  const shown = filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter);
+  // Who opened their link, among the guests the tag filter shows.
+  const seenCounts = { opened: 0, not_opened: 0 };
+  for (const g of tagged) {
+    const state = seenState(g);
+    if (state) seenCounts[state] += 1;
+  }
+  const shown = (filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter)).filter(
+    (g) => filter !== "pending" || seen === "all" || seenState(g) === seen
+  );
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
   const meals = mealCounts(
@@ -303,12 +324,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     add(pastePreview.guests, "pasted");
   }
 
-  function send(kind: "invite" | "remind") {
-    const count = kind === "invite" ? uninvited.length : remindable.length;
+  function sendInvites() {
+    const count = uninvited.length;
     Alert.alert(
-      kind === "invite"
-        ? `Email the invitation to ${count === 1 ? "1 guest" : `${count} guests`} now?`
-        : `Remind ${count === 1 ? "1 guest who hasn't" : `${count} guests who haven't`} replied?`,
+      `Email the invitation to ${count === 1 ? "1 guest" : `${count} guests`} now?`,
       data.replyToEmail ? `Replies go to ${data.replyToEmail}.` : undefined,
       [
         { text: "Cancel", style: "cancel" },
@@ -316,16 +335,23 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           text: "Send",
           onPress: () =>
             attempt(
-              kind,
-              () => run<{ sent: number }>(kind === "invite" ? "events.sendEventInvites" : "events.sendEventReminders", event.id),
-              (r) =>
-                kind === "invite"
-                  ? `Sent ${r.sent === 1 ? "1 invitation" : `${r.sent} invitations`}`
-                  : `Sent ${r.sent === 1 ? "1 reminder" : `${r.sent} reminders`}`
+              "invite",
+              () => run<{ sent: number }>("events.sendEventInvites", event.id),
+              (r) => `Sent ${r.sent === 1 ? "1 invitation" : `${r.sent} invitations`}`
             ),
         },
       ]
     );
+  }
+
+  /** "Remind everyone who hasn't replied": the invitation again, with the host's note. */
+  async function sendReminders(note: string) {
+    const result = await attempt(
+      "remind",
+      () => run<{ sent: number }>("events.sendEventReminders", event.id, { note }),
+      (r) => `Sent ${r.sent === 1 ? "1 reminder" : `${r.sent} reminders`}`
+    );
+    if (result) setReminderNote(null);
   }
 
   // These are sheets, not system alerts: Android's alert shows at most three
@@ -657,7 +683,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           ) : null}
           <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
             {uninvited.length > 0 ? (
-              <Button title="Send invitations" icon="send" size="small" loading={busy === "invite"} onPress={() => send("invite")} />
+              <Button title="Send invitations" icon="send" size="small" loading={busy === "invite"} onPress={sendInvites} />
             ) : null}
             {textable.length > 0 ? (
               <Button
@@ -677,11 +703,46 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 icon="bell"
                 size="small"
                 variant={uninvited.length > 0 || textable.length > 0 ? "secondary" : "primary"}
-                loading={busy === "remind"}
-                onPress={() => send("remind")}
+                onPress={() => {
+                  setMessage(null);
+                  setReminderNote(DEFAULT_REMINDER_NOTE);
+                }}
               />
             ) : null}
           </View>
+          {reminderNote !== null && remindable.length > 0 ? (
+            <View style={{ gap: spacing.md }}>
+              <Divider />
+              <Text variant="headline">Remind everyone who hasn&apos;t replied</Text>
+              <Text variant="footnote" tone="secondary">
+                {remindable.length === 1 ? "1 guest gets" : `${remindable.length} guests get`} the invitation again, with your
+                note.{data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
+              </Text>
+              <Field
+                label="Note"
+                value={reminderNote}
+                onChangeText={setReminderNote}
+                multiline
+                maxLength={MAX_REMINDER_NOTE_LENGTH}
+              />
+              {unremindable > 0 ? (
+                <Text variant="footnote" tone="tertiary">
+                  {unremindable === 1 ? "1 more has" : `${unremindable} more have`} no email address. Text them their link
+                  instead.
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
+                <Button
+                  title={`Send ${remindable.length === 1 ? "1 reminder" : `${remindable.length} reminders`}`}
+                  icon="send"
+                  size="small"
+                  loading={busy === "remind"}
+                  onPress={() => sendReminders(reminderNote)}
+                />
+              </View>
+            </View>
+          ) : null}
         </Card>
       ) : null}
 
@@ -744,7 +805,22 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 key={value}
                 label={`${value === "all" ? "All" : RSVP_LABELS[value]} (${value === "all" ? tagged.length : value === "declined" ? 0 : summary[value]})`}
                 selected={filter === value}
-                onPress={() => setFilter(value)}
+                onPress={() => {
+                  setFilter(value);
+                  setSeen("all");
+                }}
+              />
+            ))}
+          </View>
+        ) : null}
+        {filter === "pending" && seenCounts.opened + seenCounts.not_opened > 0 ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+            {(["all", "opened", "not_opened"] as const).map((value) => (
+              <Chip
+                key={value}
+                label={value === "all" ? `Everyone (${summary.pending})` : `${SEEN_LABELS[value]} (${seenCounts[value]})`}
+                selected={seen === value}
+                onPress={() => setSeen(value)}
               />
             ))}
           </View>
@@ -982,6 +1058,7 @@ function GuestRow({
   // Like the website, answers show only for guests who are or might be coming.
   const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers), guest.name) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
+  const opened = seenState(guest);
   return (
     <Pressable
       accessibilityRole={selecting ? "checkbox" : onEdit ? "button" : undefined}
@@ -1015,6 +1092,7 @@ function GuestRow({
               data.event.ask_kids && coming && guest.kids_count > 0 ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})` : ""
             }`}
           />
+          {opened ? <Pill label={SEEN_LABELS[opened]} /> : null}
           {data.exchange && guest.in_exchange ? (
             <Pill
               label={
@@ -1139,6 +1217,10 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
   const [sentNotice, setSentNotice] = useState<string | null>(null);
   // After "Text it" opened Messages for a guest not invited yet: ask whether it went.
   const [askTexted, setAskTexted] = useState(false);
+  // "Message": an email to this guest alone, while it's being written.
+  const [writing, setWriting] = useState(false);
+  const [subject, setSubject] = useState(`About ${data.event.title}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
+  const [body, setBody] = useState("");
   // The website offers up to the guest's limit, or what the guest already has when that's more.
   const maxParty = Math.max(limit, guest.party_size || 1);
   const link = `${SITE_URL}/e/${data.event.slug}?g=${encodeURIComponent(guest.token)}`;
@@ -1176,6 +1258,29 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
       return;
     }
     if (!guest.invited_at) setAskTexted(true);
+  }
+
+  function sendMessage() {
+    if (!body.trim()) {
+      setError("Write your message.");
+      return;
+    }
+    setSentNotice(null);
+    attempt(
+      "message",
+      () =>
+        run("eventMessages.sendEventMessage", data.event.id, {
+          audience: "going",
+          guestId: guest.id,
+          subject,
+          body,
+        }),
+      () => {
+        setWriting(false);
+        setBody("");
+        setSentNotice(`Sent to ${guest.name}`);
+      }
+    );
   }
 
   function save() {
@@ -1228,6 +1333,13 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
           : guest.invited_at
             ? `Invited ${formatShortDate(guest.invited_at)}, no reply yet`
             : "Not invited yet"}
+        {!guest.responded_at && guest.first_opened_at
+          ? `. Opened ${formatShortDate(guest.first_opened_at)}${
+              guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)
+                ? `, last ${formatShortDate(guest.last_opened_at)}`
+                : ""
+            }`
+          : ""}
       </Text>
       {guest.follow ? <GuestFollow guest={guest} follow={guest.follow} /> : null}
       <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
@@ -1328,6 +1440,18 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
           <Button title="Share" icon="share" size="small" variant="secondary" onPress={() => Share.share({ message: link })} />
           {canEmail(guest) ? (
             <Button
+              title="Message"
+              icon="chat"
+              size="small"
+              variant="secondary"
+              onPress={() => {
+                setSentNotice(null);
+                setWriting(true);
+              }}
+            />
+          ) : null}
+          {canEmail(guest) ? (
+            <Button
               title={guest.invited_at ? "Send invitation again" : "Send invitation"}
               icon="send"
               size="small"
@@ -1344,6 +1468,26 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
             />
           ) : null}
         </View>
+        {writing ? (
+          <View style={{ gap: spacing.sm }}>
+            <Text variant="footnote" tone="secondary">
+              It&apos;s emailed to them, and shows on their own invitation link.
+            </Text>
+            <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={MAX_MESSAGE_SUBJECT_LENGTH} />
+            <Field
+              label="Message"
+              value={body}
+              onChangeText={setBody}
+              multiline
+              maxLength={MAX_MESSAGE_BODY_LENGTH}
+              placeholder="Hope you can make it! Let me know if you can come."
+            />
+            <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <Button title="Cancel" size="small" variant="ghost" disabled={busy === "message"} onPress={() => setWriting(false)} />
+              <Button title="Send" icon="send" size="small" loading={busy === "message"} onPress={sendMessage} />
+            </View>
+          </View>
+        ) : null}
         {askTexted ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
             <Text variant="footnote" style={{ fontWeight: "600" }}>

@@ -21,7 +21,14 @@ import { showEmailTo } from "@/lib/guest-emails";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { displayName } from "@/lib/profile-link";
 import { demoRegistryPath, findDemoRegistry } from "@/lib/demo-registries";
-import { MESSAGE_AUDIENCES, messageRecipients, type EventMessage, type MessageAudience } from "@/lib/event-updates";
+import {
+  MESSAGE_AUDIENCES,
+  audienceCounts as countAudiences,
+  messageRecipients,
+  remindableGuests,
+  type EventMessage,
+  type MessageAudience,
+} from "@/lib/event-updates";
 import {
   cleanTagName,
   countsByTag,
@@ -60,7 +67,6 @@ import { DemoOwnerShell } from "./demo-shell";
 
 export const DEMO_NOT_SAVED = "This is a demo, so nothing is saved. Sign up free to plan your own.";
 
-const DAY = 24 * 60 * 60 * 1000;
 const ok = { error: null };
 
 // People Remi & Max follow who approved them, and those who follow them back,
@@ -100,7 +106,7 @@ function guestActions(
   today: string,
   tags: GuestTag[],
   setTags: React.Dispatch<React.SetStateAction<GuestTag[]>>,
-): GuestManagerActions {
+): Omit<GuestManagerActions, "sendMessage"> {
   const add = (eventId: string, list: { name: string; email: string | null; profile_id?: string }[]) => {
     const known = new Set(guests.map((g) => g.email).filter(Boolean));
     const fresh = list.filter((g) => !g.email || !known.has(g.email.toLowerCase()));
@@ -143,13 +149,7 @@ function guestActions(
       return { ...ok, sent: sendTo.length };
     },
     sendReminders: async () => {
-      const due = guests.filter(
-        (g) =>
-          g.email &&
-          g.invited_at &&
-          g.rsvp_status === "pending" &&
-          (!g.reminded_at || Date.now() - Date.parse(g.reminded_at) >= DAY),
-      );
+      const due = remindableGuests(guests);
       const ids = new Set(due.map((g) => g.id));
       setGuests((current) => current.map((g) => (ids.has(g.id) ? { ...g, reminded_at: now() } : g)));
       return { ...ok, sent: due.length };
@@ -408,9 +408,16 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const signupsByGuest = sheet
     ? Object.fromEntries([...claimsByGuest(sheet)].map(([id, claims]) => [id, claims.map(describeClaim)]))
     : undefined;
-  const audienceCounts = Object.fromEntries(
-    (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => [a, messageRecipients(guests, a).length]),
-  ) as Record<MessageAudience, number>;
+  const counted = countAudiences(guests);
+  const audienceKeys = Object.keys(counted) as MessageAudience[];
+  const audienceCounts = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].emailed])) as Record<
+    MessageAudience,
+    number
+  >;
+  const audienceTotals = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].total])) as Record<
+    MessageAudience,
+    number
+  >;
   const copySources = demoEvents(today)
     .filter((e) => e.id !== event.id && isDemoHost(e))
     .map((e) => ({ id: e.id, title: e.title, guestCount: e.guests.length }));
@@ -424,19 +431,30 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
 
   const sendMessage = async (
     _eventId: string,
-    input: { audience: MessageAudience; subject: string; body: string; tagId?: string | null },
+    input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null; tagId?: string | null },
   ) => {
-    const tag = tags.find((t) => t.id === input.tagId) ?? null;
-    const recipients = messageRecipients(guestsForMessage(guests, tag?.id), input.audience);
+    const toGuest = input.guestId ? guests.find((g) => g.id === input.guestId) : null;
+    // A message to one guest ignores the tag.
+    const tag = toGuest ? null : (tags.find((t) => t.id === input.tagId) ?? null);
+    const recipients = toGuest
+      ? toGuest.email
+        ? [toGuest]
+        : []
+      : messageRecipients(guestsForMessage(guests, tag?.id), input.audience);
     if (recipients.length === 0) {
-      return { error: `Nobody in "${MESSAGE_AUDIENCES[input.audience].label}" has an email address yet.` };
+      return {
+        error: toGuest
+          ? `${toGuest.name} has no email address. Text them their link instead.`
+          : `Nobody in "${MESSAGE_AUDIENCES[input.audience].label}" has an email address yet.`,
+      };
     }
     const sent: EventMessage = {
       id: newId("message"),
       event_id: event.id,
       sent_by: DEMO_ME_ID,
       kind: "message",
-      audience: input.audience,
+      audience: toGuest ? "guest" : input.audience,
+      ...(toGuest ? { guest_id: toGuest.id, guest_name: toGuest.name } : {}),
       subject: input.subject.trim(),
       body: input.body.trim(),
       recipients: recipients.length,
@@ -596,7 +614,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               eventTitle={event.title}
               signups={signupsByGuest}
               questions={event.rsvp_questions}
-              actions={guestActions(guests, setGuests, today, tags, setTags)}
+              actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
               tags={tags}
             />
           </div>
@@ -661,6 +679,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               eventId={event.id}
               eventTitle={event.title}
               counts={audienceCounts}
+              totals={audienceTotals}
               tags={tags}
               tagCounts={tagAudienceCounts}
               messages={messages}

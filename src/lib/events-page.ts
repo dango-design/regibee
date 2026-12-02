@@ -43,7 +43,7 @@ import { listFollowedAccounts, mutualFollowIds } from "@/lib/follows";
 import { displayName } from "@/lib/profile-link";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
-import { MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
+import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { storedQuestions } from "@/lib/rsvp-questions";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
@@ -241,10 +241,18 @@ async function buildEventPage(
   const signupsByGuest = signupSheet
     ? Object.fromEntries([...claimsByGuest(signupSheet)].map(([id, claims]) => [id, claims.map(describeClaim)]))
     : undefined;
-  // How many guests with an email each "Message guests" choice reaches.
-  const audienceCounts = Object.fromEntries(
-    (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => [a, messageRecipients(allGuests, a).length]),
-  ) as Record<MessageAudience, number>;
+  // How many guests each "Message guests" choice holds, and how many of them
+  // have an email address and get it.
+  const counted = countAudiences(allGuests);
+  const audienceKeys = Object.keys(counted) as MessageAudience[];
+  const audienceCounts = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].emailed])) as Record<
+    MessageAudience,
+    number
+  >;
+  const audienceTotals = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].total])) as Record<
+    MessageAudience,
+    number
+  >;
   // The same counts among the guests with each tag, for a message to a tag.
   const tagAudienceCounts = countsByTag(
     allGuests,
@@ -252,6 +260,8 @@ async function buildEventPage(
     Object.keys(MESSAGE_AUDIENCES) as MessageAudience[],
     (list, a) => messageRecipients(list, a).length,
   );
+  // A message to one guest says who, by their name on the list now.
+  const guestNames = new Map(allGuests.map((g) => [g.id, g.name]));
 
   return {
     event,
@@ -284,9 +294,12 @@ async function buildEventPage(
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),
     audienceCounts,
+    audienceTotals,
     tags: guestTags.tags,
     tagAudienceCounts,
-    messages,
+    messages: messages.map((m) =>
+      m.audience === "guest" ? { ...m, guest_name: (m.guest_id && guestNames.get(m.guest_id)) || null } : m,
+    ),
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
     comments,

@@ -17,16 +17,19 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  noEmailNotice,
+  postsForEveryone,
   showsOnInvitation,
   type EventMessage,
   type MessageAudience,
 } from "@/lib/event-updates";
 import { sortTags, type GuestTag } from "@/lib/guest-tags";
 
-type SendAction = (
+export type SendMessageAction = (
   eventId: string,
-  input: { audience: MessageAudience; subject: string; body: string; tagId?: string | null },
+  input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null; tagId?: string | null },
 ) => Promise<{ error: string | null; sent?: number; posted?: boolean }>;
+type SendAction = SendMessageAction;
 
 type EditAction = (
   eventId: string,
@@ -46,11 +49,211 @@ function formatSent(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** Who a sent message went to, as the Sent list says it. */
+function sentTo(message: EventMessage): string {
+  if (message.audience === "guest") return message.guest_name ? `To ${message.guest_name}` : "To 1 guest";
+  if (message.recipients === 0 && message.kind !== "reminder") return "Invitation only";
+  return message.recipients === 1 ? "1 guest" : `${message.recipients} guests`;
+}
+
+function sentToast(sent: number | undefined, toOne: boolean, everyone: boolean, posted?: boolean): string {
+  if (toOne) return "Sent";
+  // A message to a tag is emailed only.
+  if (posted === false) return `Sent to ${sent === 1 ? "1 guest" : `${sent ?? 0} guests`}`;
+  if (!sent) return everyone ? "Posted on the invitation" : "Posted on their invitations";
+  const who = sent === 1 ? "1 guest" : `${sent} guests`;
+  return everyone ? `Sent to ${who}, and posted on the invitation` : `Sent to ${who}`;
+}
+
+export interface MessageGuestsDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  eventId: string;
+  eventTitle: string;
+  /** How many guests with an email each audience reaches now. */
+  counts?: Record<MessageAudience, number>;
+  /** How many guests each audience holds, email or not. */
+  totals?: Record<MessageAudience, number>;
+  /** The audience chosen when it opens. */
+  initialAudience?: MessageAudience;
+  /** Writes to this one guest instead of an audience. */
+  guest?: { id: string; name: string } | null;
+  /** The event's guest tags, to send to the guests with one (src/lib/guest-tags.ts). */
+  tags?: GuestTag[];
+  /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
+  tagCounts?: Record<string, Record<MessageAudience, number>>;
+  sendAction?: SendAction;
+  onSent?: () => void;
+}
+
+/**
+ * Writing to guests by email: to an audience by their answer, or to one guest
+ * from their row on the guest list. A message to everyone going, going and
+ * maybe, or everyone who hasn't said no also shows on the invitation for
+ * anyone with its link. A message to a narrower group, or to one guest, shows
+ * only on their own links (updateShowsTo in src/lib/event-updates.ts). A
+ * message to the guests with a tag is emailed only, and isn't posted.
+ */
+export function MessageGuestsDialog({
+  open,
+  onOpenChange,
+  eventId,
+  eventTitle,
+  counts,
+  totals,
+  initialAudience = "going",
+  guest = null,
+  tags = [],
+  tagCounts = {},
+  sendAction = sendEventMessage,
+  onSent,
+}: MessageGuestsDialogProps) {
+  const router = useRouter();
+  const [audience, setAudience] = useState<MessageAudience>(initialAudience);
+  const [subject, setSubject] = useState(`About ${eventTitle}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  // A tag narrows the audience to the guests who have it. "" is everyone.
+  const [chosenTagId, setTagId] = useState("");
+  const tag = guest ? null : (tags.find((t) => t.id === chosenTagId) ?? null);
+  const tagged = tag ? (tagCounts[tag.id] ?? ({} as Record<MessageAudience, number>)) : null;
+
+  const emailed = (tagged ?? counts)?.[audience] ?? 0;
+  const total = tagged ? emailed : (totals?.[audience] ?? emailed);
+  const everyone = !guest && !tag && postsForEveryone(audience);
+  // Nobody in a narrow group: nothing to email and no link to post it on. A
+  // message to a tag isn't posted, so it needs someone to email.
+  const nobody = !guest && (tag ? emailed === 0 : !everyone && total === 0);
+  const notice = guest || tag ? "" : noEmailNotice(total, emailed);
+  const audiences = (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).filter(
+    // The waitlist only matters on an event with one.
+    (value) => value !== "waitlist" || (totals?.waitlist ?? counts?.waitlist ?? 0) > 0 || audience === "waitlist",
+  );
+
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!body.trim()) {
+      setError("Write your message.");
+      return;
+    }
+    setSending(true);
+    setError("");
+    const result = await sendAction(eventId, {
+      audience,
+      subject,
+      body,
+      ...(guest ? { guestId: guest.id } : tag ? { tagId: tag.id } : {}),
+    });
+    setSending(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    toast.success(sentToast(result.sent, Boolean(guest), everyone, result.posted));
+    onOpenChange(false);
+    setBody("");
+    onSent?.();
+    router.refresh();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !sending && onOpenChange(next)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{guest ? `Message ${guest.name}` : "Message guests"}</DialogTitle>
+          <DialogDescription>
+            {guest
+              ? "It's emailed to them, and shows on their own invitation link."
+              : tag
+                ? `It's emailed only to guests tagged ${tag.name}. It isn't posted on the invitation.`
+                : everyone
+                ? "It's emailed to guests, and anyone with the invitation's link can see it there."
+                : "It's emailed to them, and shows on their own invitation links."}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={send} className="flex flex-col gap-4">
+          {!guest && (
+            <div className="flex flex-col gap-1.5">
+              <SelectField
+                label="Send to"
+                value={audience}
+                onChange={(value) => setAudience(value as MessageAudience)}
+                options={audiences.map((value) => ({
+                  value,
+                  label: `${MESSAGE_AUDIENCES[value].label} (${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)})`,
+                }))}
+              />
+              {notice && <p className="text-sm text-tertiary">{notice}</p>}
+            </div>
+          )}
+          {!guest && tags.length > 0 && (
+            <SelectField
+              label="Tagged"
+              value={chosenTagId || "any"}
+              onChange={(value) => setTagId(value === "any" ? "" : value)}
+              options={[{ value: "any", label: "Any tag" }, ...sortTags(tags).map((t) => ({ value: t.id, label: t.name }))]}
+            />
+          )}
+          <Input
+            label="Subject"
+            value={subject}
+            onChange={setSubject}
+            maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
+            isRequired
+          />
+          <TextArea
+            label="Message"
+            value={body}
+            onChange={setBody}
+            rows={5}
+            maxLength={MAX_MESSAGE_BODY_LENGTH}
+            placeholder={
+              guest || audience === "pending"
+                ? "Hope you can make it! Let me know if you can come."
+                : "Parking is behind the building. See you Saturday!"
+            }
+            isRequired
+          />
+          {error && (
+            <p role="alert" className="text-sm text-error-primary">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit" disabled={sending || nobody}>
+              <span className="inline-flex items-center gap-1.5">
+                {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                {sending
+                  ? "Sending…"
+                  : guest
+                    ? "Send"
+                    : emailed === 0
+                      ? tag
+                        ? "Nobody to email"
+                        : everyone
+                        ? "Post on the invitation"
+                        : "Post on their invitations"
+                      : `Send to ${emailed === 1 ? "1 guest" : `${emailed} guests`}`}
+              </span>
+            </Button>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={sending}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export interface GuestMessagesProps {
   eventId: string;
   eventTitle: string;
   /** How many guests with an email each audience reaches now. */
   counts: Record<MessageAudience, number>;
+  /** How many guests each audience holds, email or not. */
+  totals?: Record<MessageAudience, number>;
   /** What was emailed to guests after the invitation, newest first. */
   messages: EventMessage[];
   /** Whether the day-before reminder is on. */
@@ -67,7 +270,7 @@ export interface GuestMessagesProps {
 }
 
 /**
- * Telling guests things after the invitation: "Message everyone going", and a
+ * Telling guests things after the invitation: "Message guests", and a
  * list of what went out, including the automatic emails about a new date, time
  * or place and the day-before reminder. Messages and changes also show on the
  * invitation, so a message can go out with nobody to email. The host can edit
@@ -77,6 +280,7 @@ export function GuestMessages({
   eventId,
   eventTitle,
   counts,
+  totals,
   messages,
   remindDayBefore,
   editHref,
@@ -88,16 +292,6 @@ export function GuestMessages({
 }: GuestMessagesProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [audience, setAudience] = useState<MessageAudience>("going");
-  // A tag narrows the audience to the guests who have it. "" is everyone.
-  const [chosenTagId, setTagId] = useState("");
-  const tag = tags.find((t) => t.id === chosenTagId) ?? null;
-  const shownCounts = tag ? (tagCounts[tag.id] ?? ({} as Record<MessageAudience, number>)) : counts;
-  const reach = shownCounts[audience] ?? 0;
-  const [subject, setSubject] = useState(`About ${eventTitle}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
-  const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
 
   // The update being edited or deleted, kept while its dialog closes.
   const [editing, setEditing] = useState<EventMessage | null>(null);
@@ -152,29 +346,6 @@ export function GuestMessages({
     router.refresh();
   };
 
-  const send = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!body.trim()) {
-      setError("Write your message.");
-      return;
-    }
-    setSending(true);
-    setError("");
-    const result = await sendAction(eventId, { audience, subject, body, tagId: tag?.id ?? null });
-    setSending(false);
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    const sentTo = `Sent to ${result.sent === 1 ? "1 guest" : `${result.sent} guests`}`;
-    toast.success(
-      result.posted === false ? sentTo : result.sent ? `${sentTo}, and posted on the invitation` : "Posted on the invitation",
-    );
-    setOpen(false);
-    setBody("");
-    router.refresh();
-  };
-
   return (
     <Card className="py-0">
       <CardContent className="flex flex-col gap-3 p-4">
@@ -197,7 +368,7 @@ export function GuestMessages({
         <Button variant="outline" onClick={() => setOpen(true)}>
           <span className="inline-flex items-center gap-1.5">
             <Send className="size-4" />
-            Message everyone going
+            Message guests
           </span>
         </Button>
         {messages.length > 0 && (
@@ -212,11 +383,7 @@ export function GuestMessages({
                       <p className="mt-0.5 text-sm text-tertiary">
                         {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
                         {message.tag_name ? `${message.tag_name} · ` : ""}
-                        {message.recipients === 0 && message.kind !== "reminder"
-                          ? "Invitation only"
-                          : message.recipients === 1
-                            ? "1 guest"
-                            : `${message.recipients} guests`}
+                        {sentTo(message)}
                       </p>
                     </div>
                     {showsOnInvitation(message) && (
@@ -249,79 +416,17 @@ export function GuestMessages({
         )}
       </CardContent>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Message guests</DialogTitle>
-            <DialogDescription>
-              {tag
-                ? `It's emailed only to guests tagged ${tag.name}. It isn't posted on the invitation.`
-                : "It's emailed to guests, and anyone with the invitation's link can see it there."}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={send} className="flex flex-col gap-4">
-            <SelectField
-              label="Send to"
-              value={audience}
-              onChange={(value) => setAudience(value as MessageAudience)}
-              options={(Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((value) => ({
-                value,
-                label: `${MESSAGE_AUDIENCES[value].label} (${shownCounts[value] ?? 0})`,
-              }))}
-            />
-            {tags.length > 0 && (
-              <SelectField
-                label="Tagged"
-                value={chosenTagId || "any"}
-                onChange={(value) => setTagId(value === "any" ? "" : value)}
-                options={[
-                  { value: "any", label: "Any tag" },
-                  ...sortTags(tags).map((t) => ({ value: t.id, label: t.name })),
-                ]}
-              />
-            )}
-            <Input
-              label="Subject"
-              value={subject}
-              onChange={setSubject}
-              maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
-              isRequired
-            />
-            <TextArea
-              label="Message"
-              value={body}
-              onChange={setBody}
-              rows={5}
-              maxLength={MAX_MESSAGE_BODY_LENGTH}
-              placeholder="Parking is behind the building. See you Saturday!"
-              isRequired
-            />
-            {error && (
-              <p role="alert" className="text-sm text-error-primary">
-                {error}
-              </p>
-            )}
-            <div className="flex gap-2">
-              {/* A message to a tag isn't posted, so it needs someone to email. */}
-              <Button type="submit" disabled={sending || (tag !== null && reach === 0)}>
-                <span className="inline-flex items-center gap-1.5">
-                  {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                  {sending
-                    ? "Sending…"
-                    : reach === 0
-                      ? tag
-                        ? "Nobody to email"
-                        : "Post on the invitation"
-                      : `Send to ${reach === 1 ? "1 guest" : `${reach} guests`}`}
-                </span>
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={sending}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <MessageGuestsDialog
+        open={open}
+        onOpenChange={setOpen}
+        eventId={eventId}
+        eventTitle={eventTitle}
+        counts={counts}
+        totals={totals}
+        tags={tags}
+        tagCounts={tagCounts}
+        sendAction={sendAction}
+      />
 
       <Dialog open={editOpen} onOpenChange={(next) => !working && setEditOpen(next)}>
         <DialogContent>
