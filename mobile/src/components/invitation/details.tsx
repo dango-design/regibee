@@ -4,7 +4,6 @@
 // EventInvitation (src/components/event-invitation.tsx), as a phone screen.
 
 import { Image } from "expo-image";
-import { useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { eventPattern } from "@shared/event-design";
@@ -12,6 +11,7 @@ import { videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, eventTypeLabel, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
 
+import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
 import { Button, haptic, Text } from "@/components/ui";
 import { SITE_URL } from "@/lib/supabase";
@@ -68,38 +68,15 @@ function TopActions({ top, centered }: { top: InvitationTop; centered: boolean }
   );
 }
 
-const DOT_GAP = 20;
-
 /**
- * White dots over the band, as the website draws its Dots pattern. The app
- * draws only dots for now, like a list's header (CLAUDE.md "List headers"):
- * the website's other patterns are SVG tiles, and the app has no SVG
- * library, so those bands stay plain.
+ * The pattern over the band, in white, as the website draws it
+ * (src/lib/event-band-style.ts): faint in dark mode. Plain draws nothing.
  */
-function BandDots() {
+function BandOverlay({ patternId }: { patternId: string }) {
   const theme = useTheme();
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const cols = Math.ceil(size.width / DOT_GAP);
-  const rows = Math.ceil(size.height / DOT_GAP);
   return (
-    <View
-      pointerEvents="none"
-      importantForAccessibility="no-hide-descendants"
-      style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout;
-        if (width !== size.width || height !== size.height) setSize({ width, height });
-      }}
-    >
-      {Array.from({ length: rows }, (_, row) => (
-        <View key={row} style={{ flexDirection: "row", height: DOT_GAP }}>
-          {Array.from({ length: cols }, (_, col) => (
-            <View key={col} style={{ width: DOT_GAP, height: DOT_GAP, alignItems: "center", justifyContent: "center" }}>
-              <View style={{ width: 2.8, height: 2.8, borderRadius: 1.4, backgroundColor: "#FFFFFF" }} />
-            </View>
-          ))}
-        </View>
-      ))}
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
+      <BandPattern patternId={patternId} color="#FFFFFF" />
     </View>
   );
 }
@@ -145,7 +122,7 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   const theme = useTheme();
   const { event } = page;
   const fontStyle = titleFontStyle(event.title_font);
-  const dots = eventPattern(event.header_pattern).id === "dots";
+  const patternId = eventPattern(event.header_pattern).id;
   if (event.image_url) {
     return (
       <Image
@@ -158,7 +135,7 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   }
   return (
     <View style={[styles.band, { backgroundColor: colors.fill }]}>
-      {dots ? <BandDots /> : null}
+      {patternId === "plain" ? null : <BandOverlay patternId={patternId} />}
       <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
         {/* A meal train is help after a birth, an illness or a loss, not a party. */}
         <Icon name={event.event_type === "meal_train" ? "heart" : "party"} size={28} color={colors.ink} />

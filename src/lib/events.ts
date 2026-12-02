@@ -706,16 +706,7 @@ export function invitationReplyCta(rsvp: {
   return rsvp.mealTrain ? "Sign up to help" : "RSVP";
 }
 
-/** Common US time zones for the event form, plus whatever the browser is in. */
-export const COMMON_TIME_ZONES: { value: string; label: string }[] = [
-  { value: "America/New_York", label: "Eastern Time" },
-  { value: "America/Chicago", label: "Central Time" },
-  { value: "America/Denver", label: "Mountain Time" },
-  { value: "America/Phoenix", label: "Arizona" },
-  { value: "America/Los_Angeles", label: "Pacific Time" },
-  { value: "America/Anchorage", label: "Alaska" },
-  { value: "Pacific/Honolulu", label: "Hawaii" },
-];
+export { COMMON_TIME_ZONES, timeZoneLabel, timeZoneOptions } from "./time-zones";
 
 // ── What hosts see ───────────────────────────────────────────
 

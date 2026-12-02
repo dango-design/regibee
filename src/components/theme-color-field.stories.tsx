@@ -3,8 +3,8 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, within } from "storybook/test";
 import { ThemeColorField } from "./theme-color-field";
 
-// The Color field under the invitation picture in the event form
-// (src/components/event-form.tsx).
+// The Color field in the event form's Look, under Customize
+// (src/components/invitation-design-field.tsx).
 
 function Field({ start }: { start: string }) {
   const [value, setValue] = useState(start);
@@ -24,14 +24,13 @@ const meta: Meta<typeof Field> = {
 export default meta;
 type Story = StoryObj<typeof Field>;
 
-/** No color yet: the occasion's colors, and no fill on the wishlists. Picking one shows how it looks. */
+/** No color yet: the occasion's colors. Picking one marks it. */
 export const NoColor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(canvas.getByRole("button", { name: "Lavender" }));
     await expect(canvas.getByRole("button", { name: "Lavender" })).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.getByText("How the gift lists will look")).toBeVisible();
   },
 };
 
