@@ -241,8 +241,9 @@ export function Chip({
       accessibilityRole="button"
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       accessibilityState={{ selected }}
-      // 36pt to look at, 44pt to tap.
-      hitSlop={hitSlopFor(0, CHIP_HEIGHT)}
+      // 36pt tall to look at, 44pt to tap. Chips are always wider than 44pt,
+      // so the tap area grows only up and down, not into the next chip.
+      hitSlop={{ top: (MIN_TAP - CHIP_HEIGHT) / 2, bottom: (MIN_TAP - CHIP_HEIGHT) / 2 }}
       onPress={() => {
         haptic();
         onPress();
