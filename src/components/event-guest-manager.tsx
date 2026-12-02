@@ -55,6 +55,15 @@ import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from 
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
 import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
 import { markTextInvited } from "@/lib/actions/events";
+import { sendEventMessage } from "@/lib/actions/event-messages";
+import { MessageGuestsDialog, type SendMessageAction } from "@/components/guest-messages";
+import {
+  DEFAULT_REMINDER_NOTE,
+  MAX_REMINDER_NOTE_LENGTH,
+  remindableGuests,
+  unremindableGuests,
+} from "@/lib/event-updates";
+import { SEEN_LABELS, seenState, type SeenState } from "@/lib/guest-opens";
 import { deleteGuestTag, renameGuestTag, tagGuests, untagGuests } from "@/lib/actions/guest-tags";
 import {
   ALL_TAGS,
@@ -73,7 +82,10 @@ type ActionResult = { error: string | null };
 export interface GuestManagerActions {
   addGuests: (eventId: string, guests: ParsedGuest[]) => Promise<ActionResult & { added?: number; alreadyListed?: number }>;
   sendInvites: (eventId: string, guestIds?: string[]) => Promise<ActionResult & { sent?: number }>;
-  sendReminders: (eventId: string) => Promise<ActionResult & { sent?: number }>;
+  /** Reminds invited guests who haven't replied, with the host's note. */
+  sendReminders: (eventId: string, input?: { note?: string | null }) => Promise<ActionResult & { sent?: number }>;
+  /** Emails one guest, from their row (sendEventMessage with a guestId). */
+  sendMessage: SendMessageAction;
   setRsvp: (eventId: string, guestId: string, status: RsvpStatus, partySize: number) => Promise<ActionResult>;
   updateGuest: (
     eventId: string,
@@ -105,6 +117,7 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
   addGuests: addEventGuests,
   sendInvites: sendEventInvites,
   sendReminders: sendEventReminders,
+  sendMessage: sendEventMessage,
   setRsvp: setGuestRsvp,
   updateGuest: updateEventGuest,
   markTexted: markTextInvited,
@@ -238,6 +251,8 @@ function downloadCsv(
       ...questions.map((q) => q.label),
       "Note",
       "Invited",
+      "Opened",
+      "Last opened",
     ],
     ...guests.map((g) => [
       g.name,
@@ -254,6 +269,8 @@ function downloadCsv(
       }),
       g.rsvp_note,
       g.invited_at ? new Date(g.invited_at).toISOString().slice(0, 10) : "",
+      g.first_opened_at ? new Date(g.first_opened_at).toISOString().slice(0, 10) : "",
+      g.last_opened_at ? new Date(g.last_opened_at).toISOString().slice(0, 10) : "",
     ]),
   ];
   const blob = new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\n")], { type: "text/csv" });
@@ -308,11 +325,15 @@ export function EventGuestManager({
   const tagged = guestsWithTag(guests, tagFilter);
   const summary = summarizeRsvps(tagged);
   const allSummary = summarizeRsvps(guests);
+  // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
+  const [seen, setSeen] = useState<"all" | SeenState>("all");
+  const [reminding, setReminding] = useState(false);
+  const [messaging, setMessaging] = useState<{ id: string; name: string } | null>(null);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
-  const [confirming, setConfirming] = useState<"invite" | "remind" | null>(null);
+  const [confirming, setConfirming] = useState<"invite" | null>(null);
   const [sending, setSending] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingGroup, setSavingGroup] = useState(false);
@@ -330,18 +351,22 @@ export function EventGuestManager({
   // who added themselves from the event link, don't need the invitation. A
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
   const uninvited = guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending");
-  const remindable = guests.filter(
-    (g) =>
-      canEmail(g) &&
-      g.invited_at &&
-      g.rsvp_status === "pending" &&
-      (!g.reminded_at || now - Date.parse(g.reminded_at) >= 24 * 60 * 60 * 1000),
-  );
+  // Matches sendEventReminders (src/lib/event-updates.ts).
+  const remindable = remindableGuests(guests, now, canEmail);
+  const unremindable = unremindableGuests(guests, canEmail).length;
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
   // Everyone not sent the invitation yet, by email or by text.
   const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
-  const shown = filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter);
+  const shown = (filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter)).filter(
+    (g) => filter !== "pending" || seen === "all" || seenState(g) === seen,
+  );
+  // Who opened their link, among the guests the tag filter shows.
+  const seenCounts = { opened: 0, not_opened: 0 };
+  for (const g of tagged) {
+    const state = seenState(g);
+    if (state) seenCounts[state] += 1;
+  }
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const filteringTag = tagFilter === ALL_TAGS || tagFilter === "none" ? null : (tags.find((t) => t.id === tagFilter) ?? null);
   const editingGuest = guests.find((g) => g.id === editingId) ?? null;
@@ -380,20 +405,16 @@ export function EventGuestManager({
     }
   };
 
-  const send = async (kind: "invite" | "remind") => {
+  const sendInvites = async () => {
     setSending(true);
-    const result = kind === "invite" ? await actions.sendInvites(eventId) : await actions.sendReminders(eventId);
+    const result = await actions.sendInvites(eventId);
     setSending(false);
     setConfirming(null);
     if (result.error) {
       toast.error(result.error);
     } else {
       const sent = result.sent ?? 0;
-      toast.success(
-        kind === "invite"
-          ? `Sent ${sent === 1 ? "1 invitation" : `${sent} invitations`}`
-          : `Sent ${sent === 1 ? "1 reminder" : `${sent} reminders`}`,
-      );
+      toast.success(`Sent ${sent === 1 ? "1 invitation" : `${sent} invitations`}`);
     }
     router.refresh();
   };
@@ -458,7 +479,7 @@ export function EventGuestManager({
     .filter((g) => g.rsvp_status === "yes")
     .reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
 
-  const confirmCount = confirming === "invite" ? uninvited.length : remindable.length;
+  const confirmCount = uninvited.length;
 
   // Adding guests is the first thing to do on a new event, so with nobody on
   // the list the form is open above it. Once there are guests, it sits below
@@ -656,14 +677,12 @@ export function EventGuestManager({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-medium text-primary">
-                  {confirming === "invite"
-                    ? `Email the invitation to ${confirmCount === 1 ? "1 guest" : `${confirmCount} guests`} now?`
-                    : `Remind ${confirmCount === 1 ? "1 guest who hasn't" : `${confirmCount} guests who haven't`} replied?`}
+                  {`Email the invitation to ${confirmCount === 1 ? "1 guest" : `${confirmCount} guests`} now?`}
                 </p>
                 {replyToEmail && <p className="text-sm text-tertiary">Replies go to {replyToEmail}.</p>}
               </div>
               <div className="flex shrink-0 gap-2">
-                <Button onClick={() => send(confirming)} disabled={sending}>
+                <Button onClick={sendInvites} disabled={sending}>
                   <span className="inline-flex items-center gap-1.5">
                     {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                     {sending ? "Sending…" : "Send"}
@@ -714,7 +733,7 @@ export function EventGuestManager({
                   </Button>
                 )}
                 {remindable.length > 0 && (
-                  <Button variant="outline" onClick={() => setConfirming("remind")}>
+                  <Button variant="outline" onClick={() => setReminding(true)}>
                     <span className="inline-flex items-center gap-1.5">
                       <Bell className="size-4" />
                       Remind {remindable.length}
@@ -795,7 +814,10 @@ export function EventGuestManager({
                     key={value}
                     type="button"
                     aria-pressed={filter === value}
-                    onClick={() => setFilter(value)}
+                    onClick={() => {
+                      setFilter(value);
+                      setSeen("all");
+                    }}
                     className={cx(
                       "cursor-pointer rounded-full border px-3 py-1 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11",
                       filter === value
@@ -826,6 +848,27 @@ export function EventGuestManager({
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {filter === "pending" && seenCounts.opened + seenCounts.not_opened > 0 && (
+          <div role="group" aria-label="Opened their link" className="mt-2 flex flex-wrap gap-2">
+            {(["all", "opened", "not_opened"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={seen === value}
+                onClick={() => setSeen(value)}
+                className={cx(
+                  "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-9",
+                  seen === value
+                    ? "border-brand-solid bg-brand-primary text-brand-secondary"
+                    : "border-secondary text-tertiary hover:border-primary",
+                )}
+              >
+                {value === "all" ? `Everyone (${summary.pending})` : `${SEEN_LABELS[value]} (${seenCounts[value]})`}
+              </button>
+            ))}
           </div>
         )}
 
@@ -890,6 +933,7 @@ export function EventGuestManager({
                 tags={tags}
                 followActions={followActions}
                 onEdit={readOnly ? undefined : () => setEditingId(guest.id)}
+                onMessage={!readOnly && canEmail(guest) ? () => setMessaging({ id: guest.id, name: guest.name }) : undefined}
                 selecting={selecting}
                 selected={selected.has(guest.id)}
                 onSelect={(on) =>
@@ -949,6 +993,36 @@ export function EventGuestManager({
         />
       )}
 
+      {reminding && (
+        <RemindDialog
+          count={remindable.length}
+          withoutEmail={unremindable}
+          replyToEmail={replyToEmail}
+          onSend={async (note) => {
+            const result = await actions.sendReminders(eventId, { note });
+            if (result.error) return result.error;
+            const sent = result.sent ?? 0;
+            toast.success(`Sent ${sent === 1 ? "1 reminder" : `${sent} reminders`}`);
+            setReminding(false);
+            router.refresh();
+            return null;
+          }}
+          onClose={() => setReminding(false)}
+        />
+      )}
+
+      {messaging && (
+        <MessageGuestsDialog
+          key={messaging.id}
+          open
+          onOpenChange={(open) => !open && setMessaging(null)}
+          eventId={eventId}
+          eventTitle={eventTitle}
+          guest={messaging}
+          sendAction={actions.sendMessage}
+        />
+      )}
+
       {managingTags && (
         <ManageTagsDialog
           tags={tags}
@@ -998,6 +1072,7 @@ function GuestRow({
   tags,
   followActions,
   onEdit,
+  onMessage,
   selecting,
   selected,
   onSelect,
@@ -1012,10 +1087,13 @@ function GuestRow({
   followActions?: FollowActions;
   /** Left out for a co-host who can only view. */
   onEdit?: () => void;
+  /** Writes to this guest by email. Left out for a guest with no email address, and for a co-host who can only view. */
+  onMessage?: () => void;
   selecting: boolean;
   selected: boolean;
   onSelect: (selected: boolean) => void;
 }) {
+  const opened = seenState(guest);
   const guestTags = tagsOf(guest, tags);
   return (
     <li className={cx("flex items-start gap-3 p-4", selected && "bg-brand-primary")}>
@@ -1047,6 +1125,25 @@ function GuestRow({
               ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})`
               : ""}
           </span>
+          {opened && (
+            <span
+              className={cx(
+                "rounded-full px-2 py-0.5 text-xs font-medium",
+                opened === "opened" ? "bg-secondary text-secondary" : "text-tertiary ring-1 ring-inset ring-secondary",
+              )}
+              title={
+                opened === "opened" && guest.first_opened_at
+                  ? `First opened ${formatShortDate(guest.first_opened_at)}${
+                      guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)
+                        ? `, last ${formatShortDate(guest.last_opened_at)}`
+                        : ""
+                    }`
+                  : undefined
+              }
+            >
+              {SEEN_LABELS[opened]}
+            </span>
+          )}
           {hasExchange && guest.in_exchange && (
             <span className="rounded-full bg-mint-50 dark:bg-mint-500/10 px-2 py-0.5 text-xs font-medium text-mint-800 dark:text-mint-300">
               {everyoneGives
@@ -1096,12 +1193,98 @@ function GuestRow({
           {...followActions}
         />
       )}
+      {onMessage && (
+        <Button variant="ghost" size="icon-sm" aria-label={`Message ${guest.name}`} onClick={onMessage}>
+          <Mail className="size-4" />
+        </Button>
+      )}
       {onEdit && (
         <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
           <Pencil className="size-4" />
         </Button>
       )}
     </li>
+  );
+}
+
+/**
+ * "Remind everyone who hasn't replied": the invitation again, to invited
+ * guests with an email address who haven't replied and weren't reminded in
+ * the last day, with a short note from the host on top. The automatic RSVP
+ * reminder skips anyone this reached in the last two days.
+ */
+function RemindDialog({
+  count,
+  withoutEmail,
+  replyToEmail,
+  onSend,
+  onClose,
+}: {
+  count: number;
+  /** Invited guests who haven't replied and have no email address. */
+  withoutEmail: number;
+  replyToEmail: string | null;
+  /** Sends it, and returns an error to show or null. */
+  onSend: (note: string) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const [note, setNote] = useState(DEFAULT_REMINDER_NOTE);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const failed = await onSend(note);
+    setBusy(false);
+    if (failed) setError(failed);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Remind everyone who hasn&apos;t replied</DialogTitle>
+          <DialogDescription>
+            {count === 1 ? "1 guest gets" : `${count} guests get`} the invitation again, with your note.
+            {replyToEmail ? ` Replies go to ${replyToEmail}.` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={send} className="flex flex-col gap-4">
+          <TextArea
+            label="Note"
+            value={note}
+            onChange={setNote}
+            rows={3}
+            maxLength={MAX_REMINDER_NOTE_LENGTH}
+            autoFocus
+          />
+          {withoutEmail > 0 && (
+            <p className="text-sm text-tertiary">
+              {withoutEmail === 1 ? "1 more has" : `${withoutEmail} more have`} no email address. Text them their link
+              instead.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-error-primary">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              <span className="inline-flex items-center gap-1.5">
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                {busy ? "Sending…" : `Send ${count === 1 ? "1 reminder" : `${count} reminders`}`}
+              </span>
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

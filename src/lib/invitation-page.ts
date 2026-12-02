@@ -46,7 +46,11 @@ import {
 } from "@/lib/event-rsvp-rules";
 import { invitationGuestList } from "@/lib/event-guest-list";
 import { loadInvitationComments } from "@/lib/event-comments-server";
-import { dateIn, updatesForGuest } from "@/lib/event-updates";
+import { dateIn, updateShowsTo, updatesForGuest } from "@/lib/event-updates";
+import { countsAsOpen } from "@/lib/guest-opens";
+import { recordGuestOpen, requestSource } from "@/lib/guest-opens-server";
+import { isSupportAccount } from "@/lib/support";
+import { after } from "next/server";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import type {
   InvitationEvent,
@@ -167,8 +171,19 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   // On a guest's own link, without the changes from before they had it. On
   // an event that asks people to join, or hides its address, the updates
   // are for people who are in. A request never sees them.
+  // A message to a narrower audience, or to one guest, shows only on the
+  // links of the guests it's for. Who it was for stays on the server. A guest
+  // looking at their own link has the invitation, whether or not the host
+  // sent it, so a note to "No reply yet" reaches them.
   const updatesForAnyone = joinMode(event) !== "ask" && !event.hide_address;
-  const updates = request || (!updatesForAnyone && !viewerIsIn) ? [] : updatesForGuest(allUpdates, guest);
+  const viewing = guest ? { ...guest, first_opened_at: guest.created_at } : null;
+  const updates =
+    request || (!updatesForAnyone && !viewerIsIn)
+      ? []
+      : updatesForGuest(
+          allUpdates.filter((u) => updateShowsTo(u, viewing)),
+          guest,
+        ).map(({ audience: _audience, guest_id: _guestId, ...update }) => update);
 
   // Group gifts started from this event, on a guest's own link only. Gifts
   // for lists the guest manages stay hidden, so their surprise holds.
@@ -189,6 +204,19 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       ? `/e/${event.slug}/gifts?g=${encodeURIComponent(guest.token)}&to=${encodeURIComponent(gifteeWishlistSlug)}`
       : giftee.wishlistUrl
     : null;
+
+  // The guest opened their own link: their host sees "Opened" on the guest
+  // list (src/lib/guest-opens.ts). Not when a host or the support team opens
+  // it, not for a link preview, and not for someone still asking to join.
+  // Recorded after the page is sent.
+  if (guest) {
+    const guestId = guest.id;
+    const source = await requestSource();
+    after(async () => {
+      const [isHost, isSupport] = await Promise.all([hostCheck, viewer ? isSupportAccount(viewer.id) : false]);
+      if (countsAsOpen({ hasGuest: true, isHost, isSupport, ...source })) await recordGuestOpen(guestId);
+    });
+  }
 
   // Who's coming, when the host shows it, and the comment wall. Names and
   // comments go only to guests on their own link and hosts. Anyone else on

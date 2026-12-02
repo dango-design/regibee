@@ -1,6 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cancellationRecipients, cleanUpdateEdit, invitationUpdates, showsOnInvitation, updatesForGuest } from "./event-updates.ts";
+import {
+  audienceCounts,
+  cancellationRecipients,
+  cleanReminderNote,
+  cleanUpdateEdit,
+  DEFAULT_REMINDER_NOTE,
+  invitationUpdates,
+  isMessageAudience,
+  MAX_REMINDER_NOTE_LENGTH,
+  MESSAGE_AUDIENCES,
+  messageAudience,
+  messageRecipients,
+  noEmailNotice,
+  postsForEveryone,
+  remindableGuests,
+  showsOnInvitation,
+  unremindableGuests,
+  updateShowsTo,
+  updatesForGuest,
+} from "./event-updates.ts";
 
 const message = { id: "m1", kind: "message" as const, subject: "Parking", body: "Behind the building.", created_at: "2027-03-01T10:00:00Z" };
 const change = { id: "c1", kind: "change" as const, subject: "New time: Party", body: "New time.", created_at: "2027-03-05T10:00:00Z" };
@@ -73,6 +92,123 @@ test("an edit is cut to the longest a message can be", () => {
     assert.equal(result.fields.subject?.length, 150);
     assert.equal(result.fields.body.length, 5000);
   }
+});
+
+// ── Message audiences ────────────────────────────────────────
+
+const now = "2027-03-01T10:00:00Z";
+const listed = [
+  { id: "yes", name: "Yes", email: "yes@example.com", rsvp_status: "yes", invited_at: now, first_opened_at: null },
+  { id: "maybe", name: "Maybe", email: "maybe@example.com", rsvp_status: "maybe", invited_at: now, first_opened_at: null },
+  { id: "no", name: "No", email: "no@example.com", rsvp_status: "no", invited_at: now, first_opened_at: null },
+  { id: "wait", name: "Wait", email: "wait@example.com", rsvp_status: "waitlist", invited_at: now, first_opened_at: null },
+  { id: "invited", name: "Invited", email: "invited@example.com", rsvp_status: "pending", invited_at: now, first_opened_at: null },
+  // Texted the link: no email address.
+  { id: "texted", name: "Texted", email: null, rsvp_status: "pending", invited_at: now, first_opened_at: null },
+  // Never sent the invitation, but opened a link the host handed them.
+  { id: "handed", name: "Handed", email: "handed@example.com", rsvp_status: "pending", invited_at: null, first_opened_at: now },
+  // Never sent it, never opened it.
+  { id: "unsent", name: "Unsent", email: "unsent@example.com", rsvp_status: "pending", invited_at: null, first_opened_at: null },
+];
+const names = (guests: { name: string }[]) => guests.map((g) => g.name);
+
+test("each audience holds the guests with those answers", () => {
+  assert.deepEqual(names(messageAudience(listed, "going")), ["Yes"]);
+  assert.deepEqual(names(messageAudience(listed, "going_maybe")), ["Yes", "Maybe"]);
+  assert.deepEqual(names(messageAudience(listed, "maybe")), ["Maybe"]);
+  assert.deepEqual(names(messageAudience(listed, "waitlist")), ["Wait"]);
+  assert.deepEqual(names(messageAudience(listed, "declined")), ["No"]);
+  assert.deepEqual(names(messageAudience(listed, "not_declined")), ["Yes", "Maybe", "Wait", "Invited", "Texted", "Handed", "Unsent"]);
+});
+
+test("no reply yet is only guests who have the invitation: sent it, or opened a link", () => {
+  assert.deepEqual(names(messageAudience(listed, "pending")), ["Invited", "Texted", "Handed"]);
+});
+
+test("a message goes only to the guests in the audience with an email address", () => {
+  assert.deepEqual(names(messageRecipients(listed, "pending")), ["Invited", "Handed"]);
+  assert.deepEqual(names(messageRecipients(listed, "declined")), ["No"]);
+});
+
+test("the counts say how many are in each audience and how many get the email", () => {
+  const counts = audienceCounts(listed);
+  assert.deepEqual(counts.pending, { total: 3, emailed: 2 });
+  assert.deepEqual(counts.going, { total: 1, emailed: 1 });
+  assert.deepEqual(counts.not_declined, { total: 7, emailed: 6 });
+  assert.deepEqual(Object.keys(counts), Object.keys(MESSAGE_AUDIENCES));
+});
+
+test("the dialog says how many in the audience have no email address", () => {
+  assert.equal(noEmailNotice(3, 3), "");
+  assert.equal(noEmailNotice(3, 2), "1 of them has no email address, so they won't get it.");
+  assert.equal(noEmailNotice(5, 3), "2 of them have no email address, so they won't get it.");
+  assert.equal(noEmailNotice(1, 0), "They have no email address, so they won't get it.");
+  assert.equal(noEmailNotice(4, 0), "None of the 4 have an email address, so they won't get it.");
+  assert.equal(noEmailNotice(0, 0), "");
+});
+
+test("only the known audiences, and not 'guest', can be chosen", () => {
+  for (const audience of ["going", "going_maybe", "maybe", "pending", "waitlist", "declined", "not_declined"]) {
+    assert.equal(isMessageAudience(audience), true, audience);
+  }
+  assert.equal(isMessageAudience("guest"), false);
+  assert.equal(isMessageAudience("toString"), false);
+  assert.equal(isMessageAudience(undefined), false);
+});
+
+test("messages to the wide audiences show on every link", () => {
+  for (const audience of ["going", "going_maybe", "not_declined", null, undefined]) {
+    assert.equal(updateShowsTo({ audience }, null), true, String(audience));
+    assert.equal(postsForEveryone(audience), true, String(audience));
+  }
+});
+
+test("a message to a narrower audience shows only on the links of guests in it now", () => {
+  const nudge = { audience: "pending" };
+  assert.equal(updateShowsTo(nudge, null), false);
+  assert.equal(updateShowsTo(nudge, listed[4]), true);
+  // Once they've replied, the nudge goes away.
+  assert.equal(updateShowsTo(nudge, listed[0]), false);
+  assert.equal(updateShowsTo({ audience: "declined" }, listed[2]), true);
+  assert.equal(updateShowsTo({ audience: "declined" }, listed[0]), false);
+  assert.equal(postsForEveryone("pending"), false);
+});
+
+test("a message to one guest shows only on that guest's link", () => {
+  const note = { audience: "guest", guest_id: "invited" };
+  assert.equal(updateShowsTo(note, listed[4]), true);
+  assert.equal(updateShowsTo(note, listed[0]), false);
+  assert.equal(updateShowsTo(note, null), false);
+  assert.equal(updateShowsTo({ audience: "guest", guest_id: null }, listed[4]), false);
+  // An audience this code doesn't know shows to nobody but the plain rules.
+  assert.equal(updateShowsTo({ audience: "someday" }, listed[4]), false);
+});
+
+// ── Reminding guests who haven't replied ─────────────────────
+
+test("the Remind button reaches invited guests with an email who haven't replied or been reminded today", () => {
+  const at = Date.parse("2027-03-02T10:00:00Z");
+  const guests = [
+    { name: "Due", email: "a@example.com", invited_at: now, rsvp_status: "pending", reminded_at: null },
+    { name: "Reminded yesterday", email: "b@example.com", invited_at: now, rsvp_status: "pending", reminded_at: "2027-03-01T09:00:00Z" },
+    { name: "Reminded today", email: "c@example.com", invited_at: now, rsvp_status: "pending", reminded_at: "2027-03-02T08:00:00Z" },
+    { name: "Replied", email: "d@example.com", invited_at: now, rsvp_status: "yes", reminded_at: null },
+    { name: "Not sent", email: "e@example.com", invited_at: null, rsvp_status: "pending", reminded_at: null },
+    { name: "Texted", email: null, invited_at: now, rsvp_status: "pending", reminded_at: null },
+  ];
+  assert.deepEqual(names(remindableGuests(guests, at)), ["Due", "Reminded yesterday"]);
+  assert.deepEqual(names(unremindableGuests(guests)), ["Texted"]);
+  // The host's copy of a guest with a private email shows it as null.
+  assert.deepEqual(names(remindableGuests(guests, at, (g) => Boolean(g.email) && g.name !== "Due")), ["Reminded yesterday"]);
+});
+
+test("a reminder note is trimmed, cut to length, and empty means none", () => {
+  assert.equal(cleanReminderNote("  See you there!  "), "See you there!");
+  assert.equal(cleanReminderNote("   "), null);
+  assert.equal(cleanReminderNote(undefined), null);
+  assert.equal(cleanReminderNote(42), null);
+  assert.equal(cleanReminderNote("x".repeat(2000))?.length, MAX_REMINDER_NOTE_LENGTH);
+  assert.ok(DEFAULT_REMINDER_NOTE.length <= MAX_REMINDER_NOTE_LENGTH);
 });
 
 test("a cancellation skips requests to join, waiting or declined", () => {

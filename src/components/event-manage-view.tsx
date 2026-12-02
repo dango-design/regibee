@@ -66,6 +66,7 @@ export function EventManageView({
     mealTrain,
     questions,
     audienceCounts,
+    audienceTotals,
     messages,
     time,
     comments,
@@ -308,6 +309,7 @@ export function EventManageView({
               eventId={event.id}
               eventTitle={event.title}
               counts={audienceCounts}
+              totals={audienceTotals}
               tags={data.tags ?? []}
               tagCounts={data.tagAudienceCounts ?? {}}
               messages={messages}

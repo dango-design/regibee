@@ -696,6 +696,8 @@ export function eventInvitationHtml(opts: {
   message?: string | null;
   rsvpUrl: string;
   reminder?: boolean;
+  /** For a reminder: the host's own note, which takes the place of the line about them. */
+  note?: string | null;
 }): string {
   const { event } = opts;
   const image = event.imageUrl
@@ -708,7 +710,9 @@ export function eventInvitationHtml(opts: {
       ? `${opts.hostName} is asking for help`
       : `${opts.hostName} invited you`;
   const intro = opts.reminder
-    ? mealTrain
+    ? opts.note?.trim()
+      ? `<p>${multiline(opts.note.trim())}</p>`
+      : mealTrain
       ? `<p>${escapeHtml(opts.hostName)} is still looking for help.</p>`
       : `<p>${escapeHtml(opts.hostName)} would love to know if you can make it.</p>`
     : "";

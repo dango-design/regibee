@@ -155,6 +155,11 @@ export interface EventPageData {
   /** How many guests with an email each "Message guests" choice reaches. */
   audienceCounts: Record<MessageAudience, number>;
   /**
+   * How many guests each audience holds, with an email address or not.
+   * Missing from servers older than the app build.
+   */
+  audienceTotals?: Record<MessageAudience, number>;
+  /**
    * The event's guest tags, by name (src/lib/guest-tags.ts). Each guest's
    * tag_ids point at them. Only hosts ever get these. Builds of the website
    * before tags send none.

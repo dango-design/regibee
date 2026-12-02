@@ -131,6 +131,12 @@ export interface EventGuest {
   responded_at: string | null;
   invited_at: string | null;
   reminded_at: string | null;
+  /**
+   * The first and the latest time the guest opened their own invitation link
+   * (src/lib/guest-opens.ts). Only hosts see them.
+   */
+  first_opened_at?: string | null;
+  last_opened_at?: string | null;
   added_by_guest: boolean;
   /** Joined the gift exchange. */
   in_exchange: boolean;

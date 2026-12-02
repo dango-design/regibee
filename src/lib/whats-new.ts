@@ -51,6 +51,13 @@ export const UPDATES: Update[] = [
     date: "2026-12-01",
     size: "big",
     icon: "event",
+    title: "See who still needs a nudge",
+    body: "Your guest list shows who has opened their invitation and who hasn't. Remind everyone who hasn't replied with a note of your own, or message one guest, or guests by their answer.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
     title: "Approve who joins your event",
     body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests. The phone app gets it with its next update.",
   },
