@@ -1179,7 +1179,7 @@ function EventForm({
           <View style={{ gap: 6 }}>
             <Label>People per RSVP</Label>
             <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-              <Stepper value={maxPartySize} onChange={setMaxPartySize} min={1} max={MAX_PARTY_SIZE_LIMIT} />
+              <Stepper value={maxPartySize} onChange={setMaxPartySize} min={1} max={MAX_PARTY_SIZE_LIMIT} label="People per RSVP" />
               {maxPartySize === 1 ? (
                 <Text variant="subhead" tone="secondary">
                   Just the guest
@@ -1324,7 +1324,7 @@ function EventForm({
           <View style={{ gap: 6 }}>
             <Label>People per RSVP</Label>
             <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-              <Stepper value={maxPartySize} onChange={setMaxPartySize} min={1} max={MAX_PARTY_SIZE_LIMIT} />
+              <Stepper value={maxPartySize} onChange={setMaxPartySize} min={1} max={MAX_PARTY_SIZE_LIMIT} label="People per RSVP" />
               {maxPartySize === 1 ? (
                 <Text variant="subhead" tone="secondary">
                   Just the guest

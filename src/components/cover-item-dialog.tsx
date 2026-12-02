@@ -6,6 +6,7 @@ import { HandCoins } from "lucide-react";
 import { Mail01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import {
   Dialog,
@@ -97,16 +98,15 @@ export function CoverItemDialog({
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>(giftProp ? "details" : "pay");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
-  // What's typed, so clearing the field to type a new number works. The amount
-  // and links use the clamped quantity.
-  const [quantityInput, setQuantityInput] = useState("1");
+  const [quantityChosen, setQuantity] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   // Where "Keep it" goes back to from the release step.
   const [releaseFrom, setReleaseFrom] = useState<Step | null>(null);
 
   const available = availableToGift ?? item.quantity_needed;
-  const quantity = Math.max(1, Math.min(Math.max(available, 1), parseInt(quantityInput, 10) || 1));
+  // Fewer may be left by the time the guest comes back to the dialog.
+  const quantity = Math.max(1, Math.min(Math.max(available, 1), quantityChosen));
   const amountFor = (qty: number) => (item.price ? item.price * qty : null);
   const amount = amountFor(quantity);
   const sentLabel = (value: number | null) => (value != null ? formatPrice(value) : "it");
@@ -190,7 +190,7 @@ export function CoverItemDialog({
       return;
     }
     setGift(null);
-    setQuantityInput("1");
+    setQuantity(1);
     setOpen(false);
   };
 
@@ -257,16 +257,11 @@ export function CoverItemDialog({
             ) : null}
           </div>
           {item.quantity_needed > 1 && (
-            <Input
+            <QuantityField
               label="How many"
-              name="quantity"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={available}
-              value={quantityInput}
-              onChange={setQuantityInput}
-              onBlur={() => setQuantityInput(String(quantity))}
+              max={Math.max(1, available)}
+              value={quantity}
+              onChange={setQuantity}
               hint={`${available} of ${item.quantity_needed} available to gift`}
             />
           )}

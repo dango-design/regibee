@@ -135,7 +135,7 @@ test("event hosting flow", async ({ page, browser }) => {
   await gifts.getByRole("button", { name: "Continue" }).click();
 
   const rsvps = page.getByRole("region", { name: /RSVPs/ });
-  await chooseOption(rsvps, /People per RSVP/, "2");
+  await rsvps.getByRole("textbox", { name: /People per RSVP/ }).fill("2");
   await flow.page(page, {
     id: "new-event-rsvps",
     via: "Continue",
@@ -234,7 +234,7 @@ test("event hosting flow", async ({ page, browser }) => {
   });
 
   await answer(annPage, "Going");
-  await chooseOption(annPage, "How many people, including you?", "2");
+  await annPage.getByRole("button", { name: /^Increase.*How many people, including you/ }).click();
   await annPage.getByLabel("Note to the host (optional)").fill("Can't wait! Bringing my partner, Sam.");
   await flow.page(annPage, {
     id: "guest-rsvp-form",

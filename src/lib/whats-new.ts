@@ -88,6 +88,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "Pick how many with − and + buttons, or type the number",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "List and event cards show your header's color and pattern when there's no photo",
   },
   {

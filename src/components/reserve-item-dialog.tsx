@@ -6,6 +6,7 @@ import { Check, Clock, Copy, ExternalLink, Gift } from "lucide-react";
 import { Mail01 } from "@untitledui/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import {
   Dialog,
@@ -465,14 +466,11 @@ export function ReserveItemDialog({
           isRequired
         />
         {item.quantity_needed > 1 && (
-          <Input
+          <QuantityField
             label="Quantity"
             name="quantity"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={remaining}
-            defaultValue="1"
+            max={Math.max(1, remaining)}
+            defaultValue={1}
             hint={`${remaining} of ${item.quantity_needed} available to gift`}
           />
         )}

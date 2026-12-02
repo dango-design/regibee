@@ -64,7 +64,7 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   );
 
   await openRsvp(page, guests[0].rsvpPath, "Going");
-  await chooseOption(page, "How many people, including you?", "2");
+  await page.getByRole("button", { name: /^Increase.*How many people, including you/ }).click();
   // Required answers are checked before anything is sent.
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByRole("alert").filter({ hasText: 'Choose "Meal choice" for each person.' })).toBeVisible();

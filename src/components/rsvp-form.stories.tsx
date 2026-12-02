@@ -156,7 +156,7 @@ export const AskingKids: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await expect(canvas.getByLabelText(/How many are kids/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: /How many are kids/ })).toBeVisible();
   },
 };
 
@@ -216,13 +216,7 @@ export const WeddingQuestions: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.click(canvas.getByRole("button", { name: /How many people, including you/ }));
-    // The list opens at the end of the page, outside the story's canvas.
-    const page = within(document.body);
-    await userEvent.click(await page.findByRole("option", { name: "2" }));
-    // As it closes, the list puts focus back on its button. Wait, or that
-    // takes focus from the name field mid-typing.
-    await waitFor(() => expect(page.queryByRole("listbox")).not.toBeInTheDocument(), { timeout: 5000 });
+    await userEvent.click(canvas.getByRole("button", { name: /^Increase.*How many people, including you/ }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Name of guest 2" }), "Elphaba");
     await expect(canvas.getByRole("button", { name: /For Elphaba$/ })).toBeVisible();
   },

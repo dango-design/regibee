@@ -119,9 +119,9 @@ test("an item that asks for more than one is marked a few at a time", async ({ p
   await page.getByRole("menuitem", { name: "Mark as gifted" }).click();
   const dialog = page.getByRole("dialog", { name: /as gifted$/ });
   // It starts at all that's left.
-  await expect(dialog.getByRole("spinbutton", { name: /^How many/ })).toHaveValue("3");
+  await expect(dialog.getByRole("textbox", { name: /^How many/ })).toHaveValue("3");
   await dialog.getByRole("textbox", { name: /^From/ }).fill("June Grandma");
-  await dialog.getByRole("spinbutton", { name: /^How many/ }).fill("2");
+  await dialog.getByRole("textbox", { name: /^How many/ }).fill("2");
   await dialog.getByRole("button", { name: "Mark as gifted" }).click();
   await expect(dialog).toBeHidden();
 

@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 
 const ADDRESS = "1450 Sunnyside Ave";
@@ -56,7 +56,9 @@ async function askToJoin(page: Page, slug: string, name: string, email: string, 
   }).toPass();
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("textbox", { name: "Email" }).fill(email);
-  if (people > 1) await chooseOption(page, "How many people, including you?", String(people));
+  const more = page.getByRole("button", { name: /^Increase.*How many people, including you/ });
+  for (let n = 1; n < people; n++) await more.click();
+  if (people > 1) await expect(page.getByRole("textbox", { name: "How many people, including you?" })).toHaveValue(String(people));
   await page.getByRole("button", { name: "Ask to join" }).last().click();
   await expect(page.getByRole("heading", { name: "Your request is with the host" })).toBeVisible();
 }
