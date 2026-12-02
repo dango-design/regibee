@@ -18,6 +18,7 @@ import { errorMessage, homeLists, useDashboard } from "@/lib/data";
 import { Grid, pageContent, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
+import { useWhatsNew } from "@/lib/whats-new";
 
 // Home, the first tab. It shows the website's Home
 // (src/components/dashboard-home.tsx), from the same loader
@@ -44,6 +45,8 @@ export default function HomeScreen() {
   const update = useUpdateStatus(dashboard, pull.refreshing);
   const data = dashboard.data;
   const wide = useWideWindow();
+  // Opens What's new once when there are updates this account hasn't seen.
+  useWhatsNew();
 
   const lists = data ? homeLists(data) : [];
   const featured = data ? featuredEvent(data.upcomingEvents ?? [], data.today) : null;

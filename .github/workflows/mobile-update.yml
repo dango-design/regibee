@@ -92,6 +92,7 @@ on:
       - src/lib/text-invites.ts
       - src/lib/types.ts
       - src/lib/web-url.ts
+      - src/lib/whats-new.ts
       - extension/src/product-reader.ts
       - .github/workflows/mobile-update.yml
   workflow_dispatch:

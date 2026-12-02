@@ -455,7 +455,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Kept on your phone.</strong> Your sign-in session, a
                 copy of what you last saw, such as your registries and events, so the app opens quickly, the
                 registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
-                they&apos;re yours. With notifications on, it also keeps the phone&apos;s notification token
+                they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
+                new on, so it shows only once. With notifications on, it also keeps the phone&apos;s notification token
                 and whether you turned notifications off. Signing out removes the session, the copy and the token. Deleting the app removes everything it kept.
               </li>
               <li>

@@ -9,7 +9,8 @@
 // Only write about what people can use today. A change that waits on a new
 // extension version or app build says so until it's out.
 //
-// This file has no imports, so the phone app can share it later.
+// This file has no imports, so the phone app shares it (mobile/src/lib/whats-new.ts).
+// The app shows the same lines, except where `app` says otherwise.
 
 export type UpdateIcon =
   | "extension"
@@ -34,6 +35,12 @@ export type Update = {
   icon?: UpdateIcon;
   /** A link under a big update's sentence, such as an email to ask to join a test. */
   link?: { label: string; href: string };
+  /**
+   * How the phone app shows it, when that differs. `false` leaves it out of
+   * the app, for something the app can't do. Otherwise `title` and `body`
+   * replace the website's words, where the app does it another way.
+   */
+  app?: false | { title?: string; body?: string };
 };
 
 /** The email that asks to join the Android app's test on Google Play. */
@@ -70,6 +77,9 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "Approve who joins your event",
     body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests. The phone app gets it with its next update.",
+    app: {
+      body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests.",
+    },
   },
   {
     date: "2026-12-01",
@@ -109,6 +119,7 @@ export const UPDATES: Update[] = [
     date: "2026-12-01",
     size: "small",
     title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
+    app: { title: "Put your gift profile's likes and things to skip in order: tap one to move it earlier, later or to the other list" },
   },
   {
     date: "2026-12-01",
@@ -121,6 +132,8 @@ export const UPDATES: Update[] = [
     icon: "extension",
     title: "Bring your lists over from Elfster, Babylist and Target",
     body: "The Regibee extension for Chrome brings over your Elfster wishlist, Babylist registry or Target registry in a few clicks. An Elfster wishlist can stay in sync, so gifts bought there show as taken here. It also keeps your prices current.",
+    // The extension runs in Chrome on a computer, not on a phone.
+    app: false,
   },
   {
     date: "2026-12-01",
@@ -136,11 +149,15 @@ export const UPDATES: Update[] = [
     title: "Regibee for Android",
     body: "Share a product from the Amazon, Target or Walmart app, or from your browser, straight to your list. Regibee links open in the app. The iPhone app is coming soon.",
     link: { label: "Join the Android beta", href: ANDROID_BETA_EMAIL },
+    // Someone reading this in the app already has it.
+    app: false,
   },
   {
     date: "2026-12-01",
     size: "small",
     title: "Pick light or dark mode under Appearance in the account menu.",
+    // The app follows the phone's own setting and has no Appearance choice.
+    app: false,
   },
   {
     date: "2026-12-01",
@@ -173,4 +190,13 @@ export function popupUpdates(unseen: Update[]): { big: Update[]; small: Update[]
 /** The date to remember once the box is closed: the newest update's. */
 export function newestUpdateDate(updates: Update[]): string | null {
   return updates.reduce<string | null>((newest, u) => (!newest || u.date > newest ? u.date : newest), null);
+}
+
+/** The updates as the phone app shows them: without the ones it can't do, and in its own words. */
+export function appUpdates(updates: Update[]): Update[] {
+  return updates.flatMap((u) => {
+    if (u.app === false) return [];
+    const { app, ...rest } = u;
+    return [{ ...rest, title: app?.title ?? u.title, body: app?.body ?? u.body }];
+  });
 }
