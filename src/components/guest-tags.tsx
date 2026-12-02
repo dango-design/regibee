@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Loader2, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import type { Key } from "react-aria-components";
 import {
@@ -116,6 +116,18 @@ export function GuestTagPicker({
   };
 
   const fieldRef = useRef<HTMLDivElement>(null);
+  // The menu is as wide as the field. React Aria's own width comes from the
+  // input's on-screen size, measured once when it first appears. In a dialog
+  // that is zooming in, that's smaller than the field and never corrected.
+  // offsetWidth ignores the zoom.
+  const [fieldWidth, setFieldWidth] = useState<number>();
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+    const observer = new ResizeObserver(() => setFieldWidth(field.offsetWidth));
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <SelectContext.Provider value={{ size: "sm" }}>
@@ -133,7 +145,7 @@ export function GuestTagPicker({
         className={cx("flex min-w-0 flex-col", className)}
       >
         <PickerBox fieldRef={fieldRef} label={label} enterTyped={enterTyped} autoFocus={autoFocus} />
-        <Popover size="sm" triggerRef={fieldRef} className="w-(--trigger-width)">
+        <Popover size="sm" triggerRef={fieldRef} style={fieldWidth ? { width: fieldWidth } : undefined}>
           <AriaListBox
             className="size-full outline-hidden"
             renderEmptyState={() => (
