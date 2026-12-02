@@ -162,10 +162,10 @@ test("the support team sees any account and list, read only, and each look is re
   // sees it, with its managers. Nothing on it can be clicked either.
   await page.goto(`/support/lists/${registry.id}`);
   await page.locator(`a[href="/support/lists/${registry.id}/settings"]`).click();
-  await expect(page.getByRole("heading", { name: "Registry Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: / settings$/ })).toBeVisible();
   await expect(page.locator('input[name="title"]')).toHaveValue(registry.title);
   await expect(page.getByText(owner.email)).toBeVisible();
-  await expect(page.locator("[inert]").getByText("Save changes").first()).toBeAttached();
+  await expect(page.locator("[inert]").getByRole("button", { name: "Change who can open it" })).toBeAttached();
   expect(await liveEditButtons(page)).toEqual([]);
   // A wishlist has no checklist, so its support page doesn't link one.
   await expect(page.locator(`a[href="/support/lists/${registry.id}/checklist"]`)).toHaveCount(0);

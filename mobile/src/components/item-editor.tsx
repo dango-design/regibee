@@ -1384,7 +1384,7 @@ function StoreLinkStatus({
           text: "Open Settings",
           onPress: () => {
             router.back();
-            router.push({ pathname: "/registry/[id]/settings", params: { id: registryId } });
+            router.push({ pathname: "/registry/[id]/settings/stores", params: { id: registryId } });
           },
         },
       ]);

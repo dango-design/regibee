@@ -26,16 +26,21 @@ test("a private list opens only for its owner and co-managers", async ({ page, b
   // The owner makes it private. The page warns that people lose access.
   await signIn(page, owner);
   await page.goto(`/dashboard/registry/${registry.id}/settings`);
-  await expect(page.getByRole("radio", { name: /^Public/ })).toBeChecked();
-  await waitForReact(page.getByRole("radio", { name: /^Private/ }));
-  // The choices are cards: each radio button is hidden inside its label.
-  await page.locator("label", { hasText: /^Private/ }).click();
-  await expect(page.getByRole("radio", { name: /^Private/ })).toBeChecked();
-  await expect(page.getByText(/people with the link can't open it/)).toBeVisible();
+  // Who can open it shows its value, with Change.
+  const sharing = page.locator("#sharing");
+  await expect(sharing.getByText("Public", { exact: true })).toBeVisible();
+  const changeAccess = page.getByRole("button", { name: "Change who can open it" });
+  await waitForReact(changeAccess);
+  await changeAccess.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /^Private/ }).click();
+  // Nothing saves until the owner confirms the warning.
+  await expect(dialog.getByText(/People with the link won't be able to open it/)).toBeVisible();
+  await expect(dialog.getByText(/any groups it's shared with/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Make private" }).click();
+  await expect(sharing.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByText("Private lists don't show on your profile.")).toBeVisible();
   await expect(page.getByText(`/r/${registry.slug}`)).toBeHidden();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("button", { name: "Saved!" })).toBeVisible();
 
   const { data: saved } = await db
     .from("registries")

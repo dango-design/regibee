@@ -51,7 +51,7 @@ import { giftsOnItems, sendGiftRemovedEmails } from "@/lib/gift-reservations-ser
 import { parseStorePerksState, storePerksSettings } from "@/lib/store-perks";
 import { MY_GIFTS_COOKIE, MY_GIFTS_COOKIE_OPTIONS, withFundGift, withGift } from "@/lib/my-gifts-cookie";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
-import { eventGuestFromToken, eventIncludesRegistry } from "@/lib/events-server";
+import { eventGuestFromToken, eventIncludesRegistry, listEventsForRegistry } from "@/lib/events-server";
 import {
   canBeCovered,
   checkRecordedGift,
@@ -367,6 +367,63 @@ export async function updateRegistry(registryId: string, formData: FormData) {
 
   revalidatePath(`/dashboard/registry/${registryId}`);
   return { success: true };
+}
+
+/**
+ * Saves a list's details from its Settings page, on the website and in the
+ * phone app: the title, the honoree, the welcome message and the date. Only
+ * the fields sent change, so the date can save on its own when it's picked
+ * while the text fields keep their own Save. Who can open the list is saved
+ * apart, by updateListSharing. Any manager can change these.
+ */
+export async function updateListDetails(
+  registryId: string,
+  changes: { title?: string; honoreeNames?: string; description?: string; eventDate?: string | null },
+): Promise<{ error: string } | { error: null }> {
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+
+  const columns: Record<string, string | null> = {};
+  if (typeof changes.title === "string") {
+    const title = changes.title.trim();
+    if (!title) return { error: "Give your list a name." };
+    columns.title = title;
+  }
+  if (typeof changes.honoreeNames === "string") {
+    const names = changes.honoreeNames.trim() || null;
+    columns.honoree_names = names;
+    columns.parent_names = names;
+  }
+  if (typeof changes.description === "string") columns.description = changes.description.trim() || null;
+  if (changes.eventDate !== undefined) {
+    const date = changes.eventDate || null;
+    if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "That isn't a date." };
+    columns.event_date = date;
+  }
+  if (Object.keys(columns).length === 0) return { error: null };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("registries").update(columns).eq("id", registryId);
+  if (error) {
+    console.error("[registry] Failed to save details:", error);
+    return { error: "We couldn't save that. Try again." };
+  }
+
+  revalidatePath(`/dashboard/registry/${registryId}`, "layout");
+  revalidatePath("/dashboard");
+  return { error: null };
+}
+
+/**
+ * The names of the events a list is on, for the warning before making it
+ * private on its Settings page: it comes off them (accessChangeWarning). The
+ * browser can't read events itself.
+ */
+export async function getListEventTitles(registryId: string): Promise<{ error: string } | { error: null; titles: string[] }> {
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+  const events = await listEventsForRegistry(registryId, user.id);
+  return { error: null, titles: events.map((event) => event.title) };
 }
 
 /**

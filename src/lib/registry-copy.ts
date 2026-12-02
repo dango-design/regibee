@@ -45,7 +45,7 @@ const BABY: RegistryCopy = {
   registryNoun: "baby registry",
   registryNounPlural: "baby registries",
   eventDateLabel: "Due date",
-  honoreeLabel: "Parent Names",
+  honoreeLabel: "Parent names",
   honoreePlaceholder: 'e.g., "Denise & Brian"',
   titlePlaceholder: "The Smith Family Baby Registry",
   // A baby registry's parents often buy something before the shower, when
@@ -91,7 +91,7 @@ const PERSONAL_DEFAULTS: RegistryCopy = {
 const PERSONAL_OVERRIDES: Record<PersonalEventType, Partial<RegistryCopy>> = {
   birthday: {
     eventDateLabel: "Birthday",
-    honoreeLabel: "Birthday Person",
+    honoreeLabel: "Birthday person",
     honoreePlaceholder: 'e.g., "Alex"',
     titlePlaceholder: "Alex's 30th Birthday",
   },

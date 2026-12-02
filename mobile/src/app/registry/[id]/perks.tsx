@@ -53,7 +53,8 @@ export default function PerksScreen() {
     );
   const status = (row: StorePerksRow) => row.welcomeBox?.status ?? null;
   const giftUnlocked = detail.perkRows.filter((r) => r.welcomeBox?.afterGift && status(r) === "ready");
-  const openSettings = () => router.push({ pathname: "/registry/[id]/settings", params: { id } });
+  const openSettings = () => router.push({ pathname: "/registry/[id]/settings/stores", params: { id } });
+  const openDetails = () => router.push({ pathname: "/registry/[id]/settings/details", params: { id } });
 
   return (
     <>
@@ -131,7 +132,7 @@ export default function PerksScreen() {
 
         {!detail.registry.event_date ? (
           <Text variant="footnote" tone="tertiary">
-            <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={openSettings}>
+            <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={openDetails}>
               Add your due date
             </Text>{" "}
             to see when completion discounts open.

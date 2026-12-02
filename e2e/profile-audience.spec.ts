@@ -66,8 +66,8 @@ test("a list shown to friends is on the profile for friends only", async ({ page
   await expect(choices.getByText("Anyone with the link can still open it.")).toBeVisible();
   await choices.getByRole("radio", { name: /^Friends/ }).click();
   await expect(field).toContainText("Friends");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("button", { name: "Saved!" })).toBeVisible();
+  // Picking it saves it.
+  await expect(page.locator("#sharing").getByText("Saved", { exact: true })).toBeVisible();
 
   const { data: saved } = await db
     .from("registries")

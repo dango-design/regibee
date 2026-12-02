@@ -12,6 +12,7 @@ const meta: Meta<typeof DeleteRegistryCard> = {
   component: DeleteRegistryCard,
   args: {
     registryId: "r1",
+    noun: "baby registry",
     loadSummary: async () => ({ summary: used }),
     deleteAction: async () => {
       await new Promise((r) => setTimeout(r, 400));
@@ -24,7 +25,7 @@ type Story = StoryObj<typeof DeleteRegistryCard>;
 // The card starts with only its button. Open the dialog so the snapshot shows
 // what it says.
 const open: Story["play"] = async ({ canvas, userEvent }) => {
-  await userEvent.click(canvas.getByRole("button", { name: /delete registry/i }));
+  await userEvent.click(canvas.getByRole("button", { name: /delete baby registry/i }));
   await screen.findByRole("dialog");
   await screen.findByRole("list");
 };
@@ -62,7 +63,7 @@ export const Failed: Story = {
       "I want to delete this registry",
     );
     const dialog = within(screen.getByRole("dialog"));
-    await context.userEvent.click(dialog.getByRole("button", { name: /delete registry/i }));
+    await context.userEvent.click(dialog.getByRole("button", { name: /delete baby registry/i }));
     await dialog.findByText(/wasn't deleted/i);
   },
 };

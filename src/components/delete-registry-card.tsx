@@ -19,7 +19,7 @@ type LoadSummary = (registryId: string) => Promise<{ summary: RegistryDeletionSu
 type DeleteAction = (registryId: string) => Promise<{ error: string } | undefined | void>;
 
 /**
- * The last card on a registry's Settings page, which only its owner sees. Its
+ * The last card on a list's Settings page, which only its owner sees. Its
  * dialog says what deleting the registry does. A registry with items or gift
  * funds also asks the owner to type a sentence first.
  */
@@ -27,8 +27,11 @@ export function DeleteRegistryCard({
   registryId,
   loadSummary = getRegistryDeletionSummary,
   deleteAction = deleteRegistry,
+  noun = "gift list",
 }: {
   registryId: string;
+  /** What the list is called, like "baby registry" or "Christmas list" (listNounFor). */
+  noun?: string;
   /** Stand-ins for the server actions. Stories pass them. */
   loadSummary?: LoadSummary;
   deleteAction?: DeleteAction;
@@ -47,7 +50,7 @@ export function DeleteRegistryCard({
       if ("error" in result) setLoadError(result.error);
       else setSummary(result.summary);
     } catch {
-      setLoadError("We couldn't check this registry. Try again.");
+      setLoadError(`We couldn't check this ${noun}. Try again.`);
     }
   };
 
@@ -82,12 +85,12 @@ export function DeleteRegistryCard({
             sectionId="delete-registry"
             className="font-sans leading-none font-semibold tracking-normal text-error-primary"
           >
-            Delete registry
+            Delete {noun}
           </SectionTitle>
         </CardHeader>
         <CardContent>
           <Button variant="destructive" onClick={openDialog}>
-            Delete registry
+            Delete {noun}
           </Button>
         </CardContent>
       </Card>
@@ -95,10 +98,10 @@ export function DeleteRegistryCard({
       <ConfirmDeleteDialog
         open={open}
         onOpenChange={setOpen}
-        title="Delete this registry?"
+        title={`Delete this ${noun}?`}
         description="This can't be undone."
         phrase={summary && registryHasData(summary) ? deletePhrase("registry") : null}
-        confirmLabel="Delete registry"
+        confirmLabel={`Delete ${noun}`}
         working={deleting}
         ready={summary !== null}
         error={error}
@@ -114,7 +117,7 @@ export function DeleteRegistryCard({
         ) : summary ? (
           <DeletionLines lines={registryDeletionLines(summary)} />
         ) : (
-          <div className="space-y-2" aria-label="Checking this registry" role="status">
+          <div className="space-y-2" aria-label={`Checking this ${noun}`} role="status">
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-2/3" />
           </div>

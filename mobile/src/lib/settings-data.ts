@@ -15,7 +15,7 @@ import { act, form, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { keys } from "@/lib/data";
 import { demo, DEMO_USER_ID, isDemo } from "@/lib/demo";
-import { profileAudienceColumns, profileAudienceFields, visibilityColumns } from "@shared/list-access";
+import { profileAudienceColumns, visibilityColumns } from "@shared/list-access";
 
 /** Runs a settings change, then reloads the list and the home screen. */
 function useSettingsChange<V, R = unknown>(registryId: string, run: (variables: V) => Promise<R>) {
@@ -31,41 +31,52 @@ function useSettingsChange<V, R = unknown>(registryId: string, run: (variables: 
   });
 }
 
-export interface ListDetailsInput {
-  title: string;
-  honoreeNames: string;
-  eventDate: string | null;
-  description: string;
-  visibility: ListVisibility;
-  /** Who sees it on the owner's profile. Only the owner's choice is saved. */
-  profileAudience: ProfileAudience;
+/** Some of a list's details. Only the fields given are saved. */
+export interface ListDetailsChange {
+  title?: string;
+  honoreeNames?: string;
+  description?: string;
+  /** YYYY-MM-DD, or null for no date. */
+  eventDate?: string | null;
 }
 
-/** The General section's "Save changes" (updateRegistry). */
+/**
+ * Saves the Details screen (updateListDetails): its text fields together with
+ * one Save, or the date on its own when it's picked.
+ */
 export function useSaveListDetails(registryId: string) {
-  return useSettingsChange(registryId, async (input: ListDetailsInput) => {
+  return useSettingsChange(registryId, async (change: ListDetailsChange) => {
+    if (isDemo()) {
+      const patch: Record<string, unknown> = {};
+      if (change.title !== undefined) patch.title = change.title.trim();
+      if (change.honoreeNames !== undefined) patch.honoree_names = change.honoreeNames.trim() || null;
+      if (change.description !== undefined) patch.description = change.description.trim() || null;
+      if (change.eventDate !== undefined) patch.event_date = change.eventDate;
+      return demo.updateRegistry(registryId, patch);
+    }
+    await act("registry.updateListDetails", registryId, change);
+  });
+}
+
+/**
+ * Who can open the list, and who sees it on the owner's profile
+ * (updateListSharing, which the website's Share panel and Settings page use
+ * too). Each saves as soon as it's picked. Only the owner's profile choice
+ * is saved.
+ */
+export function useSaveListSharing(registryId: string) {
+  return useSettingsChange(registryId, async (change: { visibility: ListVisibility; profileAudience?: ProfileAudience }) => {
     if (isDemo()) {
       return demo.updateRegistry(registryId, {
-        title: input.title.trim(),
-        honoree_names: input.honoreeNames.trim() || null,
-        event_date: input.eventDate,
-        description: input.description.trim() || null,
-        ...visibilityColumns(input.visibility),
-        ...profileAudienceColumns(input.profileAudience, input.visibility),
+        ...visibilityColumns(change.visibility),
+        ...(change.visibility === "private"
+          ? { listed_on_profile: false }
+          : change.profileAudience
+            ? profileAudienceColumns(change.profileAudience, change.visibility)
+            : {}),
       });
     }
-    await act(
-      "registry.updateRegistry",
-      registryId,
-      form({
-        title: input.title.trim(),
-        honoreeNames: input.honoreeNames.trim(),
-        eventDate: input.eventDate ?? "",
-        description: input.description.trim(),
-        visibility: input.visibility,
-        ...profileAudienceFields(input.profileAudience, input.visibility),
-      })
-    );
+    await act("registry.updateListSharing", registryId, change);
   });
 }
 
@@ -129,7 +140,7 @@ export function useDeleteCategory(registryId: string) {
   });
 }
 
-/** "Save location": the zip code and whether to add estimated sales tax. */
+/** Sales tax: the zip code and whether to add estimated sales tax. */
 export function useSaveLocation(registryId: string) {
   return useSettingsChange(registryId, async (input: { zipCode: string; taxEnabled: boolean }) => {
     if (isDemo()) return demo.updateSettings(registryId, { zip_code: input.zipCode.trim() || undefined, tax_enabled: input.taxEnabled });
@@ -258,7 +269,7 @@ function demoRefuses(): never {
   throw new Error("The demo can't invite anyone. Make an account to share a list.");
 }
 
-/** "Send Invite": emails someone a link to help manage the list. */
+/** "Send invite": emails someone a link to help manage the list. */
 export function useInviteManager(registryId: string) {
   return useSettingsChange(registryId, async (email: string) => {
     if (isDemo()) demoRefuses();
@@ -266,7 +277,7 @@ export function useInviteManager(registryId: string) {
   });
 }
 
-/** "Generate invite link", for 1, 5 or 10 people, or anyone with it. */
+/** An invite link, for 1, 5 or 10 people, or anyone with it. */
 export function useGenerateInviteLink(registryId: string) {
   return useSettingsChange(registryId, async (maxUses: number | null) => {
     if (isDemo()) demoRefuses();

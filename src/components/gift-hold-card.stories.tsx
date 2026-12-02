@@ -16,12 +16,12 @@ type Story = StoryObj<typeof GiftHoldCard>;
 // A list that hasn't picked holds for 24 hours.
 export const Default: Story = {};
 
-// The choices, opened from the field.
+// The choices, opened with Change.
 export const Choices: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /Hold a reserved gift for/ }));
-    // The list opens at the end of the page, outside the story's canvas, and fades in.
-    await waitFor(() => expect(within(document.body).getByRole("option", { name: "1 week" })).toBeVisible(), {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Change hold a reserved gift for" }));
+    // The dialog opens at the end of the page, outside the story's canvas, and fades in.
+    await waitFor(() => expect(within(document.body).getByRole("radio", { name: "1 week" })).toBeVisible(), {
       timeout: 5000,
     });
   },
@@ -38,8 +38,8 @@ export const SaveFailed: Story = {
   args: { saveAction: async () => ({ error: "Not authorized" }) },
   parameters: { chromatic: { disableSnapshot: true } },
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /Hold a reserved gift for/ }));
-    await userEvent.click(await within(document.body).findByRole("option", { name: "3 days" }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Change hold a reserved gift for" }));
+    await userEvent.click(await within(document.body).findByRole("radio", { name: "3 days" }));
     await expect(await within(canvasElement).findByText("Not authorized")).toBeVisible();
   },
 };
