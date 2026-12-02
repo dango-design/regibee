@@ -344,17 +344,43 @@ export const EditingWeddingQuestions: Story = {
   },
 };
 
-/** Changing the place of an event offers to email guests about it. */
+/** Saving a new place asks afterward whether to email guests, and whom. */
 export const ChangingThePlace: Story = {
   parameters: { ...editPage, chromatic: { disableSnapshot: true } },
-  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries },
-  play: async ({ canvasElement }) => {
+  args: {
+    eventId: sampleEvent.id,
+    initial: { ...sampleEvent, image_url: null },
+    linkedRegistries,
+    updateAction: fn(async () => ({
+      error: null,
+      change: {
+        parts: ["place" as const],
+        before: {
+          event_date: sampleEvent.event_date,
+          start_time: sampleEvent.start_time,
+          end_time: sampleEvent.end_time,
+          time_zone: sampleEvent.time_zone,
+          location_name: sampleEvent.location_name,
+          location_address: sampleEvent.location_address,
+        },
+        counts: { going_maybe: 6, not_declined: 9, everyone: 11 },
+      },
+    })),
+  },
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     // Set the whole value at once. Typing into this big form doesn't always
     // reach React in the play function, though it does for a person.
     fireEvent.change(canvas.getByRole("combobox", { name: /^Place/ }), {
       target: { value: "Grandma Jo's garden, in the back" },
     });
-    await expect(await canvas.findByRole("checkbox", { name: /Email guests about the new place/ })).toBeChecked();
+    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(args.updateAction).toHaveBeenCalled());
+    const sent = (args.updateAction as ReturnType<typeof fn>).mock.calls[0][1] as FormData;
+    await expect(sent.get("notifyGuests")).toBe("ask");
+    const body = within(document.body);
+    const dialog = within(await body.findByRole("dialog", { name: "Tell guests about the new place?" }));
+    await expect(dialog.getByRole("radio", { name: /Going, maybe and no answer yet/ })).toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Send to 9 guests" })).toBeInTheDocument();
   },
 };

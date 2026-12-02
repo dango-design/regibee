@@ -16,6 +16,7 @@ import {
   type RsvpQuestion,
 } from "./rsvp-questions.ts";
 import {
+  changeAudienceCounts,
   changeRecipients,
   changeSummary,
   changedParts,
@@ -137,6 +138,22 @@ test("messages and change emails go to the right guests", () => {
   assert.deepEqual(messageRecipients(guests, "going_maybe").map((g) => g.name), ["Yes", "Maybe"]);
   assert.deepEqual(messageRecipients(guests, "not_declined").map((g) => g.name), ["Yes", "Maybe", "Invited", "Not sent"]);
   assert.deepEqual(changeRecipients(guests).map((g) => g.name), ["Yes", "Maybe", "Invited"]);
+});
+
+test("a change notice goes to the audience the host picks", () => {
+  const guests = [
+    { name: "Yes", email: "y@example.com", rsvp_status: "yes", invited_at: null },
+    { name: "Waiting", email: "w@example.com", rsvp_status: "waitlist", invited_at: null },
+    { name: "Maybe", email: "m@example.com", rsvp_status: "maybe", invited_at: null },
+    { name: "Invited", email: "i@example.com", rsvp_status: "pending", invited_at: "2026-11-01T00:00:00Z" },
+    { name: "Not sent", email: "n@example.com", rsvp_status: "pending", invited_at: null },
+    { name: "No", email: "no@example.com", rsvp_status: "no", invited_at: "2026-11-01T00:00:00Z" },
+    { name: "No email", email: null, rsvp_status: "no", invited_at: null },
+  ];
+  assert.deepEqual(changeRecipients(guests, "going_maybe").map((g) => g.name), ["Yes", "Waiting", "Maybe"]);
+  assert.deepEqual(changeRecipients(guests, "not_declined").map((g) => g.name), ["Yes", "Waiting", "Maybe", "Invited"]);
+  assert.deepEqual(changeRecipients(guests, "everyone").map((g) => g.name), ["Yes", "Waiting", "Maybe", "Invited", "No"]);
+  assert.deepEqual(changeAudienceCounts(guests), { going_maybe: 3, not_declined: 4, everyone: 5 });
 });
 
 test("only a real change to the date, time or place counts", () => {

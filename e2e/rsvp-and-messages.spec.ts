@@ -1,7 +1,7 @@
 // RSVP questions and messages to guests (issue #100): a wedding asks each
-// person's meal and the plus-ones' names, the host messages everyone going, a
-// new time emails everyone who might come, and the day before, everyone
-// going gets a reminder.
+// person's meal and the plus-ones' names, the host messages everyone going,
+// after a new time the host chooses whom to email, and the day before,
+// everyone going gets a reminder.
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -174,7 +174,7 @@ test("a guest answers a question the host added after they RSVP'd, and changes a
   expect(await emailsTo(host.email)).toHaveLength(hostEmailsBefore);
 });
 
-test("a new time emails everyone who might come, unless the host unticks it", async ({ page }) => {
+test("after a new time or place, the host chooses whether to email guests, and whom", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const emails = { yes: uniqueEmail("yes"), maybe: uniqueEmail("maybe"), invited: uniqueEmail("invited"), no: uniqueEmail("no"), notSent: uniqueEmail("notsent") };
   const invitedAt = new Date().toISOString();
@@ -195,15 +195,22 @@ test("a new time emails everyone who might come, unless the host unticks it", as
       { name: "Not sent", email: emails.notSent },
     ],
   );
+  const changeCount = async () =>
+    (await db.from("event_messages").select("id", { count: "exact", head: true }).eq("event_id", event.id).eq("kind", "change")).count;
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}/edit`);
-  // Typing before the page's scripts load changes nothing, so try until the form notices.
-  await expect(async () => {
-    await page.getByLabel("Starts").fill("15:30");
-    await expect(page.getByRole("checkbox", { name: /Email guests about the new time/ })).toBeChecked({ timeout: 1000 });
-  }).toPass();
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByLabel("Starts").fill("15:30");
   await page.getByRole("button", { name: "Save changes" }).click();
+
+  // Saving emails nobody. The page asks first, starting on everyone who might come.
+  const dialog = page.getByRole("dialog", { name: "Tell guests about the new time?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /Going, maybe and no answer yet/ })).toBeChecked();
+  await page.waitForTimeout(1000);
+  expect((await emailsTo(emails.yes)).map((e) => e.subject)).not.toContain(`New time: ${event.title}`);
+  await dialog.getByRole("button", { name: "Send to 3 guests" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}`);
 
   const subject = `New time: ${event.title}`;
@@ -216,30 +223,36 @@ test("a new time emails everyone who might come, unless the host unticks it", as
   for (const to of [emails.no, emails.notSent]) {
     expect((await emailsTo(to)).map((e) => e.subject)).not.toContain(subject);
   }
-  // The change is logged once the emails are out.
-  await expect(async () => {
-    await page.reload();
-    await expect(page.getByText("New details ·")).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await expect(page.getByText("New details ·")).toBeVisible();
   // And the invitation says what changed, for guests without email (#129).
   await page.goto(`/e/${event.slug}`);
   const updates = page.getByRole("region", { name: "Updates from the host" });
   await expect(updates.getByText(/^New time\. It's now Sunday, March 14, 2027, 3:30/)).toBeVisible();
 
-  // A small fix with the box unticked emails nobody.
+  // Everyone invited includes the guest who said no, but not one never sent the invitation.
   await page.goto(`/dashboard/events/${event.id}/edit`);
-  await expect(async () => {
-    await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake");
-    await expect(page.getByRole("checkbox", { name: /Email guests about the new place/ })).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await page.getByRole("checkbox", { name: /Email guests about the new place/ }).click({ force: true });
-  await expect(page.getByRole("checkbox", { name: /Email guests about the new place/ })).not.toBeChecked();
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake");
   await page.getByRole("button", { name: "Save changes" }).click();
+  const placeDialog = page.getByRole("dialog", { name: "Tell guests about the new place?" });
+  await placeDialog.getByRole("radio", { name: /Everyone invited/ }).check();
+  await placeDialog.getByRole("button", { name: "Send to 4 guests" }).click();
+  await page.waitForURL(`**/dashboard/events/${event.id}`);
+  await waitForEmail(emails.no, `New place: ${event.title}`);
+  expect((await emailsTo(emails.notSent)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
+  expect(await changeCount()).toBe(2);
+
+  // Don't send: a small fix emails nobody and posts nothing.
+  await page.goto(`/dashboard/events/${event.id}/edit`);
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake, north side");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("dialog", { name: "Tell guests about the new place?" }).getByRole("button", { name: "Don't send" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}`);
   await page.waitForTimeout(3000);
-  expect((await emailsTo(emails.yes)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
-  const { count } = await db.from("event_messages").select("id", { count: "exact", head: true }).eq("event_id", event.id);
-  expect(count).toBe(1);
+  const placeEmails = (await emailsTo(emails.yes)).filter((e) => e.subject === `New place: ${event.title}`);
+  expect(placeEmails).toHaveLength(1);
+  expect(await changeCount()).toBe(2);
 });
 
 test("the host messages everyone going, and replies go to the host", async ({ page }) => {
