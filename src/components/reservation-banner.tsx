@@ -8,7 +8,8 @@ import {
   type GiftActions,
   type ReserveItemDialogProps,
 } from "@/components/reserve-item-dialog";
-import { formatReservedUntil, type MyItemGift } from "@/lib/gifts";
+import { ReservedUntil } from "@/components/reserved-until";
+import type { MyItemGift } from "@/lib/gifts";
 
 // Shown at the top of a registry to a guest with a reservation they haven't
 // confirmed, so coming back from the store, or the next day, they don't have
@@ -77,7 +78,7 @@ export function ReservationBanner({
                     {live.gift.reservedUntil ? (
                       <>
                         It&apos;s held for you until{" "}
-                        <span suppressHydrationWarning>{formatReservedUntil(live.gift.reservedUntil)}</span>.{" "}
+                        <ReservedUntil iso={live.gift.reservedUntil} />.{" "}
                       </>
                     ) : null}
                     Did you buy it?

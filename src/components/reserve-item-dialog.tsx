@@ -25,7 +25,6 @@ import { formatPrice } from "@/lib/money";
 import {
   DEFAULT_GIFT_HOLD_HOURS,
   SECRET_GIVER_NAME,
-  formatReservedUntil,
   holdLength,
   type GiftHold,
   type GiftLinkStep,
@@ -33,6 +32,7 @@ import {
 } from "@/lib/gifts";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { ItemPhotoPanel } from "@/components/item-image";
+import { ReservedUntil } from "@/components/reserved-until";
 
 // Giving an item: the guest fills in their details and presses one button,
 // Reserve and buy. That holds the item for as long as the list chose. On the owners' own
@@ -359,7 +359,7 @@ export function ReserveItemDialog({
   const close = () => setOpen(false);
   const errorLine = error ? <p className="text-sm text-error-primary">{error}</p> : null;
   const until = gift?.reservedUntil ? (
-    <span suppressHydrationWarning>{formatReservedUntil(gift.reservedUntil)}</span>
+    <ReservedUntil iso={gift.reservedUntil} />
   ) : null;
   const newTabNote = shopName ? (
     <p className={noteText}>

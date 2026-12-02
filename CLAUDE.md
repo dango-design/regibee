@@ -190,7 +190,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - The gift dialog sends the id of the list the guest is on, and `giftHoldHoursFor` (`src/lib/gift-reservations-server.ts`) uses that list's choice when the item is on it, or the item's home list's otherwise. `reserve_registry_item` takes it as `p_hold_hours` (`20261201233703_gift_hold_hours.sql`). Reservations already made keep the end time they were given.
 - A pg_cron job in Supabase calls `/api/cron/gift-holds` every hour, to release reservations that ran out and send each one's reminder. It reads `site_url` and `cron_secret` from Vault, like the auth email job (see "Account emails"). The daily `/api/cron/gift-reservations` still runs the same work once a day, in case the hourly job isn't set up. Running both is safe: each release and reminder is claimed before its email goes.
 - The one reminder goes out a third of the way from the end of the hold, and at most a day before it ends (`reminderDue`).
-- The guest's dialog shows the end time with the hour (`formatReservedUntil(…, "long")`). Tags and activity lines show only the day ("short"), since they can be drawn on the server, which would show its own time zone's clock.
+- The guest's dialog and the reservation banner show the end time with the hour, through `ReservedUntil` (`src/components/reserved-until.tsx`). The server draws pages in UTC and React keeps the server's text, so `ReservedUntil` shows only the day until the page runs in the browser, then adds the hour. Tags and activity lines show only the day (`formatReservedUntil(…, "short")`). Never show the hour in text the server draws.
 
 ## Gift emails
 
