@@ -33,13 +33,16 @@ import {
   updateEventGuest,
 } from "@/lib/actions/events";
 import {
+  MAX_PARTY_SIZE_LIMIT,
   parseGuestList,
+  peopleCount,
   RSVP_LABELS,
   summarizeRsvps,
   type EventGuest,
   type ParsedGuest,
   type RsvpStatus,
 } from "@/lib/events";
+import { partyLimitFor } from "@/lib/event-rsvp-rules";
 import { canEmail, emailLabel } from "@/lib/guest-emails";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
@@ -60,7 +63,7 @@ export interface GuestManagerActions {
   updateGuest: (
     eventId: string,
     guestId: string,
-    changes: { name: string; email: string | null; phone?: string | null },
+    changes: { name: string; email: string | null; phone?: string | null; maxPartySize?: number | null },
   ) => Promise<ActionResult>;
   /** The host texted the guest their link from their own phone, so they count as invited. */
   markTexted: (eventId: string, guestId: string) => Promise<ActionResult>;
@@ -132,6 +135,12 @@ export interface EventGuestManagerProps {
   spotsLeft?: number | null;
   /** "Hosted by" on the invitation, for the text a host sends a guest. */
   hostedBy?: string | null;
+  /**
+   * For a co-host who can only view (src/lib/event-host-roles.ts): the
+   * counts, filters, guests and their answers, and the CSV, with nothing to
+   * add, send, text or edit.
+   */
+  readOnly?: boolean;
 }
 
 type Filter = "all" | RsvpStatus;
@@ -236,6 +245,7 @@ export function EventGuestManager({
   capacity = null,
   spotsLeft = null,
   hostedBy = null,
+  readOnly = false,
 }: EventGuestManagerProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...actionOverrides };
@@ -581,7 +591,7 @@ export function EventGuestManager({
       ))}
 
       {/* Sending */}
-      {(notSent > 0 || remindable.length > 0) && (
+      {!readOnly && (notSent > 0 || remindable.length > 0) && (
         <div className="rounded-2xl bg-brand-primary p-4">
           {confirming ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -658,7 +668,7 @@ export function EventGuestManager({
         </div>
       )}
 
-      {addFirst && addSection}
+      {!readOnly && addFirst && addSection}
 
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
@@ -668,12 +678,14 @@ export function EventGuestManager({
           </h2>
           {guests.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => setSavingGroup(true)}>
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="size-4" />
-                  Save as a group
-                </span>
-              </Button>
+              {!readOnly && (
+                <Button variant="outline" size="sm" onClick={() => setSavingGroup(true)}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="size-4" />
+                    Save as a group
+                  </span>
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={() => downloadCsv(guests, { askKids, hasExchange, signups, questions })}>
                 <span className="inline-flex items-center gap-1.5">
                   <Download className="size-4" />
@@ -713,9 +725,9 @@ export function EventGuestManager({
             <CardContent className="flex flex-col items-center justify-center py-12 text-center">
               <UserPlus aria-hidden="true" className="size-8 text-brand-tertiary" />
               <p className="mt-3 font-medium">No guests yet</p>
-              <p className="mt-1 max-w-sm text-sm text-tertiary">
-                Add guests above, or share the event link.
-              </p>
+              {!readOnly && (
+                <p className="mt-1 max-w-sm text-sm text-tertiary">Add guests above, or share the event link.</p>
+              )}
             </CardContent>
           </Card>
         ) : shown.length === 0 ? (
@@ -732,13 +744,13 @@ export function EventGuestManager({
                 questions={questions}
                 signups={signups}
                 followActions={followActions}
-                onEdit={() => setEditingId(guest.id)}
+                onEdit={readOnly ? undefined : () => setEditingId(guest.id)}
               />
             ))}
           </ul>
         )}
 
-        {withoutEmail > 0 && (
+        {!readOnly && withoutEmail > 0 && (
           <p className="mt-3 text-sm text-tertiary">
             {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text
             or copy their RSVP link from Edit.
@@ -746,7 +758,7 @@ export function EventGuestManager({
         )}
       </section>
 
-      {!addFirst && addSection}
+      {!readOnly && !addFirst && addSection}
 
       {editingGuest && (
         <GuestDialog
@@ -825,7 +837,8 @@ function GuestRow({
   questions: RsvpQuestion[];
   signups?: Record<string, string[]>;
   followActions?: FollowActions;
-  onEdit: () => void;
+  /** Left out for a co-host who can only view. */
+  onEdit?: () => void;
 }) {
   return (
     <li className="flex items-start gap-3 p-4">
@@ -861,6 +874,7 @@ function GuestRow({
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
+          {guest.max_party_size ? ` · Can RSVP for ${peopleCount(guest.max_party_size)}` : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -893,9 +907,11 @@ function GuestRow({
           {...followActions}
         />
       )}
-      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
-        <Pencil className="size-4" />
-      </Button>
+      {onEdit && (
+        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
+          <Pencil className="size-4" />
+        </Button>
+      )}
     </li>
   );
 }
@@ -994,6 +1010,10 @@ function GuestDialog({
   const [phone, setPhone] = useState(guest.phone ?? "");
   const [status, setStatus] = useState<RsvpStatus>(guest.rsvp_status);
   const [partySize, setPartySize] = useState(String(Math.max(guest.party_size, 1)));
+  // "event" uses the event's limit. A number is this guest's own.
+  const [partyLimit, setPartyLimit] = useState(guest.max_party_size ? String(guest.max_party_size) : "event");
+  const ownLimit = partyLimit === "event" ? null : Number(partyLimit);
+  const limit = partyLimitFor(maxPartySize, ownLimit);
   const [busy, setBusy] = useState<"save" | "send" | "remove" | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -1005,7 +1025,8 @@ function GuestDialog({
   const detailsChanged =
     name.trim() !== guest.name ||
     (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
-    (phone.trim() || null) !== (guest.phone ?? null);
+    (phone.trim() || null) !== (guest.phone ?? null) ||
+    ownLimit !== (guest.max_party_size ?? null);
   // Opens the host's messaging app with the guest's own link in a text
   // (src/lib/text-invites.ts). Regibee sends nothing itself.
   const textHref = smsLink(
@@ -1033,6 +1054,7 @@ function GuestDialog({
         name,
         email: email.trim() || null,
         phone: phone.trim() || null,
+        maxPartySize: ownLimit,
       });
       if (result.error) {
         setError(result.error);
@@ -1122,6 +1144,18 @@ function GuestDialog({
               maxLength={40}
               hint="For texting them their link. Only hosts see it."
             />
+            <SelectField
+              label="Can RSVP for"
+              value={partyLimit}
+              onChange={setPartyLimit}
+              options={[
+                { value: "event", label: `${peopleCount(maxPartySize)} (event's limit)` },
+                ...Array.from({ length: MAX_PARTY_SIZE_LIMIT }, (_, i) => ({
+                  value: String(i + 1),
+                  label: peopleCount(i + 1),
+                })),
+              ]}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
@@ -1142,12 +1176,13 @@ function GuestDialog({
                 label: RSVP_LABELS[value],
               }))}
             />
-            {(status === "yes" || status === "maybe" || status === "waitlist") && maxPartySize > 1 && (
+            {(status === "yes" || status === "maybe" || status === "waitlist") &&
+              (limit > 1 || guest.party_size > 1) && (
               <QuantityField
                 label="People"
                 value={Number(partySize)}
                 onChange={(value) => setPartySize(String(value))}
-                max={Math.max(maxPartySize, guest.party_size)}
+                max={Math.max(limit, guest.party_size)}
               />
             )}
           </div>

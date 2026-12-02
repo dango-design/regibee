@@ -4,6 +4,7 @@ import {
   admitRsvp,
   cleanVideoUrl,
   goingCount,
+  partyLimitFor,
   readCapacity,
   rsvpClosedReason,
   spotsLeft,
@@ -99,4 +100,11 @@ test("a link for joining online gets https and must be a web address", () => {
   assert.equal(cleanVideoUrl("javascript:alert(1)"), "invalid");
   assert.equal(cleanVideoUrl("not a link"), "invalid");
   assert.equal(videoHost("https://www.zoom.us/j/1"), "zoom.us");
+});
+
+test("a guest's own party limit wins over the event's", () => {
+  assert.equal(partyLimitFor(2, null), 2);
+  assert.equal(partyLimitFor(2, undefined), 2);
+  assert.equal(partyLimitFor(1, 4), 4);
+  assert.equal(partyLimitFor(6, 1), 1);
 });
