@@ -1,4 +1,4 @@
-// A birthday, shown as a row: "Birthday · March 14 ›". A tap opens a sheet
+// A birthday, shown as a row under its heading: "March 14 ›". A tap opens a sheet
 // with month and day wheels, Done, and Remove birthday. The website's
 // BirthdayField (src/components/birthday-field.tsx) does the same with a
 // dialog.
@@ -57,13 +57,11 @@ export function BirthdayRow({
         }}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}
       >
-        <Text variant="callout" style={{ flex: 1 }}>
-          {label}
+        {/* The part's heading already says whose birthday it is. */}
+        <Text variant="callout" tone={value ? "primary" : "tint"} style={{ flex: 1 }}>
+          {value ? formatBirthday(value) : "Add a birthday"}
         </Text>
         {trailing}
-        <Text variant="callout" tone={value ? "secondary" : "tertiary"}>
-          {value ? formatBirthday(value) : "Add"}
-        </Text>
         <Icon name="chevronRight" size={14} color={theme.textTertiary} />
       </Pressable>
 
