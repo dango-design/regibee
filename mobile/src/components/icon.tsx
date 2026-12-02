@@ -83,6 +83,11 @@ const ICONS = {
   folder: { ios: "folder", android: "folder" },
   addToList: { ios: "plus.square.on.square", android: "library_add" },
   moveToList: { ios: "arrow.right.square", android: "drive_file_move" },
+  extension: { ios: "puzzlepiece.extension", android: "extension" },
+  phone: { ios: "iphone", android: "smartphone" },
+  moon: { ios: "moon", android: "dark_mode" },
+  lightbulb: { ios: "lightbulb", android: "lightbulb" },
+  palette: { ios: "paintpalette", android: "palette" },
 } as const satisfies Record<string, { ios: string; android: string }>;
 
 export type IconName = keyof typeof ICONS;

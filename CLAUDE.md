@@ -502,7 +502,8 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - Closing the box saves the newest update's date in the browser's localStorage (`regibee_updates_seen`), so each browser shows it once. Updates from before an account was made don't show, so a new account sees nothing.
 - A big update can carry a `link`, shown under its sentence. The Android card's asks to join the test on Google Play by email (`ANDROID_BETA_EMAIL`).
 - Changing a line doesn't reopen the box for people who closed it. Only a newer line does.
-- The phone app doesn't show it yet.
+- The phone app shows the same updates as a What's new screen (`mobile/src/app/whats-new.tsx`). Home opens it once when the account has updates it hasn't seen (`useWhatsNew` in `mobile/src/lib/whats-new.ts`). It uses the same rules, and `created_at` from the account's session as the website does. Closing it saves the newest update's date on the phone, per account, so each phone shows it once. The app gets a new line with the next app update, and Home opens the screen then.
+- Write each line for the website. When the app can't do it, add `app: false`, which leaves it out of the app, such as the Chrome extension or the Appearance menu. When the app does it another way, `app: { title, body }` gives the app's words (`appUpdates`).
 
 ## Issues and follow-ups
 

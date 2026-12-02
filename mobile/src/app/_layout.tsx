@@ -127,6 +127,8 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="saved-item" options={{ presentation: "formSheet", title: "Lists", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true }} />
           <Stack.Screen name="place-items" options={{ presentation: "modal", title: "Add to list" }} />
           <Stack.Screen name="share" options={{ presentation: "modal", title: "Add to Regibee", gestureEnabled: false }} />
+          {/* Home opens it once when there are updates the account hasn't seen. */}
+          <Stack.Screen name="whats-new" options={{ presentation: "modal", title: "What's new" }} />
         </Stack.Protected>
         {/* Signed in or out: a link to a list or an invitation opens here
             either way. Signed out, the page shows as it does to guests. */}
