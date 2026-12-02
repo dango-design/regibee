@@ -9,6 +9,7 @@ import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
+import type { CoHostRole, EventHostRole } from "./event-host-roles";
 
 /** An event's card on the Events tab. */
 export interface EventsTabCard {
@@ -90,6 +91,8 @@ export interface EventPageHost {
   userId: string;
   name: string;
   isOwner: boolean;
+  /** "owner", or the co-host's role. Missing from older servers, where every co-host could edit. */
+  role?: EventHostRole;
 }
 
 /** A co-host invitation that hasn't expired. */
@@ -98,6 +101,8 @@ export interface EventPageHostInvite {
   email: string | null;
   token: string;
   expires_at: string;
+  /** What they'll be able to do. Missing from older servers, where every co-host could edit. */
+  role?: CoHostRole;
 }
 
 /** Someone the host follows, to add to the guest list (inviteFollowedPeople). */
@@ -112,8 +117,14 @@ export interface InvitablePerson {
 
 export interface EventPageData {
   event: EventDetails & { remind_day_before?: boolean | null; rsvp_questions?: unknown };
-  /** The viewer made the event. Co-hosts can do almost everything else. */
+  /** The viewer owns the event. Co-hosts who can edit can do almost everything else. */
   isOwner: boolean;
+  /**
+   * The viewer's part: "owner", or their role as a co-host
+   * (src/lib/event-host-roles.ts). With "view", the page shows everything
+   * read-only. Missing from older servers, where every co-host could edit.
+   */
+  role?: EventHostRole;
   viewerId: string;
   /** Where guests' replies to invitations go. */
   replyToEmail: string | null;

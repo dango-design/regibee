@@ -161,6 +161,12 @@ export interface EventGuestManagerProps {
   hostedBy?: string | null;
   /** The event's guest tags. Each guest's tag_ids point at them. Only hosts see them. */
   tags?: GuestTag[];
+  /**
+   * For a co-host who can only view (src/lib/event-host-roles.ts): the
+   * counts, filters, guests and their answers, and the CSV, with nothing to
+   * add, send, text or edit.
+   */
+  readOnly?: boolean;
 }
 
 type Filter = "all" | RsvpStatus;
@@ -275,6 +281,7 @@ export function EventGuestManager({
   spotsLeft = null,
   hostedBy = null,
   tags = [],
+  readOnly = false,
 }: EventGuestManagerProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...actionOverrides };
@@ -633,7 +640,7 @@ export function EventGuestManager({
       ))}
 
       {/* Sending */}
-      {(notSent > 0 || remindable.length > 0) && (
+      {!readOnly && (notSent > 0 || remindable.length > 0) && (
         <div className="rounded-2xl bg-brand-primary p-4">
           {confirming ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -710,7 +717,7 @@ export function EventGuestManager({
         </div>
       )}
 
-      {addFirst && addSection}
+      {!readOnly && addFirst && addSection}
 
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
@@ -720,26 +727,30 @@ export function EventGuestManager({
           </h2>
           {guests.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant={selecting ? "default" : "outline"}
-                size="sm"
-                aria-pressed={selecting}
-                onClick={() => {
-                  setSelecting(!selecting);
-                  setSelected(new Set());
-                }}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <ListChecks className="size-4" />
-                  {selecting ? "Done" : "Select"}
-                </span>
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setSavingGroup(true)}>
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="size-4" />
-                  Save as a group
-                </span>
-              </Button>
+              {!readOnly && (
+                <Button
+                  variant={selecting ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={selecting}
+                  onClick={() => {
+                    setSelecting(!selecting);
+                    setSelected(new Set());
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <ListChecks className="size-4" />
+                    {selecting ? "Done" : "Select"}
+                  </span>
+                </Button>
+              )}
+              {!readOnly && (
+                <Button variant="outline" size="sm" onClick={() => setSavingGroup(true)}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="size-4" />
+                    Save as a group
+                  </span>
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -785,12 +796,14 @@ export function EventGuestManager({
                   onChange={setTagFilter}
                   options={tagFilterOptions(tags, guests)}
                 />
-                <Button variant="ghost" size="sm" onClick={() => setManagingTags(true)}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Tag className="size-4" />
-                    Edit tags
-                  </span>
-                </Button>
+                {!readOnly && (
+                  <Button variant="ghost" size="sm" onClick={() => setManagingTags(true)}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Tag className="size-4" />
+                      Edit tags
+                    </span>
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -836,9 +849,9 @@ export function EventGuestManager({
             <CardContent className="flex flex-col items-center justify-center py-12 text-center">
               <UserPlus aria-hidden="true" className="size-8 text-brand-tertiary" />
               <p className="mt-3 font-medium">No guests yet</p>
-              <p className="mt-1 max-w-sm text-sm text-tertiary">
-                Add guests above, or share the event link.
-              </p>
+              {!readOnly && (
+                <p className="mt-1 max-w-sm text-sm text-tertiary">Add guests above, or share the event link.</p>
+              )}
             </CardContent>
           </Card>
         ) : shown.length === 0 ? (
@@ -856,7 +869,7 @@ export function EventGuestManager({
                 signups={signups}
                 tags={tags}
                 followActions={followActions}
-                onEdit={() => setEditingId(guest.id)}
+                onEdit={readOnly ? undefined : () => setEditingId(guest.id)}
                 selecting={selecting}
                 selected={selected.has(guest.id)}
                 onSelect={(on) =>
@@ -872,7 +885,7 @@ export function EventGuestManager({
           </ul>
         )}
 
-        {withoutEmail > 0 && (
+        {!readOnly && withoutEmail > 0 && (
           <p className="mt-3 text-sm text-tertiary">
             {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text
             or copy their RSVP link from Edit.
@@ -880,7 +893,7 @@ export function EventGuestManager({
         )}
       </section>
 
-      {!addFirst && addSection}
+      {!readOnly && !addFirst && addSection}
 
       {editingGuest && (
         <GuestDialog
@@ -977,7 +990,8 @@ function GuestRow({
   signups?: Record<string, string[]>;
   tags: GuestTag[];
   followActions?: FollowActions;
-  onEdit: () => void;
+  /** Left out for a co-host who can only view. */
+  onEdit?: () => void;
   selecting: boolean;
   selected: boolean;
   onSelect: (selected: boolean) => void;
@@ -1062,9 +1076,11 @@ function GuestRow({
           {...followActions}
         />
       )}
-      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
-        <Pencil className="size-4" />
-      </Button>
+      {onEdit && (
+        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
+          <Pencil className="size-4" />
+        </Button>
+      )}
     </li>
   );
 }

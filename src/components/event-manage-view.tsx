@@ -6,6 +6,12 @@
 // With `readOnly`, everything is shown but nothing can be clicked
 // (src/components/read-only.tsx), except Preview, which opens the guests'
 // page.
+//
+// A co-host who can only view (data.role "view", src/lib/event-host-roles.ts)
+// gets the same page read-only too, with a few differences: the guest list
+// keeps its filters and CSV, the Hosts card lets them leave, Copy link works,
+// and the buttons that only lead to changes (Edit, More actions, adding a
+// picture, gifts or a sign-up sheet) are left out instead of turned off.
 
 import Link from "next/link";
 import { cancellationRecipients } from "@/lib/event-updates";
@@ -27,6 +33,7 @@ import { editSectionHref } from "@/lib/edit-event-sections";
 import { cx } from "@/lib/utils/cx";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { ReadOnly } from "@/components/read-only";
+import { canEditEvent, pageRole } from "@/lib/event-host-roles";
 import type { EventPageData } from "@/lib/events-page-types";
 
 export function EventManageView({
@@ -63,6 +70,7 @@ export function EventManageView({
     time,
     comments,
   } = data;
+  const viewOnly = !readOnly && !canEditEvent(pageRole(data));
   const theme = eventTheme(event.event_type);
   const publicPath = `/e/${event.slug}`;
   // Links to a part of the event go straight to its section of the edit page.
@@ -118,6 +126,7 @@ export function EventManageView({
               </span>
             </a>
           </Button>
+          {!viewOnly && (
           <ReadOnly on={readOnly} className="contents">
           <Button variant="outline" asChild>
             <Link href={editPath}>
@@ -137,8 +146,15 @@ export function EventManageView({
             />
           </div>
           </ReadOnly>
+          )}
         </div>
       </div>
+
+      {viewOnly && (
+        <p className="mt-6 rounded-xl bg-secondary p-4 text-sm text-secondary">
+          You can see this event but not change it. Ask the owner if you need to edit.
+        </p>
+      )}
 
       {event.cancelled_at && (
         <ReadOnly on={readOnly}>
@@ -146,7 +162,7 @@ export function EventManageView({
         </ReadOnly>
       )}
 
-      {image === "failed" && (
+      {image === "failed" && !viewOnly && (
         <p role="alert" className="mt-6 rounded-xl bg-error-secondary p-4 text-sm text-error-primary">
           The invitation picture didn&apos;t upload.{" "}
           <Link href={editSectionHref(editPath, "invitation")} className="font-medium underline">
@@ -159,6 +175,7 @@ export function EventManageView({
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]" inert={readOnly || undefined}>
         <div className="flex min-w-0 flex-col gap-6">
           {exchange && status && (
+            <ReadOnly on={viewOnly}>
             <ExchangeManager
               eventId={event.id}
               exchange={exchange}
@@ -167,14 +184,17 @@ export function EventManageView({
               exclusions={exclusions}
               editHref={editSectionHref(editPath, "exchange")}
             />
+            </ReadOnly>
           )}
           {signupSheet && (
-            <SignupSheetManager
-              eventId={event.id}
-              sheet={signupSheet.sheet}
-              rows={signupSheet.rows}
-              mealTrain={mealTrain}
-            />
+            <ReadOnly on={viewOnly}>
+              <SignupSheetManager
+                eventId={event.id}
+                sheet={signupSheet.sheet}
+                rows={signupSheet.rows}
+                mealTrain={mealTrain}
+              />
+            </ReadOnly>
           )}
           <EventGuestManager
             eventId={event.id}
@@ -195,6 +215,7 @@ export function EventManageView({
             spotsLeft={spotsLeft(event.capacity, guests)}
             hostedBy={event.hosted_by}
             tags={data.tags ?? []}
+            readOnly={viewOnly}
           />
           {comments && (
             <EventComments
@@ -212,6 +233,8 @@ export function EventManageView({
             {event.image_url ? (
               // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
               <img src={event.image_url} alt={`${event.title} invitation`} className="block h-auto w-full" />
+            ) : viewOnly ? (
+              <div className={cx("px-4 py-10 text-center text-sm text-tertiary", theme.bg)}>No invitation picture yet</div>
             ) : (
               <Link
                 href={editSectionHref(editPath, "invitation")}
@@ -267,29 +290,33 @@ export function EventManageView({
                       </p>
                     ))}
                     {event.gift_note && <p className="text-sm whitespace-pre-line text-secondary">{event.gift_note}</p>}
-                    <Link href={editSectionHref(editPath, "gifts")} className="text-sm font-medium text-brand-tertiary hover:underline">
-                      {registries.length > 0 || event.gift_note ? "Change gifts" : "Link a registry or add a gift note"}
-                    </Link>
+                    {!viewOnly && (
+                      <Link href={editSectionHref(editPath, "gifts")} className="text-sm font-medium text-brand-tertiary hover:underline">
+                        {registries.length > 0 || event.gift_note ? "Change gifts" : "Link a registry or add a gift note"}
+                      </Link>
+                    )}
                   </div>
                 </div>
               </CardContent>
             </Card>
           )}
 
-          <GuestMessages
-            eventId={event.id}
-            eventTitle={event.title}
-            counts={audienceCounts}
-            tags={data.tags ?? []}
-            tagCounts={data.tagAudienceCounts ?? {}}
-            messages={messages}
-            remindDayBefore={event.remind_day_before ?? true}
-            editHref={editSectionHref(editPath, "rsvps")}
-          />
+          <ReadOnly on={viewOnly}>
+            <GuestMessages
+              eventId={event.id}
+              eventTitle={event.title}
+              counts={audienceCounts}
+              tags={data.tags ?? []}
+              tagCounts={data.tagAudienceCounts ?? {}}
+              messages={messages}
+              remindDayBefore={event.remind_day_before ?? true}
+              editHref={editSectionHref(editPath, "rsvps")}
+            />
+          </ReadOnly>
 
           <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={data.viewerId} />
 
-          {(!showGiftsCard || !signupSheet) && (
+          {!viewOnly && (!showGiftsCard || !signupSheet) && (
             <div className="flex flex-col items-start gap-2">
               {!showGiftsCard && (
                 <Link

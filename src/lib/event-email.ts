@@ -1,7 +1,7 @@
 import { getMailer, sendEmail } from "./mailer";
 import { supabaseAdmin } from "./supabase-admin";
 import { formatEventDate, type EventDetails, type EventGuest, type GiftExchange } from "./events";
-import { coHostInviteHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "./event-email-templates";
+import { coHostInviteHtml, eventHandedOffHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
@@ -83,6 +83,7 @@ export async function sendCoHostInvite(opts: {
   inviterName: string;
   eventTitle: string;
   token: string;
+  role?: "edit" | "view";
 }) {
   try {
     await sendEmail({
@@ -93,10 +94,36 @@ export async function sendCoHostInvite(opts: {
         inviterName: opts.inviterName,
         eventTitle: opts.eventTitle,
         inviteUrl: `${siteUrl()}/host-invite/${opts.token}`,
+        role: opts.role,
       }),
     });
   } catch (err) {
     console.error("[email] Failed to send co-host invite:", err);
+  }
+}
+
+/** Tells the new owner of an event that it was handed to them. */
+export async function sendEventHandedOff(opts: {
+  toEmail: string;
+  fromName: string;
+  eventId: string;
+  eventTitle: string;
+  eventDate: string | null;
+}) {
+  try {
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
+      subject: `${opts.fromName} made you the host of ${opts.eventTitle}`,
+      html: eventHandedOffHtml({
+        fromName: opts.fromName,
+        eventTitle: opts.eventTitle,
+        eventDate: opts.eventDate ? formatEventDate(opts.eventDate) : null,
+        eventUrl: `${siteUrl()}/dashboard/events/${opts.eventId}`,
+      }),
+    });
+  } catch (err) {
+    console.error("[email] Failed to send the hand-off email:", err);
   }
 }
 

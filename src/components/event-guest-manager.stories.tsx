@@ -450,6 +450,23 @@ export const WithTags: Story = {
 };
 
 /**
+ * A co-host who can only view sees the tags and can filter by them, but has
+ * no Select or Edit tags.
+ */
+export const ViewOnlyWithTags: Story = {
+  args: { guests: taggedGuests, tags: sampleTags, readOnly: true },
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("Family").length).toBeGreaterThan(0);
+    await expect(canvas.getByRole("button", { name: /Tag$/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit tags" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit Elphaba Thropp" })).not.toBeInTheDocument();
+  },
+};
+
+/**
  * Filtered to "Family": only their rows show, and the RSVP filters count
  * them alone. Download CSV adds a Tags column.
  */

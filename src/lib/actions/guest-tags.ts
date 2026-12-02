@@ -3,14 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { getEventForManager } from "@/lib/events-server";
 import { MAX_GUESTS_PER_EVENT } from "@/lib/events";
 import { ensureEventTags } from "@/lib/guest-tags-server";
 import { cleanTagName, findTag, tagNameProblem, type GuestTag } from "@/lib/guest-tags";
 
 // Guest tags (src/lib/guest-tags.ts): a host tags guests, and renames or
-// deletes a tag for the whole event. Only the event's owner and co-hosts can
-// do any of it. Guests never see their tags, so nothing here emails anyone,
+// deletes a tag for the whole event. Only the event's owner and co-hosts who
+// can edit can do any of it. Guests never see their tags, so nothing here emails anyone,
 // changes the invitation, or tells PostHog.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
@@ -22,6 +23,8 @@ async function requireHost(eventId: string) {
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
+  // A co-host who can only view sees tags but can't change them.
+  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
   return { error: null, event: found.event } as const;
 }
 

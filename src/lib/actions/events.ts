@@ -14,6 +14,7 @@ import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } f
 import { notEnoughLeftMessage, partlySentMessage } from "@/lib/account-levels";
 import {
   canManageRegistry,
+  getEventForEditor,
   getEventForManager,
   getEventGuests,
   getEventRegistries,
@@ -109,6 +110,7 @@ import {
   notifyGiverOfWishlist,
   notifyRegistryLinked,
   sendCoHostInvite,
+  sendEventHandedOff,
   sendExchangeAssignments,
   sendListRequest,
 } from "@/lib/event-email";
@@ -122,16 +124,24 @@ import {
   type GiftPlan,
 } from "@/lib/occasions";
 import { insertRegistry } from "@/lib/registry-create";
+import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
 // ── Access ───────────────────────────────────────────────────
 
-async function requireEventManager(eventId: string) {
+/**
+ * The signed-in account and the event, when they host it. Every action that
+ * changes an event goes through here. By default it refuses a co-host who
+ * can only view (src/lib/event-host-roles.ts). Pass "view" only for what a
+ * view-only co-host may do: leaving the event.
+ */
+async function requireEventManager(eventId: string, need: "edit" | "view" = "edit") {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
+  if (need === "edit" && !found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
   return { error: null, user, ...found } as const;
 }
 
@@ -540,7 +550,7 @@ export async function lookupRegistryLink(
 export async function unlinkRegistryFromEvent(eventId: string, registryId: string): Promise<Result> {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." };
-  const managesEvent = await getEventForManager(eventId, user.id);
+  const managesEvent = await getEventForEditor(eventId, user.id);
   if (!managesEvent && !(await canManageRegistry(user.id, registryId))) {
     return { error: "You can't change this event's registries." };
   }
@@ -1974,12 +1984,20 @@ function generateInviteToken(): string {
   return crypto.randomBytes(24).toString("hex");
 }
 
-/** Emails someone an invitation to co-host. */
-export async function inviteCoHost(eventId: string, email: string): Promise<Result> {
+/** A role sent by the page. Older app builds send none, and their co-hosts can edit, as before roles. */
+function roleArg(role: unknown): CoHostRole | { error: string } {
+  if (role === undefined || role === null) return "edit";
+  return isCoHostRole(role) ? role : { error: "Choose what they can do." };
+}
+
+/** Emails someone an invitation to co-host, with the role they'll get. */
+export async function inviteCoHost(eventId: string, email: string, role?: CoHostRole): Promise<Result> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   const address = email.trim().toLowerCase();
   if (!isEmail(address)) return { error: "That email address doesn't look right." };
+  const chosen = roleArg(role);
+  if (typeof chosen !== "string") return chosen;
 
   const reservation = await reserveEmails(access.user.id, "co_host_invite", 1);
   if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
@@ -1987,26 +2005,30 @@ export async function inviteCoHost(eventId: string, email: string): Promise<Resu
   const token = generateInviteToken();
   const { error } = await supabaseAdmin
     .from("event_host_invites")
-    .insert({ event_id: eventId, invited_by: access.user.id, email: address, token });
+    .insert({ event_id: eventId, invited_by: access.user.id, email: address, token, role: chosen });
   if (error) {
     await settleEmails(reservation, 0);
     return { error: "The invitation wasn't saved. Try again." };
   }
 
   const hostName = await hostNameFor(access.event, access.user.id);
-  after(() => sendCoHostInvite({ toEmail: address, inviterName: hostName, eventTitle: access.event.title, token }));
+  after(() =>
+    sendCoHostInvite({ toEmail: address, inviterName: hostName, eventTitle: access.event.title, token, role: chosen }),
+  );
   revalidateEvent(access.event);
   return { error: null };
 }
 
-/** A co-host link the host sends themselves. Anyone who opens it before it expires can co-host. */
-export async function createCoHostLink(eventId: string): Promise<Result<{ token: string }>> {
+/** A co-host link the host sends themselves. Anyone who opens it before it expires co-hosts with its role. */
+export async function createCoHostLink(eventId: string, role?: CoHostRole): Promise<Result<{ token: string }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
+  const chosen = roleArg(role);
+  if (typeof chosen !== "string") return chosen;
   const token = generateInviteToken();
   const { error } = await supabaseAdmin
     .from("event_host_invites")
-    .insert({ event_id: eventId, invited_by: access.user.id, email: null, token });
+    .insert({ event_id: eventId, invited_by: access.user.id, email: null, token, role: chosen });
   if (error) return { error: "The link wasn't made. Try again." };
   revalidateEvent(access.event);
   return { error: null, token };
@@ -2020,18 +2042,82 @@ export async function revokeCoHostInvite(eventId: string, inviteId: string): Pro
   return { error: null };
 }
 
-/** The owner removes a co-host, or a co-host leaves. Nobody removes the owner. */
+/** The owner removes a co-host, or a co-host of either role leaves. Nobody removes the owner. */
 export async function removeCoHost(eventId: string, userId: string): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  // A co-host who can only view may leave. Only the owner, who can always
+  // edit, removes anyone else.
+  const access = await requireEventManager(eventId, "view");
   if (access.error !== null) return { error: access.error };
   if (userId === access.event.owner_id) return { error: "The person who made the event can't be removed." };
   if (!access.isOwner && userId !== access.user.id) {
-    return { error: "Only the person who made the event can remove other co-hosts." };
+    return { error: "Only the event's owner can remove other co-hosts." };
   }
   const { error } = await supabaseAdmin.from("event_hosts").delete().eq("event_id", eventId).eq("user_id", userId);
   if (error) return { error: "That didn't work. Try again." };
   revalidateEvent(access.event);
   if (userId === access.user.id) redirect("/dashboard/events");
+  return { error: null };
+}
+
+/** The owner changes what a co-host can do. */
+export async function setCoHostRole(eventId: string, userId: string, role: CoHostRole): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (!access.isOwner) return { error: "Only the event's owner can change what co-hosts can do." };
+  if (!isCoHostRole(role)) return { error: "Choose what they can do." };
+  if (userId === access.event.owner_id) return { error: "The owner can always edit." };
+  const { data, error } = await supabaseAdmin
+    .from("event_hosts")
+    .update({ role })
+    .eq("event_id", eventId)
+    .eq("user_id", userId)
+    .select("user_id");
+  if (error) return { error: "That didn't work. Try again." };
+  if (!data || data.length === 0) return { error: "They aren't a co-host anymore. Refresh the page." };
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/**
+ * The owner makes a co-host the event's owner. The old owner stays on as a
+ * co-host who can edit. Emails the new owner. Only the owner can cancel or
+ * delete an event, so the page asks first.
+ */
+export async function handOffEvent(eventId: string, userId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (!access.isOwner) return { error: "Only the event's owner can hand it to someone else." };
+  if (!canHandOffTo(access.role, { isOwner: userId === access.event.owner_id, isViewer: userId === access.user.id })) {
+    return { error: "Choose a co-host to hand it to." };
+  }
+
+  const { data: changed, error } = await supabaseAdmin.rpc("hand_off_event", {
+    p_event_id: eventId,
+    p_from: access.user.id,
+    p_to: userId,
+  });
+  if (error) {
+    console.error("[events] Failed to hand off an event:", error);
+    return { error: "That didn't work. Refresh the page and try again." };
+  }
+  if (!changed) return { error: "They aren't a co-host anymore. Refresh the page." };
+
+  const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", access.user.id).maybeSingle();
+  const fromName = (profile?.full_name as string | null)?.trim() || "The host";
+  const event = access.event;
+  after(async () => {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const toEmail = data.user?.email;
+    if (!toEmail) return;
+    await sendEventHandedOff({
+      toEmail,
+      fromName,
+      eventId: event.id,
+      eventTitle: event.title,
+      eventDate: event.event_date,
+    });
+  });
+  revalidateEvent(access.event);
   return { error: null };
 }
 
@@ -2042,7 +2128,7 @@ export async function acceptCoHostInvite(token: string): Promise<Result<{ eventI
 
   const { data: invite } = await supabaseAdmin
     .from("event_host_invites")
-    .select("id, event_id, email, expires_at")
+    .select("id, event_id, email, expires_at, role")
     .eq("token", token)
     .maybeSingle();
   if (!invite || Date.parse(invite.expires_at) < Date.now()) {
@@ -2052,9 +2138,16 @@ export async function acceptCoHostInvite(token: string): Promise<Result<{ eventI
   if (!event) return { error: "That event doesn't exist anymore." };
 
   if (event.owner_id !== user.id) {
-    const { error: insertError } = await supabaseAdmin
-      .from("event_hosts")
-      .upsert({ event_id: event.id, user_id: user.id }, { ignoreDuplicates: true });
+    const role = readCoHostRole(invite.role);
+    // Someone who already co-hosts keeps their role, except that an
+    // invitation to edit lets a co-host who could only view edit. An
+    // invitation never takes away what someone could do.
+    const { error: insertError } =
+      role === "edit"
+        ? await supabaseAdmin.from("event_hosts").upsert({ event_id: event.id, user_id: user.id, role: "edit" })
+        : await supabaseAdmin
+            .from("event_hosts")
+            .upsert({ event_id: event.id, user_id: user.id, role: "view" }, { ignoreDuplicates: true });
     if (insertError) return { error: "That didn't work. Try again." };
   }
   // An emailed invitation is for one person. A shared link keeps working until it expires.
@@ -2073,7 +2166,7 @@ export async function copyGuestsFromEvent(
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
-  if (!(await getEventForManager(sourceEventId, access.user.id))) {
+  if (!(await getEventForEditor(sourceEventId, access.user.id))) {
     return { error: "You can only copy guests from an event you host." };
   }
   const source = await getEventGuests(sourceEventId);

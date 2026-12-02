@@ -8,6 +8,7 @@ import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Share, StyleSheet, View } from "react-native";
 
+import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData } from "@shared/events-page-types";
 import {
   exchangeKind,
@@ -118,6 +119,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const theme = useTheme();
   const { run } = useRunEventAction();
   const { event, guests } = data;
+  // A co-host who can only view sees the counts, filters, guests and answers,
+  // with nothing to add, send, text or edit, like the website. They see tags
+  // too, but can't change them.
+  const viewOnly = !canEditEvent(pageRole(data));
   // Guest tags (src/lib/guest-tags.ts). Builds of the website before tags send none.
   const tags = data.tags ?? [];
   const [chosenTag, setTagFilter] = useState<TagFilter>(ALL_TAGS);
@@ -628,7 +633,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             if (texted > 0) setMessage({ text: `Marked ${texted === 1 ? "1 guest" : `${texted} guests`} as invited`, error: false });
           }}
         />
-      ) : notSent > 0 || remindable.length > 0 ? (
+      ) : !viewOnly && (notSent > 0 || remindable.length > 0) ? (
         <Card>
           <Text variant="subhead" style={{ fontWeight: "600" }}>
             {notSent > 0
@@ -670,8 +675,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         </Card>
       ) : null}
 
-      {addFirst ? addSection : null}
-      {addFirst ? followedPicker : null}
+      {addFirst && !viewOnly ? addSection : null}
+      {addFirst && !viewOnly ? followedPicker : null}
 
       {noticeByAdd ? null : notice}
 
@@ -682,16 +687,20 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           </Text>
           {guests.length > 0 ? (
             <View style={{ flexDirection: "row", gap: 4 }}>
-              <Button
-                title={selecting ? "Done" : "Select"}
-                size="small"
-                variant="ghost"
-                onPress={() => {
-                  setSelecting(!selecting);
-                  setSelected(new Set());
-                }}
-              />
-              <Button title="Save as a group" size="small" variant="ghost" onPress={() => setGroupDraft(filteringTag?.name ?? event.title)} />
+              {viewOnly ? null : (
+                <Button
+                  title={selecting ? "Done" : "Select"}
+                  size="small"
+                  variant="ghost"
+                  onPress={() => {
+                    setSelecting(!selecting);
+                    setSelected(new Set());
+                  }}
+                />
+              )}
+              {viewOnly ? null : (
+                <Button title="Save as a group" size="small" variant="ghost" onPress={() => setGroupDraft(filteringTag?.name ?? event.title)} />
+              )}
               <Button
                 title="Share CSV"
                 size="small"
@@ -738,10 +747,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               accessibilityLabel="Tag"
               onPress={() => setChoosing("tag")}
             />
-            <Button title="Edit tags" size="small" variant="ghost" onPress={() => setManagingTags(!managingTags)} />
+            {viewOnly ? null : (
+              <Button title="Edit tags" size="small" variant="ghost" onPress={() => setManagingTags(!managingTags)} />
+            )}
           </View>
         ) : null}
-        {managingTags && tags.length > 0 ? (
+        {managingTags && !viewOnly && tags.length > 0 ? (
           <ManageTags
             tags={tags}
             guests={guests}
@@ -779,9 +790,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             <Text variant="subhead" style={{ fontWeight: "600" }}>
               No guests yet
             </Text>
-            <Text variant="footnote" tone="tertiary">
-              Add guests above, or share the event link.
-            </Text>
+            {viewOnly ? null : (
+              <Text variant="footnote" tone="tertiary">
+                Add guests above, or share the event link.
+              </Text>
+            )}
           </View>
         ) : shown.length === 0 ? (
           <Text variant="footnote" tone="tertiary">
@@ -799,7 +812,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     data={data}
                     guest={guest}
                     everyoneGives={everyoneGives}
-                    onEdit={() => setEditingId(guest.id)}
+                    onEdit={viewOnly ? undefined : () => setEditingId(guest.id)}
                     selecting={selecting}
                     selected={selected.has(guest.id)}
                     onSelect={() =>
@@ -816,7 +829,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             ))}
           </View>
         )}
-        {withoutEmail > 0 ? (
+        {!viewOnly && withoutEmail > 0 ? (
           <Text variant="footnote" tone="tertiary">
             {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text or copy
             their RSVP link from Edit.
@@ -824,8 +837,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         ) : null}
       </View>
 
-      {addFirst ? null : addSection}
-      {addFirst ? null : followedPicker}
+      {addFirst || viewOnly ? null : addSection}
+      {addFirst || viewOnly ? null : followedPicker}
       {noticeByAdd ? notice : null}
 
       <ChoiceSheet
@@ -943,7 +956,8 @@ function GuestRow({
   data: EventPageData;
   guest: EventGuest;
   everyoneGives: boolean;
-  onEdit: () => void;
+  /** Left out for a co-host who can only view: the row doesn't open. */
+  onEdit?: () => void;
   selecting?: boolean;
   selected?: boolean;
   onSelect?: () => void;
@@ -958,13 +972,14 @@ function GuestRow({
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   return (
     <Pressable
-      accessibilityRole={selecting ? "checkbox" : "button"}
+      accessibilityRole={selecting ? "checkbox" : onEdit ? "button" : undefined}
       accessibilityState={selecting ? { checked: selected } : undefined}
-      accessibilityLabel={selecting ? `Select ${guest.name}` : `Edit ${guest.name}`}
+      accessibilityLabel={selecting ? `Select ${guest.name}` : onEdit ? `Edit ${guest.name}` : undefined}
+      disabled={!selecting && !onEdit}
       onPress={() => {
         haptic();
         if (selecting) onSelect?.();
-        else onEdit();
+        else onEdit?.();
       }}
       style={({ pressed }) => [
         styles.row,
