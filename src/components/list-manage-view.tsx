@@ -319,6 +319,11 @@ export function ListManageView({
             ? { ...checklistProgress, essentials: data.checklistEssentials, href: `/dashboard/registry/${registryId}/checklist` }
             : null
         }
+        // What guests see at the top of the list, so managers see it too.
+        note={{ text: registry.description ?? null, from: data.noteFrom }}
+        giftProfile={
+          data.giftProfile ? { profile: data.giftProfile, name: data.giftProfileName ?? "this list's owner" } : null
+        }
       />
       </ReadOnly>
 

@@ -71,31 +71,14 @@ export function WishListHero({
 }: WishListHeroProps) {
   const progress = totalItems > 0 ? (fulfilledItems / totalItems) * 100 : 0;
 
-  const sizes = sizeSummary(giftProfile?.sizes);
-  const birthday = showBirthday && giftProfile?.birthday ? formatBirthday(giftProfile.birthday) : null;
-  const colors = giftProfile?.colors;
-  const likes = giftProfile?.likes ?? [];
-  const skip = giftProfile?.skip ?? [];
-  const notes = giftProfile?.notes;
-  const hasOtherDetails = Boolean(birthday || colors || likes.length || skip.length || notes);
-  // Sizes get a part of their own next to "About" when both have something.
-  // Alone, they go under "About", so the person's name still heads them.
-  const sizesApart = sizes.length > 0 && hasOtherDetails;
-  const showAbout = hasOtherDetails || sizes.length > 0;
+  const summary = giftProfileSummary(giftProfile, showBirthday);
+  const { sizes, sizesApart, showAbout } = summary;
   const note = description?.trim();
   const parts = (note ? 1 : 0) + 1 + (sizesApart ? 1 : 0) + (showAbout ? 1 : 0);
 
   // Progress and sizes share a row on narrow screens when both show.
   const part = (half: boolean, extra: string) =>
     cx(PART, half ? "col-span-1" : "col-span-2", ONE_COLUMN_FROM[parts], extra);
-
-  const sizeList = (
-    <ul className="flex flex-col gap-0.5">
-      {sizes.map((size) => (
-        <li key={size}>{size}</li>
-      ))}
-    </ul>
-  );
 
   return (
     <>
@@ -121,8 +104,7 @@ export function WishListHero({
         >
           {note && (
             <div className={part(false, "gap-1.5")}>
-              <p className="text-xs font-semibold text-tertiary">{ownerName ? `A note from ${ownerName}` : "A note"}</p>
-              <ClampedText text={note} lines={4} className="text-sm leading-relaxed text-primary" />
+              <ListNote text={note} from={ownerName} />
             </div>
           )}
 
@@ -143,41 +125,97 @@ export function WishListHero({
           {sizesApart && (
             <div className={part(true, "gap-1.5 text-sm text-primary")}>
               <p className="text-xs font-semibold text-tertiary">Sizes</p>
-              {sizeList}
+              <SizeList sizes={sizes} />
             </div>
           )}
 
           {showAbout && (
             <div className={part(false, "gap-2")}>
-              {/* font-sans and tracking-normal keep the small label look
-                  instead of the display font h2s get by default. */}
-              <h2 className="font-sans text-xs font-semibold tracking-normal break-words text-tertiary">
-                About {giftProfileName}
-              </h2>
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 text-sm">
-                {!sizesApart && sizes.length > 0 && <Detail label="Sizes">{sizeList}</Detail>}
-                {birthday && <Detail label="Birthday">{birthday}</Detail>}
-                {colors && <Detail label="Favorite colors">{colors}</Detail>}
-                {likes.length > 0 && (
-                  <Detail label="Likes">
-                    <GiftProfileChips tags={likes} tone="like" />
-                  </Detail>
-                )}
-                {skip.length > 0 && (
-                  <Detail label="Please skip">
-                    <GiftProfileChips tags={skip} tone="skip" />
-                  </Detail>
-                )}
-                {notes && (
-                  <Detail label="Notes">
-                    <span className="whitespace-pre-line">{notes}</span>
-                  </Detail>
-                )}
-              </dl>
+              <GiftProfileAbout name={giftProfileName} summary={summary} />
             </div>
           )}
         </div>
       </div>
+    </>
+  );
+}
+
+/**
+ * What a gift profile's summary shows, and whether sizes get a part of their
+ * own. The owner's list page (OwnerListTop) lays its card out the same way.
+ */
+export function giftProfileSummary(giftProfile: GiftProfile | null | undefined, showBirthday: boolean) {
+  const sizes = sizeSummary(giftProfile?.sizes);
+  const birthday = showBirthday && giftProfile?.birthday ? formatBirthday(giftProfile.birthday) : null;
+  const colors = giftProfile?.colors;
+  const likes = giftProfile?.likes ?? [];
+  const skip = giftProfile?.skip ?? [];
+  const notes = giftProfile?.notes;
+  const hasOtherDetails = Boolean(birthday || colors || likes.length || skip.length || notes);
+  // Sizes get a part of their own next to "About" when both have something.
+  // Alone, they go under "About", so the person's name still heads them.
+  const sizesApart = sizes.length > 0 && hasOtherDetails;
+  const showAbout = hasOtherDetails || sizes.length > 0;
+  return { sizes, birthday, colors, likes, skip, notes, sizesApart, showAbout };
+}
+
+export type GiftProfileSummary = ReturnType<typeof giftProfileSummary>;
+
+/** The owner's note, in the summary card: "A note from Dorothy", then the note. */
+export function ListNote({ text, from }: { text: string; from?: string | null }) {
+  return (
+    <>
+      <p className="text-xs font-semibold text-tertiary">{from ? `A note from ${from}` : "A note"}</p>
+      <ClampedText text={text} lines={4} className="text-sm leading-relaxed text-primary" />
+    </>
+  );
+}
+
+/** The person's sizes, one to a line. */
+export function SizeList({ sizes }: { sizes: string[] }) {
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {sizes.map((size) => (
+        <li key={size}>{size}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** The About part: whose profile it is, then each detail there is. */
+export function GiftProfileAbout({ name, summary }: { name: string; summary: GiftProfileSummary }) {
+  const { sizes, sizesApart, birthday, colors, likes, skip, notes } = summary;
+  return (
+    <>
+      {/* font-sans and tracking-normal keep the small label look
+          instead of the display font h2s get by default. */}
+      <h2 className="font-sans text-xs font-semibold tracking-normal break-words text-tertiary">
+        About {name}
+      </h2>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 text-sm">
+        {!sizesApart && sizes.length > 0 && (
+          <Detail label="Sizes">
+            <SizeList sizes={sizes} />
+          </Detail>
+        )}
+        {birthday && <Detail label="Birthday">{birthday}</Detail>}
+        {colors && <Detail label="Favorite colors">{colors}</Detail>}
+        {likes.length > 0 && (
+          <Detail label="Likes">
+            <GiftProfileChips tags={likes} tone="like" />
+          </Detail>
+        )}
+        {skip.length > 0 && (
+          <Detail label="Please skip">
+            <GiftProfileChips tags={skip} tone="skip" />
+          </Detail>
+        )}
+        {notes && (
+          <Detail label="Notes">
+            <span className="whitespace-pre-line">{notes}</span>
+          </Detail>
+        )}
+      </dl>
     </>
   );
 }

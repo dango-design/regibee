@@ -32,10 +32,12 @@ import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress-bar";
 import { RegistryAvatar } from "@/components/registry-avatar";
 import { UnlinkEventButton } from "@/components/unlink-event-button";
+import { GiftProfileAbout, ListNote, SizeList, giftProfileSummary } from "@/components/wish-list-hero";
 import type { BannerEvent } from "@/components/registry-events-banner";
 import { dismissEventPrompt, updateListSharing } from "@/lib/actions/registry";
 import { trackClick } from "@/lib/analytics-client";
 import { eventTypeLabel, formatShortEventDate } from "@/lib/events";
+import type { GiftProfile } from "@/lib/gift-profile";
 import { reservationsHiddenText, type ListProgress } from "@/lib/gifts";
 import {
   LIST_ACCESS,
@@ -103,6 +105,16 @@ export interface OwnerListTopProps {
     essentials?: { done: number; total: number };
     href: string;
   } | null;
+  /**
+   * The owner's note about the list, as guests see it. `from` signs it, as
+   * on the guest page: the owner's name while the list is on their profile.
+   */
+  note?: { text: string | null; from?: string | null } | null;
+  /**
+   * The person's sizes and likes, as the guest page shows them: only the
+   * parts this viewer may see. `name` says whose, as in "About Dorothy".
+   */
+  giftProfile?: { profile: GiftProfile; name: string } | null;
   /** The band's color and pattern. Defaults to the light teal with dots. */
   header?: ListHeader;
   /** The Header button (ListHeaderPicker with `compact`), among the band's tools. */
@@ -129,9 +141,10 @@ export interface OwnerListTopProps {
  * it), a crossed-out gift when gifts are hidden from the owner, the Header
  * button and a ⋯ menu with Preview, Plan an event and Settings.
  *
- * The card holds how much has been gifted and one part for each thing that
- * needs the owner: linked events, the checklist. A part shows only when it
- * has something to say, so the items start soon after. The card is only as
+ * The card starts with what guests see in theirs: the owner's note, how much
+ * has been gifted, and the person's sizes and likes. Then one part for each
+ * thing that needs the owner: linked events, the checklist. A part shows only
+ * when it has something to say, so the items start soon after. The card is only as
  * wide as its parts need. The phone app's list screen has the same layout
  * (mobile/src/app/registry/[id]/index.tsx).
  */
@@ -153,6 +166,8 @@ export function OwnerListTop({
   events,
   planPrompt = false,
   checklist,
+  note,
+  giftProfile,
   header = listHeader(),
   customize,
   basePath = "",
@@ -165,6 +180,18 @@ export function OwnerListTop({
   const planHref = `${basePath}/dashboard/events/new?registry=${registryId}`;
 
   const parts: { key: string; node: ReactNode }[] = [];
+
+  const noteText = note?.text?.trim();
+  if (noteText) {
+    parts.push({
+      key: "note",
+      node: (
+        <div className="flex h-full flex-col gap-1.5 px-5 py-4">
+          <ListNote text={noteText} from={note?.from} />
+        </div>
+      ),
+    });
+  }
 
   if (progress && progress.total > 0) {
     const percent = (progress.gifted / progress.total) * 100;
@@ -183,6 +210,33 @@ export function OwnerListTop({
         </div>
       ),
     });
+  }
+
+  // The person's sizes and likes, laid out as on the guest page: sizes get a
+  // part of their own next to "About" when both have something.
+  if (giftProfile) {
+    const summary = giftProfileSummary(giftProfile.profile, true);
+    if (summary.sizesApart) {
+      parts.push({
+        key: "sizes",
+        node: (
+          <div className="flex h-full flex-col gap-1.5 px-5 py-4 text-sm text-primary">
+            <p className="text-xs font-semibold text-tertiary">Sizes</p>
+            <SizeList sizes={summary.sizes} />
+          </div>
+        ),
+      });
+    }
+    if (summary.showAbout) {
+      parts.push({
+        key: "about",
+        node: (
+          <div className="flex h-full flex-col gap-2 px-5 py-4">
+            <GiftProfileAbout name={giftProfile.name} summary={summary} />
+          </div>
+        ),
+      });
+    }
   }
 
   // The band's gift icon says gifts are hidden. A part only shows once an

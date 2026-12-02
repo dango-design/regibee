@@ -4,6 +4,7 @@
 // it through its @shared/* path.
 
 import type { EventType } from "./events";
+import type { GiftProfile } from "./gift-profile";
 import type { DetailField, ShownSide } from "./item-details";
 import type { SetupStep } from "./list-setup";
 import type { RetailerRegistry, StoreId } from "./retailers";
@@ -223,5 +224,15 @@ export interface ListPageData {
   canPlanEvents: boolean;
   eventPromptDismissed: boolean;
   showPlanEventButton: boolean;
+  /**
+   * What the guest page's card shows above the items, so the managers' page
+   * can show it too: the parts of the gift profile this viewer may see (null
+   * for a baby registry), whose it is ("About Dorothy"), and the owner's name
+   * that signs the note ("A note from Dorothy"), only while the list is on
+   * their profile. Missing from older servers' answers.
+   */
+  giftProfile?: GiftProfile | null;
+  giftProfileName?: string;
+  noteFrom?: string | null;
 }
 

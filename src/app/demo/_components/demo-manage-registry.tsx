@@ -1203,6 +1203,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
             ? { ...checklistProgress, href: `/demo/dashboard/registry/${registry.id}/checklist` }
             : null
         }
+        note={{ text: registry.description ?? null }}
         basePath="/demo"
         unlinkAction={unlinkEvent}
         dismissAction={dismissEventPrompt}

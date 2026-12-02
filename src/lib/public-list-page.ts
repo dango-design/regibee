@@ -30,7 +30,8 @@ import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types
 import { copyForRegistry, honoreeDisplayName } from "@/lib/registry-copy";
 import { headerChoice } from "@/lib/list-headers";
 import { displayName, profilePath } from "@/lib/profile-link";
-import { getViewer, getViewerRelation, giftProfileViewer } from "@/lib/viewer";
+import { getViewer, getViewerRelation } from "@/lib/viewer";
+import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
 import { parseRetailerRegistries, type StoreId } from "@/lib/retailers";
 import {
   fundAsUnpledged,
@@ -45,7 +46,6 @@ import {
   toMyItemGift,
   type MyItemGift,
 } from "@/lib/gifts";
-import { parseGiftProfile, visibleChildGiftProfile, visibleGiftProfile, type GiftProfile } from "@/lib/gift-profile";
 import { isItemOnList, itemsHiddenFromOwner, loadListItems } from "@/lib/list-items";
 import { canShareItems } from "@/lib/item-share";
 import { listVisibility } from "@/lib/list-access";
@@ -161,31 +161,6 @@ async function loadOwner(listedOnProfile: boolean, ownerId: string) {
     },
     ownerRelation,
   };
-}
-
-// The gift profile shown above a personal wishlist's items. A list kept for
-// a child has its own, in its settings. Other wishlists show their owner's.
-// Baby registries show none. `ownersOwn` says which it is, since the owner
-// chooses who sees each part of their own.
-async function loadGiftProfile(registry: {
-  registry_type: string | null;
-  owner_id: string;
-  settings: unknown;
-}): Promise<{ profile: GiftProfile; ownersOwn: boolean } | null> {
-  if (registry.registry_type !== "personal") return null;
-  const settings = (registry.settings && typeof registry.settings === "object" ? registry.settings : {}) as Record<
-    string,
-    unknown
-  >;
-  if (settings.for_child === true) return { profile: parseGiftProfile(settings.gift_profile), ownersOwn: false };
-  // Errors until 20261112062844_gift_profiles_and_birthday_reminders.sql has
-  // run, which counts as no profile.
-  const { data, error } = await supabaseAdmin
-    .from("profiles")
-    .select("gift_profile")
-    .eq("id", registry.owner_id)
-    .maybeSingle();
-  return error ? null : { profile: parseGiftProfile(data?.gift_profile), ownersOwn: true };
 }
 
 // A guest who came from a gift link on their event invitation. When their
@@ -355,7 +330,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     { data: cashFunds },
     { prefill: guestPrefill, santaFor, eventTitle: guestEventTitle, guest: eventGuest },
     viewerManages,
-    fullGiftProfile,
+    giftProfile,
     listEvents,
   ] = await Promise.all([
     loadOwner(Boolean(registry.listed_on_profile), registry.owner_id),
@@ -373,30 +348,12 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       .eq("registry_id", registry.id),
     loadGuestPrefill(registry, guestInput),
     viewer ? canManageRegistry(viewer.id, registry.id) : Promise.resolve(false),
-    loadGiftProfile(registry),
+    // The owner's relation to the viewer is cached per request, so this and
+    // loadOwner look it up once.
+    visibleListGiftProfile(registry, viewer?.id ?? null),
     loadListEvents(registry, viewer),
   ]);
 
-  // The owner's own gift profile shows each part to the people they chose
-  // (src/lib/gift-profile.ts), whether or not the list is on their profile.
-  // Someone the owner blocked sees none of it. A child's list shows the
-  // child's to everyone who opens it, apart from the birthday, which shows
-  // only to the owner and the followers they approved, and only while the
-  // list is on the owner's profile.
-  const giftRelation = fullGiftProfile?.ownersOwn
-    ? (ownerRelation ?? (await getViewerRelation(registry.owner_id)))
-    : null;
-  const giftProfile = !fullGiftProfile
-    ? null
-    : giftRelation
-      ? giftRelation.hidden
-        ? {}
-        : visibleGiftProfile(fullGiftProfile.profile, giftProfileViewer(giftRelation))
-      : visibleChildGiftProfile(fullGiftProfile.profile, {
-          birthday:
-            (viewer !== null && viewer.id === registry.owner_id) ||
-            (Boolean(owner) && ownerRelation?.state === "approved"),
-        });
   const showBirthday = Boolean(giftProfile?.birthday);
 
   // The owner can hide what's been reserved from themselves (src/lib/gifts.ts).
