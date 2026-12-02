@@ -54,6 +54,7 @@ import {
   giftNoteAfterPreset,
   giftNotePresetChosen,
   MAX_GIFT_NOTE_LENGTH,
+  MAX_PARTY_CHOICE,
   MAX_PARTY_SIZE_LIMIT,
   type EventType,
   type ExchangeKind,
@@ -290,7 +291,8 @@ function EventForm({
   };
   const [message, setMessage] = useState(data.event?.message ?? "");
   const [rsvpBy, setRsvpBy] = useState(data.event?.rsvp_by ?? "");
-  const [maxPartySize, setMaxPartySize] = useState(data.event?.max_party_size ?? 2);
+  const savedPartySize = data.event?.max_party_size ?? 2;
+  const [maxPartySize, setMaxPartySize] = useState(savedPartySize);
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(
     joinMode({ open_rsvp: data.event?.open_rsvp ?? true, ask_to_join: data.event?.ask_to_join }),
@@ -891,6 +893,42 @@ function EventForm({
   );
 
   /** The guest limit. */
+  // 1 to MAX_PARTY_CHOICE people, or no limit, which saves the most one RSVP
+  // can count. A bigger number saved before keeps the stepper going that far.
+  const noPartyLimit = maxPartySize >= MAX_PARTY_SIZE_LIMIT;
+  const partySizeField = (
+    <View style={{ gap: 6 }}>
+      <Label>People per RSVP</Label>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        <Chip
+          label="Set a number"
+          selected={!noPartyLimit}
+          onPress={() => noPartyLimit && setMaxPartySize(savedPartySize < MAX_PARTY_SIZE_LIMIT ? savedPartySize : 2)}
+        />
+        <Chip label="No limit" selected={noPartyLimit} onPress={() => setMaxPartySize(MAX_PARTY_SIZE_LIMIT)} />
+      </View>
+      {noPartyLimit ? null : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+          <Stepper
+            value={maxPartySize}
+            onChange={setMaxPartySize}
+            label="People per RSVP"
+            min={1}
+            max={Math.max(MAX_PARTY_CHOICE, savedPartySize < MAX_PARTY_SIZE_LIMIT ? savedPartySize : 0)}
+          />
+          {maxPartySize === 1 ? (
+            <Text variant="subhead" tone="secondary">
+              Just the guest
+            </Text>
+          ) : null}
+        </View>
+      )}
+      <Text variant="footnote" tone="tertiary">
+        Including the guest.
+      </Text>
+    </View>
+  );
+
   const capacityField = (
     <Field
       label="Guest limit (optional)"
@@ -1189,20 +1227,7 @@ function EventForm({
       rsvps: (
         <StepCard {...stepCard("rsvps", { showWhenUpcoming: true })}>
           <DateField label="Reply by (optional)" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />
-          <View style={{ gap: 6 }}>
-            <Label>People per RSVP</Label>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-              <Stepper value={maxPartySize} onChange={setMaxPartySize} min={1} max={MAX_PARTY_SIZE_LIMIT} label="People per RSVP" />
-              {maxPartySize === 1 ? (
-                <Text variant="subhead" tone="secondary">
-                  Just the guest
-                </Text>
-              ) : null}
-            </View>
-            <Text variant="footnote" tone="tertiary">
-              Including the guest.
-            </Text>
-          </View>
+          {partySizeField}
           {capacityField}
           {joinField}
           <Section>
@@ -1334,20 +1359,7 @@ function EventForm({
 
         <Group title="RSVPs" onLayout={(event) => sectionLayout("rsvps", event)}>
           <DateField label="Reply by (optional)" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />
-          <View style={{ gap: 6 }}>
-            <Label>People per RSVP</Label>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-              <Stepper value={maxPartySize} onChange={setMaxPartySize} min={1} max={MAX_PARTY_SIZE_LIMIT} label="People per RSVP" />
-              {maxPartySize === 1 ? (
-                <Text variant="subhead" tone="secondary">
-                  Just the guest
-                </Text>
-              ) : null}
-            </View>
-            <Text variant="footnote" tone="tertiary">
-              Including the guest.
-            </Text>
-          </View>
+          {partySizeField}
           {capacityField}
           {joinField}
           <Section>

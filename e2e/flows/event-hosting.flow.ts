@@ -135,7 +135,7 @@ test("event hosting flow", async ({ page, browser }) => {
   await gifts.getByRole("button", { name: "Continue" }).click();
 
   const rsvps = page.getByRole("region", { name: /RSVPs/ });
-  await rsvps.getByRole("textbox", { name: /People per RSVP/ }).fill("2");
+  await chooseOption(rsvps, /People per RSVP/, "2");
   await flow.page(page, {
     id: "new-event-rsvps",
     via: "Continue",

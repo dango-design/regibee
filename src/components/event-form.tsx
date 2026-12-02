@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { Gift, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
@@ -25,6 +24,7 @@ import {
   giftNotePresetChosen,
   MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
+  partyLimitChoices,
   type EventDetails,
   type EventType,
   type ExchangeKind,
@@ -517,6 +517,10 @@ export function EventForm({
 
   // ── Fields both layouts show ─────────────────────────────────
 
+  const partySizeOptions = partyLimitChoices(initial.max_party_size).map((limit) => ({
+    value: String(limit),
+    label: limit === 1 ? "1 (just the guest)" : limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : String(limit),
+  }));
   const changeAskKids = (value: boolean) => {
     setAskKids(value);
     setTouched((t) => ({ ...t, askKids: true }));
@@ -1026,12 +1030,13 @@ export function EventForm({
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <QuantityField
+            {/* A dropdown, not a number field: it also offers No limit. */}
+            <SelectField
               label="People per RSVP"
               hint="Including the guest."
-              value={Number(maxPartySize)}
-              onChange={(value) => setMaxPartySize(String(value))}
-              max={MAX_PARTY_SIZE_LIMIT}
+              value={maxPartySize}
+              onChange={setMaxPartySize}
+              options={partySizeOptions}
             />
           </div>
           {joinFields}
@@ -1207,12 +1212,13 @@ export function EventForm({
         <Section id="rsvps" title="RSVPs">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <QuantityField
+            {/* A dropdown, not a number field: it also offers No limit. */}
+            <SelectField
               label="People per RSVP"
               hint="Including the guest."
-              value={Number(maxPartySize)}
-              onChange={(value) => setMaxPartySize(String(value))}
-              max={MAX_PARTY_SIZE_LIMIT}
+              value={maxPartySize}
+              onChange={setMaxPartySize}
+              options={partySizeOptions}
             />
           </div>
           {joinFields}

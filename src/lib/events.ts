@@ -188,6 +188,29 @@ export function peopleCount(count: number): string {
   return count === 1 ? "1 person" : `${count} people`;
 }
 
+/**
+ * A host limits each RSVP to 1 to this many people, or sets no limit, for the
+ * whole event or for one guest. No limit saves MAX_PARTY_SIZE_LIMIT, the most
+ * one RSVP can count.
+ */
+export const MAX_PARTY_CHOICE = 9;
+
+/** A party limit in words: "4 people", or "No limit". */
+export function partyLimitText(limit: number): string {
+  return limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : peopleCount(limit);
+}
+
+/**
+ * The limits a host picks from: 1 to MAX_PARTY_CHOICE, then no limit. A limit
+ * saved before these were the choices, such as 12, stays one of them, so
+ * opening the form doesn't change it.
+ */
+export function partyLimitChoices(saved?: number | null): number[] {
+  const choices = [...Array.from({ length: MAX_PARTY_CHOICE }, (_, i) => i + 1), MAX_PARTY_SIZE_LIMIT];
+  if (saved && !choices.includes(saved)) choices.splice(-1, 0, saved);
+  return choices;
+}
+
 export interface EventTypeOption {
   value: EventType;
   label: string;

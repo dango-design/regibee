@@ -13,8 +13,10 @@ import type { EventPageData } from "@shared/events-page-types";
 import {
   exchangeKind,
   isEmail,
+  MAX_PARTY_CHOICE,
   MAX_PARTY_SIZE_LIMIT,
   parseGuestList,
+  partyLimitText,
   peopleCount,
   RSVP_LABELS,
   summarizeRsvps,
@@ -1111,7 +1113,11 @@ function GuestRow({
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-          {guest.max_party_size ? ` · Can RSVP for ${peopleCount(guest.max_party_size)}` : ""}
+          {guest.max_party_size
+            ? guest.max_party_size >= MAX_PARTY_SIZE_LIMIT
+              ? " · No party limit"
+              : ` · Can RSVP for ${peopleCount(guest.max_party_size)}`
+            : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -1212,6 +1218,7 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
   const [ownLimit, setOwnLimit] = useState<number | null>(guest.max_party_size ?? null);
   const eventLimit = data.event.max_party_size || 1;
   const limit = partyLimitFor(eventLimit, ownLimit);
+  const noLimit = ownLimit !== null && ownLimit >= MAX_PARTY_SIZE_LIMIT;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
@@ -1375,13 +1382,23 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
           Can RSVP for
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          <Chip label={`${peopleCount(eventLimit)} (event's limit)`} selected={ownLimit === null} onPress={() => setOwnLimit(null)} />
-          <Chip label="Their own limit" selected={ownLimit !== null} onPress={() => setOwnLimit(ownLimit ?? eventLimit)} />
+          <Chip label={`${partyLimitText(eventLimit)} (event's limit)`} selected={ownLimit === null} onPress={() => setOwnLimit(null)} />
+          {/* No limit saves the most one RSVP can count. When the event has
+              none, the event's choice already says so. */}
+          {eventLimit < MAX_PARTY_SIZE_LIMIT || guest.max_party_size === MAX_PARTY_SIZE_LIMIT ? (
+            <Chip label="No limit" selected={noLimit} onPress={() => setOwnLimit(MAX_PARTY_SIZE_LIMIT)} />
+          ) : null}
+          <Chip
+            label="Set a number"
+            selected={ownLimit !== null && !noLimit}
+            onPress={() => setOwnLimit(ownLimit !== null && !noLimit ? ownLimit : Math.min(eventLimit, MAX_PARTY_CHOICE))}
+          />
         </View>
-        {ownLimit !== null ? (
+        {ownLimit !== null && !noLimit ? (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text variant="callout">{peopleCount(ownLimit)}</Text>
-            <Stepper value={ownLimit} onChange={setOwnLimit} min={1} max={MAX_PARTY_SIZE_LIMIT} />
+            {/* 1 to 9, or more for a limit saved before those were the choices. */}
+            <Stepper value={ownLimit} onChange={setOwnLimit} min={1} max={Math.max(MAX_PARTY_CHOICE, guest.max_party_size ?? 0, ownLimit)} />
           </View>
         ) : null}
       </View>

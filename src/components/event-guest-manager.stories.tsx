@@ -196,7 +196,8 @@ export const EditingGuest: Story = {
 
 /**
  * A host can let one guest RSVP for more or fewer people than the event's
- * limit. Elphaba's row says she can RSVP for 4, and the host gives Glinda 3.
+ * limit: 1 to 9 people, or no limit. Elphaba's row says she can RSVP for 4,
+ * and the host takes Glinda's limit off.
  */
 export const GuestPartyLimit: Story = {
   args: {
@@ -214,13 +215,16 @@ export const GuestPartyLimit: Story = {
     await userEvent.click(dialog.getByRole("button", { name: /Can RSVP for/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
-    await waitFor(() => expect(list.getByRole("option", { name: "3 people" })).toBeVisible());
-    await userEvent.click(list.getByRole("option", { name: "3 people" }));
+    await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());
+    await expect(list.getByRole("option", { name: "9 people" })).toBeInTheDocument();
+    await expect(list.queryByRole("option", { name: "10 people" })).not.toBeInTheDocument();
+    await userEvent.click(list.getByRole("option", { name: "No limit" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    // No limit saves the most one RSVP can count.
     await expect(args.actions?.updateGuest).toHaveBeenCalledWith(
       sampleEvent.id,
       "g1",
-      expect.objectContaining({ maxPartySize: 3 }),
+      expect.objectContaining({ maxPartySize: 20 }),
     );
   },
 };
