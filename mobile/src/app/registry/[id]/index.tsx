@@ -38,6 +38,7 @@ import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
 
 import { BandPattern } from "@/components/band-pattern";
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon, type IconName } from "@/components/icon";
 import { ItemQuickActions } from "@/components/item-quick-actions";
 import { ItemReorderList } from "@/components/item-reorder-list";
@@ -46,6 +47,7 @@ import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import {
   Button,
   Chip,
+  CHIP_ROW,
   Divider,
   EmptyState,
   ErrorState,
@@ -58,6 +60,7 @@ import {
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
 import { ListSetupCard } from "@/components/list-setup-card";
+import { showToast } from "@/components/toast";
 import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import {
@@ -200,27 +203,33 @@ export default function RegistryScreen() {
       onError: (e) => Alert.alert("Couldn't sort the items", errorMessage(e)),
       onSuccess: ({ sorted, added, undo }) => {
         if (sorted === 0) {
-          Alert.alert(
-            count === 1 ? "We couldn't tell which category this item fits." : "We couldn't tell which categories these items fit."
-          );
+          // The website says this in a plain toast too.
+          showToast({
+            icon: "info",
+            message: count === 1 ? "We couldn't tell which category this item fits." : "We couldn't tell which categories these items fit.",
+          });
           return;
         }
         haptic("success");
         const left = count - sorted;
-        const message = [
+        const detail = [
           added === 0 ? null : added === 1 ? "Added 1 new category." : `Added ${added} new categories.`,
           left <= 0 ? null : left === 1 ? "1 item didn't fit one." : `${left} items didn't fit one.`,
         ]
           .filter(Boolean)
           .join(" ");
-        Alert.alert(sorted === 1 ? "Sorted 1 item into a category" : `Sorted ${sorted} items into categories`, message || undefined, [
-          {
-            text: "Undo",
-            style: "destructive",
-            onPress: () => undoSort.mutate(undo, { onError: (e) => Alert.alert("Couldn't undo the sort", errorMessage(e)) }),
+        showToast({
+          message: sorted === 1 ? "Sorted 1 item into a category" : `Sorted ${sorted} items into categories`,
+          detail: detail || undefined,
+          action: {
+            label: "Undo",
+            onPress: () =>
+              undoSort.mutate(undo, {
+                onError: (e) => Alert.alert("Couldn't undo the sort", errorMessage(e)),
+                onSuccess: () => showToast({ icon: "undo", message: "Put the items back." }),
+              }),
           },
-          { text: "OK", style: "cancel" },
-        ]);
+        });
       },
     });
   }
@@ -651,7 +660,8 @@ function CategoryChips({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: inset, gap: spacing.sm }}
+      style={CHIP_ROW.style}
+      contentContainerStyle={[CHIP_ROW.contentContainerStyle, { paddingHorizontal: inset }]}
     >
       <Chip label="All" selected={selected === "all"} onPress={() => onSelect("all")} />
       {categories.map((c) => (
@@ -686,38 +696,47 @@ function Band({ bleed, header, children }: { bleed: number; header: BandHeader; 
  */
 function HiddenGiftsButton({ detail, onSettings }: { detail: RegistryDetail; onSettings: () => void }) {
   const theme = useTheme();
+  const [open, setOpen] = useState(false);
   const text = reservationsHiddenText({
     revealedCount: detail.revealedCount,
     next: detail.nextReveal,
     turnedOnByExchange: detail.turnedOnByExchange,
   });
-  const explain = () =>
-    Alert.alert(text.title, [text.revealed, text.next, text.why].filter(Boolean).join("\n\n"), [
-      {
-        text: "Gift activity",
-        onPress: () => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } }),
-      },
-      { text: "Settings", onPress: onSettings },
-      { text: "OK", style: "cancel" },
-    ]);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Gifts hidden from you"
-      accessibilityHint="Explains what's hidden"
-      hitSlop={10}
-      onPress={() => {
-        haptic();
-        explain();
-      }}
-      style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}
-    >
-      {/* Neither SF Symbols nor Material has a crossed-out gift, so a line goes over it. */}
-      <View style={styles.giftOff}>
-        <Icon name="gift" size={20} color={theme.textTertiary} />
-        <View style={[styles.giftOffLine, { backgroundColor: theme.textTertiary }]} />
-      </View>
-    </Pressable>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Gifts hidden from you"
+        accessibilityHint="Explains what's hidden"
+        hitSlop={10}
+        onPress={() => {
+          haptic();
+          setOpen(true);
+        }}
+        style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}
+      >
+        {/* Neither SF Symbols nor Material has a crossed-out gift, so a line goes over it. */}
+        <View style={styles.giftOff}>
+          <Icon name="gift" size={20} color={theme.textTertiary} />
+          <View style={[styles.giftOffLine, { backgroundColor: theme.textTertiary }]} />
+        </View>
+      </Pressable>
+      <ChoiceSheet
+        visible={open}
+        onClose={() => setOpen(false)}
+        title={text.title}
+        message={[text.revealed, text.next, text.why].filter(Boolean).join("\n\n")}
+        cancelLabel="Close"
+        choices={[
+          {
+            key: "gifts",
+            label: "Gift activity",
+            onPress: () => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } }),
+          },
+          { key: "settings", label: "Settings", onPress: onSettings },
+        ]}
+      />
+    </>
   );
 }
 
@@ -732,6 +751,10 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   const id = r.id;
   const dismiss = useDismissEventPrompt(id);
   const unlink = useUnlinkEvent(id);
+  // The menu for a linked event someone else hosts: open it or unlink it.
+  const [eventMenu, setEventMenu] = useState<{ event: RegistryDetail["linkedEvents"][number]; when: string | null; open: () => void } | null>(
+    null
+  );
   // An item the owner bought counts as gifted only once guests cover it or the
   // owner marks it as gifted, as on the website (@shared/gifts).
   const progress = listProgress(detail.items, (i) => coveredQuantity(i.purchases));
@@ -771,24 +794,7 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
         hosted || event.guestList
           ? open
           : // Someone else's event: the old banner's Unlink button lives here now.
-            () =>
-              Alert.alert(event.title, `${when ?? ""}${when ? " · " : ""}Hosted by someone else`, [
-                { text: "Open invitation", onPress: open },
-                {
-                  text: "Unlink from this list",
-                  style: "destructive",
-                  onPress: () =>
-                    Alert.alert(`Unlink “${event.title}”?`, "This list won't show on the event's invitation anymore.", [
-                      { text: "Keep it", style: "cancel" },
-                      {
-                        text: "Unlink",
-                        style: "destructive",
-                        onPress: () => unlink.mutate(event.id, { onError: (e) => Alert.alert("Couldn't unlink it", errorMessage(e)) }),
-                      },
-                    ]),
-                },
-                { text: "Close", style: "cancel" },
-              ]),
+            () => setEventMenu({ event, when, open }),
     });
   }
   if (detail.linkedEvents.length === 0 && detail.canPlanEvents && !detail.eventPromptDismissed) {
@@ -886,6 +892,41 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
           <SummaryRow {...row} />
         </View>
       ))}
+      <ChoiceSheet
+        visible={eventMenu !== null}
+        onClose={() => setEventMenu(null)}
+        title={eventMenu?.event.title ?? ""}
+        message={`${eventMenu?.when ? `${eventMenu.when} · ` : ""}Hosted by someone else`}
+        cancelLabel="Close"
+        choices={
+          eventMenu
+            ? [
+                { key: "open", label: "Open invitation", onPress: eventMenu.open },
+                {
+                  key: "unlink",
+                  label: "Unlink from this list",
+                  destructive: true,
+                  // Taking the list off the invitation still asks first.
+                  onPress: () => {
+                    const event = eventMenu.event;
+                    Alert.alert(`Unlink “${event.title}”?`, "This list won't show on the event's invitation anymore.", [
+                      { text: "Keep it", style: "cancel" },
+                      {
+                        text: "Unlink",
+                        style: "destructive",
+                        onPress: () =>
+                          unlink.mutate(event.id, {
+                            onError: (e) => Alert.alert("Couldn't unlink it", errorMessage(e)),
+                            onSuccess: () => showToast("Unlinked"),
+                          }),
+                      },
+                    ]);
+                  },
+                },
+              ]
+            : []
+        }
+      />
     </View>
   );
 }

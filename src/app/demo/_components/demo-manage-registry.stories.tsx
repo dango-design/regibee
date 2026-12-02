@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { DemoManageRegistry } from "./demo-manage-registry";
+import { expect, screen } from "storybook/test";
 import { demoPageParameters, withDemoToday } from "../story-today";
+import { PHONE_MODES } from "@/stories/viewports";
 
 const meta: Meta<typeof DemoManageRegistry> = {
   title: "Pages/Registry Management",
@@ -16,3 +18,22 @@ export const Default: Story = { args: { registryId: "baby" } };
 
 // A personal registry: Max's birthday wishlist, linked to his birthday dinner.
 export const BirthdayWishlist: Story = { args: { registryId: "wishlist" } };
+
+// A phone-sized screen. The items' heading has its own line, with Add item
+// under it and the other actions in a "…" menu.
+export const Phone: Story = {
+  args: { registryId: "baby" },
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+};
+
+// The "…" menu beside Add item on a phone, open.
+export const PhoneMoreActions: Story = {
+  args: { registryId: "baby" },
+  parameters: { chromatic: { modes: PHONE_MODES, disableSnapshot: true } },
+  globals: { viewport: { value: "mobile1" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More actions" }));
+    await expect(await screen.findByRole("menuitem", { name: "Add gift fund" })).toBeVisible();
+  },
+};

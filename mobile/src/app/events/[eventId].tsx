@@ -6,8 +6,8 @@ import * as Clipboard from "expo-clipboard";
 import { cancellationNotice, cancellationRecipients } from "@shared/event-updates";
 import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { Alert, Linking, Platform, Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { Alert, Linking, Platform, Pressable, RefreshControl, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
@@ -39,6 +39,14 @@ import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import { pageContent } from "@/lib/layout";
 
+type JumpSection = "guests" | "messages" | "hosts";
+
+const JUMPS: { section: JumpSection; label: string; icon: "people" | "chat" | "person" }[] = [
+  { section: "guests", label: "Guests", icon: "people" },
+  { section: "messages", label: "Messages", icon: "chat" },
+  { section: "hosts", label: "Hosts", icon: "person" },
+];
+
 export default function EventScreen() {
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
   const theme = useTheme();
@@ -51,6 +59,11 @@ export default function EventScreen() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // Guests, messages and hosts sit below the invitation and the gifts, and a
+  // long guest list pushes the last two far down. The row under the title
+  // scrolls to each, so it's where each one starts on the page.
+  const scroller = useRef<ScrollViewInstance>(null);
+  const sectionTops = useRef<Record<JumpSection, number>>({ guests: 0, messages: 0, hosts: 0 });
   const data = page.data;
 
   if (!data) {
@@ -188,6 +201,7 @@ export default function EventScreen() {
         }}
       />
       <KeyboardScrollView
+        ref={scroller}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -236,6 +250,21 @@ export default function EventScreen() {
               ) : null}
             </View>
           ) : null}
+        </View>
+
+        <View accessibilityRole="toolbar" accessibilityLabel="Go to" style={{ flexDirection: "row", gap: spacing.sm }}>
+          {JUMPS.map((jump) => (
+            <View key={jump.section} style={{ flex: 1 }}>
+              <Button
+                title={jump.label}
+                icon={jump.icon}
+                size="small"
+                variant="secondary"
+                accessibilityLabel={`Go to ${jump.label}`}
+                onPress={() => scroller.current?.scrollTo({ y: Math.max(0, sectionTops.current[jump.section] - spacing.lg), animated: true })}
+              />
+            </View>
+          ))}
         </View>
 
         {viewOnly ? (
@@ -367,7 +396,9 @@ export default function EventScreen() {
           </ReadOnlyView>
         ) : null}
 
-        <GuestsPanel data={data} />
+        <View onLayout={(e) => (sectionTops.current.guests = e.nativeEvent.layout.y)}>
+          <GuestsPanel data={data} />
+        </View>
         {data.comments ? (
           <CommentWall
             slug={event.slug}
@@ -377,10 +408,14 @@ export default function EventScreen() {
             audienceNote="On the invitation, for guests on their own link."
           />
         ) : null}
-        <ReadOnlyView on={viewOnly}>
-          <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
-        </ReadOnlyView>
-        <HostsPanel data={data} onLeft={() => router.back()} />
+        <View onLayout={(e) => (sectionTops.current.messages = e.nativeEvent.layout.y)}>
+          <ReadOnlyView on={viewOnly}>
+            <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
+          </ReadOnlyView>
+        </View>
+        <View onLayout={(e) => (sectionTops.current.hosts = e.nativeEvent.layout.y)}>
+          <HostsPanel data={data} onLeft={() => router.back()} />
+        </View>
         {!showGiftsCard && !viewOnly ? (
           <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={() => edit("gifts")} style={{ fontWeight: "600", paddingVertical: spacing.sm }}>
             Add a gift list or note

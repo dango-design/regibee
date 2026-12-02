@@ -160,7 +160,6 @@ export function RegistrySettingsView({
   const accessSave = useSaveStatus();
   // The events the list is on, which making it private takes it off.
   const [eventTitles, setEventTitles] = useState<string[]>([]);
-  const profileSave = useSaveStatus();
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
 
   // Payment methods and shipping address: typed, with one Save each.
@@ -348,13 +347,20 @@ export function RegistrySettingsView({
     else void saveAccess(next);
   };
 
-  const saveAudience = async (audience: ProfileAudience) => {
-    if (!registry) return;
+  // The profile field shows "Saved", or the error, from this promise.
+  const saveAudience = async (audience: ProfileAudience): Promise<{ error?: string | null }> => {
+    if (!registry) return {};
     const visibility = listVisibility(registry);
     const before = profileAudience(registry);
     setRegistry((current) => (current ? { ...current, ...profileAudienceColumns(audience, visibility) } : current));
-    const ok = await profileSave.run(() => updateListSharing(registryId, { visibility, profileAudience: audience }));
-    if (!ok) setRegistry((current) => (current ? { ...current, ...profileAudienceColumns(before, visibility) } : current));
+    let error: string | null;
+    try {
+      error = (await updateListSharing(registryId, { visibility, profileAudience: audience })).error;
+    } catch {
+      error = "We couldn't save that. Try again.";
+    }
+    if (error) setRegistry((current) => (current ? { ...current, ...profileAudienceColumns(before, visibility) } : current));
+    return { error };
   };
 
   // The photo saves as soon as it's uploaded or removed.
@@ -747,15 +753,13 @@ export function RegistrySettingsView({
               </div>
 
               {isOwner && hasProfile && (
-                <div>
-                  <ProfileListingField
-                    visibility={visibility}
-                    audience={audience}
-                    onChange={(next) => void saveAudience(next)}
-                    hasShippingAddress={Boolean(registry.settings?.shipping_address)}
-                  />
-                  <SaveNote status={profileSave.status} error={profileSave.error} className="mt-1" />
-                </div>
+                <ProfileListingField
+                  visibility={visibility}
+                  audience={audience}
+                  onChange={saveAudience}
+                  savesOnChange
+                  hasShippingAddress={Boolean(registry.settings?.shipping_address)}
+                />
               )}
 
               {visibility !== "private" && (

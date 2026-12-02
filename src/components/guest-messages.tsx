@@ -181,7 +181,8 @@ export function MessageGuestsDialog({
                 onChange={(value) => setAudience(value as MessageAudience)}
                 options={audiences.map((value) => ({
                   value,
-                  label: `${MESSAGE_AUDIENCES[value].label} (${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)})`,
+                  // "Everyone going · 12", as the app's Send to row says it.
+                  label: `${MESSAGE_AUDIENCES[value].label} · ${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)}`,
                 }))}
               />
               {notice && <p className="text-sm text-tertiary">{notice}</p>}
@@ -189,7 +190,7 @@ export function MessageGuestsDialog({
           )}
           {!guest && tags.length > 0 && (
             <SelectField
-              label="Tagged"
+              label="Tag"
               value={chosenTagId || "any"}
               onChange={(value) => setTagId(value === "any" ? "" : value)}
               options={[{ value: "any", label: "Any tag" }, ...sortTags(tags).map((t) => ({ value: t.id, label: t.name }))]}

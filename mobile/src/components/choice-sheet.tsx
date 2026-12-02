@@ -5,6 +5,10 @@
 // Use it instead of Alert.alert for a list: Android's alert shows at most
 // three buttons and drops the rest.
 //
+// Its title is a headline, so a question such as "Who sees your birthday?"
+// reads as one. A `message` under it says more, for a sheet that explains
+// something before offering what to do about it.
+//
 // The backdrop fades in while the sheet slides up. A tap on the backdrop, a
 // swipe down on the sheet, Cancel or Android's back button closes it, and
 // calls `onCancel` once it has slid away.
@@ -27,6 +31,11 @@ export interface SheetChoice {
   destructive?: boolean;
   /** Has a checkmark, for the current choice when the sheet picks one of several. */
   selected?: boolean;
+  /**
+   * Starts a second group under a line, for a choice of another kind than the
+   * ones above it, such as "Save as a gift idea instead" after a list of lists.
+   */
+  separate?: boolean;
   onPress: () => void;
 }
 
@@ -45,6 +54,7 @@ export function ChoiceSheet({
   visible,
   onClose,
   title,
+  message,
   choices,
   cancelLabel = "Cancel",
   onCancel,
@@ -52,6 +62,8 @@ export function ChoiceSheet({
   visible: boolean;
   onClose: () => void;
   title: string;
+  /** A few lines under the title. */
+  message?: string;
   choices: SheetChoice[];
   /** The bottom row's words, such as "Don't send". */
   cancelLabel?: string;
@@ -124,13 +136,24 @@ export function ChoiceSheet({
           ]}
         >
           <View style={[styles.grabber, { backgroundColor: theme.border }]} />
-          <Text variant="footnote" tone="secondary" accessibilityRole="header" style={styles.title} numberOfLines={2}>
-            {title}
-          </Text>
+          <View style={styles.top}>
+            <Text variant="headline" accessibilityRole="header">
+              {title}
+            </Text>
+            {message ? (
+              <Text variant="subhead" tone="secondary">
+                {message}
+              </Text>
+            ) : null}
+          </View>
           <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
             {choices.map((choice, index) => (
               <View key={choice.key ?? choice.label}>
-                {index > 0 ? <Divider inset={spacing.lg} /> : null}
+                {choice.separate && index > 0 ? (
+                  <View style={[styles.groupGap, { backgroundColor: theme.surfaceAlt }]} />
+                ) : index > 0 ? (
+                  <Divider inset={spacing.lg} />
+                ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={choice.selected === undefined ? undefined : { selected: choice.selected }}
@@ -193,7 +216,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, marginBottom: spacing.sm },
-  title: { fontWeight: "600", paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  top: { gap: spacing.xs, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  groupGap: { height: spacing.sm },
   rowWithCheck: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   row: { minHeight: 52, justifyContent: "center", gap: 2, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
 });

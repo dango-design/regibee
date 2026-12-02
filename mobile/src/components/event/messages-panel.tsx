@@ -23,10 +23,16 @@ import { sortTags } from "@shared/guest-tags";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { HeaderMenu } from "@/components/header-menu";
-import { Button, Card, Chip, Divider, Field, haptic, Text } from "@/components/ui";
+import { ChoiceSheet } from "@/components/choice-sheet";
+import { Button, Card, Divider, Field, haptic, Text } from "@/components/ui";
+import { ValueRow } from "@/components/value-row";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+
+function guestCount(count: number) {
+  return count === 1 ? "1 guest" : `${count} guests`;
+}
 
 const KIND_LABELS = { message: "Message", change: "New details", reminder: "Day-before reminder" } as const;
 
@@ -49,6 +55,8 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
   // A tag narrows the audience to the guests who have it. Null is everyone.
   const tags = data.tags ?? [];
   const [tagId, setTagId] = useState<string | null>(null);
+  // Which sheet is open: who to send to, or the tag.
+  const [choosing, setChoosing] = useState<"audience" | "tag" | null>(null);
   const tag = tags.find((t) => t.id === tagId) ?? null;
   const shownCounts = tag ? (data.tagAudienceCounts?.[tag.id] ?? ({} as Record<MessageAudience, number>)) : counts;
   const [subject, setSubject] = useState(`About ${event.title}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
@@ -117,6 +125,9 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
   // message to a tag needs someone to email.
   const nobody = tag ? emailed === 0 : !everyone && total === 0;
   const missing = tag ? "" : noEmailNotice(total, emailed);
+  // How many guests each audience has: with a tag, the ones emailed; without, everyone in it.
+  const audienceCount = (value: MessageAudience) =>
+    tag ? (shownCounts[value] ?? 0) : (totals?.[value] ?? counts[value] ?? 0);
   const audiences = (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).filter(
     // The waitlist only matters on an event with one.
     (value) => value !== "waitlist" || (totals?.waitlist ?? counts.waitlist ?? 0) > 0 || audience === "waitlist",
@@ -177,38 +188,20 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
                 : "It's emailed to them, and shows on their own invitation links."}
           </Text>
           <View style={{ gap: spacing.sm }}>
-            <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-              Send to
-            </Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              {audiences.map((value) => (
-                <Chip
-                  key={value}
-                  label={`${MESSAGE_AUDIENCES[value].label} (${tag ? (shownCounts[value] ?? 0) : (totals?.[value] ?? counts[value] ?? 0)})`}
-                  selected={audience === value}
-                  onPress={() => setAudience(value)}
-                />
-              ))}
-            </View>
+            <ValueRow
+              label="Send to"
+              value={`${MESSAGE_AUDIENCES[audience].label} · ${audienceCount(audience)}`}
+              onPress={() => setChoosing("audience")}
+            />
+            {tags.length > 0 ? (
+              <ValueRow label="Tag" value={tag ? tag.name : "Any tag"} onPress={() => setChoosing("tag")} />
+            ) : null}
             {missing ? (
               <Text variant="footnote" tone="tertiary">
                 {missing}
               </Text>
             ) : null}
           </View>
-          {tags.length > 0 ? (
-            <View style={{ gap: spacing.sm }}>
-              <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-                Tagged
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                <Chip label="Any tag" selected={tag === null} onPress={() => setTagId(null)} />
-                {sortTags(tags).map((t) => (
-                  <Chip key={t.id} label={t.name} icon="tag" selected={tag?.id === t.id} onPress={() => setTagId(t.id)} />
-                ))}
-              </View>
-            </View>
-          ) : null}
           <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={MAX_MESSAGE_SUBJECT_LENGTH} />
           <Field
             label="Message"
@@ -337,6 +330,27 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
           ))}
         </View>
       ) : null}
+      <ChoiceSheet
+        visible={choosing === "audience"}
+        onClose={() => setChoosing(null)}
+        title={tag ? `Send to, tagged ${tag.name}` : "Send to"}
+        choices={audiences.map((value) => ({
+          key: value,
+          label: MESSAGE_AUDIENCES[value].label,
+          detail: guestCount(audienceCount(value)),
+          selected: value === audience,
+          onPress: () => setAudience(value),
+        }))}
+      />
+      <ChoiceSheet
+        visible={choosing === "tag"}
+        onClose={() => setChoosing(null)}
+        title="Tag"
+        choices={[
+          { key: "any", label: "Any tag", selected: tag === null, onPress: () => setTagId(null) },
+          ...sortTags(tags).map((t) => ({ key: t.id, label: t.name, selected: tag?.id === t.id, onPress: () => setTagId(t.id) })),
+        ]}
+      />
       <ConfirmDelete
         visible={deleting !== null}
         onClose={() => setDeleting(null)}

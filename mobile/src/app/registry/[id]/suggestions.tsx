@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Alert, FlatList, Linking, RefreshControl, ScrollView, View } from "react-native";
 
 import { HeaderMenu } from "@/components/header-menu";
-import { Button, Card, Chip, EmptyState, ErrorState, haptic, LoadingState, Pill, Text } from "@/components/ui";
+import { Button, Card, Chip, CHIP_ROW, EmptyState, ErrorState, haptic, LoadingState, Pill, Text } from "@/components/ui";
 import { errorMessage, useAnswerSuggestion, useDeleteSuggestion, useRegistry, type SuggestionAction } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -101,9 +101,9 @@ export default function SuggestionsScreen() {
           <View style={{ gap: spacing.md }}>
             {update === "failed" ? <UpdateFailedNotice onRetry={() => registry.refetch()} /> : null}
             {suggestions.length > 0 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} {...CHIP_ROW}>
                 {FILTERS.map((f) => (
-                  <Chip key={f.value} label={`${f.label} ${count(f.value)}`} selected={filter === f.value} onPress={() => setFilter(f.value)} />
+                  <Chip key={f.value} label={f.label} count={count(f.value)} selected={filter === f.value} onPress={() => setFilter(f.value)} />
                 ))}
               </ScrollView>
             ) : null}

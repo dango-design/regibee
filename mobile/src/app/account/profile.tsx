@@ -2,8 +2,8 @@
 // (src/components/account-settings.tsx), with the same server actions,
 // including the order of the lists on the profile.
 
-import { Stack } from "expo-router";
-import { useEffect, useState } from "react";
+import { Stack, usePreventRemove } from "expo-router";
+import { useState } from "react";
 import { Alert, Share, View } from "react-native";
 import { ScrollViewContainer } from "react-native-reorderable-list";
 
@@ -14,9 +14,9 @@ import type { AccountRegistry } from "@shared/people-page-types";
 import { displayName, profilePath } from "@shared/profile-link";
 import { occasionLabel } from "@shared/registry-copy";
 
-import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ListOrderRows, REORDER_HINT } from "@/components/list-order-rows";
+import { SavedNote, useSavedFlash } from "@/components/audience-button";
 import { ProfileAudienceChips } from "@/components/profile-audience-chips";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, Card, ErrorState, Field, haptic, LoadingState, SwitchRow, Text } from "@/components/ui";
@@ -69,7 +69,6 @@ function ProfileCard({
     public_note?: string | null;
   };
 }) {
-  const theme = useTheme();
   const { run } = useRunPeopleAction();
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState(profile.full_name ?? "");
@@ -78,31 +77,31 @@ function ProfileCard({
   const [photoUrl, setPhotoUrl] = useState<string | null>(profile.avatar_url ?? null);
   const [photoBusy, setPhotoBusy] = useState<"uploading" | "removing" | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoSaved, flashPhotoSaved] = useSavedFlash();
   const [note, setNote] = useState(profile.public_note ?? "");
-  const [discoverable, setDiscoverable] = useState(profile.discoverable);
-  const [findable, setFindable] = useState(profile.findable_by_email);
-  const [emails, setEmails] = useState(profile.email_follow_requests);
-  const [saved, setSaved] = useState(false);
+  // The name and note as last saved. Save saves the two together.
+  const [savedText, setSavedText] = useState({ name: profile.full_name ?? "", note: profile.public_note ?? "" });
+  const [saved, flashSaved] = useSavedFlash();
   const [error, setError] = useState<string | null>(null);
-  const link = `${SITE_URL}${profilePath({ public_id: profile.public_id, full_name: profile.full_name })}`;
+  const link = `${SITE_URL}${profilePath({ public_id: profile.public_id, full_name: savedText.name || null })}`;
+  const dirty = name.trim() !== savedText.name.trim() || note.trim() !== savedText.note.trim();
 
-  useEffect(() => {
-    if (!saved) return;
-    const timer = setTimeout(() => setSaved(false), 2000);
-    return () => clearTimeout(timer);
-  }, [saved]);
+  // Leaving the screen with an unsaved name or note asks first.
+  usePreventRemove(dirty, ({ repeat }) => {
+    Alert.alert("Leave without saving?", "Your changes to your name or note aren't saved.", [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Leave", style: "destructive", onPress: repeat },
+    ]);
+  });
 
   async function save() {
     setError(null);
-    setSaved(false);
     setSaving(true);
     try {
-      await run(
-        "profile.saveProfile",
-        profileForm({ fullName: name, publicNote: note, discoverable, findableByEmail: findable, emailFollowRequests: emails })
-      );
+      await run("profile.saveProfile", profileForm({ fullName: name, publicNote: note }));
       haptic("success");
-      setSaved(true);
+      setSavedText({ name, note });
+      flashSaved();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -128,6 +127,7 @@ function ProfileCard({
       await run("profile.setProfilePhoto", url);
       setPhotoUrl(url);
       haptic("success");
+      flashPhotoSaved();
     } catch (e) {
       setPhotoError(errorMessage(e));
     } finally {
@@ -141,6 +141,7 @@ function ProfileCard({
     try {
       await run("profile.setProfilePhoto", null);
       setPhotoUrl(null);
+      flashPhotoSaved();
     } catch (e) {
       setPhotoError(errorMessage(e));
     } finally {
@@ -181,6 +182,7 @@ function ProfileCard({
                 onPress={removePhoto}
               />
             ) : null}
+            <SavedNote show={photoSaved} />
           </View>
           {photoError ? (
             <Text variant="caption" tone="danger" accessibilityLiveRegion="polite">
@@ -205,22 +207,79 @@ function ProfileCard({
         maxLength={MAX_PUBLIC_NOTE_LENGTH}
         multiline
       />
+      {error ? (
+        <Text variant="footnote" tone="danger">
+          {error}
+        </Text>
+      ) : null}
+      <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
+        <Button title="Save" size="medium" loading={saving} disabled={!dirty} onPress={save} style={{ minWidth: 120 }} />
+        <SavedNote show={saved} />
+      </View>
+      <ProfileSwitches profile={profile} />
+      <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
+        <Button title="Share link" icon="share" size="small" variant="secondary" onPress={() => Share.share({ message: link })} />
+        <Button title="View profile" icon="external" size="small" variant="ghost" onPress={() => openSite(link)} />
+      </View>
+    </Card>
+  );
+}
+
+type SwitchField = "discoverable" | "findableByEmail" | "emailFollowRequests";
+
+/** The profile's switches. Each saves as soon as it changes, apart from the name and note. */
+function ProfileSwitches({
+  profile,
+}: {
+  profile: { discoverable: boolean; findable_by_email: boolean; email_follow_requests: boolean };
+}) {
+  const { run } = useRunPeopleAction();
+  const [values, setValues] = useState<Record<SwitchField, boolean>>({
+    discoverable: profile.discoverable,
+    findableByEmail: profile.findable_by_email,
+    emailFollowRequests: profile.email_follow_requests,
+  });
+  const [busy, setBusy] = useState<SwitchField | null>(null);
+  const [saved, flashSaved] = useSavedFlash();
+  const [error, setError] = useState<string | null>(null);
+
+  async function change(field: SwitchField, on: boolean) {
+    setError(null);
+    setValues((old) => ({ ...old, [field]: on }));
+    setBusy(field);
+    try {
+      await run("profile.saveProfile", profileForm({ [field]: on }));
+      haptic("success");
+      flashSaved();
+    } catch (e) {
+      setValues((old) => ({ ...old, [field]: !on }));
+      setError(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <View style={{ gap: spacing.xs }}>
       <View style={{ marginHorizontal: -spacing.lg }}>
         <SwitchRow
           label="Show me in people search"
-          value={discoverable}
-          onValueChange={setDiscoverable}
+          value={values.discoverable}
+          disabled={busy === "discoverable"}
+          onValueChange={(on) => change("discoverable", on)}
         />
         <SwitchRow
           label="Let people find me by my email address"
           description="Only by your whole address. Your email is never shown."
-          value={findable}
-          onValueChange={setFindable}
+          value={values.findableByEmail}
+          disabled={busy === "findableByEmail"}
+          onValueChange={(on) => change("findableByEmail", on)}
         />
         <SwitchRow
           label="Email me when someone asks to follow me"
-          value={emails}
-          onValueChange={setEmails}
+          value={values.emailFollowRequests}
+          disabled={busy === "emailFollowRequests"}
+          onValueChange={(on) => change("emailFollowRequests", on)}
         />
       </View>
       {error ? (
@@ -228,22 +287,10 @@ function ProfileCard({
           {error}
         </Text>
       ) : null}
-      <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
-        <Button title="Save" size="medium" loading={saving} onPress={save} style={{ minWidth: 120 }} />
-        {saved ? (
-          <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-            <Icon name="check" size={14} color={theme.textTertiary} />
-            <Text variant="footnote" tone="tertiary">
-              Saved
-            </Text>
-          </View>
-        ) : null}
+      <View style={{ alignItems: "flex-end", minHeight: 18 }}>
+        <SavedNote show={saved} />
       </View>
-      <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
-        <Button title="Share link" icon="share" size="small" variant="secondary" onPress={() => Share.share({ message: link })} />
-        <Button title="View profile" icon="external" size="small" variant="ghost" onPress={() => openSite(link)} />
-      </View>
-    </Card>
+    </View>
   );
 }
 
@@ -303,7 +350,7 @@ function ProfileRegistries({ registries }: { registries: AccountRegistry[] }) {
       <Text variant="footnote" tone="secondary">
         {reordering
           ? `The order people see on your profile. ${REORDER_HINT}`
-          : "Choose who sees each one on your profile. Friends are people you follow who follow you back."}
+          : "Who sees each list on your profile. Anyone with a list's link can still open it."}
       </Text>
       {registries.length === 0 ? (
         <Text variant="footnote" tone="tertiary">
@@ -337,7 +384,6 @@ function ListingRow({
   setAudience: (audience: ProfileAudience) => void;
 }) {
   const { run } = useRunPeopleAction();
-  const [saving, setSaving] = useState(false);
   const visibility = listVisibility(registry);
 
   if (visibility === "private") {
@@ -352,31 +398,23 @@ function ListingRow({
   }
 
   return (
-    <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm }}>
-      <View style={{ gap: 2 }}>
-        <Text variant="callout">{registry.title}</Text>
-        <Text variant="footnote" tone="tertiary">
-          {occasionLabel(registry.registry_type, registry.event_type)} · {LIST_ACCESS[visibility].short}
-        </Text>
-      </View>
+    // ProfileAudienceChips reaches out to the card's edges; this row already does.
+    <View style={{ paddingHorizontal: spacing.lg }}>
       <ProfileAudienceChips
-        label={null}
+        label={registry.title}
+        detail={`${occasionLabel(registry.registry_type, registry.event_type)} · ${LIST_ACCESS[visibility].short}`}
+        listTitle={registry.title}
         visibility={visibility}
         value={audience}
-        disabled={saving}
         hasShippingAddress={registry.has_shipping_address}
         onValueChange={async (next) => {
-          if (next === audience) return;
           const before = audience;
           setAudience(next);
-          setSaving(true);
           try {
             await run("profile.setRegistryProfileAudience", registry.id, next);
           } catch (e) {
             setAudience(before);
-            Alert.alert("That didn't save", errorMessage(e));
-          } finally {
-            setSaving(false);
+            throw e;
           }
         }}
       />

@@ -37,7 +37,6 @@ function Sharing({ detail }: { detail: RegistryDetail }) {
   const isOwner = detail.role === "owner";
   const save = useSaveListSharing(r.id);
   const accessStatus = useSaveStatus();
-  const profileStatus = useSaveStatus();
   // A choice being saved shows at once. Once the save is done, the list has
   // reloaded and shows what was saved, or what it was if saving failed.
   const [savingAccess, setSavingAccess] = useState<ListVisibility | null>(null);
@@ -71,10 +70,14 @@ function Sharing({ detail }: { detail: RegistryDetail }) {
     ]);
   }
 
+  // The profile row shows "Saved", or the error, from this promise.
   async function chooseAudience(next: ProfileAudience) {
     setSavingAudience(next);
-    await profileStatus.run(() => save.mutateAsync({ visibility, profileAudience: next }));
-    setSavingAudience(null);
+    try {
+      await save.mutateAsync({ visibility, profileAudience: next });
+    } finally {
+      setSavingAudience(null);
+    }
   }
 
   return (
@@ -87,17 +90,17 @@ function Sharing({ detail }: { detail: RegistryDetail }) {
         <SaveNote note={accessStatus.note ?? notice ?? undefined} error={accessStatus.error} />
       </View>
 
-      {isOwner ? (
-        <View style={{ gap: spacing.sm }}>
+      {isOwner && visibility !== "private" ? (
+        <Section>
           <ProfileAudienceChips
             visibility={visibility}
             value={audience}
-            onValueChange={(next) => void chooseAudience(next)}
+            onValueChange={chooseAudience}
             hasShippingAddress={Boolean((r.settings as Record<string, unknown> | null)?.shipping_address)}
-            disabled={profileStatus.saving}
+            listTitle={r.title}
+            disabled={savingAudience !== null}
           />
-          <SaveNote note={profileStatus.note} error={profileStatus.error} />
-        </View>
+        </Section>
       ) : null}
 
       {visibility !== "private" ? <LinkSection detail={detail} /> : null}

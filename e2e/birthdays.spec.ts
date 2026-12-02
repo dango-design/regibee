@@ -6,7 +6,8 @@
 // from following back, and two people who follow each other show as Friends.
 
 import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, createAccount, createWishlist, CRON_SECRET, db, signIn, waitForReact } from "./fixtures";
+import { chooseAudience, setBirthday } from "./audience";
+import { createAccount, createWishlist, CRON_SECRET, db, signIn, waitForReact } from "./fixtures";
 import { emailsTo, linkIn, waitForEmail } from "./mailbox";
 import { addDays, formatBirthday, MONTH_OPTIONS } from "../src/lib/gift-profile";
 import { profilePath } from "../src/lib/profile-link";
@@ -289,19 +290,29 @@ test("someone fills in their gift profile on the Account page", async ({ page })
   await page.goto("/dashboard/account");
 
   const form = page.locator("#gift-profile");
-  // A click before React takes over the page doesn't open the month list.
+  // A click before React takes over the page doesn't open the dialogs.
   await waitForReact(form.locator("form"));
-  await chooseOption(form, "Birthday: month", "February");
-  await chooseOption(form, "Birthday: day", "29");
+  // The birthday and who sees each part save as soon as they change.
+  await setBirthday(form, "Birthday", "February", 29);
+  await expect(form.getByRole("button", { name: /^Birthday: February 29/ })).toBeVisible();
+  await chooseAudience(form, /Who sees your birthday/, "Everyone");
+  await chooseAudience(form, /Who sees your sizes/, "Only me");
+  await expect
+    .poll(async () => {
+      const { data } = await db.from("profiles").select("gift_profile").eq("id", maya.id).single();
+      return data?.gift_profile;
+    })
+    .toEqual({ birthday: { month: 2, day: 29 }, audience: { birthday: "everyone", sizes: "private", likes: "friends" } });
+
+  // The text has one Save.
   await form.getByLabel("Tops").fill("L");
   const likes = form.getByRole("textbox", { name: "Likes" });
   await likes.fill("Puzzles");
   await likes.press("Enter");
   await likes.fill("Tea, hiking,");
-  await chooseOption(form, /Who sees your birthday/, "Everyone");
-  await chooseOption(form, /Who sees your sizes/, "Only me");
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(form.getByText("Saved")).toBeVisible();
+  // Save turns off again once everything typed is saved.
+  await expect(form.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 
   await expect
     .poll(async () => {
@@ -364,11 +375,10 @@ test("a list kept for a child has its own gift profile, and followers see the ch
   await expect(form.getByText("About Toto")).toBeVisible();
   await waitForReact(form);
   const birthday = birthdayIn(3);
-  await chooseOption(form, "Toto's birthday: month", MONTH_OPTIONS[birthday.month - 1].label);
-  await chooseOption(form, "Toto's birthday: day", String(birthday.day));
+  await setBirthday(form, "Toto's birthday", MONTH_OPTIONS[birthday.month - 1].label, birthday.day);
   await form.getByLabel("Shoes").fill("Toddler 9");
-  await form.getByRole("button", { name: "Save" }).click();
-  await expect(form.getByText("Saved")).toBeVisible();
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await dorothyContext.close();
 
   // The rest of the list's settings stay as they were.

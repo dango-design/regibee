@@ -86,7 +86,8 @@ test("a host invites people they follow, and sees only the emails of people who 
   await waitForEmail(oz.email, new RegExp(title));
 
   // A group saved from the list keeps Oz's email private too.
-  await page.getByRole("button", { name: "Save as a group" }).click();
+  await page.getByRole("button", { name: "More guest list actions" }).click();
+  await page.getByRole("menuitem", { name: "Save as a group" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save group" }).click();
   await page.waitForURL(/\/dashboard\/groups\//);
   await expect(page.getByText(glinda.email)).toBeVisible();

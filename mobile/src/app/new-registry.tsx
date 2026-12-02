@@ -157,7 +157,11 @@ export default function NewRegistryScreen() {
           </Text>
           <ListAccessRows value={visibility} onChange={setVisibility} />
         </View>
-        <ProfileAudienceChips visibility={visibility} value={profileAudience} onValueChange={setAudienceChoice} />
+        {visibility !== "private" ? (
+          <Section>
+            <ProfileAudienceChips visibility={visibility} value={profileAudience} onValueChange={setAudienceChoice} />
+          </Section>
+        ) : null}
 
         <Field
           label="Message to guests (optional)"

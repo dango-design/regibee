@@ -25,41 +25,44 @@ const meta: Meta<typeof ProfileListingField> = {
 export default meta;
 type Story = StoryObj<typeof ProfileListingField>;
 
-// A public list shown to everyone, with the longest hint: who can see it plus
-// the shipping address warning.
-export const EveryoneWithShippingAddress: Story = {
-  args: { hasShippingAddress: true },
-};
+// A public list shown to everyone: one row with the globe and "Everyone".
+export const Everyone: Story = {};
 
-// Friends only. The hint says the link still opens the list for anyone.
+// Friends only.
 export const Friends: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
   args: { audience: "friends" },
 };
 
-// The open list of a public list's choices, "Everyone" included.
+// The open choices of a public list with a shipping address: each with its
+// icon and meaning, Everyone checked, and the notes said once at the bottom.
 export const Choices: Story = {
+  args: { hasShippingAddress: true, listTitle: "Glinda's birthday wishlist" },
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /Who sees it on your profile/ }));
-    const list = within(document.body);
-    // The list fades in, so an option is in the page a moment before it's visible.
-    await waitFor(() => expect(list.getByRole("option", { name: "Friends" })).toBeVisible());
-    await expect(list.getByRole("option", { name: "Everyone" })).toBeVisible();
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /Who sees .* on your profile: Everyone/ }));
+    const dialog = within(document.body);
+    // The dialog fades in, so a choice is in the page a moment before it's visible.
+    await waitFor(() => expect(dialog.getByRole("radio", { name: /Friends/ })).toBeVisible());
+    await expect(dialog.getByRole("radio", { name: /Everyone/ })).toBeChecked();
+    await expect(dialog.getByText(/Anyone who reserves a gift can see your shipping address/)).toBeVisible();
   },
 };
 
 // A link-only list can't show to everyone, so a saved "Everyone" shows as
-// followers and the choice isn't offered.
+// followers, and Everyone is shown but can't be picked.
 export const LinkOnly: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { visibility: "link" },
   play: async ({ canvasElement }) => {
     const field = within(canvasElement).getByRole("button", { name: /Who sees it on your profile/ });
     await expect(field).toHaveTextContent("Followers");
     await userEvent.click(field);
-    const list = within(document.body);
-    // The list fades in, so an option is in the page a moment before it's visible.
-    await waitFor(() => expect(list.getByRole("option", { name: "Friends" })).toBeVisible());
-    await expect(list.queryByRole("option", { name: "Everyone" })).toBeNull();
+    const dialog = within(document.body);
+    await waitFor(() => expect(dialog.getByRole("radio", { name: /Friends/ })).toBeVisible());
+    await expect(dialog.getByRole("radio", { name: /Everyone/ })).toBeDisabled();
+    await expect(dialog.getByText("Only a public list can show to everyone.")).toBeVisible();
+    // Picking a choice closes the choices and shows it in the row.
+    await userEvent.click(dialog.getByRole("radio", { name: /Friends/ }));
+    await waitFor(() => expect(field).toHaveTextContent("Friends"));
   },
 };
 

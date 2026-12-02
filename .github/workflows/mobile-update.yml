@@ -22,6 +22,7 @@ on:
       - mobile/**
       - src/lib/account-deletion-summary.ts
       - src/lib/analytics-urls.ts
+      - src/lib/audience-icons.ts
       - src/lib/app-guest-calls.ts
       - src/lib/delete-confirmation.ts
       - src/lib/checklist-data.ts
@@ -71,6 +72,7 @@ on:
       - src/lib/my-gifts-cookie.ts
       - src/lib/occasion-theme.ts
       - src/lib/occasions.ts
+      - src/lib/party-limits.ts
       - src/lib/payment-links.ts
       - src/lib/people-page-types.ts
       - src/lib/place-search.ts
