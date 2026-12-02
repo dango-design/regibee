@@ -1193,7 +1193,7 @@ export function ItemEditor({
             <>
               <Divider inset={52} />
               <NavRow
-                icon="checkCircle"
+                icon="sparkles"
                 label="Minimum condition"
                 detail={USED_CONDITIONS.find((c) => c.id === condition)?.label ?? "Any"}
                 onPress={() => setPicker("condition")}
