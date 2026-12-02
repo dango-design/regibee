@@ -8,8 +8,10 @@ import { SupportAccountView } from "./support-account";
 import { SupportEventView } from "./support-event";
 import { SupportListView } from "./support-list";
 import { SupportSearch } from "./support-search";
-import { SupportListSubpage } from "./support-list-subpage";
+import { SupportSubpage } from "./support-subpage";
 import { RegistrySettingsView } from "@/components/registry-settings-view";
+import { AccountSettings } from "@/components/account-settings";
+import { EventForm } from "@/components/event-form";
 import { ChecklistManager } from "@/components/checklist-manager";
 import { checklistStatus, countedEntry } from "@/lib/checklist-matching";
 import type { ChecklistPageData } from "@/lib/checklist-page-types";
@@ -331,9 +333,9 @@ const settings: RegistrySettingsData = {
 export const ListSettings: Story = {
   parameters: { nextjs: { appDirectory: true } },
   render: () => (
-    <SupportListSubpage registryId={LIST_ID} title={settings.registry.title}>
+    <SupportSubpage back={{ href: `/support/lists/${LIST_ID}`, label: settings.registry.title }}>
       <RegistrySettingsView registryId={LIST_ID} initial={settings} readOnly />
-    </SupportListSubpage>
+    </SupportSubpage>
   ),
 };
 
@@ -366,8 +368,69 @@ const checklist: ChecklistPageData = {
 export const Checklist: Story = {
   parameters: { nextjs: { appDirectory: true } },
   render: () => (
-    <SupportListSubpage registryId={LIST_ID} title={checklist.registry.title}>
+    <SupportSubpage back={{ href: `/support/lists/${LIST_ID}`, label: checklist.registry.title }}>
       <ChecklistManager data={checklist} readOnly />
-    </SupportListSubpage>
+    </SupportSubpage>
+  ),
+};
+
+// An account's Account page, as its owner sees it, read only.
+export const AccountPage: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportSubpage back={{ href: `/support/users/${OWNER_ID}`, label: "Remi Chen" }}>
+      <AccountSettings
+        profile={{
+          public_id: "k7m2p9qx4t",
+          full_name: "Remi Chen",
+          discoverable: true,
+          findable_by_email: false,
+          email_follow_requests: true,
+          public_note: "We're due in February!",
+        }}
+        registries={[
+          {
+            id: LIST_ID,
+            title: "Remi & Max's Baby Registry",
+            is_public: false,
+            listed_on_profile: true,
+            profile_audience: "followers",
+            has_shipping_address: true,
+            registry_type: "baby",
+            event_type: null,
+          },
+        ]}
+        follows={{
+          requests: [{ public_id: "r4d8w2nb6h", full_name: "Grandma Dorothy", status: "pending" }],
+          followers: [{ public_id: "a3f9c2xz7e", full_name: "Alex Kim", status: "approved" }],
+          following: [{ public_id: "a3f9c2xz7e", full_name: "Alex Kim", status: "approved" }],
+        }}
+        giftProfile={{ birthday: { month: 3, day: 12 }, sizes: { shoes: "8" }, likes: ["Coffee"], audience: { sizes: "friends" } }}
+        birthdayEmails
+        giftEmails="daily"
+        readOnly
+      />
+    </SupportSubpage>
+  ),
+};
+
+// An event's edit page, as its owner sees it, read only.
+export const EditEvent: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportSubpage back={{ href: `/support/events/${sampleEvent.id}`, label: sampleEvent.title }}>
+      <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
+        <h1 className="text-3xl font-bold">Edit event</h1>
+        <div className="mt-6">
+          <EventForm
+            eventId={sampleEvent.id}
+            initial={{ ...sampleEvent, capacity: 30, show_guest_list: true, allow_comments: true }}
+            registries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry" }]}
+            linkedRegistries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry", honoree: null }]}
+            readOnly
+          />
+        </div>
+      </div>
+    </SupportSubpage>
   ),
 };

@@ -11,6 +11,8 @@ import { cleanPublicNote, parseGiftProfile } from "@/lib/gift-profile";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { orderProfileLists } from "@/lib/list-order";
 import { getViewer } from "@/lib/viewer";
+import { getSupportViewer } from "@/lib/support";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 import { createClient } from "@/utils/supabase/server";
 import type { AccountPageData, AccountRegistry, FollowingTabData } from "@/lib/people-page-types";
 
@@ -37,7 +39,30 @@ export async function loadAccountPage(): Promise<AccountPageData | null> {
   // Only real accounts have a profile.
   const [supabase, user] = await Promise.all([createClient(), getViewer()]);
   if (!user) return null;
+  return buildAccountPage(supabase, user.id);
+}
 
+/**
+ * Someone's Account page as they see it, for the support team
+ * (/support/users/[userId]/settings). Read with the service-role client,
+ * since the support account's own session can't read their profile. Null
+ * for anyone not on the support team, and for an account with no profile.
+ * See "Support view" in CLAUDE.md.
+ */
+export async function loadAccountPageForSupport(userId: string): Promise<AccountPageData | null> {
+  if (!(await getSupportViewer())) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+  const { data: profile } = await supabaseAdmin.from("profiles").select("id").eq("id", userId).maybeSingle();
+  if (!profile) return null;
+  return buildAccountPage(supabaseAdmin, userId);
+}
+
+/** The Account page for one account, with a client allowed to read its profile and lists. */
+async function buildAccountPage(
+  supabase: Awaited<ReturnType<typeof createClient>> | typeof supabaseAdmin,
+  userId: string,
+): Promise<AccountPageData> {
+  const user = { id: userId };
   const [{ data: profile }, { data: registries }, follows, giftRow, noteRow] = await Promise.all([
     supabase
       .from("profiles")

@@ -77,6 +77,8 @@ test("the support team sees any account and list, read only, and each look is re
   expect((await signedOut.goto("/support"))?.status()).toBe(404);
   expect((await signedOut.goto(`/support/lists/${registry.id}`))?.status()).toBe(404);
   expect((await signedOut.goto(`/support/events/${event.id}`))?.status()).toBe(404);
+  expect((await signedOut.goto(`/support/events/${event.id}/edit`))?.status()).toBe(404);
+  expect((await signedOut.goto(`/support/users/${owner.id}/settings`))?.status()).toBe(404);
   const strangerPage = await (await browser.newContext()).newPage();
   await signIn(strangerPage, stranger);
   await strangerPage.getByRole("button", { name: /Account menu/ }).click();
@@ -157,6 +159,22 @@ test("the support team sees any account and list, read only, and each look is re
   await expect(page.locator("[inert]").getByText("Send invitations").first()).toBeAttached();
   expect(await liveEditButtons(page)).toEqual([]);
 
+  // The event's edit page opens from its support page, with the host's
+  // choices, and nothing on it can be changed or saved.
+  await page.locator(`a[href="/support/events/${event.id}/edit"]`).click();
+  await expect(page.getByRole("heading", { name: "Edit event" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Event name" })).toHaveValue(event.title);
+  await expect(page.locator("[inert]").getByText("Save changes").first()).toBeAttached();
+  expect(await liveEditButtons(page)).toEqual([]);
+
+  // The owner's Account page opens from their account, with their settings.
+  await page.goto(`/support/users/${owner.id}`);
+  await page.locator(`a[href="/support/users/${owner.id}/settings"]`).click();
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Pia Owner");
+  await expect(page.getByRole("heading", { name: "Gift emails" })).toBeVisible();
+  expect(await liveEditButtons(page)).toEqual([]);
+
   // A pasted list link finds the list.
   await page.goto("/support");
   // Text typed before React takes over the page is cleared, and the search
@@ -180,6 +198,11 @@ test("the support team sees any account and list, read only, and each look is re
     { what: "list", account_id: baby.owner.id, registry_id: baby.registry.id, event_id: null },
     { what: "account", account_id: owner.id, registry_id: null, event_id: null },
     { what: "event", account_id: owner.id, registry_id: null, event_id: event.id },
+    // The event's edit page.
+    { what: "event", account_id: owner.id, registry_id: null, event_id: event.id },
+    // The account again, then its Account page.
+    { what: "account", account_id: owner.id, registry_id: null, event_id: null },
+    { what: "account", account_id: owner.id, registry_id: null, event_id: null },
   ]);
 
   // Being on the team gives the account's own session nothing more through

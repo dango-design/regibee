@@ -26,6 +26,7 @@ import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { profileAudienceHint } from "@/components/profile-listing-field";
 import { SelectField } from "@/components/base/select/select-field";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { ReadOnly } from "@/components/read-only";
 import { saveProfile, setProfilePhoto, setRegistryProfileAudience } from "@/lib/actions/profile";
 import { setProfileListOrder } from "@/lib/actions/list-order";
 import { ListOrderEditor, type SaveListOrder } from "@/components/list-order-editor";
@@ -229,6 +230,7 @@ export function AccountSettings({
   giftEmailsAction,
   deleteAccountActions,
   basePath = "",
+  readOnly,
 }: {
   profile: {
     public_id: string;
@@ -274,6 +276,11 @@ export function AccountSettings({
   deleteAccountActions?: React.ComponentProps<typeof DeleteAccountCard>;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
+  /**
+   * For the support pages: every button and field shows but can't be used,
+   * and the way back to the dashboard is left out. The section links stay.
+   */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [savedName, setSavedName] = useState(profile.full_name);
@@ -349,18 +356,20 @@ export function AccountSettings({
   return (
     <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
       <div className="flex items-center gap-2 mb-6">
-        <Button variant="ghost" size="sm" asChild>
-          <Link href={`${basePath}/dashboard`} aria-label="Back to dashboard">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
+        {!readOnly && (
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`${basePath}/dashboard`} aria-label="Back to dashboard">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+        )}
         <h1 className="text-2xl font-bold">Account</h1>
       </div>
 
       <div className={SECTION_NAV_GRID}>
         <SectionNav sections={sections} label="Account sections" aliases={RENAMED_SECTIONS} />
 
-        <div className="space-y-6">
+        <ReadOnly on={readOnly} className="space-y-6">
           <Card id="profile" className={SECTION_SCROLL_MARGIN}>
             <CardHeader>
               <SectionTitle sectionId="profile">Your profile</SectionTitle>
@@ -528,7 +537,7 @@ export function AccountSettings({
           <ProfileRegistries registries={registries} listAction={listAction} orderAction={profileOrderAction} />
 
           <DeleteAccountCard {...deleteAccountActions} />
-        </div>
+        </ReadOnly>
       </div>
     </div>
   );
