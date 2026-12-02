@@ -17,7 +17,7 @@ const meta: Meta<typeof AddCashFundDialog> = {
   },
   // The dialog starts closed. Open it so the snapshot shows what's inside.
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /add fund/i }));
+    await userEvent.click(canvas.getByRole("button", { name: /add gift fund/i }));
     await screen.findByRole("dialog");
   },
 };
