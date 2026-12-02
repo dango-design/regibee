@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { AddItemDialog } from "@/components/add-item-dialog";
 import { ItemCard } from "@/components/item-card";
+import { canShareItems, itemSharePath } from "@/lib/item-share";
 import { PlainLinksNotice } from "@/components/plain-links-notice";
 import { MissingDetailsNotice } from "@/components/missing-details-notice";
 import { PriceCheck } from "@/components/price-check";
@@ -177,6 +178,10 @@ export function ListManageView({
       </div>
     ) : null;
 
+  // Items get their own links only while the list's link opens for others
+  // (src/lib/item-share.ts).
+  const itemsShareable = canShareItems(listVisibility({ is_public: Boolean(registry.is_public), is_private: registry.is_private as boolean | null }));
+
   // Each category's items, then Other. Managers drag items to reorder them
   // and to move them between categories (src/components/list-item-sections.tsx).
   const itemCard = (item: ListPageItem) => ({
@@ -201,6 +206,7 @@ export function ListManageView({
         otherLists={otherListsByItem.get(item.id)}
         otherListIds={item.otherListIds}
         ownerLists={data.ownerLists}
+        share={itemsShareable ? { path: itemSharePath(registry.slug, item.id), listTitle: registry.title } : undefined}
       />
     ),
   });

@@ -902,6 +902,93 @@ export function waitlistAdmittedHtml(opts: {
   });
 }
 
+// ── Requests to join ─────────────────────────────────────────
+// An event set to "Ask to join" saves an RSVP from the plain link as a
+// request (src/lib/event-rsvp-rules.ts). The hosts hear about each one, and
+// the person who asked hears back when a host approves or declines it.
+
+/** Tells a host that someone asked to join their event. */
+export function joinRequestHostHtml(opts: {
+  hostName: string;
+  guestName: string;
+  /** The answer they asked with. */
+  answer: "yes" | "maybe";
+  partySize: number;
+  note?: string | null;
+  eventTitle: string;
+  /** Requests waiting, counting this one. */
+  waiting: number;
+  manageUrl: string;
+  /** Their answers to the RSVP questions. */
+  answers?: { label: string; value: string }[];
+  /** A meal train: people sign up to help instead of coming to something. */
+  mealTrain?: boolean;
+}): string {
+  const party = !opts.mealTrain && opts.partySize > 1 ? ` (${opts.partySize} people)` : "";
+  const wants = opts.mealTrain ? "to help" : opts.answer === "maybe" ? "to join. They might come" : "to join";
+  const waiting = opts.waiting > 1 ? `${opts.waiting} requests are waiting for you.` : "";
+  return emailLayout({
+    preheader: "Approve or decline it on your guest list.",
+    eyebrow: opts.eventTitle,
+    heading: `${opts.guestName} asked ${wants}${party}`,
+    body: `
+      <p>They're not on your guest list until you approve them. Until then, they don't see who's coming or the comments.</p>
+      ${answersBlock("Their answers:", opts.answers)}
+      ${opts.note ? emailQuote(opts.note, opts.guestName) : ""}
+      ${waiting ? `<p>${waiting}</p>` : ""}
+      ${emailButton(opts.manageUrl, "Approve or decline")}`,
+    footer: `You're getting this because you host ${escapeHtml(opts.eventTitle)} on Regibee, and it asks people to request to join.`,
+  });
+}
+
+/** Tells someone who asked to join that a host approved them. */
+export function joinRequestApprovedHtml(opts: {
+  guestName: string;
+  /** What their answer saved as. A "yes" past the event's limit waits for a spot. */
+  status: "yes" | "maybe" | "waitlist";
+  partySize: number;
+  event: EventEmailDetails;
+  /** The guest's own link, to see the invitation or change the answer. */
+  rsvpUrl: string;
+  calendarUrl?: string | null;
+  icsUrl?: string | null;
+}): string {
+  const party = opts.partySize > 1 ? ` (${opts.partySize} people)` : "";
+  const heading =
+    opts.status === "waitlist" ? `You're on the waitlist${party}` : opts.status === "maybe" ? "You're on the guest list" : `You're in${party}`;
+  const line =
+    opts.status === "waitlist"
+      ? "The host approved your request, but the event is full. You'll get an email if a spot opens."
+      : opts.status === "maybe"
+        ? "The host approved your request. You said maybe, so let them know when you decide."
+        : "The host approved your request. You're going!";
+  return emailLayout({
+    preheader: whenLine(opts.event) || "The host approved your request.",
+    eyebrow: opts.event.title,
+    heading,
+    body: `
+      <p>${line}</p>
+      ${opts.status === "waitlist" ? "" : eventFactsBlock(opts.event)}
+      ${opts.status === "waitlist" ? "" : calendarLinks(opts.calendarUrl, opts.icsUrl)}
+      ${emailButton(opts.rsvpUrl, "See the invitation")}
+      <p style="${EMAIL_SMALL_STYLE}">This link is yours. Use it to change your RSVP.</p>`,
+    footer: `You're getting this because you asked to join ${escapeHtml(opts.event.title)} on Regibee.`,
+  });
+}
+
+/** Tells someone who asked to join that a host declined, kindly. */
+export function joinRequestDeclinedHtml(opts: { guestName: string; eventTitle: string }): string {
+  return emailLayout({
+    preheader: "Thanks for asking.",
+    eyebrow: opts.eventTitle,
+    heading: "The host can't add you this time",
+    body: `
+      <p>Hi ${escapeHtml(opts.guestName)}, thanks for asking to join. The host isn't able to add more people to ${escapeHtml(opts.eventTitle)}, so you're not on the guest list.</p>
+      <p style="color:${EMAIL_MUTED};">If you think this was a mistake, get in touch with the host.</p>`,
+    footer: `You're getting this because you asked to join ${escapeHtml(opts.eventTitle)} on Regibee.`,
+  });
+}
+
 // ── Updates to guests (#100) ─────────────────────────────────
 
 /** A message the host wrote to some of their guests. */

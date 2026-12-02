@@ -27,7 +27,7 @@ import { SignupSheetManager, SignupSheetStarter } from "@/components/signup-shee
 import { GuestMessages } from "@/components/guest-messages";
 import { EventComments } from "@/components/event-comments";
 import { EventCancelledBanner } from "@/components/event-cancelled-banner";
-import { spotsLeft } from "@/lib/event-rsvp-rules";
+import { joinMode, joinModeText, spotsLeft } from "@/lib/event-rsvp-rules";
 import { eventTheme, eventTypeLabel, exchangeKind, formatEventDate } from "@/lib/events";
 import { editSectionHref } from "@/lib/edit-event-sections";
 import { cx } from "@/lib/utils/cx";
@@ -201,6 +201,7 @@ export function EventManageView({
             eventId={event.id}
             eventSlug={event.slug}
             guests={guests}
+            requests={data.requests ?? []}
             maxPartySize={event.max_party_size}
             replyToEmail={data.replyToEmail}
             askKids={event.ask_kids}
@@ -249,7 +250,8 @@ export function EventManageView({
             )}
             <CardContent className="p-4">
               <ul className="flex flex-col gap-1 text-sm text-tertiary">
-                <li>{event.open_rsvp ? "Anyone with the link can RSVP." : "Only invited guests can RSVP."}</li>
+                <li>{joinModeText(joinMode(event))}</li>
+                {event.hide_address && <li>Only guests see the address and video link.</li>}
                 {event.show_guest_list && <li>Guests see who&apos;s coming.</li>}
                 {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
               </ul>

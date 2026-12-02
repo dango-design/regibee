@@ -9,8 +9,8 @@ import posthog from "posthog-js";
 
 /** Every click the browser sends, with the only properties it may carry. */
 export type ClickEvents = {
-  /** Someone copied a list's or an event's link to send it. */
-  link_copied: { page: "list" | "event" };
+  /** Someone copied or shared a list's, an event's or one item's link to send it. */
+  link_copied: { page: "list" | "event" | "item" };
 };
 
 export function trackClick<E extends keyof ClickEvents>(event: E, properties: ClickEvents[E]): void {

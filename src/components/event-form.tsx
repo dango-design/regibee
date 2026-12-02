@@ -30,6 +30,7 @@ import {
 } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { startingExchange } from "@/lib/occasions";
+import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
 import { hidesAddressUntilSignup } from "@/lib/signups";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
 import { defaultQuestions, storedQuestions, type RsvpQuestion } from "@/lib/rsvp-questions";
@@ -75,6 +76,8 @@ type Values = Pick<
   | "rsvp_by"
   | "max_party_size"
   | "open_rsvp"
+  | "ask_to_join"
+  | "hide_address"
   | "email_host_on_rsvp"
   | "gift_note"
   | "ask_kids"
@@ -188,7 +191,10 @@ export function EventForm({
   const [message, setMessage] = useState(initial.message ?? "");
   const [rsvpBy, setRsvpBy] = useState(initial.rsvp_by ?? "");
   const [maxPartySize, setMaxPartySize] = useState(String(initial.max_party_size ?? 2));
-  const [openRsvp, setOpenRsvp] = useState(initial.open_rsvp ?? true);
+  // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
+  const [join, setJoin] = useState<JoinMode>(joinMode({ open_rsvp: initial.open_rsvp ?? true, ask_to_join: initial.ask_to_join }));
+  const openRsvp = join !== "invited";
+  const [hideAddress, setHideAddress] = useState(initial.hide_address ?? false);
   const [emailHost, setEmailHost] = useState(initial.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(initial.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(initial.gift_note ?? "");
@@ -368,6 +374,7 @@ export function EventForm({
     message,
     maxPartySize: Number(maxPartySize),
     openRsvp,
+    askToJoin: join === "ask",
     rsvpBy,
   };
   const steps = eventStepInfo(stepValues);
@@ -426,6 +433,8 @@ export function EventForm({
     data.set("rsvpBy", rsvpBy);
     data.set("maxPartySize", maxPartySize);
     data.set("openRsvp", String(openRsvp));
+    data.set("joinMode", join);
+    data.set("hideAddress", String(hideAddress));
     data.set("emailHostOnRsvp", String(emailHost));
     data.set("askKids", String(askKids));
     data.set("rsvpQuestions", JSON.stringify(questions));
@@ -699,6 +708,24 @@ export function EventForm({
   );
 
   /** The guest limit, closing RSVPs, and what guests see of each other. */
+  // Who can RSVP from the plain link, and whether everyone else sees the address.
+  const joinFields = (
+    <>
+      <SelectField
+        label="Who can RSVP from the event link"
+        value={join}
+        onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
+        options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
+        hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+      />
+      <Checkbox
+        isSelected={hideAddress}
+        onChange={setHideAddress}
+        label={<span className="font-normal">Show the address and video link only to guests</span>}
+      />
+    </>
+  );
+
   const rsvpExtraFields = (
     <>
       <Input
@@ -937,7 +964,7 @@ export function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint="Only people with the event link see it."
+                addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
@@ -1014,11 +1041,7 @@ export function EventForm({
               options={partySizeOptions}
             />
           </div>
-          <Checkbox
-            isSelected={openRsvp}
-            onChange={setOpenRsvp}
-            label={<span className="font-normal">Anyone with the event link can RSVP</span>}
-          />
+          {joinFields}
           <Checkbox
             isSelected={askKids}
             onChange={changeAskKids}
@@ -1171,7 +1194,7 @@ export function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint="Only people with the event link see it."
+              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
             />
             {videoField}
           </Section>
@@ -1199,11 +1222,7 @@ export function EventForm({
               options={partySizeOptions}
             />
           </div>
-          <Checkbox
-            isSelected={openRsvp}
-            onChange={setOpenRsvp}
-            label={<span className="font-normal">Anyone with the event link can RSVP</span>}
-          />
+          {joinFields}
           <Checkbox
             isSelected={askKids}
             onChange={changeAskKids}

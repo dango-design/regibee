@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   audienceCounts,
+  cancellationRecipients,
   cleanReminderNote,
   cleanUpdateEdit,
   DEFAULT_REMINDER_NOTE,
@@ -208,4 +209,19 @@ test("a reminder note is trimmed, cut to length, and empty means none", () => {
   assert.equal(cleanReminderNote(42), null);
   assert.equal(cleanReminderNote("x".repeat(2000))?.length, MAX_REMINDER_NOTE_LENGTH);
   assert.ok(DEFAULT_REMINDER_NOTE.length <= MAX_REMINDER_NOTE_LENGTH);
+});
+
+test("a cancellation skips requests to join, waiting or declined", () => {
+  const guest = (rsvp_status: string) => ({ email: `${rsvp_status}@example.com`, invited_at: null, responded_at: "2027-03-01T10:00:00Z", rsvp_status });
+  const sent = cancellationRecipients({ event_date: null, time_zone: null }, [
+    guest("yes"),
+    guest("no"),
+    guest("requested"),
+    guest("declined"),
+    guest("waitlist"),
+  ]);
+  assert.deepEqual(
+    sent.map((g) => g.rsvp_status),
+    ["yes", "waitlist"],
+  );
 });
