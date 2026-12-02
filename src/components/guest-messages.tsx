@@ -21,11 +21,12 @@ import {
   type EventMessage,
   type MessageAudience,
 } from "@/lib/event-updates";
+import { sortTags, type GuestTag } from "@/lib/guest-tags";
 
 type SendAction = (
   eventId: string,
-  input: { audience: MessageAudience; subject: string; body: string },
-) => Promise<{ error: string | null; sent?: number }>;
+  input: { audience: MessageAudience; subject: string; body: string; tagId?: string | null },
+) => Promise<{ error: string | null; sent?: number; posted?: boolean }>;
 
 type EditAction = (
   eventId: string,
@@ -56,6 +57,10 @@ export interface GuestMessagesProps {
   remindDayBefore: boolean;
   /** Where Edit goes, to turn the reminder on or off. */
   editHref: string;
+  /** The event's guest tags, to send to the guests with one (src/lib/guest-tags.ts). */
+  tags?: GuestTag[];
+  /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
+  tagCounts?: Record<string, Record<MessageAudience, number>>;
   sendAction?: SendAction;
   editAction?: EditAction;
   deleteAction?: DeleteAction;
@@ -75,6 +80,8 @@ export function GuestMessages({
   messages,
   remindDayBefore,
   editHref,
+  tags = [],
+  tagCounts = {},
   sendAction = sendEventMessage,
   editAction = editEventUpdate,
   deleteAction = deleteEventUpdate,
@@ -82,6 +89,11 @@ export function GuestMessages({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState<MessageAudience>("going");
+  // A tag narrows the audience to the guests who have it. "" is everyone.
+  const [chosenTagId, setTagId] = useState("");
+  const tag = tags.find((t) => t.id === chosenTagId) ?? null;
+  const shownCounts = tag ? (tagCounts[tag.id] ?? ({} as Record<MessageAudience, number>)) : counts;
+  const reach = shownCounts[audience] ?? 0;
   const [subject, setSubject] = useState(`About ${eventTitle}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
@@ -148,16 +160,15 @@ export function GuestMessages({
     }
     setSending(true);
     setError("");
-    const result = await sendAction(eventId, { audience, subject, body });
+    const result = await sendAction(eventId, { audience, subject, body, tagId: tag?.id ?? null });
     setSending(false);
     if (result.error) {
       setError(result.error);
       return;
     }
+    const sentTo = `Sent to ${result.sent === 1 ? "1 guest" : `${result.sent} guests`}`;
     toast.success(
-      result.sent
-        ? `Sent to ${result.sent === 1 ? "1 guest" : `${result.sent} guests`}, and posted on the invitation`
-        : "Posted on the invitation",
+      result.posted === false ? sentTo : result.sent ? `${sentTo}, and posted on the invitation` : "Posted on the invitation",
     );
     setOpen(false);
     setBody("");
@@ -200,6 +211,7 @@ export function GuestMessages({
                       <p className="font-medium break-words text-primary">{message.subject}</p>
                       <p className="mt-0.5 text-sm text-tertiary">
                         {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
+                        {message.tag_name ? `${message.tag_name} · ` : ""}
                         {message.recipients === 0 && message.kind !== "reminder"
                           ? "Invitation only"
                           : message.recipients === 1
@@ -242,7 +254,9 @@ export function GuestMessages({
           <DialogHeader>
             <DialogTitle>Message guests</DialogTitle>
             <DialogDescription>
-              It&apos;s emailed to guests, and anyone with the invitation&apos;s link can see it there.
+              {tag
+                ? `It's emailed only to guests tagged ${tag.name}. It isn't posted on the invitation.`
+                : "It's emailed to guests, and anyone with the invitation's link can see it there."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={send} className="flex flex-col gap-4">
@@ -252,9 +266,20 @@ export function GuestMessages({
               onChange={(value) => setAudience(value as MessageAudience)}
               options={(Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((value) => ({
                 value,
-                label: `${MESSAGE_AUDIENCES[value].label} (${counts[value]})`,
+                label: `${MESSAGE_AUDIENCES[value].label} (${shownCounts[value] ?? 0})`,
               }))}
             />
+            {tags.length > 0 && (
+              <SelectField
+                label="Tagged"
+                value={chosenTagId || "any"}
+                onChange={(value) => setTagId(value === "any" ? "" : value)}
+                options={[
+                  { value: "any", label: "Any tag" },
+                  ...sortTags(tags).map((t) => ({ value: t.id, label: t.name })),
+                ]}
+              />
+            )}
             <Input
               label="Subject"
               value={subject}
@@ -277,14 +302,17 @@ export function GuestMessages({
               </p>
             )}
             <div className="flex gap-2">
-              <Button type="submit" disabled={sending}>
+              {/* A message to a tag isn't posted, so it needs someone to email. */}
+              <Button type="submit" disabled={sending || (tag !== null && reach === 0)}>
                 <span className="inline-flex items-center gap-1.5">
                   {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                   {sending
                     ? "Sending…"
-                    : counts[audience] === 0
-                      ? "Post on the invitation"
-                      : `Send to ${counts[audience] === 1 ? "1 guest" : `${counts[audience]} guests`}`}
+                    : reach === 0
+                      ? tag
+                        ? "Nobody to email"
+                        : "Post on the invitation"
+                      : `Send to ${reach === 1 ? "1 guest" : `${reach} guests`}`}
                 </span>
               </Button>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={sending}>
