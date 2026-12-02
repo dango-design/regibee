@@ -49,6 +49,11 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
+    size: "small",
+    title: "After you change an event's date, time or place, choose whether to email guests, and which ones",
+  },
+  {
+    date: "2026-12-01",
     size: "big",
     icon: "eye",
     title: "Co-hosts who can only view, and handing off an event",

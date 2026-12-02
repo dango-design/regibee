@@ -362,29 +362,30 @@ test("event hosting flow", async ({ page, browser }) => {
   });
 
   await page.goto(`/dashboard/events/${eventId}/edit`);
-  await expect(async () => {
-    await page.getByLabel("Starts").fill("19:00");
-    await expect(page.getByRole("checkbox", { name: /Email guests about the new time/ })).toBeChecked({ timeout: 1000 });
-  }).toPass();
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByLabel("Starts").fill("19:00");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  const changeDialog = page.getByRole("dialog", { name: "Tell guests about the new time?" });
+  await expect(changeDialog).toBeVisible();
   await flow.page(page, {
     id: "host-edit-time",
     after: "host-sees-rsvps",
-    via: "Edit",
-    focus: page.getByRole("checkbox", { name: /Email guests about the new time/ }),
+    via: "Edit, then Save changes",
+    focus: changeDialog,
     lane: "host",
     who: HOST,
     title: "The host changes the time",
-    note: "Changing the time, date or place adds a ticked box near Save: email the guests about it.",
+    note: "After saving a new time, date or place, the page asks whether to email guests: going and maybe, those who haven't answered too, or everyone invited. Or don't send.",
   });
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await changeDialog.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
   await page.waitForURL(`**/dashboard/events/${eventId}`);
   const newTimeEmail = await waitForEmail(annEmail, /^New time: /);
   await flow.email(browser, newTimeEmail, {
     id: "email-new-time",
-    via: "Save changes",
+    via: "Send to guests",
     who: "Ann (guest)",
     title: "Email: new time",
-    note: "Goes to everyone who might come: going, maybe, and invited but not replied. Not to guests who said no.",
+    note: "Goes to the guests the host chose. The prompt starts on going, maybe, and invited but not replied.",
   });
 
   await devPage.reload();

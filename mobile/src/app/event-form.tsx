@@ -37,7 +37,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@shared/event-design";
 import { MAX_CAPACITY } from "@shared/event-rsvp-rules";
-import { changedParts, changeSummary } from "@shared/event-updates";
+import {
+  CHANGE_AUDIENCES,
+  CHANGE_AUDIENCE_ORDER,
+  changePromptTitle,
+  changeSendLabel,
+  type ChangeAudience,
+  type PendingChange,
+} from "@shared/event-updates";
 import {
   COMMON_TIME_ZONES,
   EVENT_TYPE_OPTIONS,
@@ -76,6 +83,7 @@ import {
   type EventStepValues,
 } from "@shared/event-steps";
 
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
 import { InvitationDesignField } from "@/components/event/invitation-design-field";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
@@ -297,7 +305,9 @@ function EventForm({
   );
   const [remindDayBefore, setRemindDayBefore] = useState(data.event?.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(data.event?.auto_rsvp_reminder ?? true);
-  const [notifyGuests, setNotifyGuests] = useState(true);
+  // A new date, time or place the host just saved, while the form asks whether to tell guests.
+  const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
+  const [askingAboutChange, setAskingAboutChange] = useState(false);
   // A limit on how many come: "" for none. A yes past it joins the waitlist.
   const [capacity, setCapacity] = useState(data.event?.capacity ? String(data.event.capacity) : "");
   const [closeAtRsvpBy, setCloseAtRsvpBy] = useState(data.event?.close_at_rsvp_by ?? false);
@@ -379,28 +389,6 @@ function EventForm({
     if (!touched.askKids) setAskKids(Boolean(defaults.askKids));
     if (!touched.questions) setQuestions(defaultQuestions(defaults.questions));
   };
-
-  // On an existing event, a new date, time or place can email guests.
-  const changes = editing
-    ? changedParts(
-        {
-          event_date: data.event?.event_date ?? null,
-          start_time: data.event?.start_time ?? null,
-          end_time: data.event?.end_time ?? null,
-          time_zone: data.event?.time_zone ?? null,
-          location_name: data.event?.location_name ?? null,
-          location_address: data.event?.location_address ?? null,
-        },
-        {
-          event_date: eventDate || null,
-          start_time: startTime || null,
-          end_time: endTime || null,
-          time_zone: timeZone || null,
-          location_name: locationName || null,
-          location_address: locationAddress || null,
-        },
-      )
-    : [];
 
   const addPastedLink = async () => {
     const link = pasted.trim();
@@ -549,7 +537,9 @@ function EventForm({
     rsvpQuestions: JSON.stringify(questions),
     remindDayBefore: String(remindDayBefore),
     autoRsvpReminder: String(autoRsvpReminder),
-    notifyGuests: String(notifyGuests && changes.length > 0),
+    // A new date, time or place isn't emailed on save. The server says what
+    // changed, and the form asks whether to tell guests, as the website does.
+    notifyGuests: "ask",
     giftNote,
     themeColor,
     headerPattern,
@@ -567,6 +557,23 @@ function EventForm({
     exchangeMailed: String(mailed),
     exchangeAddresses: addresses,
   });
+
+  /** Emails guests about the change the host just saved, then closes the form. */
+  const sendChange = async (audience: ChangeAudience) => {
+    if (!eventId || !pendingChange) return;
+    try {
+      await run<{ sent: number }>("events.sendEventChange", eventId, { before: pendingChange.before, audience });
+    } catch (e) {
+      haptic("warning");
+      Alert.alert("Not sent", errorMessage(e), [
+        { text: "Don't send", style: "cancel", onPress: () => router.back() },
+        { text: "Try again", onPress: () => setAskingAboutChange(true) },
+      ]);
+      return;
+    }
+    haptic("success");
+    router.back();
+  };
 
   const submit = async () => {
     if (!title.trim()) {
@@ -587,14 +594,20 @@ function EventForm({
     setError("");
 
     if (eventId) {
+      let saved: { change?: PendingChange | null } | undefined;
       try {
-        await run("events.updateEvent", eventId, form(formFields()));
+        saved = await run<{ change?: PendingChange | null }>("events.updateEvent", eventId, form(formFields()));
       } catch (e) {
         setError(errorMessage(e));
         setSaving(false);
         return;
       }
       haptic("success");
+      if (saved?.change) {
+        setPendingChange(saved.change);
+        setAskingAboutChange(true);
+        return;
+      }
       router.back();
       return;
     }
@@ -1376,16 +1389,6 @@ function EventForm({
           {exchangeDetails(false)}
         </Group>
 
-        {changes.length > 0 ? (
-          <View style={{ borderRadius: radius.lg, backgroundColor: theme.tintSoft, paddingVertical: spacing.xs }}>
-            <ToggleRow
-              label={`Email guests about the ${changeSummary(changes).replace(/^New /, "new ")}`}
-              hint="Goes to everyone who said yes or maybe, or hasn't answered yet."
-              value={notifyGuests}
-              onValueChange={setNotifyGuests}
-            />
-          </View>
-        ) : null}
       </KeyboardScrollView>
       <KeyboardFooter {...keyboardFooter.footerProps} style={{ padding: spacing.lg, paddingBottom: Math.max(insets.bottom, spacing.lg), gap: spacing.sm }}>
         {error ? (
@@ -1395,6 +1398,21 @@ function EventForm({
         ) : null}
         <Button title={editing ? "Save changes" : "Create event"} onPress={() => void submit()} loading={saving} disabled={uploading} />
       </KeyboardFooter>
+      {pendingChange ? (
+        <ChoiceSheet
+          visible={askingAboutChange}
+          onClose={() => setAskingAboutChange(false)}
+          onCancel={() => router.back()}
+          cancelLabel="Don't send"
+          title={`${changePromptTitle(pendingChange.parts)} Your changes are saved.`}
+          choices={CHANGE_AUDIENCE_ORDER.map((audience) => ({
+            key: audience,
+            label: CHANGE_AUDIENCES[audience].label,
+            detail: changeSendLabel(pendingChange.counts[audience]),
+            onPress: () => void sendChange(audience),
+          }))}
+        />
+      ) : null}
     </>
   );
 }

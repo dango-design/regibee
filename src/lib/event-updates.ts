@@ -1,6 +1,6 @@
 // Emails a host sends guests after the invitation (#100): a message the host
-// writes, the automatic email when the date, time or place changes, and the
-// reminder the day before. Each is logged on event_messages. A host can edit
+// writes, the email about a new date, time or place, and the reminder the day
+// before. Each is logged on event_messages. A host can edit
 // or delete the ones the invitation shows (removed_at). The senders are
 // in src/lib/email.ts, the actions in src/lib/actions/event-messages.ts and
 // updateEvent, and the daily job in src/lib/event-reminders-server.ts.
@@ -29,7 +29,7 @@ export interface EventMessage {
   event_id: string;
   sent_by: string | null;
   kind: "message" | "change" | "reminder";
-  audience: MessageAudience;
+  audience: MessageAudience | ChangeAudience;
   subject: string;
   body: string | null;
   recipients: number;
@@ -135,33 +135,127 @@ export function messageRecipients<T extends { email: string | null; rsvp_status:
   return guests.filter((g): g is T & { email: string } => Boolean(g.email) && statuses.includes(g.rsvp_status));
 }
 
+// ── Telling guests about a new date, time or place ──────────
+
 /**
- * Who hears that the date, time or place changed: everyone who said yes or
- * maybe or is on the waitlist, and everyone invited who hasn't answered yet.
- * Not people who said no, and not people who were never sent the invitation.
+ * Who a change notice can go to. After a host saves a new date, time or
+ * place, the website and the app ask whether to tell guests, and whom. A
+ * guest the host never sent the invitation to isn't in any of them: they
+ * don't know about the event yet, so they have no old details to correct.
+ */
+export type ChangeAudience = "going_maybe" | "not_declined" | "everyone";
+
+export const CHANGE_AUDIENCES: Record<ChangeAudience, { label: string }> = {
+  going_maybe: { label: "Going and maybe" },
+  not_declined: { label: "Going, maybe and no answer yet" },
+  everyone: { label: "Everyone invited, including people who said no" },
+};
+
+export const CHANGE_AUDIENCE_ORDER: ChangeAudience[] = ["going_maybe", "not_declined", "everyone"];
+
+/** The choice the prompt starts on: everyone who might still come. */
+export const DEFAULT_CHANGE_AUDIENCE: ChangeAudience = "not_declined";
+
+export function isChangeAudience(value: unknown): value is ChangeAudience {
+  return typeof value === "string" && value in CHANGE_AUDIENCES;
+}
+
+/**
+ * Whether a guest is in a change notice's audience. "Going" counts the
+ * waitlist too: they asked to come, so a new time matters to them. "No
+ * answer yet" means the host sent the invitation and the guest hasn't
+ * answered.
+ */
+function inChangeAudience(guest: { rsvp_status: string; invited_at: string | null }, audience: ChangeAudience): boolean {
+  const status = guest.rsvp_status;
+  if (status === "yes" || status === "maybe" || status === "waitlist") return true;
+  if (audience === "going_maybe") return false;
+  if (status === "pending") return Boolean(guest.invited_at);
+  return audience === "everyone" && status === "no";
+}
+
+/**
+ * The guests with an email who hear that the date, time or place changed.
+ * With no audience, as for an older app build that never asks, it's
+ * everyone who said yes or maybe, is on the waitlist, or was invited and
+ * hasn't answered.
  */
 export function changeRecipients<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
   guests: T[],
+  audience: ChangeAudience = DEFAULT_CHANGE_AUDIENCE,
 ): (T & { email: string })[] {
-  return guests.filter(
-    (g): g is T & { email: string } =>
-      Boolean(g.email) &&
-      (g.rsvp_status === "yes" ||
-        g.rsvp_status === "maybe" ||
-        g.rsvp_status === "waitlist" ||
-        (g.rsvp_status === "pending" && Boolean(g.invited_at))),
-  );
+  return guests.filter((g): g is T & { email: string } => Boolean(g.email) && inChangeAudience(g, audience));
+}
+
+/** How many guests each change audience emails. */
+export function changeAudienceCounts<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
+  guests: T[],
+): Record<ChangeAudience, number> {
+  return {
+    going_maybe: changeRecipients(guests, "going_maybe").length,
+    not_declined: changeRecipients(guests, "not_declined").length,
+    everyone: changeRecipients(guests, "everyone").length,
+  };
+}
+
+/**
+ * What updateEvent hands back when a host saved a new date, time or place
+ * and someone already has the invitation. The page then asks whether to tell
+ * guests. `before` is the date, time and place as they were, which the
+ * email shows as "was …". The page passes it back to sendEventChange.
+ */
+export interface PendingChange {
+  parts: ChangedPart[];
+  before: WhenAndWhere;
+  counts: Record<ChangeAudience, number>;
+}
+
+/** "Tell guests about the new time?" */
+export function changePromptTitle(parts: ChangedPart[]): string {
+  return `Tell guests about the ${changeSummary(parts).replace(/^New /, "new ")}?`;
+}
+
+/** The send button's words for an audience of `count`. */
+export function changeSendLabel(count: number): string {
+  if (count === 0) return "Post on the invitation";
+  return `Send to ${count === 1 ? "1 guest" : `${count} guests`}`;
 }
 
 export type ChangedPart = "date" | "time" | "place";
 
-interface WhenAndWhere {
+export interface WhenAndWhere {
   event_date: string | null;
   start_time: string | null;
   end_time: string | null;
   time_zone: string | null;
   location_name: string | null;
   location_address: string | null;
+}
+
+/**
+ * The old date, time and place a page passes back to sendEventChange, as
+ * plain strings or null, or null when it isn't that shape. The host could
+ * send anything here, but it only changes the "was …" line in their own
+ * email to their own guests.
+ */
+export function readWhenAndWhere(raw: unknown): WhenAndWhere | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Record<string, unknown>;
+  const field = (name: keyof WhenAndWhere, max: number): string | null | undefined => {
+    const v = value[name];
+    if (v === null || v === undefined || v === "") return null;
+    return typeof v === "string" ? v.slice(0, max) : undefined;
+  };
+  const read = {
+    event_date: field("event_date", 10),
+    start_time: field("start_time", 8),
+    end_time: field("end_time", 8),
+    time_zone: field("time_zone", 64),
+    location_name: field("location_name", 120),
+    location_address: field("location_address", 300),
+  };
+  if (Object.values(read).some((v) => v === undefined)) return null;
+  return read as WhenAndWhere;
 }
 
 function sameTime(a: string | null, b: string | null): boolean {

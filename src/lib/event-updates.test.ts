@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanUpdateEdit, invitationUpdates, showsOnInvitation, updatesForGuest } from "./event-updates.ts";
+import {
+  changePromptTitle,
+  changeSendLabel,
+  cleanUpdateEdit,
+  invitationUpdates,
+  readWhenAndWhere,
+  showsOnInvitation,
+  updatesForGuest,
+} from "./event-updates.ts";
 
 const message = { id: "m1", kind: "message" as const, subject: "Parking", body: "Behind the building.", created_at: "2027-03-01T10:00:00Z" };
 const change = { id: "c1", kind: "change" as const, subject: "New time: Party", body: "New time.", created_at: "2027-03-05T10:00:00Z" };
@@ -73,4 +81,35 @@ test("an edit is cut to the longest a message can be", () => {
     assert.equal(result.fields.subject?.length, 150);
     assert.equal(result.fields.body.length, 5000);
   }
+});
+
+test("the change prompt names what changed and how many it emails", () => {
+  assert.equal(changePromptTitle(["time"]), "Tell guests about the new time?");
+  assert.equal(changePromptTitle(["date", "place"]), "Tell guests about the new date and place?");
+  assert.equal(changeSendLabel(0), "Post on the invitation");
+  assert.equal(changeSendLabel(1), "Send to 1 guest");
+  assert.equal(changeSendLabel(12), "Send to 12 guests");
+});
+
+test("the old details a page passes back must be strings or empty", () => {
+  const before = {
+    event_date: "2027-03-14",
+    start_time: "14:00",
+    end_time: null,
+    time_zone: "America/Los_Angeles",
+    location_name: "",
+    location_address: "12 Elm St",
+  };
+  assert.deepEqual(readWhenAndWhere(before), { ...before, location_name: null });
+  assert.deepEqual(readWhenAndWhere({}), {
+    event_date: null,
+    start_time: null,
+    end_time: null,
+    time_zone: null,
+    location_name: null,
+    location_address: null,
+  });
+  assert.equal(readWhenAndWhere({ ...before, event_date: 20270314 }), null);
+  assert.equal(readWhenAndWhere("2027-03-14"), null);
+  assert.equal(readWhenAndWhere(null), null);
 });
