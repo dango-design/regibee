@@ -57,6 +57,8 @@ export interface DashboardHomeProps
   now: string;
   /** Where "See all" goes for the lists. The demo has no Gift lists tab, so it passes none. */
   allListsHref?: string;
+  /** For the support pages: everything shows, but nothing on it can be clicked or dragged. */
+  readOnly?: boolean;
 }
 
 /** A one-line note that asks the person to do something. The whole row is the link. */
@@ -130,6 +132,7 @@ export function DashboardHome({
   newButton = { label: "New", href: `${basePath}/dashboard/new` },
   intro,
   allListsHref,
+  readOnly,
 }: DashboardHomeProps) {
   const now = new Date(nowIso);
   const featured = featuredEvent(upcomingEvents, today);
@@ -222,7 +225,7 @@ export function DashboardHome({
     );
 
   return (
-    <div className="container mx-auto px-4 pt-6 pb-8">
+    <div className="container mx-auto px-4 pt-6 pb-8" inert={readOnly}>
       {/* The Home tab is the visible title (see (tabs)/layout.tsx). */}
       <h1 className="sr-only">Home</h1>
       {/* On wider screens the New button is in the tab row (DashboardTabs). */}

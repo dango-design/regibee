@@ -14,6 +14,7 @@ import { loadDetailReviews, loadFollowingUpdates, loadFollowRequests, loadSoonBi
 import { UPDATE_DAYS } from "@/lib/home-feed";
 import { pickUpcomingEvents } from "@/lib/upcoming-events";
 import { getSessionUser } from "@/lib/viewer";
+import { getSupportViewer } from "@/lib/support";
 import { coveredQuantity, giftActivityAction, giverNameForOwner, itemAsUnreserved, listProgress, reservationsHiddenFrom } from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadPlacements } from "@/lib/list-items";
 import { orderLists } from "@/lib/list-order";
@@ -99,7 +100,8 @@ function toCard(
   };
 }
 
-type ServerClient = Awaited<ReturnType<typeof createClient>>;
+// The person's own session, or the service-role client for the support team's copy.
+type ServerClient = Awaited<ReturnType<typeof createClient>> | typeof supabaseAdmin;
 
 // The title is for Home's updates ("Ana is giving Rain jacket").
 const CARD_ITEM_FIELDS =
@@ -140,10 +142,11 @@ const REGISTRY_CARD_FIELDS = `
   registry_items!registry_items_registry_id_fkey(${CARD_ITEM_FIELDS})
 `;
 
-// Registries the user helps manage but doesn't own. Pending email invites are
-// accepted first, so a registry from a new invite shows up on this visit.
-async function loadSharedRegistries(supabase: ServerClient, user: User) {
-  if (user.email) {
+// Registries the user helps manage but doesn't own. On the person's own
+// visit, pending email invites are accepted first, so a registry from a new
+// invite shows up on this visit. The support team's copy accepts nothing.
+async function loadSharedRegistries(supabase: ServerClient, user: User, acceptInvites: boolean) {
+  if (acceptInvites && user.email) {
     const { data: pendingInvites } = await supabaseAdmin
       .from("registry_invites")
       .select("token")
@@ -285,7 +288,31 @@ export async function loadDashboard({ feed = true }: { feed?: boolean } = {}): P
   // per request.
   const [supabase, user] = await Promise.all([createClient(), getSessionUser()]);
   if (!user) return null;
+  return buildDashboard(supabase, user, { feed, acceptInvites: true });
+}
 
+/**
+ * Someone's Home as they see it, for the support team
+ * (/support/users/[userId]/home). Read with the service-role client, and it
+ * accepts none of their pending co-manager invites, so opening it changes
+ * nothing. Null for anyone not on the support team, and for a guest's
+ * anonymous session. See "Support view" in CLAUDE.md.
+ */
+export async function loadDashboardForSupport(userId: string): Promise<DashboardData | null> {
+  if (!(await getSupportViewer())) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+  const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
+  const user = data?.user;
+  if (!user || user.is_anonymous) return null;
+  return buildDashboard(supabaseAdmin, user, { feed: true, acceptInvites: false });
+}
+
+/** Home for one account, with a client allowed to read its lists. */
+async function buildDashboard(
+  supabase: ServerClient,
+  user: User,
+  { feed, acceptInvites }: { feed: boolean; acceptInvites: boolean },
+): Promise<DashboardData> {
   // Dates are YYYY-MM-DD in UTC, like the Following tab's (following/page.tsx).
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
@@ -318,7 +345,7 @@ export async function loadDashboard({ feed = true }: { feed?: boolean } = {}): P
       .select(REGISTRY_CARD_FIELDS)
       .eq("owner_id", user.id)
       .order("created_at", { ascending: false }),
-    loadSharedRegistries(supabase, user),
+    loadSharedRegistries(supabase, user, acceptInvites),
     user.is_anonymous ? 0 : countFollowRequests(user.id),
     // Guests (anonymous sessions) can't plan events. A failure here leaves
     // "Coming up" out rather than the whole tab.

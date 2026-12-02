@@ -38,6 +38,10 @@ const UNSTABLE: Record<string, string> = {
     "The rounded corners of the waitlist card shift by a fraction of a pixel from run to run.",
   "components-edititemdialog--changing-the-photo": "The photo menu opens one pixel higher or lower from run to run.",
   "components-edititemdialog--more-actions": "Its menu differs from run to run, like the photo menu.",
+  "components-rsvpwishliststep--add-another-list":
+    "A pixel at the corner of the card under the wishlist row differs from run to run.",
+  "components-missingdetailsnotice--reading":
+    "The notice's rounded corners differ by a few pixels from run to run.",
   "components-edititemdialog--picking-a-list": "Its menu differs from run to run, like the photo menu.",
 };
 

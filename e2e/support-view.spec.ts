@@ -37,10 +37,9 @@ async function liveEditButtons(page: Page) {
 }
 
 test("the support team sees any account and list, read only, and each look is recorded", async ({ browser }) => {
-  // It opens about 25 pages, and on CI the dev server compiles each support
-  // page on its first visit, 3 to 7 seconds apiece. That ran past the default
-  // 60 seconds with nothing stuck.
-  test.setTimeout(120_000);
+  // It opens every kind of support page in turn, which takes longer than
+  // one test's usual minute on GitHub's runners.
+  test.slow();
   const owner = await createAccount("Pia Owner");
   const { registry, item } = await createWishlist(owner.id);
   const { error: ideaError } = await db
@@ -229,6 +228,14 @@ test("the support team sees any account and list, read only, and each look is re
   await page.goto(`/support/users/${organizer.id}`);
   await expect(page.locator(`a[href="/support/group-gifts/${groupGift.id}"]`)).toBeVisible();
 
+  // The owner's Home opens from their account, as they see it today, with
+  // their list on it. Nothing on it can be clicked, and opening it accepts
+  // none of their invites.
+  await page.goto(`/support/users/${owner.id}`);
+  await page.locator(`a[href="/support/users/${owner.id}/home"]`).click();
+  await expect(page.locator("[inert]").getByText(registry.title).first()).toBeVisible();
+  expect(await liveEditButtons(page)).toEqual([]);
+
   // A pasted list link finds the list.
   await page.goto("/support");
   // Text typed before React takes over the page is cleared, and the search
@@ -264,6 +271,9 @@ test("the support team sees any account and list, read only, and each look is re
     { what: "list", account_id: owner.id, registry_id: registry.id, event_id: null },
     { what: "list", account_id: organizer.id, registry_id: registry.id, event_id: null },
     { what: "account", account_id: organizer.id, registry_id: null, event_id: null },
+    // The owner's account again, then their Home.
+    { what: "account", account_id: owner.id, registry_id: null, event_id: null },
+    { what: "account", account_id: owner.id, registry_id: null, event_id: null },
   ]);
 
   // Being on the team gives the account's own session nothing more through
