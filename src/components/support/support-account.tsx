@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/money";
 import { LIST_ACCESS, listVisibility } from "@/lib/list-access";
 import { occasionLabel } from "@/lib/registry-copy";
 import type { SupportAccount, SupportList } from "@/lib/support";
+import { GroupGiftRows } from "./support-group-gift-rows";
 import {
   SupportFacts,
   SupportLinkRow,
@@ -135,6 +136,31 @@ export function SupportAccountView({ account }: { account: SupportAccount }) {
               </SupportLinkRow>
             ))}
           </SupportRows>
+        </SupportSection>
+      )}
+
+      {account.groups.length > 0 && (
+        <SupportSection title="Their groups" count={account.groups.length}>
+          <SupportRows empty="">
+            {account.groups.map((group) => (
+              <SupportLinkRow key={group.id} href={`/support/groups/${group.id}`}>
+                <span className="font-medium text-primary">{group.name}</span>
+                <p className="text-tertiary">{count(group.memberCount, "person", "people")}</p>
+              </SupportLinkRow>
+            ))}
+          </SupportRows>
+        </SupportSection>
+      )}
+
+      {account.organizedGroupGifts.length > 0 && (
+        <SupportSection title="Group gifts they started" count={account.organizedGroupGifts.length}>
+          <GroupGiftRows gifts={account.organizedGroupGifts} />
+        </SupportSection>
+      )}
+
+      {account.pledgedGroupGifts.length > 0 && (
+        <SupportSection title="Group gifts they chipped in on" count={account.pledgedGroupGifts.length}>
+          <GroupGiftRows gifts={account.pledgedGroupGifts} showOrganizer />
         </SupportSection>
       )}
 

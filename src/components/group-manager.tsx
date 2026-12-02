@@ -52,13 +52,19 @@ export interface GroupManagerProps {
   sharedLists: { id: string; slug: string; title: string }[];
   /** Stories pass stand-ins. */
   actions?: Partial<GroupManagerActions>;
+  /**
+   * For the support pages: everything shows, but nothing on the page can be
+   * clicked or changed. The support page links the group's events and lists
+   * on its own.
+   */
+  readOnly?: boolean;
 }
 
 /**
  * A group's page: its people, its gift exchanges and events, and the lists
  * shared with it (src/lib/groups.ts). Only the group's owner sees it.
  */
-export function GroupManager({ group, members, events, sharedLists, actions: overrides }: GroupManagerProps) {
+export function GroupManager({ group, members, events, sharedLists, actions: overrides, readOnly }: GroupManagerProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const [renaming, setRenaming] = useState(false);
@@ -148,7 +154,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" inert={readOnly}>
       <div>
         {renaming ? (
           <form onSubmit={saveName} className="flex flex-col gap-2 sm:flex-row sm:items-end">
