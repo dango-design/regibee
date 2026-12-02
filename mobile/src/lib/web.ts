@@ -7,6 +7,7 @@
 import { router, type Href } from "expo-router";
 
 import { isWebViewPath, safeAppPath } from "@shared/in-app";
+import { ITEM_SHARE_PARAM, sharedItemParam } from "@shared/item-share";
 
 import { SITE_URL, supabase } from "@/lib/supabase";
 
@@ -34,7 +35,8 @@ function listSlugFrom(to: string): string | null {
  * link from outside can open it as it is.
  *
  * - /e/<slug>, with the guest's ?g=<token>: the invitation (src/app/e/[slug].tsx).
- * - /r/<slug>: someone else's list (src/app/r/[slug].tsx). Not with a signed
+ * - /r/<slug>: someone else's list (src/app/r/[slug].tsx), with an item's
+ *   ?item=<id> when the link shares one item (@shared/item-share). Not with a signed
  *   buyer link (?email=&sig=) or a step from a gift email (?gift=&step=):
  *   the web view still handles those.
  * - /e/<event>/gifts?g=<token>&to=<list>, a gift link on a guest's
@@ -64,7 +66,9 @@ export function nativeRoute(path: string): Href | null {
   const list = pathname.match(/^\/r\/([^/]+)\/?$/);
   if (list) {
     if (queryValue(query, "sig") !== undefined || queryValue(query, "gift") !== undefined) return null;
-    return { pathname: "/r/[slug]", params: { slug: decodeURIComponent(list[1]) } };
+    const slug = decodeURIComponent(list[1]);
+    const item = sharedItemParam(queryValue(query, ITEM_SHARE_PARAM));
+    return item ? { pathname: "/r/[slug]", params: { slug, item } } : { pathname: "/r/[slug]", params: { slug } };
   }
   return null;
 }

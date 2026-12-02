@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanUpdateEdit, invitationUpdates, showsOnInvitation, updatesForGuest } from "./event-updates.ts";
+import { cancellationRecipients, cleanUpdateEdit, invitationUpdates, showsOnInvitation, updatesForGuest } from "./event-updates.ts";
 
 const message = { id: "m1", kind: "message" as const, subject: "Parking", body: "Behind the building.", created_at: "2027-03-01T10:00:00Z" };
 const change = { id: "c1", kind: "change" as const, subject: "New time: Party", body: "New time.", created_at: "2027-03-05T10:00:00Z" };
@@ -73,4 +73,19 @@ test("an edit is cut to the longest a message can be", () => {
     assert.equal(result.fields.subject?.length, 150);
     assert.equal(result.fields.body.length, 5000);
   }
+});
+
+test("a cancellation skips requests to join, waiting or declined", () => {
+  const guest = (rsvp_status: string) => ({ email: `${rsvp_status}@example.com`, invited_at: null, responded_at: "2027-03-01T10:00:00Z", rsvp_status });
+  const sent = cancellationRecipients({ event_date: null, time_zone: null }, [
+    guest("yes"),
+    guest("no"),
+    guest("requested"),
+    guest("declined"),
+    guest("waitlist"),
+  ]);
+  assert.deepEqual(
+    sent.map((g) => g.rsvp_status),
+    ["yes", "waitlist"],
+  );
 });
