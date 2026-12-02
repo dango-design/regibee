@@ -387,6 +387,9 @@ export function ReserveItemDialog({
     </p>
   ) : null;
 
+  // On a clickable card the buttons sit above the click layer, so they keep
+  // their own hover and press, and a test's click lands on the button.
+  const ownClick = wholeCard ? "card-action" : undefined;
   // The buttons on the card, or the banner's.
   let trigger: React.ReactNode = null;
   if (renderTrigger) {
@@ -396,7 +399,7 @@ export function ReserveItemDialog({
       trigger = (
         <>
           {wholeCard && <CardClickLayer onClick={() => openAt("reserve")} />}
-          <Button onClick={() => openAt("reserve")}>
+          <Button className={ownClick} onClick={() => openAt("reserve")}>
             <span className="inline-flex items-center gap-1.5">
               <Gift className="h-4 w-4 shrink-0" />
               Gift this
@@ -412,14 +415,16 @@ export function ReserveItemDialog({
         <button type="button" className={`${textButton} card-action`} onClick={() => openAt("release")}>
           Release
         </button>
-        <Button onClick={() => openAt("buy")}>Finish gift</Button>
+        <Button className={ownClick} onClick={() => openAt("buy")}>
+          Finish gift
+        </Button>
       </div>
     );
   } else {
     trigger = (
       <>
         {wholeCard && <CardClickLayer onClick={() => openAt("details")} />}
-        <button type="button" className={textButton} onClick={() => openAt("details")}>
+        <button type="button" className={`${textButton} ${ownClick ?? ""}`} onClick={() => openAt("details")}>
           View your gift
         </button>
       </>

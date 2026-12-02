@@ -765,7 +765,7 @@ function PublicItemCard({
                 />
                 <Link
                   href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
-                  className={buttonVariants({ variant: "outline" })}
+                  className={`${buttonVariants({ variant: "outline" })} card-action`}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
