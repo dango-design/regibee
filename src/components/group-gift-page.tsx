@@ -60,6 +60,11 @@ export interface GroupGiftPageProps {
   actions?: Partial<GroupGiftPageActions>;
   /** Where the list and event pages live. The demo passes "/demo". */
   basePath?: string;
+  /**
+   * For the support pages: the organizer's view shows, with every pledge,
+   * but nothing on it can be clicked or changed.
+   */
+  readOnly?: boolean;
 }
 
 const FALLBACK_ERROR = "Something went wrong. Try again in a moment.";
@@ -128,6 +133,7 @@ export function GroupGiftPage({
   shareUrl,
   actions,
   basePath = "",
+  readOnly,
 }: GroupGiftPageProps) {
   const router = useRouter();
   const act = { ...SERVER_ACTIONS, ...actions };
@@ -332,7 +338,7 @@ export function GroupGiftPage({
     ) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6" inert={readOnly}>
       {/* The gift */}
       <section className="flex gap-4" aria-labelledby="group-gift-title">
         <ItemImage imageUrl={view.item.imageUrl} title={view.item.title} size="md" />

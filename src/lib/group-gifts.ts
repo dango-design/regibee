@@ -26,6 +26,13 @@ export const PAYBACK_NOTE_MAX = 200;
  */
 export type GroupGiftStatus = "open" | "bought" | "ended";
 
+/** Each status in a word or two, for the support pages. */
+export const GROUP_GIFT_STATUS: Record<GroupGiftStatus, string> = {
+  open: "Collecting",
+  bought: "Bought",
+  ended: "Called off",
+};
+
 export function groupGiftStatus(purchase: { status: string } | null | undefined): GroupGiftStatus {
   if (purchase?.status === "reserved") return "open";
   if (purchase?.status === "purchased") return "bought";

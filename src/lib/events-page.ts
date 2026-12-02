@@ -379,7 +379,30 @@ export async function loadGroupPage(groupId: string): Promise<GroupPageData | nu
   if (!viewer) return null;
   const group = await getGroupForOwner(groupId, viewer.id);
   if (!group) return null;
+  return buildGroupPage(group, viewer.id);
+}
 
+/**
+ * A group's page as its owner sees it, for the support team
+ * (/support/groups/[groupId]). Null for anyone not on the support team.
+ * See "Support view" in CLAUDE.md.
+ */
+export async function loadGroupPageForSupport(
+  groupId: string,
+): Promise<{ page: GroupPageData; ownerId: string } | null> {
+  if (!(await getSupportViewer())) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(groupId)) return null;
+  const { data: row } = await supabaseAdmin.from("groups").select("owner_id").eq("id", groupId).maybeSingle();
+  if (!row) return null;
+  const ownerId = row.owner_id as string;
+  const group = await getGroupForOwner(groupId, ownerId);
+  if (!group) return null;
+  return { page: await buildGroupPage(group, ownerId), ownerId };
+}
+
+/** A group's page for its owner, once the caller has checked access. */
+async function buildGroupPage(group: { id: string; name: string }, ownerId: string): Promise<GroupPageData> {
+  const viewer = { id: ownerId };
   const [members, groupEvents, sharedLists] = await Promise.all([
     getGroupMembers(group.id),
     listGroupEvents(group.id),

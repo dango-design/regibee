@@ -14,6 +14,8 @@ import { getViewer } from "@/lib/viewer";
 import { DAILY_EMAILS } from "@/lib/account-levels";
 import { listEventsForUser, listInvitedEventsForUser } from "@/lib/events-server";
 import { listGroupsForOwner, listRegistryGroupIds } from "@/lib/groups-server";
+import { groupGiftViewFor, loadGroupGift, type LoadedGroupGift } from "@/lib/group-gifts-server";
+import type { GroupGiftStatus, GroupGiftView, GroupGiftViewer } from "@/lib/group-gifts";
 import { REGISTRY_SETTINGS_COLUMNS, type RegistrySettingsData } from "@/lib/registry-settings-types";
 import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaRow } from "@/lib/gift-ideas";
 import { loadItemsForLists } from "@/lib/list-items";
@@ -246,7 +248,98 @@ export interface SupportAccount {
   managedLists: SupportList[];
   events: SupportEvent[];
   invitations: SupportInvitation[];
+  /** The groups the account made, for adding people to events and sharing lists. */
+  groups: { id: string; name: string; memberCount: number }[];
+  /** Group gifts the account started. */
+  organizedGroupGifts: SupportGroupGift[];
+  /** Group gifts the account chipped in on, signed in or with its email. */
+  pledgedGroupGifts: SupportGroupGift[];
   giftIdeas: GiftIdea[];
+}
+
+/** One group gift, as a row on the support pages. */
+export interface SupportGroupGift {
+  id: string;
+  itemTitle: string;
+  /** Whose list it's on, like "Dorothy". */
+  recipientName: string;
+  organizerName: string;
+  status: GroupGiftStatus;
+  pledgeCount: number;
+  pledged: number;
+  goal: number | null;
+}
+
+/** At most this many group gifts in each section of the account page. */
+const MAX_GROUP_GIFTS = 100;
+
+function toSupportGroupGift(loaded: LoadedGroupGift): SupportGroupGift {
+  const { view } = groupGiftViewFor(loaded, { viewerId: loaded.gift.organizer_id, pledgeToken: null, prefill: null });
+  return {
+    id: loaded.gift.id,
+    itemTitle: view.item.title,
+    recipientName: view.recipientName,
+    organizerName: view.organizerName,
+    status: view.status,
+    pledgeCount: view.pledges.length,
+    pledged: view.pledged,
+    goal: view.goalAmount,
+  };
+}
+
+/** Loads group gifts in full by their tokens, leaving out any whose list is gone. */
+async function groupGiftsByToken(tokens: string[]): Promise<SupportGroupGift[]> {
+  const loaded = await Promise.all([...new Set(tokens)].slice(0, MAX_GROUP_GIFTS).map((token) => loadGroupGift(token)));
+  return loaded.filter((gift): gift is LoadedGroupGift => gift !== null).map(toSupportGroupGift);
+}
+
+/** The group gifts an account started, and the ones it chipped in on. */
+async function groupGiftsForAccount(userId: string, email: string | null) {
+  const [{ data: organized }, { data: byAccount }, { data: byEmail }] = await Promise.all([
+    supabaseAdmin
+      .from("group_gifts")
+      .select("token")
+      .eq("organizer_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(MAX_GROUP_GIFTS),
+    supabaseAdmin.from("group_gift_pledges").select("group_gifts!inner(token)").eq("user_id", userId).limit(MAX_GROUP_GIFTS),
+    // A pledge made while signed out carries only the email typed in.
+    email
+      ? supabaseAdmin
+          .from("group_gift_pledges")
+          .select("group_gifts!inner(token)")
+          .is("user_id", null)
+          .in("email", [...new Set([email, email.toLowerCase()])])
+          .limit(MAX_GROUP_GIFTS)
+      : Promise.resolve({ data: [] as unknown[] }),
+  ]);
+  type PledgeRow = { group_gifts: { token: string } | { token: string }[] | null };
+  const pledgedTokens = ([...(byAccount ?? []), ...(byEmail ?? [])] as PledgeRow[]).flatMap((row) =>
+    row.group_gifts ? (Array.isArray(row.group_gifts) ? row.group_gifts : [row.group_gifts]).map((g) => g.token) : [],
+  );
+  const [organizedGroupGifts, pledgedGroupGifts] = await Promise.all([
+    groupGiftsByToken((organized ?? []).map((row) => row.token as string)),
+    groupGiftsByToken(pledgedTokens),
+  ]);
+  return { organizedGroupGifts, pledgedGroupGifts };
+}
+
+/**
+ * A group gift's page as its organizer sees it, with every pledge, for the
+ * support team (/support/group-gifts/[id]). Null for anyone not on the
+ * support team, or when the group gift or its list is gone.
+ */
+export async function loadGroupGiftForSupport(
+  groupGiftId: string,
+): Promise<{ view: GroupGiftView; viewer: GroupGiftViewer; loaded: LoadedGroupGift } | null> {
+  if (!(await getSupportViewer())) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(groupGiftId)) return null;
+  const { data } = await supabaseAdmin.from("group_gifts").select("token").eq("id", groupGiftId).maybeSingle();
+  if (!data) return null;
+  const loaded = await loadGroupGift(data.token);
+  if (!loaded) return null;
+  const { view, viewer } = groupGiftViewFor(loaded, { viewerId: loaded.gift.organizer_id, pledgeToken: null, prefill: null });
+  return { view, viewer, loaded };
 }
 
 const LIST_COLUMNS = "id, title, slug, is_private, is_public, registry_type, event_type, event_date, created_at";
@@ -304,6 +397,10 @@ export async function loadAccountForSupport(userId: string): Promise<SupportAcco
         .order("created_at", { ascending: false })
         .limit(500),
     ]);
+  const [groups, groupGifts] = await Promise.all([
+    listGroupsForOwner(userId),
+    groupGiftsForAccount(userId, user.email ?? null),
+  ]);
 
   const managedIds = (managed ?? []).map((m) => m.registry_id as string);
   const { data: managedRows } = managedIds.length
@@ -351,6 +448,8 @@ export async function loadAccountForSupport(userId: string): Promise<SupportAcco
       rsvp: event.rsvp_status,
       cancelled: Boolean(event.cancelled_at),
     })),
+    groups,
+    ...groupGifts,
     giftIdeas: ((ideas ?? []) as GiftIdeaRow[]).map(toGiftIdea),
   };
 }
@@ -363,6 +462,8 @@ export interface SupportListFacts {
   /** Co-manager invites that haven't been used up and haven't expired. */
   pendingInvites: { email: string | null; expiresAt: string }[];
   oldLinkCount: number;
+  /** Group gifts started on the list. Its managers never see them. */
+  groupGifts: SupportGroupGift[];
 }
 
 async function emailsFor(ids: string[]): Promise<Map<string, string | null>> {
@@ -384,7 +485,7 @@ async function emailsFor(ids: string[]): Promise<Map<string, string | null>> {
 export async function loadListFactsForSupport(registryId: string, ownerId: string): Promise<SupportListFacts | null> {
   if (!(await getSupportViewer())) return null;
 
-  const [{ data: managerRows }, { data: invites }, { count: oldLinkCount }] = await Promise.all([
+  const [{ data: managerRows }, { data: invites }, { count: oldLinkCount }, { data: giftRows }] = await Promise.all([
     supabaseAdmin.from("registry_managers").select("user_id, role").eq("registry_id", registryId),
     supabaseAdmin
       .from("registry_invites")
@@ -393,6 +494,12 @@ export async function loadListFactsForSupport(registryId: string, ownerId: strin
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false }),
     supabaseAdmin.from("registry_old_links").select("slug", { count: "exact", head: true }).eq("registry_id", registryId),
+    supabaseAdmin
+      .from("group_gifts")
+      .select("token")
+      .eq("registry_id", registryId)
+      .order("created_at", { ascending: false })
+      .limit(MAX_GROUP_GIFTS),
   ]);
 
   const managerIds = (managerRows ?? []).filter((m) => m.user_id !== ownerId).map((m) => m.user_id as string);
@@ -411,6 +518,7 @@ export async function loadListFactsForSupport(registryId: string, ownerId: strin
       .filter((i) => i.max_uses == null || (i.use_count as number) < (i.max_uses as number))
       .map((i) => ({ email: (i.email as string | null) ?? null, expiresAt: i.expires_at as string })),
     oldLinkCount: oldLinkCount ?? 0,
+    groupGifts: await groupGiftsByToken((giftRows ?? []).map((row) => row.token as string)),
   };
 }
 

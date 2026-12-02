@@ -4,6 +4,7 @@
 // See "Support view" in CLAUDE.md.
 
 import Link from "next/link";
+import { GROUP_GIFT_STATUS } from "@/lib/group-gifts";
 import { EyeOff } from "lucide-react";
 import { ListManageView } from "@/components/list-manage-view";
 import { eventTypeLabel } from "@/lib/events";
@@ -134,6 +135,22 @@ export function SupportListView({
                           {e.title}
                         </Link>{" "}
                         ({eventTypeLabel(e.event_type)}, {supportDate(e.event_date)})
+                      </span>
+                    )),
+            },
+            {
+              // The owner's page below never shows these: the pledges are the managers' surprise.
+              label: "Group gifts",
+              value:
+                facts.groupGifts.length === 0
+                  ? "None"
+                  : facts.groupGifts.map((gift, i) => (
+                      <span key={gift.id}>
+                        {i > 0 && "; "}
+                        <Link href={`/support/group-gifts/${gift.id}`} className="underline underline-offset-2">
+                          {gift.itemTitle}
+                        </Link>{" "}
+                        ({GROUP_GIFT_STATUS[gift.status].toLowerCase()}, started by {gift.organizerName})
                       </span>
                     )),
             },
