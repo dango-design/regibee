@@ -289,6 +289,8 @@ test("someone fills in their gift profile on the Account page", async ({ page })
   await page.goto("/dashboard/account");
 
   const form = page.locator("#gift-profile");
+  // A click before React takes over the page doesn't open the month list.
+  await waitForReact(form.locator("form"));
   await chooseOption(form, "Birthday: month", "February");
   await chooseOption(form, "Birthday: day", "29");
   await form.getByLabel("Tops").fill("L");
