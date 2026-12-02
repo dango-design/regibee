@@ -93,7 +93,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
-    title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
+    title: "Limit each RSVP to 1 to 9 people, or set no limit, for the whole event or for one guest from their row on your guest list",
   },
   {
     date: "2026-12-01",

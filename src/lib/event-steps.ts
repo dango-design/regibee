@@ -6,7 +6,7 @@
 //
 // The phone app shares this file, so it only imports other shared files.
 
-import { EXCHANGE_KINDS, formatEventTime } from "./events";
+import { EXCHANGE_KINDS, formatEventTime, MAX_PARTY_SIZE_LIMIT, peopleCount } from "./events";
 import { offersGiftExchange, usuallyHasGifts } from "./occasions";
 import { hidesAddressUntilSignup } from "./signups";
 import { formatStepDate, type StepInfo } from "./step-nav";
@@ -130,7 +130,7 @@ export function eventStepSummaries(values: EventStepValues, occasionLabel: strin
       : "Skipped",
     invitation: join([values.hasPicture && "Picture", values.hostedBy.trim() && `Hosted by ${values.hostedBy.trim()}`, values.message.trim()]) || "Skipped",
     rsvps: join([
-      `${people === 1 ? "1 person" : `${people} people`} per RSVP`,
+      people >= MAX_PARTY_SIZE_LIMIT ? "No limit on people per RSVP" : `${peopleCount(people)} per RSVP`,
       values.openRsvp ? (values.askToJoin ? "people ask to join" : "anyone with the link can RSVP") : "invited guests only",
       values.rsvpBy && `reply by ${formatStepDate(values.rsvpBy)}`,
     ]),
