@@ -98,7 +98,7 @@ export function AddCashFundDialog({
           <Button variant="outline">
             <span className="inline-flex items-center gap-1.5">
               <DollarSign className="h-4 w-4 shrink-0" />
-              Add Fund
+              Add gift fund
             </span>
           </Button>
         </DialogTrigger>

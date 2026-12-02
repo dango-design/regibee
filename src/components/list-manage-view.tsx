@@ -32,7 +32,7 @@ import { CategoryNav, type CategoryNavItem } from "@/components/category-nav";
 import { getCategorySectionId } from "@/lib/category-section-id";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { ArriveAtTop } from "@/components/arrive-at-top";
-import { AddCashFundDialog } from "@/components/add-cash-fund-dialog";
+import { ListItemsToolbar } from "@/components/list-items-toolbar";
 import { CashFundCard } from "@/components/cash-fund-card";
 import { FundsPositionMenu } from "@/components/funds-position-menu";
 import { coveredQuantity, fundsPosition, listProgress } from "@/lib/gifts";
@@ -336,13 +336,13 @@ export function ListManageView({
         itemsContent={
           <>
             <ReadOnly on={readOnly}>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-              <h2 className="text-xl font-semibold">Registry Items</h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <AddCashFundDialog registryId={registryId} paymentMethods={paymentMethods} />
+            <ListItemsToolbar
+              heading={`${occasionLabel(registry.registry_type, registry.event_type)} items`}
+              fund={{ registryId, paymentMethods }}
+              addItem={
                 <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} askForZip={askForZip} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} openWithLink={sharedLink ?? undefined} />
-              </div>
-            </div>
+              }
+            />
 
             {setup && (
               <ListSetupCard
