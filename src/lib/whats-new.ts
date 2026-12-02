@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "Share one item from a list: its link opens the list with that item first",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
   },
   {

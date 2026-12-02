@@ -58,6 +58,7 @@ on:
       - src/lib/invitation-page-types.ts
       - src/lib/item-categories.ts
       - src/lib/item-details.ts
+      - src/lib/item-share.ts
       - src/lib/list-access.ts
       - src/lib/list-headers.ts
       - src/lib/list-order.ts

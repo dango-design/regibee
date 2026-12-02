@@ -73,6 +73,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - Anyone with a link-only or public list's link (`/r/<slug>`) can open it. The 12 random characters at the end of the slug are what keep a list to the people it was sent to. Make new slugs with `generateRegistrySlug` (`src/lib/registry-create.ts`), or `new_registry_slug` in the database, never with `Math.random`.
 - A list's link can change: its managers can get a new one on its Settings page (`replaceRegistryLink`). Store a list's id, not its link, and build `/r/<slug>` when you show it. Only the server can change a slug; the database refuses a change from a signed-in session.
 - Old links are kept in `registry_old_links`, only so guests' gift emails still work (`src/lib/list-links.ts`). Don't use them to send anyone else to the new link.
+- One item can be shared with its own link, `/r/<slug>?item=<id>` (`src/lib/item-share.ts`, which the phone app shares). It's the list's link with the item named, so it opens for exactly the people the list's link opens for. The guest page shows that item first, under "Shared with you", and its link preview shows the item's name and photo. Managers share it from the item's "…" menu, or its long-press card in the app, and guests from the share button on each item. A private list offers neither (`canShareItems`).
 
 ## Lists on a profile
 
