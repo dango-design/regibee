@@ -182,6 +182,10 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     ownerLists: data.ownerLists ?? [],
     missingDetails: data.missingDetails ?? [],
     detailReview: data.detailReview ?? [],
+    // Older servers send none of these.
+    giftProfile: data.giftProfile ?? null,
+    giftProfileName: data.giftProfileName ?? "this list's owner",
+    noteFrom: data.noteFrom ?? null,
   };
 }
 

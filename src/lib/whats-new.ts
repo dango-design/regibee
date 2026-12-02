@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "Your list's page now shows your note, sizes and likes, as guests see them",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "Reserved gifts are held for 24 hours, or choose 12 hours to a week in a list's settings",
   },
   {

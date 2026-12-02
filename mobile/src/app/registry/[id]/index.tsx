@@ -58,6 +58,7 @@ import {
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
 import { ListSetupCard } from "@/components/list-setup-card";
+import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import {
   errorMessage,
@@ -840,10 +841,23 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   // Hidden gifts make the count wrong, so the guest page's progress line
   // only shows when the owner can see what's been gifted.
   const showProgress = total > 0 && !detail.reservationsHidden;
-  if (!showProgress && rows.length === 0) return <View style={{ height: 0, marginTop: -CARD_OVERLAP }} />;
+  // What guests see at the top of the list shows here too: the owner's note,
+  // and the person's sizes and likes as far as this viewer may see them.
+  const note = r.description?.trim();
+  const about = detail.giftProfile && hasGiftProfileDetails(detail.giftProfile) ? detail.giftProfile : null;
+  if (!note && !about && !showProgress && rows.length === 0) return <View style={{ height: 0, marginTop: -CARD_OVERLAP }} />;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      {note ? (
+        <View style={styles.progress}>
+          <Text variant="caption" tone="tertiary">
+            {detail.noteFrom ? `A note from ${detail.noteFrom}` : "A note"}
+          </Text>
+          <Text variant="subhead">{note}</Text>
+        </View>
+      ) : null}
+      {note && showProgress ? <Divider /> : null}
       {showProgress ? (
         <View style={styles.progress}>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
@@ -858,9 +872,17 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
           <ListProgressKey progress={progress} boughtLabel={boughtLabel} />
         </View>
       ) : null}
+      {about ? (
+        <>
+          {note || showProgress ? <Divider /> : null}
+          <View style={styles.progress}>
+            <GiftProfileDetails profile={about} name={detail.giftProfileName} showBirthday />
+          </View>
+        </>
+      ) : null}
       {rows.map(({ key, ...row }, index) => (
         <View key={key}>
-          {index > 0 || showProgress ? <Divider /> : null}
+          {index > 0 || showProgress || note || about ? <Divider /> : null}
           <SummaryRow {...row} />
         </View>
       ))}

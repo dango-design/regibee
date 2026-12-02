@@ -73,6 +73,37 @@ export const Wishlist: Story = {
 };
 
 /**
+ * What guests see at the top of the list shows here too: the owner's note,
+ * and the sizes and likes from their gift profile, laid out as on the guest
+ * page (WishListHero).
+ */
+export const NoteAndGiftProfile: Story = {
+  args: {
+    note: {
+      text: "Thank you for thinking of me! I'm slowly furnishing the new place, so anything for the kitchen makes my day.",
+      from: "Dorothy Gale",
+    },
+    giftProfile: {
+      name: "Dorothy",
+      profile: {
+        birthday: { month: 6, day: 4 },
+        sizes: { tops: "M", shoes: "8" },
+        colors: "Sage green, navy",
+        likes: ["Baking", "Houseplants", "Mysteries"],
+        skip: ["Candles"],
+      },
+    },
+    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true }],
+  },
+};
+
+export const NoteAndGiftProfileOnPhone: Story = {
+  ...NoteAndGiftProfile,
+  parameters: { chromatic: { modes: PHONE_MODES, disableSnapshot: true } },
+  globals: { viewport: { value: "mobile1" } },
+};
+
+/**
  * Gifts hidden from the owner: no progress, and a grayed, crossed-out gift
  * among the band's tools. A click explains it.
  */

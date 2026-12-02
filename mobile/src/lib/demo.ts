@@ -340,6 +340,10 @@ export const demo = {
           ? [{ itemId: item.id, title: item.title, imageUrl: item.image_url, changes, priceChecksOff: current().priceChecksOff?.has(item.id) ?? false }]
           : [];
       }),
+      // The demo has no account, so no gift profile to show.
+      giftProfile: null,
+      giftProfileName: "this list's owner",
+      noteFrom: null,
     };
   },
   addItem(registryId: string, values: Omit<Item, "id" | "registry_id" | "sort_order" | "created_at" | "purchases">) {
