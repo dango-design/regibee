@@ -31,7 +31,7 @@ export function SupportGroupGiftView({
 }) {
   return (
     <>
-      <SupportPage wide back={{ href: `/support/users/${organizer.id}`, label: organizer.name || "The organizer's account" }}>
+      <SupportPage wide shownAs="organizer" back={{ href: `/support/users/${organizer.id}`, label: organizer.name || "The organizer's account" }}>
         <SupportFacts
           facts={[
             {

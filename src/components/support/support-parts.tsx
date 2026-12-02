@@ -10,6 +10,7 @@ export function SupportPage({
   back,
   recorded = true,
   wide = false,
+  shownAs = "owner",
 }: {
   children: React.ReactNode;
   /** Where the back link goes. Left out on the search page. */
@@ -21,6 +22,8 @@ export function SupportPage({
    * that page under this one. Its own space below comes from that page.
    */
   wide?: boolean;
+  /** Whose page shows below a wide page: the owner's, or a group gift's organizer's. */
+  shownAs?: "owner" | "organizer";
 }) {
   return (
     <div className={cx("container mx-auto px-4", wide ? "pt-8" : "max-w-2xl py-8 lg:max-w-5xl")}>
@@ -38,7 +41,7 @@ export function SupportPage({
         <p className="text-secondary">
           <span className="font-semibold text-primary">Support view.</span> Read only: nothing here changes the
           account or sends anyone an email.
-          {wide && " The buttons on the owner’s page below don’t respond."}
+          {wide && ` The buttons on the ${shownAs}’s page below don’t respond.`}
           {recorded && " Opening this page was recorded."}
         </p>
       </div>
