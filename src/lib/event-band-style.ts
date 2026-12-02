@@ -21,3 +21,22 @@ export function eventPatternStyle(patternId: string, scale = 1): CSSProperties |
     backgroundSize: `${tile.size * scale}px ${tile.size * scale}px`,
   };
 }
+
+/**
+ * The pattern as a mask, for a picture of it in the picker: put it on an
+ * element with a background color, such as `bg-current`, and the shapes show
+ * in that color. Unlike eventPatternStyle, the color can come from a CSS
+ * class, so it follows dark mode. Null for Plain.
+ */
+export function eventPatternMaskStyle(patternId: string, scale = 1): CSSProperties | null {
+  if (patternId === "dots") {
+    const size = `${20 * scale}px ${20 * scale}px`;
+    const image = "radial-gradient(black 1.6px, transparent 1.6px)";
+    return { maskImage: image, WebkitMaskImage: image, maskSize: size, WebkitMaskSize: size };
+  }
+  const tile = patternTile(patternId, "#000000");
+  if (!tile) return null;
+  const image = `url("data:image/svg+xml,${encodeURIComponent(patternTileSvg(tile))}")`;
+  const size = `${tile.size * scale}px ${tile.size * scale}px`;
+  return { maskImage: image, WebkitMaskImage: image, maskSize: size, WebkitMaskSize: size };
+}

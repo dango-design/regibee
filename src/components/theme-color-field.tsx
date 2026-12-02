@@ -1,19 +1,17 @@
 "use client";
 
-import { Check, Gift, Pipette } from "lucide-react";
-import { THEME_COLOR_PRESETS, markOn, normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
+import { Check, Pipette } from "lucide-react";
+import { THEME_COLOR_PRESETS, markOn, normalizeThemeColor } from "@/lib/event-colors";
 import { cx } from "@/lib/utils/cx";
 
 /**
- * The invitation's color, in the event form: none, a few to start from, or
- * any color from the browser's picker. A small panel shows how the gift
- * lists will look. The value is "" for none, or "#rrggbb".
+ * The invitation's color, in the event form's Look (InvitationDesignField):
+ * none, a few to start from, or any color from the browser's picker. The
+ * Look's preview shows it. The value is "" for none, or "#rrggbb".
  */
 export function ThemeColorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const color = normalizeThemeColor(value);
   const custom = color !== null && !THEME_COLOR_PRESETS.some((p) => p.color === color);
-  const colors = color ? themeColors(color) : null;
   const swatch =
     "relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 ring-black/10 dark:ring-white/15 transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid focus-visible:ring-offset-2 ring-offset-bg-primary";
 
@@ -77,14 +75,6 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
           )}
         </label>
       </div>
-      {colors && (
-        <div aria-hidden="true" className={cx("flex items-center gap-3 rounded-xl p-3", HOST_FILL)} style={hostColorVars(colors)}>
-          <span className="flex size-8 items-center justify-center rounded-full bg-primary">
-            <Gift className={cx("size-4", HOST_INK)} />
-          </span>
-          <span className="text-sm font-medium text-primary">How the gift lists will look</span>
-        </div>
-      )}
     </div>
   );
 }

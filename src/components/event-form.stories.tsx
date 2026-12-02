@@ -276,6 +276,23 @@ export const EditingFromAddYourInvitation: Story = {
 };
 
 /**
+ * The occasion is rarely changed, so the edit page shows it as text. A click
+ * opens the occasions in their groups, and picking one closes the list.
+ */
+export const EditingOccasion: Story = {
+  parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Occasion/ }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(dialog.getByRole("radio", { name: "Baby shower" })).toHaveAttribute("aria-checked", "true");
+    await expect(dialog.getByText("Get-togethers & more")).toBeInTheDocument();
+    await settle();
+  },
+};
+
+/**
  * On a phone the sections are a row of links that sticks under the top bar
  * and scrolls sideways by itself. Following one goes to its section.
  */

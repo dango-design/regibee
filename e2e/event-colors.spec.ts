@@ -14,13 +14,15 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     .single();
   if (error) throw error;
 
-  // The host picks Lavender under the invitation picture.
+  // The host picks Lavender under the invitation's Look, behind Customize.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   const colors = hostPage.getByRole("group", { name: "Color" });
   await expect(async () => {
-    await colors.getByRole("button", { name: "Lavender" }).click();
+    const customize = hostPage.getByRole("button", { name: "Customize" });
+    if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+    await colors.getByRole("button", { name: "Lavender" }).click({ timeout: 1000 });
     await expect(colors.getByRole("button", { name: "Lavender" })).toHaveAttribute("aria-pressed", "true", {
       timeout: 1000,
     });
@@ -36,7 +38,8 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   const top = page.getByText("Birthday", { exact: true }).locator("xpath=../..");
   await expect(top).toHaveCSS("background-color", "rgb(217, 200, 240)");
 
-  // None takes it away, and the occasion's colors come back.
+  // None takes it away, and the occasion's colors come back. A color of the
+  // host's own opens with Customize already open.
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await expect(async () => {
     await colors.getByRole("button", { name: "None" }).click();

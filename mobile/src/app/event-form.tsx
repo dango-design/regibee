@@ -8,8 +8,9 @@
 // steps, their names and summaries come from @shared/event-steps. Editing an
 // event shows every section at once.
 //
-// Where the app differs: dates and times use the phone's pickers, menus are
-// rows of choices, and the invitation picture comes from the photo library.
+// Where the app differs: dates and times use the phone's pickers, a menu is
+// a row with its value that opens a sheet of choices, and the invitation
+// picture comes from the photo library.
 // On an existing event the picture uploads and saves as soon as it's picked,
 // instead of when the form is saved.
 //
@@ -46,7 +47,6 @@ import {
   type PendingChange,
 } from "@shared/event-updates";
 import {
-  COMMON_TIME_ZONES,
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
   exchangeKind,
@@ -54,8 +54,10 @@ import {
   giftNoteAfterPreset,
   giftNotePresetChosen,
   MAX_GIFT_NOTE_LENGTH,
-  MAX_PARTY_CHOICE,
   MAX_PARTY_SIZE_LIMIT,
+  partyLimitChoices,
+  timeZoneLabel,
+  timeZoneOptions,
   type EventType,
   type ExchangeKind,
 } from "@shared/events";
@@ -87,8 +89,8 @@ import {
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
 import { InvitationDesignField } from "@/components/event/invitation-design-field";
+import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
-import { ThemeColorField } from "@/components/event/theme-color-field";
 import { Icon } from "@/components/icon";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { StepCard, StepFooter, useSteps } from "@/components/steps";
@@ -104,10 +106,10 @@ import {
   IconButton,
   LoadingState,
   Section,
-  Stepper,
   SwitchRow,
   Text,
 } from "@/components/ui";
+import { ValueRow } from "@/components/value-row";
 import { form, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -243,6 +245,12 @@ function ToggleRow({
   );
 }
 
+/** "1 (just the guest)", "4" or "No limit": the website's choices for People per RSVP. */
+function partyLimitLabel(limit: number): string {
+  if (limit === 1) return "1 (just the guest)";
+  return limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : String(limit);
+}
+
 /** The time zone this phone is in, like America/Los_Angeles. Empty if the phone doesn't say. */
 function deviceTimeZone(): string {
   try {
@@ -293,6 +301,8 @@ function EventForm({
   const [rsvpBy, setRsvpBy] = useState(data.event?.rsvp_by ?? "");
   const savedPartySize = data.event?.max_party_size ?? 2;
   const [maxPartySize, setMaxPartySize] = useState(savedPartySize);
+  // Which sheet of choices is open, for the rows that show a setting's value.
+  const [sheet, setSheet] = useState<"occasion" | "zone" | "party" | "join" | null>(null);
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(
     joinMode({ open_rsvp: data.event?.open_rsvp ?? true, ask_to_join: data.event?.ask_to_join }),
@@ -373,10 +383,7 @@ function EventForm({
     requestAnimationFrame(() => editScroll.current?.scrollTo({ y, animated: false }));
   };
 
-  const zoneOptions = [...COMMON_TIME_ZONES];
-  if (timeZone && !zoneOptions.some((z) => z.value === timeZone)) {
-    zoneOptions.unshift({ value: timeZone, label: timeZone.replaceAll("_", " ") });
-  }
+  const zoneOptions = timeZoneOptions(timeZone);
 
   const typeOption = EVENT_TYPE_OPTIONS.find((o) => o.value === eventType) ?? EVENT_TYPE_OPTIONS[0];
   const shownImage = picked?.uri ?? imageUrl;
@@ -846,6 +853,7 @@ function EventForm({
   const designField = (
     <InvitationDesignField
       eventType={eventType}
+      title={title}
       hasPicture={Boolean(shownImage)}
       value={{ color: themeColor, pattern: headerPattern, font: titleFont }}
       onChange={(next) => {
@@ -875,15 +883,12 @@ function EventForm({
     capacity.trim() !== "" && (!Number.isInteger(capacityNumber) || capacityNumber < 1 || capacityNumber > MAX_CAPACITY);
   /** Who can RSVP from the event link: anyone, people who ask, or only invited guests. */
   const joinField = (
-    <View style={{ gap: spacing.sm }}>
-      <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-        Who can RSVP from the event link
-      </Text>
-      <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        {JOIN_MODES.map((mode) => (
-          <Chip key={mode.value} label={mode.label} selected={join === mode.value} onPress={() => setJoin(mode.value)} />
-        ))}
-      </View>
+    <View style={{ gap: 6 }}>
+      <ValueRow
+        label="Who can RSVP"
+        value={JOIN_MODES.find((mode) => mode.value === join)?.label ?? ""}
+        onPress={() => setSheet("join")}
+      />
       {join === "ask" ? (
         <Text variant="footnote" tone="tertiary">
           You approve each person. Guests you invite with their own link don&apos;t ask.
@@ -892,41 +897,18 @@ function EventForm({
     </View>
   );
 
-  /** The guest limit. */
-  // 1 to MAX_PARTY_CHOICE people, or no limit, which saves the most one RSVP
-  // can count. A bigger number saved before keeps the stepper going that far.
-  const noPartyLimit = maxPartySize >= MAX_PARTY_SIZE_LIMIT;
+  /** How many people one RSVP can count: 1 to 9, or no limit, as on the website. */
   const partySizeField = (
     <View style={{ gap: 6 }}>
-      <Label>People per RSVP</Label>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        <Chip
-          label="Set a number"
-          selected={!noPartyLimit}
-          onPress={() => noPartyLimit && setMaxPartySize(savedPartySize < MAX_PARTY_SIZE_LIMIT ? savedPartySize : 2)}
-        />
-        <Chip label="No limit" selected={noPartyLimit} onPress={() => setMaxPartySize(MAX_PARTY_SIZE_LIMIT)} />
-      </View>
-      {noPartyLimit ? null : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-          <Stepper
-            value={maxPartySize}
-            onChange={setMaxPartySize}
-            label="People per RSVP"
-            min={1}
-            max={Math.max(MAX_PARTY_CHOICE, savedPartySize < MAX_PARTY_SIZE_LIMIT ? savedPartySize : 0)}
-          />
-          {maxPartySize === 1 ? (
-            <Text variant="subhead" tone="secondary">
-              Just the guest
-            </Text>
-          ) : null}
-        </View>
-      )}
+      <ValueRow label="People per RSVP" value={partyLimitLabel(maxPartySize)} onPress={() => setSheet("party")} />
       <Text variant="footnote" tone="tertiary">
         Including the guest.
       </Text>
     </View>
+  );
+
+  const timeZoneField = (
+    <ValueRow label="Time zone" value={timeZone ? timeZoneLabel(timeZone) : "Choose"} onPress={() => setSheet("zone")} />
   );
 
   const capacityField = (
@@ -942,24 +924,103 @@ function EventForm({
     />
   );
 
-  /** Closing RSVPs, and what guests see of each other. They go in the RSVPs switches. */
-  const rsvpExtraSwitches = (
+  /** Under the address: whether only guests see it. Next to what it hides, not among the RSVP settings. */
+  const hideAddressField = (
+    <Section>
+      <SwitchRow label="Show the address and video link only to guests" value={hideAddress} onValueChange={setHideAddress} />
+    </Section>
+  );
+
+  /** The RSVP settings, the same in the new event's step and on the edit form. */
+  const rsvpFields = (
     <>
-      {rsvpBy ? (
-        <>
+      <DateField label="Reply by (optional)" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />
+      {partySizeField}
+      {joinField}
+      {capacityField}
+      <Section>
+        <SwitchRow label="Ask how many kids are coming" value={askKids} onValueChange={changeAskKids} />
+        {rsvpBy ? (
+          <>
+            <Divider inset={spacing.lg} />
+            <SwitchRow label="Close RSVPs after the reply-by date" value={closeAtRsvpBy} onValueChange={setCloseAtRsvpBy} />
+          </>
+        ) : null}
+      </Section>
+      <View style={{ gap: spacing.sm }}>
+        <Label>Who sees what</Label>
+        <Section>
+          <SwitchRow
+            label="Guests see who's coming"
+            description="Their names, to other guests on the list."
+            value={showGuestList}
+            onValueChange={setShowGuestList}
+          />
           <Divider inset={spacing.lg} />
-          <SwitchRow label="Close RSVPs after the reply-by date" value={closeAtRsvpBy} onValueChange={setCloseAtRsvpBy} />
-        </>
+          <SwitchRow label="Guests can post comments on the invitation" value={allowComments} onValueChange={setAllowComments} />
+        </Section>
+      </View>
+      <View style={{ gap: spacing.sm }}>
+        <Label>Emails and reminders</Label>
+        <Section>
+          <SwitchRow label="Email the hosts when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
+          <Divider inset={spacing.lg} />
+          <SwitchRow label="Email everyone going a reminder the day before" value={remindDayBefore} onValueChange={setRemindDayBefore} />
+          {rsvpBy ? (
+            <>
+              <Divider inset={spacing.lg} />
+              <SwitchRow
+                label="Remind guests who haven't replied, 3 days before the reply-by date"
+                value={autoRsvpReminder}
+                onValueChange={setAutoRsvpReminder}
+              />
+            </>
+          ) : null}
+        </Section>
+      </View>
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+    </>
+  );
+
+  /** The sheets the rows above open. */
+  const sheets = (
+    <>
+      {sheet === "occasion" ? (
+        <OccasionSheet value={eventType} onChoose={chooseType} onClose={() => setSheet(null)} />
       ) : null}
-      <Divider inset={spacing.lg} />
-      <SwitchRow
-        label="Guests see who's coming"
-        description="Their names, to other guests on the list."
-        value={showGuestList}
-        onValueChange={setShowGuestList}
+      <ChoiceSheet
+        visible={sheet === "zone"}
+        onClose={() => setSheet(null)}
+        title="Time zone"
+        choices={zoneOptions.map((zone) => ({
+          key: zone.value,
+          label: zone.label,
+          selected: zone.value === timeZone,
+          onPress: () => setTimeZone(zone.value),
+        }))}
       />
-      <Divider inset={spacing.lg} />
-      <SwitchRow label="Guests can post comments on the invitation" value={allowComments} onValueChange={setAllowComments} />
+      <ChoiceSheet
+        visible={sheet === "party"}
+        onClose={() => setSheet(null)}
+        title="People per RSVP, including the guest"
+        choices={partyLimitChoices(savedPartySize).map((limit) => ({
+          key: String(limit),
+          label: partyLimitLabel(limit),
+          selected: limit === maxPartySize,
+          onPress: () => setMaxPartySize(limit),
+        }))}
+      />
+      <ChoiceSheet
+        visible={sheet === "join"}
+        onClose={() => setSheet(null)}
+        title="Who can RSVP from the event link"
+        choices={JOIN_MODES.map((mode) => ({
+          key: mode.value,
+          label: mode.label,
+          selected: mode.value === join,
+          onPress: () => setJoin(mode.value),
+        }))}
+      />
     </>
   );
 
@@ -1106,19 +1167,13 @@ function EventForm({
     const stepCards: Record<EventStepId, ReactNode> = {
       what: (
         <StepCard {...stepCard("what")}>
-          <View accessibilityLabel="Occasion" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {EVENT_TYPE_OPTIONS.map((option) => (
-              <Chip
-                key={option.value}
-                label={option.label}
-                selected={eventType === option.value}
-                onPress={() => {
-                  chooseType(option.value);
-                  advanceSoon("what");
-                }}
-              />
-            ))}
-          </View>
+          <OccasionChoices
+            value={eventType}
+            onChoose={(type) => {
+              chooseType(type);
+              advanceSoon("what");
+            }}
+          />
         </StepCard>
       ),
       details: (
@@ -1146,14 +1201,7 @@ function EventForm({
         <StepCard {...stepCard("when")}>
           <DateField label="Starts" mode="time" value={startTime || null} onChange={(value) => setStartTime(value ?? "")} />
           <DateField label="Ends (optional)" mode="time" value={endTime || null} onChange={(value) => setEndTime(value ?? "")} />
-          <View style={{ gap: spacing.sm }}>
-            <Label>Time zone</Label>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              {zoneOptions.map((zone) => (
-                <Chip key={zone.value} label={zone.label} selected={timeZone === zone.value} onPress={() => setTimeZone(zone.value)} />
-              ))}
-            </View>
-          </View>
+          {timeZoneField}
           {hidesAddress ? (
             <PlaceFields
               value={place}
@@ -1171,6 +1219,7 @@ function EventForm({
                 addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
               />
               {videoField}
+              {hideAddressField}
             </>
           )}
           <StepFooter label={footerLabel("when")} onPress={() => finish("when")} primary={stepInfo.when.hasContent} />
@@ -1179,7 +1228,6 @@ function EventForm({
       invitation: (
         <StepCard {...stepCard("invitation")}>
           {pictureField}
-          <ThemeColorField value={themeColor} onChange={setThemeColor} />
           {designField}
           <Field
             label="Hosted by (optional)"
@@ -1226,27 +1274,7 @@ function EventForm({
       // RSVPs shows the settings the event gets if the host skips it.
       rsvps: (
         <StepCard {...stepCard("rsvps", { showWhenUpcoming: true })}>
-          <DateField label="Reply by (optional)" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />
-          {partySizeField}
-          {capacityField}
-          {joinField}
-          <Section>
-            <SwitchRow label="Show the address and video link only to guests" value={hideAddress} onValueChange={setHideAddress} />
-            <Divider inset={spacing.lg} />
-            <SwitchRow label="Ask how many kids are coming" value={askKids} onValueChange={changeAskKids} />
-            <Divider inset={spacing.lg} />
-            <SwitchRow label="Email the hosts when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
-            <Divider inset={spacing.lg} />
-            <SwitchRow label="Email everyone going a reminder the day before" value={remindDayBefore} onValueChange={setRemindDayBefore} />
-            {rsvpBy ? (
-              <>
-                <Divider inset={spacing.lg} />
-                <SwitchRow label="Remind guests who haven't replied, 3 days before the reply-by date" value={autoRsvpReminder} onValueChange={setAutoRsvpReminder} />
-              </>
-            ) : null}
-            {rsvpExtraSwitches}
-          </Section>
-          <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+          {rsvpFields}
           <StepFooter label={footerLabel("rsvps")} onPress={() => finish("rsvps")} />
         </StepCard>
       ),
@@ -1266,6 +1294,7 @@ function EventForm({
           ) : null}
           <Button title="Create event" onPress={() => void submit()} loading={saving} />
         </KeyboardFooter>
+        {sheets}
       </>
     );
   }
@@ -1274,11 +1303,7 @@ function EventForm({
     <>
       <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} ref={editScroll} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xxl })} keyboardShouldPersistTaps="handled">
         <Group title="What are you celebrating?" onLayout={(event) => sectionLayout("details", event)}>
-          <View accessibilityLabel="Occasion" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {EVENT_TYPE_OPTIONS.map((option) => (
-              <Chip key={option.value} label={option.label} selected={eventType === option.value} onPress={() => chooseType(option.value)} />
-            ))}
-          </View>
+          <ValueRow label="Occasion" value={typeOption.label} onPress={() => setSheet("occasion")} />
           <Field
             label="Event name"
             value={title}
@@ -1303,22 +1328,14 @@ function EventForm({
           onLayout={(event) => sectionLayout("invitation", event)}
         >
           {pictureField}
-          <ThemeColorField value={themeColor} onChange={setThemeColor} />
           {designField}
         </Group>
 
         <Group title="When" onLayout={(event) => sectionLayout("when", event)}>
           <DateField label="Date" value={eventDate || null} onChange={(value) => setEventDate(value ?? "")} />
-          <View style={{ gap: spacing.sm }}>
-            <Label>Time zone</Label>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              {zoneOptions.map((zone) => (
-                <Chip key={zone.value} label={zone.label} selected={timeZone === zone.value} onPress={() => setTimeZone(zone.value)} />
-              ))}
-            </View>
-          </View>
           <DateField label="Starts" mode="time" value={startTime || null} onChange={(value) => setStartTime(value ?? "")} />
           <DateField label="Ends (optional)" mode="time" value={endTime || null} onChange={(value) => setEndTime(value ?? "")} />
+          {timeZoneField}
         </Group>
 
         {hidesAddressUntilSignup(eventType) ? (
@@ -1340,6 +1357,7 @@ function EventForm({
               addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
             />
             {videoField}
+            {hideAddressField}
           </Group>
         )}
 
@@ -1358,39 +1376,7 @@ function EventForm({
         </Group>
 
         <Group title="RSVPs" onLayout={(event) => sectionLayout("rsvps", event)}>
-          <DateField label="Reply by (optional)" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />
-          {partySizeField}
-          {capacityField}
-          {joinField}
-          <Section>
-            <SwitchRow
-              label="Show the address and video link only to guests"
-              value={hideAddress}
-              onValueChange={setHideAddress}
-            />
-            <Divider inset={spacing.lg} />
-            <SwitchRow
-              label="Ask how many kids are coming"
-              value={askKids}
-              onValueChange={changeAskKids}
-            />
-            <Divider inset={spacing.lg} />
-            <SwitchRow label="Email the hosts when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
-            <Divider inset={spacing.lg} />
-            <SwitchRow
-              label="Email everyone going a reminder the day before"
-              value={remindDayBefore}
-              onValueChange={setRemindDayBefore}
-            />
-            {rsvpBy ? (
-              <>
-                <Divider inset={spacing.lg} />
-                <SwitchRow label="Remind guests who haven't replied, 3 days before the reply-by date" value={autoRsvpReminder} onValueChange={setAutoRsvpReminder} />
-              </>
-            ) : null}
-            {rsvpExtraSwitches}
-          </Section>
-          <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+          {rsvpFields}
         </Group>
 
         <Group title="Gifts" onLayout={(event) => sectionLayout("gifts", event)}>
@@ -1439,6 +1425,7 @@ function EventForm({
         ) : null}
         <Button title={editing ? "Save changes" : "Create event"} onPress={() => void submit()} loading={saving} disabled={uploading} />
       </KeyboardFooter>
+      {sheets}
       {pendingChange ? (
         <ChoiceSheet
           visible={askingAboutChange}

@@ -15,7 +15,6 @@ import { createEvent, lookupRegistryLink, setEventImage, updateEvent } from "@/l
 import { uploadEventImage } from "@/lib/upload-event-image";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 import {
-  COMMON_TIME_ZONES,
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
   exchangeKind,
@@ -25,6 +24,7 @@ import {
   MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
   partyLimitChoices,
+  timeZoneOptions,
   type EventDetails,
   type EventType,
   type ExchangeKind,
@@ -39,10 +39,10 @@ import { defaultQuestions, storedQuestions, type RsvpQuestion } from "@/lib/rsvp
 import type { PendingChange } from "@/lib/event-updates";
 import { ChangeNoticeDialog } from "@/components/change-notice-dialog";
 import { cx } from "@/lib/utils/cx";
-import { ThemeColorField } from "@/components/theme-color-field";
+import { OccasionChoices, OccasionField } from "@/components/occasion-field";
 import { InvitationDesignField, type InvitationDesign } from "@/components/invitation-design-field";
 import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@/lib/event-design";
-import { ChoiceChip, StepFooter, StepSection, useStepSections } from "@/components/step-sections";
+import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
   eventStepSummaries,
@@ -290,10 +290,7 @@ export function EventForm({
     return () => URL.revokeObjectURL(url);
   }, [imageFile]);
 
-  const zoneOptions = [...COMMON_TIME_ZONES];
-  if (timeZone && !zoneOptions.some((z) => z.value === timeZone)) {
-    zoneOptions.unshift({ value: timeZone, label: timeZone.replaceAll("_", " ") });
-  }
+  const zoneOptions = timeZoneOptions(timeZone);
 
   const typeOption = EVENT_TYPE_OPTIONS.find((o) => o.value === eventType) ?? EVENT_TYPE_OPTIONS[0];
   const shownImage = preview ?? imageUrl;
@@ -683,6 +680,7 @@ export function EventForm({
   const designField = (
     <InvitationDesignField
       eventType={eventType}
+      title={title}
       hasPicture={Boolean(shownImage)}
       value={{ color: themeColor, ...design }}
       onChange={(next) => {
@@ -704,35 +702,54 @@ export function EventForm({
     />
   );
 
-  /** The guest limit, closing RSVPs, and what guests see of each other. */
-  // Who can RSVP from the plain link, and whether everyone else sees the address.
-  const joinFields = (
-    <>
-      <SelectField
-        label="Who can RSVP from the event link"
-        value={join}
-        onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
-        options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
-        hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
-      />
-      <Checkbox
-        isSelected={hideAddress}
-        onChange={setHideAddress}
-        label={<span className="font-normal">Show the address and video link only to guests</span>}
-      />
-    </>
+  /**
+   * Under the address: whether only guests see it. Next to what it hides, not
+   * among the RSVP settings.
+   */
+  const hideAddressField = (
+    <Checkbox
+      isSelected={hideAddress}
+      onChange={setHideAddress}
+      label={<span className="font-normal">Show the address and video link only to guests</span>}
+      className="sm:col-span-2"
+    />
   );
 
-  const rsvpExtraFields = (
+  /** The RSVP settings, the same in the new event's step and on the edit page. */
+  const rsvpFields = (
     <>
-      <Input
-        label="Guest limit (optional)"
-        type="number"
-        inputMode="numeric"
-        value={capacity}
-        onChange={setCapacity}
-        placeholder="No limit"
-        hint="Past it, people who say yes join a waitlist."
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
+        {/* A dropdown, not a number field: it also offers No limit. */}
+        <SelectField
+          label="People per RSVP"
+          hint="Including the guest."
+          value={maxPartySize}
+          onChange={setMaxPartySize}
+          options={partySizeOptions}
+        />
+        <Input
+          label="Guest limit (optional)"
+          type="number"
+          inputMode="numeric"
+          value={capacity}
+          onChange={setCapacity}
+          placeholder="No limit"
+          hint="Past it, people who say yes join a waitlist."
+        />
+        {/* Who can RSVP from the plain link. */}
+        <SelectField
+          label="Who can RSVP from the event link"
+          value={join}
+          onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
+          options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
+          hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+        />
+      </div>
+      <Checkbox
+        isSelected={askKids}
+        onChange={changeAskKids}
+        label={<span className="font-normal">Ask how many kids are coming</span>}
       />
       {rsvpBy && (
         <Checkbox
@@ -741,17 +758,45 @@ export function EventForm({
           label={<span className="font-normal">Close RSVPs after the reply-by date</span>}
         />
       )}
-      <Checkbox
-        isSelected={showGuestList}
-        onChange={setShowGuestList}
-        label={<span className="font-normal">Guests see who&apos;s coming</span>}
-        hint="Their names, to other guests on the list."
-      />
-      <Checkbox
-        isSelected={allowComments}
-        onChange={setAllowComments}
-        label={<span className="font-normal">Guests can post comments on the invitation</span>}
-      />
+      <fieldset>
+        <legend className="text-sm font-medium text-secondary">Who sees what</legend>
+        <div className="mt-3 flex flex-col gap-3">
+          <Checkbox
+            isSelected={showGuestList}
+            onChange={setShowGuestList}
+            label={<span className="font-normal">Guests see who&apos;s coming</span>}
+            hint="Their names, to other guests on the list."
+          />
+          <Checkbox
+            isSelected={allowComments}
+            onChange={setAllowComments}
+            label={<span className="font-normal">Guests can post comments on the invitation</span>}
+          />
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="text-sm font-medium text-secondary">Emails and reminders</legend>
+        <div className="mt-3 flex flex-col gap-3">
+          <Checkbox
+            isSelected={emailHost}
+            onChange={setEmailHost}
+            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
+          />
+          <Checkbox
+            isSelected={remindDayBefore}
+            onChange={setRemindDayBefore}
+            label={<span className="font-normal">Email everyone going a reminder the day before</span>}
+          />
+          {rsvpBy && (
+            <Checkbox
+              isSelected={autoRsvpReminder}
+              onChange={setAutoRsvpReminder}
+              label={<span className="font-normal">Remind guests who haven&apos;t replied, 3 days before the reply-by date</span>}
+            />
+          )}
+        </div>
+      </fieldset>
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
     </>
   );
 
@@ -897,19 +942,13 @@ export function EventForm({
   const stepContent: Record<EventStepId, React.ReactNode> = {
     what: (
       <StepSection {...stepProps("what")}>
-        <div role="group" aria-label="Occasion" className="flex flex-wrap gap-2">
-          {EVENT_TYPE_OPTIONS.map((option) => (
-            <ChoiceChip
-              key={option.value}
-              selected={eventType === option.value}
-              onClick={() => {
-                chooseType(option.value);
-                advanceSoon("what");
-              }}
-              label={option.label}
-            />
-          ))}
-        </div>
+        <OccasionChoices
+          value={eventType}
+          onChoose={(type) => {
+            chooseType(type);
+            advanceSoon("what");
+          }}
+        />
       </StepSection>
     ),
     details: (
@@ -965,6 +1004,7 @@ export function EventForm({
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
+              {hideAddressField}
             </>
           )}
         </div>
@@ -980,7 +1020,6 @@ export function EventForm({
       <StepSection {...stepProps("invitation")}>
         <div className="flex flex-col gap-4">
           {pictureField}
-          <ThemeColorField value={themeColor} onChange={setThemeColor} />
           {designField}
           <Input
             label="Hosted by (optional)"
@@ -1027,44 +1066,7 @@ export function EventForm({
     // RSVPs shows the settings the event gets if the host skips it.
     rsvps: (
       <StepSection {...stepProps("rsvps", { showWhenUpcoming: true })}>
-        <div className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            {/* A dropdown, not a number field: it also offers No limit. */}
-            <SelectField
-              label="People per RSVP"
-              hint="Including the guest."
-              value={maxPartySize}
-              onChange={setMaxPartySize}
-              options={partySizeOptions}
-            />
-          </div>
-          {joinFields}
-          <Checkbox
-            isSelected={askKids}
-            onChange={changeAskKids}
-            label={<span className="font-normal">Ask how many kids are coming</span>}
-          />
-          <Checkbox
-            isSelected={emailHost}
-            onChange={setEmailHost}
-            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
-          />
-          <Checkbox
-            isSelected={remindDayBefore}
-            onChange={setRemindDayBefore}
-            label={<span className="font-normal">Email everyone going a reminder the day before</span>}
-          />
-          {rsvpBy && (
-            <Checkbox
-              isSelected={autoRsvpReminder}
-              onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Remind guests who haven't replied, 3 days before the reply-by date</span>}
-            />
-          )}
-          {rsvpExtraFields}
-          <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
-        </div>
+        <div className="flex flex-col gap-4">{rsvpFields}</div>
         <StepFooter label={footerLabel("rsvps")} onClick={() => finish("rsvps")} />
       </StepSection>
     ),
@@ -1118,24 +1120,7 @@ export function EventForm({
       <SectionNav sections={editSections} label="Event sections" />
       <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate inert={readOnly}>
         <Section id="details" title="What are you celebrating?">
-          <div role="group" aria-label="Occasion" className="flex flex-wrap gap-2">
-            {EVENT_TYPE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={eventType === option.value}
-                onClick={() => chooseType(option.value)}
-                className={cx(
-                  "cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11",
-                  eventType === option.value
-                    ? "border-brand-solid bg-brand-solid text-primary_on-brand"
-                    : "border-secondary text-secondary hover:border-primary",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <OccasionField value={eventType} onChange={chooseType} />
           <Input
             label="Event name"
             value={title}
@@ -1157,22 +1142,22 @@ export function EventForm({
         <Section id="invitation" title="Invitation">
           <div className="flex flex-col gap-6">
             {pictureField}
-            <ThemeColorField value={themeColor} onChange={setThemeColor} />
-            {designField}
+              {designField}
           </div>
         </Section>
 
         <Section id="when" title="When">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Date" type="date" value={eventDate} onChange={setEventDate} />
+            <Input label="Date" type="date" value={eventDate} onChange={setEventDate} className="sm:col-span-2" />
+            <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
+            <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
             <SelectField
               label="Time zone"
               value={timeZone}
               onChange={setTimeZone}
               options={zoneOptions}
+              className="sm:col-span-2"
             />
-            <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
-            <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
           </div>
         </Section>
 
@@ -1195,6 +1180,7 @@ export function EventForm({
               addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
             />
             {videoField}
+            {hideAddressField}
           </Section>
         )}
 
@@ -1210,42 +1196,7 @@ export function EventForm({
         </Section>
 
         <Section id="rsvps" title="RSVPs">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            {/* A dropdown, not a number field: it also offers No limit. */}
-            <SelectField
-              label="People per RSVP"
-              hint="Including the guest."
-              value={maxPartySize}
-              onChange={setMaxPartySize}
-              options={partySizeOptions}
-            />
-          </div>
-          {joinFields}
-          <Checkbox
-            isSelected={askKids}
-            onChange={changeAskKids}
-            label={<span className="font-normal">Ask how many kids are coming</span>}
-          />
-          <Checkbox
-            isSelected={emailHost}
-            onChange={setEmailHost}
-            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
-          />
-          <Checkbox
-            isSelected={remindDayBefore}
-            onChange={setRemindDayBefore}
-            label={<span className="font-normal">Email everyone going a reminder the day before</span>}
-          />
-          {rsvpBy && (
-            <Checkbox
-              isSelected={autoRsvpReminder}
-              onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Remind guests who haven't replied, 3 days before the reply-by date</span>}
-            />
-          )}
-          {rsvpExtraFields}
-          <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+          {rsvpFields}
         </Section>
 
         <Section id="gifts" title="Gifts">
