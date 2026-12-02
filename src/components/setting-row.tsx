@@ -91,12 +91,13 @@ export function SettingRow({
   return (
     <div>
       <div className="flex min-h-14 items-center gap-3 rounded-lg border border-secondary px-4 py-2.5">
-        {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary" />}
+        {/* On a phone the icon gives its room to the value, which wraps rather than being cut short. */}
+        {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary max-sm:hidden" />}
         <div className="min-w-0 flex-1">
           <p id={labelId} className="text-sm text-tertiary">
             {label}
           </p>
-          <p className="truncate text-sm font-medium text-primary">{value}</p>
+          <p className="text-sm font-medium break-words text-primary">{value}</p>
         </div>
         <Button
           type="button"
