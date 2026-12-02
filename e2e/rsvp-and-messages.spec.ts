@@ -585,7 +585,7 @@ test("the host messages guests who haven't replied, and it shows only on their o
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
   const dialog = await openMessageDialog(page);
-  await chooseOption(dialog, /Send to$/, `${MESSAGE_AUDIENCES.pending.label} (2)`);
+  await chooseOption(dialog, /Send to$/, `${MESSAGE_AUDIENCES.pending.label} · 2`);
   await expect(dialog).toContainText("1 of them has no email address, so they won't get it.");
   await dialog.getByRole("textbox", { name: "Message" }).fill("Hope you can make it!");
   await dialog.getByRole("button", { name: "Send to 1 guest" }).click();

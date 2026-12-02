@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, UserMinus, UserPlus, X } from "lucide-react";
+import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, Send, UserMinus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
-import { SelectField } from "@/components/base/select/select-field";
+import { SegmentedControl } from "@/components/segmented-control";
 import {
   createCoHostLink,
   handOffEvent,
@@ -79,6 +79,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const inviteHeading = useId();
   const viewerHost = hosts.find((h) => h.userId === viewerId);
   const viewerRole: EventHostRole | null = viewerHost ? roleOf(viewerHost) : null;
   const canInvite = canEditEvent(viewerRole);
@@ -231,48 +232,47 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
           ))}
         </ul>
         {canInvite && (
-          <>
-            <form onSubmit={invite} className="flex flex-col gap-2">
-              <Input
-                label="Invite a co-host"
-                type="email"
-                value={email}
-                onChange={(value) => {
-                  setEmail(value);
-                  setError("");
-                }}
-                placeholder="their@email.com"
-                autoComplete="off"
-              />
-              <div className="flex items-center gap-2">
-                <SelectField
-                  aria-label="What co-hosts you invite can do"
-                  value={role}
-                  onChange={(value) => setRole(readCoHostRole(value))}
-                  options={CO_HOST_ROLES}
-                  className="min-w-0 flex-1"
-                />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="h-10 shrink-0"
-                  disabled={busy || !email.trim()}
-                  aria-label="Send co-host invitation"
-                >
-                  {busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
-                </Button>
-              </div>
-            </form>
-            <button
-              type="button"
-              onClick={copyLink}
-              disabled={busy}
-              className="inline-flex cursor-pointer items-center gap-1.5 self-start text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
-            >
-              {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
-              {copied ? "Copied" : "Copy co-host link"}
-            </button>
-          </>
+          // What they can do, then who, then send: the same order as the app.
+          <form onSubmit={invite} aria-labelledby={inviteHeading} className="flex flex-col gap-3 border-t border-secondary pt-3">
+            <h3 id={inviteHeading} className="text-sm font-medium text-primary">
+              Invite a co-host
+            </h3>
+            <SegmentedControl
+              label="What co-hosts you invite can do"
+              hideLabel
+              value={role}
+              onChange={setRole}
+              options={CO_HOST_ROLES}
+            />
+            <Input
+              label="Email"
+              type="email"
+              value={email}
+              onChange={(value) => {
+                setEmail(value);
+                setError("");
+              }}
+              placeholder="their@email.com"
+              autoComplete="off"
+            />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Button type="submit" disabled={busy || !email.trim()}>
+                <span className="inline-flex items-center gap-1.5">
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                  Send invite
+                </span>
+              </Button>
+              <button
+                type="button"
+                onClick={copyLink}
+                disabled={busy}
+                className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
+              >
+                {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
+                {copied ? "Copied" : "Copy co-host link"}
+              </button>
+            </div>
+          </form>
         )}
         {error && (
           <p role="alert" className="text-sm text-error-primary">

@@ -3,21 +3,16 @@
 // EventGuestManager (src/components/event-guest-manager.tsx), in its words,
 // running the same server actions.
 
-import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { Alert, Linking, Platform, Pressable, Share, StyleSheet, View } from "react-native";
+import { Alert, Pressable, Share, StyleSheet, View } from "react-native";
 
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData } from "@shared/events-page-types";
 import {
   exchangeKind,
-  isEmail,
-  MAX_PARTY_CHOICE,
-  MAX_PARTY_SIZE_LIMIT,
+  guestPartyLimitNote,
   parseGuestList,
-  partyLimitText,
-  peopleCount,
   RSVP_LABELS,
   summarizeRsvps,
   type EventGuest,
@@ -26,14 +21,12 @@ import {
 } from "@shared/events";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
 import { canEmail, emailLabel } from "@shared/guest-emails";
-import { partyLimitFor, spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
+import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
-import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage, textQueue } from "@shared/text-invites";
+import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
-  MAX_MESSAGE_BODY_LENGTH,
-  MAX_MESSAGE_SUBJECT_LENGTH,
   MAX_REMINDER_NOTE_LENGTH,
   remindableGuests,
   unremindableGuests,
@@ -52,17 +45,17 @@ import {
 } from "@shared/guest-tags";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
+import { HeaderMenu } from "@/components/header-menu";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
-import { GuestTagsEditor, ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/guest-tags";
+import { ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
-import { Button, Card, Chip, Divider, Field, haptic, IconButton, Pill, Stepper, Text } from "@/components/ui";
+import { Button, Card, Chip, Divider, Field, haptic, IconButton, Pill, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { initials } from "@/lib/format";
-import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 type Filter = "all" | RsvpStatus;
@@ -185,7 +178,6 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // `from` is the action it came from, so a notice about adding guests can
   // show next to the add card when that sits below the list.
   const [message, setMessage] = useState<{ text: string; error: boolean; from?: string } | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
   // The name for "Save as a group", while it's being typed.
   const [groupDraft, setGroupDraft] = useState<string | null>(null);
   const [pickingFollowed, setPickingFollowed] = useState(false);
@@ -759,33 +751,39 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       <JoinRequests data={data} viewOnly={viewOnly} />
 
       <View style={{ gap: spacing.md }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text variant="title" style={{ fontSize: 20 }}>
+        {/* The heading keeps its line. Select is the one button beside it;
+            the rest are in the "…" menu, as on the website. */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
+          <Text variant="title" style={{ fontSize: 20, flex: 1 }} accessibilityRole="header" numberOfLines={1}>
             Guest list
           </Text>
+          {guests.length > 0 && !viewOnly ? (
+            <Button
+              title={selecting ? "Done" : "Select"}
+              size="small"
+              variant={selecting ? "primary" : "ghost"}
+              onPress={() => {
+                setSelecting(!selecting);
+                setSelected(new Set());
+              }}
+            />
+          ) : null}
           {guests.length > 0 ? (
-            <View style={{ flexDirection: "row", gap: 4 }}>
-              {viewOnly ? null : (
-                <Button
-                  title={selecting ? "Done" : "Select"}
-                  size="small"
-                  variant="ghost"
-                  onPress={() => {
-                    setSelecting(!selecting);
-                    setSelected(new Set());
-                  }}
-                />
-              )}
-              {viewOnly ? null : (
-                <Button title="Save as a group" size="small" variant="ghost" onPress={() => setGroupDraft(filteringTag?.name ?? event.title)} />
-              )}
-              <Button
-                title="Share CSV"
-                size="small"
-                variant="ghost"
-                onPress={() => Share.share({ message: guestListCsv(data), title: "guest-list.csv" })}
-              />
-            </View>
+            <HeaderMenu
+              size="small"
+              accessibilityLabel="More guest list actions"
+              title="Guest list"
+              choices={[
+                ...(viewOnly
+                  ? []
+                  : [{ label: "Save as a group", icon: "people" as const, onPress: () => setGroupDraft(filteringTag?.name ?? event.title) }]),
+                {
+                  label: "Share CSV",
+                  icon: "share" as const,
+                  onPress: () => Share.share({ message: guestListCsv(data), title: "guest-list.csv" }),
+                },
+              ]}
+            />
           ) : null}
         </View>
         {groupDraft !== null ? (
@@ -898,34 +896,34 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             {shown.map((guest, index) => (
               <View key={guest.id}>
                 {index > 0 ? <Divider inset={64} /> : null}
-                {editingId === guest.id && !selecting ? (
-                  <GuestEditor data={data} guest={guest} onClose={() => setEditingId(null)} />
-                ) : (
-                  <GuestRow
-                    data={data}
-                    guest={guest}
-                    everyoneGives={everyoneGives}
-                    onEdit={viewOnly ? undefined : () => setEditingId(guest.id)}
-                    selecting={selecting}
-                    selected={selected.has(guest.id)}
-                    onSelect={() =>
-                      setSelected((current) => {
-                        const next = new Set(current);
-                        if (next.has(guest.id)) next.delete(guest.id);
-                        else next.add(guest.id);
-                        return next;
-                      })
-                    }
-                  />
-                )}
+                <GuestRow
+                  data={data}
+                  guest={guest}
+                  everyoneGives={everyoneGives}
+                  onEdit={
+                    viewOnly
+                      ? undefined
+                      : () => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId: guest.id } })
+                  }
+                  selecting={selecting}
+                  selected={selected.has(guest.id)}
+                  onSelect={() =>
+                    setSelected((current) => {
+                      const next = new Set(current);
+                      if (next.has(guest.id)) next.delete(guest.id);
+                      else next.add(guest.id);
+                      return next;
+                    })
+                  }
+                />
               </View>
             ))}
           </View>
         )}
         {!viewOnly && withoutEmail > 0 ? (
           <Text variant="footnote" tone="tertiary">
-            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text or copy
-            their RSVP link from Edit.
+            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, tap their
+            name and use Share link.
           </Text>
         ) : null}
       </View>
@@ -1116,11 +1114,7 @@ function GuestRow({
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-          {guest.max_party_size
-            ? guest.max_party_size >= MAX_PARTY_SIZE_LIMIT
-              ? " · No party limit"
-              : ` · Can RSVP for ${peopleCount(guest.max_party_size)}`
-            : ""}
+          {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -1154,417 +1148,6 @@ function GuestRow({
   );
 }
 
-/**
- * Follow, for a guest with a Regibee account this host may be shown: the
- * website's GuestFollowButton (src/components/follow-button.tsx). It's in the
- * guest's details, since the whole row is already one button.
- */
-function GuestFollow({ guest, follow }: { guest: EventGuest; follow: NonNullable<EventGuest["follow"]> }) {
-  const { run } = useRunEventAction();
-  const [state, setState] = useState(follow.state);
-  const [busy, setBusy] = useState(false);
-
-  async function go(action: string, next: typeof state) {
-    setBusy(true);
-    try {
-      await run(action, follow.publicId);
-      haptic("success");
-      setState(next);
-    } catch (e) {
-      Alert.alert("That didn't work", errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (state === "approved") {
-    return (
-      <Text variant="footnote" tone="secondary">
-        {follow.followsYou ? "You follow each other." : `You follow ${guest.name}.`}
-      </Text>
-    );
-  }
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
-      <Button
-        size="small"
-        variant="secondary"
-        loading={busy}
-        title={state === "pending" ? "Requested" : follow.followsYou ? "Follow back" : "Follow"}
-        accessibilityLabel={`${state === "pending" ? "Requested" : follow.followsYou ? "Follow back" : "Follow"} ${guest.name}`}
-        onPress={() => {
-          if (state === "none") go("follows.requestFollow", "pending");
-          else
-            Alert.alert(`Withdraw your request to follow ${guest.name}?`, undefined, [
-              { text: "Keep it", style: "cancel" },
-              { text: "Withdraw", style: "destructive", onPress: () => go("follows.cancelFollow", "none") },
-            ]);
-        }}
-      />
-      <Text variant="footnote" tone="tertiary" style={{ flexShrink: 1 }}>
-        {state === "pending" ? `Waiting for ${guest.name} to approve.` : `${guest.name} approves every follower.`}
-      </Text>
-    </View>
-  );
-}
-
-/** A guest's details, opened from their row: the website's guest dialog. */
-function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: EventGuest; onClose: () => void }) {
-  const theme = useTheme();
-  const { run } = useRunEventAction();
-  const [name, setName] = useState(guest.name);
-  const [email, setEmail] = useState(guest.email ?? "");
-  const [phone, setPhone] = useState(guest.phone ?? "");
-  const [rsvp, setRsvp] = useState<RsvpStatus>(guest.rsvp_status);
-  const [party, setParty] = useState(Math.max(1, guest.party_size || 1));
-  // How many people this guest can RSVP for: null uses the event's limit.
-  const [ownLimit, setOwnLimit] = useState<number | null>(guest.max_party_size ?? null);
-  const eventLimit = data.event.max_party_size || 1;
-  const limit = partyLimitFor(eventLimit, ownLimit);
-  const noLimit = ownLimit !== null && ownLimit >= MAX_PARTY_SIZE_LIMIT;
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [sentNotice, setSentNotice] = useState<string | null>(null);
-  // After "Text it" opened Messages for a guest not invited yet: ask whether it went.
-  const [askTexted, setAskTexted] = useState(false);
-  // "Message": an email to this guest alone, while it's being written.
-  const [writing, setWriting] = useState(false);
-  const [subject, setSubject] = useState(`About ${data.event.title}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
-  const [body, setBody] = useState("");
-  // The website offers up to the guest's limit, or what the guest already has when that's more.
-  const maxParty = Math.max(limit, guest.party_size || 1);
-  const link = `${SITE_URL}/e/${data.event.slug}?g=${encodeURIComponent(guest.token)}`;
-
-  async function attempt(key: string, work: () => Promise<unknown>, after?: () => void) {
-    setBusy(key);
-    setError(null);
-    try {
-      await work();
-      haptic("success");
-      after?.();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  /**
-   * Opens the phone's messaging app with the guest's own link in a text
-   * (src/lib/text-invites.ts). Regibee sends nothing itself. The number in the
-   * field fills in the recipient; with none, the host picks who to send it to.
-   * Regibee can't tell whether the text went, so a guest not invited yet counts
-   * as invited only once the host says they sent it, as on the website.
-   */
-  async function textIt() {
-    const body = textInviteMessage({ eventTitle: data.event.title, hostName: data.event.hosted_by, url: link });
-    // The number in the field, even before it's saved.
-    const typed = cleanPhone(phone);
-    const href = smsLink(typed && typed !== "invalid" ? typed : null, body, Platform.OS === "android" ? "android" : "ios");
-    try {
-      await Linking.openURL(href);
-    } catch {
-      setError("This phone can't send texts.");
-      return;
-    }
-    if (!guest.invited_at) setAskTexted(true);
-  }
-
-  function sendMessage() {
-    if (!body.trim()) {
-      setError("Write your message.");
-      return;
-    }
-    setSentNotice(null);
-    attempt(
-      "message",
-      () =>
-        run("eventMessages.sendEventMessage", data.event.id, {
-          audience: "going",
-          guestId: guest.id,
-          subject,
-          body,
-        }),
-      () => {
-        setWriting(false);
-        setBody("");
-        setSentNotice(`Sent to ${guest.name}`);
-      }
-    );
-  }
-
-  function save() {
-    if (!name.trim()) {
-      setError("Add the guest's name.");
-      return;
-    }
-    // An email from the guest's account is theirs to change, not the host's.
-    if (!guest.from_account && email.trim() && !isEmail(email.trim())) {
-      setError("That email address doesn't look right.");
-      return;
-    }
-    if (cleanPhone(phone) === "invalid") {
-      setError("That phone number doesn't look right.");
-      return;
-    }
-    attempt(
-      "save",
-      async () => {
-        if (
-          name.trim() !== guest.name ||
-          (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
-          (phone.trim() || null) !== (guest.phone ?? null) ||
-          ownLimit !== (guest.max_party_size ?? null)
-        ) {
-          await run("events.updateEventGuest", data.event.id, guest.id, {
-            name: name.trim(),
-            email: email.trim() || null,
-            phone: phone.trim() || null,
-            maxPartySize: ownLimit,
-          });
-        }
-        // The number of people only counts for a guest who is, might be or wants to be coming.
-        if (
-          rsvp !== guest.rsvp_status ||
-          ((rsvp === "yes" || rsvp === "maybe" || rsvp === "waitlist") && party !== guest.party_size)
-        ) {
-          await run("events.setGuestRsvp", data.event.id, guest.id, rsvp, party);
-        }
-      },
-      onClose
-    );
-  }
-
-  return (
-    <View style={[styles.editor, { backgroundColor: theme.surfaceAlt }]}>
-      <Text variant="footnote" tone="tertiary">
-        {guest.responded_at
-          ? `Replied ${formatShortDate(guest.responded_at)}`
-          : guest.invited_at
-            ? `Invited ${formatShortDate(guest.invited_at)}, no reply yet`
-            : "Not invited yet"}
-        {!guest.responded_at && guest.first_opened_at
-          ? `. Opened ${formatShortDate(guest.first_opened_at)}${
-              guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)
-                ? `, last ${formatShortDate(guest.last_opened_at)}`
-                : ""
-            }`
-          : ""}
-      </Text>
-      {guest.follow ? <GuestFollow guest={guest} follow={guest.follow} /> : null}
-      <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
-      {guest.from_account ? (
-        <View style={{ gap: 2 }}>
-          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-            Email
-          </Text>
-          <Text variant="callout" tone={guest.email ? undefined : "tertiary"}>
-            {guest.email ?? "Private"}
-          </Text>
-          <Text variant="footnote" tone="tertiary">
-            {guest.email_hidden
-              ? "Private to them. Invitations still reach it."
-              : "Only they can change it."}
-          </Text>
-        </View>
-      ) : (
-        <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
-      )}
-      <Field
-        label="Phone (optional)"
-        value={phone}
-        onChangeText={setPhone}
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        autoComplete="tel"
-        maxLength={MAX_PHONE_LENGTH}
-        hint="For texting them their link. Only hosts see it."
-      />
-      <View style={{ gap: spacing.sm }}>
-        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-          Can RSVP for
-        </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          <Chip label={`${partyLimitText(eventLimit)} (event's limit)`} selected={ownLimit === null} onPress={() => setOwnLimit(null)} />
-          {/* No limit saves the most one RSVP can count. When the event has
-              none, the event's choice already says so. */}
-          {eventLimit < MAX_PARTY_SIZE_LIMIT || guest.max_party_size === MAX_PARTY_SIZE_LIMIT ? (
-            <Chip label="No limit" selected={noLimit} onPress={() => setOwnLimit(MAX_PARTY_SIZE_LIMIT)} />
-          ) : null}
-          <Chip
-            label="Set a number"
-            selected={ownLimit !== null && !noLimit}
-            onPress={() => setOwnLimit(ownLimit !== null && !noLimit ? ownLimit : Math.min(eventLimit, MAX_PARTY_CHOICE))}
-          />
-        </View>
-        {ownLimit !== null && !noLimit ? (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text variant="callout">{peopleCount(ownLimit)}</Text>
-            {/* 1 to 9, or more for a limit saved before those were the choices. */}
-            <Stepper value={ownLimit} onChange={setOwnLimit} min={1} max={Math.max(MAX_PARTY_CHOICE, guest.max_party_size ?? 0, ownLimit)} />
-          </View>
-        ) : null}
-      </View>
-      <View style={{ gap: spacing.sm }}>
-        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-          RSVP
-        </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          {/* A waitlisted guest shows as waiting. The host can move them to going. */}
-          {(["yes", "maybe", "no", "pending", ...(guest.rsvp_status === "waitlist" ? ["waitlist"] : [])] as RsvpStatus[]).map((status) => (
-            <Chip key={status} label={RSVP_LABELS[status]} selected={rsvp === status} onPress={() => setRsvp(status)} />
-          ))}
-        </View>
-      </View>
-      {(rsvp === "yes" || rsvp === "maybe" || rsvp === "waitlist") && maxParty > 1 ? (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-            People
-          </Text>
-          <Stepper value={party} onChange={setParty} min={1} max={maxParty} />
-        </View>
-      ) : null}
-      {guest.rsvp_note ? (
-        <Text variant="footnote" tone="secondary">
-          Their note: “{guest.rsvp_note}”
-        </Text>
-      ) : null}
-      <GuestTagsEditor
-        tags={data.tags ?? []}
-        tagIds={guest.tag_ids ?? []}
-        onAdd={async (tagName) =>
-          (await run<{ tag: GuestTag }>("guestTags.tagGuests", data.event.id, [guest.id], tagName))?.tag
-        }
-        onRemove={(tagId) => run("guestTags.untagGuests", data.event.id, [guest.id], tagId)}
-      />
-      <View style={{ gap: spacing.sm }}>
-        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-          Their RSVP link
-        </Text>
-        <Text variant="caption" tone="tertiary" selectable>
-          {link}
-        </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          <Button
-            title="Copy link"
-            icon="copy"
-            size="small"
-            variant="secondary"
-            onPress={async () => {
-              await Clipboard.setStringAsync(link);
-              haptic("success");
-              Alert.alert("Copied");
-            }}
-          />
-          <Button title="Text it" icon="message" size="small" variant="secondary" onPress={textIt} />
-          <Button title="Share" icon="share" size="small" variant="secondary" onPress={() => Share.share({ message: link })} />
-          {canEmail(guest) ? (
-            <Button
-              title="Message"
-              icon="chat"
-              size="small"
-              variant="secondary"
-              onPress={() => {
-                setSentNotice(null);
-                setWriting(true);
-              }}
-            />
-          ) : null}
-          {canEmail(guest) ? (
-            <Button
-              title={guest.invited_at ? "Send invitation again" : "Send invitation"}
-              icon="send"
-              size="small"
-              variant="secondary"
-              loading={busy === "invite"}
-              onPress={() => {
-                setSentNotice(null);
-                attempt(
-                  "invite",
-                  () => run("events.sendEventInvites", data.event.id, [guest.id]),
-                  () => setSentNotice(`Sent the invitation to ${guest.name}`)
-                );
-              }}
-            />
-          ) : null}
-        </View>
-        {writing ? (
-          <View style={{ gap: spacing.sm }}>
-            <Text variant="footnote" tone="secondary">
-              It&apos;s emailed to them, and shows on their own invitation link.
-            </Text>
-            <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={MAX_MESSAGE_SUBJECT_LENGTH} />
-            <Field
-              label="Message"
-              value={body}
-              onChangeText={setBody}
-              multiline
-              maxLength={MAX_MESSAGE_BODY_LENGTH}
-              placeholder="Hope you can make it! Let me know if you can come."
-            />
-            <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <Button title="Cancel" size="small" variant="ghost" disabled={busy === "message"} onPress={() => setWriting(false)} />
-              <Button title="Send" icon="send" size="small" loading={busy === "message"} onPress={sendMessage} />
-            </View>
-          </View>
-        ) : null}
-        {askTexted ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
-            <Text variant="footnote" style={{ fontWeight: "600" }}>
-              Did you send it?
-            </Text>
-            <Button
-              title="Yes, mark as invited"
-              size="small"
-              loading={busy === "texted"}
-              onPress={() =>
-                attempt(
-                  "texted",
-                  () => run("events.markTextInvited", data.event.id, guest.id),
-                  () => {
-                    setAskTexted(false);
-                    setSentNotice(`Marked ${guest.name} as invited`);
-                  }
-                )
-              }
-            />
-            <Button title="No" size="small" variant="ghost" onPress={() => setAskTexted(false)} />
-          </View>
-        ) : null}
-      </View>
-      {error ? (
-        <Text variant="footnote" tone="danger">
-          {error}
-        </Text>
-      ) : sentNotice ? (
-        <Text variant="footnote" tone="success" accessibilityLiveRegion="polite">
-          {sentNotice}
-        </Text>
-      ) : null}
-      <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
-        <Button
-          title="Remove guest"
-          size="small"
-          variant="danger"
-          loading={busy === "remove"}
-          onPress={() =>
-            Alert.alert(`Remove ${guest.name}?`, undefined, [
-              { text: "Keep", style: "cancel" },
-              {
-                text: "Remove",
-                style: "destructive",
-                onPress: () => attempt("remove", () => run("events.removeEventGuest", data.event.id, guest.id), onClose),
-              },
-            ])
-          }
-        />
-        <Button title="Cancel" size="small" variant="ghost" onPress={onClose} />
-        <Button title="Save" size="small" loading={busy === "save"} onPress={save} />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   stats: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   stat: {
@@ -1578,5 +1161,4 @@ const styles = StyleSheet.create({
   list: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: { flexDirection: "row", gap: spacing.md, padding: spacing.md, alignItems: "flex-start" },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  editor: { padding: spacing.md, gap: spacing.md },
 });

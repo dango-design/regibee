@@ -230,7 +230,7 @@ export const WritingToGuestsWhoHaventReplied: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "No reply yet (5)" }));
+    await userEvent.click(await screen.findByRole("option", { name: "No reply yet · 5" }));
     await expect(dialog.getByText("2 of them have no email address, so they won't get it.")).toBeInTheDocument();
     await expect(dialog.getByText(/shows on their own invitation links/)).toBeInTheDocument();
     await expect(dialog.getByRole("button", { name: "Send to 3 guests" })).toBeInTheDocument();
@@ -245,7 +245,7 @@ export const SendingToGuestsWhoHaventReplied: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "No reply yet (5)" }));
+    await userEvent.click(await screen.findByRole("option", { name: "No reply yet · 5" }));
     await fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Can you come?" } });
     await userEvent.click(dialog.getByRole("button", { name: "Send to 3 guests" }));
     await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, {
@@ -292,7 +292,7 @@ export const MessagingATag: Story = {
     await expect(canvas.queryByRole("button", { name: 'More actions for "Family photo at 3"' })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: /Tagged/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /Tag$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Family" }));
     await expect(dialog.getByText("It's emailed only to guests tagged Family. It isn't posted on the invitation.")).toBeInTheDocument();
     fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Photo at 3." } });
