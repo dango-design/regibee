@@ -39,6 +39,7 @@ export function JoinRequests({
   askKids = false,
   questions = [],
   actions: overrides,
+  readOnly = false,
 }: {
   eventId: string;
   requests: EventGuest[];
@@ -46,6 +47,8 @@ export function JoinRequests({
   askKids?: boolean;
   questions?: RsvpQuestion[];
   actions?: Partial<JoinRequestActions>;
+  /** For a co-host who can only view: the requests show, with no buttons. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
@@ -116,34 +119,36 @@ export function JoinRequests({
             <p className="mt-1 text-sm whitespace-pre-line text-secondary">“{request.rsvp_note}”</p>
           )}
         </div>
-        <div className="flex gap-2 max-sm:w-full max-sm:pl-12">
-          {!isDeclined && (
+        {!readOnly && (
+          <div className="flex gap-2 max-sm:w-full max-sm:pl-12">
+            {!isDeclined && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => decline(request)}
+                aria-label={`Decline ${request.name}`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <X className="size-4" />
+                  Decline
+                </span>
+              </Button>
+            )}
             <Button
-              variant="outline"
               size="sm"
+              variant={isDeclined ? "outline" : "default"}
               disabled={busy !== null}
-              onClick={() => decline(request)}
-              aria-label={`Decline ${request.name}`}
+              onClick={() => approve(request)}
+              aria-label={`Approve ${request.name}`}
             >
               <span className="inline-flex items-center gap-1.5">
-                <X className="size-4" />
-                Decline
+                <Check className="size-4" />
+                Approve
               </span>
             </Button>
-          )}
-          <Button
-            size="sm"
-            variant={isDeclined ? "outline" : "default"}
-            disabled={busy !== null}
-            onClick={() => approve(request)}
-            aria-label={`Approve ${request.name}`}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="size-4" />
-              Approve
-            </span>
-          </Button>
-        </div>
+          </div>
+        )}
       </li>
     );
   };
@@ -155,7 +160,7 @@ export function JoinRequests({
       </h2>
       {waiting.length > 0 ? (
         <>
-          <p className="mt-1 text-sm text-tertiary">Approving or declining emails them.</p>
+          {!readOnly && <p className="mt-1 text-sm text-tertiary">Approving or declining emails them.</p>}
           <ul className="mt-3 divide-y divide-secondary rounded-xl border border-secondary">{waiting.map(row)}</ul>
         </>
       ) : (

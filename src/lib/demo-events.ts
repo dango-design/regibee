@@ -8,6 +8,7 @@
 // Plus Max's birthday dinner and a housewarming that's already happened.
 // Dates count from `today` (YYYY-MM-DD), like the rest of the demo.
 
+import type { CoHostRole } from "@/lib/event-host-roles";
 import { addDays, DEMO_REGISTRY, demoDueDate } from "@/lib/demo-data";
 import { demoChristmas } from "@/lib/demo-registries";
 import type { EventDetails, EventGuest, GiftExchange, RsvpStatus } from "@/lib/events";
@@ -19,6 +20,8 @@ export interface DemoHost {
   userId: string;
   name: string;
   isOwner: boolean;
+  /** A co-host's role. Missing means they can edit. */
+  role?: CoHostRole;
 }
 
 export interface DemoEvent extends EventDetails {
@@ -165,7 +168,7 @@ function babyShower(today: string): DemoEvent {
     owner_id: "glinda",
     hosts: [
       { userId: "glinda", name: "Glinda Upland", isOwner: true },
-      { userId: "dorothy", name: "Dorothy Gale", isOwner: false },
+      { userId: "dorothy", name: "Dorothy Gale", isOwner: false, role: "view" },
       { ...ME, isOwner: false },
     ],
     registryId: "baby",

@@ -22,7 +22,8 @@ function approvedText(name: string, status: "yes" | "maybe" | "waitlist" | undef
   return `${name} is going.`;
 }
 
-export function JoinRequests({ data }: { data: EventPageData }) {
+/** With `viewOnly`, for a co-host who can only view, the requests show with no buttons. */
+export function JoinRequests({ data, viewOnly = false }: { data: EventPageData; viewOnly?: boolean }) {
   const theme = useTheme();
   const { run } = useRunEventAction();
   const [busy, setBusy] = useState<string | null>(null);
@@ -91,6 +92,7 @@ export function JoinRequests({ data }: { data: EventPageData }) {
                 “{request.rsvp_note}”
               </Text>
             ) : null}
+            {viewOnly ? null : (
             <View style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs }}>
               {isDeclined ? null : (
                 <Button
@@ -112,6 +114,7 @@ export function JoinRequests({ data }: { data: EventPageData }) {
                 onPress={() => act(request, "approve")}
               />
             </View>
+            )}
           </View>
         </View>
       </View>
@@ -123,9 +126,11 @@ export function JoinRequests({ data }: { data: EventPageData }) {
       <Text variant="title" style={{ fontSize: 20 }}>
         Asking to join{waiting.length > 0 ? ` (${waiting.length})` : ""}
       </Text>
-      <Text variant="footnote" tone="tertiary">
-        {waiting.length > 0 ? "Approving or declining emails them." : "No requests waiting."}
-      </Text>
+      {waiting.length > 0 && viewOnly ? null : (
+        <Text variant="footnote" tone="tertiary">
+          {waiting.length > 0 ? "Approving or declining emails them." : "No requests waiting."}
+        </Text>
+      )}
       {message ? (
         <Text variant="footnote" tone={message.error ? "danger" : "success"}>
           {message.text}
