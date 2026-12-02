@@ -13,6 +13,8 @@ import { RegistrySettingsView } from "@/components/registry-settings-view";
 import { AccountSettings } from "@/components/account-settings";
 import { EventForm } from "@/components/event-form";
 import { SupportGroupView } from "./support-group";
+import { DashboardHome, type DashboardHomeProps } from "@/components/dashboard-home";
+import HomeStories, { Busy as BusyHome } from "@/components/dashboard-home.stories";
 import { SupportGroupGiftView } from "./support-group-gift";
 import { ChecklistManager } from "@/components/checklist-manager";
 import { checklistStatus, countedEntry } from "@/lib/checklist-matching";
@@ -531,5 +533,16 @@ export const GroupGift: Story = {
         prefill: null,
       }}
     />
+  ),
+};
+
+// An account's Home tab, as they see it today, read only. The same data as
+// the Home tab's own Busy story.
+export const Home: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportSubpage back={{ href: `/support/users/${OWNER_ID}`, label: "Remi Chen" }}>
+      <DashboardHome {...({ ...HomeStories.args, ...BusyHome.args } as DashboardHomeProps)} readOnly />
+    </SupportSubpage>
   ),
 };
