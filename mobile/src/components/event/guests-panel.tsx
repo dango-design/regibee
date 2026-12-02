@@ -572,8 +572,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               />
             </>
           )}
-          {followedPeople.length > 0 || data.groups.length > 0 || (copyShown && data.copySources.length > 0) ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+          {followedPeople.length > 0 || data.groups.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border, paddingTop: spacing.md }}>
               {followedPeople.length > 0 ? (
                 <Button
                   title="Invite people you follow"
@@ -586,16 +586,19 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               {data.groups.length > 0 ? (
                 <Button title="Invite a group…" icon="people" size="small" variant="secondary" loading={busy === "group"} onPress={() => setChoosing("group")} />
               ) : null}
-              {copyShown && data.copySources.length > 0 ? (
-                <Button
-                  title="Copy guests from another event…"
-                  icon="copy"
-                  size="small"
-                  variant="secondary"
-                  loading={busy === "copy"}
-                  onPress={() => setChoosing("copy")}
-                />
-              ) : null}
+            </View>
+          ) : null}
+          {/* Its own block under the invite row, as on the website. */}
+          {copyShown && data.copySources.length > 0 ? (
+            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border, paddingTop: spacing.md }}>
+              <Button
+                title="Copy guests from another event…"
+                icon="copy"
+                size="medium"
+                variant="secondary"
+                loading={busy === "copy"}
+                onPress={() => setChoosing("copy")}
+              />
             </View>
           ) : null}
           {!copyShown && data.copySources.length > 0 ? (
