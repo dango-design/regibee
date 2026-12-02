@@ -1,0 +1,67 @@
+import type { Meta, StoryObj } from "@storybook/react";
+import { expect, fn, userEvent, within } from "storybook/test";
+import { ChangeNoticeDialog } from "./change-notice-dialog";
+import type { PendingChange } from "@/lib/event-updates";
+import { PHONE_MODES } from "@/stories/viewports";
+
+const newTime: PendingChange = {
+  parts: ["time"],
+  before: {
+    event_date: "2027-03-14",
+    start_time: "14:00",
+    end_time: "16:00",
+    time_zone: "America/Los_Angeles",
+    location_name: "Grandma Jo's",
+    location_address: "12 Elm St, Portland, OR",
+  },
+  counts: { going_maybe: 9, not_declined: 14, everyone: 17 },
+};
+
+const meta: Meta<typeof ChangeNoticeDialog> = {
+  title: "Components/ChangeNoticeDialog",
+  component: ChangeNoticeDialog,
+  parameters: { layout: "centered" },
+  args: {
+    eventId: "demo",
+    change: newTime,
+    onDone: fn(),
+    // Server actions can't run in Storybook, so this pretends to send.
+    sendAction: fn(async () => ({ error: null, sent: 14 })),
+  },
+};
+export default meta;
+type Story = StoryObj<typeof ChangeNoticeDialog>;
+
+/** After saving a new time, the host chooses whether to email guests, and whom. */
+export const Default: Story = {};
+
+/** A new date and place, with "Everyone invited" chosen. */
+export const EveryoneInvited: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { change: { ...newTime, parts: ["date", "place"] } },
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("radio", { name: /Everyone invited/ }));
+    await expect(body.getByRole("button", { name: "Send to 17 guests" })).toBeInTheDocument();
+  },
+};
+
+/** Past today's email limit, nothing is sent and the dialog says why. */
+export const OverTheLimit: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    sendAction: fn(async () => ({
+      error: "This message would email 14 people, and you can send 3 more today. Try again tomorrow.",
+    })),
+  },
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("button", { name: "Send to 14 guests" }));
+    await expect(await body.findByRole("alert")).toHaveTextContent("Try again tomorrow");
+  },
+};
+
+export const Phone: Story = {
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+};

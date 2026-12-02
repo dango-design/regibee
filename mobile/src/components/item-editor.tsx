@@ -1076,7 +1076,7 @@ export function ItemEditor({
               </Text>
               {/* As tall as the price field, so the two line up. */}
               <View style={{ height: 50, justifyContent: "center" }}>
-                <Stepper value={quantity} onChange={setQuantity} />
+                <Stepper value={quantity} onChange={setQuantity} label="Quantity" />
               </View>
             </View>
           </View>

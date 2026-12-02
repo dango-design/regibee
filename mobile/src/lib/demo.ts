@@ -20,7 +20,7 @@ import type { RegistryDeletionSummary } from "@shared/delete-confirmation";
 import {
   checkRecordedGift,
   coveredQuantity,
-  GIFT_HOLD_DAYS,
+  DEFAULT_GIFT_HOLD_HOURS,
   giftActivityAction,
   giverNameForOwner,
   leftToMarkGifted,
@@ -86,7 +86,8 @@ const HOUR_MS = 3_600_000;
 // The website's sample gifts were all given before gift holds existed, so they
 // count as given. Here two are still held, reserved this many hours ago, so the
 // demo shows both kinds (src/lib/gifts.ts).
-const HELD_HOURS_AGO: Record<string, number> = { "purchase-10": 3, "purchase-9": 30 };
+// Both under the 24-hour hold, so neither has run out.
+const HELD_HOURS_AGO: Record<string, number> = { "purchase-10": 3, "purchase-9": 18 };
 
 const BABY_CATEGORIES = [
   "Nursery & Sleep",
@@ -143,7 +144,7 @@ function build(): Store {
       quantity: p.quantity,
       amount: p.amount ?? null,
       status: p.status,
-      reserved_until: reservedAt === null ? null : new Date(reservedAt + GIFT_HOLD_DAYS * 24 * HOUR_MS).toISOString(),
+      reserved_until: reservedAt === null ? null : new Date(reservedAt + DEFAULT_GIFT_HOLD_HOURS * HOUR_MS).toISOString(),
       message: p.message ?? null,
       created_at: reservedAt === null ? p.created_at : new Date(reservedAt).toISOString(),
       registry_item_id: p.registry_item_id ?? null,

@@ -7,6 +7,7 @@ import {
   sampleExchangeEvent,
   sampleExchangeGuests,
   sampleGuests,
+  sampleJoinRequests,
   samplePotluckSheet,
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
@@ -21,6 +22,28 @@ const fill = (field: HTMLElement, value: string) => fireEvent.input(field, { tar
 // With guests on the list, Add guests starts closed below it.
 const openAdd = (canvas: ReturnType<typeof within>) =>
   userEvent.click(canvas.getByRole("button", { name: "Add guests" }));
+
+// Guest tags only the host sees (src/lib/guest-tags.ts).
+const sampleTags = [
+  { id: "tag-family", name: "Family" },
+  { id: "tag-work", name: "Work" },
+  { id: "tag-kids", name: "Kids table" },
+];
+const TAGGED: Record<string, string[]> = {
+  g1: ["tag-family", "tag-kids"],
+  g2: ["tag-family"],
+  g3: ["tag-family"],
+  g4: ["tag-work"],
+  g6: ["tag-work"],
+};
+// Types in a tag field the way CategoryField's stories do: click, wait a
+// frame for the field to take focus, then type.
+const typeTag = async (field: HTMLElement, text: string) => {
+  await userEvent.click(field);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await userEvent.type(field, text, { skipClick: true });
+};
+const taggedGuests = sampleGuests.map((g) => ({ ...g, tag_ids: TAGGED[g.id] ?? [] }));
 
 const copySources = [
   { id: "event-2", title: "Remi's first birthday", guestCount: 14 },
@@ -49,6 +72,10 @@ const meta: Meta<typeof EventGuestManager> = {
       inviteGroup: fn(async () => ({ error: null, added: 4, alreadyListed: 2 })),
       inviteFollowed: fn(async () => ({ error: null, added: 2, alreadyListed: 0 })),
       saveAsGroup: fn(async () => ({ error: null, groupId: "group-1" })),
+      tagGuests: fn(async (_eventId: string, _ids: string[], name: string) => ({ error: null, tag: { id: "tag-new", name } })),
+      untagGuests: ok,
+      renameTag: ok,
+      deleteTag: ok,
     },
     eventTitle: sampleEvent.title,
   },
@@ -419,5 +446,229 @@ export const FollowingGuests: Story = {
     await userEvent.click(follow);
     await expect(args.followActions?.requestAction).toHaveBeenCalledWith("abcdefghjk");
     await expect(canvas.getAllByRole("button", { name: /^Requested / })).toHaveLength(2);
+  },
+};
+
+// Everyone's been sent the invitation. Of those who haven't replied, Fiyero
+// opened his link, Chistery hasn't, and Shiz was texted it and opened it.
+const nudgeGuests = [
+  ...sampleGuests
+    .filter((g) => g.id !== "g6" && g.id !== "g7")
+    .map((g) =>
+      g.id === "g4"
+        ? { ...g, first_opened_at: "2026-02-04T09:00:00Z", last_opened_at: "2026-02-21T09:00:00Z" }
+        : g,
+    ),
+  {
+    ...sampleGuests[3],
+    id: "g8",
+    name: "Chistery Monkey",
+    email: "chistery@example.com",
+    reminded_at: null,
+    first_opened_at: null,
+  },
+  {
+    ...sampleGuests[3],
+    id: "g9",
+    name: "Shiz Roommate",
+    email: null,
+    phone: "4155550134",
+    reminded_at: null,
+    first_opened_at: "2026-02-05T09:00:00Z",
+    last_opened_at: "2026-02-05T09:00:00Z",
+  },
+];
+
+/**
+ * Under "No reply", whether each guest has opened their own link. Opening
+ * means loading the page, so a texted guest counts once they open it.
+ */
+export const WhoOpenedTheirLink: Story = {
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "No reply (3)" }));
+    const seen = within(canvas.getByRole("group", { name: "Opened their link" }));
+    await expect(seen.getByRole("button", { name: "Opened (2)" })).toBeInTheDocument();
+    await expect(seen.getByRole("button", { name: "Not opened yet (1)" })).toBeInTheDocument();
+    await expect(canvas.getAllByText("Opened")).toHaveLength(2);
+  },
+};
+
+/** Only the guests who haven't opened their link yet. */
+export const NotOpenedYet: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "No reply (3)" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Not opened yet (1)" }));
+    await expect(canvas.getByText("Chistery Monkey")).toBeInTheDocument();
+    await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
+  },
+};
+
+/** Guests with tags: each row shows its tags, and the list can be filtered by one. */
+export const WithTags: Story = {
+  args: { guests: taggedGuests, tags: sampleTags },
+};
+
+/**
+ * A co-host who can only view sees the tags and can filter by them, but has
+ * no Select or Edit tags.
+ */
+export const ViewOnlyWithTags: Story = {
+  args: { guests: taggedGuests, tags: sampleTags, readOnly: true },
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("Family").length).toBeGreaterThan(0);
+    await expect(canvas.getByRole("button", { name: /Tag$/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit tags" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit Elphaba Thropp" })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * Filtered to "Family": only their rows show, and the RSVP filters count
+ * them alone. Download CSV adds a Tags column.
+ */
+export const FilteredByTag: Story = {
+  args: { guests: taggedGuests, tags: sampleTags },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /Tag$/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Family (3)" }));
+    await expect(canvas.getByRole("button", { name: "All (3)" })).toBeInTheDocument();
+    await expect(canvas.getByText("Elphaba Thropp")).toBeInTheDocument();
+    await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * "Remind everyone who hasn't replied": the invitation again, with a note
+ * the host can change. Shiz has no email address, so the host texts them.
+ */
+export const RemindingEveryone: Story = {
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 2" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("heading", { name: "Remind everyone who hasn't replied" })).toBeInTheDocument();
+    await expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue(
+      "Hope you can make it! Let me know if you can come.",
+    );
+    await expect(dialog.getByText(/1 more has no email address/)).toBeInTheDocument();
+    await expect(args.actions?.sendReminders).not.toHaveBeenCalled();
+  },
+};
+
+/** Sending the reminder sends the host's note. */
+export const SendingReminders: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 2" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await fill(dialog.getByRole("textbox", { name: "Note" }), "Can you make it Saturday?");
+    await userEvent.click(dialog.getByRole("button", { name: "Send 2 reminders" }));
+    await expect(args.actions?.sendReminders).toHaveBeenCalledWith(sampleEvent.id, { note: "Can you make it Saturday?" });
+  },
+};
+
+/** The envelope on a guest's row writes to that guest alone. */
+export const MessagingOneGuest: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    guests: nudgeGuests,
+    actions: { ...meta.args?.actions, sendMessage: fn(async () => ({ error: null, sent: 1 })) },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    // A guest with no email address has no envelope.
+    await expect(canvas.queryByRole("button", { name: "Message Shiz Roommate" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Message Chistery Monkey" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText("It's emailed to them, and shows on their own invitation link.")).toBeInTheDocument();
+    await fill(dialog.getByRole("textbox", { name: /^Message/ }), "Are you coming?");
+    await userEvent.click(dialog.getByRole("button", { name: "Send" }));
+    await expect(args.actions?.sendMessage).toHaveBeenCalledWith(sampleEvent.id, {
+      audience: "going",
+      subject: `About ${sampleEvent.title}`,
+      body: "Are you coming?",
+      guestId: "g8",
+    });
+  },
+};
+
+/** A guest's Edit dialog has their tags, and a field that offers the event's other tags. */
+export const EditingGuestTags: Story = {
+  args: { guests: taggedGuests, tags: sampleTags },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Elphaba Thropp" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("list", { name: "Elphaba Thropp's tags" })).toBeInTheDocument();
+    await typeTag(dialog.getByRole("combobox", { name: "Add a tag" }), "k");
+    // Family is hers already, so only the others are offered.
+    await expect(await screen.findByRole("option", { name: "Kids table" })).toBeInTheDocument();
+    await expect(screen.queryByRole("option", { name: "Family" })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("option", { name: "Work" }));
+    await expect(args.actions?.tagGuests).toHaveBeenCalledWith(sampleEvent.id, ["g2"], "Work");
+  },
+};
+
+/** Select: choose several guests, then tag them all at once. */
+export const TaggingSeveralGuests: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { guests: taggedGuests, tags: sampleTags },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Fiyero Tigelaar" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Boq Woodsman" }));
+    await expect(await canvas.findByText("2 selected")).toBeInTheDocument();
+    await typeTag(canvas.getByRole("combobox", { name: "Add a tag" }), "Plus-ones{Enter}");
+    await expect(args.actions?.tagGuests).toHaveBeenCalledWith(sampleEvent.id, ["g4", "g5"], "Plus-ones");
+  },
+};
+
+/** Edit tags: rename or delete a tag for every guest who has it. */
+export const ManagingTags: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { guests: taggedGuests, tags: sampleTags },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit tags" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Delete Family" }));
+    await expect(dialog.getByText("Delete “Family” from 3 guests?")).toBeInTheDocument();
+  },
+};
+
+/**
+ * An event set to "Ask to join": requests sit above the guest list, each
+ * with Approve and Decline. A declined one folds away below and can still be
+ * approved.
+ */
+export const WithJoinRequests: Story = {
+  args: {
+    requests: sampleJoinRequests,
+    requestActions: {
+      approve: fn(async () => ({ error: null, status: "yes" as const })),
+      decline: ok,
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const requests = within(canvas.getByRole("region", { name: "Asking to join (2)" }));
+    await expect(requests.getByText("Going · 2")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Approve Shell Thropp" }));
+    await expect(args.requestActions?.approve).toHaveBeenCalledWith(sampleEvent.id, "r1");
+    await userEvent.click(canvas.getByRole("button", { name: /Declined \(1\)/ }));
+    await expect(canvas.getByRole("button", { name: "Approve Avaric Tenmeadows" })).toBeVisible();
   },
 };

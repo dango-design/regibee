@@ -66,6 +66,8 @@ export interface ReservedGift {
 
 export interface ReserveInput {
   itemId: string;
+  /** The list the guest is on, whose hold length the server uses. */
+  listId: string;
   buyerName: string;
   buyerEmail: string;
   quantity: number;
@@ -98,6 +100,7 @@ export function useReserveItem(link: EventLink | null) {
         "registry.reserveItem",
         form({
           itemId: input.itemId,
+          listId: input.listId,
           buyerName: input.buyerName,
           buyerEmail: input.buyerEmail,
           quantity: input.quantity,

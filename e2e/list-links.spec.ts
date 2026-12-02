@@ -53,7 +53,7 @@ test("the owner gets a new link: the old one stops working, guests' gift emails 
   const guest = await browser.newContext();
   const guestEmail = uniqueEmail("guest");
   await reserveGift(await guest.newPage(), { slug: oldSlug, name: "Glinda Guest", email: guestEmail });
-  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 2 days`);
+  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
   const confirmPage = await guest.newPage();
   await confirmPage.goto(linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/));
   const bought = confirmPage.getByRole("dialog").getByRole("button", { name: "Yes, I bought it" });

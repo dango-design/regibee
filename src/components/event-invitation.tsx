@@ -72,6 +72,11 @@ export interface EventInvitationProps {
    * The event passed in has no address; this says there is one.
    */
   addressHidden?: boolean;
+  /**
+   * The host shows the address and the link for joining online only to
+   * guests, and this viewer isn't one yet. The event passed in has neither.
+   */
+  detailsHidden?: boolean;
   /** The host's messages and changes to the date, time or place, newest first. */
   updates?: InvitationUpdate[];
   /**
@@ -201,6 +206,7 @@ export function EventInvitation({
   calendar,
   signup = null,
   addressHidden = false,
+  detailsHidden = false,
   updates = [],
   reply,
   replyCta = null,
@@ -241,6 +247,7 @@ export function EventInvitation({
       event.location_address ||
       event.video_url ||
       addressHidden ||
+      detailsHidden ||
       event.rsvp_by ||
       giftRow,
   );
@@ -401,6 +408,11 @@ export function EventInvitation({
             {addressHidden && (
               <DetailRow icon={MapPin}>
                 <p>The drop-off address shows here once you sign up for a day.</p>
+              </DetailRow>
+            )}
+            {detailsHidden && !addressHidden && (
+              <DetailRow icon={MapPin}>
+                <p>The address shows here once you&apos;re on the guest list.</p>
               </DetailRow>
             )}
             {event.rsvp_by && (

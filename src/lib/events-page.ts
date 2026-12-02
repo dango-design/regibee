@@ -19,8 +19,10 @@ import {
   summarizeRsvps,
 } from "@/lib/events";
 import {
+  getEventForEditor,
   getEventForManager,
   getEventGuests,
+  getEventRequests,
   getEventHosts,
   getEventMessages,
   getEventRegistries,
@@ -41,9 +43,12 @@ import { listFollowedAccounts, mutualFollowIds } from "@/lib/follows";
 import { displayName } from "@/lib/profile-link";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
-import { MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
+import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { storedQuestions } from "@/lib/rsvp-questions";
+import { countsByTag } from "@/lib/guest-tags";
+import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost } from "@/lib/signups";
+import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
 import type {
   EventFormData,
   EventPageData,
@@ -149,13 +154,16 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
   return { upcoming, past, invited, invitedPast, linked, hostInvites, groups, today };
 }
 
-/** An event's manage page, for its owner and co-hosts. Null for anyone else. */
+/**
+ * An event's manage page, for its owner and co-hosts. Null for anyone else.
+ * A co-host who can only view gets it too, with `role: "view"` and less in it.
+ */
 export async function loadEventPage(eventId: string): Promise<EventPageData | null> {
   const viewer = await getViewer();
   if (!viewer) return null;
   const found = await getEventForManager(eventId, viewer.id);
   if (!found) return null;
-  return buildEventPage(found.event, found.isOwner, { id: viewer.id, email: viewer.email ?? null });
+  return buildEventPage(found.event, found.role, { id: viewer.id, email: viewer.email ?? null });
 }
 
 /**
@@ -173,17 +181,28 @@ export async function loadEventPageForSupport(eventId: string): Promise<EventPag
   if (!event) return null;
   const ownerId = event.owner_id as string;
   const { data: owner } = await supabaseAdmin.auth.admin.getUserById(ownerId);
-  return buildEventPage(event as EventDetails, true, { id: ownerId, email: owner?.user?.email ?? null });
+  return buildEventPage(event as EventDetails, "owner", { id: ownerId, email: owner?.user?.email ?? null });
+}
+
+/**
+ * A guest as a co-host who can only view sees them: without their RSVP link,
+ * which would let them answer as the guest, or their phone number, which is
+ * only for texting the invitation.
+ */
+function guestForViewer<T extends { token: string; phone?: string | null }>(guest: T): T {
+  return { ...guest, token: "", phone: null };
 }
 
 /** Whose view of the event to build, once the caller has checked access. */
 async function buildEventPage(
   event: EventDetails,
-  isOwner: boolean,
+  role: EventHostRole,
   viewer: { id: string; email: string | null },
 ): Promise<EventPageData> {
+  const isOwner = role === "owner";
+  const canEdit = canEditEvent(role);
 
-  const [allGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -197,8 +216,13 @@ async function buildEventPage(
       getSignupSheet(event.id),
       getEventMessages(event.id, 12),
       listFollowedAccounts(viewer.id),
-      loadInvitationComments(event, { guestId: null, hostId: viewer.id }),
+      loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !canEdit }),
+      // Guest tags are for hosts only, and this page is only built for them
+      // (src/lib/guest-tags.ts).
+      getEventTags(event.id),
+      getEventRequests(event.id),
     ]);
+  const allGuests = withTagIds(untaggedGuests, guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
   const [mutualIds, follows] = await Promise.all([
@@ -217,41 +241,69 @@ async function buildEventPage(
   const signupsByGuest = signupSheet
     ? Object.fromEntries([...claimsByGuest(signupSheet)].map(([id, claims]) => [id, claims.map(describeClaim)]))
     : undefined;
-  // How many guests with an email each "Message guests" choice reaches.
-  const audienceCounts = Object.fromEntries(
-    (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => [a, messageRecipients(allGuests, a).length]),
-  ) as Record<MessageAudience, number>;
+  // How many guests each "Message guests" choice holds, and how many of them
+  // have an email address and get it.
+  const counted = countAudiences(allGuests);
+  const audienceKeys = Object.keys(counted) as MessageAudience[];
+  const audienceCounts = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].emailed])) as Record<
+    MessageAudience,
+    number
+  >;
+  const audienceTotals = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].total])) as Record<
+    MessageAudience,
+    number
+  >;
+  // The same counts among the guests with each tag, for a message to a tag.
+  const tagAudienceCounts = countsByTag(
+    allGuests,
+    guestTags.tags,
+    Object.keys(MESSAGE_AUDIENCES) as MessageAudience[],
+    (list, a) => messageRecipients(list, a).length,
+  );
+  // A message to one guest says who, by their name on the list now.
+  const guestNames = new Map(allGuests.map((g) => [g.id, g.name]));
 
   return {
     event,
     isOwner,
+    role,
     viewerId: viewer.id,
     replyToEmail: viewer.email,
     // The host never sees who drew whom, or the wishlists and addresses guests
     // were told only their Secret Santa sees.
     guests: allGuests.map((g) => ({
-      ...showEmailTo(guestForHost(g), viewer.id, mutualIds),
+      ...(canEdit ? showEmailTo(guestForHost(g), viewer.id, mutualIds) : guestForViewer(showEmailTo(guestForHost(g), viewer.id, mutualIds))),
       follow: follows.get(g.id) ?? null,
     })),
+    // Kept apart from `guests`, so older app builds never see a request.
+    requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),
     registries: registries.map((r) => ({ id: r.id, slug: r.slug, title: r.title, honoree: r.honoree })),
     exchange,
     exchangeStatus: status,
     exclusions,
     hosts,
-    invites,
-    copySources,
-    groups,
+    // A co-host who can only view doesn't see invitation links, which
+    // would let them co-host as someone else, or anything they'd only use
+    // to change the event.
+    invites: canEdit ? invites : [],
+    copySources: canEdit ? copySources : [],
+    groups: canEdit ? groups : [],
     listRequests,
     signupSheet: signupSheet ? { sheet: signupSheet.sheet, rows: signupRowsForHost(signupSheet, allGuests) } : null,
     signupsByGuest,
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),
     audienceCounts,
-    messages,
+    audienceTotals,
+    tags: guestTags.tags,
+    tagAudienceCounts,
+    messages: messages.map((m) =>
+      m.audience === "guest" ? { ...m, guest_name: (m.guest_id && guestNames.get(m.guest_id)) || null } : m,
+    ),
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
     comments,
-    followedPeople: followed.map((person) => ({
+    followedPeople: (canEdit ? followed : []).map((person) => ({
       publicId: person.public_id,
       name: displayName(person),
       mutual: person.mutual,
@@ -269,7 +321,8 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
   if (!viewer) return null;
   if (!eventId) return { registries: await getManageableRegistries(viewer.id), event: null, linkedRegistries: [], exchange: null };
 
-  const found = await getEventForManager(eventId, viewer.id);
+  // The edit form is only for hosts who can change the event.
+  const found = await getEventForEditor(eventId, viewer.id);
   if (!found) return null;
   const [registries, linked, exchange] = await Promise.all([
     getManageableRegistries(viewer.id),

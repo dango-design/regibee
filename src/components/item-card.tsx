@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useTransition } from "react";
-import { CircleOff, ExternalLink, Gift, HandCoins, ShoppingBag, Undo2 } from "lucide-react";
+import { CircleOff, ExternalLink, Gift, HandCoins, Share2, ShoppingBag, Undo2 } from "lucide-react";
 import { ItemImage } from "@/components/item-image";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { EditItemDialog } from "@/components/edit-item-dialog";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
 import { MarkGiftedDialog } from "@/components/mark-gifted-dialog";
 import { StoreRegistryLine } from "@/components/store-registry-line";
+import { shareItemLink, useCopiedNotice } from "@/components/share-item-button";
 import { leftToMarkGifted, ownerItemStatus } from "@/lib/gifts";
 import { onShowItem } from "@/lib/show-item-event";
 import { copyFor } from "@/lib/registry-copy";
@@ -62,15 +63,23 @@ interface ItemCardProps {
   otherListIds?: string[];
   /** The owner's other lists, to add the item to or move it to. Unset for co-managers. */
   ownerLists?: { id: string; title: string }[];
+  /**
+   * The item's own link and the list's title, for "Share" in the "…" menu
+   * (src/lib/item-share.ts). Unset on a private list, whose link opens for
+   * nobody else.
+   */
+  share?: { path: string; listTitle: string };
 }
 
-export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, askForZip, highlightId, purchases, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists }: ItemCardProps) {
+export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, askForZip, highlightId, purchases, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists, share }: ItemCardProps) {
   const [toggling, startToggle] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [giftDetailOpen, setGiftDetailOpen] = useState(false);
   const [markGiftedOpen, setMarkGiftedOpen] = useState(false);
   // The setup card's "Show me" opened the dialog, on what the guest options mean.
   const [showGuestHelp, setShowGuestHelp] = useState(false);
+  const [copied, showCopied] = useCopiedNotice();
+  const [shareFailed, setShareFailed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const isHighlighted = highlightId === item.id;
   const isFulfilled = item.quantity_fulfilled >= item.quantity_needed;
@@ -116,6 +125,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   // What the card's "…" menu offers the owner. The app's item row offers the
   // same (mobile/src/components/item-row.tsx).
   const ownerActions: RowAction[] = [
+    ...(share ? [{ id: "share", label: "Share", icon: Share2 }] : []),
     ...(item.external_url ? [{ id: "shop", label: "Shop", icon: ExternalLink }] : []),
     ...(item.is_parent_purchased
       ? [
@@ -260,14 +270,31 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
             every card. The app has them in each item's long-press menu. */}
         {isOwner && ownerActions.length > 0 && (
           <div className="flex items-center justify-end gap-2">
-            {toggling && <span className="text-xs text-tertiary">Saving…</span>}
+            {toggling ? (
+              <span className="text-xs text-tertiary">Saving…</span>
+            ) : (
+              <span role="status" className="text-xs">
+                {copied ? (
+                  <span className="font-medium text-success-primary">Link copied</span>
+                ) : shareFailed ? (
+                  <span className="text-error-primary">Couldn&apos;t copy the link</span>
+                ) : null}
+              </span>
+            )}
             <RowActionsMenu
               label={`More actions for ${item.title}`}
               actions={ownerActions}
               disabled={toggling}
               className="card-action"
               onAction={(id) => {
-                if (id === "shop") window.open(item.external_url!, "_blank", "noopener,noreferrer");
+                if (id === "share" && share) {
+                  setShareFailed(false);
+                  void shareItemLink(share.path, item.title, share.listTitle).then((result) => {
+                    if (result === "copied") showCopied();
+                    if (result === "failed") setShareFailed(true);
+                  });
+                }
+                else if (id === "shop") window.open(item.external_url!, "_blank", "noopener,noreferrer");
                 else if (id === "gifted") setMarkGiftedOpen(true);
                 else if (id === "not-gifted") handleBoughtChoice({ markedGifted: false });
                 else if (id === "allow-cover") handleBoughtChoice({ guestsCanCover: true });

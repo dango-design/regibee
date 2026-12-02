@@ -12,7 +12,7 @@ import { ScrollToTop } from "@/components/scroll-to-top";
 import { SuggestItemDialog } from "@/components/suggest-item-dialog";
 import { DEMO_ME, demoFollowState, demoOk, demoProfilePath } from "@/lib/demo-people";
 import { findDemoRegistry } from "@/lib/demo-registries";
-import { GIFT_HOLD_DAYS, isExpiredReservation, isOpenReservation, listProgress, type MyItemGift } from "@/lib/gifts";
+import { DEFAULT_GIFT_HOLD_HOURS, isExpiredReservation, isOpenReservation, listProgress, type MyItemGift } from "@/lib/gifts";
 import { PAYBACK_NOTE_MAX, parseGroupGiftAmount } from "@/lib/group-gifts";
 import { copyForRegistry } from "@/lib/registry-copy";
 import { parseRetailerRegistries } from "@/lib/retailers";
@@ -21,7 +21,7 @@ import { DemoGuestShell } from "./demo-shell";
 import { DemoGuestHeader } from "./demo-guest-header";
 import { rememberStartedGroupGift, startedGroupGiftToken } from "./demo-started-group-gifts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 /** A demo registry's share page, as a guest sees it. Like src/app/r/[slug]/page.tsx. */
 export function DemoPublicRegistry({ slug }: { slug: string }) {
@@ -63,7 +63,7 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
         const gift: MyItemGift = {
           purchaseId: `demo-${itemId}`,
           status: bought ? "purchased" : "reserved",
-          reservedUntil: bought ? null : new Date(Date.now() + GIFT_HOLD_DAYS * DAY_MS).toISOString(),
+          reservedUntil: bought ? null : new Date(Date.now() + DEFAULT_GIFT_HOLD_HOURS * HOUR_MS).toISOString(),
           quantity,
         };
         addToFulfilled(itemId, quantity);

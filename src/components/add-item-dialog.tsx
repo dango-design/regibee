@@ -6,6 +6,8 @@ import { Clipboard, Link01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { Input, InputBase } from "@/components/base/input/input";
 import { InputGroup } from "@/components/base/input/input-group";
+import { QuantityField } from "@/components/base/input/quantity-field";
+import { MAX_ITEM_QUANTITY } from "@/lib/gifts";
 import { Label } from "@/components/base/input/label";
 import { CategoryField } from "@/components/category-field";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -729,9 +731,8 @@ export function AddItemDialog({
             )}
           </div>
 
-          {/* On phones the price gets most of the row. The quantity needs
-              little room. */}
-          <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-4 sm:grid-cols-2">
+          {/* The price gets the rest of the row after the quantity. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
             <InputGroup
               label="Price (optional)"
               name="price"
@@ -750,13 +751,11 @@ export function AddItemDialog({
                 onBlur={handlePriceBlur}
               />
             </InputGroup>
-            <Input
+            <QuantityField
               label="Quantity"
               name="quantityNeeded"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              defaultValue={defaultValues?.quantityNeeded || "1"}
+              max={MAX_ITEM_QUANTITY}
+              defaultValue={Number(defaultValues?.quantityNeeded) || 1}
             />
           </div>
           {taxInfo && (

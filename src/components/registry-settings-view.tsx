@@ -56,8 +56,9 @@ import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { RegistryAvatar, monogramFor } from "@/components/registry-avatar";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ReservationPrivacyCard } from "@/components/reservation-privacy-card";
+import { GiftHoldCard } from "@/components/gift-hold-card";
 import { RegistryGroupsCard } from "@/components/registry-groups-card";
-import { readReservationPrivacy } from "@/lib/gifts";
+import { giftHoldHours, readReservationPrivacy } from "@/lib/gifts";
 import { GiftProfileForm } from "@/components/gift-profile-form";
 import { saveListGiftProfile } from "@/lib/actions/gift-profile";
 import { parseGiftProfile } from "@/lib/gift-profile";
@@ -385,6 +386,7 @@ export function RegistrySettingsView({
     ...(signedIn ? [{ id: "reservations" as const, label: "What's been reserved" }] : []),
     ...(showGiftProfile ? [{ id: "gift-profile" as const, label: `About ${childName}` }] : []),
     ...(showGroups ? [{ id: "groups" as const, label: "Share with a group" }] : []),
+    { id: "gift-hold", label: "Reserved gifts" },
     { id: "categories", label: "Categories" },
     { id: "location", label: "Location" },
     { id: "payment-methods", label: "Payment methods" },
@@ -575,6 +577,8 @@ export function RegistrySettingsView({
               {showGroups && <RegistryGroupsCard registryId={registryId} initial={initial?.groups} />}
             </>
           )}
+
+          <GiftHoldCard registryId={registryId} hours={giftHoldHours(registry.settings)} />
 
           <Card id="categories" className={SECTION_SCROLL_MARGIN}>
             <CardHeader>

@@ -291,7 +291,7 @@ test("a potluck from the New button starts with a sign-up sheet the host can cha
   // The host adds a row.
   await sheet.getByRole("button", { name: "Add a row", exact: true }).click();
   await sheet.getByLabel("What").fill("Ice");
-  await sheet.getByLabel("How many").fill("1");
+  await sheet.getByRole("textbox", { name: "How many" }).fill("1");
   await sheet.getByRole("button", { name: "Add", exact: true }).click();
   await expect(sheet.getByText("0 of 10 spots taken")).toBeVisible();
   await expect(sheet.getByText("Ice", { exact: true })).toBeVisible();
