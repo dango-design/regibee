@@ -43,8 +43,10 @@ import { listFollowedAccounts, mutualFollowIds } from "@/lib/follows";
 import { displayName } from "@/lib/profile-link";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
-import { audienceCounts as countAudiences, type MessageAudience } from "@/lib/event-updates";
+import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { storedQuestions } from "@/lib/rsvp-questions";
+import { countsByTag } from "@/lib/guest-tags";
+import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost } from "@/lib/signups";
 import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
 import type {
@@ -200,7 +202,7 @@ async function buildEventPage(
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
 
-  const [allGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, requests] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -215,8 +217,12 @@ async function buildEventPage(
       getEventMessages(event.id, 12),
       listFollowedAccounts(viewer.id),
       loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !canEdit }),
+      // Guest tags are for hosts only, and this page is only built for them
+      // (src/lib/guest-tags.ts).
+      getEventTags(event.id),
       getEventRequests(event.id),
     ]);
+  const allGuests = withTagIds(untaggedGuests, guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
   const [mutualIds, follows] = await Promise.all([
@@ -247,6 +253,13 @@ async function buildEventPage(
     MessageAudience,
     number
   >;
+  // The same counts among the guests with each tag, for a message to a tag.
+  const tagAudienceCounts = countsByTag(
+    allGuests,
+    guestTags.tags,
+    Object.keys(MESSAGE_AUDIENCES) as MessageAudience[],
+    (list, a) => messageRecipients(list, a).length,
+  );
   // A message to one guest says who, by their name on the list now.
   const guestNames = new Map(allGuests.map((g) => [g.id, g.name]));
 
@@ -282,6 +295,8 @@ async function buildEventPage(
     questions: storedQuestions(event.rsvp_questions),
     audienceCounts,
     audienceTotals,
+    tags: guestTags.tags,
+    tagAudienceCounts,
     messages: messages.map((m) =>
       m.audience === "guest" ? { ...m, guest_name: (m.guest_id && guestNames.get(m.guest_id)) || null } : m,
     ),

@@ -23,11 +23,12 @@ import {
   type EventMessage,
   type MessageAudience,
 } from "@/lib/event-updates";
+import { sortTags, type GuestTag } from "@/lib/guest-tags";
 
 export type SendMessageAction = (
   eventId: string,
-  input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null },
-) => Promise<{ error: string | null; sent?: number }>;
+  input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null; tagId?: string | null },
+) => Promise<{ error: string | null; sent?: number; posted?: boolean }>;
 type SendAction = SendMessageAction;
 
 type EditAction = (
@@ -55,8 +56,10 @@ function sentTo(message: EventMessage): string {
   return message.recipients === 1 ? "1 guest" : `${message.recipients} guests`;
 }
 
-function sentToast(sent: number | undefined, toOne: boolean, everyone: boolean): string {
+function sentToast(sent: number | undefined, toOne: boolean, everyone: boolean, posted?: boolean): string {
   if (toOne) return "Sent";
+  // A message to a tag is emailed only.
+  if (posted === false) return `Sent to ${sent === 1 ? "1 guest" : `${sent ?? 0} guests`}`;
   if (!sent) return everyone ? "Posted on the invitation" : "Posted on their invitations";
   const who = sent === 1 ? "1 guest" : `${sent} guests`;
   return everyone ? `Sent to ${who}, and posted on the invitation` : `Sent to ${who}`;
@@ -75,6 +78,10 @@ export interface MessageGuestsDialogProps {
   initialAudience?: MessageAudience;
   /** Writes to this one guest instead of an audience. */
   guest?: { id: string; name: string } | null;
+  /** The event's guest tags, to send to the guests with one (src/lib/guest-tags.ts). */
+  tags?: GuestTag[];
+  /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
+  tagCounts?: Record<string, Record<MessageAudience, number>>;
   sendAction?: SendAction;
   onSent?: () => void;
 }
@@ -84,7 +91,8 @@ export interface MessageGuestsDialogProps {
  * from their row on the guest list. A message to everyone going, going and
  * maybe, or everyone who hasn't said no also shows on the invitation for
  * anyone with its link. A message to a narrower group, or to one guest, shows
- * only on their own links (updateShowsTo in src/lib/event-updates.ts).
+ * only on their own links (updateShowsTo in src/lib/event-updates.ts). A
+ * message to the guests with a tag is emailed only, and isn't posted.
  */
 export function MessageGuestsDialog({
   open,
@@ -95,6 +103,8 @@ export function MessageGuestsDialog({
   totals,
   initialAudience = "going",
   guest = null,
+  tags = [],
+  tagCounts = {},
   sendAction = sendEventMessage,
   onSent,
 }: MessageGuestsDialogProps) {
@@ -104,13 +114,18 @@ export function MessageGuestsDialog({
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  // A tag narrows the audience to the guests who have it. "" is everyone.
+  const [chosenTagId, setTagId] = useState("");
+  const tag = guest ? null : (tags.find((t) => t.id === chosenTagId) ?? null);
+  const tagged = tag ? (tagCounts[tag.id] ?? ({} as Record<MessageAudience, number>)) : null;
 
-  const emailed = counts?.[audience] ?? 0;
-  const total = totals?.[audience] ?? emailed;
-  const everyone = !guest && postsForEveryone(audience);
-  // Nobody in a narrow group: nothing to email and no link to post it on.
-  const nobody = !guest && !everyone && total === 0;
-  const notice = guest ? "" : noEmailNotice(total, emailed);
+  const emailed = (tagged ?? counts)?.[audience] ?? 0;
+  const total = tagged ? emailed : (totals?.[audience] ?? emailed);
+  const everyone = !guest && !tag && postsForEveryone(audience);
+  // Nobody in a narrow group: nothing to email and no link to post it on. A
+  // message to a tag isn't posted, so it needs someone to email.
+  const nobody = !guest && (tag ? emailed === 0 : !everyone && total === 0);
+  const notice = guest || tag ? "" : noEmailNotice(total, emailed);
   const audiences = (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).filter(
     // The waitlist only matters on an event with one.
     (value) => value !== "waitlist" || (totals?.waitlist ?? counts?.waitlist ?? 0) > 0 || audience === "waitlist",
@@ -124,13 +139,18 @@ export function MessageGuestsDialog({
     }
     setSending(true);
     setError("");
-    const result = await sendAction(eventId, { audience, subject, body, ...(guest ? { guestId: guest.id } : {}) });
+    const result = await sendAction(eventId, {
+      audience,
+      subject,
+      body,
+      ...(guest ? { guestId: guest.id } : tag ? { tagId: tag.id } : {}),
+    });
     setSending(false);
     if (result.error) {
       setError(result.error);
       return;
     }
-    toast.success(sentToast(result.sent, Boolean(guest), everyone));
+    toast.success(sentToast(result.sent, Boolean(guest), everyone, result.posted));
     onOpenChange(false);
     setBody("");
     onSent?.();
@@ -145,7 +165,9 @@ export function MessageGuestsDialog({
           <DialogDescription>
             {guest
               ? "It's emailed to them, and shows on their own invitation link."
-              : everyone
+              : tag
+                ? `It's emailed only to guests tagged ${tag.name}. It isn't posted on the invitation.`
+                : everyone
                 ? "It's emailed to guests, and anyone with the invitation's link can see it there."
                 : "It's emailed to them, and shows on their own invitation links."}
           </DialogDescription>
@@ -159,11 +181,19 @@ export function MessageGuestsDialog({
                 onChange={(value) => setAudience(value as MessageAudience)}
                 options={audiences.map((value) => ({
                   value,
-                  label: `${MESSAGE_AUDIENCES[value].label} (${totals?.[value] ?? counts?.[value] ?? 0})`,
+                  label: `${MESSAGE_AUDIENCES[value].label} (${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)})`,
                 }))}
               />
               {notice && <p className="text-sm text-tertiary">{notice}</p>}
             </div>
+          )}
+          {!guest && tags.length > 0 && (
+            <SelectField
+              label="Tagged"
+              value={chosenTagId || "any"}
+              onChange={(value) => setTagId(value === "any" ? "" : value)}
+              options={[{ value: "any", label: "Any tag" }, ...sortTags(tags).map((t) => ({ value: t.id, label: t.name }))]}
+            />
           )}
           <Input
             label="Subject"
@@ -199,7 +229,9 @@ export function MessageGuestsDialog({
                   : guest
                     ? "Send"
                     : emailed === 0
-                      ? everyone
+                      ? tag
+                        ? "Nobody to email"
+                        : everyone
                         ? "Post on the invitation"
                         : "Post on their invitations"
                       : `Send to ${emailed === 1 ? "1 guest" : `${emailed} guests`}`}
@@ -228,6 +260,10 @@ export interface GuestMessagesProps {
   remindDayBefore: boolean;
   /** Where Edit goes, to turn the reminder on or off. */
   editHref: string;
+  /** The event's guest tags, to send to the guests with one (src/lib/guest-tags.ts). */
+  tags?: GuestTag[];
+  /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
+  tagCounts?: Record<string, Record<MessageAudience, number>>;
   sendAction?: SendAction;
   editAction?: EditAction;
   deleteAction?: DeleteAction;
@@ -248,6 +284,8 @@ export function GuestMessages({
   messages,
   remindDayBefore,
   editHref,
+  tags = [],
+  tagCounts = {},
   sendAction = sendEventMessage,
   editAction = editEventUpdate,
   deleteAction = deleteEventUpdate,
@@ -343,7 +381,9 @@ export function GuestMessages({
                     <div className="min-w-0 flex-1">
                       <p className="font-medium break-words text-primary">{message.subject}</p>
                       <p className="mt-0.5 text-sm text-tertiary">
-                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} · {sentTo(message)}
+                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
+                        {message.tag_name ? `${message.tag_name} · ` : ""}
+                        {sentTo(message)}
                       </p>
                     </div>
                     {showsOnInvitation(message) && (
@@ -383,6 +423,8 @@ export function GuestMessages({
         eventTitle={eventTitle}
         counts={counts}
         totals={totals}
+        tags={tags}
+        tagCounts={tagCounts}
         sendAction={sendAction}
       />
 

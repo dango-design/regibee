@@ -30,6 +30,14 @@ import {
   type MessageAudience,
 } from "@/lib/event-updates";
 import {
+  cleanTagName,
+  countsByTag,
+  findTag,
+  guestsForMessage,
+  tagNameProblem,
+  type GuestTag,
+} from "@/lib/guest-tags";
+import {
   eventTheme,
   eventTypeLabel,
   exchangeKind,
@@ -96,6 +104,8 @@ function guestActions(
   guests: EventGuest[],
   setGuests: SetGuests,
   today: string,
+  tags: GuestTag[],
+  setTags: React.Dispatch<React.SetStateAction<GuestTag[]>>,
 ): Omit<GuestManagerActions, "sendMessage"> {
   const add = (eventId: string, list: { name: string; email: string | null; profile_id?: string }[]) => {
     const known = new Set(guests.map((g) => g.email).filter(Boolean));
@@ -204,6 +214,43 @@ function guestActions(
         })),
       ),
     saveAsGroup: async () => ({ error: "Groups aren't saved in the demo. Sign up to keep this guest list." }),
+    // Guest tags, kept in this page's state like the real ones (src/lib/actions/guest-tags.ts).
+    tagGuests: async (_eventId, guestIds, name) => {
+      const clean = cleanTagName(name);
+      if (!clean) return { error: "Type a name for the tag." };
+      let tag = findTag(tags, clean);
+      if (!tag) {
+        const problem = tagNameProblem(tags, clean);
+        if (problem) return { error: problem };
+        tag = { id: newId("tag"), name: clean };
+        const made = tag;
+        setTags((current) => [...current, made]);
+      }
+      const tagId = tag.id;
+      setGuests((current) =>
+        current.map((g) =>
+          guestIds.includes(g.id) && !(g.tag_ids ?? []).includes(tagId) ? { ...g, tag_ids: [...(g.tag_ids ?? []), tagId] } : g,
+        ),
+      );
+      return { ...ok, tag };
+    },
+    untagGuests: async (_eventId, guestIds, tagId) => {
+      setGuests((current) =>
+        current.map((g) => (guestIds.includes(g.id) ? { ...g, tag_ids: (g.tag_ids ?? []).filter((id) => id !== tagId) } : g)),
+      );
+      return ok;
+    },
+    renameTag: async (_eventId, tagId, name) => {
+      const problem = tagNameProblem(tags, name, tagId);
+      if (problem) return { error: problem };
+      setTags((current) => current.map((t) => (t.id === tagId ? { ...t, name: cleanTagName(name) as string } : t)));
+      return ok;
+    },
+    deleteTag: async (_eventId, tagId) => {
+      setTags((current) => current.filter((t) => t.id !== tagId));
+      setGuests((current) => current.map((g) => ({ ...g, tag_ids: (g.tag_ids ?? []).filter((id) => id !== tagId) })));
+      return ok;
+    },
   };
 }
 
@@ -338,6 +385,7 @@ export function DemoEventHost({ eventId }: { eventId: string }) {
 
 function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const [guests, setGuests] = useState(event.guests);
+  const [tags, setTags] = useState<GuestTag[]>([]);
   const [exchange, setExchange] = useState(event.exchange);
   const [exclusions, setExclusions] = useState(event.exclusions);
   const [sheet, setSheet] = useState(event.signup);
@@ -374,12 +422,25 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
     .filter((e) => e.id !== event.id && isDemoHost(e))
     .map((e) => ({ id: e.id, title: e.title, guestCount: e.guests.length }));
 
+  const tagAudienceCounts = countsByTag(
+    guests,
+    tags,
+    Object.keys(MESSAGE_AUDIENCES) as MessageAudience[],
+    (list, a) => messageRecipients(list, a).length,
+  );
+
   const sendMessage = async (
     _eventId: string,
-    input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null },
+    input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null; tagId?: string | null },
   ) => {
     const toGuest = input.guestId ? guests.find((g) => g.id === input.guestId) : null;
-    const recipients = toGuest ? (toGuest.email ? [toGuest] : []) : messageRecipients(guests, input.audience);
+    // A message to one guest ignores the tag.
+    const tag = toGuest ? null : (tags.find((t) => t.id === input.tagId) ?? null);
+    const recipients = toGuest
+      ? toGuest.email
+        ? [toGuest]
+        : []
+      : messageRecipients(guestsForMessage(guests, tag?.id), input.audience);
     if (recipients.length === 0) {
       return {
         error: toGuest
@@ -397,10 +458,11 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
       subject: input.subject.trim(),
       body: input.body.trim(),
       recipients: recipients.length,
+      tag_name: tag?.name ?? null,
       created_at: now(),
     };
     setMessages((current) => [sent, ...current]);
-    return { ...ok, sent: recipients.length };
+    return { ...ok, sent: recipients.length, posted: !tag };
   };
 
   const editUpdate = async (_eventId: string, messageId: string, input: { subject?: string; body: string }) => {
@@ -552,7 +614,8 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               eventTitle={event.title}
               signups={signupsByGuest}
               questions={event.rsvp_questions}
-              actions={{ ...guestActions(guests, setGuests, today), sendMessage }}
+              actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
+              tags={tags}
             />
           </div>
 
@@ -617,6 +680,8 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               eventTitle={event.title}
               counts={audienceCounts}
               totals={audienceTotals}
+              tags={tags}
+              tagCounts={tagAudienceCounts}
               messages={messages}
               remindDayBefore={event.remind_day_before ?? true}
               editHref={editSectionHref(editPath, "rsvps")}

@@ -8,6 +8,8 @@ import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { sendGuestMessage } from "@/lib/email";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
+import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
+import { guestsForMessage } from "@/lib/guest-tags";
 import {
   MAX_MESSAGES_PER_DAY,
   MAX_MESSAGE_BODY_LENGTH,
@@ -27,6 +29,10 @@ import {
 // host texted the link to see it: for everyone with the link when it went to
 // one of the wide groups, and otherwise only on the own links of the guests
 // it's for (updateShowsTo). With nobody to email, it's only posted there.
+//
+// A host can also send to the guests with one tag (src/lib/guest-tags.ts),
+// on top of the audience: "Family" who haven't said no. That message is
+// emailed only. The invitation leaves it out, so it needs someone to email.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
@@ -36,10 +42,12 @@ export async function sendEventMessage(
     audience: MessageAudience;
     subject: string;
     body: string;
-    /** To one guest instead of an audience. The audience is then ignored. */
+    /** To one guest instead of an audience. The audience and tag are then ignored. */
     guestId?: string | null;
+    /** Only the guests with this tag, then the audience among them. */
+    tagId?: string | null;
   },
-): Promise<Result<{ sent: number }>> {
+): Promise<Result<{ sent: number; posted: boolean }>> {
   const { user, error: authError } = await requireAccount();
   if (authError || !user) return { error: authError ?? "You need an account to do this." };
   const found = await getEventForManager(eventId, user.id);
@@ -66,7 +74,12 @@ export async function sendEventMessage(
     return { error: `You can send ${MAX_MESSAGES_PER_DAY} messages a day. Try again tomorrow.` };
   }
 
-  const guests = await getEventGuests(eventId);
+  // With a tag, only the guests who have it, then the audience among them.
+  // A message to one guest ignores the tag.
+  const tagId = !guestId && typeof input.tagId === "string" && input.tagId ? input.tagId : null;
+  const [guests, guestTags] = await Promise.all([getEventGuests(eventId), tagId ? getEventTags(eventId) : null]);
+  const tag = tagId ? guestTags?.tags.find((t) => t.id === tagId) : null;
+  if (tagId && !tag) return { error: "That tag wasn't found. Choose another." };
   let recipients: ((typeof guests)[number] & { email: string })[];
   let audience: StoredAudience;
   if (guestId) {
@@ -77,8 +90,14 @@ export async function sendEventMessage(
     recipients = [guest as typeof guest & { email: string }];
     audience = "guest";
   } else {
-    recipients = messageRecipients(guests, input.audience);
+    recipients = messageRecipients(
+      guestsForMessage(guestTags ? withTagIds(guests, guestTags.byGuest) : guests, tag?.id),
+      input.audience,
+    );
     audience = input.audience;
+    if (tag && recipients.length === 0) {
+      return { error: `Nobody tagged ${tag.name} in that group has an email address.` };
+    }
   }
 
   let sent = 0;
@@ -132,18 +151,19 @@ export async function sendEventMessage(
     subject,
     body,
     recipients: sent,
+    tag_name: tag?.name ?? null,
   });
   if (saveError) {
     console.error("[event-messages] Failed to save a message:", saveError);
     // Emailed but not posted: say so, without inviting a second send.
-    if (sent > 0 && !postsForEveryone(audience)) return { error: `Emailed to ${sent}, but it couldn't be saved.` };
+    if (sent > 0 && (tag || !postsForEveryone(audience))) return { error: `Emailed to ${sent}, but it couldn't be saved.` };
     if (sent > 0) return { error: `Emailed to ${sent}, but it couldn't be posted on the invitation.` };
     return { error: "Your message wasn't posted. Try again." };
   }
   revalidatePath(`/dashboard/events/${eventId}`);
-  revalidatePath(`/e/${event.slug}`);
+  if (!tag) revalidatePath(`/e/${event.slug}`);
   if (error) return { error: `${error} ${sent} sent.` };
-  return { error: null, sent };
+  return { error: null, sent, posted: !tag };
 }
 
 /**
@@ -159,12 +179,12 @@ async function updateForHost(eventId: string, messageId: string) {
   if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, kind, body")
+    .select("id, kind, body, tag_name")
     .eq("id", messageId)
     .eq("event_id", eventId)
     .is("removed_at", null)
     .maybeSingle();
-  const update = data as { id: string; kind: "message" | "change" | "reminder"; body: string | null } | null;
+  const update = data as { id: string; kind: "message" | "change" | "reminder"; body: string | null; tag_name: string | null } | null;
   if (!update || !showsOnInvitation(update)) return { error: "That update isn't on the invitation anymore." } as const;
   return { error: null, event: found.event, kind: update.kind as "message" | "change" } as const;
 }

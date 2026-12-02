@@ -255,3 +255,48 @@ export const SendingToGuestsWhoHaventReplied: Story = {
     });
   },
 };
+
+/**
+ * Writing to the guests with a tag: "Family" who are going. The counts are
+ * theirs, and the message is emailed only, not posted on the invitation.
+ */
+export const MessagingATag: Story = {
+  args: {
+    tags: [
+      { id: "tag-family", name: "Family" },
+      { id: "tag-work", name: "Work" },
+    ],
+    tagCounts: {
+      "tag-family": { going: 4, going_maybe: 5, maybe: 1, pending: 2, waitlist: 0, declined: 0, not_declined: 7 },
+      "tag-work": { going: 0, going_maybe: 1, maybe: 1, pending: 1, waitlist: 0, declined: 1, not_declined: 2 },
+    },
+    messages: [
+      {
+        id: "m4",
+        event_id: sampleEvent.id,
+        sent_by: sampleEvent.owner_id,
+        kind: "message",
+        audience: "going",
+        subject: "Family photo at 3",
+        body: "We'll take the family photo by the fountain at 3.",
+        recipients: 4,
+        tag_name: "Family",
+        created_at: "2026-03-08T19:00:00Z",
+      },
+      ...messages,
+    ],
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    // A message to a tag isn't on the invitation, so it has no Edit or Delete.
+    await expect(canvas.queryByRole("button", { name: 'More actions for "Family photo at 3"' })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: /Tagged/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Family" }));
+    await expect(dialog.getByText("It's emailed only to guests tagged Family. It isn't posted on the invitation.")).toBeInTheDocument();
+    fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Photo at 3." } });
+    await userEvent.click(dialog.getByRole("button", { name: "Send to 4 guests" }));
+    await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, expect.objectContaining({ tagId: "tag-family" }));
+  },
+};

@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server";
+import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
 import { normalizeThemeColor } from "@/lib/event-colors";
 import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
@@ -2412,8 +2414,16 @@ export async function copyGuestsFromEvent(
     return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
   }
   if (toAdd.length > 0) {
-    const { error } = await supabaseAdmin.from("event_guests").insert(toAdd.map((g) => guestRow(eventId, g)));
+    const { data: inserted, error } = await supabaseAdmin
+      .from("event_guests")
+      .insert(toAdd.map((g) => guestRow(eventId, g)))
+      .select("id");
     if (error) return { error: "The guests weren't added. Try again." };
+    // Copied guests keep their tags (src/lib/guest-tags.ts). Rows come back
+    // in insert order.
+    const newIds = new Map<string, string>();
+    (inserted || []).forEach((row, index) => toAdd[index] && newIds.set(toAdd[index].id, row.id as string));
+    await copyGuestTags(sourceEventId, eventId, newIds);
   }
   revalidateEvent(access.event);
   return { error: null, added: toAdd.length, alreadyListed: source.length - toAdd.length };
@@ -2517,6 +2527,8 @@ async function copyEventForNextYear(
     }
   }
   const newIdFor = (oldId: string) => newIds.get(oldId);
+  // The guests who carry over keep their tags (src/lib/guest-tags.ts).
+  await copyGuestTags(old.id, copy.id, newIds);
 
   // Co-hosts carry over. Whoever made the copy owns it; if that was a
   // co-host, the old owner becomes a co-host of the new one.
@@ -2576,12 +2588,24 @@ export async function planEventAgain(eventId: string): Promise<Result<{ id: stri
 
 /**
  * "Save as a group": a new group with this event's guests in it. The event
- * remembers the group, so the group's page lists it.
+ * remembers the group, so the group's page lists it. With a tag, only the
+ * guests who have it go in the group, such as "Family". Groups don't keep
+ * tags: they're the event's.
  */
-export async function saveGuestListAsGroup(eventId: string, name: string): Promise<Result<{ groupId: string }>> {
+export async function saveGuestListAsGroup(
+  eventId: string,
+  name: string,
+  tagId?: string | null,
+): Promise<Result<{ groupId: string }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
-  const guests = await getEventGuests(eventId);
+  let guests = await getEventGuests(eventId);
+  if (typeof tagId === "string" && tagId) {
+    const { tags, byGuest } = await getEventTags(eventId);
+    if (!tags.some((tag) => tag.id === tagId)) return { error: "That tag wasn't found." };
+    guests = guestsWithTag(withTagIds(guests, byGuest), tagId);
+    if (guests.length === 0) return { error: "Nobody has that tag." };
+  }
   if (guests.length === 0) return { error: "Add guests first." };
   // The group keeps each guest's account link, so an email the host can't
   // see on the guest list stays private on the group's page too.

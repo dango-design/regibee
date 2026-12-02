@@ -278,6 +278,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 opening the plain event link. We don&apos;t track whether anyone opens our emails.
               </li>
               <li>
+                You can tag guests, such as &ldquo;Family&rdquo; or &ldquo;Kids table&rdquo;, to sort the guest list
+                and message one group. Only you and your co-hosts see tags. Guests never do. A message to a tag is
+                emailed only, and isn&apos;t shown on the event&apos;s page.
+              </li>
+              <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
                 invitation, and they all see each comment with the name of the person who posted it. Hosts can
                 delete any comment.
