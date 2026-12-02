@@ -71,6 +71,7 @@ on:
       - src/lib/my-gifts-cookie.ts
       - src/lib/occasion-theme.ts
       - src/lib/occasions.ts
+      - src/lib/party-limits.ts
       - src/lib/payment-links.ts
       - src/lib/people-page-types.ts
       - src/lib/place-search.ts

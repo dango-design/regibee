@@ -10,6 +10,8 @@ import { Input } from "@/components/base/input/input";
 import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
+import { SegmentedControl } from "@/components/segmented-control";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { TightSelect } from "@/components/ui/tight-select";
 import { GuestTagChip, GuestTagPicker, GuestTagsField, ManageTagsDialog } from "@/components/guest-tags";
@@ -36,11 +38,10 @@ import {
   updateEventGuest,
 } from "@/lib/actions/events";
 import {
-  MAX_PARTY_SIZE_LIMIT,
+  guestPartyLimitNote,
+  guestPartyLimitOptions,
+  hostRsvpChoices,
   parseGuestList,
-  partyLimitChoices,
-  partyLimitText,
-  peopleCount,
   RSVP_LABELS,
   summarizeRsvps,
   type EventGuest,
@@ -763,47 +764,40 @@ export function EventGuestManager({
 
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="guest-list-heading" className="text-xl font-semibold">
+        {/* The heading keeps its line, even on a phone: Select is the one
+            button beside it, and the rest are in the "…" menu, as in the app. */}
+        <div className="flex items-center gap-2">
+          <h2 id="guest-list-heading" className="min-w-0 flex-1 truncate text-xl font-semibold">
             Guest list
           </h2>
+          {guests.length > 0 && !readOnly && (
+            <Button
+              variant={selecting ? "default" : "outline"}
+              size="sm"
+              aria-pressed={selecting}
+              onClick={() => {
+                setSelecting(!selecting);
+                setSelected(new Set());
+              }}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <ListChecks className="size-4" />
+                {selecting ? "Done" : "Select"}
+              </span>
+            </Button>
+          )}
           {guests.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {!readOnly && (
-                <Button
-                  variant={selecting ? "default" : "outline"}
-                  size="sm"
-                  aria-pressed={selecting}
-                  onClick={() => {
-                    setSelecting(!selecting);
-                    setSelected(new Set());
-                  }}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <ListChecks className="size-4" />
-                    {selecting ? "Done" : "Select"}
-                  </span>
-                </Button>
-              )}
-              {!readOnly && (
-                <Button variant="outline" size="sm" onClick={() => setSavingGroup(true)}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="size-4" />
-                    Save as a group
-                  </span>
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => downloadCsv(guests, { askKids, hasExchange, signups, questions, tags })}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Download className="size-4" />
-                  Download CSV
-                </span>
-              </Button>
-            </div>
+            <RowActionsMenu
+              label="More guest list actions"
+              actions={[
+                ...(readOnly ? [] : [{ id: "group", label: "Save as a group", icon: Users }]),
+                { id: "csv", label: "Download CSV", icon: Download },
+              ]}
+              onAction={(id) => {
+                if (id === "group") setSavingGroup(true);
+                else downloadCsv(guests, { askKids, hasExchange, signups, questions, tags });
+              }}
+            />
           )}
         </div>
 
@@ -1163,11 +1157,7 @@ function GuestRow({
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-          {guest.max_party_size
-            ? guest.max_party_size >= MAX_PARTY_SIZE_LIMIT
-              ? " · No party limit"
-              : ` · Can RSVP for ${peopleCount(guest.max_party_size)}`
-            : ""}
+          {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}
           {guest.added_by_guest
             ? "RSVPed from the event link"
@@ -1604,43 +1594,15 @@ function GuestDialog({
               maxLength={40}
               hint="For texting them their link. Only hosts see it."
             />
-            <SelectField
-              label="Can RSVP for"
-              value={partyLimit}
-              onChange={setPartyLimit}
-              options={[
-                { value: "event", label: `${partyLimitText(maxPartySize)} (event's limit)` },
-                ...partyLimitChoices(guest.max_party_size)
-                  // When the event has no limit, the event's choice above says so.
-                  .filter(
-                    (limit) =>
-                      limit < MAX_PARTY_SIZE_LIMIT ||
-                      maxPartySize < MAX_PARTY_SIZE_LIMIT ||
-                      guest.max_party_size === limit,
-                  )
-                  .map((limit) => ({ value: String(limit), label: partyLimitText(limit) })),
-              ]}
-            />
           </div>
+          <SegmentedControl
+            label="RSVP"
+            value={status}
+            onChange={setStatus}
+            // A waitlisted guest shows as waiting. The host can move them to going.
+            options={hostRsvpChoices(guest.rsvp_status).map((value) => ({ value, label: RSVP_LABELS[value] }))}
+          />
           <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField
-              label="RSVP"
-              value={status}
-              onChange={(value) => setStatus(value as RsvpStatus)}
-              // A waitlisted guest shows as waiting. The host can move them to going.
-              options={(
-                [
-                  "pending",
-                  "yes",
-                  "maybe",
-                  "no",
-                  ...(guest.rsvp_status === "waitlist" ? ["waitlist"] : []),
-                ] as RsvpStatus[]
-              ).map((value) => ({
-                value,
-                label: RSVP_LABELS[value],
-              }))}
-            />
             {(status === "yes" || status === "maybe" || status === "waitlist") &&
               (limit > 1 || guest.party_size > 1) && (
               <QuantityField
@@ -1650,6 +1612,15 @@ function GuestDialog({
                 max={Math.max(limit, guest.party_size)}
               />
             )}
+            <SelectField
+              label="People per RSVP"
+              value={partyLimit}
+              onChange={setPartyLimit}
+              options={guestPartyLimitOptions(maxPartySize, guest.max_party_size).map((option) => ({
+                value: option.limit === null ? "event" : String(option.limit),
+                label: option.label,
+              }))}
+            />
           </div>
           {guest.rsvp_note && <p className="text-sm text-secondary">Their note: “{guest.rsvp_note}”</p>}
 
@@ -1670,7 +1641,7 @@ function GuestDialog({
           />
 
           <div className="rounded-lg bg-secondary p-3">
-            <p className="text-sm font-medium text-primary">Their RSVP link</p>
+            <p className="text-sm font-medium text-primary">Their invitation</p>
             <p className="mt-0.5 text-xs break-all text-tertiary">{rsvpLink}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={copyLink}>

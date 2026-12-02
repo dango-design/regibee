@@ -54,9 +54,11 @@ test("a guest list saved as a group fills an event and runs next year's exchange
   await page.request.get("/dashboard/groups/00000000-0000-4000-8000-000000000000");
   await openEvent(page, lastYear.id);
   // A click before React takes over the page does nothing.
-  const saveAsGroup = page.getByRole("button", { name: "Save as a group" });
-  await waitForReact(saveAsGroup);
-  await saveAsGroup.click();
+  // "Save as a group" is in the guest list's "…" menu.
+  const guestListMenu = page.getByRole("button", { name: "More guest list actions" });
+  await waitForReact(guestListMenu);
+  await guestListMenu.click();
+  await page.getByRole("menuitem", { name: "Save as a group" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Group name").fill("The Chens");
   await dialog.getByRole("button", { name: "Save group" }).click();

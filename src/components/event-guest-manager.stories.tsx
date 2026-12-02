@@ -11,6 +11,7 @@ import {
   samplePotluckSheet,
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
+import { PHONE_MODES } from "@/stories/viewports";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 
 const ok = fn(async () => ({ error: null }));
@@ -195,8 +196,39 @@ export const EditingGuest: Story = {
 };
 
 /**
+ * On a phone, "Guest list" keeps its line: Select is the one button beside
+ * it, and Save as a group and Download CSV are in the "…" menu.
+ */
+export const Phone: Story = {
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "More guest list actions" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Save as a group" })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * A guest's details on a phone: their RSVP is a row of choices, with People
+ * per RSVP under it, then their tags and their invitation's link.
+ */
+export const EditingGuestOnPhone: Story = {
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const rsvp = dialog.getByRole("radiogroup", { name: "RSVP" });
+    await expect(within(rsvp).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Going", "Maybe", "Can't go", "No reply"]);
+    await expect(dialog.getByRole("button", { name: /People per RSVP/ })).toBeInTheDocument();
+  },
+};
+
+/**
  * A host can let one guest RSVP for more or fewer people than the event's
- * limit: 1 to 9 people, or no limit. Elphaba's row says she can RSVP for 4,
+ * limit: 1 to 9 people, or no limit. Elphaba's row says 4 people per RSVP,
  * and the host takes Glinda's limit off.
  */
 export const GuestPartyLimit: Story = {
@@ -206,13 +238,13 @@ export const GuestPartyLimit: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Can RSVP for 4 people/)).toBeInTheDocument();
+    await expect(canvas.getByText(/4 people per RSVP/)).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
     const dialogElement = await screen.findByRole("dialog");
     // The dialog fades in, and its dropdown's list fades with it.
     await waitFor(() => expect(dialogElement).toBeVisible());
     const dialog = within(dialogElement);
-    await userEvent.click(dialog.getByRole("button", { name: /Can RSVP for/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /People per RSVP/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
     await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());
@@ -259,7 +291,9 @@ export const SavingAsGroup: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Save as a group" }));
+    // It's in the "…" menu beside Select.
+    await userEvent.click(canvas.getByRole("button", { name: "More guest list actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Save as a group" }));
     const dialog = within(await screen.findByRole("dialog"));
     // In the document, not "visible": the dialog fades in, and Chromatic
     // snapshots the end of the fade.
