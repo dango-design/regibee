@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Gift, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
@@ -511,10 +512,6 @@ export function EventForm({
 
   // ── Fields both layouts show ─────────────────────────────────
 
-  const partySizeOptions = Array.from({ length: MAX_PARTY_SIZE_LIMIT }, (_, i) => ({
-    value: String(i + 1),
-    label: i === 0 ? "1 (just the guest)" : String(i + 1),
-  }));
   const changeAskKids = (value: boolean) => {
     setAskKids(value);
     setTouched((t) => ({ ...t, askKids: true }));
@@ -1006,12 +1003,12 @@ export function EventForm({
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <SelectField
+            <QuantityField
               label="People per RSVP"
               hint="Including the guest."
-              value={maxPartySize}
-              onChange={setMaxPartySize}
-              options={partySizeOptions}
+              value={Number(maxPartySize)}
+              onChange={(value) => setMaxPartySize(String(value))}
+              max={MAX_PARTY_SIZE_LIMIT}
             />
           </div>
           <Checkbox
@@ -1191,12 +1188,12 @@ export function EventForm({
         <Section id="rsvps" title="RSVPs">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <SelectField
+            <QuantityField
               label="People per RSVP"
               hint="Including the guest."
-              value={maxPartySize}
-              onChange={setMaxPartySize}
-              options={partySizeOptions}
+              value={Number(maxPartySize)}
+              onChange={(value) => setMaxPartySize(String(value))}
+              max={MAX_PARTY_SIZE_LIMIT}
             />
           </div>
           <Checkbox

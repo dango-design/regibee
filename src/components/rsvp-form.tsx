@@ -7,6 +7,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
@@ -479,31 +480,25 @@ export function RsvpForm({
         )}
 
         {(showPartySize || showKids) && (
-          // Side by side only when both show. Alone, the dropdown keeps the full width.
           <div className={cx("grid gap-4", showPartySize && showKids && "sm:grid-cols-2")}>
             {showPartySize && (
-              <SelectField
+              <QuantityField
                 label="How many people, including you?"
-                value={partySize}
+                value={Number(partySize)}
                 onChange={(value) => {
-                  setPartySize(value);
-                  if (Number(kids) > Number(value)) setKids(value);
+                  setPartySize(String(value));
+                  if (Number(kids) > value) setKids(String(value));
                 }}
-                options={Array.from({ length: maxPartySize }, (_, i) => ({
-                  value: String(i + 1),
-                  label: i === 0 ? "Just me" : String(i + 1),
-                }))}
+                max={maxPartySize}
               />
             )}
             {showKids && (
-              <SelectField
+              <QuantityField
                 label="How many are kids?"
-                value={kids}
-                onChange={setKids}
-                options={Array.from({ length: (showPartySize ? Number(partySize) : 1) + 1 }, (_, i) => ({
-                  value: String(i),
-                  label: i === 0 ? "None" : String(i),
-                }))}
+                value={Number(kids)}
+                onChange={(value) => setKids(String(value))}
+                min={0}
+                max={showPartySize ? Number(partySize) : 1}
               />
             )}
           </div>

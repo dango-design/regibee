@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input, InputBase } from "@/components/base/input/input";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { InputGroup } from "@/components/base/input/input-group";
+import { QuantityField } from "@/components/base/input/quantity-field";
+import { MAX_ITEM_QUANTITY } from "@/lib/gifts";
 import { Label } from "@/components/base/input/label";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
@@ -1176,7 +1178,7 @@ export function EditItemDialog({
 
               {/* On phones the price gets most of the row and the category
                   its own. From md up, the three share one row. */}
-              <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-x-3 gap-y-4 md:grid-cols-[minmax(0,1fr)_5.5rem_minmax(0,1fr)]">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                 <div className="min-w-0 space-y-1.5">
                   <InputGroup
                     label="Price (optional)"
@@ -1212,13 +1214,11 @@ export function EditItemDialog({
                     </WasLine>
                   )}
                 </div>
-                <Input
+                <QuantityField
                   label="Quantity"
                   name="quantityNeeded"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  defaultValue={item.quantity_needed.toString()}
+                  max={Math.max(MAX_ITEM_QUANTITY, item.quantity_needed)}
+                  defaultValue={item.quantity_needed}
                 />
                 <div className="col-span-2 min-w-0 md:col-span-1">
                   <CategoryField

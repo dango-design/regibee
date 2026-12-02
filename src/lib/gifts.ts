@@ -12,6 +12,9 @@
 /** How long a reservation holds an item before it goes back on the list. */
 export const GIFT_HOLD_DAYS = 2;
 
+/** The most of one item a list can ask for, where its quantity is picked with + and −. */
+export const MAX_ITEM_QUANTITY = 99;
+
 /** A visitor's own gift on an item, as the public registry page sends it. */
 export interface MyItemGift {
   purchaseId: string;

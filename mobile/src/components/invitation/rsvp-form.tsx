@@ -779,7 +779,7 @@ function CountRow({
           </Text>
         ) : null}
       </View>
-      <Stepper value={value} onChange={onChange} min={min} max={max} />
+      <Stepper value={value} onChange={onChange} min={min} max={max} label={label} />
     </View>
   );
 }

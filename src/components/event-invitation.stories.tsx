@@ -156,7 +156,7 @@ export const ChoosingGoing: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     // A pattern, because labels hold a hidden "*" for required fields.
-    await expect(canvas.getByLabelText(/How many people, including you/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: /How many people, including you/ })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("This is a story");
   },

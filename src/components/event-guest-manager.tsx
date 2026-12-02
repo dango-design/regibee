@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import {
@@ -1142,14 +1143,11 @@ function GuestDialog({
               }))}
             />
             {(status === "yes" || status === "maybe" || status === "waitlist") && maxPartySize > 1 && (
-              <SelectField
+              <QuantityField
                 label="People"
-                value={partySize}
-                onChange={setPartySize}
-                options={Array.from({ length: Math.max(maxPartySize, guest.party_size) }, (_, i) => ({
-                  value: String(i + 1),
-                  label: String(i + 1),
-                }))}
+                value={Number(partySize)}
+                onChange={(value) => setPartySize(String(value))}
+                max={Math.max(maxPartySize, guest.party_size)}
               />
             )}
           </div>
