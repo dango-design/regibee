@@ -17,6 +17,7 @@ import type { SignupClaim, SignupItem, SignupSheet, SignupSheetWithRows } from "
 import { invitationUpdates, type EventMessage, type InvitationUpdate } from "@/lib/event-updates";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
 import { seesGuestAddress, type AddressAudience } from "@/lib/exchange-addresses";
+import { canEditEvent, readCoHostRole, type CoHostRole, type EventHostRole } from "@/lib/event-host-roles";
 
 // Reads for the event pages. The event tables have no access rules for the
 // API roles (see 015_events.sql), so everything goes through the service-role
@@ -57,33 +58,46 @@ export async function canManageRegistry(userId: string, registryId: string): Pro
   return Boolean(manager) || registry?.owner_id === userId;
 }
 
-/** Whether the user is a co-host of the event. The owner isn't on the list. */
-async function isCoHost(eventId: string, userId: string): Promise<boolean> {
+/** The user's role as a co-host of the event, or null. The owner isn't on the list. */
+async function coHostRole(eventId: string, userId: string): Promise<CoHostRole | null> {
   const { data } = await supabaseAdmin
     .from("event_hosts")
-    .select("user_id")
+    .select("role")
     .eq("event_id", eventId)
     .eq("user_id", userId)
     .maybeSingle();
-  return Boolean(data);
+  return data ? readCoHostRole(data.role) : null;
 }
 
 /**
- * The event, if the user can manage it: its owner or a co-host. Null
- * otherwise, and for events that don't exist. Managing a registry the event
- * links to doesn't count: linking a list shows it to guests and gives nobody
- * rights over anything.
+ * The event, if the user hosts it: its owner or a co-host, with their role
+ * (src/lib/event-host-roles.ts). Null otherwise, and for events that don't
+ * exist. Managing a registry the event links to doesn't count: linking a list
+ * shows it to guests and gives nobody rights over anything.
+ *
+ * A co-host who can only view gets the event too, so check `canEdit` before
+ * changing anything.
  */
 export async function getEventForManager(
   eventId: string,
   userId: string,
-): Promise<{ event: EventDetails; isOwner: boolean } | null> {
+): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole; canEdit: boolean } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(eventId)) return null;
   const { data: event } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
   if (!event) return null;
-  if (event.owner_id === userId) return { event: event as EventDetails, isOwner: true };
-  if (await isCoHost(eventId, userId)) return { event: event as EventDetails, isOwner: false };
-  return null;
+  if (event.owner_id === userId) return { event: event as EventDetails, isOwner: true, role: "owner", canEdit: true };
+  const role = await coHostRole(eventId, userId);
+  if (!role) return null;
+  return { event: event as EventDetails, isOwner: false, role, canEdit: canEditEvent(role) };
+}
+
+/** The event, only if the user can change it: its owner or a co-host who can edit. */
+export async function getEventForEditor(
+  eventId: string,
+  userId: string,
+): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole } | null> {
+  const found = await getEventForManager(eventId, userId);
+  return found?.canEdit ? found : null;
 }
 
 export async function getEventGuests(eventId: string): Promise<EventGuest[]> {
@@ -554,15 +568,31 @@ export interface EventHost {
   userId: string;
   name: string;
   isOwner: boolean;
+  /** "owner" for the owner, or the co-host's role. */
+  role: EventHostRole;
 }
 
 /** The owner and co-hosts, owner first. */
 export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">): Promise<EventHost[]> {
-  const { data: rows } = await supabaseAdmin.from("event_hosts").select("user_id, created_at").eq("event_id", event.id).order("created_at");
-  const ids = [event.owner_id, ...(rows || []).map((r) => r.user_id as string)];
+  const { data: rows } = await supabaseAdmin
+    .from("event_hosts")
+    .select("user_id, role, created_at")
+    .eq("event_id", event.id)
+    .order("created_at");
+  const coHosts = (rows || []).filter((r) => r.user_id !== event.owner_id);
+  const ids = [event.owner_id, ...coHosts.map((r) => r.user_id as string)];
+  const roles = new Map<string, EventHostRole>([
+    [event.owner_id, "owner"],
+    ...coHosts.map((r) => [r.user_id as string, readCoHostRole(r.role)] as [string, EventHostRole]),
+  ]);
   const { data: profiles } = await supabaseAdmin.from("profiles").select("id, full_name").in("id", ids);
   const names = new Map((profiles || []).map((p) => [p.id as string, (p.full_name as string | null)?.trim() || "Someone"]));
-  return ids.map((id) => ({ userId: id, name: names.get(id) ?? "Someone", isOwner: id === event.owner_id }));
+  return ids.map((id) => ({
+    userId: id,
+    name: names.get(id) ?? "Someone",
+    isOwner: id === event.owner_id,
+    role: roles.get(id) ?? "edit",
+  }));
 }
 
 export interface HostInvite {
@@ -570,17 +600,18 @@ export interface HostInvite {
   email: string | null;
   token: string;
   expires_at: string;
+  role: CoHostRole;
 }
 
 /** Co-host invitations that haven't expired. */
 export async function getHostInvites(eventId: string): Promise<HostInvite[]> {
   const { data } = await supabaseAdmin
     .from("event_host_invites")
-    .select("id, email, token, expires_at")
+    .select("id, email, token, expires_at, role")
     .eq("event_id", eventId)
     .gt("expires_at", new Date().toISOString())
     .order("created_at");
-  return (data || []) as HostInvite[];
+  return (data || []).map((row) => ({ ...row, role: readCoHostRole(row.role) })) as HostInvite[];
 }
 
 // ── Gift exchanges ───────────────────────────────────────────

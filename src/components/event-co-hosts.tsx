@@ -2,23 +2,44 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Link2, Loader2, LogOut, UserMinus, UserPlus, X } from "lucide-react";
+import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, UserMinus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
-import { RowActionsMenu } from "@/components/row-actions-menu";
-import { createCoHostLink, inviteCoHost, removeCoHost, revokeCoHostInvite } from "@/lib/actions/events";
+import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import { SelectField } from "@/components/base/select/select-field";
+import {
+  createCoHostLink,
+  handOffEvent,
+  inviteCoHost,
+  removeCoHost,
+  revokeCoHostInvite,
+  setCoHostRole,
+} from "@/lib/actions/events";
 import { isEmail } from "@/lib/events";
+import {
+  CO_HOST_ROLES,
+  canEditEvent,
+  canLeave,
+  canManageHost,
+  coHostRoleLabel,
+  handOffWarning,
+  readCoHostRole,
+  type CoHostRole,
+  type EventHostRole,
+} from "@/lib/event-host-roles";
 
 type ActionResult = { error: string | null };
 
 export interface CoHostActions {
-  invite: (eventId: string, email: string) => Promise<ActionResult>;
-  createLink: (eventId: string) => Promise<ActionResult & { token?: string }>;
+  invite: (eventId: string, email: string, role: CoHostRole) => Promise<ActionResult>;
+  createLink: (eventId: string, role: CoHostRole) => Promise<ActionResult & { token?: string }>;
   revoke: (eventId: string, inviteId: string) => Promise<ActionResult>;
   remove: (eventId: string, userId: string) => Promise<ActionResult>;
+  setRole: (eventId: string, userId: string, role: CoHostRole) => Promise<ActionResult>;
+  handOff: (eventId: string, userId: string) => Promise<ActionResult>;
 }
 
 const DEFAULT_ACTIONS: CoHostActions = {
@@ -26,33 +47,63 @@ const DEFAULT_ACTIONS: CoHostActions = {
   createLink: createCoHostLink,
   revoke: revokeCoHostInvite,
   remove: removeCoHost,
+  setRole: setCoHostRole,
+  handOff: handOffEvent,
 };
 
 export interface EventCoHostsProps {
   eventId: string;
-  hosts: { userId: string; name: string; isOwner: boolean }[];
-  invites: { id: string; email: string | null; expires_at: string }[];
+  hosts: { userId: string; name: string; isOwner: boolean; role?: EventHostRole }[];
+  invites: { id: string; email: string | null; expires_at: string; role?: CoHostRole }[];
   viewerId: string;
   actions?: Partial<CoHostActions>;
 }
 
+/** A host's role, for a server from before roles, where every co-host could edit. */
+function roleOf(host: { isOwner: boolean; role?: EventHostRole }): EventHostRole {
+  return host.isOwner ? "owner" : readCoHostRole(host.role);
+}
+
 /**
- * Who hosts the event, and inviting more co-hosts. On the host's event page.
- * Removing a co-host, leaving and taking back an invitation are in each row's
- * "…" menu, so they can't be clicked by accident. Removing and leaving ask first.
+ * Who hosts the event, what each co-host can do, and inviting more. On the
+ * host's event page. Changing a co-host's role, handing them the event,
+ * removing them, leaving and taking back an invitation are in each row's
+ * "…" menu, so they can't be clicked by accident. Handing off, removing and
+ * leaving ask first. A co-host who can only view sees the hosts and can leave.
  */
 export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overrides }: EventCoHostsProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState<CoHostRole>("edit");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
-  const viewerIsOwner = hosts.some((h) => h.isOwner && h.userId === viewerId);
+  const viewerHost = hosts.find((h) => h.userId === viewerId);
+  const viewerRole: EventHostRole | null = viewerHost ? roleOf(viewerHost) : null;
+  const canInvite = canEditEvent(viewerRole);
   // The co-host whose removal (or the viewer's own leaving) waits for a yes.
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
   const [removeError, setRemoveError] = useState("");
   const leaving = removing?.userId === viewerId;
+  // The co-host the owner is about to hand the event to.
+  const [handingTo, setHandingTo] = useState<{ userId: string; name: string } | null>(null);
+  const [handOffError, setHandOffError] = useState("");
+
+  const confirmHandOff = async () => {
+    if (!handingTo) return;
+    setBusy(true);
+    setHandOffError("");
+    const result = await actions.handOff(eventId, handingTo.userId);
+    setBusy(false);
+    if (result.error) {
+      setHandOffError(result.error);
+      return;
+    }
+    toast.success(`${handingTo.name} is the owner now`);
+    setHandingTo(null);
+    router.refresh();
+  };
 
   const confirmRemove = async () => {
     if (!removing) return;
@@ -89,13 +140,13 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
       setError("That email address doesn't look right.");
       return;
     }
-    if (await run(() => actions.invite(eventId, address), `Invited ${address} to co-host`)) setEmail("");
+    if (await run(() => actions.invite(eventId, address, role), `Invited ${address} to co-host`)) setEmail("");
   };
 
   const copyLink = async () => {
     setBusy(true);
     setError("");
-    const result = await actions.createLink(eventId);
+    const result = await actions.createLink(eventId, role);
     setBusy(false);
     if (result.error || !result.token) {
       setError(result.error ?? "The link wasn't made. Try again.");
@@ -116,82 +167,113 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
   return (
     <Card className="py-0">
       <CardContent className="flex flex-col gap-3 p-4">
-        <div>
-          <h2 className="font-medium text-primary">Hosts</h2>
-          <p className="text-sm text-tertiary">Co-hosts can edit the event and manage guests.</p>
-        </div>
+        <h2 className="font-medium text-primary">Hosts</h2>
         <ul className="flex flex-col gap-1.5">
-          {hosts.map((host) => (
-            <li key={host.userId} className="flex items-center justify-between gap-2 text-sm">
-              <span className="min-w-0 truncate text-primary">
-                {host.name}
-                {host.userId === viewerId ? " (you)" : ""}
-                {host.isOwner && <span className="text-tertiary"> · made the event</span>}
-              </span>
-              {!host.isOwner && (viewerIsOwner || host.userId === viewerId) && (
+          {hosts.map((host) => {
+            const hostRole = roleOf(host);
+            const isViewer = host.userId === viewerId;
+            const manage = canManageHost(viewerRole, { isOwner: host.isOwner, isViewer });
+            const menu: RowAction[] = manage
+              ? [
+                  hostRole === "view"
+                    ? { id: "edit", label: "Let them edit", icon: Pencil }
+                    : { id: "view", label: "Change to view only", icon: Eye },
+                  { id: "handoff", label: "Make owner", icon: Crown },
+                  { id: "remove", label: "Remove co-host", icon: UserMinus, destructive: true },
+                ]
+              : isViewer && canLeave(viewerRole)
+                ? [{ id: "remove", label: "Leave this event", icon: LogOut, destructive: true }]
+                : [];
+            return (
+              <li key={host.userId} className="flex items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 truncate text-primary">
+                  {host.name}
+                  {isViewer ? " (you)" : ""}
+                  <span className="text-tertiary"> · {host.isOwner ? "Owner" : coHostRoleLabel(readCoHostRole(host.role))}</span>
+                </span>
                 <RowActionsMenu
-                  label={`More actions for ${host.userId === viewerId ? "you" : host.name}`}
+                  label={`More actions for ${isViewer ? "you" : host.name}`}
                   disabled={busy}
-                  actions={[
-                    host.userId === viewerId
-                      ? { id: "remove", label: "Leave this event", icon: LogOut, destructive: true }
-                      : { id: "remove", label: "Remove co-host", icon: UserMinus, destructive: true },
-                  ]}
-                  onAction={() => {
-                    setRemoveError("");
-                    setRemoving({ userId: host.userId, name: host.name });
+                  actions={menu}
+                  onAction={(id) => {
+                    if (id === "edit" || id === "view") {
+                      void run(
+                        () => actions.setRole(eventId, host.userId, id),
+                        id === "view" ? `${host.name} can only view now` : `${host.name} can edit now`,
+                      );
+                    } else if (id === "handoff") {
+                      setHandOffError("");
+                      setHandingTo({ userId: host.userId, name: host.name });
+                    } else {
+                      setRemoveError("");
+                      setRemoving({ userId: host.userId, name: host.name });
+                    }
                   }}
+                />
+              </li>
+            );
+          })}
+          {invites.map((pending) => (
+            <li key={pending.id} className="flex items-center justify-between gap-2 text-sm">
+              <span className="flex min-w-0 flex-col text-tertiary">
+                <span className="truncate">{pending.email ?? "Shared link"}</span>
+                <span className="text-xs">Invited · {coHostRoleLabel(readCoHostRole(pending.role))}</span>
+              </span>
+              {canInvite && (
+                <RowActionsMenu
+                  label={`More actions for the invitation${pending.email ? ` to ${pending.email}` : ""}`}
+                  disabled={busy}
+                  actions={[{ id: "revoke", label: "Cancel invitation", icon: X, destructive: true }]}
+                  onAction={() => run(() => actions.revoke(eventId, pending.id))}
                 />
               )}
             </li>
           ))}
-          {invites.map((pending) => (
-            <li key={pending.id} className="flex items-center justify-between gap-2 text-sm">
-              <span className="min-w-0 truncate text-tertiary">
-                {pending.email ?? "Shared link"} · invited
-              </span>
-              <RowActionsMenu
-                label={`More actions for the invitation${pending.email ? ` to ${pending.email}` : ""}`}
-                disabled={busy}
-                actions={[{ id: "revoke", label: "Cancel invitation", icon: X, destructive: true }]}
-                onAction={() => run(() => actions.revoke(eventId, pending.id))}
-              />
-            </li>
-          ))}
         </ul>
-        <form onSubmit={invite} className="flex items-end gap-2">
-          <div className="min-w-0 flex-1">
-            <Input
-              label="Invite a co-host"
-              type="email"
-              value={email}
-              onChange={(value) => {
-                setEmail(value);
-                setError("");
-              }}
-              placeholder="their@email.com"
-              autoComplete="off"
-            />
-          </div>
-          <Button
-            type="submit"
-            variant="outline"
-            className="h-10 shrink-0"
-            disabled={busy || !email.trim()}
-            aria-label="Send co-host invitation"
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
-          </Button>
-        </form>
-        <button
-          type="button"
-          onClick={copyLink}
-          disabled={busy}
-          className="inline-flex cursor-pointer items-center gap-1.5 self-start text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
-        >
-          {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
-          {copied ? "Copied" : "Copy co-host link"}
-        </button>
+        {canInvite && (
+          <>
+            <form onSubmit={invite} className="flex flex-col gap-2">
+              <Input
+                label="Invite a co-host"
+                type="email"
+                value={email}
+                onChange={(value) => {
+                  setEmail(value);
+                  setError("");
+                }}
+                placeholder="their@email.com"
+                autoComplete="off"
+              />
+              <div className="flex items-center gap-2">
+                <SelectField
+                  aria-label="What co-hosts you invite can do"
+                  value={role}
+                  onChange={(value) => setRole(readCoHostRole(value))}
+                  options={CO_HOST_ROLES}
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="h-10 shrink-0"
+                  disabled={busy || !email.trim()}
+                  aria-label="Send co-host invitation"
+                >
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
+                </Button>
+              </div>
+            </form>
+            <button
+              type="button"
+              onClick={copyLink}
+              disabled={busy}
+              className="inline-flex cursor-pointer items-center gap-1.5 self-start text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
+            >
+              {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
+              {copied ? "Copied" : "Copy co-host link"}
+            </button>
+          </>
+        )}
         {error && (
           <p role="alert" className="text-sm text-error-primary">
             {error}
@@ -204,13 +286,24 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
         title={leaving ? "Leave this event?" : `Remove ${removing?.name ?? ""} as a co-host?`}
         description={
           leaving
-            ? "You'll stop seeing the event's guest list and RSVPs, and can't edit it. The owner can invite you again."
-            : "They'll stop seeing the event's guest list and RSVPs, and can't edit it. You can invite them again."
+            ? "You'll stop seeing the event's guest list and RSVPs. The owner can invite you again."
+            : "They'll stop seeing the event's guest list and RSVPs. You can invite them again."
         }
         confirmLabel={leaving ? "Leave" : "Remove"}
         working={busy}
         error={removeError}
         onConfirm={confirmRemove}
+      />
+      <ConfirmActionDialog
+        open={handingTo !== null}
+        onOpenChange={(open) => !open && setHandingTo(null)}
+        title={`Make ${handingTo?.name ?? ""} the owner?`}
+        description={handOffWarning(handingTo?.name ?? "")}
+        confirmLabel="Make owner"
+        destructive={false}
+        working={busy}
+        error={handOffError}
+        onConfirm={confirmHandOff}
       />
     </Card>
   );
