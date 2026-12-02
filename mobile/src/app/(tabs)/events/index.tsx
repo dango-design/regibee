@@ -268,6 +268,9 @@ const REPLY_PILLS: Record<RsvpStatus, { tone: "neutral" | "tint" | "success" | "
   no: { tone: "neutral", icon: "close" },
   pending: { tone: "tint", icon: "mail" },
   waitlist: { tone: "accent", icon: "hourglass" },
+  // The server leaves requests to join off the Events tab. These keep the type whole.
+  requested: { tone: "neutral", icon: "hourglass" },
+  declined: { tone: "neutral", icon: "close" },
 };
 
 /**

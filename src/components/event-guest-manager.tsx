@@ -50,6 +50,7 @@ import { answerLabel, answerLines, mealCounts, storedAnswers, type RsvpQuestion 
 import { cx } from "@/lib/utils/cx";
 import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
+import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
 import { markTextInvited } from "@/lib/actions/events";
 
 type ActionResult = { error: string | null };
@@ -97,6 +98,10 @@ export interface EventGuestManagerProps {
   eventId: string;
   eventSlug: string;
   guests: EventGuest[];
+  /** Requests to join, waiting or declined, shown above the list (JoinRequests). */
+  requests?: EventGuest[];
+  /** Stand-ins for approving and declining requests, for stories and the demo. */
+  requestActions?: Partial<JoinRequestActions>;
   maxPartySize: number;
   /** Where guests' replies to the email go: the signed-in host's address. */
   replyToEmail: string | null;
@@ -150,6 +155,9 @@ const STATUS_STYLES: Record<RsvpStatus, string> = {
   no: "bg-secondary text-tertiary",
   pending: "bg-brand-primary text-brand-secondary",
   waitlist: "bg-sunshine-50 dark:bg-sunshine-400/10 text-sunshine-900 dark:text-sunshine-200 ring-1 ring-inset ring-sunshine-300 dark:ring-sunshine-400/30",
+  // Requests show in JoinRequests, not on the list.
+  requested: "bg-brand-primary text-brand-secondary",
+  declined: "bg-secondary text-tertiary",
 };
 
 function formatShortDate(iso: string) {
@@ -226,6 +234,8 @@ export function EventGuestManager({
   eventId,
   eventSlug,
   guests,
+  requests = [],
+  requestActions,
   maxPartySize,
   replyToEmail,
   origin,
@@ -669,6 +679,16 @@ export function EventGuestManager({
 
       {!readOnly && addFirst && addSection}
 
+      <JoinRequests
+        eventId={eventId}
+        requests={requests}
+        maxPartySize={maxPartySize}
+        askKids={askKids}
+        questions={questions}
+        actions={requestActions}
+        readOnly={readOnly}
+      />
+
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -698,7 +718,7 @@ export function EventGuestManager({
         {guests.length > 0 && (
           <div role="group" aria-label="Show" className="mt-3 flex flex-wrap gap-2">
             {(["all", "yes", "maybe", ...(summary.waitlist > 0 ? ["waitlist"] : []), "no", "pending"] as Filter[]).map((value) => {
-              const count = value === "all" ? guests.length : summary[value];
+              const count = value === "all" ? guests.length : value === "declined" ? 0 : summary[value];
               return (
                 <button
                   key={value}

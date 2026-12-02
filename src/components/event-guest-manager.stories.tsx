@@ -7,6 +7,7 @@ import {
   sampleExchangeEvent,
   sampleExchangeGuests,
   sampleGuests,
+  sampleJoinRequests,
   samplePotluckSheet,
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
@@ -415,5 +416,29 @@ export const FollowingGuests: Story = {
     await userEvent.click(follow);
     await expect(args.followActions?.requestAction).toHaveBeenCalledWith("abcdefghjk");
     await expect(canvas.getAllByRole("button", { name: /^Requested / })).toHaveLength(2);
+  },
+};
+
+/**
+ * An event set to "Ask to join": requests sit above the guest list, each
+ * with Approve and Decline. A declined one folds away below and can still be
+ * approved.
+ */
+export const WithJoinRequests: Story = {
+  args: {
+    requests: sampleJoinRequests,
+    requestActions: {
+      approve: fn(async () => ({ error: null, status: "yes" as const })),
+      decline: ok,
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const requests = within(canvas.getByRole("region", { name: "Asking to join (2)" }));
+    await expect(requests.getByText("Going · 2")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Approve Shell Thropp" }));
+    await expect(args.requestActions?.approve).toHaveBeenCalledWith(sampleEvent.id, "r1");
+    await userEvent.click(canvas.getByRole("button", { name: /Declined \(1\)/ }));
+    await expect(canvas.getByRole("button", { name: "Approve Avaric Tenmeadows" })).toBeVisible();
   },
 };

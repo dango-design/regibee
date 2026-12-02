@@ -74,6 +74,7 @@ export default async function PublicEventPage({
           calendar={page.calendar}
           signup={page.signup}
           addressHidden={page.addressHidden}
+          detailsHidden={page.detailsHidden}
           updates={page.updates}
           replyCta={invitationReplyCta(rsvp)}
           today={dateIn(page.event.time_zone)}
@@ -105,6 +106,7 @@ export default async function PublicEventPage({
                 token={guestToken}
                 guest={rsvp.guest}
                 openRsvp={rsvp.openRsvp}
+                askToJoin={rsvp.askToJoin}
                 maxPartySize={rsvp.maxPartySize}
                 askKids={rsvp.askKids}
                 exchange={rsvp.exchange}

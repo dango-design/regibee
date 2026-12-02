@@ -34,6 +34,8 @@ export interface EventStepValues {
   message: string;
   maxPartySize: number;
   openRsvp: boolean;
+  /** With openRsvp, people on the plain link ask to join (joinMode in event-rsvp-rules.ts). */
+  askToJoin?: boolean;
   rsvpBy: string;
 }
 
@@ -129,7 +131,7 @@ export function eventStepSummaries(values: EventStepValues, occasionLabel: strin
     invitation: join([values.hasPicture && "Picture", values.hostedBy.trim() && `Hosted by ${values.hostedBy.trim()}`, values.message.trim()]) || "Skipped",
     rsvps: join([
       `${people === 1 ? "1 person" : `${people} people`} per RSVP`,
-      values.openRsvp ? "anyone with the link can RSVP" : "invited guests only",
+      values.openRsvp ? (values.askToJoin ? "people ask to join" : "anyone with the link can RSVP") : "invited guests only",
       values.rsvpBy && `reply by ${formatStepDate(values.rsvpBy)}`,
     ]),
   };
