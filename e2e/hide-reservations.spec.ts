@@ -110,9 +110,9 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   const hideBox = page.getByRole("checkbox", { name: "Hide what's been reserved from me" });
   await expect(hideBox).toBeChecked();
   await waitForReact(hideBox);
+  // Unticking it saves it.
   await hideBox.click({ force: true });
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Saved!" })).toBeVisible();
+  await expect(page.locator("#reservations").getByText("Saved", { exact: true })).toBeVisible();
   expect(await settingsOf(registry.id)).toMatchObject({ hide_reservations: false, hide_reservations_source: "owner" });
   await page.goto(`/dashboard/registry/${registry.id}`);
   await expect(page.getByText("Gifted by Glinda Guest")).toBeVisible();

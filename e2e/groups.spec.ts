@@ -184,8 +184,8 @@ test("a private wishlist shared with a group shows to its members only", async (
   await rosePage.goto(`/dashboard/registry/${registry.id}/settings`);
   const familyBox = rosePage.getByRole("checkbox", { name: /The Chens/ });
   await waitForReact(familyBox);
+  // Ticking the box saves it.
   await familyBox.click({ force: true });
-  await rosePage.getByRole("button", { name: "Save groups" }).click();
   await expect.poll(async () => (await db.from("registry_groups").select("group_id").eq("registry_id", registry.id)).data).toEqual([
     { group_id: family!.id },
   ]);

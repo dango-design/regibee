@@ -15,6 +15,7 @@ import {
   giftPlanRows,
   giftPlansFor,
   listTint,
+  listNounFor,
   listTitleFor,
   occasionFor,
   offersGiftExchange,
@@ -219,4 +220,13 @@ test("an invitation counts down to its day, and stops once it has passed", () =>
 test("every occasion is in exactly one of the picker's groups", () => {
   const grouped = OCCASION_GROUPS.flatMap((group) => group.ids);
   assert.deepEqual([...grouped].sort(), [...OCCASION_IDS].sort());
+});
+
+test("each kind of list has its own name", () => {
+  assert.equal(listNounFor("baby", null), "baby registry");
+  assert.equal(listNounFor("personal", "birthday"), "birthday wishlist");
+  assert.equal(listNounFor("personal", "christmas"), "Christmas list");
+  assert.equal(listNounFor("personal", "wedding"), "wedding registry");
+  assert.equal(listNounFor("personal", "other"), "wishlist");
+  assert.equal(listNounFor("personal", null), "wishlist");
 });

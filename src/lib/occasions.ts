@@ -352,6 +352,19 @@ export function listTint(registryType: "baby" | "personal", eventType: ListOccas
   return "teal";
 }
 
+/**
+ * What a kind of list is called, like "baby registry", "birthday wishlist"
+ * or "Christmas list", for words such as "Baby registry settings". A list
+ * with no occasion is a "wishlist".
+ */
+export function listNounFor(registryType: "baby" | "personal" | null | undefined, eventType: ListOccasion | null | undefined): string {
+  if (registryType !== "personal") return BABY_LIST.noun;
+  const match = (OCCASIONS as readonly Occasion[]).find(
+    (o) => o.list.registryType === "personal" && o.list.eventType === eventType,
+  );
+  return match?.list.noun ?? WISHLIST.noun;
+}
+
 /** A gift list's title for a person or people, like "Remi's Baby Registry". */
 export function listTitleFor(occasion: Occasion, name: string): string {
   const noun = occasion.list.noun.replace(/(^|\s)\S/g, (c) => c.toUpperCase());

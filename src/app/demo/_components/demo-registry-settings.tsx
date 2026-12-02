@@ -22,6 +22,7 @@ import { StoreRegistriesCard } from "@/components/store-registries-card";
 import { DEMO_ME } from "@/lib/demo-people";
 import { demoRegistryPath, findDemoRegistry, type DemoManager } from "@/lib/demo-registries";
 import { copyForRegistry } from "@/lib/registry-copy";
+import { listNounFor } from "@/lib/occasions";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { useDemoToday } from "../demo-today";
 import { DemoOwnerShell } from "./demo-shell";
@@ -38,7 +39,7 @@ import { cx } from "@/lib/utils/cx";
 
 type Invite = { id: string; email: string | null; maxUses: number | null; expires: string };
 
-/** "Saving...", then "Saved!" for two seconds. Nothing is saved. */
+/** "Saving...", then "Saved" for two seconds. Nothing is saved. */
 function useFakeSave() {
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const save = async () => {
@@ -47,7 +48,7 @@ function useFakeSave() {
     setState("saved");
     setTimeout(() => setState("idle"), 2000);
   };
-  const label = (idle: string) => (state === "saving" ? "Saving..." : state === "saved" ? "Saved!" : idle);
+  const label = (idle: string) => (state === "saving" ? "Saving..." : state === "saved" ? "Saved" : idle);
   return { save, saving: state === "saving", label };
 }
 
@@ -68,6 +69,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
   const registry = findDemoRegistry(today, { id: registryId });
   if (!registry || registry.owner.public_id !== DEMO_ME.public_id) notFound();
   const copy = copyForRegistry(registry);
+  const noun = listNounFor(registry.registry_type, registry.event_type);
   const general = useFakeSave();
   const zip = useFakeSave();
   const payment = useFakeSave();
@@ -112,15 +114,15 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
 
   // The sections the real page shows to an owner, minus the ones the demo leaves out.
   const sections: (PageSection & { id: RegistrySettingsSection })[] = [
-    { id: "general", label: "General" },
+    { id: "general", label: "Details" },
     { id: "sharing", label: "Sharing" },
     { id: "categories", label: "Categories" },
-    { id: "location", label: "Location" },
+    { id: "location", label: "Sales tax" },
     { id: "payment-methods", label: "Payment methods" },
     { id: "shipping-address", label: "Shipping address" },
     ...(registry.registry_type === "baby" ? [{ id: "store-registries" as const, label: "Your store registries" }] : []),
     { id: "managers", label: "Managers" },
-    { id: "delete-registry", label: "Delete registry" },
+    { id: "delete-registry", label: `Delete ${noun}` },
   ];
 
   return (
@@ -132,7 +134,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
-          <h1 className="text-2xl font-bold">Registry Settings</h1>
+          <h1 className="text-2xl font-bold">{noun.charAt(0).toUpperCase() + noun.slice(1)} settings</h1>
         </div>
 
         <div className={SECTION_NAV_GRID}>
@@ -140,7 +142,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
           <div className="space-y-6">
             <Card id="general" className={SECTION_SCROLL_MARGIN}>
               <CardHeader>
-                <SectionTitle sectionId="general">General</SectionTitle>
+                <SectionTitle sectionId="general">Details</SectionTitle>
               </CardHeader>
               <CardContent>
                 <div className="mb-6 flex items-center gap-4">
@@ -159,7 +161,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                     </span>
                   )}
                   <div className="min-w-0 space-y-2">
-                    <p className="text-sm font-medium text-secondary">Registry photo</p>
+                    <p className="text-sm font-medium text-secondary">Photo</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <PhotoUploadButton
                         label={photoUrl ? "Change photo" : "Upload photo"}
@@ -191,7 +193,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                     type="date"
                     defaultValue={registry.event_date || ""}
                   />
-                  <TextArea label="Welcome Message" name="description" defaultValue={registry.description || ""} rows={3} />
+                  <TextArea label="Welcome message" name="description" defaultValue={registry.description || ""} rows={3} />
 
                   <div id="sharing" className={cx("space-y-4 border-t border-secondary pt-4", SECTION_SCROLL_MARGIN)}>
                     <SectionTitle sectionId="sharing" className="font-sans text-md font-semibold tracking-normal text-primary">
@@ -220,7 +222,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                   </div>
 
                   <Button type="submit" disabled={general.saving}>
-                    {general.label("Save changes")}
+                    {general.label("Save")}
                   </Button>
                 </form>
               </CardContent>
@@ -247,13 +249,13 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
 
             <Card id="location" className={SECTION_SCROLL_MARGIN}>
               <CardHeader>
-                <SectionTitle sectionId="location">Location</SectionTitle>
+                <SectionTitle sectionId="location">Sales tax</SectionTitle>
                 <CardDescription>Used to estimate sales tax.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={submitWith(zip.save)} className="space-y-4">
                   <Input
-                    label="Zip Code"
+                    label="Zip code"
                     name="zipCode"
                     placeholder="e.g., 90210"
                     defaultValue={registry.settings.zip_code || ""}
@@ -265,7 +267,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                     label="Add estimated sales tax to prices"
                   />
                   <Button type="submit" disabled={zip.saving}>
-                    {zip.label("Save location")}
+                    {zip.label("Save")}
                   </Button>
                 </form>
               </CardContent>
@@ -292,7 +294,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                     defaultValue={pm?.zelle || ""}
                   />
                   <Button type="submit" disabled={payment.saving}>
-                    {payment.label("Save payment methods")}
+                    {payment.label("Save")}
                   </Button>
                 </form>
               </CardContent>
@@ -312,7 +314,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                     rows={3}
                   />
                   <Button type="submit" disabled={address.saving}>
-                    {address.label("Save address")}
+                    {address.label("Save")}
                   </Button>
                 </form>
               </CardContent>
@@ -387,7 +389,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                       />
                     </div>
                     <Button type="submit" disabled={!inviteEmail.trim()} className="shrink-0">
-                      {inviteSent ? "Sent!" : "Send Invite"}
+                      {inviteSent ? "Sent" : "Send invite"}
                     </Button>
                   </form>
                 </div>
@@ -397,7 +399,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                 <div className="space-y-2">
                   <h3 className="flex items-center gap-1.5 text-sm font-medium text-secondary">
                     <LinkIcon className="h-4 w-4" />
-                    Generate invite link
+                    Invite link
                   </h3>
                   <div className="flex gap-2 items-end">
                     <SelectField
@@ -473,15 +475,15 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                   sectionId="delete-registry"
                   className="font-sans leading-none font-semibold tracking-normal text-error-primary"
                 >
-                  Delete registry
+                  Delete {noun}
                 </SectionTitle>
               </CardHeader>
               <CardContent>
                 <Button
                   variant="destructive"
-                  onClick={() => alert("This is a demo, so the registry can't be deleted.")}
+                  onClick={() => alert(`This is a demo, so the ${noun} can't be deleted.`)}
                 >
-                  Delete registry
+                  Delete {noun}
                 </Button>
               </CardContent>
             </Card>

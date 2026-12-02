@@ -1,18 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { Clock } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SECTION_SCROLL_MARGIN, SectionTitle } from "@/components/section-nav";
-import { SelectField } from "@/components/base/select/select-field";
+import { ChoiceList, SaveNote, SettingRow, useSaveStatus } from "@/components/setting-row";
 import { setGiftHold } from "@/lib/actions/registry";
 import { GIFT_HOLD_CHOICES, holdLength } from "@/lib/gifts";
 
-const OPTIONS = GIFT_HOLD_CHOICES.map((hours) => ({ value: String(hours), label: holdLength(hours) }));
+const CHOICES = GIFT_HOLD_CHOICES.map((hours) => ({ value: String(hours), label: holdLength(hours) }));
 
 /**
  * The registry settings card for how long a reservation holds an item
  * (GIFT_HOLD_CHOICES in src/lib/gifts.ts). Any manager can change it. It
- * saves as soon as a choice is picked.
+ * shows the length, and Change opens the choices. It saves as soon as one is
+ * picked.
  */
 export function GiftHoldCard({
   registryId,
@@ -26,23 +28,16 @@ export function GiftHoldCard({
   saveAction?: (registryId: string, hours: number) => Promise<{ error: string | null }>;
 }) {
   const [value, setValue] = useState(String(hours));
-  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
-  const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const save = useSaveStatus();
 
   async function choose(next: string) {
+    setOpen(false);
+    if (next === value) return;
     const previous = value;
     setValue(next);
-    setError("");
-    setStatus("saving");
-    const result = await saveAction(registryId, Number(next));
-    if (result.error) {
-      setValue(previous);
-      setError(result.error);
-      setStatus("idle");
-      return;
-    }
-    setStatus("saved");
-    setTimeout(() => setStatus("idle"), 2000);
+    const ok = await save.run(() => saveAction(registryId, Number(next)));
+    if (!ok) setValue(previous);
   }
 
   return (
@@ -51,23 +46,18 @@ export function GiftHoldCard({
       <CardHeader>
         <SectionTitle sectionId="gift-hold">Reserved gifts</SectionTitle>
       </CardHeader>
-      <CardContent className="space-y-2">
-        <SelectField
+      <CardContent className="space-y-1">
+        <SettingRow
           label="Hold a reserved gift for"
+          value={holdLength(Number(value))}
+          icon={Clock}
           hint="If the guest doesn't say they bought it by then, it goes back on the list."
-          value={value}
-          onChange={choose}
-          options={OPTIONS}
-          disabled={status === "saving"}
-          className="max-w-xs"
-        />
-        {error ? (
-          <p className="text-sm text-error-primary">{error}</p>
-        ) : (
-          <p className="text-sm text-tertiary" aria-live="polite">
-            {status === "saving" ? "Saving..." : status === "saved" ? "Saved" : " "}
-          </p>
-        )}
+          open={open}
+          onOpenChange={setOpen}
+        >
+          <ChoiceList label="Hold a reserved gift for" choices={CHOICES} value={value} onChoose={choose} />
+        </SettingRow>
+        <SaveNote status={save.status} error={save.error} />
       </CardContent>
     </Card>
   );

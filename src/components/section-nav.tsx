@@ -205,6 +205,26 @@ export function SectionNav({
     aliases,
   );
   const listRef = useRef<HTMLUListElement>(null);
+  // In the row of links below lg, which sides have more links out of view.
+  // A fade shows on that side, so the row reads as one that scrolls.
+  const [more, setMore] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => {
+      const max = list.scrollWidth - list.clientWidth;
+      const next = { left: list.scrollLeft > 2, right: max > 2 && list.scrollLeft < max - 2 };
+      setMore((current) => (current.left === next.left && current.right === next.right ? current : next));
+    };
+    measure();
+    list.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      list.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [sections.length]);
 
   // In the row of links, bring the current one into view.
   useEffect(() => {
@@ -263,6 +283,20 @@ export function SectionNav({
           );
         })}
       </ul>
+      <span
+        aria-hidden="true"
+        className={cx(
+          "pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-primary to-transparent transition-opacity lg:hidden",
+          more.left ? "opacity-100" : "opacity-0",
+        )}
+      />
+      <span
+        aria-hidden="true"
+        className={cx(
+          "pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-primary to-transparent transition-opacity lg:hidden",
+          more.right ? "opacity-100" : "opacity-0",
+        )}
+      />
     </nav>
   );
 }

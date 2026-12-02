@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { SECTION_SCROLL_MARGIN, SectionTitle } from "@/components/section-nav";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { SaveNote, useSaveStatus } from "@/components/setting-row";
 import { getRegistryGroupChoices, setRegistryGroups } from "@/lib/actions/groups";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
 
@@ -16,6 +16,7 @@ type SaveAction = (registryId: string, groupIds: string[]) => Promise<{ error: s
  * "Share with a group" on a list's Settings page, for its owner. People in
  * the chosen groups who have an account see the list on their Following
  * page, as approved followers do, even when it's private (src/lib/groups.ts).
+ * Each box saves as soon as it's ticked.
  */
 export function RegistryGroupsCard({
   registryId,
@@ -37,9 +38,8 @@ export function RegistryGroupsCard({
 }) {
   const [groups, setGroups] = useState<GroupSummary[] | null>(initial?.groups ?? null);
   const [chosen, setChosen] = useState<Set<string>>(new Set(initial?.sharedWith));
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const save = useSaveStatus();
 
   const preloaded = initial !== undefined;
   useEffect(() => {
@@ -48,7 +48,7 @@ export function RegistryGroupsCard({
     loadAction(registryId).then((result) => {
       if (!live) return;
       if (result.error !== null) {
-        setError(result.error);
+        setLoadError(result.error);
         setGroups([]);
         return;
       }
@@ -60,27 +60,14 @@ export function RegistryGroupsCard({
     };
   }, [registryId, loadAction, preloaded]);
 
-  const toggle = (groupId: string, on: boolean) => {
-    setSaved(false);
-    setChosen((current) => {
-      const next = new Set(current);
-      if (on) next.add(groupId);
-      else next.delete(groupId);
-      return next;
-    });
-  };
-
-  const save = async () => {
-    setSaving(true);
-    setError("");
-    const result = await saveAction(registryId, [...chosen]);
-    setSaving(false);
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const toggle = async (groupId: string, on: boolean) => {
+    const before = chosen;
+    const next = new Set(chosen);
+    if (on) next.add(groupId);
+    else next.delete(groupId);
+    setChosen(next);
+    const ok = await save.run(() => saveAction(registryId, [...next]));
+    if (!ok) setChosen(before);
   };
 
   return (
@@ -107,19 +94,16 @@ export function RegistryGroupsCard({
               <Checkbox
                 key={group.id}
                 isSelected={chosen.has(group.id)}
-                onChange={(on) => toggle(group.id, on)}
+                isDisabled={save.saving}
+                onChange={(on) => void toggle(group.id, on)}
                 label={group.name}
                 hint={memberCountLabel(group.memberCount)}
               />
             ))}
-            <div>
-              <Button type="button" onClick={save} disabled={saving}>
-                {saving ? "Saving..." : saved ? "Saved!" : "Save groups"}
-              </Button>
-            </div>
+            <SaveNote status={save.status} error={save.error} />
           </div>
         )}
-        {error && <p className="mt-2 text-sm text-error-primary">{error}</p>}
+        {loadError && <p className="mt-2 text-sm text-error-primary">{loadError}</p>}
       </CardContent>
     </Card>
   );

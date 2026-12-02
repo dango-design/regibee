@@ -93,8 +93,8 @@ test("an owner invites a co-parent by email, who signs in from the link and acce
   const inviteEmail = page.getByPlaceholder("coparent@example.com");
   await waitForReact(inviteEmail);
   await inviteEmail.fill(coparent.email);
-  await page.getByRole("button", { name: "Send Invite" }).click();
-  await expect(page.getByRole("button", { name: "Sent!" })).toBeVisible();
+  await page.getByRole("button", { name: "Send invite" }).click();
+  await expect(page.getByRole("button", { name: "Sent", exact: true })).toBeVisible();
 
   // Signed with the registry's names, "Remi & Max".
   const invite = await waitForEmail(coparent.email, `Remi & Max invited you to manage "${registry.title}"`);

@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SECTION_SCROLL_MARGIN, SectionTitle } from "@/components/section-nav";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { SaveNote, useSaveStatus } from "@/components/setting-row";
 import { updateReservationPrivacy } from "@/lib/actions/registry";
 import type { ReservationPrivacy } from "@/lib/gifts";
 
@@ -16,7 +16,8 @@ type SaveAction = (
 /**
  * The registry settings card for "Hide what's been reserved from me" and
  * "I keep this list for my child" (see src/lib/gifts.ts). Only the owner can
- * change them. Co-managers see what the owner chose.
+ * change them, and each saves as soon as it's ticked. Co-managers see what
+ * the owner chose.
  */
 export function ReservationPrivacyCard({
   registryId,
@@ -38,25 +39,23 @@ export function ReservationPrivacyCard({
 }) {
   const [hide, setHide] = useState(privacy.hide_reservations === true && !privacy.for_child);
   const [forChild, setForChild] = useState(Boolean(privacy.for_child));
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState("");
+  const save = useSaveStatus();
   const turnedOnByExchange =
     privacy.hide_reservations === true && privacy.hide_reservations_source === "exchange";
 
-  async function save() {
-    setSaving(true);
-    setError("");
-    const input = { hide: forChild ? false : hide, forChild };
-    const result = await saveAction(registryId, input);
-    setSaving(false);
-    if (result.error) {
-      setError(result.error);
+  async function change(next: { hide: boolean; forChild: boolean }) {
+    const before = { hide, forChild };
+    setHide(next.hide);
+    setForChild(next.forChild);
+    // A list kept for a child always shows what's been reserved.
+    const input = { hide: next.forChild ? false : next.hide, forChild: next.forChild };
+    const ok = await save.run(() => saveAction(registryId, input));
+    if (!ok) {
+      setHide(before.hide);
+      setForChild(before.forChild);
       return;
     }
     onSaved?.(input);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
   }
 
   const ownerHides = privacy.hide_reservations === true && !privacy.for_child;
@@ -72,11 +71,8 @@ export function ReservationPrivacyCard({
           <div className="space-y-4">
             <Checkbox
               isSelected={hide && !forChild}
-              isDisabled={forChild}
-              onChange={(value) => {
-                setHide(value);
-                setSaved(false);
-              }}
+              isDisabled={forChild || save.saving}
+              onChange={(value) => void change({ hide: value, forChild })}
               label="Hide what's been reserved from me"
               hint={
                 <>
@@ -88,18 +84,13 @@ export function ReservationPrivacyCard({
             {isPersonal && (
               <Checkbox
                 isSelected={forChild}
-                onChange={(value) => {
-                  setForChild(value);
-                  setSaved(false);
-                }}
+                isDisabled={save.saving}
+                onChange={(value) => void change({ hide, forChild: value })}
                 label="I keep this list for my child"
                 hint="You always see what's reserved, even in a gift exchange."
               />
             )}
-            {error && <p className="text-sm text-error-primary">{error}</p>}
-            <Button type="button" onClick={save} disabled={saving}>
-              {saving ? "Saving..." : saved ? "Saved!" : "Save"}
-            </Button>
+            <SaveNote status={save.status} error={save.error} />
           </div>
         ) : (
           <p className="text-sm text-secondary">

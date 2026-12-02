@@ -1,21 +1,19 @@
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DateRow } from "@/components/date-row";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
+import { ListAccessRows } from "@/components/list-access-rows";
 import { ProfileAudienceChips } from "@/components/profile-audience-chips";
-import { Button, Chip, Field, IconButton, Section, SwitchRow, Text } from "@/components/ui";
+import { Button, Chip, Field, IconButton, Section, Text } from "@/components/ui";
 import { errorMessage, useCreateRegistry } from "@/lib/data";
-import { formatEventDate, toYmd } from "@/lib/format";
-import { spacing, useTheme } from "@/lib/theme";
+import { spacing } from "@/lib/theme";
 import type { EventType, RegistryType } from "@/lib/types";
 import { pageContent } from "@/lib/layout";
 import {
   DEFAULT_LIST_VISIBILITY,
-  LIST_ACCESS,
-  LIST_VISIBILITIES,
   clampProfileAudience,
   defaultProfileAudience,
   type ListVisibility,
@@ -28,7 +26,6 @@ import { copyFor, REGISTRY_OCCASION_CHOICES } from "@shared/registry-copy";
 // same things in the same words, with the same defaults. Change both together.
 
 export default function NewRegistryScreen() {
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardFooter = useKeyboardFooter();
   const create = useCreateRegistry();
@@ -44,8 +41,8 @@ export default function NewRegistryScreen() {
   const [registryType, setRegistryType] = useState<RegistryType>(startType ?? "baby");
   const [eventType, setEventType] = useState<EventType | null>(startOccasion);
   const [title, setTitle] = useState("");
-  const [date, setDate] = useState<Date | null>(null);
-  const [showPicker, setShowPicker] = useState(false);
+  // YYYY-MM-DD, or null for none.
+  const [date, setDate] = useState<string | null>(null);
   const [visibility, setVisibility] = useState<ListVisibility>(DEFAULT_LIST_VISIBILITY);
   // Null until the person picks one. Until then it's the default below.
   const [audienceChoice, setAudienceChoice] = useState<ProfileAudience | null>(null);
@@ -82,7 +79,7 @@ export default function NewRegistryScreen() {
         title,
         registryType,
         eventType: registryType === "personal" ? eventType : null,
-        eventDate: date ? toYmd(date) : null,
+        eventDate: date,
         visibility,
         profileAudience,
         description,
@@ -151,56 +148,14 @@ export default function NewRegistryScreen() {
         />
 
         <Section>
-          <SwitchRow
-            icon="calendar"
-            label={`${copy.eventDateLabel} (optional)`}
-            description={date ? formatEventDate(toYmd(date))! : undefined}
-            value={Boolean(date) || showPicker}
-            onValueChange={(on) => {
-              if (on) {
-                setDate(date ?? new Date());
-                setShowPicker(true);
-              } else {
-                setDate(null);
-                setShowPicker(false);
-              }
-            }}
-          />
-          {showPicker && date ? (
-            <View style={{ alignItems: "center", paddingBottom: spacing.sm }}>
-              <DateTimePicker
-                value={date}
-                mode="date"
-                display={Platform.OS === "ios" ? "inline" : "default"}
-                accentColor={theme.tint}
-                themeVariant={theme.dark ? "dark" : "light"}
-                onChange={(event, next) => {
-                  if (Platform.OS === "android") setShowPicker(false);
-                  if (event.type === "set" && next) setDate(next);
-                  if (event.type === "dismissed" && Platform.OS === "android" && !next) return;
-                }}
-              />
-            </View>
-          ) : null}
+          <DateRow label={`${copy.eventDateLabel} (optional)`} value={date} onChange={setDate} />
         </Section>
 
         <View style={{ gap: spacing.sm }}>
           <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
             Who can open it
           </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {LIST_VISIBILITIES.map((value) => (
-              <Chip
-                key={value}
-                label={LIST_ACCESS[value].label}
-                selected={visibility === value}
-                onPress={() => setVisibility(value)}
-              />
-            ))}
-          </View>
-          <Text variant="footnote" tone="tertiary">
-            {LIST_ACCESS[visibility].description}
-          </Text>
+          <ListAccessRows value={visibility} onChange={setVisibility} />
         </View>
         <ProfileAudienceChips visibility={visibility} value={profileAudience} onValueChange={setAudienceChoice} />
 

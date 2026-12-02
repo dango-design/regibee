@@ -100,7 +100,17 @@ function RootNavigator({ ready }: { ready: boolean }) {
               inside a tab can be opened from another tab or a website page,
               and back from it would go to that tab's own first screen. */}
           <Stack.Screen name="registry/[id]/index" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
-          <Stack.Screen name="registry/[id]/settings" options={{ title: "Settings", headerBackButtonDisplayMode: "minimal" }} />
+          {/* A list's Settings, and a screen for each of its rows. */}
+          <Stack.Screen name="registry/[id]/settings/index" options={{ title: "Settings", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/details" options={{ title: "Details", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/sharing" options={{ title: "Sharing", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/reserved" options={{ title: "Reserved gifts", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/about" options={{ title: "About", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/payments" options={{ title: "Payments", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/shipping" options={{ title: "Shipping address", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/categories" options={{ title: "Categories", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/stores" options={{ title: "Store registries", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/managers" options={{ title: "Managers", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/checklist" options={{ title: "Checklist", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/checklist-entry" options={{ presentation: "modal", title: "Checklist" }} />
           <Stack.Screen name="registry/[id]/checklist-picks" options={{ presentation: "modal", title: "Checklist" }} />
