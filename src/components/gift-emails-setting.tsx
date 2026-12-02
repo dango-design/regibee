@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SelectField } from "@/components/base/select/select-field";
+import { SavedStatus, useSavedFlash } from "@/components/saved-status";
 import { setGiftEmails } from "@/lib/actions/gift-profile";
 import { GIFT_EMAIL_CHOICES, GIFT_EMAILS_HINT, parseGiftEmails, type GiftEmails } from "@/lib/gift-emails";
 
@@ -21,6 +22,7 @@ export function GiftEmailsSetting({
   const [choice, setChoice] = useState<GiftEmails>(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [saved, flashSaved] = useSavedFlash();
 
   async function change(next: string) {
     const value = parseGiftEmails(next);
@@ -32,21 +34,26 @@ export function GiftEmailsSetting({
     if (result?.error) {
       setChoice(before);
       setError(result.error);
+    } else {
+      flashSaved();
     }
     setSaving(false);
   }
 
   return (
     <div className="space-y-2">
-      <SelectField
-        label="Email me about gifts"
-        className="max-w-xs"
-        value={choice}
-        disabled={saving}
-        onChange={change}
-        options={GIFT_EMAIL_CHOICES}
-        hint={GIFT_EMAILS_HINT}
-      />
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
+        <SelectField
+          label="Email me about gifts"
+          className="w-full max-w-xs"
+          value={choice}
+          disabled={saving}
+          onChange={change}
+          options={GIFT_EMAIL_CHOICES}
+        />
+        <SavedStatus show={saved} className="h-10" />
+      </div>
+      <p className="text-sm text-tertiary">{GIFT_EMAILS_HINT}</p>
       {error && <p className="text-sm text-error-primary">{error}</p>}
     </div>
   );

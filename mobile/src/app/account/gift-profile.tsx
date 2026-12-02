@@ -5,7 +5,7 @@ import { Stack } from "expo-router";
 
 import { GiftProfileForm } from "@/components/gift-profile-form";
 import { KeyboardScrollView } from "@/components/keyboard";
-import { ErrorState, LoadingState, Text } from "@/components/ui";
+import { ErrorState, LoadingState } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useAccountPage, useRunPeopleAction } from "@/lib/people-data";
 import { spacing, useTheme } from "@/lib/theme";
@@ -28,9 +28,6 @@ export default function GiftProfileScreen() {
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 120 })}
       >
-        <Text variant="subhead" tone="secondary">
-          Choose who sees each part. To tell everyone something, use the public note in Your profile.
-        </Text>
         <GiftProfileForm initial={data.giftProfile} onSave={(profile) => run("giftProfile.saveGiftProfile", profile)} />
       </KeyboardScrollView>
     </>
