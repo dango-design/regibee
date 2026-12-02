@@ -37,6 +37,10 @@ async function liveEditButtons(page: Page) {
 }
 
 test("the support team sees any account and list, read only, and each look is recorded", async ({ browser }) => {
+  // It opens about 25 pages, and on CI the dev server compiles each support
+  // page on its first visit, 3 to 7 seconds apiece. That ran past the default
+  // 60 seconds with nothing stuck.
+  test.setTimeout(120_000);
   const owner = await createAccount("Pia Owner");
   const { registry, item } = await createWishlist(owner.id);
   const { error: ideaError } = await db
