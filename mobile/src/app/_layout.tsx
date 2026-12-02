@@ -11,6 +11,7 @@ import { Alert, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
+import { ToastHost } from "@/components/toast";
 import { useAnalyticsAccount, useScreenViews } from "@/lib/analytics";
 import { AuthProvider, useSession } from "@/lib/auth";
 import { useOpenTappedNotification } from "@/lib/notifications";
@@ -42,6 +43,8 @@ export default function RootLayout() {
               <RootNavigator ready={fontsLoaded || Boolean(fontError)} />
             </AuthProvider>
           </QueryProvider>
+          {/* Draws showToast's messages over every screen (src/components/toast.tsx). */}
+          <ToastHost />
         </KeyboardProvider>
       </ShareIntentProvider>
     </GestureHandlerRootView>

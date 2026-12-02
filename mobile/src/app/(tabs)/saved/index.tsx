@@ -13,7 +13,7 @@ import type { SavedItem, SavedList } from "@shared/saved-items-types";
 
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
-import { Button, Chip, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
+import { Button, Chip, CHIP_ROW, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
@@ -221,10 +221,10 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
       ) : null}
       {data && data.items.length > 0 ? (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-            <Chip label={`Still wanted ${counts.wanted}`} selected={status === "wanted"} onPress={() => setStatus("wanted")} />
-            <Chip label={`Gifted ${counts.gifted}`} selected={status === "gifted"} onPress={() => setStatus("gifted")} />
-            <Chip label={`All ${counts.all}`} selected={status === "all"} onPress={() => setStatus("all")} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} {...CHIP_ROW}>
+            <Chip label="Still wanted" count={counts.wanted} selected={status === "wanted"} onPress={() => setStatus("wanted")} />
+            <Chip label="Gifted" count={counts.gifted} selected={status === "gifted"} onPress={() => setStatus("gifted")} />
+            <Chip label="All" count={counts.all} selected={status === "all"} onPress={() => setStatus("all")} />
           </ScrollView>
           <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center" }}>
             <View style={{ flex: 1 }}>
@@ -493,16 +493,18 @@ function GiftIdeas({
             </Text>
           </View>
           {groups.length > 1 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} {...CHIP_ROW}>
               <Chip
-                label={`Everyone ${(ideas.data ?? []).filter((i) => !i.boughtAt).length}`}
+                label="Everyone"
+                count={(ideas.data ?? []).filter((i) => !i.boughtAt).length}
                 selected={!chosen}
                 onPress={() => onPerson(null, null)}
               />
               {groups.map((g) => (
                 <Chip
                   key={g.key}
-                  label={`${groupName(g)} ${g.openCount}`}
+                  label={groupName(g)}
+                  count={g.openCount}
                   selected={chosen?.key === g.key}
                   onPress={() => onPerson(g.key, g.name || null)}
                 />
