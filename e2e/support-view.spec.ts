@@ -37,6 +37,9 @@ async function liveEditButtons(page: Page) {
 }
 
 test("the support team sees any account and list, read only, and each look is recorded", async ({ browser }) => {
+  // It opens every kind of support page in turn, which takes longer than
+  // one test's usual minute on GitHub's runners.
+  test.slow();
   const owner = await createAccount("Pia Owner");
   const { registry, item } = await createWishlist(owner.id);
   const { error: ideaError } = await db
