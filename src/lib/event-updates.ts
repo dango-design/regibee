@@ -1,22 +1,175 @@
 // Emails a host sends guests after the invitation (#100): a message the host
-// writes, the automatic email when the date, time or place changes, and the
-// reminder the day before. Each is logged on event_messages. A host can edit
+// writes, the email about a new date, time or place, and the reminder the day
+// before. Each is logged on event_messages. A host can edit
 // or delete the ones the invitation shows (removed_at). The senders are
 // in src/lib/email.ts, the actions in src/lib/actions/event-messages.ts and
 // updateEvent, and the daily job in src/lib/event-reminders-server.ts.
 //
 // This file has no imports, so the browser, the server and tests can all use it.
 
-export type MessageAudience = "going" | "going_maybe" | "not_declined";
+export type MessageAudience =
+  | "going"
+  | "going_maybe"
+  | "maybe"
+  | "pending"
+  | "waitlist"
+  | "declined"
+  | "not_declined";
 
-export const MESSAGE_AUDIENCES: Record<MessageAudience, { label: string; statuses: string[] }> = {
+/**
+ * Who a host can message, in the order the dialog lists them. `invitedOnly`
+ * leaves out guests who were never sent the invitation and never opened their
+ * link: "No reply yet" is for nudging people who have it.
+ */
+export const MESSAGE_AUDIENCES: Record<MessageAudience, { label: string; statuses: string[]; invitedOnly?: boolean }> = {
   going: { label: "Everyone going", statuses: ["yes"] },
   going_maybe: { label: "Going and maybe", statuses: ["yes", "maybe"] },
+  maybe: { label: "Maybe", statuses: ["maybe"] },
+  pending: { label: "No reply yet", statuses: ["pending"], invitedOnly: true },
+  waitlist: { label: "Waitlist", statuses: ["waitlist"] },
+  declined: { label: "Can't go", statuses: ["no"] },
   not_declined: { label: "Everyone who hasn't said no", statuses: ["yes", "maybe", "pending", "waitlist"] },
 };
 
+/**
+ * What event_messages.audience can hold: an audience above, the audience a
+ * host picked for a change notice (ChangeAudience), or "guest" for a message
+ * to one guest.
+ */
+export type StoredAudience = MessageAudience | ChangeAudience | "guest";
+
 export function isMessageAudience(value: unknown): value is MessageAudience {
-  return typeof value === "string" && value in MESSAGE_AUDIENCES;
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(MESSAGE_AUDIENCES, value);
+}
+
+/**
+ * The audiences whose messages show on the invitation for anyone with its
+ * plain link. These reach most guests, as they did before the narrower ones
+ * existed. A message to a narrower audience, or to one guest, shows only on
+ * the own links of the guests it's for (updateShowsTo).
+ */
+// "everyone" is a change notice sent to every guest invited, including
+// people who said no (CHANGE_AUDIENCES).
+const PUBLIC_AUDIENCES: readonly string[] = ["going", "going_maybe", "not_declined", "everyone"];
+
+/** Whether a message to this audience shows on the invitation's plain link. */
+export function postsForEveryone(audience: string | null | undefined): boolean {
+  return !audience || PUBLIC_AUDIENCES.includes(audience);
+}
+
+type AudienceGuest = {
+  rsvp_status: string;
+  invited_at?: string | null;
+  first_opened_at?: string | null;
+};
+
+/** Whether a guest is in an audience now, email or not. */
+export function inAudience(guest: AudienceGuest, audience: MessageAudience): boolean {
+  const rule = MESSAGE_AUDIENCES[audience];
+  if (!rule.statuses.includes(guest.rsvp_status)) return false;
+  return !rule.invitedOnly || Boolean(guest.invited_at) || Boolean(guest.first_opened_at);
+}
+
+/**
+ * Everyone in an audience now, with an email address or not. A guest with
+ * none, like one invited only by text, can't get the email.
+ */
+export function messageAudience<T extends AudienceGuest>(guests: T[], audience: MessageAudience): T[] {
+  return guests.filter((g) => inAudience(g, audience));
+}
+
+/**
+ * For each audience: how many guests are in it, and how many of them have an
+ * email address and will get the message.
+ */
+export function audienceCounts<T extends AudienceGuest & { email: string | null }>(
+  guests: T[],
+): Record<MessageAudience, { total: number; emailed: number }> {
+  return Object.fromEntries(
+    (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => {
+      const members = messageAudience(guests, a);
+      return [a, { total: members.length, emailed: members.filter((g) => Boolean(g.email)).length }];
+    }),
+  ) as Record<MessageAudience, { total: number; emailed: number }>;
+}
+
+/**
+ * "2 of them have no email address, so they won't get it." for the message
+ * dialog, or "" when everyone in the audience will.
+ */
+export function noEmailNotice(total: number, emailed: number): string {
+  const missing = total - emailed;
+  if (missing <= 0) return "";
+  if (emailed === 0) {
+    return missing === 1
+      ? "They have no email address, so they won't get it."
+      : `None of the ${missing} have an email address, so they won't get it.`;
+  }
+  return missing === 1
+    ? "1 of them has no email address, so they won't get it."
+    : `${missing} of them have no email address, so they won't get it.`;
+}
+
+/**
+ * Whether the invitation shows an update to this viewer. Updates to everyone
+ * show on every link. One to a narrower audience shows only on the own link
+ * of a guest who's in that audience now, so a "please reply" note disappears
+ * once they've replied. One to a single guest shows only on that guest's link.
+ */
+export function updateShowsTo(
+  update: { audience?: string | null; guest_id?: string | null },
+  guest: (AudienceGuest & { id: string }) | null,
+): boolean {
+  if (postsForEveryone(update.audience)) return true;
+  if (!guest) return false;
+  if (update.audience === "guest") return update.guest_id === guest.id;
+  return isMessageAudience(update.audience) && inAudience(guest, update.audience);
+}
+
+// ── Reminding guests who haven't replied ─────────────────────
+
+/** The longest note a host can add to the reminder (sendEventReminders). */
+export const MAX_REMINDER_NOTE_LENGTH = 1000;
+
+/** The note the Remind dialog starts with. The host can change it or clear it. */
+export const DEFAULT_REMINDER_NOTE = "Hope you can make it! Let me know if you can come.";
+
+/** A host's reminder note, trimmed and cut to length, or null for none. */
+export function cleanReminderNote(note: unknown): string | null {
+  if (typeof note !== "string") return null;
+  return note.trim().slice(0, MAX_REMINDER_NOTE_LENGTH) || null;
+}
+
+/**
+ * The guests the Remind button emails: invited, with an email address, not
+ * replied, and not reminded in the last day. The same rule on the server, the
+ * website and the phone app. `canEmail` says whether the host's copy of a
+ * guest can be emailed, since a private email shows as null there.
+ */
+export function remindableGuests<
+  T extends { email: string | null; invited_at: string | null; rsvp_status: string; reminded_at: string | null },
+>(guests: T[], now: number = Date.now(), canEmail: (guest: T) => boolean = (g) => Boolean(g.email)): T[] {
+  return guests.filter(
+    (g) =>
+      canEmail(g) &&
+      Boolean(g.invited_at) &&
+      g.rsvp_status === "pending" &&
+      (!g.reminded_at || now - Date.parse(g.reminded_at) >= REMINDER_GAP_MS),
+  );
+}
+
+/** A guest gets the Remind button's email at most this often. */
+export const REMINDER_GAP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Invited guests who haven't replied and can't get the reminder because
+ * they have no email address, like guests invited only by text.
+ */
+export function unremindableGuests<T extends { email: string | null; invited_at: string | null; rsvp_status: string }>(
+  guests: T[],
+  canEmail: (guest: T) => boolean = (g) => Boolean(g.email),
+): T[] {
+  return guests.filter((g) => !canEmail(g) && Boolean(g.invited_at) && g.rsvp_status === "pending");
 }
 
 export const MAX_MESSAGE_SUBJECT_LENGTH = 150;
@@ -29,10 +182,20 @@ export interface EventMessage {
   event_id: string;
   sent_by: string | null;
   kind: "message" | "change" | "reminder";
-  audience: MessageAudience;
+  audience: StoredAudience;
+  /** For a message to one guest: who. */
+  guest_id?: string | null;
+  /** For a message to one guest: their name, from the host's guest list. */
+  guest_name?: string | null;
   subject: string;
   body: string | null;
   recipients: number;
+  /**
+   * The guest tag the message went to (src/lib/guest-tags.ts), as it was
+   * named then, or null for a message to everyone in the audience. Only the
+   * host's page reads it.
+   */
+  tag_name?: string | null;
   created_at: string;
 }
 
@@ -48,15 +211,19 @@ export type InvitationUpdate = Pick<EventMessage, "id" | "subject" | "body" | "c
 /**
  * Whether the invitation shows this: a message, or a change with its line. A
  * change's body is the line the invitation shows, and changes logged before
- * #129 have none. A host can edit or delete only these.
+ * #129 have none. A message to a guest tag is left out: anyone with the link
+ * sees the invitation, and the message was meant for that tag. A host can
+ * edit or delete only these.
  */
-export function showsOnInvitation(message: Pick<EventMessage, "kind" | "body">): boolean {
-  return (message.kind === "message" || message.kind === "change") && Boolean(message.body?.trim());
+export function showsOnInvitation(message: Pick<EventMessage, "kind" | "body"> & { tag_name?: string | null }): boolean {
+  return (
+    (message.kind === "message" || message.kind === "change") && Boolean(message.body?.trim()) && !message.tag_name
+  );
 }
 
 /** The messages and changes the invitation shows, newest first as given. */
 export function invitationUpdates(
-  messages: Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at">[],
+  messages: (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & { tag_name?: string | null })[],
 ): InvitationUpdate[] {
   return messages.filter(showsOnInvitation).map((m) => ({
     id: m.id,
@@ -126,42 +293,135 @@ export function someoneHasInvitation<T extends { email: string | null; rsvp_stat
   );
 }
 
-/** The guests a message goes to: those with an email whose answer fits the audience. */
-export function messageRecipients<T extends { email: string | null; rsvp_status: string }>(
+/** The guests a message goes to: those in the audience with an email address. */
+export function messageRecipients<T extends AudienceGuest & { email: string | null }>(
   guests: T[],
   audience: MessageAudience,
 ): (T & { email: string })[] {
-  const statuses = MESSAGE_AUDIENCES[audience].statuses;
-  return guests.filter((g): g is T & { email: string } => Boolean(g.email) && statuses.includes(g.rsvp_status));
+  return messageAudience(guests, audience).filter((g): g is T & { email: string } => Boolean(g.email));
+}
+
+// ── Telling guests about a new date, time or place ──────────
+
+/**
+ * Who a change notice can go to. After a host saves a new date, time or
+ * place, the website and the app ask whether to tell guests, and whom. A
+ * guest the host never sent the invitation to isn't in any of them: they
+ * don't know about the event yet, so they have no old details to correct.
+ */
+export type ChangeAudience = "going_maybe" | "not_declined" | "everyone";
+
+export const CHANGE_AUDIENCES: Record<ChangeAudience, { label: string }> = {
+  going_maybe: { label: "Going and maybe" },
+  not_declined: { label: "Going, maybe and no answer yet" },
+  everyone: { label: "Everyone invited, including people who said no" },
+};
+
+export const CHANGE_AUDIENCE_ORDER: ChangeAudience[] = ["going_maybe", "not_declined", "everyone"];
+
+/** The choice the prompt starts on: everyone who might still come. */
+export const DEFAULT_CHANGE_AUDIENCE: ChangeAudience = "not_declined";
+
+export function isChangeAudience(value: unknown): value is ChangeAudience {
+  return typeof value === "string" && value in CHANGE_AUDIENCES;
 }
 
 /**
- * Who hears that the date, time or place changed: everyone who said yes or
- * maybe or is on the waitlist, and everyone invited who hasn't answered yet.
- * Not people who said no, and not people who were never sent the invitation.
+ * Whether a guest is in a change notice's audience. "Going" counts the
+ * waitlist too: they asked to come, so a new time matters to them. "No
+ * answer yet" means the host sent the invitation and the guest hasn't
+ * answered.
+ */
+function inChangeAudience(guest: { rsvp_status: string; invited_at: string | null }, audience: ChangeAudience): boolean {
+  const status = guest.rsvp_status;
+  if (status === "yes" || status === "maybe" || status === "waitlist") return true;
+  if (audience === "going_maybe") return false;
+  if (status === "pending") return Boolean(guest.invited_at);
+  return audience === "everyone" && status === "no";
+}
+
+/**
+ * The guests with an email who hear that the date, time or place changed.
+ * With no audience, as for an older app build that never asks, it's
+ * everyone who said yes or maybe, is on the waitlist, or was invited and
+ * hasn't answered.
  */
 export function changeRecipients<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
   guests: T[],
+  audience: ChangeAudience = DEFAULT_CHANGE_AUDIENCE,
 ): (T & { email: string })[] {
-  return guests.filter(
-    (g): g is T & { email: string } =>
-      Boolean(g.email) &&
-      (g.rsvp_status === "yes" ||
-        g.rsvp_status === "maybe" ||
-        g.rsvp_status === "waitlist" ||
-        (g.rsvp_status === "pending" && Boolean(g.invited_at))),
-  );
+  return guests.filter((g): g is T & { email: string } => Boolean(g.email) && inChangeAudience(g, audience));
+}
+
+/** How many guests each change audience emails. */
+export function changeAudienceCounts<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
+  guests: T[],
+): Record<ChangeAudience, number> {
+  return {
+    going_maybe: changeRecipients(guests, "going_maybe").length,
+    not_declined: changeRecipients(guests, "not_declined").length,
+    everyone: changeRecipients(guests, "everyone").length,
+  };
+}
+
+/**
+ * What updateEvent hands back when a host saved a new date, time or place
+ * and someone already has the invitation. The page then asks whether to tell
+ * guests. `before` is the date, time and place as they were, which the
+ * email shows as "was …". The page passes it back to sendEventChange.
+ */
+export interface PendingChange {
+  parts: ChangedPart[];
+  before: WhenAndWhere;
+  counts: Record<ChangeAudience, number>;
+}
+
+/** "Tell guests about the new time?" */
+export function changePromptTitle(parts: ChangedPart[]): string {
+  return `Tell guests about the ${changeSummary(parts).replace(/^New /, "new ")}?`;
+}
+
+/** The send button's words for an audience of `count`. */
+export function changeSendLabel(count: number): string {
+  if (count === 0) return "Post on the invitation";
+  return `Send to ${count === 1 ? "1 guest" : `${count} guests`}`;
 }
 
 export type ChangedPart = "date" | "time" | "place";
 
-interface WhenAndWhere {
+export interface WhenAndWhere {
   event_date: string | null;
   start_time: string | null;
   end_time: string | null;
   time_zone: string | null;
   location_name: string | null;
   location_address: string | null;
+}
+
+/**
+ * The old date, time and place a page passes back to sendEventChange, as
+ * plain strings or null, or null when it isn't that shape. The host could
+ * send anything here, but it only changes the "was …" line in their own
+ * email to their own guests.
+ */
+export function readWhenAndWhere(raw: unknown): WhenAndWhere | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Record<string, unknown>;
+  const field = (name: keyof WhenAndWhere, max: number): string | null | undefined => {
+    const v = value[name];
+    if (v === null || v === undefined || v === "") return null;
+    return typeof v === "string" ? v.slice(0, max) : undefined;
+  };
+  const read = {
+    event_date: field("event_date", 10),
+    start_time: field("start_time", 8),
+    end_time: field("end_time", 8),
+    time_zone: field("time_zone", 64),
+    location_name: field("location_name", 120),
+    location_address: field("location_address", 300),
+  };
+  if (Object.values(read).some((v) => v === undefined)) return null;
+  return read as WhenAndWhere;
 }
 
 function sameTime(a: string | null, b: string | null): boolean {
@@ -261,13 +521,22 @@ export function isDaysBefore(
  * Who gets the "cancelled" email when the owner cancels or deletes an event:
  * guests with an email address who haven't said no, and who were sent the
  * invitation or answered it (someone who RSVPed from the event link was
- * never sent it). Nobody, for an event whose day has passed.
+ * never sent it). Requests to join are left out. Nobody, for an event whose
+ * day has passed.
  */
 export function cancellationRecipients<
   G extends { email: string | null; invited_at: string | null; rsvp_status: string; responded_at?: string | null },
 >(event: { event_date: string | null; time_zone: string | null }, guests: G[], now: Date = new Date()): G[] {
   if (event.event_date && event.event_date < dateIn(event.time_zone, now)) return [];
-  return guests.filter((g) => g.email && (g.invited_at || g.responded_at) && g.rsvp_status !== "no");
+  // A request to join isn't a guest, even one waiting for a host.
+  return guests.filter(
+    (g) =>
+      g.email &&
+      (g.invited_at || g.responded_at) &&
+      g.rsvp_status !== "no" &&
+      g.rsvp_status !== "requested" &&
+      g.rsvp_status !== "declined",
+  );
 }
 
 /** The line the delete dialog adds when guests will be emailed, or "". */

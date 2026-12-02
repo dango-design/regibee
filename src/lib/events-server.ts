@@ -17,6 +17,7 @@ import type { SignupClaim, SignupItem, SignupSheet, SignupSheetWithRows } from "
 import { invitationUpdates, type EventMessage, type InvitationUpdate } from "@/lib/event-updates";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
 import { seesGuestAddress, type AddressAudience } from "@/lib/exchange-addresses";
+import { canEditEvent, readCoHostRole, type CoHostRole, type EventHostRole } from "@/lib/event-host-roles";
 
 // Reads for the event pages. The event tables have no access rules for the
 // API roles (see 015_events.sql), so everything goes through the service-role
@@ -57,41 +58,68 @@ export async function canManageRegistry(userId: string, registryId: string): Pro
   return Boolean(manager) || registry?.owner_id === userId;
 }
 
-/** Whether the user is a co-host of the event. The owner isn't on the list. */
-async function isCoHost(eventId: string, userId: string): Promise<boolean> {
+/** The user's role as a co-host of the event, or null. The owner isn't on the list. */
+async function coHostRole(eventId: string, userId: string): Promise<CoHostRole | null> {
   const { data } = await supabaseAdmin
     .from("event_hosts")
-    .select("user_id")
+    .select("role")
     .eq("event_id", eventId)
     .eq("user_id", userId)
     .maybeSingle();
-  return Boolean(data);
+  return data ? readCoHostRole(data.role) : null;
 }
 
 /**
- * The event, if the user can manage it: its owner or a co-host. Null
- * otherwise, and for events that don't exist. Managing a registry the event
- * links to doesn't count: linking a list shows it to guests and gives nobody
- * rights over anything.
+ * The event, if the user hosts it: its owner or a co-host, with their role
+ * (src/lib/event-host-roles.ts). Null otherwise, and for events that don't
+ * exist. Managing a registry the event links to doesn't count: linking a list
+ * shows it to guests and gives nobody rights over anything.
+ *
+ * A co-host who can only view gets the event too, so check `canEdit` before
+ * changing anything.
  */
 export async function getEventForManager(
   eventId: string,
   userId: string,
-): Promise<{ event: EventDetails; isOwner: boolean } | null> {
+): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole; canEdit: boolean } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(eventId)) return null;
   const { data: event } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
   if (!event) return null;
-  if (event.owner_id === userId) return { event: event as EventDetails, isOwner: true };
-  if (await isCoHost(eventId, userId)) return { event: event as EventDetails, isOwner: false };
-  return null;
+  if (event.owner_id === userId) return { event: event as EventDetails, isOwner: true, role: "owner", canEdit: true };
+  const role = await coHostRole(eventId, userId);
+  if (!role) return null;
+  return { event: event as EventDetails, isOwner: false, role, canEdit: canEditEvent(role) };
 }
 
-export async function getEventGuests(eventId: string): Promise<EventGuest[]> {
+/** The event, only if the user can change it: its owner or a co-host who can edit. */
+export async function getEventForEditor(
+  eventId: string,
+  userId: string,
+): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole } | null> {
+  const found = await getEventForManager(eventId, userId);
+  return found?.canEdit ? found : null;
+}
+
+/**
+ * The event's guests. Requests to join ('requested' and 'declined') aren't
+ * guests, so they're left out unless `withRequests` asks for them: every
+ * email, reminder, count and copy of the guest list skips them this way.
+ */
+export async function getEventGuests(eventId: string, opts: { withRequests?: boolean } = {}): Promise<EventGuest[]> {
+  let query = supabaseAdmin.from("event_guests").select("*").eq("event_id", eventId);
+  if (!opts.withRequests) query = query.not("rsvp_status", "in", "(requested,declined)");
+  const { data } = await query.order("created_at");
+  return (data || []) as EventGuest[];
+}
+
+/** Requests to join the event, waiting or declined, oldest first. Only for its hosts. */
+export async function getEventRequests(eventId: string): Promise<EventGuest[]> {
   const { data } = await supabaseAdmin
     .from("event_guests")
     .select("*")
     .eq("event_id", eventId)
-    .order("created_at");
+    .in("rsvp_status", ["requested", "declined"])
+    .order("responded_at", { ascending: true, nullsFirst: false });
   return (data || []) as EventGuest[];
 }
 
@@ -131,6 +159,8 @@ export type InvitedEventEntry = Pick<
   | "end_time"
   | "time_zone"
   | "image_url"
+  | "theme_color"
+  | "header_pattern"
   | "hosted_by"
   | "cancelled_at"
 > & {
@@ -170,13 +200,15 @@ export async function listInvitedEventsForUser(viewer: {
   // One guest row per event. A row linked to the account comes first and wins.
   const guestByEvent = new Map<string, GuestRow>();
   for (const row of [...(byAccount.data || []), ...(byEmail.data || [])] as GuestRow[]) {
+    // A request to join isn't an invitation. Older app builds can't show one either.
+    if (row.rsvp_status === "requested" || row.rsvp_status === "declined") continue;
     if (!hostedIds.has(row.event_id) && !guestByEvent.has(row.event_id)) guestByEvent.set(row.event_id, row);
   }
   if (guestByEvent.size === 0) return [];
 
   const { data, error } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, hosted_by, cancelled_at")
+    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, hosted_by, cancelled_at")
     .in("id", [...guestByEvent.keys()])
     // A host on their own guest list sees the event under the ones they host.
     .neq("owner_id", viewer.id)
@@ -552,15 +584,31 @@ export interface EventHost {
   userId: string;
   name: string;
   isOwner: boolean;
+  /** "owner" for the owner, or the co-host's role. */
+  role: EventHostRole;
 }
 
 /** The owner and co-hosts, owner first. */
 export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">): Promise<EventHost[]> {
-  const { data: rows } = await supabaseAdmin.from("event_hosts").select("user_id, created_at").eq("event_id", event.id).order("created_at");
-  const ids = [event.owner_id, ...(rows || []).map((r) => r.user_id as string)];
+  const { data: rows } = await supabaseAdmin
+    .from("event_hosts")
+    .select("user_id, role, created_at")
+    .eq("event_id", event.id)
+    .order("created_at");
+  const coHosts = (rows || []).filter((r) => r.user_id !== event.owner_id);
+  const ids = [event.owner_id, ...coHosts.map((r) => r.user_id as string)];
+  const roles = new Map<string, EventHostRole>([
+    [event.owner_id, "owner"],
+    ...coHosts.map((r) => [r.user_id as string, readCoHostRole(r.role)] as [string, EventHostRole]),
+  ]);
   const { data: profiles } = await supabaseAdmin.from("profiles").select("id, full_name").in("id", ids);
   const names = new Map((profiles || []).map((p) => [p.id as string, (p.full_name as string | null)?.trim() || "Someone"]));
-  return ids.map((id) => ({ userId: id, name: names.get(id) ?? "Someone", isOwner: id === event.owner_id }));
+  return ids.map((id) => ({
+    userId: id,
+    name: names.get(id) ?? "Someone",
+    isOwner: id === event.owner_id,
+    role: roles.get(id) ?? "edit",
+  }));
 }
 
 export interface HostInvite {
@@ -568,17 +616,18 @@ export interface HostInvite {
   email: string | null;
   token: string;
   expires_at: string;
+  role: CoHostRole;
 }
 
 /** Co-host invitations that haven't expired. */
 export async function getHostInvites(eventId: string): Promise<HostInvite[]> {
   const { data } = await supabaseAdmin
     .from("event_host_invites")
-    .select("id, email, token, expires_at")
+    .select("id, email, token, expires_at, role")
     .eq("event_id", eventId)
     .gt("expires_at", new Date().toISOString())
     .order("created_at");
-  return (data || []) as HostInvite[];
+  return (data || []).map((row) => ({ ...row, role: readCoHostRole(row.role) })) as HostInvite[];
 }
 
 // ── Gift exchanges ───────────────────────────────────────────
@@ -645,7 +694,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, subject, body, recipients, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, tag_name, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })
@@ -655,22 +704,38 @@ export async function getEventMessages(eventId: string, limit = 20): Promise<Eve
 
 /**
  * The host's messages and the changes to the date, time or place, newest
- * first, as the invitation shows them to anyone with its link (#129).
+ * first, for the invitation (#129). Each keeps who it was for, so the loader
+ * can leave out the ones meant for other guests (updateShowsTo) before any
+ * reach the page.
  */
-export async function getInvitationUpdates(eventId: string, limit = 10): Promise<InvitationUpdate[]> {
+export async function getInvitationUpdates(
+  eventId: string,
+  limit = 20,
+): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null })[]> {
   const { data, error } = await supabaseAdmin
     .from("event_messages")
-    .select("id, kind, subject, body, created_at")
+    .select("id, kind, subject, body, created_at, audience, guest_id")
     .eq("event_id", eventId)
     .in("kind", ["message", "change"])
     .is("removed_at", null)
+    // A message to a guest tag was meant for those guests only.
+    .is("tag_name", null)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) {
     console.error("[event] Failed to load updates:", error);
     return [];
   }
-  return invitationUpdates((data || []) as Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at">[]);
+  const rows = (data || []) as (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & {
+    audience: string | null;
+    guest_id: string | null;
+  })[];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return invitationUpdates(rows).map((update) => ({
+    ...update,
+    audience: byId.get(update.id)?.audience ?? null,
+    guest_id: byId.get(update.id)?.guest_id ?? null,
+  }));
 }
 
 /** Other events the user can manage, newest first, for "copy guests from". */
@@ -760,6 +825,8 @@ export async function eventGuestFromToken(
     .select("id, name, email, giftee_id")
     .eq("event_id", event.id)
     .eq("token", token)
+    // A request to join isn't a guest until a host approves it.
+    .not("rsvp_status", "in", "(requested,declined)")
     .maybeSingle();
   if (!guest) return null;
 

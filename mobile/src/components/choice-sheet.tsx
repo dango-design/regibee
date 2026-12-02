@@ -6,7 +6,8 @@
 // three buttons and drops the rest.
 //
 // The backdrop fades in while the sheet slides up. A tap on the backdrop, a
-// swipe down on the sheet, Cancel or Android's back button closes it.
+// swipe down on the sheet, Cancel or Android's back button closes it, and
+// calls `onCancel` once it has slid away.
 
 import { useEffect, useMemo, useState } from "react";
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -45,11 +46,17 @@ export function ChoiceSheet({
   onClose,
   title,
   choices,
+  cancelLabel = "Cancel",
+  onCancel,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   choices: SheetChoice[];
+  /** The bottom row's words, such as "Don't send". */
+  cancelLabel?: string;
+  /** Runs when the sheet closes without a choice, after onClose. */
+  onCancel?: () => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -74,6 +81,15 @@ export function ChoiceSheet({
     }
   }, [visible, progress, drag]);
 
+  // Closing without a choice.
+  const dismiss = useMemo(
+    () => () => {
+      onClose();
+      if (onCancel) setTimeout(onCancel, AFTER_CLOSE_MS);
+    },
+    [onClose, onCancel],
+  );
+
   const pan = useMemo(() => {
     const springBack = () => Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
     return PanResponder.create({
@@ -82,22 +98,22 @@ export function ChoiceSheet({
       onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
       onPanResponderRelease: (_, g) => {
         if (g.dy > CLOSE_DISTANCE || g.vy > CLOSE_VELOCITY) {
-          onClose();
+          dismiss();
         } else {
           springBack();
         }
       },
       onPanResponderTerminate: springBack,
     });
-  }, [drag, onClose]);
+  }, [drag, dismiss]);
 
   const translateY = Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }), drag);
 
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
       <View style={styles.fill}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
-          <Pressable accessibilityLabel="Cancel" onPress={onClose} style={styles.fill} />
+          <Pressable accessibilityLabel={cancelLabel} onPress={dismiss} style={styles.fill} />
         </Animated.View>
         <Animated.View
           {...pan.panHandlers}
@@ -149,12 +165,12 @@ export function ChoiceSheet({
             accessibilityRole="button"
             onPress={() => {
               haptic();
-              onClose();
+              dismiss();
             }}
             style={({ pressed }) => [styles.row, { alignItems: "center", backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}
           >
             <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
-              Cancel
+              {cancelLabel}
             </Text>
           </Pressable>
         </Animated.View>

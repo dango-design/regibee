@@ -1,11 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { ListPageData } from "@/lib/list-page-types";
+import type { EventPageData } from "@/lib/events-page-types";
 import type { SupportAccount, SupportListFacts, SupportSearchResults } from "@/lib/support";
+import { guestForHost } from "@/lib/events";
+import { sampleEvent, sampleGuests } from "@/lib/event-sample-data";
 import { SupportAccountView } from "./support-account";
+import { SupportEventView } from "./support-event";
 import { SupportListView } from "./support-list";
 import { SupportSearch } from "./support-search";
+import { SupportListSubpage } from "./support-list-subpage";
+import { RegistrySettingsView } from "@/components/registry-settings-view";
+import { ChecklistManager } from "@/components/checklist-manager";
+import { checklistStatus, countedEntry } from "@/lib/checklist-matching";
+import type { ChecklistPageData } from "@/lib/checklist-page-types";
+import type { RegistrySettingsData } from "@/lib/registry-settings-types";
 
-// The support team's pages (/support). The data is made up.
+// The support team's pages (/support). The data is made up. The list and
+// event pages show the manager's own page under the support facts, read only.
 
 const meta: Meta = {
   title: "Pages/Support",
@@ -86,6 +97,18 @@ const account: SupportAccount = {
       eventDate: "2027-01-10",
       guestCount: 18,
       owns: true,
+      cancelled: false,
+    },
+  ],
+  invitations: [
+    {
+      id: "00000000-0000-4000-8000-000000000008",
+      title: "Jo's 70th Birthday",
+      eventType: "birthday",
+      eventDate: "2026-12-12",
+      hostedBy: "The Upland family",
+      rsvp: "yes",
+      cancelled: false,
     },
   ],
   giftIdeas: [
@@ -144,6 +167,7 @@ const page = {
       home_registry_id: LIST_ID,
       placed: false,
       otherLists: [],
+      otherListIds: [],
     },
     {
       id: "i2",
@@ -165,6 +189,7 @@ const page = {
       home_registry_id: LIST_ID,
       placed: false,
       otherLists: ["Remi's Christmas List"],
+      otherListIds: ["00000000-0000-4000-8000-000000000004"],
     },
   ],
   funds: [{ id: "f1", title: "Diaper Fund", description: null, goal_amount: 300, current_amount: 0 }],
@@ -197,6 +222,7 @@ const page = {
   ],
   showChecklist: true,
   checklistProgress: { matched: 2, total: 40 },
+  checklistEssentials: { done: 1, total: 12 },
   plainLinkGroups: [],
   perkRows: [],
   perkEmails: false,
@@ -215,4 +241,133 @@ const facts: SupportListFacts = {
 
 export const List: Story = {
   render: () => <SupportListView page={page} facts={facts} showHiddenGifts={false} ownerHidesGifts />,
+};
+
+const eventPage = {
+  event: { ...sampleEvent, owner_id: OWNER_ID, created_at: "2026-01-20T17:00:00Z" },
+  isOwner: true,
+  viewerId: OWNER_ID,
+  replyToEmail: "remi@example.com",
+  guests: sampleGuests.map(guestForHost),
+  registries: [{ id: LIST_ID, slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: null }],
+  exchange: null,
+  exchangeStatus: null,
+  exclusions: [],
+  hosts: [{ userId: OWNER_ID, name: "Remi Chen", isOwner: true }],
+  invites: [],
+  copySources: [],
+  groups: [],
+  listRequests: [],
+  signupSheet: null,
+  mealTrain: false,
+  questions: [],
+  audienceCounts: { going: 2, going_maybe: 3, not_declined: 4 },
+  messages: [],
+  time: "2:00 PM",
+  typeLabel: "Baby shower",
+  followedPeople: [],
+  comments: null,
+} as unknown as EventPageData;
+
+export const Event: Story = {
+  render: () => (
+    <SupportEventView page={eventPage} owner={{ id: OWNER_ID, name: "Remi Chen", email: "remi@example.com" }} />
+  ),
+};
+
+const settings: RegistrySettingsData = {
+  registry: {
+    title: "Remi & Max's Baby Registry",
+    parent_names: "Remi & Max",
+    honoree_names: "Remi & Max",
+    event_date: "2027-02-14",
+    description: "Thank you for celebrating with us!",
+    photo_url: null,
+    is_public: false,
+    is_private: false,
+    listed_on_profile: true,
+    profile_audience: "followers",
+    slug: "remi-max-s-baby-registry-k7m2p9qx4tab",
+    owner_id: OWNER_ID,
+    registry_type: "baby",
+    event_type: null,
+    settings: {
+      payment_methods: { venmo: "@remi-chen" },
+      shipping_address: "Remi Chen\n123 Main Street\nPortland, OR 97201",
+      zip_code: "97201",
+      hide_reservations: true,
+    } as RegistrySettingsData["registry"]["settings"],
+  },
+  categories: [
+    { id: "c1", name: "Nursery", sort_order: 0 },
+    { id: "c2", name: "Feeding", sort_order: 1 },
+  ],
+  currentUserId: OWNER_ID,
+  hasProfile: true,
+  managers: [
+    { id: "m1", userId: OWNER_ID, role: "owner", name: "Remi Chen", email: "remi@example.com", createdAt: "2026-10-03T16:00:00Z" },
+    {
+      id: "m2",
+      userId: "00000000-0000-4000-8000-000000000007",
+      role: "manager",
+      name: "Max Chen",
+      email: "max@example.com",
+      createdAt: "2026-10-04T16:00:00Z",
+    },
+  ],
+  invites: [
+    {
+      id: "inv1",
+      email: "grandma@example.com",
+      max_uses: 1,
+      use_count: 0,
+      expires_at: "2027-11-28T00:00:00Z",
+      created_at: "2026-11-21T00:00:00Z",
+    },
+  ],
+  groups: { groups: [{ id: "g1", name: "The Chens", memberCount: 6 }], sharedWith: ["g1"] },
+};
+
+export const ListSettings: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportListSubpage registryId={LIST_ID} title={settings.registry.title}>
+      <RegistrySettingsView registryId={LIST_ID} initial={settings} readOnly />
+    </SupportListSubpage>
+  ),
+};
+
+const checklistThings = [
+  { id: "i1", kind: "item" as const, title: "Babyletto Hudson 3-in-1 Convertible Crib" },
+  { id: "i2", kind: "item" as const, title: "Hatch Rest Sound Machine" },
+  { id: "f1", kind: "fund" as const, title: "Diaper Fund" },
+];
+const checklistStatusNow = checklistStatus(checklistThings, []);
+const checklist: ChecklistPageData = {
+  registry: { id: LIST_ID, title: "Remi & Max's Baby Registry" },
+  categories: [{ id: "c1", name: "Nursery" }],
+  paymentMethods: null,
+  things: checklistThings.map((thing) => ({
+    id: thing.id,
+    kind: thing.kind,
+    title: thing.title,
+    image_url: null,
+    placed: false,
+    entry: countedEntry(thing).key,
+    chosen: countedEntry(thing).chosen,
+  })),
+  dismissed: checklistStatusNow.dismissed,
+  done: checklistStatusNow.done,
+  total: checklistStatusNow.total,
+  essentialsDone: checklistStatusNow.essentialsDone,
+  essentialsTotal: checklistStatusNow.essentialsTotal,
+};
+
+export const Checklist: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportListSubpage registryId={LIST_ID} title={checklist.registry.title}>
+      <ChecklistManager data={checklist} readOnly />
+    </SupportListSubpage>
+  ),
 };

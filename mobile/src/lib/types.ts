@@ -98,11 +98,17 @@ export interface Item {
    * its title (src/lib/checklist-matching.ts on the website).
    */
   checklist_entry?: string | null;
+  /**
+   * Its gifts are hidden from this account: the owner hides what's been
+   * reserved. The list doesn't offer "Mark as gifted" then. Missing means
+   * they aren't, and from older servers' answers.
+   */
+  giftsHidden?: boolean;
 }
 
 /** A gift as an item's row reads it. */
 export type ItemGift = Pick<Gift, "id" | "status" | "reserved_until" | "buyer_name" | "quantity"> &
-  Partial<Pick<Gift, "created_at" | "hide_giver" | "message" | "buyer_email" | "amount">>;
+  Partial<Pick<Gift, "created_at" | "hide_giver" | "message" | "buyer_email" | "amount" | "recorded">>;
 
 export interface CashFund {
   id: string;
@@ -146,6 +152,8 @@ export interface Gift {
    * Santa" and removes the email, so owners never see who gave it.
    */
   hide_giver?: boolean;
+  /** A list manager marked the item as gifted and typed this in (@shared/gifts). Missing from older servers' answers. */
+  recorded?: boolean;
 }
 
 /** The lowest condition an owner will take a hand-me-down in, as the website offers them (src/lib/extension.ts). */

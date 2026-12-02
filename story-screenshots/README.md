@@ -6,6 +6,7 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 
 - `.github/workflows/story-screenshots.yml` runs on pull requests that change `src/`, `public/`, `.storybook/`, this folder or `package.json`.
 - It builds Storybook, then `stories.spec.ts` opens each story in Chromium with Playwright and takes a picture of the whole page.
+- On GitHub the stories are split across two machines that run at the same time (`--shard=<n>/2`). Each builds Storybook and takes half the pictures. A last job, named **Story screenshots**, merges the two machines' results with `merge.config.ts`, runs `collect.mjs` and keeps the artifacts. That job is the check on the pull request.
 - It waits for each story's play function to finish. A story whose play function throws fails the check. Storybook itself only logs that error and shows the story as it was before the play function, so without this the picture would quietly miss what the play function sets up, such as an open dialog.
 - Stories are served from `https://storybook.test`, a made-up address that Playwright answers from `storybook-static`. It has to be https: Storybook gives a play function the `userEvent` in its context (`async ({ userEvent }) => ...`) only when the browser offers `navigator.clipboard`, and browsers offer that only on https pages and localhost.
 - The baselines are PNG files in `baselines/`, one for each story, named by the story's id. They are committed, so each branch carries its own baselines and a merge brings them to `main`.
@@ -26,7 +27,7 @@ The run's summary page on GitHub lists the stories that changed, have no baselin
    npm run screenshots:accept
    ```
 
-   That downloads the new pictures from the run for the commit you are on and puts them in `baselines/`. It needs the `gh` CLI. Then commit and push `story-screenshots/baselines`. The pull request's Files tab shows each changed PNG before and after, and the check runs again and passes.
+   That downloads the new pictures from the run for the commit you are on and puts them in `baselines/`. It needs the `gh` CLI. Then commit and push `story-screenshots/baselines`. The pull request's Files tab shows each changed PNG before and after, and the check runs again and passes. The end-to-end tests don't run again for a push that only changes baselines: they reuse the previous commit's result (see "On pull requests" in e2e/README.md).
 
 A new story fails the check once, since it has no baseline. Accept it the same way. A deleted story's baseline is listed as having no story, and accepting removes it.
 
@@ -54,8 +55,8 @@ The tests need no server and no port. Playwright answers the story's requests st
 
 ## What keeps the pictures the same from run to run
 
-- Requests to anything but the built Storybook and Google's font files are blocked. An image from another site shows as broken every time.
-- Font files are downloaded once for a run, and the test fails if a font didn't load.
+- Requests to anything but the built Storybook are blocked. An image from another site shows as broken every time. The site's fonts are files in the repository (`src/assets/fonts`), so they're part of the built Storybook.
+- The test fails if a font didn't load.
 - The clock is fixed (`NOW` in `stories.spec.ts`), so text such as "in 3 days" doesn't change from day to day. If stories start to show dates that look wrong, move `NOW` and accept the changes.
 - CSS animations are stopped, and the browser reports that the person prefers reduced motion.
 - Confetti is hidden, since its pieces land in random places.
@@ -76,6 +77,7 @@ When a story shows up as unstable again and again, fix it, or add it to that lis
 | --- | --- |
 | `stories.spec.ts` | Opens each story and compares its screenshot. |
 | `playwright.config.ts` | Sizes, where results go. |
+| `merge.config.ts` | Merges the two GitHub machines' results into one report. |
 | `collect.mjs` | Runs after the tests on GitHub. Lists what changed and gathers the new pictures into `new-baselines/`. |
 | `accept.mjs` | `npm run screenshots:accept`. |
 | `baselines/` | The saved pictures. |

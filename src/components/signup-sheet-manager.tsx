@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { CalendarPlus, ClipboardList, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import {
   addSignupRows,
@@ -96,49 +96,39 @@ export function SignupSheetStarter({
     router.refresh();
   };
 
+  // A small link, like the gift link next to it: most events never need a
+  // sheet, so it shouldn't take a card's worth of space.
   return (
-    <Card className="py-0">
-      <CardContent className="p-4">
-        <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sunshine-50 dark:bg-sunshine-400/10">
-            <ClipboardList aria-hidden="true" className="size-4.5 text-sunshine-900 dark:text-sunshine-200" />
-          </span>
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="font-medium text-primary">Sign-up sheet</p>
-            <p className="text-sm text-tertiary">
-              For potlucks, meal trains and volunteers.
-            </p>
-            {open ? (
-              <div className="mt-2 flex flex-col gap-2">
-                {(Object.keys(SIGNUP_PRESETS) as SignupPreset[]).map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    disabled={busy !== null}
-                    onClick={() => choose(preset)}
-                    className="flex cursor-pointer flex-col items-start rounded-xl border border-secondary px-3 py-2 text-left hover:border-primary disabled:cursor-wait disabled:opacity-60"
-                  >
-                    <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
-                      {busy === preset && <Loader2 className="size-3.5 animate-spin" />}
-                      {SIGNUP_PRESETS[preset].label}
-                    </span>
-                    <span className="text-xs text-tertiary">{SIGNUP_PRESETS[preset].hint}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="self-start text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
-              >
-                Add a sign-up sheet
-              </button>
-            )}
-          </div>
+    <div className="flex flex-col items-start gap-2 self-stretch">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+        className="inline-flex cursor-pointer items-center gap-1.5 self-start text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
+      >
+        <ClipboardList aria-hidden="true" className="size-4" />
+        Add a sign-up sheet
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2 self-stretch">
+          {(Object.keys(SIGNUP_PRESETS) as SignupPreset[]).map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              disabled={busy !== null}
+              onClick={() => choose(preset)}
+              className="flex cursor-pointer flex-col items-start rounded-xl border border-secondary bg-primary px-3 py-2 text-left hover:border-primary disabled:cursor-wait disabled:opacity-60"
+            >
+              <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
+                {busy === preset && <Loader2 className="size-3.5 animate-spin" />}
+                {SIGNUP_PRESETS[preset].label}
+              </span>
+              <span className="text-xs text-tertiary">{SIGNUP_PRESETS[preset].hint}</span>
+            </button>
+          ))}
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </div>
   );
 }
 
@@ -454,21 +444,21 @@ function RowForm({
   onCancel?: () => void;
 }) {
   const [label, setLabel] = useState(initial?.label ?? "");
-  const [needed, setNeeded] = useState(String(initial?.needed ?? 1));
+  const [needed, setNeeded] = useState(initial?.needed ?? 1);
   const [date, setDate] = useState(initial?.slotDate ?? "");
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    await onSubmit({ label, needed: Number(needed), slot_date: date || null });
+    await onSubmit({ label, needed, slot_date: date || null });
     if (!initial) {
       setLabel("");
-      setNeeded("1");
+      setNeeded(1);
     }
   };
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_10rem]">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_10rem]">
         <Input
           label="What"
           value={label}
@@ -477,16 +467,7 @@ function RowForm({
           placeholder={mealTrain ? "Dinner" : "Sides"}
           isRequired
         />
-        <Input
-          label="How many"
-          type="number"
-          value={needed}
-          onChange={setNeeded}
-          inputMode="numeric"
-          min={1}
-          max={MAX_SIGNUP_NEEDED}
-          isRequired
-        />
+        <QuantityField label="How many" value={needed} onChange={setNeeded} max={MAX_SIGNUP_NEEDED} />
         <Input label="Day (optional)" type="date" value={date} onChange={setDate} />
       </div>
       <div className="flex gap-2">
@@ -517,7 +498,7 @@ function DaysForm({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [label, setLabel] = useState(mealTrain ? "Dinner" : "");
-  const [needed, setNeeded] = useState("1");
+  const [needed, setNeeded] = useState(1);
   const [error, setError] = useState("");
 
   const submit = async (event: React.FormEvent) => {
@@ -526,7 +507,7 @@ function DaysForm({
       setError("Say what each day needs, like \"Dinner\".");
       return;
     }
-    const rows = rowsForDays(from, to || from, label.trim(), Number(needed) || 1);
+    const rows = rowsForDays(from, to || from, label.trim(), needed);
     if (!rows) {
       setError(`Pick a first and last day, up to ${MAX_SIGNUP_DAYS} days apart.`);
       return;
@@ -548,15 +529,7 @@ function DaysForm({
           placeholder="Dinner"
           isRequired
         />
-        <Input
-          label="People each day"
-          type="number"
-          value={needed}
-          onChange={setNeeded}
-          inputMode="numeric"
-          min={1}
-          max={MAX_SIGNUP_NEEDED}
-        />
+        <QuantityField label="People each day" value={needed} onChange={setNeeded} max={MAX_SIGNUP_NEEDED} />
       </div>
       {error && (
         <p role="alert" className="text-sm text-error-primary">

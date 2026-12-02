@@ -11,7 +11,7 @@ import type { DashboardData } from "@shared/dashboard-page-types";
 import type { DetailField, ShownSide } from "@shared/item-details";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
-import { FUNDS_POSITION_SETTING, type FundsPosition } from "@shared/gifts";
+import { FUNDS_POSITION_SETTING, type FundsPosition, type RecordedGiftInput } from "@shared/gifts";
 import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
@@ -120,6 +120,7 @@ function toGift(p: ListPagePurchase): Gift {
     registry_item_id: p.registry_item_id,
     cash_fund_id: p.cash_fund_id,
     hide_giver: Boolean(p.hide_giver),
+    recorded: Boolean(p.recorded),
     kind: p.cash_fund_id ? "fund" : "item",
     for_title: p.item_title,
     item_price: p.registry_items?.price ?? null,
@@ -140,7 +141,7 @@ export function fromListPage(data: ListPageData): RegistryDetail {
       minimum_condition: item.minimum_condition as UsedCondition | null,
       purchases: gifts
         .filter((g) => g.registry_item_id === item.id)
-        .map(({ id, status, reserved_until, buyer_name, quantity, created_at, hide_giver, message, buyer_email, amount }) => ({
+        .map(({ id, status, reserved_until, buyer_name, quantity, created_at, hide_giver, message, buyer_email, amount, recorded }) => ({
           id,
           status,
           reserved_until,
@@ -151,6 +152,7 @@ export function fromListPage(data: ListPageData): RegistryDetail {
           message,
           buyer_email,
           amount,
+          recorded,
         })),
     })),
     funds: data.funds.map((fund) => ({ ...fund, registry_id: registry.id })),
@@ -408,6 +410,21 @@ function boughtChoicePatch(choice: { guestsCanCover?: boolean; markedGifted?: bo
     ...(choice.guestsCanCover === undefined ? {} : { guests_can_cover: choice.guestsCanCover }),
     ...(choice.markedGifted === undefined ? {} : { marked_gifted: choice.markedGifted }),
   };
+}
+
+/**
+ * "Mark as gifted": a manager says an item was given and who gave it, as the
+ * website's item card does (src/components/mark-gifted-dialog.tsx). It's saved
+ * as a gift, and nobody is emailed. Removing it is useCancelGift.
+ */
+export function useRecordGift() {
+  return useListChange<{ item: Item; registryId: string; input: RecordedGiftInput }>(
+    ({ registryId }) => registryId,
+    async ({ item, registryId, input }) => {
+      if (isDemo()) return demo.recordGift(registryId, item.id, input);
+      await act("registry.recordGift", item.id, registryId, input);
+    }
+  );
 }
 
 /**

@@ -78,70 +78,64 @@ export function SignupStarter({ eventId }: { eventId: string }) {
     if (await act(preset, "signups.startSignupSheet", eventId, preset)) haptic("success");
   }
 
+  // A small link, like the gift link next to it: most events never need a
+  // sheet, so it shouldn't take a card's worth of space.
   return (
-    <Card>
-      <View style={styles.header}>
-        <View style={[styles.headerIcon, { backgroundColor: theme.accentSoft }]}>
-          <Icon name="checklist" size={18} color={theme.onAccentSoft} />
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="headline">Sign-up sheet</Text>
-          <Text variant="footnote" tone="tertiary">
-            For potlucks, meal trains and volunteers.
-          </Text>
-          {open ? (
-            <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
-              {(Object.keys(SIGNUP_PRESETS) as SignupPreset[]).map((preset) => (
-                <Pressable
-                  key={preset}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: busy, busy: working === preset }}
-                  accessibilityHint={SIGNUP_PRESETS[preset].hint}
-                  disabled={busy}
-                  onPress={() => {
-                    haptic();
-                    choose(preset);
-                  }}
-                  style={({ pressed }) => [
-                    styles.preset,
-                    { borderColor: pressed ? theme.textTertiary : theme.border, opacity: busy && working !== preset ? 0.6 : 1 },
-                  ]}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    {working === preset ? <ActivityIndicator size="small" color={theme.tint} /> : null}
-                    <Text variant="subhead" style={{ fontWeight: "600" }}>
-                      {SIGNUP_PRESETS[preset].label}
-                    </Text>
-                  </View>
-                  <Text variant="footnote" tone="tertiary">
-                    {SIGNUP_PRESETS[preset].hint}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : (
+    <View style={{ gap: spacing.sm }}>
+      <Text
+        variant="footnote"
+        tone="tint"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => {
+          haptic();
+          setOpen((was) => !was);
+        }}
+        style={{ fontWeight: "600", paddingVertical: spacing.sm }}
+      >
+        Add a sign-up sheet
+      </Text>
+      {open ? (
+        <View style={{ gap: spacing.sm }}>
+          {(Object.keys(SIGNUP_PRESETS) as SignupPreset[]).map((preset) => (
             <Pressable
+              key={preset}
               accessibilityRole="button"
-              hitSlop={10}
+              accessibilityState={{ disabled: busy, busy: working === preset }}
+              accessibilityHint={SIGNUP_PRESETS[preset].hint}
+              disabled={busy}
               onPress={() => {
                 haptic();
-                setOpen(true);
+                choose(preset);
               }}
-              style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 4, opacity: pressed ? 0.5 : 1 })}
+              style={({ pressed }) => [
+                styles.preset,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: pressed ? theme.textTertiary : theme.border,
+                  opacity: busy && working !== preset ? 0.6 : 1,
+                },
+              ]}
             >
-              <Text variant="subhead" tone="tint" style={{ fontWeight: "600" }}>
-                Add a sign-up sheet
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                {working === preset ? <ActivityIndicator size="small" color={theme.tint} /> : null}
+                <Text variant="subhead" style={{ fontWeight: "600" }}>
+                  {SIGNUP_PRESETS[preset].label}
+                </Text>
+              </View>
+              <Text variant="footnote" tone="tertiary">
+                {SIGNUP_PRESETS[preset].hint}
               </Text>
             </Pressable>
-          )}
-          {error ? (
-            <Text variant="footnote" tone="danger" accessibilityRole="alert">
-              {error}
-            </Text>
-          ) : null}
+          ))}
         </View>
-      </View>
-    </Card>
+      ) : null}
+      {error ? (
+        <Text variant="footnote" tone="danger" accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -582,7 +576,7 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
       <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
         {label}
       </Text>
-      <Stepper value={value} onChange={onChange} min={1} max={MAX_SIGNUP_NEEDED} />
+      <Stepper value={value} onChange={onChange} min={1} max={MAX_SIGNUP_NEEDED} label={label} />
     </View>
   );
 }

@@ -10,6 +10,7 @@ export type RegistrySettingsSection =
   | "reservations"
   | "gift-profile"
   | "groups"
+  | "gift-hold"
   | "categories"
   | "location"
   | "payment-methods"

@@ -1,16 +1,89 @@
 // Gift reservations, shared by the server and the browser.
 //
 // A guest reserves an item and buys it, then confirms. A reservation holds the
-// item for GIFT_HOLD_DAYS, short on purpose so guests buy right away and a
-// forgotten gift goes back on the list soon. A daily job sends one reminder
+// item for a while, short on purpose so guests buy right away and a forgotten
+// gift goes back on the list soon. Each list's managers pick how long, from
+// GIFT_HOLD_CHOICES, on its Settings page. An hourly job sends one reminder
 // and releases reservations that ran out (src/lib/gift-reservations-server.ts).
 // See supabase/migrations/015_gift_reservations.sql.
 //
 // The mobile app uses this file too, through its @shared/* path, so it can't
 // import anything.
 
-/** How long a reservation holds an item before it goes back on the list. */
-export const GIFT_HOLD_DAYS = 2;
+/** The key in `registries.settings` that holds how many hours a reservation lasts. */
+export const GIFT_HOLD_SETTING = "gift_hold_hours";
+
+/** How long a reservation lasts on a list that hasn't picked, in hours. */
+export const DEFAULT_GIFT_HOLD_HOURS = 24;
+
+/** The hold lengths a list's managers can pick from, in hours. */
+export const GIFT_HOLD_CHOICES = [12, 24, 48, 72, 168] as const;
+
+/** The longest hold reserve_registry_item accepts, in hours (30 days). */
+export const MAX_GIFT_HOLD_HOURS = 720;
+
+/**
+ * The list a guest is giving from and its hold length. The gift dialog sends
+ * the list's id with a reservation, so the server holds the item for that
+ * list's choice (an item can be on several lists).
+ */
+export interface GiftHold {
+  listId: string;
+  hours: number;
+}
+
+/** True for one of GIFT_HOLD_CHOICES. */
+export function isGiftHoldChoice(hours: unknown): hours is number {
+  return typeof hours === "number" && (GIFT_HOLD_CHOICES as readonly number[]).includes(hours);
+}
+
+/** A list's hold length in hours, from its settings. Anything else means the default. */
+export function giftHoldHours(settings: unknown): number {
+  const value =
+    settings && typeof settings === "object" ? (settings as Record<string, unknown>)[GIFT_HOLD_SETTING] : undefined;
+  return isGiftHoldChoice(value) ? value : DEFAULT_GIFT_HOLD_HOURS;
+}
+
+/** "12 hours", "24 hours", "2 days", "1 week". Up to a day reads in hours. */
+export function holdLength(hours: number): string {
+  if (hours % 168 === 0) {
+    const weeks = hours / 168;
+    return weeks === 1 ? "1 week" : `${weeks} weeks`;
+  }
+  if (hours > 24 && hours % 24 === 0) return `${hours / 24} days`;
+  return hours === 1 ? "1 hour" : `${hours} hours`;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * How long before a reservation ends its one reminder goes out: a third of
+ * the hold, and never more than a day. A 24-hour hold reminds with 8 hours
+ * left, a week's with a day left. The hourly job sends it on its first run
+ * after that, so up to an hour later.
+ */
+export function reminderLeadMs(holdMs: number): number {
+  return Math.min(24 * HOUR_MS, Math.max(0, holdMs) / 3);
+}
+
+/**
+ * Hours left, rounded, when a reservation's one reminder is due; otherwise
+ * null. `reservedAt` is when it was made, which with `reservedUntil` gives
+ * the hold's length.
+ */
+export function reminderDue(
+  reservation: { reservedAt: string; reservedUntil: string; remindersSent: number },
+  now: Date,
+): number | null {
+  const until = new Date(reservation.reservedUntil).getTime();
+  const msLeft = until - now.getTime();
+  if (msLeft <= 0 || reservation.remindersSent > 0) return null;
+  if (msLeft > reminderLeadMs(until - new Date(reservation.reservedAt).getTime())) return null;
+  return Math.max(1, Math.round(msLeft / HOUR_MS));
+}
+
+/** The most of one item a list can ask for, where its quantity is picked with + and −. */
+export const MAX_ITEM_QUANTITY = 99;
 
 /** A visitor's own gift on an item, as the public registry page sends it. */
 export interface MyItemGift {
@@ -45,7 +118,7 @@ export function isExpiredReservation(p: PurchaseLike, now = Date.now()): boolean
 
 /**
  * A group gift's reservation (src/lib/group-gifts.ts) is held until its
- * organizer buys it, not for GIFT_HOLD_DAYS. Its reserved_until is set this
+ * organizer buys it, not for the list's usual hold. Its reserved_until is set this
  * far out only so a forgotten one goes back on the list in the end.
  */
 export const GROUP_GIFT_HOLD_DAYS = 365;
@@ -135,6 +208,69 @@ export function canBeCovered(item: BoughtItem): boolean {
  */
 export function coveredQuantity(purchases: { status: string; quantity?: number | null }[] = []): number {
   return purchases.filter((p) => p.status !== "cancelled").reduce((sum, p) => sum + (p.quantity || 1), 0);
+}
+
+// ── A gift a manager records themselves ─────────────────────────────────
+//
+// A list's manager can mark any item as gifted, such as a gift handed over in
+// person. They say who gave it, and can add the giver's email, a note and how
+// many. It's saved as a gift, with `recorded` set, so it counts everywhere a
+// guest's gift does. Nobody is emailed about it
+// (supabase/migrations/20261201082102_record_gifts.sql).
+
+interface MarkableItem extends BoughtItem {
+  quantity_needed: number;
+  quantity_fulfilled: number;
+}
+
+/**
+ * How many of an item a manager can still mark as gifted: for an item they
+ * bought, how many aren't covered yet; for any other, how many aren't given
+ * or reserved yet. `purchases` are the item's gifts, cancelled ones included.
+ * The website's item card and the app's item menu offer "Mark as gifted"
+ * while this is above 0.
+ */
+export function leftToMarkGifted(item: MarkableItem, purchases: { status: string; quantity?: number | null }[] = []): number {
+  if (item.is_parent_purchased) {
+    return item.marked_gifted ? 0 : Math.max(0, item.quantity_needed - coveredQuantity(purchases));
+  }
+  return Math.max(0, item.quantity_needed - item.quantity_fulfilled);
+}
+
+/** What a manager types to mark an item as gifted. */
+export interface RecordedGiftInput {
+  /** Who gave it. */
+  name: string;
+  email?: string;
+  quantity?: number;
+  note?: string;
+}
+
+/** The longest name and note a recorded gift takes. */
+export const RECORDED_GIFT_LIMITS = { name: 100, email: 254, note: 1000 } as const;
+
+/**
+ * Checks what a manager typed. Returns the error to show, or the cleaned-up
+ * gift. `left` is leftToMarkGifted for the item.
+ */
+export function checkRecordedGift(
+  input: Partial<RecordedGiftInput> | null | undefined,
+  left: number,
+): { error: string } | { gift: { name: string; email: string | null; quantity: number; note: string | null } } {
+  const name = String(input?.name ?? "").trim();
+  const email = String(input?.email ?? "").trim();
+  const note = String(input?.note ?? "").trim();
+  const quantity = Number(input?.quantity ?? 1);
+  if (!name) return { error: "Add who gave it." };
+  if (name.length > RECORDED_GIFT_LIMITS.name) return { error: "That name is too long." };
+  if (email && (email.length > RECORDED_GIFT_LIMITS.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    return { error: "Check the email address." };
+  }
+  if (note.length > RECORDED_GIFT_LIMITS.note) return { error: "That note is too long." };
+  if (left < 1) return { error: "Nothing is left to mark as gifted." };
+  if (!Number.isInteger(quantity) || quantity < 1) return { error: "Choose how many." };
+  if (quantity > left) return { error: `Only ${left} left to give.` };
+  return { gift: { name, email: email || null, quantity, note: note || null } };
 }
 
 // ── How far along a list is ─────────────────────────────────────────────
@@ -432,7 +568,7 @@ export function guestItemStatus(
 // The website's Gift Activity tab and dashboard cards, and the app's Gifts tab
 // and registry cards, word each gift the same way.
 
-type ActivityPurchase = PurchaseLike & { cash_fund_id?: string | null; quantity?: number | null };
+type ActivityPurchase = PurchaseLike & { cash_fund_id?: string | null; quantity?: number | null; recorded?: boolean | null };
 
 export interface GiftActivityTag {
   kind: "gifted" | "reserved" | "covered" | "contribution" | "cancelled";
@@ -446,6 +582,7 @@ export interface GiftActivityTag {
 export function giftActivityTag(p: ActivityPurchase, itemBoughtByOwner = false): GiftActivityTag {
   if (p.status === "cancelled") return { kind: "cancelled", label: "Cancelled" };
   if (p.cash_fund_id) return { kind: "contribution", label: "Contribution" };
+  if (p.recorded) return { kind: itemBoughtByOwner ? "covered" : "gifted", label: "Marked as gifted" };
   if (itemBoughtByOwner) return { kind: "covered", label: "Covered by guest" };
   if (isOpenReservation(p)) return { kind: "reserved", label: "Reserved by guest" };
   return { kind: "gifted", label: "Gifted by guest" };
@@ -650,12 +787,20 @@ export function giftLinkUrl(opts: {
   return opts.step ? `${base}?step=${opts.step}` : base;
 }
 
-/** "Sun, Nov 15" in the viewer's time zone. */
+/**
+ * When a reservation ends, in the time zone of whatever runs it.
+ * "long" is "Sun, Nov 15, 3:40 PM": holds can be as short as 12 hours, so
+ * the guest's own dialog shows the time too. Use it only where it runs on the
+ * viewer's device, since a server would show its own time zone's clock.
+ * "short" is "Nov 15", for tags and activity lines that may be drawn on the
+ * server.
+ */
 export function formatReservedUntil(iso: string, style: "long" | "short" = "long"): string {
   const date = new Date(iso);
-  return style === "long"
-    ? date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
-    : date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (style === "short") return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const day = date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day}, ${time}`;
 }
 
 /** Where a list's gift funds go on its page: above the items, or after them. */

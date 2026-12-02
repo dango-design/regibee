@@ -5,6 +5,11 @@ name: Story screenshots
 # Chromatic's UI Tests do, with no snapshot limit. See
 # story-screenshots/README.md.
 #
+# The stories are split across two machines that run at the same time. The
+# last job, named "Story screenshots", merges what they found, lists it on the
+# run's summary page and keeps the new pictures and the report. That job is
+# the check the pull request shows.
+#
 # The check fails when a story looks different, has no baseline yet, or
 # doesn't render. To accept the changes, run `npm run screenshots:accept` on
 # the branch, then commit and push the baselines. The workflow never pushes
@@ -31,13 +36,17 @@ permissions:
 
 jobs:
   screenshots:
-    name: Story screenshots
+    name: Story screenshots (${{ matrix.shard }}/2)
     # A named Ubuntu version, not ubuntu-latest. The baselines were drawn with
     # this version's system fonts, which emoji and other characters outside
     # the site's own fonts use. A new version could change every picture, so
     # move to one on purpose and accept the baselines again in the same PR.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -46,16 +55,85 @@ jobs:
           cache: npm
       - run: npm ci
 
+      # Chromium is kept between runs, under the Playwright version that
+      # downloaded it. The system packages it needs are installed each time.
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: chromium
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-24.04-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for Playwright
+        if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+      - name: Install Chromium's system packages
+        if: steps.chromium.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: Build Storybook
         run: npm run build-storybook
 
+      # Playwright splits the stories into two halves and runs this machine's
+      # half. A changed story fails here, but the job goes on: the last job
+      # decides whether the check passes.
       - name: Take and compare the screenshots
-        id: compare
         continue-on-error: true
-        run: npm run test:screenshots
+        run: npm run test:screenshots -- --shard=${{ matrix.shard }}/2
+
+      # A machine with no results fails, so the last job never reads half the
+      # stories as gone and offers to delete their baselines.
+      - name: Keep the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: story-screenshots-blob-${{ matrix.shard }}
+          path: blob-report/story-screenshots
+          if-no-files-found: error
+          retention-days: 1
+
+      # collect.mjs names each picture by its story id, from Storybook's index.
+      # Both machines build the same Storybook, so one copy is enough.
+      - name: Keep Storybook's list of stories
+        if: matrix.shard == 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: story-screenshots-index
+          path: storybook-static/index.json
+          retention-days: 1
+
+  result:
+    name: Story screenshots
+    needs: screenshots
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Stop when a machine didn't finish
+        if: needs.screenshots.result != 'success'
+        run: |
+          echo "A machine failed before it finished taking screenshots, such as while building Storybook. Open the failed 'Story screenshots (n/2)' job to see why."
+          exit 1
+
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: story-screenshots-blob-*
+          path: blob-report/story-screenshots
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: story-screenshots-index
+          path: storybook-static
+
+      - name: Merge the two machines' results
+        run: npx playwright merge-reports --config story-screenshots/merge.config.ts blob-report/story-screenshots
 
       # Lists what changed on the run's summary page, and gathers the new
       # pictures for `npm run screenshots:accept`.
@@ -76,7 +154,7 @@ jobs:
       # Before, after and difference pictures for each changed story. Download
       # it and open index.html.
       - name: Keep the report
-        if: steps.compare.outcome == 'failure'
+        if: steps.gather.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
           name: story-screenshots-report
@@ -84,7 +162,7 @@ jobs:
           retention-days: 7
 
       - name: Fail when a story changed or broke
-        if: steps.compare.outcome == 'failure' || steps.gather.outcome == 'failure'
+        if: steps.gather.outcome == 'failure'
         run: |
           echo "Stories changed, have no baseline, or did not render. The run's summary page lists them."
           echo "If the changes are meant, run 'npm run screenshots:accept' on the branch, then commit and push."

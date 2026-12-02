@@ -17,6 +17,10 @@ export default defineConfig({
   // On CI a test that fails once gets one more try. Playwright reports a
   // test that passes on the retry as flaky, so it still shows up.
   retries: onCI ? 1 : 0,
+  // On CI a machine stops after 5 failed tests. When the site itself breaks,
+  // such as when the dev server can't compile a Google font, every later test
+  // waits out its 60 seconds, and the job ran 25 minutes before timing out.
+  maxFailures: onCI ? 5 : 0,
   // A test.only left in by mistake would skip every other test.
   forbidOnly: onCI,
   // On CI, "github" also marks failures on the pull request's changed files.

@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "November 30, 2026",
+  effectiveDate: "December 1, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -236,6 +236,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>Links to your registries at other stores, if you add them.</li>
               <li>
+                <strong className="font-semibold text-primary">Gifts you mark yourself.</strong> When you mark an item
+                as gifted, you say who gave it, and you can add their email address and a note. Your co-managers see
+                them too. We don&apos;t email the person you name.
+              </li>
+              <li>
                 If you invite someone to help manage a registry, we email them a link. Once they join, they see and
                 can change everything on it that you can, gift givers&apos; details included. Each of you sees who
                 added each item.
@@ -265,6 +270,17 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 You can add a guest&apos;s phone number to text them their invitation from your own phone. Regibee
                 doesn&apos;t send texts: your phone&apos;s messaging app opens with their link, and you send it. Only
                 you and your co-hosts see the number.
+              </li>
+              <li>
+                For guests who haven&apos;t replied, you and your co-hosts see whether they&apos;ve opened their own
+                RSVP link yet, and when. We record the first and the latest time a guest opens it, on the website or in
+                the app. We don&apos;t count your own visits, link previews made by messaging apps, or a guest
+                opening the plain event link. We don&apos;t track whether anyone opens our emails.
+              </li>
+              <li>
+                You can tag guests, such as &ldquo;Family&rdquo; or &ldquo;Kids table&rdquo;, to sort the guest list
+                and message one group. Only you and your co-hosts see tags. Guests never do. A message to a tag is
+                emailed only, and isn&apos;t shown on the event&apos;s page.
               </li>
               <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
@@ -353,6 +369,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 needs, and the names of the people coming with you. Other guests don&apos;t, except that if the host
                 shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,
                 and how many come with you. Your personal RSVP link has a secret code in it, so keep it to yourself.
+                When you open it, we record when, and the host and their co-hosts can see whether and when you first
+                and last opened it. Nobody else sees this.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Comments.</strong> If the host allows comments, what
@@ -614,6 +632,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 and isn&apos;t sent to us.
               </li>
               <li>
+                When you&apos;re signed in, your browser remembers the date of the newest update you closed the
+                What&apos;s new box on, so the box shows only once.
+              </li>
+              <li>
                 In the Regibee app, a cookie tells a regibee.com page that it&apos;s showing inside the app, so the
                 page leaves out the website&apos;s top bar.
               </li>
@@ -666,6 +688,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Expo</strong> builds the app, delivers its updates,
                 and sends its notifications through Apple and Google. Each notification goes with your phone&apos;s
                 token, and holds the words you see.
+              </li>
+              <li>
+                <strong className="font-semibold text-primary">Google Maps</strong> suggests places when you type
+                in an event&apos;s Place or Address field. It gets what you type there and your rough location,
+                worked out from your IP address, so nearby places come first. It doesn&apos;t get your name, your
+                email or anything else about the event. When you pick a place, we save Google&apos;s ID for it with the
+                event, so the maps link opens that place.
               </li>
               <li>
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and

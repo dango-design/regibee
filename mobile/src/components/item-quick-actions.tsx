@@ -14,7 +14,7 @@ import { ownerItemStatus } from "@shared/gifts";
 
 import { Icon, type IconName } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
-import { boughtAction, boughtChoices, removeLabel, type ItemActions } from "@/components/item-row";
+import { boughtAction, boughtChoices, leftToMark, removeLabel, type ItemActions } from "@/components/item-row";
 import { Divider, haptic, Pill, Text } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -48,6 +48,7 @@ export function ItemQuickActions({
   selfPurchaseButton,
   selfPurchasedOwnerTag,
   onOpen,
+  onShare,
 }: {
   /** The item to show. Null closes the card. */
   item: Item | null;
@@ -59,6 +60,8 @@ export function ItemQuickActions({
   selfPurchasedOwnerTag?: string;
   /** Opens the item to edit it. */
   onOpen: (item: Item) => void;
+  /** Sends the item's own link. Unset on a private list, whose link opens for nobody else. */
+  onShare?: (item: Item) => void;
 }) {
   const theme = useTheme();
   // The card keeps showing the last item while it fades away.
@@ -151,8 +154,13 @@ export function ItemQuickActions({
     },
   ];
 
-  // Less common, so smaller: the choices for an item the owner bought, and the store link.
+  // Less common, so smaller: sharing its link, marking it as gifted, the
+  // choices for an item the owner bought, and the store link.
   const more = [
+    ...(onShare ? [{ key: "share", label: "Share", onPress: () => run(() => onShare(current)) }] : []),
+    ...(leftToMark(current) > 0
+      ? [{ key: "gifted", label: "Mark as gifted", onPress: () => run(() => actions.markGifted(current)) }]
+      : []),
     ...boughtChoices(current).map((c) => ({
       key: c.title,
       label: c.title,

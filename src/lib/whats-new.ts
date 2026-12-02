@@ -1,0 +1,176 @@
+// The updates the What's new box shows to signed-in accounts
+// (src/components/whats-new-popup.tsx). Newest first.
+//
+// The box opens once, the next time someone opens a signed-in page after a new
+// update is added here. It shows the newest "big" updates, with a sentence
+// each, and a few "small" ones as single lines. Add a line here when a change
+// is one people would want to hear about, in the same pull request.
+//
+// Only write about what people can use today. A change that waits on a new
+// extension version or app build says so until it's out.
+//
+// This file has no imports, so the phone app can share it later.
+
+export type UpdateIcon =
+  | "extension"
+  | "event"
+  | "phone"
+  | "exchange"
+  | "palette"
+  | "moon"
+  | "price"
+  | "checklist"
+  | "idea"
+  | "eye";
+
+export type Update = {
+  /** The day it was added to the box, as YYYY-MM-DD. The box shows lines newer than an account. */
+  date: string;
+  title: string;
+  /** A sentence or two under a big update's title. Small updates are one line. */
+  body?: string;
+  size: "big" | "small";
+  /** The picture on a big update's card. */
+  icon?: UpdateIcon;
+  /** A link under a big update's sentence, such as an email to ask to join a test. */
+  link?: { label: string; href: string };
+};
+
+/** The email that asks to join the Android app's test on Google Play. */
+export const ANDROID_BETA_EMAIL =
+  "mailto:support@regibee.com?subject=" + encodeURIComponent("Request to join Regibee Android beta");
+
+// The first batch is for people who have hardly used Regibee yet. It's kept
+// short on purpose: more of the big changes from before the box existed are
+// saved in issue #430, to add a few days later with a newer date, so the box
+// opens once more. Its lines are dated 2026-12-01, not the 2026-11-30 the box
+// first shipped with: the first version had ten lines, and the new date shows
+// this shorter one to everyone who had already closed that.
+export const UPDATES: Update[] = [
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Reserved gifts are held for 24 hours, or choose 12 hours to a week in a list's settings",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "After you change an event's date, time or place, choose whether to email guests, and which ones",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "See who still needs a nudge",
+    body: "Your guest list shows who has opened their invitation and who hasn't. Remind everyone who hasn't replied with a note of your own, or message one guest, or guests by their answer.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "Approve who joins your event",
+    body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests. The phone app gets it with its next update.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "Tag your guests",
+    body: "Put tags like Family or Kids table on an event's guests, then filter the guest list or message just one tag. Only hosts see tags.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "eye",
+    title: "Co-hosts who can only view, and handing off an event",
+    body: "Invite a co-host who sees the guest list and RSVPs but can't change anything, like a parent or the venue. You can also make a co-host the event's owner.",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Share one item from a list: its link opens the list with that item first",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Pick how many with − and + buttons, or type the number",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "List and event cards show your header's color and pattern when there's no photo",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "An event's place suggests addresses as you type, and its map link opens the right spot",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "extension",
+    title: "Bring your lists over from Elfster, Babylist and Target",
+    body: "The Regibee extension for Chrome brings over your Elfster wishlist, Babylist registry or Target registry in a few clicks. An Elfster wishlist can stay in sync, so gifts bought there show as taken here. It also keeps your prices current.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "More control for event hosts",
+    body: "Text invitations from your phone, set a guest limit with a waitlist, show who's coming, and let guests comment. Design the invitation, skip gifts for a potluck, and cancel without deleting.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "phone",
+    title: "Regibee for Android",
+    body: "Share a product from the Amazon, Target or Walmart app, or from your browser, straight to your list. Regibee links open in the app. The iPhone app is coming soon.",
+    link: { label: "Join the Android beta", href: ANDROID_BETA_EMAIL },
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Pick light or dark mode under Appearance in the account menu.",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Choose how you hear about gifts: an email for each one, once a day, or off.",
+  },
+];
+
+/** How many of each kind the box shows at most. */
+export const POPUP_LIMITS = { big: 6, small: 4 };
+
+/**
+ * The updates someone hasn't seen yet: newer than the last one they closed the
+ * box on (`seen`, a date), and newer than their account (`joinedAt`, an ISO
+ * time), since everything before they joined isn't news to them.
+ */
+export function unseenUpdates(updates: Update[], seen: string | null, joinedAt: string | null): Update[] {
+  const joinedDay = joinedAt ? joinedAt.slice(0, 10) : "";
+  return updates.filter((u) => (!seen || u.date > seen) && u.date > joinedDay);
+}
+
+/** What the box shows: the newest few of each kind. */
+export function popupUpdates(unseen: Update[]): { big: Update[]; small: Update[] } {
+  return {
+    big: unseen.filter((u) => u.size === "big").slice(0, POPUP_LIMITS.big),
+    small: unseen.filter((u) => u.size === "small").slice(0, POPUP_LIMITS.small),
+  };
+}
+
+/** The date to remember once the box is closed: the newest update's. */
+export function newestUpdateDate(updates: Update[]): string | null {
+  return updates.reduce<string | null>((newest, u) => (!newest || u.date > newest ? u.date : newest), null);
+}

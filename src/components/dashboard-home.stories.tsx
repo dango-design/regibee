@@ -222,9 +222,9 @@ const meta: Meta<typeof DashboardHome> = {
 export default meta;
 type Story = StoryObj<typeof DashboardHome>;
 
-// A busy day: an event tomorrow first, then what's waiting, the events, what
-// happened on the lists, what people they follow added, and the first four
-// lists with "See all 5".
+// A busy day: an event tomorrow first, then what's waiting, what happened on
+// the lists and what people they follow added. At the right, the events, then
+// the first four lists with "See all 5".
 export const Busy: Story = {
   args: busy,
   play: async ({ canvasElement }) => {
@@ -235,7 +235,8 @@ export const Busy: Story = {
   },
 };
 
-// The same on a phone: everything in one column, Coming up before the updates.
+// The same on a phone: everything in one column. The lists come right after
+// Needs you, in a row that scrolls sideways, then Coming up and the updates.
 export const BusyPhone: Story = {
   args: busy,
   parameters: { chromatic: { modes: PHONE_MODES } },

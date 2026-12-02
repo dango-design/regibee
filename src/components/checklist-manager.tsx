@@ -91,9 +91,15 @@ export interface ChecklistManagerProps {
     setEntry?: typeof setChecklistEntry;
     toggleDismissed?: typeof toggleChecklistDismissed;
   };
+  /**
+   * The support team's copy (/support/lists/[registryId]/checklist): the
+   * filters and the expand and collapse buttons still work, and nothing else
+   * can be clicked. See "Support view" in CLAUDE.md.
+   */
+  readOnly?: boolean;
 }
 
-export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
+export function ChecklistManager({ data, actions, readOnly = false }: ChecklistManagerProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const registryId = data.registry.id;
@@ -201,11 +207,14 @@ export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="mb-6 flex items-center gap-4">
-        <Button variant="ghost" size="sm" asChild>
-          <Link href={`/dashboard/registry/${registryId}`} aria-label="Back to registry">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
+        {/* The support page has its own way back. */}
+        {!readOnly && (
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`/dashboard/registry/${registryId}`} aria-label="Back to registry">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+        )}
         <h1 className="text-2xl font-bold">Checklist</h1>
       </div>
 
@@ -302,7 +311,7 @@ export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
               </button>
 
               {isExpanded && (
-                <CardContent className="pt-0 pb-4">
+                <CardContent className="pt-0 pb-4" inert={readOnly || undefined}>
                   <div className="divide-y">
                     {items.map((entry) => (
                       <EntryRow
@@ -328,7 +337,7 @@ export function ChecklistManager({ data, actions }: ChecklistManagerProps) {
 
         {uncounted.length > 0 && (
           <Card>
-            <CardContent className="py-4">
+            <CardContent className="py-4" inert={readOnly || undefined}>
               <h2 className="font-medium">Not on the checklist</h2>
               <ul className="mt-2 divide-y">
                 {uncounted.map((thing) => (

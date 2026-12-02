@@ -36,7 +36,14 @@ export type InvitationEvent = Pick<
   Partial<
     Pick<
       EventDetails,
-      "gift_note" | "theme_color" | "video_url" | "cancelled_at" | "cancel_note" | "header_pattern" | "title_font"
+      | "gift_note"
+      | "theme_color"
+      | "video_url"
+      | "cancelled_at"
+      | "cancel_note"
+      | "header_pattern"
+      | "title_font"
+      | "location_place_id"
     >
   >;
 
@@ -74,7 +81,13 @@ export interface InvitationSignup {
 /** The guest on a personal RSVP link, as the RSVP form shows them. */
 export interface RsvpGuest {
   name: string;
+  /**
+   * "requested" or "declined" on the link of someone who asked to join: they
+   * see their request, and nothing only guests see.
+   */
   status: RsvpStatus;
+  /** On a request: the answer it asked with. */
+  requestedStatus?: "yes" | "maybe";
   partySize: number;
   note: string | null;
   kidsCount?: number;
@@ -111,6 +124,11 @@ export interface InvitationRsvp {
   guest: RsvpGuest | null;
   /** Whether people without a personal link can RSVP. */
   openRsvp: boolean;
+  /**
+   * With openRsvp, an RSVP from the plain link is a request to join, which a
+   * host approves (src/lib/event-rsvp-rules.ts). Missing from older servers.
+   */
+  askToJoin?: boolean;
   maxPartySize: number;
   /** Ask how many of the party are kids. */
   askKids: boolean;
@@ -161,6 +179,12 @@ export interface InvitationPageData {
   signup: InvitationSignup | null;
   /** A meal train's drop-off address, held back until the guest signs up. */
   addressHidden: boolean;
+  /**
+   * The host hides the address and the link for joining online from anyone
+   * who isn't in, and this viewer isn't: both are left out of `event`.
+   * Missing from older servers.
+   */
+  detailsHidden?: boolean;
   /** The host's messages and changes to the date, time or place, newest first. */
   updates: InvitationUpdate[];
   /**

@@ -1,7 +1,7 @@
 // RSVP questions and messages to guests (issue #100): a wedding asks each
-// person's meal and the plus-ones' names, the host messages everyone going, a
-// new time emails everyone who might come, and the day before, everyone
-// going gets a reminder.
+// person's meal and the plus-ones' names, the host messages everyone going,
+// after a new time the host chooses whom to email, and the day before,
+// everyone going gets a reminder.
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -64,7 +64,7 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   );
 
   await openRsvp(page, guests[0].rsvpPath, "Going");
-  await chooseOption(page, "How many people, including you?", "2");
+  await page.getByRole("button", { name: /^Increase.*How many people, including you/ }).click();
   // Required answers are checked before anything is sent.
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByRole("alert").filter({ hasText: 'Choose "Meal choice" for each person.' })).toBeVisible();
@@ -125,7 +125,56 @@ test("the host adds a question of their own, and guests must answer it", async (
   await expect(page.getByText("What song gets you dancing? September")).toBeVisible();
 });
 
-test("a new time emails everyone who might come, unless the host unticks it", async ({ page }) => {
+test("a guest answers a question the host added after they RSVP'd, and changes a meal, without a new RSVP", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const song = { id: "song", kind: "text", label: "Song request", required: true, options: [] };
+  const { event, guests } = await createEvent(
+    host.id,
+    { max_party_size: 2, rsvp_questions: [...WEDDING_QUESTIONS, song] },
+    [{ name: "Ann", email: uniqueEmail("ann"), rsvp_status: "yes" }],
+  );
+  // Ann answered before the host added the song request, and skipped diet.
+  await db
+    .from("event_guests")
+    .update({ party_size: 2, answers: { meal: ["Fish", "Chicken"], plus_ones: ["Sam"] } })
+    .eq("id", guests[0].id);
+  const { data: before } = await db.from("event_guests").select("responded_at").eq("id", guests[0].id).single();
+
+  await page.goto(guests[0].rsvpPath);
+  await expect(page.getByRole("heading", { name: "You're going (2 people)" })).toBeVisible();
+  await expect(page.getByText("Not answered")).toHaveCount(2);
+  const hostEmailsBefore = (await emailsTo(host.email)).length;
+  await waitForReact(page.getByRole("button", { name: "Answer 1 question" }));
+  await page.getByRole("button", { name: "Answer 1 question" }).click();
+  // Saving checks the required answer first.
+  await page.getByRole("button", { name: "Save answers" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: 'Answer "Song request".' })).toBeVisible();
+  await page.getByRole("textbox", { name: "Song request" }).fill("September");
+  await chooseOption(page, /For Sam$/, "Vegetarian");
+  await page.getByRole("button", { name: "Save answers" }).click();
+
+  await expect(page.getByText("You: Fish, Sam: Vegetarian")).toBeVisible();
+  await expect(page.getByText("September")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit answers" })).toBeVisible();
+  const { data: saved } = await db
+    .from("event_guests")
+    .select("answers, rsvp_status, party_size, responded_at")
+    .eq("id", guests[0].id)
+    .single();
+  expect(saved).toEqual({
+    answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Sam"], song: "September" },
+    rsvp_status: "yes",
+    party_size: 2,
+    responded_at: before?.responded_at,
+  });
+
+  // It's not a new RSVP, so nobody is emailed. The host reads it on the guest list.
+  await page.reload();
+  await expect(page.getByText("You: Fish, Sam: Vegetarian")).toBeVisible();
+  expect(await emailsTo(host.email)).toHaveLength(hostEmailsBefore);
+});
+
+test("after a new time or place, the host chooses whether to email guests, and whom", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const emails = { yes: uniqueEmail("yes"), maybe: uniqueEmail("maybe"), invited: uniqueEmail("invited"), no: uniqueEmail("no"), notSent: uniqueEmail("notsent") };
   const invitedAt = new Date().toISOString();
@@ -146,15 +195,22 @@ test("a new time emails everyone who might come, unless the host unticks it", as
       { name: "Not sent", email: emails.notSent },
     ],
   );
+  const changeCount = async () =>
+    (await db.from("event_messages").select("id", { count: "exact", head: true }).eq("event_id", event.id).eq("kind", "change")).count;
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}/edit`);
-  // Typing before the page's scripts load changes nothing, so try until the form notices.
-  await expect(async () => {
-    await page.getByLabel("Starts").fill("15:30");
-    await expect(page.getByRole("checkbox", { name: /Email guests about the new time/ })).toBeChecked({ timeout: 1000 });
-  }).toPass();
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByLabel("Starts").fill("15:30");
   await page.getByRole("button", { name: "Save changes" }).click();
+
+  // Saving emails nobody. The page asks first, starting on everyone who might come.
+  const dialog = page.getByRole("dialog", { name: "Tell guests about the new time?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /Going, maybe and no answer yet/ })).toBeChecked();
+  await page.waitForTimeout(1000);
+  expect((await emailsTo(emails.yes)).map((e) => e.subject)).not.toContain(`New time: ${event.title}`);
+  await dialog.getByRole("button", { name: "Send to 3 guests" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}`);
 
   const subject = `New time: ${event.title}`;
@@ -167,30 +223,36 @@ test("a new time emails everyone who might come, unless the host unticks it", as
   for (const to of [emails.no, emails.notSent]) {
     expect((await emailsTo(to)).map((e) => e.subject)).not.toContain(subject);
   }
-  // The change is logged once the emails are out.
-  await expect(async () => {
-    await page.reload();
-    await expect(page.getByText("New details ·")).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await expect(page.getByText("New details ·")).toBeVisible();
   // And the invitation says what changed, for guests without email (#129).
   await page.goto(`/e/${event.slug}`);
   const updates = page.getByRole("region", { name: "Updates from the host" });
   await expect(updates.getByText(/^New time\. It's now Sunday, March 14, 2027, 3:30/)).toBeVisible();
 
-  // A small fix with the box unticked emails nobody.
+  // Everyone invited includes the guest who said no, but not one never sent the invitation.
   await page.goto(`/dashboard/events/${event.id}/edit`);
-  await expect(async () => {
-    await page.getByRole("textbox", { name: "Place", exact: true }).fill("The park by the lake");
-    await expect(page.getByRole("checkbox", { name: /Email guests about the new place/ })).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await page.getByRole("checkbox", { name: /Email guests about the new place/ }).click({ force: true });
-  await expect(page.getByRole("checkbox", { name: /Email guests about the new place/ })).not.toBeChecked();
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake");
   await page.getByRole("button", { name: "Save changes" }).click();
+  const placeDialog = page.getByRole("dialog", { name: "Tell guests about the new place?" });
+  await placeDialog.getByRole("radio", { name: /Everyone invited/ }).check();
+  await placeDialog.getByRole("button", { name: "Send to 4 guests" }).click();
+  await page.waitForURL(`**/dashboard/events/${event.id}`);
+  await waitForEmail(emails.no, `New place: ${event.title}`);
+  expect((await emailsTo(emails.notSent)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
+  expect(await changeCount()).toBe(2);
+
+  // Don't send: a small fix emails nobody and posts nothing.
+  await page.goto(`/dashboard/events/${event.id}/edit`);
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake, north side");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("dialog", { name: "Tell guests about the new place?" }).getByRole("button", { name: "Don't send" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}`);
   await page.waitForTimeout(3000);
-  expect((await emailsTo(emails.yes)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
-  const { count } = await db.from("event_messages").select("id", { count: "exact", head: true }).eq("event_id", event.id);
-  expect(count).toBe(1);
+  const placeEmails = (await emailsTo(emails.yes)).filter((e) => e.subject === `New place: ${event.title}`);
+  expect(placeEmails).toHaveLength(1);
+  expect(await changeCount()).toBe(2);
 });
 
 test("the host messages everyone going, and replies go to the host", async ({ page }) => {
@@ -206,7 +268,7 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
   await page.goto(`/dashboard/events/${event.id}`);
   const dialog = page.getByRole("dialog");
   await expect(async () => {
-    await page.getByRole("button", { name: "Message everyone going" }).click();
+    await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await expect(dialog.getByRole("button", { name: /Send to$/ })).toContainText(MESSAGE_AUDIENCES.going.label);
@@ -239,7 +301,7 @@ test("with nobody to email, the host's message is posted on the invitation", asy
   await page.goto(`/dashboard/events/${event.id}`);
   const dialog = page.getByRole("dialog");
   await expect(async () => {
-    await page.getByRole("button", { name: "Message everyone going" }).click();
+    await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Message" }).fill("Come in through the side gate.");
@@ -271,9 +333,11 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
-  const dialog = page.getByRole("dialog");
+  // The "…" menu is a dialog too while it closes, so name the one wanted.
+  const dialog = page.getByRole("dialog", { name: "Edit update" });
   await expect(async () => {
-    await page.getByRole("button", { name: 'Edit "Parking"' }).click();
+    await page.getByRole("button", { name: 'More actions for "Parking"' }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click({ timeout: 1000 });
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Subject" }).fill("Where to park");
@@ -291,12 +355,14 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
 
   // Deleting takes it off the invitation and the host's page.
   await page.goto(`/dashboard/events/${event.id}`);
+  const confirm = page.getByRole("dialog", { name: "Delete this update?" });
   await expect(async () => {
-    await page.getByRole("button", { name: 'Delete "Where to park"' }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
+    await page.getByRole("button", { name: 'More actions for "Where to park"' }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click({ timeout: 1000 });
+    await expect(confirm).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await dialog.getByRole("button", { name: "Delete update" }).click();
-  await expect(dialog).toBeHidden();
+  await confirm.getByRole("button", { name: "Delete update" }).click();
+  await expect(confirm).toBeHidden();
   await expect(page.getByText("Where to park")).toBeHidden();
   await page.goto(guests[0].rsvpPath);
   await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
@@ -486,4 +552,153 @@ test("guests who haven't replied get one reminder 3 days before the reply-by dat
   await run();
   await new Promise((resolve) => setTimeout(resolve, 1500));
   expect(await emailsTo(pending)).toHaveLength(1);
+});
+
+// ── Nudging guests who haven't replied ───────────────────────
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+async function openMessageDialog(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Message guests" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  return dialog;
+}
+
+test("the host messages guests who haven't replied, and it shows only on their own links", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const pending = uniqueEmail("pending");
+  const going = uniqueEmail("going");
+  const notSent = uniqueEmail("not-sent");
+  const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Pending", email: pending, invited_at: daysAgo(3) },
+    // Texted the link, so no email address.
+    { name: "Texted", email: null, invited_at: daysAgo(3) },
+    { name: "Going", email: going, rsvp_status: "yes", invited_at: daysAgo(3) },
+    // Never sent the invitation: not someone to nudge.
+    { name: "Not sent", email: notSent },
+  ]);
+  const [pendingGuest, textedGuest, goingGuest] = guests;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const dialog = await openMessageDialog(page);
+  await chooseOption(dialog, /Send to$/, `${MESSAGE_AUDIENCES.pending.label} (2)`);
+  await expect(dialog).toContainText("1 of them has no email address, so they won't get it.");
+  await dialog.getByRole("textbox", { name: "Message" }).fill("Hope you can make it!");
+  await dialog.getByRole("button", { name: "Send to 1 guest" }).click();
+  await expect(dialog).toBeHidden();
+
+  const email = await waitForEmail(pending, `About ${event.title}`);
+  expect(email.html).toContain("Hope you can make it!");
+  expect(await emailsTo(going)).toHaveLength(0);
+  expect(await emailsTo(notSent)).toHaveLength(0);
+  // It counts as a reminder, so the automatic one doesn't follow it.
+  const { data: nudged } = await db.from("event_guests").select("reminded_at").eq("id", pendingGuest.id).single();
+  expect(nudged?.reminded_at).toBeTruthy();
+
+  // The texted guest sees it on their own link. Guests who replied, and the
+  // plain link, don't.
+  await page.goto(textedGuest.rsvpPath);
+  await expect(page.getByRole("region", { name: "Updates from the host" }).getByText("Hope you can make it!")).toBeVisible();
+  await page.goto(goingGuest.rsvpPath);
+  await expect(page.getByRole("heading", { name: event.title, level: 1 })).toBeVisible();
+  await expect(page.getByText("Hope you can make it!")).toHaveCount(0);
+  await page.goto(`/e/${event.slug}`);
+  await expect(page.getByRole("heading", { name: event.title, level: 1 })).toBeVisible();
+  await expect(page.getByText("Hope you can make it!")).toHaveCount(0);
+});
+
+test("the host messages one guest from their row", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const fiyero = uniqueEmail("fiyero");
+  const glinda = uniqueEmail("glinda");
+  const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Fiyero", email: fiyero, invited_at: daysAgo(3) },
+    { name: "Glinda", email: glinda, invited_at: daysAgo(3) },
+  ]);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const dialog = page.getByRole("dialog", { name: "Message Fiyero" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Message Fiyero" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("textbox", { name: "Message" }).fill("Are you coming Saturday?");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("To Fiyero")).toBeVisible();
+
+  const email = await waitForEmail(fiyero, `About ${event.title}`);
+  expect(email.html).toContain("Are you coming Saturday?");
+  expect(email.replyTo).toEqual([host.email]);
+  expect(await emailsTo(glinda)).toHaveLength(0);
+
+  await page.goto(guests[0].rsvpPath);
+  await expect(page.getByRole("region", { name: "Updates from the host" }).getByText("Are you coming Saturday?")).toBeVisible();
+  await page.goto(guests[1].rsvpPath);
+  await expect(page.getByRole("heading", { name: event.title, level: 1 })).toBeVisible();
+  await expect(page.getByText("Are you coming Saturday?")).toHaveCount(0);
+});
+
+test("the host reminds everyone who hasn't replied, with a note", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const pending = uniqueEmail("pending");
+  const replied = uniqueEmail("replied");
+  const { event } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Pending", email: pending, invited_at: daysAgo(3) },
+    { name: "Replied", email: replied, rsvp_status: "yes", invited_at: daysAgo(3) },
+  ]);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const dialog = page.getByRole("dialog", { name: "Remind everyone who hasn't replied" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Remind 1" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("textbox", { name: "Note" }).fill("Food is ordered Friday. Can you come?");
+  await dialog.getByRole("button", { name: "Send 1 reminder" }).click();
+  await expect(dialog).toBeHidden();
+
+  const reminder = await waitForEmail(pending, `Reminder: will you be at ${event.title}?`);
+  expect(reminder.html).toContain("Food is ordered Friday. Can you come?");
+  expect(await emailsTo(replied)).toHaveLength(0);
+});
+
+test("a guest opening their own link shows as opened, and the host's own visit doesn't count", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Opener", email: uniqueEmail("opener"), invited_at: daysAgo(3) },
+    { name: "Waiting", email: uniqueEmail("waiting"), invited_at: daysAgo(3) },
+  ]);
+  const [opener, waiting] = guests;
+  const openedAt = async (id: string) =>
+    (await db.from("event_guests").select("first_opened_at").eq("id", id).single()).data?.first_opened_at ?? null;
+
+  // The guest opens the link they were sent, signed out.
+  await page.goto(opener.rsvpPath);
+  await expect(page.getByRole("heading", { name: event.title, level: 1 })).toBeVisible();
+  await expect.poll(() => openedAt(opener.id)).toBeTruthy();
+
+  // The host checks the other guest's link: that isn't the guest opening it.
+  await signIn(page, host);
+  await page.goto(waiting.rsvpPath);
+  await expect(page.getByRole("heading", { name: event.title, level: 1 })).toBeVisible();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(await openedAt(waiting.id)).toBeNull();
+
+  await page.goto(`/dashboard/events/${event.id}`);
+  const noReply = page.getByRole("button", { name: "No reply (2)" });
+  await waitForReact(noReply);
+  await noReply.click();
+  await page.getByRole("button", { name: "Not opened yet (1)" }).click();
+  const list = page.getByRole("list").filter({ hasText: "Waiting" });
+  await expect(list.getByText("Not opened yet")).toBeVisible();
+  await expect(page.getByText("Opener", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Opened (1)" }).click();
+  await expect(page.getByText("Opener", { exact: true })).toBeVisible();
 });

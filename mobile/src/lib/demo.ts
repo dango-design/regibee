@@ -17,7 +17,16 @@ import {
   demoSuggestions,
 } from "@shared/demo-data";
 import type { RegistryDeletionSummary } from "@shared/delete-confirmation";
-import { coveredQuantity, GIFT_HOLD_DAYS, giftActivityAction, giverNameForOwner, listProgress } from "@shared/gifts";
+import {
+  checkRecordedGift,
+  coveredQuantity,
+  DEFAULT_GIFT_HOLD_HOURS,
+  giftActivityAction,
+  giverNameForOwner,
+  leftToMarkGifted,
+  listProgress,
+  type RecordedGiftInput,
+} from "@shared/gifts";
 import { detailChanges, isMissingDetails, shownSide, type DetailChange, type DetailField, type ShownSide } from "@shared/item-details";
 import { visibilityColumns, type ListVisibility } from "@shared/list-access";
 import { copyForRegistry } from "@shared/registry-copy";
@@ -77,7 +86,8 @@ const HOUR_MS = 3_600_000;
 // The website's sample gifts were all given before gift holds existed, so they
 // count as given. Here two are still held, reserved this many hours ago, so the
 // demo shows both kinds (src/lib/gifts.ts).
-const HELD_HOURS_AGO: Record<string, number> = { "purchase-10": 3, "purchase-9": 30 };
+// Both under the 24-hour hold, so neither has run out.
+const HELD_HOURS_AGO: Record<string, number> = { "purchase-10": 3, "purchase-9": 18 };
 
 const BABY_CATEGORIES = [
   "Nursery & Sleep",
@@ -134,7 +144,7 @@ function build(): Store {
       quantity: p.quantity,
       amount: p.amount ?? null,
       status: p.status,
-      reserved_until: reservedAt === null ? null : new Date(reservedAt + GIFT_HOLD_DAYS * 24 * HOUR_MS).toISOString(),
+      reserved_until: reservedAt === null ? null : new Date(reservedAt + DEFAULT_GIFT_HOLD_HOURS * HOUR_MS).toISOString(),
       message: p.message ?? null,
       created_at: reservedAt === null ? p.created_at : new Date(reservedAt).toISOString(),
       registry_item_id: p.registry_item_id ?? null,
@@ -252,7 +262,7 @@ export const demo = {
       ...item,
       purchases: gifts
         .filter((g) => g.registry_item_id === item.id)
-        .map(({ id, status, reserved_until, buyer_name, quantity, created_at, message, buyer_email }) => ({
+        .map(({ id, status, reserved_until, buyer_name, quantity, created_at, message, buyer_email, recorded }) => ({
           id,
           status,
           reserved_until,
@@ -261,6 +271,7 @@ export const demo = {
           created_at,
           message,
           buyer_email,
+          recorded,
         })),
     }));
     // The same notices as the website's demo, worked out the same way (src/lib/list-page.ts).
@@ -412,6 +423,41 @@ export const demo = {
   },
   finishDetailReview(_registryId: string, itemIds: string[]) {
     for (const id of itemIds) current().detailReads.delete(id);
+  },
+  /** "Mark as gifted", as the website's recordGift saves it. */
+  recordGift(registryId: string, itemId: string, input: RecordedGiftInput) {
+    const item = listFor(registryId).items.find((i) => i.id === itemId);
+    if (!item) throw new Error("That item isn't in the demo.");
+    const gifts = current().gifts.get(registryId) ?? [];
+    const onItem = gifts.filter((g) => g.registry_item_id === itemId);
+    const checked = checkRecordedGift(input, leftToMarkGifted(item, onItem));
+    if ("error" in checked) throw new Error(checked.error);
+    const { gift } = checked;
+    const saved: Gift = {
+      id: newId("gift"),
+      buyer_name: gift.name,
+      buyer_email: gift.email,
+      quantity: gift.quantity,
+      amount: null,
+      status: "purchased",
+      reserved_until: null,
+      message: gift.note,
+      created_at: new Date().toISOString(),
+      registry_item_id: itemId,
+      cash_fund_id: null,
+      for_title: item.title,
+      kind: "item",
+      item_price: item.price,
+      item_bought_by_owner: item.is_parent_purchased,
+      recorded: true,
+    };
+    current().gifts.set(registryId, [saved, ...gifts]);
+    // A gift on an item the owner bought covers it and leaves its count alone.
+    if (!item.is_parent_purchased) {
+      setItems(registryId, (items) =>
+        items.map((i) => (i.id === itemId ? { ...i, quantity_fulfilled: i.quantity_fulfilled + gift.quantity } : i))
+      );
+    }
   },
   cancelGift(registryId: string, giftId: string) {
     const gifts = current().gifts.get(registryId) ?? [];

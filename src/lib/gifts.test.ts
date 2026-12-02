@@ -4,7 +4,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_GIFT_HOLD_HOURS,
+  GIFT_HOLD_CHOICES,
+  MAX_GIFT_HOLD_HOURS,
+  giftHoldHours,
+  holdLength,
+  reminderDue,
+  checkRecordedGift,
   fundAsUnpledged,
+  giftActivityTag,
+  leftToMarkGifted,
   fundsPosition,
   guestItemStatus,
   hidesReservations,
@@ -251,4 +260,111 @@ test("an item that asks for more keeps its count at zero", () => {
   const two = { quantity_needed: 2, quantity_fulfilled: 2, is_essential: false, is_parent_purchased: false };
   assert.equal(guestItemStatus(two).quantity, "0 of 2 available");
   assert.equal(ownerItemStatus(two, [cover(2)]).quantity, "0 of 2 available");
+});
+
+// ── A gift a manager records themselves ─────────────────────────────────
+
+test("any item with some left to give can be marked as gifted", () => {
+  const item = { quantity_needed: 3, quantity_fulfilled: 1, is_parent_purchased: false };
+  assert.equal(leftToMarkGifted(item), 2);
+  assert.equal(leftToMarkGifted({ ...item, quantity_fulfilled: 3 }), 0);
+});
+
+test("an item the owner bought can be marked as gifted until it's covered", () => {
+  const bought = { quantity_needed: 2, quantity_fulfilled: 2, is_parent_purchased: true };
+  assert.equal(leftToMarkGifted(bought), 2);
+  assert.equal(leftToMarkGifted(bought, [{ status: "reserved", quantity: 1 }, { status: "cancelled", quantity: 1 }]), 1);
+  assert.equal(leftToMarkGifted(bought, [{ status: "purchased", quantity: 2 }]), 0);
+  // An older "Mark as gifted" with no giver already counts it as gifted.
+  assert.equal(leftToMarkGifted({ ...bought, marked_gifted: true }), 0);
+});
+
+test("a recorded gift needs who gave it, and takes at most what's left", () => {
+  assert.deepEqual(checkRecordedGift({ name: "  " }, 1), { error: "Add who gave it." });
+  assert.deepEqual(checkRecordedGift({ name: "June", email: "not an email" }, 1), { error: "Check the email address." });
+  assert.deepEqual(checkRecordedGift({ name: "June", quantity: 3 }, 2), { error: "Only 2 left to give." });
+  assert.deepEqual(checkRecordedGift({ name: "June", quantity: 0 }, 2), { error: "Choose how many." });
+  assert.deepEqual(checkRecordedGift({ name: "June" }, 0), { error: "Nothing is left to mark as gifted." });
+  assert.deepEqual(checkRecordedGift({ name: " June ", email: " june@example.com ", note: " At the shower ", quantity: 2 }, 2), {
+    gift: { name: "June", email: "june@example.com", quantity: 2, note: "At the shower" },
+  });
+  assert.deepEqual(checkRecordedGift({ name: "June", email: "", note: "" }, 1), {
+    gift: { name: "June", email: null, quantity: 1, note: null },
+  });
+});
+
+test("a recorded gift reads as marked as gifted, and its giver shows on the item", () => {
+  const recorded = { status: "purchased", reserved_until: null, recorded: true, buyer_name: "June", quantity: 1 };
+  assert.deepEqual(giftActivityTag(recorded), { kind: "gifted", label: "Marked as gifted" });
+  assert.deepEqual(giftActivityTag(recorded, true), { kind: "covered", label: "Marked as gifted" });
+  assert.deepEqual(giftActivityTag({ ...recorded, status: "cancelled" }), { kind: "cancelled", label: "Cancelled" });
+
+  const item = { quantity_needed: 1, quantity_fulfilled: 1, is_parent_purchased: false };
+  assert.deepEqual(ownerItemStatus(item, [recorded]).tag, { kind: "gifted", label: "Gifted by June" });
+  const bought = { quantity_needed: 1, quantity_fulfilled: 1, is_parent_purchased: true };
+  assert.deepEqual(ownerItemStatus(bought, [recorded]).tag, { kind: "gifted", label: "Covered by June" });
+});
+
+// ── How long a reservation lasts ─────────────────────────────────────────
+
+test("a list's hold is 24 hours until its managers pick another", () => {
+  assert.equal(DEFAULT_GIFT_HOLD_HOURS, 24);
+  assert.equal(giftHoldHours(null), 24);
+  assert.equal(giftHoldHours({}), 24);
+  assert.equal(giftHoldHours({ gift_hold_hours: 72 }), 72);
+});
+
+test("a hold that isn't one of the choices reads as the default", () => {
+  assert.equal(giftHoldHours({ gift_hold_hours: 5 }), 24);
+  assert.equal(giftHoldHours({ gift_hold_hours: "48" }), 24);
+  assert.equal(giftHoldHours({ gift_hold_hours: -12 }), 24);
+});
+
+test("every choice fits in what the database accepts", () => {
+  for (const hours of GIFT_HOLD_CHOICES) assert.ok(hours >= 1 && hours <= MAX_GIFT_HOLD_HOURS);
+});
+
+test("hold lengths read in hours up to a day, then days or weeks", () => {
+  assert.deepEqual(
+    GIFT_HOLD_CHOICES.map(holdLength),
+    ["12 hours", "24 hours", "2 days", "3 days", "1 week"],
+  );
+  assert.equal(holdLength(1), "1 hour");
+  assert.equal(holdLength(36), "36 hours");
+  assert.equal(holdLength(336), "2 weeks");
+});
+
+const HOUR = 60 * 60 * 1000;
+const T0 = Date.parse("2026-12-01T10:00:00Z");
+function hold(hours: number, remindersSent = 0) {
+  return {
+    reservedAt: new Date(T0).toISOString(),
+    reservedUntil: new Date(T0 + hours * HOUR).toISOString(),
+    remindersSent,
+  };
+}
+const at = (hoursIn: number) => new Date(T0 + hoursIn * HOUR);
+
+test("a 24-hour hold reminds with 8 hours left", () => {
+  assert.equal(reminderDue(hold(24), at(15)), null);
+  assert.equal(reminderDue(hold(24), at(16)), 8);
+  assert.equal(reminderDue(hold(24), at(16.5)), 8);
+});
+
+test("a 12-hour hold reminds with 4 hours left", () => {
+  assert.equal(reminderDue(hold(12), at(7.5)), null);
+  assert.equal(reminderDue(hold(12), at(8)), 4);
+});
+
+test("long holds remind a day before they end", () => {
+  assert.equal(reminderDue(hold(168), at(143)), null);
+  assert.equal(reminderDue(hold(168), at(144)), 24);
+  // A group gift's year-long hold too.
+  assert.equal(reminderDue(hold(365 * 24), at(365 * 24 - 24)), 24);
+});
+
+test("the reminder goes once, and never after the hold ends", () => {
+  assert.equal(reminderDue(hold(24, 1), at(20)), null);
+  assert.equal(reminderDue(hold(24), at(24)), null);
+  assert.equal(reminderDue(hold(24), at(23.9)), 1);
 });

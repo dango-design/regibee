@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatShortEventDate, eventTypeLabel } from "@shared/events";
 import { LIST_ACCESS, PROFILE_AUDIENCE, listAccess, listVisibility, profileAudience } from "@shared/list-access";
+import { canShareItems, itemSharePath, itemShareMessage } from "@shared/item-share";
 import { headerChoice, listHeader, type ListHeader as BandHeader } from "@shared/list-headers";
 import type { SetupStepId } from "@shared/list-setup";
 import { copyForRegistry } from "@shared/registry-copy";
@@ -78,7 +79,7 @@ import { formatDollars, formatEventDate, plural } from "@/lib/format";
 import { column, PAGE_WIDTH, useColumnInset } from "@/lib/layout";
 import { occasionLabel } from "@/lib/occasion";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
-import { registryShareUrl } from "@/lib/supabase";
+import { registryShareUrl, SITE_URL } from "@/lib/supabase";
 import { fonts, radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import type { CashFund, Gift, Item, RegistryDetail } from "@/lib/types";
@@ -151,10 +152,11 @@ export default function RegistryScreen() {
           { onError: (e) => Alert.alert("Couldn't move it", errorMessage(e)) }
         );
       },
+      markGifted: (item) => router.push({ pathname: "/registry/[id]/mark-gifted", params: { id, itemId: item.id } }),
       showQuickActions: (item) => setQuickItem(item),
     }),
     // mutate is stable, so the rows don't all redraw while a change saves.
-    [toggleItem, setBoughtChoice, removeItem, moveItem]
+    [id, toggleItem, setBoughtChoice, removeItem, moveItem]
   );
 
   const data = registry.data;
@@ -239,6 +241,12 @@ export default function RegistryScreen() {
         if (waiting && result.action === Share.sharedAction) listSetup.mutate({ shared: true });
       })
       .catch(() => {});
+  }
+
+  function shareItem(item: Item) {
+    const url = `${SITE_URL}${itemSharePath(r.slug, item.id)}`;
+    const message = itemShareMessage(item.title, r.title);
+    Share.share(Platform.OS === "ios" ? { url, message } : { message: `${message}\n${url}`, title: item.title }).catch(() => {});
   }
 
   // What each step of "Finish setting up" opens (@shared/list-setup).
@@ -484,6 +492,8 @@ export default function RegistryScreen() {
         selfPurchaseButton={selfPurchaseButton}
         selfPurchasedOwnerTag={copy.selfPurchasedOwnerTag}
         onOpen={(item) => router.push({ pathname: "/item/[id]", params: { id: item.id, registryId: item.registry_id } })}
+        // Items get their own links only while the list's link opens for others (@shared/item-share).
+        onShare={canShareItems(visibility) ? shareItem : undefined}
       />
     </>
   );

@@ -46,7 +46,7 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
   await reserveGift(guestPage, { slug: registry.slug, name: "Glinda Guest", email: guestEmail });
-  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 2 days`);
+  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
   await guestPage.goto(linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/));
   const bought = guestPage.getByRole("dialog").getByRole("button", { name: "Yes, I bought it" });
   await waitForReact(bought);

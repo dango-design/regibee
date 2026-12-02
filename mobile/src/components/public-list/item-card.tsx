@@ -13,7 +13,7 @@ import type { PublicListItem } from "@shared/public-list-page-types";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { usedLabel } from "@/components/item-row";
-import { Button, Card, Pill, Text } from "@/components/ui";
+import { Button, Card, IconButton, Pill, Text } from "@/components/ui";
 import { formatPrice } from "@/lib/format";
 import { spacing, useTheme } from "@/lib/theme";
 
@@ -42,6 +42,8 @@ export interface GuestItemActions {
   startGroupGift: (item: PublicListItem) => void;
   /** Opens one of the guest's own group gifts. */
   openGroupGift: (token: string) => void;
+  /** Sends the item's own link (@shared/item-share). Unset on a private list. */
+  share?: (item: PublicListItem) => void;
 }
 
 export const GuestItemCard = memo(function GuestItemCard({
@@ -132,9 +134,16 @@ export const GuestItemCard = memo(function GuestItemCard({
           ) : null}
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="subhead" style={{ fontWeight: "600" }}>
-            {item.title}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
+            <Text variant="subhead" style={{ flex: 1, fontWeight: "600" }}>
+              {item.title}
+            </Text>
+            {actions.share ? (
+              <View style={{ marginTop: -6, marginRight: -6 }}>
+                <IconButton icon="share" size={18} color={theme.textTertiary} accessibilityLabel={`Share ${item.title}`} onPress={() => actions.share?.(item)} />
+              </View>
+            ) : null}
+          </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
             {item.price ? (
               <Text variant="footnote" style={{ fontWeight: "600" }}>

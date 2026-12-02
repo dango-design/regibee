@@ -156,7 +156,11 @@ test("Invite a group adds its people to a guest list once", async ({ page }) => 
 
   await signIn(page, host);
   await openEvent(page, dinner!.id);
-  await waitForReact(page.getByRole("button", { name: "Invite a group" }));
+  // Ann's on the list, so Add guests starts closed.
+  const open = page.getByRole("button", { name: "Add guests" });
+  await waitForReact(open);
+  await open.click();
+  await expect(page.getByRole("button", { name: "Invite a group" })).toBeVisible();
   await chooseOption(page, "Invite a group", `${group!.name} (3 people)`);
   await expect(page.getByText("Added 2 guests. 1 already on the list.")).toBeVisible();
   expect((await guestsOf(dinner!.id)).map((g) => g.name).sort()).toEqual(["Ann", "Bo", "Grandpa"]);

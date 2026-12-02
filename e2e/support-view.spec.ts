@@ -1,20 +1,39 @@
-// The support team's read-only view of any account and list, at /support
-// (see "Support view" in CLAUDE.md). Only accounts in support_emails can
-// open it, it changes nothing, and every look is recorded in support_views.
+// The support team's read-only view of any account, list and event, at
+// /support (see "Support view" in CLAUDE.md). Only accounts in support_emails
+// can open it, it changes nothing, and every look is recorded in
+// support_views.
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
-import { createAccount, createWishlist, db, reserveGift, signIn, uniqueEmail, waitForReact } from "./fixtures";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  createAccount,
+  createRegistryWithItem,
+  createWishlist,
+  db,
+  reserveGift,
+  signIn,
+  uniqueEmail,
+  waitForReact,
+} from "./fixtures";
 import { localSupabase } from "./local-supabase";
 
 async function supportViews(supportUserId: string) {
   const { data, error } = await db
     .from("support_views")
-    .select("what, account_id, registry_id")
+    .select("what, account_id, registry_id, event_id")
     .eq("support_user_id", supportUserId)
     .order("id");
   if (error) throw error;
   return data;
+}
+
+/** Buttons that add, edit, delete or save something and can still be clicked. */
+async function liveEditButtons(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("button")]
+      .filter((b) => !b.closest("[inert]") && /\b(add|edit|delete|save|send|remove|cancel)\b/i.test(b.textContent ?? ""))
+      .map((b) => b.textContent?.trim()),
+  );
 }
 
 test("the support team sees any account and list, read only, and each look is recorded", async ({ browser }) => {
@@ -24,6 +43,17 @@ test("the support team sees any account and list, read only, and each look is re
     .from("gift_ideas")
     .insert({ owner_id: owner.id, recipient: "Mom", title: `Silk Scarf ${registry.id.slice(0, 8)}` });
   if (ideaError) throw ideaError;
+  // An event the owner hosts, with one guest.
+  const { data: event, error: eventError } = await db
+    .from("events")
+    .insert({ owner_id: owner.id, slug: `e2e-support-${registry.id.slice(0, 8)}`, event_type: "birthday", title: `Pia's Party ${registry.id.slice(0, 8)}` })
+    .select("id, title")
+    .single();
+  if (eventError) throw eventError;
+  const { error: eventGuestError } = await db
+    .from("event_guests")
+    .insert({ event_id: event.id, name: "Gus Guest", email: uniqueEmail("gus"), token: crypto.randomUUID().replace(/-/g, "") });
+  if (eventGuestError) throw eventGuestError;
 
   // A guest reserves the item. Then the owner hides what's been reserved
   // from themselves and makes the list private.
@@ -46,6 +76,7 @@ test("the support team sees any account and list, read only, and each look is re
   const signedOut = await (await browser.newContext()).newPage();
   expect((await signedOut.goto("/support"))?.status()).toBe(404);
   expect((await signedOut.goto(`/support/lists/${registry.id}`))?.status()).toBe(404);
+  expect((await signedOut.goto(`/support/events/${event.id}`))?.status()).toBe(404);
   const strangerPage = await (await browser.newContext()).newPage();
   await signIn(strangerPage, stranger);
   await strangerPage.getByRole("button", { name: /Account menu/ }).click();
@@ -54,6 +85,7 @@ test("the support team sees any account and list, read only, and each look is re
   expect((await strangerPage.goto("/support"))?.status()).toBe(404);
   expect((await strangerPage.goto(`/support/users/${owner.id}`))?.status()).toBe(404);
   expect((await strangerPage.goto(`/support/lists/${registry.id}`))?.status()).toBe(404);
+  expect((await strangerPage.goto(`/support/events/${event.id}`))?.status()).toBe(404);
 
   // The support account finds the Support link in its account menu.
   const page = await (await browser.newContext()).newPage();
@@ -71,22 +103,59 @@ test("the support team sees any account and list, read only, and each look is re
   await expect(page.getByText(`Silk Scarf ${registry.id.slice(0, 8)}`)).toBeVisible();
   await expect(page.getByText("For Mom")).toBeVisible();
 
-  // The private list opens as its owner sees it: nothing reserved.
+  // The private list opens as its owner's own manage page: nothing reserved.
   await page.getByRole("link", { name: new RegExp(registry.title) }).click();
   await expect(page.getByRole("heading", { name: registry.title })).toBeVisible();
   await expect(page.getByText(item.title)).toBeVisible();
   await expect(page.getByText("1 of 1 available")).toBeVisible();
   await expect(page.getByText(/The owner hides what's been reserved from themselves/)).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
-  // Read only: nothing to add, edit or delete.
-  await expect(page.getByRole("button", { name: /add|edit|delete|save/i })).toHaveCount(0);
+  // Read only: the owner's buttons are there, but none of them can be clicked.
+  await expect(page.locator("[inert]").getByText("Add item").first()).toBeAttached();
+  expect(await liveEditButtons(page)).toEqual([]);
 
-  // Showing the hidden gifts shows the guest's reservation.
+  // Showing the hidden gifts shows the guest's reservation, on the owner's
+  // Gift Activity tab, which still opens.
   await page.getByRole("link", { name: "Show hidden gifts" }).click();
   await expect(page.getByText(/Showing the gifts the owner hid from themselves/)).toBeVisible();
-  await expect(page.getByText(/Reserved by Glinda Guest/)).toBeVisible();
   await expect(page.getByText(/of 1 available/)).toHaveCount(0);
+  await page.getByRole("tab", { name: /Gift Activity/ }).click();
+  await expect(page.getByText("Glinda Guest")).toBeVisible();
   await expect(page.getByText(guestEmail)).toBeVisible();
+
+  // The list's Settings page opens from the list's support page, as the owner
+  // sees it, with its managers. Nothing on it can be clicked either.
+  await page.goto(`/support/lists/${registry.id}`);
+  await page.locator(`a[href="/support/lists/${registry.id}/settings"]`).click();
+  await expect(page.getByRole("heading", { name: "Registry Settings" })).toBeVisible();
+  await expect(page.locator('input[name="title"]')).toHaveValue(registry.title);
+  await expect(page.getByText(owner.email)).toBeVisible();
+  await expect(page.locator("[inert]").getByText("Save changes").first()).toBeAttached();
+  expect(await liveEditButtons(page)).toEqual([]);
+  // A wishlist has no checklist, so its support page doesn't link one.
+  await expect(page.locator(`a[href="/support/lists/${registry.id}/checklist"]`)).toHaveCount(0);
+  // The support pages have a loading screen, so the not-found page answers 200.
+  await page.goto(`/support/lists/${registry.id}/checklist`);
+  await expect(page.getByRole("heading", { name: "This page could not be found." })).toBeVisible();
+
+  // A baby registry's checklist opens as its managers see it. Its filters
+  // still work, and adding from it doesn't.
+  const baby = await createRegistryWithItem();
+  await page.goto(`/support/lists/${baby.registry.id}`);
+  await page.locator(`a[href="/support/lists/${baby.registry.id}/checklist"]`).click();
+  await expect(page.getByRole("heading", { name: "Checklist" })).toBeVisible();
+  const all = page.getByRole("button", { name: "All", exact: true });
+  await all.click();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  expect(await liveEditButtons(page)).toEqual([]);
+
+  // The owner's event opens from their account as the owner sees it.
+  await page.goto(`/support/users/${owner.id}`);
+  await page.getByRole("link", { name: new RegExp(event.title) }).click();
+  await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
+  await expect(page.getByText("Gus Guest")).toBeVisible();
+  await expect(page.locator("[inert]").getByText("Send invitations").first()).toBeAttached();
+  expect(await liveEditButtons(page)).toEqual([]);
 
   // A pasted list link finds the list.
   await page.goto("/support");
@@ -98,11 +167,19 @@ test("the support team sees any account and list, read only, and each look is re
   await search.press("Enter");
   await expect(page.getByRole("link", { name: new RegExp(registry.title) })).toBeVisible();
 
-  // Each account and list opened was recorded, and searching wasn't.
+  // Each account, list and event opened was recorded, and searching wasn't.
   expect(await supportViews(support.id)).toEqual([
-    { what: "account", account_id: owner.id, registry_id: null },
-    { what: "list", account_id: owner.id, registry_id: registry.id },
-    { what: "hidden_gifts", account_id: owner.id, registry_id: registry.id },
+    { what: "account", account_id: owner.id, registry_id: null, event_id: null },
+    { what: "list", account_id: owner.id, registry_id: registry.id, event_id: null },
+    { what: "hidden_gifts", account_id: owner.id, registry_id: registry.id, event_id: null },
+    // The list's page again, then its Settings page.
+    { what: "list", account_id: owner.id, registry_id: registry.id, event_id: null },
+    { what: "list", account_id: owner.id, registry_id: registry.id, event_id: null },
+    // The baby registry's page, then its checklist.
+    { what: "list", account_id: baby.owner.id, registry_id: baby.registry.id, event_id: null },
+    { what: "list", account_id: baby.owner.id, registry_id: baby.registry.id, event_id: null },
+    { what: "account", account_id: owner.id, registry_id: null, event_id: null },
+    { what: "event", account_id: owner.id, registry_id: null, event_id: event.id },
   ]);
 
   // Being on the team gives the account's own session nothing more through

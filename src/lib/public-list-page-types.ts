@@ -94,6 +94,11 @@ export interface PublicListPageData {
   signedIn: boolean;
   /** The viewer owns or co-manages the list. */
   viewerManages: boolean;
+  /**
+   * Each item can be sent with its own link (src/lib/item-share.ts). False
+   * for a private list, which its managers opened. Missing from older servers.
+   */
+  shareable?: boolean;
   /** Whose list it is, for sentences such as "Ship it to Sam". */
   parentName: string;
   /** Whose gift profile it is, as in "About Dorothy". */
@@ -116,6 +121,8 @@ export interface PublicListPageData {
   cashFunds: PublicListFund[];
   /** Whether the funds go above the items or after them. Older loaders sent none: read it as "top". */
   fundsPosition?: FundsPosition;
+  /** How many hours a reservation on this list holds an item. Older loaders sent none: read it as 24. */
+  giftHoldHours?: number;
   paymentMethods: PaymentMethods | null;
   /** Only for a guest with a live reservation on this list. */
   shippingAddress: string | null;

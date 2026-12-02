@@ -6,10 +6,20 @@
 //   come first served, skipping a party too big for the spots left.
 // - A host can close RSVPs on the reply-by date (events.close_at_rsvp_by).
 // - A cancelled event (events.cancelled_at) takes no RSVPs.
+// - Each RSVP counts up to the event's max_party_size people, unless the host
+//   gave that guest a limit of their own (event_guests.max_party_size).
 //
 // The website, the server actions and the phone app all use these rules.
 // No imports, so the phone app can share it (@shared/event-rsvp-rules) and
 // its tests run on plain Node.
+
+/**
+ * How many people a guest can RSVP for: the limit the host gave that guest,
+ * or the event's limit when they gave none.
+ */
+export function partyLimitFor(eventLimit: number, guestLimit: number | null | undefined): number {
+  return guestLimit ?? eventLimit;
+}
 
 /** The most people a host can set as an event's limit. Matches the check on events.capacity. */
 export const MAX_CAPACITY = 2000;
@@ -154,4 +164,112 @@ export function videoHost(url: string): string {
   } catch {
     return "Join online";
   }
+}
+
+// ── Who can RSVP from the plain link ─────────────────────────
+//
+// The host picks one of three:
+// - "open": anyone with the event link joins by RSVPing.
+// - "ask": anyone with the link can ask to join. Their RSVP is saved as a
+//   request (rsvp_status 'requested'), and a host approves or declines it.
+// - "invited": only guests with their own link can RSVP.
+//
+// The database keeps this as open_rsvp and ask_to_join, because older phone
+// app builds send open_rsvp alone as a boolean. ask_to_join only counts while
+// open_rsvp is on.
+
+export type JoinMode = "open" | "ask" | "invited";
+
+export const JOIN_MODES: { value: JoinMode; label: string }[] = [
+  { value: "open", label: "Anyone with the link" },
+  { value: "ask", label: "Ask to join" },
+  { value: "invited", label: "Invited guests only" },
+];
+
+export function isJoinMode(value: unknown): value is JoinMode {
+  return value === "open" || value === "ask" || value === "invited";
+}
+
+export function joinMode(event: { open_rsvp: boolean; ask_to_join?: boolean | null }): JoinMode {
+  if (!event.open_rsvp) return "invited";
+  return event.ask_to_join ? "ask" : "open";
+}
+
+/** The columns that save a choice. "invited" keeps ask_to_join off. */
+export function joinModeColumns(mode: JoinMode): { open_rsvp: boolean; ask_to_join: boolean } {
+  return { open_rsvp: mode !== "invited", ask_to_join: mode === "ask" };
+}
+
+/** One line for the host's event page. */
+export function joinModeText(mode: JoinMode): string {
+  if (mode === "open") return "Anyone with the link can RSVP.";
+  if (mode === "ask") return "People with the link ask to join, and a host approves them.";
+  return "Only invited guests can RSVP.";
+}
+
+// ── Requests ─────────────────────────────────────────────────
+
+/**
+ * A guest row that is a request, not a guest: waiting for a host
+ * ('requested'), or turned down ('declined'). Requests aren't on the guest
+ * list, count toward nothing, and get none of the emails guests get.
+ */
+export function isRequest(status: string): boolean {
+  return status === "requested" || status === "declined";
+}
+
+/**
+ * Whether someone sees what only people who are in see: hosts, and guests on
+ * their own link who aren't a request.
+ */
+export function isIn(viewer: { isHost: boolean; guestStatus: string | null }): boolean {
+  if (viewer.isHost) return true;
+  return viewer.guestStatus !== null && !isRequest(viewer.guestStatus);
+}
+
+/** The answer a request asked with: "yes" or "maybe". Anything else is read as "yes". */
+export function requestedAnswer(value: unknown): "yes" | "maybe" {
+  return value === "maybe" ? "maybe" : "yes";
+}
+
+/**
+ * What approving a request saves: its answer, through the same limit as an
+ * RSVP. A "yes" that doesn't fit goes on the waitlist.
+ */
+export function approvedStatus(opts: {
+  capacity: number | null | undefined;
+  guests: CountedGuest[];
+  request: CountedGuest & { requested_status?: string | null };
+}): "yes" | "maybe" | "waitlist" {
+  const answer = requestedAnswer(opts.request.requested_status);
+  if (answer === "maybe") return "maybe";
+  const left = spotsLeft(opts.capacity, opts.guests, opts.request.id);
+  return left === null || Math.max(opts.request.party_size, 1) <= left ? "yes" : "waitlist";
+}
+
+// ── Hiding the address ───────────────────────────────────────
+
+/**
+ * The event with its address, map place and link for joining online blanked,
+ * when the host hides them (events.hide_address) and the viewer isn't in.
+ * The place's name stays, so guests know roughly where it is.
+ */
+export function withPrivateDetailsFor<
+  T extends { hide_address?: boolean | null; location_address: string | null; video_url?: string | null },
+>(event: T, viewerIsIn: boolean): T {
+  if (!event.hide_address || viewerIsIn) return event;
+  return {
+    ...event,
+    location_address: null,
+    ...("location_place_id" in event && { location_place_id: null }),
+    ...("video_url" in event && { video_url: null }),
+  };
+}
+
+/** Whether withPrivateDetailsFor took something away. */
+export function privateDetailsHidden(
+  event: { hide_address?: boolean | null; location_address: string | null; video_url?: string | null },
+  viewerIsIn: boolean,
+): boolean {
+  return Boolean(event.hide_address) && !viewerIsIn && Boolean(event.location_address || event.video_url);
 }

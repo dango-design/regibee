@@ -46,8 +46,10 @@ export const Birthday: Story = {
   },
 };
 
+// The owner picked a header on the list's page, so the cover draws it.
 export const ChristmasTomorrow: Story = {
   args: {
+    header: { color: "mint", pattern: "holiday" },
     title: "The Parks' Christmas list",
     registryType: "personal",
     eventType: "christmas",

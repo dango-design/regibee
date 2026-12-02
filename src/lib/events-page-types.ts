@@ -5,9 +5,11 @@
 import type { EventDetails, EventGuest, EventType, ExchangeStatus, GiftExchange, RsvpStatus, RsvpSummary } from "./events";
 import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
+import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
+import type { CoHostRole, EventHostRole } from "./event-host-roles";
 
 /** An event's card on the Events tab. */
 export interface EventsTabCard {
@@ -19,6 +21,10 @@ export interface EventsTabCard {
   /** "6:00 PM PT", or null without a time. */
   time: string | null;
   imageUrl: string | null;
+  /** The invitation's color (events.theme_color), for the card when there's no picture. Missing from older servers. */
+  themeColor?: string | null;
+  /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
+  headerPattern?: string | null;
   summary: RsvpSummary;
   /** Someone else made it; the viewer co-hosts it. */
   coHost: boolean;
@@ -36,6 +42,10 @@ export interface EventsTabInvite {
   /** "6:00 PM PT", or null without a time. */
   time: string | null;
   imageUrl: string | null;
+  /** The invitation's color (events.theme_color), for the card when there's no picture. Missing from older servers. */
+  themeColor?: string | null;
+  /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
+  headerPattern?: string | null;
   /** The "Hosted by" line on the invitation, or null when the host left it empty. */
   hostedBy: string | null;
   /** The viewer's own reply. */
@@ -81,6 +91,8 @@ export interface EventPageHost {
   userId: string;
   name: string;
   isOwner: boolean;
+  /** "owner", or the co-host's role. Missing from older servers, where every co-host could edit. */
+  role?: EventHostRole;
 }
 
 /** A co-host invitation that hasn't expired. */
@@ -89,6 +101,8 @@ export interface EventPageHostInvite {
   email: string | null;
   token: string;
   expires_at: string;
+  /** What they'll be able to do. Missing from older servers, where every co-host could edit. */
+  role?: CoHostRole;
 }
 
 /** Someone the host follows, to add to the guest list (inviteFollowedPeople). */
@@ -103,13 +117,24 @@ export interface InvitablePerson {
 
 export interface EventPageData {
   event: EventDetails & { remind_day_before?: boolean | null; rsvp_questions?: unknown };
-  /** The viewer made the event. Co-hosts can do almost everything else. */
+  /** The viewer owns the event. Co-hosts who can edit can do almost everything else. */
   isOwner: boolean;
+  /**
+   * The viewer's part: "owner", or their role as a co-host
+   * (src/lib/event-host-roles.ts). With "view", the page shows everything
+   * read-only. Missing from older servers, where every co-host could edit.
+   */
+  role?: EventHostRole;
   viewerId: string;
   /** Where guests' replies to invitations go. */
   replyToEmail: string | null;
   /** Without who drew whom, or what guests told only their Secret Santa. */
   guests: EventGuest[];
+  /**
+   * Requests to join, waiting ('requested') or declined, oldest first. They
+   * aren't in `guests`. Missing from older servers.
+   */
+  requests?: EventGuest[];
   registries: { id: string; slug: string; title: string; honoree: string | null }[];
   exchange: GiftExchange | null;
   exchangeStatus: ExchangeStatus | null;
@@ -129,6 +154,19 @@ export interface EventPageData {
   questions: RsvpQuestion[];
   /** How many guests with an email each "Message guests" choice reaches. */
   audienceCounts: Record<MessageAudience, number>;
+  /**
+   * How many guests each audience holds, with an email address or not.
+   * Missing from servers older than the app build.
+   */
+  audienceTotals?: Record<MessageAudience, number>;
+  /**
+   * The event's guest tags, by name (src/lib/guest-tags.ts). Each guest's
+   * tag_ids point at them. Only hosts ever get these. Builds of the website
+   * before tags send none.
+   */
+  tags?: GuestTag[];
+  /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
+  tagAudienceCounts?: Record<string, Record<MessageAudience, number>>;
   /** The newest messages to guests. */
   messages: EventMessage[];
   time: string | null;

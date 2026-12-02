@@ -40,3 +40,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Fonts
+
+The fonts in `src/assets/fonts/` come from Google Fonts. Each folder holds its font's licence:
+
+- Geist, Geist Mono, Bricolage Grotesque, Playfair Display, Dancing Script and Fredoka: SIL Open Font License 1.1 (`OFL.txt` in each folder).
+- Special Elite: Apache License 2.0 (`src/assets/fonts/special-elite/LICENSE.txt`).

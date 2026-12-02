@@ -1,11 +1,12 @@
-// Server-only: emails about a guest's gift, and the daily job that reminds
+// Server-only: emails about a guest's gift, and the hourly job that reminds
 // guests about open reservations and releases the ones that ran out. Every
 // query here is filtered by a purchase id or item id, or by reservation status
-// for the daily job. See src/lib/gifts.ts for how reservations work.
+// for the hourly job. See src/lib/gifts.ts for how reservations work.
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { buildBuyerRegistryUrl } from "@/lib/buyer-link";
-import { GIFT_HOLD_DAYS, giftLinkUrl, isOpenReservation } from "@/lib/gifts";
+import { giftHoldHours, giftLinkUrl, isOpenReservation, reminderDue } from "@/lib/gifts";
+import { isUuid } from "@/lib/extension";
 import { classifyStoreLink, parseRetailerRegistries, registryStoreFor } from "@/lib/retailers";
 import { welcomeBoxUnlockedBy } from "@/lib/store-perks-server";
 import { visitorEmailAllowance } from "@/lib/email-budget";
@@ -25,11 +26,33 @@ import {
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
- * The daily job sends the one reminder on its first run with this many hours
- * or fewer left. With a 2-day hold and a run every 24 hours, that lands 12 to
- * 36 hours before the reservation ends.
+ * The longest a reminder goes out before a reservation ends (reminderLeadMs
+ * in src/lib/gifts.ts). The job only looks at reservations ending this soon.
  */
-const REMIND_WITHIN_HOURS = 36;
+const LONGEST_REMINDER_LEAD_MS = 24 * HOUR_MS;
+
+/**
+ * How many hours a new reservation on this item holds it: the choice of the
+ * list the guest reserved it from, when the item is on that list, and
+ * otherwise of the item's home list. An item can sit on several of the
+ * owner's lists, and each can pick its own hold.
+ */
+export async function giftHoldHoursFor(itemId: string, listId?: string | null): Promise<number> {
+  const { data: item } = await supabaseAdmin.from("registry_items").select("registry_id").eq("id", itemId).maybeSingle();
+  let registryId = (item?.registry_id as string | undefined) ?? null;
+  if (listId && isUuid(listId) && listId !== registryId) {
+    const { data: placement } = await supabaseAdmin
+      .from("registry_item_placements")
+      .select("registry_id")
+      .eq("item_id", itemId)
+      .eq("registry_id", listId)
+      .maybeSingle();
+    if (placement) registryId = listId;
+  }
+  if (!registryId) return giftHoldHours(null);
+  const { data: registry } = await supabaseAdmin.from("registries").select("settings").eq("id", registryId).maybeSingle();
+  return giftHoldHours(registry?.settings);
+}
 
 function siteUrl() {
   return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -58,7 +81,7 @@ async function loadGift(purchaseId: string) {
   const { data: purchase } = await supabaseAdmin
     .from("purchases")
     .select(
-      "id, registry_item_id, buyer_name, buyer_email, quantity, message, status, reserved_until, reminders_sent, hide_giver"
+      "id, registry_item_id, buyer_name, buyer_email, quantity, message, status, reserved_until, reminders_sent, hide_giver, created_at"
     )
     .eq("id", purchaseId)
     .single();
@@ -143,7 +166,10 @@ export async function sendReservationEmail(purchaseId: string) {
     quantity: purchase.quantity,
     parentName: registry.parentName,
     registryTitle: registry.registryTitle,
-    holdDays: GIFT_HOLD_DAYS,
+    // How long this one was held for, which the list chose when it was made.
+    holdHours: purchase.reserved_until
+      ? Math.max(1, Math.round((Date.parse(purchase.reserved_until) - Date.parse(purchase.created_at)) / HOUR_MS))
+      : giftHoldHours(null),
     shippingAddress: gift.registryStoreName ? undefined : registry.shippingAddress,
     registryStoreName: gift.registryStoreName,
     shopUrl: item.external_url || undefined,
@@ -319,7 +345,7 @@ export async function sendCoverGiftEmails(purchaseId: string) {
 
 /**
  * Releases reservations on one item whose time ran out, so another guest can
- * reserve it without waiting for the daily job. Returns the released purchase
+ * reserve it without waiting for the hourly job. Returns the released purchase
  * ids, whose guests still need the "ended" email.
  */
 export async function releaseExpiredOnItem(itemId: string): Promise<string[]> {
@@ -347,17 +373,12 @@ export async function sendReservationEndedEmails(purchaseIds: string[]) {
   for (const id of purchaseIds) await sendReservationEndedEmail(id);
 }
 
-/** Hours left, rounded, when the one reminder is due; otherwise null. */
-export function reminderDue(reservedUntil: string, remindersSent: number, now: Date): number | null {
-  const msLeft = new Date(reservedUntil).getTime() - now.getTime();
-  if (msLeft <= 0 || remindersSent > 0) return null;
-  if (msLeft > REMIND_WITHIN_HOURS * HOUR_MS) return null;
-  return Math.max(1, Math.round(msLeft / HOUR_MS));
-}
-
 /**
- * Run once a day by /api/cron/gift-reservations. Releases reservations that ran
- * out and emails their guests, then sends a reminder for the ones ending soon.
+ * Run every hour by /api/cron/gift-holds, and once a day by
+ * /api/cron/gift-reservations in case the hourly job isn't set up. Releases
+ * reservations that ran out and emails their guests, then sends a reminder
+ * for the ones ending soon. Running twice at once is safe: a release or a
+ * reminder is claimed before its email goes.
  */
 export async function processGiftReservations(now = new Date()) {
   let released = 0;
@@ -375,17 +396,24 @@ export async function processGiftReservations(now = new Date()) {
 
   const { data: open, error: openError } = await supabaseAdmin
     .from("purchases")
-    .select("id, reserved_until, reminders_sent")
+    .select("id, reserved_until, reminders_sent, created_at")
     .eq("status", "reserved")
     .not("reserved_until", "is", null)
     .not("registry_item_id", "is", null)
     .eq("reminders_sent", 0)
     .gt("reserved_until", now.toISOString())
-    .lte("reserved_until", new Date(now.getTime() + REMIND_WITHIN_HOURS * HOUR_MS).toISOString());
+    .lte("reserved_until", new Date(now.getTime() + LONGEST_REMINDER_LEAD_MS).toISOString());
   if (openError) throw openError;
 
   for (const row of open ?? []) {
-    const hoursLeft = reminderDue(row.reserved_until as string, row.reminders_sent ?? 0, now);
+    const hoursLeft = reminderDue(
+      {
+        reservedAt: row.created_at as string,
+        reservedUntil: row.reserved_until as string,
+        remindersSent: row.reminders_sent ?? 0,
+      },
+      now,
+    );
     if (hoursLeft === null) continue;
 
     // Claim the reminder before sending, so two runs can't both send it.
@@ -438,7 +466,8 @@ export interface GiftOnDeletedItem {
 /**
  * The open gifts with an email address on these items: reservations and
  * gifts guests said they bought. Call it before deleting the items, since a
- * database trigger deletes their gifts with them.
+ * database trigger deletes their gifts with them. A gift a manager recorded
+ * themselves is left out: its giver never gave Regibee their address.
  */
 export async function giftsOnItems(itemIds: string[]): Promise<GiftOnDeletedItem[]> {
   if (itemIds.length === 0) return [];
@@ -446,7 +475,8 @@ export async function giftsOnItems(itemIds: string[]): Promise<GiftOnDeletedItem
     .from("purchases")
     .select("id, registry_item_id, buyer_name, buyer_email, status, hide_giver")
     .in("registry_item_id", itemIds)
-    .in("status", ["reserved", "purchased"]);
+    .in("status", ["reserved", "purchased"])
+    .is("recorded_by", null);
   if (!purchases || purchases.length === 0) return [];
 
   // A hidden giver's real name and address are kept apart (secret_givers).

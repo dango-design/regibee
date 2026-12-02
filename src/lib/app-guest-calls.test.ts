@@ -70,6 +70,7 @@ test("the guest list holds only what the website's guest pages call", () => {
   assert.deepEqual([...GUEST_ACTIONS].sort(), [
     "eventComments.deleteEventComment",
     "eventComments.postEventComment",
+    "events.saveRsvpAnswers",
     "events.submitRsvp",
     "registry.confirmGift",
     "registry.contributeToCashFund",

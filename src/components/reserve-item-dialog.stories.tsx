@@ -72,7 +72,7 @@ const openWith =
     await screen.findByRole("dialog");
   };
 
-// Your details and one button. Reserving holds the item for 2 days and shows
+// Your details and one button. Reserving holds the item for 24 hours and shows
 // the address. "See it" opens the store page.
 export const Reserve: Story = {
   args: { item: soundMachine },

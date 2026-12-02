@@ -132,6 +132,8 @@ export const ShareOpen: Story = {
     await expect(panel.getByRole("textbox", { name: "List link" })).toHaveValue(
       `${window.location.origin}/r/dorothys-wishlist-k2m9x4p7q1zw`,
     );
+    // Share already copied it, but people look for a copy icon next to a link.
+    await expect(panel.getByRole("button", { name: "Copy link" })).toBeVisible();
   },
 };
 

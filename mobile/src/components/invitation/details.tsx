@@ -9,7 +9,7 @@ import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { eventPattern } from "@shared/event-design";
 import { videoHost } from "@shared/event-rsvp-rules";
-import { eventLocationText, eventTypeLabel, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
+import { appleMapsUrl, eventTypeLabel, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
 
 import { Icon, type IconName } from "@/components/icon";
@@ -198,18 +198,14 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
       event.location_address ||
       event.video_url ||
       page.addressHidden ||
+      page.detailsHidden ||
       event.rsvp_by ||
       giftRow,
   );
   const time = formatEventTime(event);
-  // The address in the phone's maps app: Apple Maps on iPhone, and whichever
+  // The place in the phone's maps app: Apple Maps on iPhone, and whichever
   // app handles Google Maps links on Android. Like the host's event screen.
-  const address = event.location_address?.trim() ? eventLocationText(event) : null;
-  const directions = address
-    ? Platform.OS === "ios"
-      ? `https://maps.apple.com/?q=${encodeURIComponent(address)}`
-      : mapsUrl(event)
-    : null;
+  const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
   // iPhone's Calendar opens the .ics file. Android has no app for it, so it
   // gets the website's Google Calendar link instead.
   const calendarLink = page.calendar ? (Platform.OS === "ios" ? `${SITE_URL}${page.calendar.ics}` : page.calendar.google) : null;
@@ -310,6 +306,13 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
             <DetailRow icon="location">
               <Text variant="callout" tone="secondary">
                 The drop-off address shows here once you sign up for a day.
+              </Text>
+            </DetailRow>
+          ) : null}
+          {page.detailsHidden && !page.addressHidden ? (
+            <DetailRow icon="location">
+              <Text variant="callout" tone="secondary">
+                The address shows here once you&apos;re on the guest list.
               </Text>
             </DetailRow>
           ) : null}

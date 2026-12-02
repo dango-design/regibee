@@ -6,14 +6,17 @@ import assert from "node:assert/strict";
 import {
   answerLabel,
   answerLines,
+  answerRows,
   cleanQuestions,
   defaultQuestions,
   mealCounts,
+  missingAnswers,
   readAnswers,
   storedAnswers,
   type RsvpQuestion,
 } from "./rsvp-questions.ts";
 import {
+  changeAudienceCounts,
   changeRecipients,
   changeSummary,
   changedParts,
@@ -76,6 +79,37 @@ test("answers read naturally, naming each person's meal", () => {
   assert.equal(answerLabel("Who's coming with you? "), "Who's coming with you?");
 });
 
+test("a guest sees every question that applies, answered or not", () => {
+  // Alex skipped the optional diet question, and the host added a song question later.
+  const song = { id: "song", kind: "text", label: "Song request", required: true, options: [] } satisfies RsvpQuestion;
+  const questions = [...wedding, song];
+  const answers = { meal: ["Fish", "Chicken"], plus_ones: ["Sam"] };
+  assert.deepEqual(answerRows(questions, answers, 2, "You"), [
+    { id: "meal", label: "Meal choice", value: "You: Fish, Sam: Chicken" },
+    { id: "plus_ones", label: "Who's coming with you?", value: "Sam" },
+    { id: "diet", label: "Allergies or dietary needs", value: null },
+    { id: "song", label: "Song request", value: null },
+  ]);
+  assert.deepEqual(
+    missingAnswers(questions, answers, 2).map((q) => q.id),
+    ["diet", "song"],
+  );
+  // Coming alone: no plus-ones question, and one meal is enough.
+  assert.deepEqual(
+    answerRows(questions, { meal: ["Fish"] }, 1).map((row) => row.id),
+    ["meal", "diet", "song"],
+  );
+  assert.deepEqual(
+    missingAnswers(questions, { meal: ["Fish"], diet: " ", song: "Dancing Queen" }, 1).map((q) => q.id),
+    ["diet"],
+  );
+  // A meal missing for one person, or a missing name, still needs answering.
+  assert.deepEqual(
+    missingAnswers(wedding, { meal: ["Fish", ""], plus_ones: [""], diet: "None" }, 2).map((q) => q.id),
+    ["meal", "plus_ones"],
+  );
+});
+
 test("meal counts add up everyone going, and count RSVPs with no answer", () => {
   const [counts] = mealCounts(wedding, [
     { rsvp_status: "yes", answers: { meal: ["Fish", "Chicken"] } },
@@ -104,6 +138,22 @@ test("messages and change emails go to the right guests", () => {
   assert.deepEqual(messageRecipients(guests, "going_maybe").map((g) => g.name), ["Yes", "Maybe"]);
   assert.deepEqual(messageRecipients(guests, "not_declined").map((g) => g.name), ["Yes", "Maybe", "Invited", "Not sent"]);
   assert.deepEqual(changeRecipients(guests).map((g) => g.name), ["Yes", "Maybe", "Invited"]);
+});
+
+test("a change notice goes to the audience the host picks", () => {
+  const guests = [
+    { name: "Yes", email: "y@example.com", rsvp_status: "yes", invited_at: null },
+    { name: "Waiting", email: "w@example.com", rsvp_status: "waitlist", invited_at: null },
+    { name: "Maybe", email: "m@example.com", rsvp_status: "maybe", invited_at: null },
+    { name: "Invited", email: "i@example.com", rsvp_status: "pending", invited_at: "2026-11-01T00:00:00Z" },
+    { name: "Not sent", email: "n@example.com", rsvp_status: "pending", invited_at: null },
+    { name: "No", email: "no@example.com", rsvp_status: "no", invited_at: "2026-11-01T00:00:00Z" },
+    { name: "No email", email: null, rsvp_status: "no", invited_at: null },
+  ];
+  assert.deepEqual(changeRecipients(guests, "going_maybe").map((g) => g.name), ["Yes", "Waiting", "Maybe"]);
+  assert.deepEqual(changeRecipients(guests, "not_declined").map((g) => g.name), ["Yes", "Waiting", "Maybe", "Invited"]);
+  assert.deepEqual(changeRecipients(guests, "everyone").map((g) => g.name), ["Yes", "Waiting", "Maybe", "Invited", "No"]);
+  assert.deepEqual(changeAudienceCounts(guests), { going_maybe: 3, not_declined: 4, everyone: 5 });
 });
 
 test("only a real change to the date, time or place counts", () => {

@@ -135,7 +135,7 @@ test("event hosting flow", async ({ page, browser }) => {
   await gifts.getByRole("button", { name: "Continue" }).click();
 
   const rsvps = page.getByRole("region", { name: /RSVPs/ });
-  await chooseOption(rsvps, /People per RSVP/, "2");
+  await rsvps.getByRole("textbox", { name: /People per RSVP/ }).fill("2");
   await flow.page(page, {
     id: "new-event-rsvps",
     via: "Continue",
@@ -234,7 +234,7 @@ test("event hosting flow", async ({ page, browser }) => {
   });
 
   await answer(annPage, "Going");
-  await chooseOption(annPage, "How many people, including you?", "2");
+  await annPage.getByRole("button", { name: /^Increase.*How many people, including you/ }).click();
   await annPage.getByLabel("Note to the host (optional)").fill("Can't wait! Bringing my partner, Sam.");
   await flow.page(annPage, {
     id: "guest-rsvp-form",
@@ -337,13 +337,13 @@ test("event hosting flow", async ({ page, browser }) => {
 
   const dialog = page.getByRole("dialog");
   await expect(async () => {
-    await page.getByRole("button", { name: "Message everyone going" }).click();
+    await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building. Come in through the side gate.");
   await flow.page(page, {
     id: "host-message-dialog",
-    via: "Message everyone going",
+    via: "Message guests",
     focus: dialog,
     lane: "host",
     who: HOST,
@@ -362,29 +362,30 @@ test("event hosting flow", async ({ page, browser }) => {
   });
 
   await page.goto(`/dashboard/events/${eventId}/edit`);
-  await expect(async () => {
-    await page.getByLabel("Starts").fill("19:00");
-    await expect(page.getByRole("checkbox", { name: /Email guests about the new time/ })).toBeChecked({ timeout: 1000 });
-  }).toPass();
+  await waitForReact(page.getByRole("button", { name: "Save changes" }));
+  await page.getByLabel("Starts").fill("19:00");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  const changeDialog = page.getByRole("dialog", { name: "Tell guests about the new time?" });
+  await expect(changeDialog).toBeVisible();
   await flow.page(page, {
     id: "host-edit-time",
     after: "host-sees-rsvps",
-    via: "Edit",
-    focus: page.getByRole("checkbox", { name: /Email guests about the new time/ }),
+    via: "Edit, then Save changes",
+    focus: changeDialog,
     lane: "host",
     who: HOST,
     title: "The host changes the time",
-    note: "Changing the time, date or place adds a ticked box near Save: email the guests about it.",
+    note: "After saving a new time, date or place, the page asks whether to email guests: going and maybe, those who haven't answered too, or everyone invited. Or don't send.",
   });
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await changeDialog.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
   await page.waitForURL(`**/dashboard/events/${eventId}`);
   const newTimeEmail = await waitForEmail(annEmail, /^New time: /);
   await flow.email(browser, newTimeEmail, {
     id: "email-new-time",
-    via: "Save changes",
+    via: "Send to guests",
     who: "Ann (guest)",
     title: "Email: new time",
-    note: "Goes to everyone who might come: going, maybe, and invited but not replied. Not to guests who said no.",
+    note: "Goes to the guests the host chose. The prompt starts on going, maybe, and invited but not replied.",
   });
 
   await devPage.reload();

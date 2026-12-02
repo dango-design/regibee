@@ -27,6 +27,9 @@ import {
   dayBeforeReminderHtml,
   eventCancelledHtml,
   waitlistAdmittedHtml,
+  joinRequestHostHtml,
+  joinRequestApprovedHtml,
+  joinRequestDeclinedHtml,
   giftRemovedBuyerHtml,
   welcomeHtml,
   followApprovedHtml,
@@ -57,10 +60,10 @@ const sampleAddress = "123 Main St\nApt 4B\nSan Francisco, CA 94102";
 
 const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f";
 
-// Sent when a guest reserves an item, which holds it for them for 2 days.
+// Sent when a guest reserves an item, which holds it for them for as long as the list chose.
 export const BuyerItemReserved: Story = {
   args: {
-    subject: 'You reserved "Glass Baby Bottles, 4 Pack". It\'s held for 2 days',
+    subject: 'You reserved "Glass Baby Bottles, 4 Pack". It\'s held for 24 hours',
     html: itemReservedBuyerHtml({
       buyerName: "Glinda",
       itemTitle: "Glass Baby Bottles, 4 Pack",
@@ -69,7 +72,7 @@ export const BuyerItemReserved: Story = {
       quantity: 1,
       parentName: "Remi & Max",
       registryTitle: "Remi & Max's Baby Registry",
-      holdDays: 2,
+      holdHours: 24,
       shippingAddress: sampleAddress,
       shopUrl: "https://amazon.com/dp/B07WFXGNGB",
       storeName: "Amazon",
@@ -84,14 +87,14 @@ export const BuyerItemReserved: Story = {
 export const BuyerItemReservedOnStoreRegistry: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: {
-    subject: 'You reserved "Solly Baby Wrap". It\'s held for 2 days',
+    subject: 'You reserved "Solly Baby Wrap". It\'s held for 24 hours',
     html: itemReservedBuyerHtml({
       buyerName: "Glinda",
       itemTitle: "Solly Baby Wrap",
       quantity: 1,
       parentName: "Remi & Max",
       registryTitle: "Remi & Max's Baby Registry",
-      holdDays: 2,
+      holdHours: 24,
       registryStoreName: "Amazon",
       shopUrl: "https://www.amazon.com/dp/B0EXAMPLE?colid=EXAMPLE&coliid=EXAMPLE&psc=1",
       storeName: "Amazon",
@@ -396,6 +399,22 @@ export const EventInvitationReminder: Story = {
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       reminder: true,
+    }),
+  },
+};
+
+// The reminder with the host's own note, from "Remind everyone who hasn't replied".
+export const EventInvitationReminderWithNote: Story = {
+  args: {
+    subject: "Reminder: will you be at Remi's Baby Shower?",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: sampleEventEmailWithGifts,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      reminder: true,
+      note: "Hope you can make it! Let me know if you can come.",
     }),
   },
 };
@@ -860,6 +879,49 @@ export const WaitlistAdmitted: Story = {
       calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
       icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar",
     }),
+  },
+};
+
+// On an event set to "Ask to join": tells each host someone asked.
+export const JoinRequestHost: Story = {
+  args: {
+    subject: "Madame Morrible asked to join Remi's Baby Shower",
+    to: "linda@example.com",
+    html: joinRequestHostHtml({
+      hostName: "Linda",
+      guestName: "Madame Morrible",
+      answer: "yes",
+      partySize: 2,
+      note: "Nessa's friend from Shiz. We'd love to come!",
+      eventTitle: "Remi's Baby Shower",
+      waiting: 3,
+      manageUrl: "https://regibee.com/dashboard/events/abc",
+    }),
+  },
+};
+
+// A host approved a request to join, so the person gets their own link.
+export const JoinRequestApproved: Story = {
+  args: {
+    subject: "You're in: Remi's Baby Shower",
+    html: joinRequestApprovedHtml({
+      guestName: "Madame Morrible",
+      status: "yes",
+      partySize: 2,
+      event: sampleEventEmailWithGifts,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// A host declined a request to join. It says nothing about the event's details.
+export const JoinRequestDeclined: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    subject: "Your request to join Remi's Baby Shower",
+    html: joinRequestDeclinedHtml({ guestName: "Madame Morrible", eventTitle: "Remi's Baby Shower" }),
   },
 };
 

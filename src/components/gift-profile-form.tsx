@@ -1,12 +1,13 @@
 "use client";
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { TightSelect } from "@/components/ui/tight-select";
+import { SortableTags, TagDragArea } from "@/components/sortable-tags";
 import {
   GIFT_PROFILE_AUDIENCES,
   GIFT_PROFILE_AUDIENCE_LABELS,
@@ -63,6 +64,7 @@ function addTags(tags: string[], entries: string[]): string[] {
 }
 
 function TagField({
+  list,
   label,
   hint,
   placeholder,
@@ -71,6 +73,8 @@ function TagField({
   onTagsChange,
   onDraftChange,
 }: {
+  /** The list's id in the TagDragArea around it. */
+  list: string;
   label: string;
   hint?: string;
   placeholder: string;
@@ -118,26 +122,7 @@ function TagField({
         isDisabled={full}
         hint={full ? `That's the most you can add (${MAX_TAGS}).` : hint}
       />
-      {tags.length > 0 && (
-        <ul aria-label={label} className="flex flex-wrap gap-1.5">
-          {tags.map((tag) => (
-            <li
-              key={tag}
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-secondary py-0.5 pr-1 pl-2.5 text-sm font-medium text-secondary"
-            >
-              <span className="truncate">{tag}</span>
-              <button
-                type="button"
-                onClick={() => onTagsChange(tags.filter((t) => t !== tag))}
-                aria-label={`Remove ${tag}`}
-                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-quaternary hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
-              >
-                <X className="size-3" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <SortableTags list={list} label={label} onRemove={(tag) => onTagsChange(tags.filter((t) => t !== tag))} />
     </div>
   );
 }
@@ -344,24 +329,38 @@ export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps
             maxLength={MAX_TEXT_LENGTH}
           />
 
-          <TagField
-            label="Likes"
-            hint="Press Enter after each one."
-            placeholder="Tea, puzzles, hiking"
-            tags={likes}
-            draft={likeDraft}
-            onTagsChange={setLikes}
-            onDraftChange={setLikeDraft}
-          />
+          {/* A tag can be dragged into place, or from Likes to Please skip. */}
+          <TagDragArea
+            lists={{ likes, skip }}
+            onChange={(lists) => {
+              setLikes(lists.likes);
+              setSkip(lists.skip);
+            }}
+            max={MAX_TAGS}
+          >
+            <div className="space-y-4">
+              <TagField
+                list="likes"
+                label="Likes"
+                hint="Press Enter after each one."
+                placeholder="Tea, puzzles, hiking"
+                tags={likes}
+                draft={likeDraft}
+                onTagsChange={setLikes}
+                onDraftChange={setLikeDraft}
+              />
 
-          <TagField
-            label="Please skip"
-            placeholder="Candles, mugs"
-            tags={skip}
-            draft={skipDraft}
-            onTagsChange={setSkip}
-            onDraftChange={setSkipDraft}
-          />
+              <TagField
+                list="skip"
+                label="Please skip"
+                placeholder="Candles, mugs"
+                tags={skip}
+                draft={skipDraft}
+                onTagsChange={setSkip}
+                onDraftChange={setSkipDraft}
+              />
+            </div>
+          </TagDragArea>
 
           <TextArea
             label="Notes"

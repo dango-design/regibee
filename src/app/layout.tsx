@@ -3,11 +3,14 @@ import { Suspense } from "react";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { StaleDeployReload } from "@/components/stale-deploy-reload";
 import { Toaster } from "@/components/ui/sonner";
+import { SITE_ORIGIN } from "@/lib/site-origin";
 import { THEME_SCRIPT } from "@/lib/theme-choice";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // Canonical links and the share picture's address are built from it.
+  metadataBase: new URL(SITE_ORIGIN),
   title: "Regibee - One Registry, Every Occasion",
   description:
     "Create a registry for a baby shower, birthday, Christmas, wedding, or any occasion — with items from any store. Share one link with friends and family.",
@@ -46,7 +49,7 @@ export default function RootLayout({
     // --font-display are defined on :root and resolve var() there.
     // THEME_SCRIPT adds a class to <html> before React loads when someone
     // picked light or dark, so React mustn't warn that the class differs.
-    <html lang="en" className={fontVariables} suppressHydrationWarning>
+    <html lang="en" style={fontVariables} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

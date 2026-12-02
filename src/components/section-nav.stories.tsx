@@ -18,7 +18,7 @@ const SECTIONS: PageSection[] = [
   { id: "following", label: "Following" },
   { id: "birthday-emails", label: "Birthday emails" },
   { id: "profile-registries", label: "Registries on your profile" },
-  { id: "delete-account", label: "Delete account" },
+  { id: "account-management", label: "Account management" },
 ];
 
 /**

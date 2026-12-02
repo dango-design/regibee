@@ -15,7 +15,7 @@ import { listHeader } from "@/lib/list-headers";
 import { OwnerChip } from "@/components/owner-chip";
 import { FollowButton } from "@/components/follow-button";
 import { Nav } from "@/components/nav";
-import { SECRET_GIVER_NAME, isGiftLinkStep } from "@/lib/gifts";
+import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, isGiftLinkStep } from "@/lib/gifts";
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { FellowGuestsNotice } from "@/components/fellow-guests-notice";
 import type { OpenGift } from "@/components/reserve-item-dialog";
@@ -23,7 +23,8 @@ import { GuestPrefillProvider } from "@/components/guest-prefill-context";
 import { registrySettingsHref } from "@/lib/registry-settings-sections";
 import { ListEventsNotice } from "@/components/list-events-notice";
 import { MY_GIFTS_COOKIE } from "@/lib/my-gifts-cookie";
-import { getPublicRegistry, listHiddenFromViewer, loadPublicList } from "@/lib/public-list-page";
+import { getPublicRegistry, listHiddenFromViewer, loadPublicList, sharedItemPreview } from "@/lib/public-list-page";
+import { sharedItemParam } from "@/lib/item-share";
 import type { GuestGifts } from "@/lib/public-list-page-types";
 
 // Someone else's list, as its guests see it. What it shows comes from
@@ -32,18 +33,40 @@ import type { GuestGifts } from "@/lib/public-list-page-types";
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ item?: string | string[] }>;
 }): Promise<Metadata> {
   const { slug } = await params;
   const registry = await getPublicRegistry(slug);
 
   if (!registry || (await listHiddenFromViewer(registry))) return { title: "Registry Not Found" };
 
-  return {
+  const base: Metadata = {
     title: `${registry.title} | Regibee`,
     description: registry.description || `View and shop ${registry.title}`,
     ...(!registry.is_public && { robots: { index: false, follow: false } }),
+  };
+
+  // An item's link (src/lib/item-share.ts), texted or posted to a friend,
+  // shows the item's name and photo. The list's own link keeps Regibee's
+  // share image. A private list never gets here, since only its managers
+  // can open it.
+  const itemId = sharedItemParam((await searchParams).item);
+  const item = itemId && !registry.is_private ? await sharedItemPreview(registry.id, itemId) : null;
+  if (!item) return base;
+  return {
+    ...base,
+    title: `${item.title} | ${registry.title}`,
+    description: `From ${registry.title}`,
+    // This openGraph replaces the site-wide one, so it names Regibee's share
+    // image when the item has no photo (src/app/opengraph-image.tsx).
+    openGraph: {
+      title: item.title,
+      description: `From ${registry.title}`,
+      images: [{ url: item.image_url || "/opengraph-image" }],
+    },
   };
 }
 
@@ -63,10 +86,10 @@ export default async function PublicRegistryPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ email?: string; sig?: string; gift?: string; step?: string }>;
+  searchParams: Promise<{ email?: string; sig?: string; gift?: string; step?: string; item?: string | string[] }>;
 }) {
   const { slug } = await params;
-  const { email: buyerEmail, sig, gift: giftParam, step: stepParam } = await searchParams;
+  const { email: buyerEmail, sig, gift: giftParam, step: stepParam, item: itemParam } = await searchParams;
 
   const [gifts, eventGuest] = await Promise.all([
     readMyGiftsCookie(),
@@ -228,6 +251,7 @@ export default async function PublicRegistryPage({
               parentName={parentName}
               paymentMethods={page.paymentMethods ?? undefined}
               shippingAddress={page.shippingAddress ?? undefined}
+              giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
               myGifts={page.myGifts}
               myItemGifts={page.myItemGifts}
               reservedCounts={page.reservedCounts}
@@ -253,6 +277,10 @@ export default async function PublicRegistryPage({
               suggestButton={
                 <SuggestItemDialog registryId={registry.id} />
               }
+              // A private list's link opens only for its managers, so its
+              // items get no links to send anyone (src/lib/item-share.ts).
+              itemShare={page.shareable ? { slug: registry.slug, listTitle: registry.title } : undefined}
+              sharedItemId={sharedItemParam(itemParam)}
             />
           </GuestPrefillProvider>
         </main>

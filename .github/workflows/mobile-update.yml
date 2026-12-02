@@ -34,6 +34,7 @@ on:
       - src/lib/event-colors.ts
       - src/lib/event-design.ts
       - src/lib/event-guest-list.ts
+      - src/lib/event-host-roles.ts
       - src/lib/event-images.ts
       - src/lib/event-rsvp-rules.ts
       - src/lib/event-steps.ts
@@ -52,11 +53,14 @@ on:
       - src/lib/guest-emails.ts
       - src/lib/guest-follow-rules.ts
       - src/lib/guest-input.ts
+      - src/lib/guest-opens.ts
+      - src/lib/guest-tags.ts
       - src/lib/in-app.ts
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts
       - src/lib/item-categories.ts
       - src/lib/item-details.ts
+      - src/lib/item-share.ts
       - src/lib/list-access.ts
       - src/lib/list-headers.ts
       - src/lib/list-order.ts
@@ -69,6 +73,7 @@ on:
       - src/lib/occasions.ts
       - src/lib/payment-links.ts
       - src/lib/people-page-types.ts
+      - src/lib/place-search.ts
       - src/lib/profile-link.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts

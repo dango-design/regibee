@@ -281,19 +281,6 @@ export function giftProfileAudienceHint(section: GiftProfileSection, audience: G
   return "Anyone who opens your profile or wishlists sees these.";
 }
 
-/**
- * "Birthday: followers · Sizes: friends · Likes and dislikes: only you", for
- * the owner on their own profile.
- */
-export function giftProfileAudienceSummary(profile: GiftProfile): string {
-  const audiences = giftProfileAudiences(profile);
-  return GIFT_PROFILE_SECTIONS.map((section) => {
-    const audience = audiences[section];
-    const who = audience === "private" ? "only you" : GIFT_PROFILE_AUDIENCE_LABELS[audience].toLowerCase();
-    return `${GIFT_PROFILE_SECTION_LABELS[section]}: ${who}`;
-  }).join(" · ");
-}
-
 const MONTHS = [
   "January",
   "February",

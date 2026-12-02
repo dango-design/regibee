@@ -79,7 +79,7 @@ export const MealTrainWithNoDays: Story = {
   },
 };
 
-/** An event with no sheet: the sidebar card that starts one from a preset. */
+/** An event with no sheet: the small link that starts one from a preset. */
 export const Starter: StoryObj<typeof SignupSheetStarter> = {
   render: () => <SignupSheetStarter eventId="event-1" actions={{ start: ok }} />,
   play: async ({ canvasElement }) => {

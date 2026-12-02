@@ -68,6 +68,12 @@ export interface ListPageItem {
    * never read by the extension. Also missing from older servers' answers.
    */
   priceChecks?: "on" | "off";
+  /**
+   * Its gifts are hidden from this viewer: the owner hides what's been
+   * reserved here or on another list it's on. The page doesn't offer "Mark
+   * as gifted" then. Missing means they aren't, and from older servers' answers.
+   */
+  giftsHidden?: boolean;
 }
 
 /** An item whose store link the extension can read again for its photo or price, or to check its price (src/lib/item-details.ts). */
@@ -127,6 +133,8 @@ export interface ListPagePurchase {
   registry_item_id: string | null;
   cash_fund_id: string | null;
   hide_giver?: boolean | null;
+  /** A list manager marked the item as gifted and typed this in. Missing from older servers' answers. */
+  recorded?: boolean;
   item_title: string;
   registry_items: { title: string; registry_id: string; price: number | null; is_parent_purchased?: boolean } | null;
   cash_funds: { title: string; registry_id: string } | null;

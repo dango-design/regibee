@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Search, Store, Users } from "lucide-react";
 import { TightSelect } from "@/components/ui/tight-select";
@@ -16,7 +16,7 @@ import {
   type OpenGift,
 } from "@/components/reserve-item-dialog";
 import { ReservationBanner, type ReservationBannerEntry } from "@/components/reservation-banner";
-import { guestItemStatus, type FundsPosition, type MyItemGift } from "@/lib/gifts";
+import { guestItemStatus, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
 import { CoverItemDialog, type CoverActions } from "@/components/cover-item-dialog";
 import { ContributeFundDialog } from "@/components/contribute-fund-dialog";
 import { StartGroupGiftDialog, type StartGroupGiftDialogProps } from "@/components/start-group-gift-dialog";
@@ -29,6 +29,8 @@ import type { PaymentMethods } from "@/lib/types";
 import { classifyStoreLink, detectStore, registryStoreFor, STORES, type StoreId } from "@/lib/retailers";
 import { formatDollars, formatPrice } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { ShareItemButton } from "@/components/share-item-button";
+import { findSharedItem, itemSharePath, SHARED_ITEM_HEADING, SHARED_ITEM_MISSING } from "@/lib/item-share";
 
 interface RegistryItem {
   id: string;
@@ -69,6 +71,8 @@ interface Props {
   parentName: string;
   paymentMethods?: PaymentMethods;
   shippingAddress?: string;
+  /** The list and how long it holds a reserved gift. */
+  giftHold?: GiftHold;
   myGifts: { items?: Record<string, string>; funds?: Record<string, number> };
   /** This visitor's own gifts, by item id. */
   myItemGifts?: Record<string, MyItemGift>;
@@ -99,6 +103,13 @@ interface Props {
   demo?: boolean;
   /** Group gifts (src/lib/group-gifts.ts). Left out for the list's own managers. */
   groupGifts?: GroupGiftOptions;
+  /**
+   * Lets each item be shared with its own link (src/lib/item-share.ts). Left
+   * out for a private list, whose link opens for nobody else, and the demo.
+   */
+  itemShare?: { slug: string; listTitle: string };
+  /** The `?item=` from the link: that item shows first, under "Shared with you". */
+  sharedItemId?: string | null;
 }
 
 /** What the list's page needs for group gifts. */
@@ -154,6 +165,7 @@ export function PublicRegistryGrid({
   parentName,
   paymentMethods,
   shippingAddress,
+  giftHold,
   myGifts,
   myItemGifts = {},
   reservedCounts = {},
@@ -169,8 +181,22 @@ export function PublicRegistryGrid({
   actions,
   demo = false,
   groupGifts,
+  itemShare,
+  sharedItemId,
 }: Props) {
   const [search, setSearch] = useState("");
+  const shared = findSharedItem(items, sharedItemId);
+  const sharedRef = useRef<HTMLElement>(null);
+  // On a phone the list's header can push the shared item off the screen, so
+  // the page moves to it once. Filters and sorts never hide it.
+  const sharedFound = shared !== null && shared !== "missing";
+  useEffect(() => {
+    const node = sharedRef.current;
+    if (!sharedFound || !node) return;
+    if (node.getBoundingClientRect().top > window.innerHeight * 0.6) {
+      node.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [sharedFound]);
   const [priceBucket, setPriceBucket] = useState("any");
   const [sort, setSort] = useState<SortMode>("default");
   const [storeFilter, setStoreFilter] = useState<StoreId | "any">("any");
@@ -365,6 +391,44 @@ export function PublicRegistryGrid({
           className=""
         />
 
+        {/* From an item's link: that item first, with the same card and
+            buttons as in its category below. */}
+        {shared === "missing" && (
+          <p role="status" className="rounded-2xl bg-secondary px-4 py-3 text-sm text-secondary">
+            {SHARED_ITEM_MISSING}
+          </p>
+        )}
+        {shared && shared !== "missing" && (
+          <section ref={sharedRef} aria-labelledby="shared-item-heading" className="scroll-mt-4">
+            <h2 id="shared-item-heading" className="text-xl font-semibold mb-4">
+              {SHARED_ITEM_HEADING}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <PublicItemCard
+                item={shared}
+                categoryName={categories.find((c) => c.id === shared.category_id)?.name ?? null}
+                coverCounts={coverCounts}
+                myGifts={myGifts}
+                myItemGift={myItemGifts[shared.id]}
+                reservedQty={reservedCounts[shared.id] || 0}
+                claimedBy={claims?.[shared.id]}
+                paymentMethods={paymentMethods}
+                parentName={parentName}
+                shippingAddress={shippingAddress}
+                selfPurchasedLabel={selfPurchasedLabel}
+                coverFlavor={coverFlavor}
+                coverAction={coverAction}
+                linkedStores={linkedStores}
+                showStoreRegistries={showStoreRegistries}
+                actions={actions}
+                demo={demo}
+                groupGifts={groupGifts}
+                itemShare={itemShare}
+              />
+            </div>
+          </section>
+        )}
+
         {/* Toolbar */}
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -466,6 +530,7 @@ export function PublicRegistryGrid({
                     paymentMethods={paymentMethods}
                     parentName={parentName}
                     shippingAddress={shippingAddress}
+                    giftHold={giftHold}
                     selfPurchasedLabel={selfPurchasedLabel}
                     coverFlavor={coverFlavor}
                     coverAction={coverAction}
@@ -474,6 +539,7 @@ export function PublicRegistryGrid({
                     actions={actions}
                     demo={demo}
                     groupGifts={groupGifts}
+                    itemShare={itemShare}
                   />
                 ))}
               </div>
@@ -500,6 +566,7 @@ export function PublicRegistryGrid({
                   paymentMethods={paymentMethods}
                   parentName={parentName}
                   shippingAddress={shippingAddress}
+                  giftHold={giftHold}
                   selfPurchasedLabel={selfPurchasedLabel}
                   coverFlavor={coverFlavor}
                   coverAction={coverAction}
@@ -508,6 +575,7 @@ export function PublicRegistryGrid({
                   actions={actions}
                   demo={demo}
                   groupGifts={groupGifts}
+                  itemShare={itemShare}
                 />
               ))}
             </div>
@@ -538,6 +606,7 @@ function PublicItemCard({
   paymentMethods,
   parentName,
   shippingAddress,
+  giftHold,
   selfPurchasedLabel = "Already bought",
   coverFlavor,
   coverAction,
@@ -546,6 +615,7 @@ function PublicItemCard({
   actions,
   demo,
   groupGifts,
+  itemShare,
 }: {
   item: RegistryItem;
   categoryName: string | null;
@@ -558,6 +628,7 @@ function PublicItemCard({
   paymentMethods?: PaymentMethods;
   parentName: string;
   shippingAddress?: string;
+  giftHold?: GiftHold;
   selfPurchasedLabel?: string;
   coverFlavor?: string;
   coverAction?: string;
@@ -566,6 +637,7 @@ function PublicItemCard({
   actions?: GiftActions;
   demo: boolean;
   groupGifts?: GroupGiftOptions;
+  itemShare?: Props["itemShare"];
 }) {
   const storeLink = classifyStoreLink(item.external_url);
   const store = storeLink?.store;
@@ -626,7 +698,17 @@ function PublicItemCard({
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-2 items-start">
-            <h3 className="font-medium text-sm leading-tight">{item.title}</h3>
+            <div className="flex w-full items-start gap-2">
+              <h3 className="min-w-0 flex-1 font-medium text-sm leading-tight">{item.title}</h3>
+              {itemShare && (
+                <ShareItemButton
+                  path={itemSharePath(itemShare.slug, item.id)}
+                  itemTitle={item.title}
+                  listTitle={itemShare.listTitle}
+                  className="-mt-2 -mr-2"
+                />
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-x-2.5">
               {item.price && (
                 <span className="text-sm font-semibold">
@@ -729,6 +811,7 @@ function PublicItemCard({
                   storeName={store?.name}
                   gift={myItemGift}
                   shippingAddress={shippingAddress}
+                  hold={giftHold}
                   initialStep={openStep}
                   actions={actions?.reserve?.(item.id)}
                   wholeCard

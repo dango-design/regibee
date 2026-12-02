@@ -52,8 +52,20 @@ import { parseStorePerksState, storePerksSettings } from "@/lib/store-perks";
 import { MY_GIFTS_COOKIE, MY_GIFTS_COOKIE_OPTIONS, withFundGift, withGift } from "@/lib/my-gifts-cookie";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
 import { eventGuestFromToken, eventIncludesRegistry } from "@/lib/events-server";
-import { canBeCovered, FUNDS_POSITION_SETTING, GIFT_HOLD_DAYS, isOpenReservation, SECRET_GIVER_NAME, type FundsPosition } from "@/lib/gifts";
 import {
+  canBeCovered,
+  checkRecordedGift,
+  FUNDS_POSITION_SETTING,
+  GIFT_HOLD_SETTING,
+  isGiftHoldChoice,
+  isOpenReservation,
+  leftToMarkGifted,
+  SECRET_GIVER_NAME,
+  type FundsPosition,
+  type RecordedGiftInput,
+} from "@/lib/gifts";
+import {
+  giftHoldHoursFor,
   releaseExpiredOnItem,
   sendCoverGiftEmails,
   sendGiftConfirmedEmails,
@@ -830,8 +842,10 @@ export type ReserveItemResult =
     };
 
 /**
- * A guest reserves an item, which holds it for GIFT_HOLD_DAYS while they buy
- * it. With alreadyBought set, the guest bought it before coming here, so the
+ * A guest reserves an item, which holds it while they buy it, for as long as
+ * the list chose (giftHoldHoursFor). The form's listId is the list the guest
+ * is on; older app builds don't send it, and get the item's home list's hold.
+ * With alreadyBought set, the guest bought it before coming here, so the
  * gift is saved as purchased straight away.
  */
 export async function reserveItem(formData: FormData): Promise<ReserveItemResult> {
@@ -843,6 +857,7 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
   const buyerEmail = String(formData.get("buyerEmail") ?? "").trim();
   const message = String(formData.get("message") ?? "").trim();
   const alreadyBought = formData.get("alreadyBought") === "1";
+  const listId = String(formData.get("listId") ?? "") || null;
   const eventLink = eventLinkFromForm(formData);
 
   if (!isUuid(itemId)) return { error: "This item isn't on the registry anymore." };
@@ -857,20 +872,21 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
     await supabase.auth.signInAnonymously();
   }
 
-  // The daily job releases reservations that ran out, but the registry page
+  // The hourly job releases reservations that ran out, but the registry page
   // already shows those items as available, so free them up now.
   const released = await releaseExpiredOnItem(itemId).catch((err) => {
     console.error("[gifts] Failed to release expired reservations:", err);
     return [] as string[];
   });
 
+  const holdHours = alreadyBought ? null : await giftHoldHoursFor(itemId, listId);
   const { data: purchaseId, error } = await supabase.rpc("reserve_registry_item", {
     p_item_id: itemId,
     p_quantity: quantity,
     p_buyer_name: buyerName,
     p_buyer_email: buyerEmail,
     p_message: message || null,
-    p_hold_days: alreadyBought ? null : GIFT_HOLD_DAYS,
+    p_hold_hours: holdHours,
   });
 
   if (error || !purchaseId) {
@@ -1146,6 +1162,30 @@ export async function setFundsPosition(registryId: string, position: FundsPositi
   if (error) return { error: error.message };
 
   revalidatePath(`/dashboard/registry/${registryId}`);
+  revalidatePath(`/r/${registry.slug}`);
+  return { error: null };
+}
+
+/**
+ * How long a reservation on this list holds an item, in hours: one of
+ * GIFT_HOLD_CHOICES. Any manager can change it. Reservations already made
+ * keep the end time they were given.
+ */
+export async function setGiftHold(registryId: string, hours: number): Promise<{ error: string | null }> {
+  if (!isGiftHoldChoice(hours)) return { error: "Choose how long to hold a gift." };
+
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+
+  const supabase = await createClient();
+  const { data: registry } = await supabase.from("registries").select("settings, slug").eq("id", registryId).single();
+  if (!registry) return { error: "Registry not found" };
+
+  const settings = { ...((registry.settings as Record<string, unknown>) || {}), [GIFT_HOLD_SETTING]: hours };
+  const { error } = await supabase.from("registries").update({ settings }).eq("id", registryId);
+  if (error) return { error: error.message };
+
+  revalidatePath(`/dashboard/registry/${registryId}/settings`);
   revalidatePath(`/r/${registry.slug}`);
   return { error: null };
 }
@@ -1712,6 +1752,54 @@ export async function setBoughtItemChoice(
 
   revalidateLists(lists);
   return { success: true };
+}
+
+/**
+ * A manager marks an item as gifted themselves and says who gave it
+ * (src/lib/gifts.ts). It's saved as a gift, so it counts like a guest's.
+ * Nobody is emailed. Taking it back is cancelReservation, as for any gift.
+ * The phone app calls this too.
+ */
+export async function recordGift(
+  itemId: string,
+  registryId: string,
+  input: RecordedGiftInput,
+): Promise<{ error: string } | { success: true; purchaseId: string }> {
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+  if (!isUuid(itemId)) return { error: "Item not found" };
+
+  // The item can be on this list through a placement (src/lib/list-items.ts).
+  const [{ data: item }, lists] = await Promise.all([
+    supabaseAdmin
+      .from("registry_items")
+      .select("id, quantity_needed, quantity_fulfilled, is_parent_purchased, marked_gifted, purchases(status, quantity)")
+      .eq("id", itemId)
+      .maybeSingle(),
+    listsForItems([itemId]).then((byItem) => byItem.get(itemId) ?? []),
+  ]);
+  if (!item || !lists.includes(registryId)) return { error: "Item not found" };
+
+  const checked = checkRecordedGift(input, leftToMarkGifted(item, item.purchases ?? []));
+  if ("error" in checked) return checked;
+  const { gift } = checked;
+
+  const { data: purchaseId, error } = await supabaseAdmin.rpc("record_registry_gift", {
+    p_item_id: itemId,
+    p_recorded_by: user.id,
+    p_buyer_name: gift.name,
+    p_buyer_email: gift.email,
+    p_quantity: gift.quantity,
+    p_message: gift.note,
+  });
+  if (error || !purchaseId) {
+    console.error("[gifts] Failed to record a gift:", error);
+    const left = error?.message.match(/^Only (\d+) left to give/);
+    return { error: left ? `Only ${left[1]} left to give.` : "Couldn't save it. Try again." };
+  }
+
+  revalidateLists(lists);
+  return { success: true, purchaseId: purchaseId as string };
 }
 
 export async function cancelReservation(

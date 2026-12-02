@@ -1,17 +1,32 @@
 import Link from "next/link";
+import { OCCASION_PAGES } from "@/lib/occasion-pages";
 
 const linkClass = "font-medium text-brand-tertiary hover:underline";
 
-/** The footer on the home page and the privacy policy. */
+/**
+ * The footer on the home page, the occasion pages and the privacy policy. Its
+ * links to the occasion pages help search engines find them.
+ */
 export function SiteFooter() {
   return (
     <footer className="border-t py-8">
-      <div className="container mx-auto flex flex-col items-center gap-2 px-4 text-center text-sm text-tertiary sm:flex-row sm:justify-center sm:gap-4">
-        <span>&copy; {new Date().getFullYear()} Regibee. All rights reserved.</span>
-        <Link href="/privacy" className={linkClass}>
-          Privacy policy
-        </Link>
-      </div>
+      <nav aria-label="Footer" className="container mx-auto px-4 text-center text-sm text-tertiary">
+        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-2">
+          {OCCASION_PAGES.map((page) => (
+            <li key={page.path}>
+              <Link href={page.path} className={linkClass}>
+                {page.label}
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link href="/privacy" className={linkClass}>
+              Privacy policy
+            </Link>
+          </li>
+        </ul>
+        <p className="mt-3">&copy; {new Date().getFullYear()} Regibee. All rights reserved.</p>
+      </nav>
     </footer>
   );
 }
