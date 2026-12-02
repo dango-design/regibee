@@ -28,10 +28,31 @@ import { partyLimitFor, spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rul
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
 import { cleanPhone, formatPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage, textQueue } from "@shared/text-invites";
+import {
+  DEFAULT_REMINDER_NOTE,
+  MAX_MESSAGE_BODY_LENGTH,
+  MAX_MESSAGE_SUBJECT_LENGTH,
+  MAX_REMINDER_NOTE_LENGTH,
+  remindableGuests,
+  unremindableGuests,
+} from "@shared/event-updates";
+import { SEEN_LABELS, seenState, type SeenState } from "@shared/guest-opens";
+import {
+  ALL_TAGS,
+  guestsWithTag,
+  liveTagFilter,
+  tagFilterOptions,
+  tagsCsvCell,
+  tagsOf,
+  tagsOnGuests,
+  type GuestTag,
+  type TagFilter,
+} from "@shared/guest-tags";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
+import { GuestTagsEditor, ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
@@ -77,6 +98,7 @@ function guestListCsv(data: EventPageData) {
   const { guests, questions, signupsByGuest: signups } = data;
   const askKids = data.event.ask_kids;
   const hasExchange = Boolean(data.exchange);
+  const tags = data.tags ?? [];
   const coming = (g: EventGuest) => g.rsvp_status === "yes" || g.rsvp_status === "maybe";
   const rows = [
     [
@@ -87,9 +109,12 @@ function guestListCsv(data: EventPageData) {
       ...(askKids ? ["Kids"] : []),
       ...(hasExchange ? ["Gift exchange"] : []),
       ...(signups ? ["Signed up for"] : []),
+      ...(tags.length > 0 ? ["Tags"] : []),
       ...questions.map((q) => q.label),
       "Note",
       "Invited",
+      "Opened",
+      "Last opened",
     ],
     ...guests.map((g) => [
       g.name,
@@ -99,12 +124,15 @@ function guestListCsv(data: EventPageData) {
       ...(askKids ? [coming(g) ? g.kids_count : ""] : []),
       ...(hasExchange ? [g.in_exchange ? "In" : ""] : []),
       ...(signups ? [(signups[g.id] ?? []).join("; ")] : []),
+      ...(tags.length > 0 ? [tagsCsvCell(g, tags)] : []),
       ...questions.map((q) => {
         const answer = storedAnswers(g.answers)[q.id];
         return Array.isArray(answer) ? answer.filter(Boolean).join("; ") : (answer ?? "");
       }),
       g.rsvp_note,
       g.invited_at ? new Date(g.invited_at).toISOString().slice(0, 10) : "",
+      g.first_opened_at ? new Date(g.first_opened_at).toISOString().slice(0, 10) : "",
+      g.last_opened_at ? new Date(g.last_opened_at).toISOString().slice(0, 10) : "",
     ]),
   ];
   return rows.map((row) => row.map(csvCell).join(",")).join("\n");
@@ -115,13 +143,29 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const { run } = useRunEventAction();
   const { event, guests } = data;
   // A co-host who can only view sees the counts, filters, guests and answers,
-  // with nothing to add, send, text or edit, like the website.
+  // with nothing to add, send, text or edit, like the website. They see tags
+  // too, but can't change them.
   const viewOnly = !canEditEvent(pageRole(data));
-  const summary = summarizeRsvps(guests);
+  // Guest tags (src/lib/guest-tags.ts). Builds of the website before tags send none.
+  const tags = data.tags ?? [];
+  const [chosenTag, setTagFilter] = useState<TagFilter>(ALL_TAGS);
+  const tagFilter = liveTagFilter(tags, chosenTag);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [managingTags, setManagingTags] = useState(false);
+  // The RSVP filters count the guests with the chosen tag. The numbers at the top count everyone.
+  const tagged = guestsWithTag(guests, tagFilter);
+  const summary = summarizeRsvps(tagged);
+  const allSummary = summarizeRsvps(guests);
+  const filteringTag = tags.find((t) => t.id === tagFilter) ?? null;
   // The event's limit on how many come, or null for none. A yes past it joins the waitlist.
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(capacity, guests);
   const [filter, setFilter] = useState<Filter>("all");
+  // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
+  const [seen, setSeen] = useState<"all" | SeenState>("all");
+  // The note for "Remind everyone who hasn't replied", while it's open.
+  const [reminderNote, setReminderNote] = useState<string | null>(null);
   // The add guests form: a name and an optional email on each row, like the
   // website's GuestRowsForm (src/components/guest-rows-form.tsx).
   const nextRowId = useRef(1);
@@ -144,7 +188,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [groupDraft, setGroupDraft] = useState<string | null>(null);
   const [pickingFollowed, setPickingFollowed] = useState(false);
   // Which list of choices is open: the host's groups, or their other events.
-  const [choosing, setChoosing] = useState<"group" | "copy" | null>(null);
+  const [choosing, setChoosing] = useState<"group" | "copy" | "tag" | null>(null);
   // The guests "Text invitations" walks through, taken when it started.
   const [texting, setTexting] = useState<EventGuest[] | null>(null);
   // Whether the list was empty when the screen opened (see addFirst below).
@@ -161,18 +205,23 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // who added themselves from the event link, don't need the invitation. A
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
   const uninvited = guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending");
-  const remindable = guests.filter(
-    (g) =>
-      canEmail(g) &&
-      g.invited_at &&
-      g.rsvp_status === "pending" &&
-      (!g.reminded_at || now - Date.parse(g.reminded_at) >= 24 * 60 * 60 * 1000)
-  );
+  // Matches sendEventReminders (src/lib/event-updates.ts).
+  const remindable = remindableGuests(guests, now, canEmail);
+  const unremindable = unremindableGuests(guests, canEmail).length;
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
   // Everyone not sent the invitation yet, by email or by text.
   const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
-  const shown = filter === "all" ? guests : guests.filter((g) => g.rsvp_status === filter);
+  // Who opened their link, among the guests the tag filter shows.
+  const seenCounts = { opened: 0, not_opened: 0 };
+  for (const g of tagged) {
+    const state = seenState(g);
+    if (state) seenCounts[state] += 1;
+  }
+  const shown = (filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter)).filter(
+    (g) => filter !== "pending" || seen === "all" || seenState(g) === seen
+  );
+  const selectedGuests = guests.filter((g) => selected.has(g.id));
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
   const meals = mealCounts(
     data.questions,
@@ -275,12 +324,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     add(pastePreview.guests, "pasted");
   }
 
-  function send(kind: "invite" | "remind") {
-    const count = kind === "invite" ? uninvited.length : remindable.length;
+  function sendInvites() {
+    const count = uninvited.length;
     Alert.alert(
-      kind === "invite"
-        ? `Email the invitation to ${count === 1 ? "1 guest" : `${count} guests`} now?`
-        : `Remind ${count === 1 ? "1 guest who hasn't" : `${count} guests who haven't`} replied?`,
+      `Email the invitation to ${count === 1 ? "1 guest" : `${count} guests`} now?`,
       data.replyToEmail ? `Replies go to ${data.replyToEmail}.` : undefined,
       [
         { text: "Cancel", style: "cancel" },
@@ -288,16 +335,23 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           text: "Send",
           onPress: () =>
             attempt(
-              kind,
-              () => run<{ sent: number }>(kind === "invite" ? "events.sendEventInvites" : "events.sendEventReminders", event.id),
-              (r) =>
-                kind === "invite"
-                  ? `Sent ${r.sent === 1 ? "1 invitation" : `${r.sent} invitations`}`
-                  : `Sent ${r.sent === 1 ? "1 reminder" : `${r.sent} reminders`}`
+              "invite",
+              () => run<{ sent: number }>("events.sendEventInvites", event.id),
+              (r) => `Sent ${r.sent === 1 ? "1 invitation" : `${r.sent} invitations`}`
             ),
         },
       ]
     );
+  }
+
+  /** "Remind everyone who hasn't replied": the invitation again, with the host's note. */
+  async function sendReminders(note: string) {
+    const result = await attempt(
+      "remind",
+      () => run<{ sent: number }>("events.sendEventReminders", event.id, { note }),
+      (r) => `Sent ${r.sent === 1 ? "1 reminder" : `${r.sent} reminders`}`
+    );
+    if (result) setReminderNote(null);
   }
 
   // These are sheets, not system alerts: Android's alert shows at most three
@@ -342,7 +396,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     if (!groupName) return;
     attempt(
       "group-save",
-      () => run<{ groupId: string }>("events.saveGuestListAsGroup", event.id, groupName),
+      () => run<{ groupId: string }>("events.saveGuestListAsGroup", event.id, groupName, filteringTag?.id ?? null),
       (r) => {
         setGroupDraft(null);
         router.push({ pathname: "/events/group/[groupId]", params: { groupId: r.groupId } });
@@ -579,20 +633,20 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       <View style={styles.stats}>
         <Stat
           label={capacity ? `Going, of ${capacity}` : "Going"}
-          value={summary.attending}
+          value={allSummary.attending}
           detail={[
-            `${summary.yes === 1 ? "1 RSVP" : `${summary.yes} RSVPs`}${
+            `${allSummary.yes === 1 ? "1 RSVP" : `${allSummary.yes} RSVPs`}${
               event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
             }`,
             spotsLeft === 0 ? "Full" : null,
-            summary.waitlist > 0 ? `${summary.waitlist} waiting` : null,
+            allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
           ]
             .filter(Boolean)
             .join(" · ")}
         />
-        <Stat label="Maybe" value={summary.maybeHeadcount} detail={summary.maybe === 1 ? "1 RSVP" : `${summary.maybe} RSVPs`} />
-        <Stat label="Can't go" value={summary.no} />
-        <Stat label="No reply" value={summary.pending} detail={`${summary.invited} of ${summary.guests} invited`} />
+        <Stat label="Maybe" value={allSummary.maybeHeadcount} detail={allSummary.maybe === 1 ? "1 RSVP" : `${allSummary.maybe} RSVPs`} />
+        <Stat label="Can't go" value={allSummary.no} />
+        <Stat label="No reply" value={allSummary.pending} detail={`${allSummary.invited} of ${allSummary.guests} invited`} />
       </View>
       {meals.map(({ question, counts, unanswered }) => (
         <Card key={question.id}>
@@ -629,7 +683,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           ) : null}
           <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
             {uninvited.length > 0 ? (
-              <Button title="Send invitations" icon="send" size="small" loading={busy === "invite"} onPress={() => send("invite")} />
+              <Button title="Send invitations" icon="send" size="small" loading={busy === "invite"} onPress={sendInvites} />
             ) : null}
             {textable.length > 0 ? (
               <Button
@@ -649,11 +703,46 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 icon="bell"
                 size="small"
                 variant={uninvited.length > 0 || textable.length > 0 ? "secondary" : "primary"}
-                loading={busy === "remind"}
-                onPress={() => send("remind")}
+                onPress={() => {
+                  setMessage(null);
+                  setReminderNote(DEFAULT_REMINDER_NOTE);
+                }}
               />
             ) : null}
           </View>
+          {reminderNote !== null && remindable.length > 0 ? (
+            <View style={{ gap: spacing.md }}>
+              <Divider />
+              <Text variant="headline">Remind everyone who hasn&apos;t replied</Text>
+              <Text variant="footnote" tone="secondary">
+                {remindable.length === 1 ? "1 guest gets" : `${remindable.length} guests get`} the invitation again, with your
+                note.{data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
+              </Text>
+              <Field
+                label="Note"
+                value={reminderNote}
+                onChangeText={setReminderNote}
+                multiline
+                maxLength={MAX_REMINDER_NOTE_LENGTH}
+              />
+              {unremindable > 0 ? (
+                <Text variant="footnote" tone="tertiary">
+                  {unremindable === 1 ? "1 more has" : `${unremindable} more have`} no email address. Text them their link
+                  instead.
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
+                <Button
+                  title={`Send ${remindable.length === 1 ? "1 reminder" : `${remindable.length} reminders`}`}
+                  icon="send"
+                  size="small"
+                  loading={busy === "remind"}
+                  onPress={() => sendReminders(reminderNote)}
+                />
+              </View>
+            </View>
+          ) : null}
         </Card>
       ) : null}
 
@@ -672,7 +761,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           {guests.length > 0 ? (
             <View style={{ flexDirection: "row", gap: 4 }}>
               {viewOnly ? null : (
-                <Button title="Save as a group" size="small" variant="ghost" onPress={() => setGroupDraft(event.title)} />
+                <Button
+                  title={selecting ? "Done" : "Select"}
+                  size="small"
+                  variant="ghost"
+                  onPress={() => {
+                    setSelecting(!selecting);
+                    setSelected(new Set());
+                  }}
+                />
+              )}
+              {viewOnly ? null : (
+                <Button title="Save as a group" size="small" variant="ghost" onPress={() => setGroupDraft(filteringTag?.name ?? event.title)} />
               )}
               <Button
                 title="Share CSV"
@@ -687,7 +787,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           <Card>
             <Text variant="headline">Save as a group</Text>
             <Text variant="footnote" tone="secondary">
-              Invite these {guests.length === 1 ? "1 guest" : `${guests.length} guests`} together next time.
+              {filteringTag
+                ? `Invite the ${tagged.length === 1 ? "1 guest" : `${tagged.length} guests`} tagged ${filteringTag.name} together next time.`
+                : `Invite these ${guests.length === 1 ? "1 guest" : `${guests.length} guests`} together next time.`}
             </Text>
             <Field label="Group name" value={groupDraft} onChangeText={setGroupDraft} maxLength={80} autoFocus />
             <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end" }}>
@@ -701,12 +803,75 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             {(["all", "yes", "maybe", ...(summary.waitlist > 0 ? ["waitlist"] : []), "no", "pending"] as Filter[]).map((value) => (
               <Chip
                 key={value}
-                label={`${value === "all" ? "All" : RSVP_LABELS[value]} (${value === "all" ? guests.length : value === "declined" ? 0 : summary[value]})`}
+                label={`${value === "all" ? "All" : RSVP_LABELS[value]} (${value === "all" ? tagged.length : value === "declined" ? 0 : summary[value]})`}
                 selected={filter === value}
-                onPress={() => setFilter(value)}
+                onPress={() => {
+                  setFilter(value);
+                  setSeen("all");
+                }}
               />
             ))}
           </View>
+        ) : null}
+        {filter === "pending" && seenCounts.opened + seenCounts.not_opened > 0 ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+            {(["all", "opened", "not_opened"] as const).map((value) => (
+              <Chip
+                key={value}
+                label={value === "all" ? `Everyone (${summary.pending})` : `${SEEN_LABELS[value]} (${seenCounts[value]})`}
+                selected={seen === value}
+                onPress={() => setSeen(value)}
+              />
+            ))}
+          </View>
+        ) : null}
+        {guests.length > 0 && tags.length > 0 ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, alignItems: "center" }}>
+            <Button
+              title={tagFilterOptions(tags, guests).find((o) => o.value === tagFilter)?.label ?? "All tags"}
+              icon="tag"
+              size="small"
+              variant={tagFilter === ALL_TAGS ? "secondary" : "primary"}
+              accessibilityLabel="Tag"
+              onPress={() => setChoosing("tag")}
+            />
+            {viewOnly ? null : (
+              <Button title="Edit tags" size="small" variant="ghost" onPress={() => setManagingTags(!managingTags)} />
+            )}
+          </View>
+        ) : null}
+        {managingTags && !viewOnly && tags.length > 0 ? (
+          <ManageTags
+            tags={tags}
+            guests={guests}
+            onRename={(tagId, name) => run("guestTags.renameGuestTag", event.id, tagId, name)}
+            onDelete={(tagId) => run("guestTags.deleteGuestTag", event.id, tagId)}
+            onClose={() => setManagingTags(false)}
+          />
+        ) : null}
+        {selecting ? (
+          <SelectionCard
+            tags={tags}
+            shown={shown}
+            selected={selectedGuests}
+            busy={busy === "tag"}
+            onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
+            onClear={() => setSelected(new Set())}
+            onTag={(name) =>
+              attempt(
+                "tag",
+                () => run<{ tag: GuestTag }>("guestTags.tagGuests", event.id, [...selected], name),
+                (r) => `Tagged ${selected.size === 1 ? "1 guest" : `${selected.size} guests`} ${r.tag?.name ?? name}`,
+              )
+            }
+            onUntag={(tag) =>
+              attempt(
+                "tag",
+                () => run("guestTags.untagGuests", event.id, [...selected], tag.id),
+                () => `Took ${tag.name} off ${selected.size === 1 ? "1 guest" : `${selected.size} guests`}`,
+              )
+            }
+          />
         ) : null}
         {guests.length === 0 ? (
           <View style={{ gap: 2 }}>
@@ -728,7 +893,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             {shown.map((guest, index) => (
               <View key={guest.id}>
                 {index > 0 ? <Divider inset={64} /> : null}
-                {editingId === guest.id ? (
+                {editingId === guest.id && !selecting ? (
                   <GuestEditor data={data} guest={guest} onClose={() => setEditingId(null)} />
                 ) : (
                   <GuestRow
@@ -736,6 +901,16 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     guest={guest}
                     everyoneGives={everyoneGives}
                     onEdit={viewOnly ? undefined : () => setEditingId(guest.id)}
+                    selecting={selecting}
+                    selected={selected.has(guest.id)}
+                    onSelect={() =>
+                      setSelected((current) => {
+                        const next = new Set(current);
+                        if (next.has(guest.id)) next.delete(guest.id);
+                        else next.add(guest.id);
+                        return next;
+                      })
+                    }
                   />
                 )}
               </View>
@@ -754,6 +929,17 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       {addFirst || viewOnly ? null : followedPicker}
       {noticeByAdd ? notice : null}
 
+      <ChoiceSheet
+        visible={choosing === "tag"}
+        onClose={() => setChoosing(null)}
+        title="Show guests tagged"
+        choices={tagFilterOptions(tags, guests).map((option) => ({
+          key: option.value,
+          label: option.label,
+          selected: option.value === tagFilter,
+          onPress: () => setTagFilter(option.value),
+        }))}
+      />
       <ChoiceSheet visible={choosing === "group"} onClose={() => setChoosing(null)} title="Invite a group" choices={groupChoices} />
       <ChoiceSheet
         visible={choosing === "copy"}
@@ -763,6 +949,67 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       />
       {contacts.sheet}
     </View>
+  );
+}
+
+/**
+ * While the host is choosing guests: how many are chosen, and adding or
+ * taking off a tag for all of them at once. The website's SelectionBar.
+ */
+function SelectionCard({
+  tags,
+  shown,
+  selected,
+  busy,
+  onSelectAll,
+  onClear,
+  onTag,
+  onUntag,
+}: {
+  tags: GuestTag[];
+  shown: EventGuest[];
+  selected: EventGuest[];
+  busy: boolean;
+  onSelectAll: () => void;
+  onClear: () => void;
+  onTag: (name: string) => void;
+  onUntag: (tag: GuestTag) => void;
+}) {
+  const count = selected.length;
+  const removable = tagsOnGuests(selected, tags);
+  const allShownSelected = shown.length > 0 && shown.every((g) => selected.some((s) => s.id === g.id));
+  return (
+    <Card>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }}>
+        <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityLiveRegion="polite">
+          {count === 0 ? "Tap guests to choose them" : count === 1 ? "1 selected" : `${count} selected`}
+        </Text>
+        <Button
+          title={allShownSelected ? "Clear" : `Select all ${shown.length}`}
+          size="small"
+          variant="ghost"
+          onPress={allShownSelected ? onClear : onSelectAll}
+        />
+      </View>
+      {count > 0 ? (
+        <>
+          <TagPicker tags={tags} onPick={onTag} disabled={busy} />
+          {removable.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+              {removable.map((tag) => (
+                <Chip
+                  key={tag.id}
+                  label={`Remove ${tag.name} (${tag.count})`}
+                  icon="close"
+                  selected={false}
+                  onPress={() => onUntag(tag)}
+                />
+              ))}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+    </Card>
   );
 }
 
@@ -790,31 +1037,45 @@ function GuestRow({
   guest,
   everyoneGives,
   onEdit,
+  selecting = false,
+  selected = false,
+  onSelect,
 }: {
   data: EventPageData;
   guest: EventGuest;
   everyoneGives: boolean;
   /** Left out for a co-host who can only view: the row doesn't open. */
   onEdit?: () => void;
+  selecting?: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
 }) {
   const theme = useTheme();
+  const guestTags = tagsOf(guest, data.tags ?? []);
   const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe";
   // A waitlisted party shows its size too, so the host knows how many spots it needs.
   const showsParty = coming || guest.rsvp_status === "waitlist";
   // Like the website, answers show only for guests who are or might be coming.
   const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers), guest.name) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
+  const opened = seenState(guest);
   return (
     <Pressable
-      accessibilityRole={onEdit ? "button" : undefined}
-      accessibilityLabel={onEdit ? `Edit ${guest.name}` : undefined}
-      disabled={!onEdit}
+      accessibilityRole={selecting ? "checkbox" : onEdit ? "button" : undefined}
+      accessibilityState={selecting ? { checked: selected } : undefined}
+      accessibilityLabel={selecting ? `Select ${guest.name}` : onEdit ? `Edit ${guest.name}` : undefined}
+      disabled={!selecting && !onEdit}
       onPress={() => {
         haptic();
-        onEdit?.();
+        if (selecting) onSelect?.();
+        else onEdit?.();
       }}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? theme.surfaceAlt : selected ? theme.tintSoft : "transparent" },
+      ]}
     >
+      {selecting ? <SelectBox selected={selected} /> : null}
       <View style={[styles.avatar, { backgroundColor: theme.tintSoft }]}>
         <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
           {initials(guest.name)}
@@ -831,6 +1092,7 @@ function GuestRow({
               data.event.ask_kids && coming && guest.kids_count > 0 ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})` : ""
             }`}
           />
+          {opened ? <Pill label={SEEN_LABELS[opened]} /> : null}
           {data.exchange && guest.in_exchange ? (
             <Pill
               label={
@@ -842,6 +1104,9 @@ function GuestRow({
               }
             />
           ) : null}
+          {guestTags.map((tag) => (
+            <TagChip key={tag.id} name={tag.name} />
+          ))}
         </View>
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
           {emailLabel(guest)}
@@ -952,6 +1217,10 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
   const [sentNotice, setSentNotice] = useState<string | null>(null);
   // After "Text it" opened Messages for a guest not invited yet: ask whether it went.
   const [askTexted, setAskTexted] = useState(false);
+  // "Message": an email to this guest alone, while it's being written.
+  const [writing, setWriting] = useState(false);
+  const [subject, setSubject] = useState(`About ${data.event.title}`.slice(0, MAX_MESSAGE_SUBJECT_LENGTH));
+  const [body, setBody] = useState("");
   // The website offers up to the guest's limit, or what the guest already has when that's more.
   const maxParty = Math.max(limit, guest.party_size || 1);
   const link = `${SITE_URL}/e/${data.event.slug}?g=${encodeURIComponent(guest.token)}`;
@@ -989,6 +1258,29 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
       return;
     }
     if (!guest.invited_at) setAskTexted(true);
+  }
+
+  function sendMessage() {
+    if (!body.trim()) {
+      setError("Write your message.");
+      return;
+    }
+    setSentNotice(null);
+    attempt(
+      "message",
+      () =>
+        run("eventMessages.sendEventMessage", data.event.id, {
+          audience: "going",
+          guestId: guest.id,
+          subject,
+          body,
+        }),
+      () => {
+        setWriting(false);
+        setBody("");
+        setSentNotice(`Sent to ${guest.name}`);
+      }
+    );
   }
 
   function save() {
@@ -1041,6 +1333,13 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
           : guest.invited_at
             ? `Invited ${formatShortDate(guest.invited_at)}, no reply yet`
             : "Not invited yet"}
+        {!guest.responded_at && guest.first_opened_at
+          ? `. Opened ${formatShortDate(guest.first_opened_at)}${
+              guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)
+                ? `, last ${formatShortDate(guest.last_opened_at)}`
+                : ""
+            }`
+          : ""}
       </Text>
       {guest.follow ? <GuestFollow guest={guest} follow={guest.follow} /> : null}
       <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
@@ -1110,6 +1409,14 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
           Their note: “{guest.rsvp_note}”
         </Text>
       ) : null}
+      <GuestTagsEditor
+        tags={data.tags ?? []}
+        tagIds={guest.tag_ids ?? []}
+        onAdd={async (tagName) =>
+          (await run<{ tag: GuestTag }>("guestTags.tagGuests", data.event.id, [guest.id], tagName))?.tag
+        }
+        onRemove={(tagId) => run("guestTags.untagGuests", data.event.id, [guest.id], tagId)}
+      />
       <View style={{ gap: spacing.sm }}>
         <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
           Their RSVP link
@@ -1133,6 +1440,18 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
           <Button title="Share" icon="share" size="small" variant="secondary" onPress={() => Share.share({ message: link })} />
           {canEmail(guest) ? (
             <Button
+              title="Message"
+              icon="chat"
+              size="small"
+              variant="secondary"
+              onPress={() => {
+                setSentNotice(null);
+                setWriting(true);
+              }}
+            />
+          ) : null}
+          {canEmail(guest) ? (
+            <Button
               title={guest.invited_at ? "Send invitation again" : "Send invitation"}
               icon="send"
               size="small"
@@ -1149,6 +1468,26 @@ function GuestEditor({ data, guest, onClose }: { data: EventPageData; guest: Eve
             />
           ) : null}
         </View>
+        {writing ? (
+          <View style={{ gap: spacing.sm }}>
+            <Text variant="footnote" tone="secondary">
+              It&apos;s emailed to them, and shows on their own invitation link.
+            </Text>
+            <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={MAX_MESSAGE_SUBJECT_LENGTH} />
+            <Field
+              label="Message"
+              value={body}
+              onChangeText={setBody}
+              multiline
+              maxLength={MAX_MESSAGE_BODY_LENGTH}
+              placeholder="Hope you can make it! Let me know if you can come."
+            />
+            <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <Button title="Cancel" size="small" variant="ghost" disabled={busy === "message"} onPress={() => setWriting(false)} />
+              <Button title="Send" icon="send" size="small" loading={busy === "message"} onPress={sendMessage} />
+            </View>
+          </View>
+        ) : null}
         {askTexted ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
             <Text variant="footnote" style={{ fontWeight: "600" }}>

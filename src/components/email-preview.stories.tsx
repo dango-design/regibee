@@ -403,6 +403,22 @@ export const EventInvitationReminder: Story = {
   },
 };
 
+// The reminder with the host's own note, from "Remind everyone who hasn't replied".
+export const EventInvitationReminderWithNote: Story = {
+  args: {
+    subject: "Reminder: will you be at Remi's Baby Shower?",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: sampleEventEmailWithGifts,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      reminder: true,
+      note: "Hope you can make it! Let me know if you can come.",
+    }),
+  },
+};
+
 export const RsvpGuestConfirmation: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: {
