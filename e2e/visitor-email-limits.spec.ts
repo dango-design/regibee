@@ -38,7 +38,7 @@ test("a basic owner's list stops emailing visitors at its daily limit, and gifts
     // The first guest's confirmation takes the list's last email for today.
     const first = uniqueEmail("ada");
     await reserveGift(page, { slug: registry.slug, name: "Ada Guest", email: first });
-    await waitForEmail(first, `You reserved "${item.title}". It's held for 2 days`);
+    await waitForEmail(first, `You reserved "${item.title}". It's held for 24 hours`);
     expect(await sentFrom(registry.id)).toBe(DAILY_VISITOR_EMAILS.basic);
 
     // The second guest's gift saves, but no email goes out.
@@ -68,7 +68,7 @@ test("a star owner's list keeps emailing visitors past the basic limit", async (
 
     const guest = uniqueEmail("cy");
     await reserveGift(page, { slug: registry.slug, name: "Cy Guest", email: guest });
-    await waitForEmail(guest, `You reserved "${item.title}". It's held for 2 days`);
+    await waitForEmail(guest, `You reserved "${item.title}". It's held for 24 hours`);
     expect(await sentFrom(registry.id)).toBe(DAILY_VISITOR_EMAILS.basic + 1);
   } finally {
     await db.from("visitor_email_sends").delete().eq("page_id", registry.id);

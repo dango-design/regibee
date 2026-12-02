@@ -35,6 +35,7 @@ import { parseRetailerRegistries, type StoreId } from "@/lib/retailers";
 import {
   fundAsUnpledged,
   fundsPosition,
+  giftHoldHours,
   isExpiredReservation,
   isOpenReservation,
   itemAsUnreserved,
@@ -698,6 +699,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     items: shownItems,
     cashFunds: allFunds,
     fundsPosition: fundsPosition(registry.settings),
+    giftHoldHours: giftHoldHours(registry.settings),
     paymentMethods,
     shippingAddress,
     linkedStores,

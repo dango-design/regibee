@@ -16,7 +16,7 @@ import {
   type OpenGift,
 } from "@/components/reserve-item-dialog";
 import { ReservationBanner, type ReservationBannerEntry } from "@/components/reservation-banner";
-import { guestItemStatus, type FundsPosition, type MyItemGift } from "@/lib/gifts";
+import { guestItemStatus, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
 import { CoverItemDialog, type CoverActions } from "@/components/cover-item-dialog";
 import { ContributeFundDialog } from "@/components/contribute-fund-dialog";
 import { StartGroupGiftDialog, type StartGroupGiftDialogProps } from "@/components/start-group-gift-dialog";
@@ -71,6 +71,8 @@ interface Props {
   parentName: string;
   paymentMethods?: PaymentMethods;
   shippingAddress?: string;
+  /** The list and how long it holds a reserved gift. */
+  giftHold?: GiftHold;
   myGifts: { items?: Record<string, string>; funds?: Record<string, number> };
   /** This visitor's own gifts, by item id. */
   myItemGifts?: Record<string, MyItemGift>;
@@ -163,6 +165,7 @@ export function PublicRegistryGrid({
   parentName,
   paymentMethods,
   shippingAddress,
+  giftHold,
   myGifts,
   myItemGifts = {},
   reservedCounts = {},
@@ -527,6 +530,7 @@ export function PublicRegistryGrid({
                     paymentMethods={paymentMethods}
                     parentName={parentName}
                     shippingAddress={shippingAddress}
+                    giftHold={giftHold}
                     selfPurchasedLabel={selfPurchasedLabel}
                     coverFlavor={coverFlavor}
                     coverAction={coverAction}
@@ -562,6 +566,7 @@ export function PublicRegistryGrid({
                   paymentMethods={paymentMethods}
                   parentName={parentName}
                   shippingAddress={shippingAddress}
+                  giftHold={giftHold}
                   selfPurchasedLabel={selfPurchasedLabel}
                   coverFlavor={coverFlavor}
                   coverAction={coverAction}
@@ -601,6 +606,7 @@ function PublicItemCard({
   paymentMethods,
   parentName,
   shippingAddress,
+  giftHold,
   selfPurchasedLabel = "Already bought",
   coverFlavor,
   coverAction,
@@ -622,6 +628,7 @@ function PublicItemCard({
   paymentMethods?: PaymentMethods;
   parentName: string;
   shippingAddress?: string;
+  giftHold?: GiftHold;
   selfPurchasedLabel?: string;
   coverFlavor?: string;
   coverAction?: string;
@@ -787,6 +794,7 @@ function PublicItemCard({
                   storeName={store?.name}
                   gift={myItemGift}
                   shippingAddress={shippingAddress}
+                  hold={giftHold}
                   initialStep={openStep}
                   actions={actions?.reserve?.(item.id)}
                 />

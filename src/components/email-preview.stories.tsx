@@ -60,10 +60,10 @@ const sampleAddress = "123 Main St\nApt 4B\nSan Francisco, CA 94102";
 
 const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f";
 
-// Sent when a guest reserves an item, which holds it for them for 2 days.
+// Sent when a guest reserves an item, which holds it for them for as long as the list chose.
 export const BuyerItemReserved: Story = {
   args: {
-    subject: 'You reserved "Glass Baby Bottles, 4 Pack". It\'s held for 2 days',
+    subject: 'You reserved "Glass Baby Bottles, 4 Pack". It\'s held for 24 hours',
     html: itemReservedBuyerHtml({
       buyerName: "Glinda",
       itemTitle: "Glass Baby Bottles, 4 Pack",
@@ -72,7 +72,7 @@ export const BuyerItemReserved: Story = {
       quantity: 1,
       parentName: "Remi & Max",
       registryTitle: "Remi & Max's Baby Registry",
-      holdDays: 2,
+      holdHours: 24,
       shippingAddress: sampleAddress,
       shopUrl: "https://amazon.com/dp/B07WFXGNGB",
       storeName: "Amazon",
@@ -87,14 +87,14 @@ export const BuyerItemReserved: Story = {
 export const BuyerItemReservedOnStoreRegistry: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: {
-    subject: 'You reserved "Solly Baby Wrap". It\'s held for 2 days',
+    subject: 'You reserved "Solly Baby Wrap". It\'s held for 24 hours',
     html: itemReservedBuyerHtml({
       buyerName: "Glinda",
       itemTitle: "Solly Baby Wrap",
       quantity: 1,
       parentName: "Remi & Max",
       registryTitle: "Remi & Max's Baby Registry",
-      holdDays: 2,
+      holdHours: 24,
       registryStoreName: "Amazon",
       shopUrl: "https://www.amazon.com/dp/B0EXAMPLE?colid=EXAMPLE&coliid=EXAMPLE&psc=1",
       storeName: "Amazon",

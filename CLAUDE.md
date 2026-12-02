@@ -208,6 +208,14 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - An email someone can turn off carries a `List-Unsubscribe` header that opens the page with the switch (`unsubscribeHeaders` in `src/lib/email.ts`).
 - Resend's batch endpoint takes no attachments, so only single sends can attach a file, like the RSVP confirmation's `.ics`. Batched event emails link to `/e/<slug>/calendar` instead.
 
+## Gift holds
+
+- A guest's reservation holds an item while they buy it. Each list's managers choose how long on its Settings page, in the website and the app: 12 hours, 24 hours, 2 days, 3 days or a week (`GIFT_HOLD_CHOICES` in `src/lib/gifts.ts`, which the app shares). It's saved in `registries.settings.gift_hold_hours`, and a list with nothing saved holds for 24 hours (`giftHoldHours`). `setGiftHold` saves it.
+- The gift dialog sends the id of the list the guest is on, and `giftHoldHoursFor` (`src/lib/gift-reservations-server.ts`) uses that list's choice when the item is on it, or the item's home list's otherwise. `reserve_registry_item` takes it as `p_hold_hours` (`20261201233703_gift_hold_hours.sql`). Reservations already made keep the end time they were given.
+- A pg_cron job in Supabase calls `/api/cron/gift-holds` every hour, to release reservations that ran out and send each one's reminder. It reads `site_url` and `cron_secret` from Vault, like the auth email job (see "Account emails"). The daily `/api/cron/gift-reservations` still runs the same work once a day, in case the hourly job isn't set up. Running both is safe: each release and reminder is claimed before its email goes.
+- The one reminder goes out a third of the way from the end of the hold, and at most a day before it ends (`reminderDue`).
+- The guest's dialog and the reservation banner show the end time with the hour, through `ReservedUntil` (`src/components/reserved-until.tsx`). The server draws pages in UTC and React keeps the server's text, so `ReservedUntil` shows only the day until the page runs in the browser, then adds the hour. Tags and activity lines show only the day (`formatReservedUntil(…, "short")`). Never show the hour in text the server draws.
+
 ## Gift emails
 
 - Each account chooses how it hears about gifts on lists it manages: each gift, once a day, or off (`profiles.gift_emails`, on the Account page and in the app). Phone pushes don't change. The rules are in `src/lib/gift-emails.ts`.

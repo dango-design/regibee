@@ -14,6 +14,7 @@
 import { answerLabel } from "@/lib/rsvp-questions";
 import { formatPrice } from "@/lib/money";
 import { formatBirthdayDate } from "@/lib/gift-profile";
+import { holdLength } from "@/lib/gifts";
 import {
   EMAIL_BOX_STYLE,
   EMAIL_MUTED,
@@ -75,7 +76,8 @@ export function itemReservedBuyerHtml(opts: {
   quantity: number;
   parentName: string;
   registryTitle: string;
-  holdDays: number;
+  /** How long the reservation holds the item, in hours. */
+  holdHours: number;
   shippingAddress?: string;
   /** Set when the item is on the owners' own store registry, which has their address. */
   registryStoreName?: string;
@@ -91,7 +93,7 @@ export function itemReservedBuyerHtml(opts: {
   return emailLayout({
     preheader: `Buy it, then tell ${opts.parentName} it's from you.`,
     eyebrow: opts.registryTitle,
-    heading: `It's held for you for ${opts.holdDays} days`,
+    heading: `It's held for you for ${holdLength(opts.holdHours)}`,
     body: `
       ${emailItemCard({
         title: opts.itemTitle,
@@ -107,12 +109,12 @@ export function itemReservedBuyerHtml(opts: {
         { href: opts.confirmUrl, label: "I bought it" },
         { href: opts.releaseUrl, label: "I'm not getting it" },
       ])}
-      <p style="${EMAIL_SMALL_STYLE}">If you don't confirm within ${opts.holdDays} days, it goes back on the list for other guests.</p>`,
+      <p style="${EMAIL_SMALL_STYLE}">If you don't confirm within ${holdLength(opts.holdHours)}, it goes back on the list for other guests.</p>`,
     footer: `You're getting this because you reserved a gift on ${escapeHtml(opts.registryTitle)}.`,
   });
 }
 
-/** Sent once, the day before a guest's reservation runs out. */
+/** Sent once, shortly before a guest's reservation runs out: a third of the way from the end, a day at most. */
 export function itemReservationReminderBuyerHtml(opts: {
   buyerName: string;
   itemTitle: string;

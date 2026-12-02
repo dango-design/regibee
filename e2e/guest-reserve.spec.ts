@@ -20,7 +20,7 @@ test("a guest reserves a gift, confirms it from the email, and the owners hear",
 
   await reserveGift(page, { slug: registry.slug, name: "Glinda Guest", email: guestEmail });
 
-  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 2 days`);
+  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
   expect(reserved.from).toBe("Regibee <notifications@regibee.com>");
   expect(reserved.html).toContain("123 Main St");
   const confirmUrl = linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/);
@@ -56,23 +56,30 @@ test("a guest reserves a gift, confirms it from the email, and the owners hear",
   await emailApp.close();
 });
 
-test("the daily job reminds a guest, then ends a reservation that ran out", async ({ page }) => {
+test("the reservation job reminds a guest, then ends a reservation that ran out", async ({ page }) => {
   const { owner, registry, item } = await createRegistryWithItem();
   const guestEmail = uniqueEmail("guest");
   await reserveGift(page, { slug: registry.slug, name: "Glinda Guest", email: guestEmail });
-  await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 2 days`);
+  await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
 
-  // Only Vercel Cron, with the secret, can run the job.
+  // Only the cron jobs, with the secret, can run it.
   expect((await page.request.get("/api/cron/gift-reservations")).status()).toBe(401);
 
-  // 10 hours left: the job sends the one reminder.
+  // The cron routes ask for the secret too.
+  expect((await page.request.get("/api/cron/gift-holds")).status()).toBe(401);
+
+  // Seven hours left of a 24-hour hold, under the third of it the reminder
+  // waits for: the job sends the one reminder.
   const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
-  await db.from("purchases").update({ reserved_until: hoursFromNow(10) }).eq("registry_item_id", item.id);
+  await db
+    .from("purchases")
+    .update({ created_at: hoursFromNow(-17), reserved_until: hoursFromNow(7) })
+    .eq("registry_item_id", item.id);
   expect((await runReservationJob(page)).reminded).toBeGreaterThanOrEqual(1);
   const reminder = await waitForEmail(guestEmail, `Your reservation of "${item.title}" ends soon`);
   linkIn(reminder, /\/gift\/[0-9a-f-]+\?step=confirm$/);
 
-  // A second run the same day doesn't send another.
+  // A second run doesn't send another.
   await runReservationJob(page);
   const reminders = (await emailsTo(guestEmail)).filter((e) => e.subject === reminder.subject);
   expect(reminders).toHaveLength(1);
@@ -91,4 +98,34 @@ test("the daily job reminds a guest, then ends a reservation that ran out", asyn
   await page.goto(`/r/${registry.slug}`);
   await expect(page.getByRole("button", { name: "Gift this" })).toBeVisible();
   expect(await emailsTo(owner.email)).toHaveLength(0);
+});
+
+test("a list's managers choose how long a reservation holds an item", async ({ page }) => {
+  const { registry, item } = await createRegistryWithItem();
+  const { data: row } = await db.from("registries").select("settings").eq("id", registry.id).single();
+  await db
+    .from("registries")
+    .update({ settings: { ...((row?.settings as Record<string, unknown>) ?? {}), gift_hold_hours: 72 } })
+    .eq("id", registry.id);
+
+  const guestEmail = uniqueEmail("guest");
+  await page.goto(`/r/${registry.slug}`);
+  const giftThis = page.getByRole("button", { name: "Gift this" });
+  await waitForReact(giftThis);
+  await giftThis.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("We'll hold it for you for 3 days.")).toBeVisible();
+  await dialog.getByLabel("Your Name").fill("Glinda Guest");
+  await dialog.getByLabel("Your Email").fill(guestEmail);
+  await dialog.getByRole("button", { name: "Reserve and buy" }).click();
+  await expect(dialog.getByText("123 Main St")).toBeVisible();
+  await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 3 days`);
+
+  const { data: purchase } = await db
+    .from("purchases")
+    .select("created_at, reserved_until")
+    .eq("registry_item_id", item.id)
+    .single();
+  const heldHours = (Date.parse(purchase!.reserved_until!) - Date.parse(purchase!.created_at)) / (60 * 60 * 1000);
+  expect(Math.round(heldHours)).toBe(72);
 });

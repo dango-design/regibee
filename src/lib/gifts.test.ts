@@ -4,6 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_GIFT_HOLD_HOURS,
+  GIFT_HOLD_CHOICES,
+  MAX_GIFT_HOLD_HOURS,
+  giftHoldHours,
+  holdLength,
+  reminderDue,
   checkRecordedGift,
   fundAsUnpledged,
   giftActivityTag,
@@ -297,4 +303,68 @@ test("a recorded gift reads as marked as gifted, and its giver shows on the item
   assert.deepEqual(ownerItemStatus(item, [recorded]).tag, { kind: "gifted", label: "Gifted by June" });
   const bought = { quantity_needed: 1, quantity_fulfilled: 1, is_parent_purchased: true };
   assert.deepEqual(ownerItemStatus(bought, [recorded]).tag, { kind: "gifted", label: "Covered by June" });
+});
+
+// ── How long a reservation lasts ─────────────────────────────────────────
+
+test("a list's hold is 24 hours until its managers pick another", () => {
+  assert.equal(DEFAULT_GIFT_HOLD_HOURS, 24);
+  assert.equal(giftHoldHours(null), 24);
+  assert.equal(giftHoldHours({}), 24);
+  assert.equal(giftHoldHours({ gift_hold_hours: 72 }), 72);
+});
+
+test("a hold that isn't one of the choices reads as the default", () => {
+  assert.equal(giftHoldHours({ gift_hold_hours: 5 }), 24);
+  assert.equal(giftHoldHours({ gift_hold_hours: "48" }), 24);
+  assert.equal(giftHoldHours({ gift_hold_hours: -12 }), 24);
+});
+
+test("every choice fits in what the database accepts", () => {
+  for (const hours of GIFT_HOLD_CHOICES) assert.ok(hours >= 1 && hours <= MAX_GIFT_HOLD_HOURS);
+});
+
+test("hold lengths read in hours up to a day, then days or weeks", () => {
+  assert.deepEqual(
+    GIFT_HOLD_CHOICES.map(holdLength),
+    ["12 hours", "24 hours", "2 days", "3 days", "1 week"],
+  );
+  assert.equal(holdLength(1), "1 hour");
+  assert.equal(holdLength(36), "36 hours");
+  assert.equal(holdLength(336), "2 weeks");
+});
+
+const HOUR = 60 * 60 * 1000;
+const T0 = Date.parse("2026-12-01T10:00:00Z");
+function hold(hours: number, remindersSent = 0) {
+  return {
+    reservedAt: new Date(T0).toISOString(),
+    reservedUntil: new Date(T0 + hours * HOUR).toISOString(),
+    remindersSent,
+  };
+}
+const at = (hoursIn: number) => new Date(T0 + hoursIn * HOUR);
+
+test("a 24-hour hold reminds with 8 hours left", () => {
+  assert.equal(reminderDue(hold(24), at(15)), null);
+  assert.equal(reminderDue(hold(24), at(16)), 8);
+  assert.equal(reminderDue(hold(24), at(16.5)), 8);
+});
+
+test("a 12-hour hold reminds with 4 hours left", () => {
+  assert.equal(reminderDue(hold(12), at(7.5)), null);
+  assert.equal(reminderDue(hold(12), at(8)), 4);
+});
+
+test("long holds remind a day before they end", () => {
+  assert.equal(reminderDue(hold(168), at(143)), null);
+  assert.equal(reminderDue(hold(168), at(144)), 24);
+  // A group gift's year-long hold too.
+  assert.equal(reminderDue(hold(365 * 24), at(365 * 24 - 24)), 24);
+});
+
+test("the reminder goes once, and never after the hold ends", () => {
+  assert.equal(reminderDue(hold(24, 1), at(20)), null);
+  assert.equal(reminderDue(hold(24), at(24)), null);
+  assert.equal(reminderDue(hold(24), at(23.9)), 1);
 });

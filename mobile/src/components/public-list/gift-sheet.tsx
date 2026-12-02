@@ -2,7 +2,7 @@
 // dialog (src/components/reserve-item-dialog.tsx), with its steps and words.
 //
 // The guest fills in their details and presses Reserve and buy. That holds
-// the item for GIFT_HOLD_DAYS and shows the address to ship it to. The store
+// the item for as long as the list chose and shows the address to ship it to. The store
 // opens in the in-app browser, and when the guest closes it the sheet asks
 // whether they bought it. On the owners' own store registry, the store has
 // their address, so Reserve and buy opens the store straight away.
@@ -14,7 +14,7 @@ import { useState, type ReactNode } from "react";
 import { Modal, Platform, Pressable, StatusBar, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GIFT_HOLD_DAYS, SECRET_GIVER_NAME, formatReservedUntil, type MyItemGift } from "@shared/gifts";
+import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, formatReservedUntil, holdLength, type MyItemGift } from "@shared/gifts";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
 import { Icon } from "@/components/icon";
@@ -116,7 +116,15 @@ export function GiftSheet({
     setError("");
     const alreadyBought = step === "already";
     reserve.mutate(
-      { itemId: item.id, buyerName: name.trim(), buyerEmail: email.trim(), quantity, message: message.trim(), alreadyBought },
+      {
+        itemId: item.id,
+        listId: page.registry.id,
+        buyerName: name.trim(),
+        buyerEmail: email.trim(),
+        quantity,
+        message: message.trim(),
+        alreadyBought,
+      },
       {
         onSuccess: (result) => {
           haptic("success");
@@ -254,7 +262,7 @@ export function GiftSheet({
             <Text variant="footnote" tone="tertiary" style={{ textAlign: "center" }}>
               {oneTap
                 ? `${shopName} opens in the browser. Come back here after checkout.`
-                : `We'll hold it for you for ${GIFT_HOLD_DAYS} days.`}
+                : `We'll hold it for you for ${holdLength(page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS)}.`}
             </Text>
           ) : null}
         </View>

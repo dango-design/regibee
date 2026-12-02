@@ -15,7 +15,7 @@ import {
   type RegistryDeletionSummary,
 } from "@shared/delete-confirmation";
 import { parseGiftProfile } from "@shared/gift-profile";
-import { readReservationPrivacy } from "@shared/gifts";
+import { GIFT_HOLD_CHOICES, giftHoldHours, holdLength, readReservationPrivacy } from "@shared/gifts";
 import {
   LIST_ACCESS,
   LIST_VISIBILITIES,
@@ -63,6 +63,7 @@ import {
   useRenameCategory,
   useReplaceLink,
   useRevokeInvite,
+  useSaveGiftHold,
   useSaveGroups,
   useSaveListDetails,
   useSaveListGiftProfile,
@@ -117,6 +118,7 @@ export default function ListSettingsScreen() {
           </Panel>
         ) : null}
         {isOwner && listVisibility(r) !== "private" ? <GroupsPanel registryId={r.id} /> : null}
+        <GiftHoldPanel registryId={r.id} settings={settings} />
         <CategoriesPanel detail={detail} />
         <LocationPanel registryId={r.id} settings={settings} />
         <PaymentsPanel registryId={r.id} settings={settings} />
@@ -418,6 +420,44 @@ function ReservationPanel({ detail }: { detail: RegistryDetail }) {
           save.mutate({ hide: forChild ? false : hide, forChild }, { onSuccess: () => markSaved(), onError: (e) => setError(errorMessage(e)) })
         }
       />
+    </Panel>
+  );
+}
+
+// How long a reservation holds an item, as on the website's "Reserved gifts"
+// card. Saves on each tap.
+function GiftHoldPanel({ registryId, settings }: { registryId: string; settings: Record<string, unknown> }) {
+  const save = useSaveGiftHold(registryId);
+  const [hours, setHours] = useState(giftHoldHours(settings));
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Panel title="Hold a reserved gift for">
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        {GIFT_HOLD_CHOICES.map((choice) => (
+          <Chip
+            key={choice}
+            label={holdLength(choice)}
+            selected={hours === choice}
+            onPress={() => {
+              if (choice === hours || save.isPending) return;
+              const previous = hours;
+              haptic("tap");
+              setHours(choice);
+              setError(null);
+              save.mutate(choice, {
+                onError: (e) => {
+                  setHours(previous);
+                  setError(errorMessage(e));
+                },
+              });
+            }}
+          />
+        ))}
+      </View>
+      <Text variant="footnote" tone="secondary">
+        {"If the guest doesn't say they bought it by then, it goes back on the list."}
+      </Text>
+      <ErrorText error={error} />
     </Panel>
   );
 }
