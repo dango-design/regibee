@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cancellationRecipients,
   changePromptTitle,
   changeSendLabel,
   cleanUpdateEdit,
@@ -112,4 +113,19 @@ test("the old details a page passes back must be strings or empty", () => {
   assert.equal(readWhenAndWhere({ ...before, event_date: 20270314 }), null);
   assert.equal(readWhenAndWhere("2027-03-14"), null);
   assert.equal(readWhenAndWhere(null), null);
+});
+
+test("a cancellation skips requests to join, waiting or declined", () => {
+  const guest = (rsvp_status: string) => ({ email: `${rsvp_status}@example.com`, invited_at: null, responded_at: "2027-03-01T10:00:00Z", rsvp_status });
+  const sent = cancellationRecipients({ event_date: null, time_zone: null }, [
+    guest("yes"),
+    guest("no"),
+    guest("requested"),
+    guest("declined"),
+    guest("waitlist"),
+  ]);
+  assert.deepEqual(
+    sent.map((g) => g.rsvp_status),
+    ["yes", "waitlist"],
+  );
 });

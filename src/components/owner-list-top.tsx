@@ -16,6 +16,7 @@ import {
   Check,
   ChevronRight,
   ClipboardList,
+  Copy,
   ExternalLink,
   Gift,
   MoreHorizontal,
@@ -427,6 +428,10 @@ function ShareButton({
 }) {
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState<boolean | null>(null);
+  // The copy button next to the link shows a check for a moment after a click.
+  const [copyFlash, setCopyFlash] = useState(false);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const linkField = useRef<HTMLInputElement>(null);
   // What's saved. It follows the page's data, which reloads after a save.
   const [visibility, setVisibility] = useState(access.visibility);
   const [audience, setAudience] = useState(access.audience);
@@ -442,6 +447,7 @@ function ShareButton({
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (savedTimer.current) clearTimeout(savedTimer.current);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
   }, []);
 
   const isOwner = !manager;
@@ -466,9 +472,24 @@ function ShareButton({
       setCopied(true);
       trackClick("link_copied", { page: "list" });
       void onCopied?.();
+      return true;
     } catch {
       setCopied(false);
+      return false;
     }
+  };
+
+  // Share copies the link as the panel opens, but people look for a copy
+  // icon next to a link, so the field has one too. If the browser refuses
+  // the copy, it selects the link so it can be copied by hand.
+  const copyAgain = async () => {
+    if (!(await copy())) {
+      linkField.current?.select();
+      return;
+    }
+    setCopyFlash(true);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setCopyFlash(false), 2000);
   };
 
   const save = async (change: { visibility: ListVisibility; profileAudience?: ProfileAudience }) => {
@@ -606,13 +627,28 @@ function ShareButton({
           </div>
           <div className="flex flex-col gap-3 border-t border-secondary pt-4">
             {!isPrivate && (
-              <input
-                aria-label="List link"
-                readOnly
-                value={url}
-                onFocus={(e) => e.currentTarget.select()}
-                className="h-9 min-w-0 rounded-lg border border-secondary bg-secondary px-2.5 text-xs text-secondary outline-none focus-visible:ring-2 focus-visible:ring-brand-solid"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  ref={linkField}
+                  aria-label="List link"
+                  readOnly
+                  value={url}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-secondary bg-secondary px-2.5 text-xs text-secondary outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:h-11"
+                />
+                <button
+                  type="button"
+                  aria-label={copyFlash ? "Link copied" : "Copy link"}
+                  onClick={() => void copyAgain()}
+                  className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-secondary bg-primary text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11"
+                >
+                  {copyFlash ? (
+                    <Check aria-hidden="true" className="size-4 text-fg-success-primary" />
+                  ) : (
+                    <Copy aria-hidden="true" className="size-4" />
+                  )}
+                </button>
+              </div>
             )}
             {/* A link opens its page in place, so the panel closes itself. */}
             <Link href={access.href} onClick={close} className="font-medium text-brand-tertiary hover:underline">
