@@ -57,6 +57,7 @@ export function ProfileListingField({
       <p className="text-sm font-medium text-secondary">On your profile</p>
       <AudienceButton<ProfileAudience>
         showLabel
+        savesOnChange={false}
         value={shown}
         options={profileAudienceOptions(visibility)}
         title={profileAudienceTitle(listTitle)}

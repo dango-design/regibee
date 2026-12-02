@@ -34,6 +34,7 @@ export function AudienceButton<T extends string>({
   note,
   onChange,
   showLabel = false,
+  savesOnChange = true,
   className,
 }: {
   value: T;
@@ -47,6 +48,11 @@ export function AudienceButton<T extends string>({
   onChange: AudienceChange<T>;
   /** Shows the choice's label next to its icon, for a row with no room for a hint. */
   showLabel?: boolean;
+  /**
+   * Whether a pick saves straight away. Without it, there's no "Saved" and
+   * no live region, for a choice a form's Save saves later.
+   */
+  savesOnChange?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -85,14 +91,16 @@ export function AudienceButton<T extends string>({
 
   return (
     <span className={cx("inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1", className)}>
-      <span role="status" className="inline-flex items-center gap-1 text-sm text-tertiary">
-        {saved && (
-          <>
-            <Check className="size-4" aria-hidden />
-            Saved
-          </>
-        )}
-      </span>
+      {savesOnChange && (
+        <span role="status" className="inline-flex items-center gap-1 text-sm text-tertiary">
+          {saved && (
+            <>
+              <Check className="size-4" aria-hidden />
+              Saved
+            </>
+          )}
+        </span>
+      )}
       <button
         type="button"
         aria-label={ariaLabel}
