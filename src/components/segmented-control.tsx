@@ -82,7 +82,8 @@ export function SegmentedControl<T extends string>({
               disabled={disabled}
               onClick={() => !selected && onChange(option.value)}
               className={cx(
-                "min-h-9 flex-1 cursor-pointer truncate rounded-md px-2 text-sm transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid disabled:cursor-not-allowed max-sm:min-h-11",
+                // Narrower padding and text on a small phone, so four choices like "Can't go" fit at 320px.
+                "min-h-9 min-w-0 flex-1 cursor-pointer truncate rounded-md px-1 text-[13px] transition sm:px-2 sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-solid disabled:cursor-not-allowed max-sm:min-h-11",
                 selected ? "bg-primary font-semibold text-primary shadow-xs" : "font-medium text-tertiary hover:text-secondary",
               )}
             >
