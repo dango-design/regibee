@@ -86,6 +86,24 @@ export const ItemsFromStores: Story = {
   },
 };
 
+// From an item's link (src/lib/item-share.ts): the sound machine shows first,
+// under "Shared with you", and every item has a share button.
+const SHARED_ID = "5b1f0c2e-8a7d-4c3b-9e21-0f6a4d2b7c19";
+const sharedArgs = {
+  ...ItemsFromStores.args,
+  items: ItemsFromStores.args!.items!.map((item) => (item.id === "2" ? { ...item, id: SHARED_ID } : item)),
+  itemShare: { slug: "remi-and-max-abc123def456", listTitle: "Remi & Max's baby registry" },
+};
+export const SharedItem: Story = {
+  args: { ...sharedArgs, sharedItemId: SHARED_ID },
+};
+
+// The item from the link is no longer on the list.
+export const SharedItemMissing: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { ...sharedArgs, sharedItemId: "9c1f0c2e-8a7d-4c3b-9e21-0f6a4d2b7c19" },
+};
+
 // What a guest sees on each kind of item. The bassinet is reserved by this
 // guest, the blanket was given by them, the monitor is reserved by another
 // guest, the swing was given by another guest, and the bath is still open.

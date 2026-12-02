@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { EventCoHosts, type CoHostActions } from "@/components/event-co-hosts";
+import type { CoHostRole } from "@/lib/event-host-roles";
 import { EventGuestManager, type GuestManagerActions } from "@/components/event-guest-manager";
 import { ExchangeManager, type ExchangeActions } from "@/components/exchange-manager";
 import { GuestMessages } from "@/components/guest-messages";
@@ -20,7 +21,22 @@ import { showEmailTo } from "@/lib/guest-emails";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { displayName } from "@/lib/profile-link";
 import { demoRegistryPath, findDemoRegistry } from "@/lib/demo-registries";
-import { MESSAGE_AUDIENCES, messageRecipients, type EventMessage, type MessageAudience } from "@/lib/event-updates";
+import {
+  MESSAGE_AUDIENCES,
+  audienceCounts as countAudiences,
+  messageRecipients,
+  remindableGuests,
+  type EventMessage,
+  type MessageAudience,
+} from "@/lib/event-updates";
+import {
+  cleanTagName,
+  countsByTag,
+  findTag,
+  guestsForMessage,
+  tagNameProblem,
+  type GuestTag,
+} from "@/lib/guest-tags";
 import {
   eventTheme,
   eventTypeLabel,
@@ -51,7 +67,6 @@ import { DemoOwnerShell } from "./demo-shell";
 
 export const DEMO_NOT_SAVED = "This is a demo, so nothing is saved. Sign up free to plan your own.";
 
-const DAY = 24 * 60 * 60 * 1000;
 const ok = { error: null };
 
 // People Remi & Max follow who approved them, and those who follow them back,
@@ -85,7 +100,13 @@ type SetGuests = React.Dispatch<React.SetStateAction<EventGuest[]>>;
  * instead. They behave like the real ones (src/lib/actions/events.ts), so
  * adding, inviting, reminding and changing RSVPs all show on the page.
  */
-function guestActions(guests: EventGuest[], setGuests: SetGuests, today: string): GuestManagerActions {
+function guestActions(
+  guests: EventGuest[],
+  setGuests: SetGuests,
+  today: string,
+  tags: GuestTag[],
+  setTags: React.Dispatch<React.SetStateAction<GuestTag[]>>,
+): Omit<GuestManagerActions, "sendMessage"> {
   const add = (eventId: string, list: { name: string; email: string | null; profile_id?: string }[]) => {
     const known = new Set(guests.map((g) => g.email).filter(Boolean));
     const fresh = list.filter((g) => !g.email || !known.has(g.email.toLowerCase()));
@@ -128,13 +149,7 @@ function guestActions(guests: EventGuest[], setGuests: SetGuests, today: string)
       return { ...ok, sent: sendTo.length };
     },
     sendReminders: async () => {
-      const due = guests.filter(
-        (g) =>
-          g.email &&
-          g.invited_at &&
-          g.rsvp_status === "pending" &&
-          (!g.reminded_at || Date.now() - Date.parse(g.reminded_at) >= DAY),
-      );
+      const due = remindableGuests(guests);
       const ids = new Set(due.map((g) => g.id));
       setGuests((current) => current.map((g) => (ids.has(g.id) ? { ...g, reminded_at: now() } : g)));
       return { ...ok, sent: due.length };
@@ -163,6 +178,7 @@ function guestActions(guests: EventGuest[], setGuests: SetGuests, today: string)
                 name: changes.name.trim(),
                 email: changes.email?.toLowerCase() ?? null,
                 ...(changes.phone !== undefined && { phone: changes.phone }),
+                ...(changes.maxPartySize !== undefined && { max_party_size: changes.maxPartySize }),
               }
             : g,
         ),
@@ -198,6 +214,43 @@ function guestActions(guests: EventGuest[], setGuests: SetGuests, today: string)
         })),
       ),
     saveAsGroup: async () => ({ error: "Groups aren't saved in the demo. Sign up to keep this guest list." }),
+    // Guest tags, kept in this page's state like the real ones (src/lib/actions/guest-tags.ts).
+    tagGuests: async (_eventId, guestIds, name) => {
+      const clean = cleanTagName(name);
+      if (!clean) return { error: "Type a name for the tag." };
+      let tag = findTag(tags, clean);
+      if (!tag) {
+        const problem = tagNameProblem(tags, clean);
+        if (problem) return { error: problem };
+        tag = { id: newId("tag"), name: clean };
+        const made = tag;
+        setTags((current) => [...current, made]);
+      }
+      const tagId = tag.id;
+      setGuests((current) =>
+        current.map((g) =>
+          guestIds.includes(g.id) && !(g.tag_ids ?? []).includes(tagId) ? { ...g, tag_ids: [...(g.tag_ids ?? []), tagId] } : g,
+        ),
+      );
+      return { ...ok, tag };
+    },
+    untagGuests: async (_eventId, guestIds, tagId) => {
+      setGuests((current) =>
+        current.map((g) => (guestIds.includes(g.id) ? { ...g, tag_ids: (g.tag_ids ?? []).filter((id) => id !== tagId) } : g)),
+      );
+      return ok;
+    },
+    renameTag: async (_eventId, tagId, name) => {
+      const problem = tagNameProblem(tags, name, tagId);
+      if (problem) return { error: problem };
+      setTags((current) => current.map((t) => (t.id === tagId ? { ...t, name: cleanTagName(name) as string } : t)));
+      return ok;
+    },
+    deleteTag: async (_eventId, tagId) => {
+      setTags((current) => current.filter((t) => t.id !== tagId));
+      setGuests((current) => current.map((g) => ({ ...g, tag_ids: (g.tag_ids ?? []).filter((id) => id !== tagId) })));
+      return ok;
+    },
   };
 }
 
@@ -332,12 +385,13 @@ export function DemoEventHost({ eventId }: { eventId: string }) {
 
 function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const [guests, setGuests] = useState(event.guests);
+  const [tags, setTags] = useState<GuestTag[]>([]);
   const [exchange, setExchange] = useState(event.exchange);
   const [exclusions, setExclusions] = useState(event.exclusions);
   const [sheet, setSheet] = useState(event.signup);
   const [messages, setMessages] = useState(event.messages);
   const [hosts, setHosts] = useState(event.hosts);
-  const [invites, setInvites] = useState<{ id: string; email: string | null; expires_at: string }[]>([]);
+  const [invites, setInvites] = useState<{ id: string; email: string | null; expires_at: string; role: CoHostRole }[]>([]);
 
   const registry = event.registryId ? findDemoRegistry(today, { id: event.registryId }) : null;
   const theme = eventTheme(event.event_type);
@@ -354,31 +408,61 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const signupsByGuest = sheet
     ? Object.fromEntries([...claimsByGuest(sheet)].map(([id, claims]) => [id, claims.map(describeClaim)]))
     : undefined;
-  const audienceCounts = Object.fromEntries(
-    (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => [a, messageRecipients(guests, a).length]),
-  ) as Record<MessageAudience, number>;
+  const counted = countAudiences(guests);
+  const audienceKeys = Object.keys(counted) as MessageAudience[];
+  const audienceCounts = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].emailed])) as Record<
+    MessageAudience,
+    number
+  >;
+  const audienceTotals = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].total])) as Record<
+    MessageAudience,
+    number
+  >;
   const copySources = demoEvents(today)
     .filter((e) => e.id !== event.id && isDemoHost(e))
     .map((e) => ({ id: e.id, title: e.title, guestCount: e.guests.length }));
 
-  const sendMessage = async (_eventId: string, input: { audience: MessageAudience; subject: string; body: string }) => {
-    const recipients = messageRecipients(guests, input.audience);
+  const tagAudienceCounts = countsByTag(
+    guests,
+    tags,
+    Object.keys(MESSAGE_AUDIENCES) as MessageAudience[],
+    (list, a) => messageRecipients(list, a).length,
+  );
+
+  const sendMessage = async (
+    _eventId: string,
+    input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null; tagId?: string | null },
+  ) => {
+    const toGuest = input.guestId ? guests.find((g) => g.id === input.guestId) : null;
+    // A message to one guest ignores the tag.
+    const tag = toGuest ? null : (tags.find((t) => t.id === input.tagId) ?? null);
+    const recipients = toGuest
+      ? toGuest.email
+        ? [toGuest]
+        : []
+      : messageRecipients(guestsForMessage(guests, tag?.id), input.audience);
     if (recipients.length === 0) {
-      return { error: `Nobody in "${MESSAGE_AUDIENCES[input.audience].label}" has an email address yet.` };
+      return {
+        error: toGuest
+          ? `${toGuest.name} has no email address. Text them their link instead.`
+          : `Nobody in "${MESSAGE_AUDIENCES[input.audience].label}" has an email address yet.`,
+      };
     }
     const sent: EventMessage = {
       id: newId("message"),
       event_id: event.id,
       sent_by: DEMO_ME_ID,
       kind: "message",
-      audience: input.audience,
+      audience: toGuest ? "guest" : input.audience,
+      ...(toGuest ? { guest_id: toGuest.id, guest_name: toGuest.name } : {}),
       subject: input.subject.trim(),
       body: input.body.trim(),
       recipients: recipients.length,
+      tag_name: tag?.name ?? null,
       created_at: now(),
     };
     setMessages((current) => [sent, ...current]);
-    return { ...ok, sent: recipients.length };
+    return { ...ok, sent: recipients.length, posted: !tag };
   };
 
   const editUpdate = async (_eventId: string, messageId: string, input: { subject?: string; body: string }) => {
@@ -396,11 +480,14 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   };
 
   const coHostActions: CoHostActions = {
-    invite: async (_eventId, email) => {
+    invite: async (_eventId, email, role) => {
       const address = email.trim().toLowerCase();
       if (!isEmail(address)) return { error: "Enter an email address." };
       if (invites.some((i) => i.email === address)) return { error: "You've already invited them." };
-      setInvites((current) => [...current, { id: newId("invite"), email: address, expires_at: `${addDays(today, 14)}T00:00:00Z` }]);
+      setInvites((current) => [
+        ...current,
+        { id: newId("invite"), email: address, expires_at: `${addDays(today, 14)}T00:00:00Z`, role },
+      ]);
       return ok;
     },
     createLink: async () => ({ error: "The demo can't make co-host links." }),
@@ -414,6 +501,10 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
       setHosts((current) => current.filter((h) => h.userId !== userId));
       return ok;
     },
+    // In the demo, Remi & Max co-host Glinda's shower, so only Glinda could
+    // change roles or hand it off.
+    setRole: async () => ({ error: "Only the event's owner can change what co-hosts can do." }),
+    handOff: async () => ({ error: "Only the event's owner can hand it to someone else." }),
   };
 
   return (
@@ -523,7 +614,8 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               eventTitle={event.title}
               signups={signupsByGuest}
               questions={event.rsvp_questions}
-              actions={guestActions(guests, setGuests, today)}
+              actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
+              tags={tags}
             />
           </div>
 
@@ -587,6 +679,9 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
               eventId={event.id}
               eventTitle={event.title}
               counts={audienceCounts}
+              totals={audienceTotals}
+              tags={tags}
+              tagCounts={tagAudienceCounts}
               messages={messages}
               remindDayBefore={event.remind_day_before ?? true}
               editHref={editSectionHref(editPath, "rsvps")}

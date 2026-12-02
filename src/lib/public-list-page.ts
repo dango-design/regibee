@@ -46,7 +46,9 @@ import {
   type MyItemGift,
 } from "@/lib/gifts";
 import { parseGiftProfile, visibleChildGiftProfile, visibleGiftProfile, type GiftProfile } from "@/lib/gift-profile";
-import { itemsHiddenFromOwner, loadListItems } from "@/lib/list-items";
+import { isItemOnList, itemsHiddenFromOwner, loadListItems } from "@/lib/list-items";
+import { canShareItems } from "@/lib/item-share";
+import { listVisibility } from "@/lib/list-access";
 import { givenOnElfster, withElfsterGifts } from "@/lib/elfster-sync-server";
 import { myGroupGiftsOnItems } from "@/lib/group-gifts-server";
 import { accountForEvents, listEventsOnListForViewer } from "@/lib/shared-events-server";
@@ -74,6 +76,20 @@ export const getPublicRegistry = cache(async (slug: string) => {
   const { data } = await supabaseAdmin.from("registries").select("*").eq("slug", slug).single();
   return data;
 });
+
+/**
+ * The name and photo of a shared item, for its link's preview in a text or a
+ * post, or null when the item isn't on this list. The caller checks that the
+ * list isn't private first.
+ */
+export async function sharedItemPreview(
+  registryId: string,
+  itemId: string,
+): Promise<{ title: string; image_url: string | null } | null> {
+  if (!isUuid(itemId) || !(await isItemOnList(itemId, registryId))) return null;
+  const { data } = await supabaseAdmin.from("registry_items").select("title, image_url").eq("id", itemId).maybeSingle();
+  return data ? { title: data.title as string, image_url: (data.image_url as string | null) ?? null } : null;
+}
 
 /**
  * A private list opens only for its owner and co-managers. Everyone else gets
@@ -667,6 +683,9 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       : null,
     signedIn: Boolean(viewer),
     viewerManages,
+    // Each item can be sent with its own link (src/lib/item-share.ts), except
+    // on a private list, whose link opens only for its managers.
+    shareable: canShareItems(listVisibility(registry)),
     parentName,
     giftProfileName: honoreeDisplayName(registry, owner?.name ?? "this list's owner"),
     selfPurchasedLabel: copy.selfPurchasedLabel,

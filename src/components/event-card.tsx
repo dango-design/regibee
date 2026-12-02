@@ -165,13 +165,23 @@ export function EventCard({ summary, manageHref, publicHref, ...base }: EventCar
   );
 }
 
-const REPLY_ICONS = { yes: CircleCheck, maybe: CircleHelp, no: CircleX, pending: Mail, waitlist: Hourglass } as const;
+const REPLY_ICONS = {
+  yes: CircleCheck,
+  maybe: CircleHelp,
+  no: CircleX,
+  pending: Mail,
+  waitlist: Hourglass,
+  requested: Hourglass,
+  declined: CircleX,
+} as const;
 const REPLY_COLORS: Record<RsvpStatus, string> = {
   yes: "text-success-700 dark:text-success-300",
   maybe: "text-warning-700 dark:text-warning-300",
   no: "text-tertiary",
   pending: "text-brand-secondary",
   waitlist: "text-warning-700 dark:text-warning-300",
+  requested: "text-tertiary",
+  declined: "text-tertiary",
 };
 
 /**

@@ -576,7 +576,7 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
       <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
         {label}
       </Text>
-      <Stepper value={value} onChange={onChange} min={1} max={MAX_SIGNUP_NEEDED} />
+      <Stepper value={value} onChange={onChange} min={1} max={MAX_SIGNUP_NEEDED} label={label} />
     </View>
   );
 }

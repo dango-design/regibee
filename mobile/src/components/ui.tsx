@@ -1,7 +1,7 @@
 // The app's building blocks, styled with Regibee's colors and fonts.
 
 import * as Haptics from "expo-haptics";
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -323,23 +323,63 @@ export function SwitchRow({
   );
 }
 
-export function Stepper({ value, onChange, min = 1, max = 99 }: { value: number; onChange: (value: number) => void; min?: number; max?: number }) {
+/**
+ * A whole number with − and + buttons. Tapping the number opens the number pad
+ * to type one instead, for a big count. A typed number is kept between `min`
+ * and `max`; clearing it puts the last number back.
+ */
+export function Stepper({
+  value,
+  onChange,
+  min = 1,
+  max = 99,
+  label = "How many",
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+  /** What screen readers call the number. */
+  label?: string;
+}) {
   const theme = useTheme();
+  // What's typed while the number pad is open. Null shows the value.
+  const [typed, setTyped] = useState<string | null>(null);
+  const clamp = (next: number) => Math.min(max, Math.max(min, next));
   const step = (delta: number) => {
-    const next = Math.min(max, Math.max(min, value + delta));
+    setTyped(null);
+    const next = clamp(value + delta);
     if (next !== value) {
       haptic();
       onChange(next);
     }
+  };
+  const commit = () => {
+    if (typed === null) return;
+    const parsed = parseInt(typed, 10);
+    setTyped(null);
+    if (Number.isNaN(parsed)) return;
+    const next = clamp(parsed);
+    if (next !== value) onChange(next);
   };
   return (
     <View style={[styles.stepper, { borderColor: theme.border, backgroundColor: theme.surface }]}>
       <Pressable accessibilityLabel="Fewer" accessibilityRole="button" onPress={() => step(-1)} hitSlop={6} style={styles.stepperButton}>
         <Icon name="minus" size={16} color={value <= min ? theme.placeholder : theme.tint} weight="bold" />
       </Pressable>
-      <RNText accessibilityLiveRegion="polite" style={{ color: theme.text, fontSize: 17, fontWeight: "600", minWidth: 28, textAlign: "center" }}>
-        {value}
-      </RNText>
+      <TextInput
+        accessibilityLabel={label}
+        value={typed ?? String(value)}
+        onChangeText={(text) => setTyped(text.replace(/[^0-9]/g, "").slice(0, String(max).length))}
+        onFocus={() => setTyped(String(value))}
+        onBlur={commit}
+        onSubmitEditing={commit}
+        keyboardType="number-pad"
+        returnKeyType="done"
+        selectTextOnFocus
+        maxLength={String(max).length}
+        style={{ color: theme.text, fontSize: 17, fontWeight: "600", minWidth: 36, paddingVertical: 0, paddingHorizontal: 2, textAlign: "center" }}
+      />
       <Pressable accessibilityLabel="More" accessibilityRole="button" onPress={() => step(1)} hitSlop={6} style={styles.stepperButton}>
         <Icon name="add" size={16} color={value >= max ? theme.placeholder : theme.tint} weight="bold" />
       </Pressable>

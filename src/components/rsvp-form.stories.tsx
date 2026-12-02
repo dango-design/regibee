@@ -156,7 +156,7 @@ export const AskingKids: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await expect(canvas.getByLabelText(/How many are kids/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: /How many are kids/ })).toBeVisible();
   },
 };
 
@@ -216,13 +216,7 @@ export const WeddingQuestions: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.click(canvas.getByRole("button", { name: /How many people, including you/ }));
-    // The list opens at the end of the page, outside the story's canvas.
-    const page = within(document.body);
-    await userEvent.click(await page.findByRole("option", { name: "2" }));
-    // As it closes, the list puts focus back on its button. Wait, or that
-    // takes focus from the name field mid-typing.
-    await waitFor(() => expect(page.queryByRole("listbox")).not.toBeInTheDocument(), { timeout: 5000 });
+    await userEvent.click(canvas.getByRole("button", { name: /^Increase.*How many people, including you/ }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Name of guest 2" }), "Elphaba");
     await expect(canvas.getByRole("button", { name: /For Elphaba$/ })).toBeVisible();
   },
@@ -358,4 +352,40 @@ export const JoinsTheWaitlist: Story = {
 export const ClosedAfterTheReplyByDate: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: { exchange: null, closed: "deadline", rsvpBy: "2026-03-01" },
+};
+
+/**
+ * "Ask to join", on the plain event link: there's no Can't go, no sign-ups
+ * or gift exchange, and sending it shows that the request is with the host.
+ */
+export const AskToJoin: Story = {
+  args: {
+    guest: null,
+    token: null,
+    exchange: null,
+    askToJoin: true,
+    submitAction: fn(async () => ({ error: null, token: "token-r1", requested: true })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Ask to join" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Can't go" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await expect(canvas.getByRole("button", { name: "Ask to join" })).toBeVisible();
+  },
+};
+
+/** Someone who asked to join, back on their own link while the host decides. */
+export const RequestWaiting: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    guest: { name: "Madame Morrible", status: "requested", requestedStatus: "yes", partySize: 2, note: null },
+    token: "token-r1",
+    exchange: null,
+    askToJoin: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Your request is with the host" })).toBeVisible();
+  },
 };

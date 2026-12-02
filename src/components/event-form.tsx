@@ -3,9 +3,11 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Gift, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
@@ -30,10 +32,12 @@ import {
 } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { startingExchange } from "@/lib/occasions";
+import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
 import { hidesAddressUntilSignup } from "@/lib/signups";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
 import { defaultQuestions, storedQuestions, type RsvpQuestion } from "@/lib/rsvp-questions";
-import { changedParts, changeSummary } from "@/lib/event-updates";
+import type { PendingChange } from "@/lib/event-updates";
+import { ChangeNoticeDialog } from "@/components/change-notice-dialog";
 import { cx } from "@/lib/utils/cx";
 import { ThemeColorField } from "@/components/theme-color-field";
 import { InvitationDesignField, type InvitationDesign } from "@/components/invitation-design-field";
@@ -75,6 +79,8 @@ type Values = Pick<
   | "rsvp_by"
   | "max_party_size"
   | "open_rsvp"
+  | "ask_to_join"
+  | "hide_address"
   | "email_host_on_rsvp"
   | "gift_note"
   | "ask_kids"
@@ -124,7 +130,9 @@ export interface EventFormProps {
   exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
-  updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult>;
+  updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
+  /** Sends the email about a new date, time or place, from the prompt after saving. */
+  sendChangeAction?: React.ComponentProps<typeof ChangeNoticeDialog>["sendAction"];
   setImageAction?: (eventId: string, url: string | null) => Promise<ActionResult>;
   uploadImage?: (eventId: string, file: File) => Promise<PhotoUploadResult>;
 }
@@ -164,6 +172,7 @@ export function EventForm({
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
+  sendChangeAction,
   setImageAction = setEventImage,
   uploadImage = uploadEventImage,
 }: EventFormProps) {
@@ -188,7 +197,10 @@ export function EventForm({
   const [message, setMessage] = useState(initial.message ?? "");
   const [rsvpBy, setRsvpBy] = useState(initial.rsvp_by ?? "");
   const [maxPartySize, setMaxPartySize] = useState(String(initial.max_party_size ?? 2));
-  const [openRsvp, setOpenRsvp] = useState(initial.open_rsvp ?? true);
+  // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
+  const [join, setJoin] = useState<JoinMode>(joinMode({ open_rsvp: initial.open_rsvp ?? true, ask_to_join: initial.ask_to_join }));
+  const openRsvp = join !== "invited";
+  const [hideAddress, setHideAddress] = useState(initial.hide_address ?? false);
   const [emailHost, setEmailHost] = useState(initial.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(initial.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(initial.gift_note ?? "");
@@ -202,7 +214,8 @@ export function EventForm({
   );
   const [remindDayBefore, setRemindDayBefore] = useState(initial.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(initial.auto_rsvp_reminder ?? true);
-  const [notifyGuests, setNotifyGuests] = useState(true);
+  // A new date, time or place the host just saved, while the page asks whether to tell guests.
+  const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   // A limit on how many come: "" for none. A yes past it joins the waitlist.
   const [capacity, setCapacity] = useState(initial.capacity ? String(initial.capacity) : "");
   const [closeAtRsvpBy, setCloseAtRsvpBy] = useState(initial.close_at_rsvp_by ?? false);
@@ -295,28 +308,6 @@ export function EventForm({
     if (!touched.questions) setQuestions(defaultQuestions(defaults.questions));
   };
 
-  // On an existing event, a new date, time or place can email guests.
-  const changes = editing
-    ? changedParts(
-        {
-          event_date: initial.event_date ?? null,
-          start_time: initial.start_time ?? null,
-          end_time: initial.end_time ?? null,
-          time_zone: initial.time_zone ?? null,
-          location_name: initial.location_name ?? null,
-          location_address: initial.location_address ?? null,
-        },
-        {
-          event_date: eventDate || null,
-          start_time: startTime || null,
-          end_time: endTime || null,
-          time_zone: timeZone || null,
-          location_name: locationName || null,
-          location_address: locationAddress || null,
-        },
-      )
-    : [];
-
   const addPastedLink = async () => {
     const link = pasted.trim();
     if (!link) return;
@@ -368,6 +359,7 @@ export function EventForm({
     message,
     maxPartySize: Number(maxPartySize),
     openRsvp,
+    askToJoin: join === "ask",
     rsvpBy,
   };
   const steps = eventStepInfo(stepValues);
@@ -426,12 +418,16 @@ export function EventForm({
     data.set("rsvpBy", rsvpBy);
     data.set("maxPartySize", maxPartySize);
     data.set("openRsvp", String(openRsvp));
+    data.set("joinMode", join);
+    data.set("hideAddress", String(hideAddress));
     data.set("emailHostOnRsvp", String(emailHost));
     data.set("askKids", String(askKids));
     data.set("rsvpQuestions", JSON.stringify(questions));
     data.set("remindDayBefore", String(remindDayBefore));
     data.set("autoRsvpReminder", String(autoRsvpReminder));
-    data.set("notifyGuests", String(notifyGuests && changes.length > 0));
+    // A new date, time or place isn't emailed on save. The server says what
+    // changed, and the page asks whether to tell guests (ChangeNoticeDialog).
+    data.set("notifyGuests", "ask");
     data.set("giftNote", giftNote);
     data.set("themeColor", themeColor);
     data.set("headerPattern", design.pattern);
@@ -489,6 +485,10 @@ export function EventForm({
         setSaving(false);
         return;
       }
+      if (result.change) {
+        setPendingChange(result.change);
+        return;
+      }
       router.push(`/dashboard/events/${eventId}`);
       return;
     }
@@ -511,10 +511,6 @@ export function EventForm({
 
   // ── Fields both layouts show ─────────────────────────────────
 
-  const partySizeOptions = Array.from({ length: MAX_PARTY_SIZE_LIMIT }, (_, i) => ({
-    value: String(i + 1),
-    label: i === 0 ? "1 (just the guest)" : String(i + 1),
-  }));
   const changeAskKids = (value: boolean) => {
     setAskKids(value);
     setTouched((t) => ({ ...t, askKids: true }));
@@ -699,6 +695,24 @@ export function EventForm({
   );
 
   /** The guest limit, closing RSVPs, and what guests see of each other. */
+  // Who can RSVP from the plain link, and whether everyone else sees the address.
+  const joinFields = (
+    <>
+      <SelectField
+        label="Who can RSVP from the event link"
+        value={join}
+        onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
+        options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
+        hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+      />
+      <Checkbox
+        isSelected={hideAddress}
+        onChange={setHideAddress}
+        label={<span className="font-normal">Show the address and video link only to guests</span>}
+      />
+    </>
+  );
+
   const rsvpExtraFields = (
     <>
       <Input
@@ -937,7 +951,7 @@ export function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint="Only people with the event link see it."
+                addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
@@ -1006,19 +1020,15 @@ export function EventForm({
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <SelectField
+            <QuantityField
               label="People per RSVP"
               hint="Including the guest."
-              value={maxPartySize}
-              onChange={setMaxPartySize}
-              options={partySizeOptions}
+              value={Number(maxPartySize)}
+              onChange={(value) => setMaxPartySize(String(value))}
+              max={MAX_PARTY_SIZE_LIMIT}
             />
           </div>
-          <Checkbox
-            isSelected={openRsvp}
-            onChange={setOpenRsvp}
-            label={<span className="font-normal">Anyone with the event link can RSVP</span>}
-          />
+          {joinFields}
           <Checkbox
             isSelected={askKids}
             onChange={changeAskKids}
@@ -1171,7 +1181,7 @@ export function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint="Only people with the event link see it."
+              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
             />
             {videoField}
           </Section>
@@ -1191,19 +1201,15 @@ export function EventForm({
         <Section id="rsvps" title="RSVPs">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <SelectField
+            <QuantityField
               label="People per RSVP"
               hint="Including the guest."
-              value={maxPartySize}
-              onChange={setMaxPartySize}
-              options={partySizeOptions}
+              value={Number(maxPartySize)}
+              onChange={(value) => setMaxPartySize(String(value))}
+              max={MAX_PARTY_SIZE_LIMIT}
             />
           </div>
-          <Checkbox
-            isSelected={openRsvp}
-            onChange={setOpenRsvp}
-            label={<span className="font-normal">Anyone with the event link can RSVP</span>}
-          />
+          {joinFields}
           <Checkbox
             isSelected={askKids}
             onChange={changeAskKids}
@@ -1248,17 +1254,6 @@ export function EventForm({
           {exchangeFields(false)}
         </Section>
 
-        {changes.length > 0 && (
-          <div className="rounded-xl bg-brand-primary p-4">
-            <Checkbox
-              isSelected={notifyGuests}
-              onChange={setNotifyGuests}
-              label={<span className="font-medium">Email guests about the {changeSummary(changes).replace(/^New /, "new ")}</span>}
-              hint="Goes to everyone who said yes or maybe, or hasn't answered yet."
-            />
-          </div>
-        )}
-
         {error && (
           <p role="alert" className="text-sm text-error-primary">
             {error}
@@ -1279,6 +1274,18 @@ export function EventForm({
           </Button>
         </div>
       </form>
+
+      {eventId && (
+        <ChangeNoticeDialog
+          eventId={eventId}
+          change={pendingChange}
+          sendAction={sendChangeAction}
+          onDone={(sent) => {
+            if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
+            router.push(`/dashboard/events/${eventId}`);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Mail01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import {
   Dialog,
@@ -38,8 +39,7 @@ interface MarkGiftedDialogProps {
 }
 
 export function MarkGiftedDialog({ open, onOpenChange, item, registryId, left, action = recordGift }: MarkGiftedDialogProps) {
-  // What's typed, so clearing the field to type a new number works.
-  const [quantityInput, setQuantityInput] = useState(String(left));
+  const [quantityChosen, setQuantity] = useState(left);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // Each time it opens, it starts fresh with all that's left.
@@ -47,11 +47,11 @@ export function MarkGiftedDialog({ open, onOpenChange, item, registryId, left, a
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setQuantityInput(String(left));
+      setQuantity(left);
       setError("");
     }
   }
-  const quantity = Math.max(1, Math.min(Math.max(left, 1), parseInt(quantityInput, 10) || 1));
+  const quantity = Math.max(1, Math.min(Math.max(left, 1), quantityChosen));
 
   const submit = async (form: FormData) => {
     setSaving(true);
@@ -106,16 +106,11 @@ export function MarkGiftedDialog({ open, onOpenChange, item, registryId, left, a
             hint="Regibee won't email them."
           />
           {left > 1 && (
-            <Input
+            <QuantityField
               label="How many"
-              name="quantity"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={left}
-              value={quantityInput}
-              onChange={setQuantityInput}
-              onBlur={() => setQuantityInput(String(quantity))}
+              max={Math.max(1, left)}
+              value={quantity}
+              onChange={setQuantity}
               hint={`${left} of ${item.quantity_needed} left`}
             />
           )}

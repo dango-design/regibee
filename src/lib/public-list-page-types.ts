@@ -94,6 +94,11 @@ export interface PublicListPageData {
   signedIn: boolean;
   /** The viewer owns or co-manages the list. */
   viewerManages: boolean;
+  /**
+   * Each item can be sent with its own link (src/lib/item-share.ts). False
+   * for a private list, which its managers opened. Missing from older servers.
+   */
+  shareable?: boolean;
   /** Whose list it is, for sentences such as "Ship it to Sam". */
   parentName: string;
   /** Whose gift profile it is, as in "About Dorothy". */

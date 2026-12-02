@@ -37,6 +37,7 @@ import { Tag } from "@/components/ui/tag";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, InputBase } from "@/components/base/input/input";
 import { InputGroup, InputPrefix } from "@/components/base/input/input-group";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { Label } from "@/components/base/input/label";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
@@ -73,7 +74,7 @@ import { StorePerksCard } from "@/components/store-perks-card";
 import { ProgressCircle } from "@/components/ui/progress-circle";
 import { getChecklistProgress } from "@/lib/checklist-matching";
 import { copyForRegistry, occasionLabel } from "@/lib/registry-copy";
-import { coveredQuantity, giftActivityFor, giftActivityTag, listProgress, ownerItemStatus } from "@/lib/gifts";
+import { coveredQuantity, giftActivityFor, giftActivityTag, listProgress, MAX_ITEM_QUANTITY, ownerItemStatus } from "@/lib/gifts";
 import { parseRetailerRegistries, plainLinksByStore, type StoreId } from "@/lib/retailers";
 import { StoreRegistryLine } from "@/components/store-registry-line";
 import { buildStorePerks, parseStorePerksState, readyPerkCount } from "@/lib/store-perks";
@@ -290,7 +291,7 @@ function DemoAddItemDialog({
 
           <ItemImageField value={imageUrl} onChange={setImageUrl} upload={demoUpload} />
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
             <InputGroup
               label="Price (optional)"
             >
@@ -304,13 +305,7 @@ function DemoAddItemDialog({
                 placeholder="0.00"
               />
             </InputGroup>
-            <Input
-              label="Quantity"
-              name="quantityNeeded"
-              type="number"
-              min={1}
-              defaultValue="1"
-            />
+            <QuantityField label="Quantity" name="quantityNeeded" max={MAX_ITEM_QUANTITY} defaultValue={1} />
           </div>
 
           <Checkbox
@@ -524,7 +519,7 @@ function DemoEditItemDialog({
 
           <ItemImageField value={imageUrl} onChange={setImageUrl} upload={demoUpload} />
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
             <InputGroup
               label="Price (optional)"
             >
@@ -539,12 +534,11 @@ function DemoEditItemDialog({
                 defaultValue={item.price?.toString() || ""}
               />
             </InputGroup>
-            <Input
+            <QuantityField
               label="Quantity"
               name="quantityNeeded"
-              type="number"
-              min={1}
-              defaultValue={item.quantity_needed.toString()}
+              max={Math.max(MAX_ITEM_QUANTITY, item.quantity_needed)}
+              defaultValue={item.quantity_needed}
             />
           </div>
 

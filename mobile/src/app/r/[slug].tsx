@@ -27,6 +27,7 @@ import { guestItemStatus, reservationsHiddenText, formatReservedUntil, type MyIt
 import { groupGiftPath } from "@shared/group-gifts";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 import { classifyStoreLink, registryStoreFor } from "@shared/retailers";
+import { findSharedItem, itemShareMessage, itemSharePath, SHARED_ITEM_HEADING, SHARED_ITEM_MISSING } from "@shared/item-share";
 
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -75,7 +76,8 @@ function openEvent(href: string) {
 }
 
 export default function PublicListScreen() {
-  const { slug, event, g } = useLocalSearchParams<{ slug: string; event?: string; g?: string }>();
+  // `item` is set by an item's link (/r/<slug>?item=<id>): that item shows first.
+  const { slug, event, g, item: itemParam } = useLocalSearchParams<{ slug: string; event?: string; g?: string; item?: string }>();
   const link: EventLink | null = useMemo(
     () => (typeof event === "string" && event && typeof g === "string" && g ? { event, token: g } : null),
     [event, g],
@@ -135,7 +137,33 @@ export default function PublicListScreen() {
     cover: (item) => setOther({ kind: "cover", itemId: item.id }),
     startGroupGift: (item) => setOther({ kind: "groupGift", itemId: item.id }),
     openGroupGift: (token) => openSite(groupGiftPath(token)),
+    // A private list's link opens only for its managers, so its items get no
+    // links. An older website doesn't say, and gets none either.
+    share: data.shareable
+      ? (item) => {
+          const url = `${SITE_URL}${itemSharePath(data.registry.slug, item.id)}`;
+          const message = itemShareMessage(item.title, data.registry.title);
+          Share.share(Platform.OS === "ios" ? { url, message } : { message: `${message}\n${url}`, title: item.title }).catch(() => {});
+        }
+      : undefined,
   };
+  const shared = findSharedItem(data.items, itemParam);
+  const cardFor = (item: PublicListItem) => (
+    <GuestItemCard
+      key={item.id}
+      item={item}
+      gift={data.myItemGifts[item.id]}
+      cookieValue={data.myGifts.items?.[item.id]}
+      reservedQty={data.reservedCounts[item.id] ?? 0}
+      coveredQty={data.coverCounts[item.id] ?? 0}
+      claimedBy={data.fellowGuests?.claims[item.id]}
+      groupGift={data.groupGifts?.mine[item.id]}
+      groupGiftsOn={Boolean(data.groupGifts)}
+      selfPurchasedLabel={data.selfPurchasedLabel}
+      shop={shopFor(item, data)}
+      actions={actions}
+    />
+  );
 
   // Reservations this guest hasn't confirmed yet, for the banner.
   const openReservations = data.items.filter((i) => !i.is_parent_purchased && data.myItemGifts[i.id]?.status === "reserved");
@@ -249,6 +277,17 @@ export default function PublicListScreen() {
           />
         ))}
 
+        {/* From an item's link: that item first, with the same card as in its category. */}
+        {shared === "missing" ? <Notice icon="gift" tone="neutral" title={SHARED_ITEM_MISSING} /> : null}
+        {shared && shared !== "missing" ? (
+          <View style={{ gap: spacing.md }}>
+            <Text variant="title">{SHARED_ITEM_HEADING}</Text>
+            <Grid minColumnWidth={340} pageWidth={WIDE_PAGE_WIDTH}>
+              {cardFor(shared)}
+            </Grid>
+          </View>
+        ) : null}
+
         {empty ? (
           <Text variant="callout" tone="tertiary" style={{ textAlign: "center", paddingVertical: spacing.xl }}>
             This registry doesn&apos;t have any items yet.
@@ -285,22 +324,7 @@ export default function PublicListScreen() {
               </View>
             </View>
             <Grid minColumnWidth={340} pageWidth={WIDE_PAGE_WIDTH}>
-              {section.items.map((item) => (
-                <GuestItemCard
-                  key={item.id}
-                  item={item}
-                  gift={data.myItemGifts[item.id]}
-                  cookieValue={data.myGifts.items?.[item.id]}
-                  reservedQty={data.reservedCounts[item.id] ?? 0}
-                  coveredQty={data.coverCounts[item.id] ?? 0}
-                  claimedBy={data.fellowGuests?.claims[item.id]}
-                  groupGift={data.groupGifts?.mine[item.id]}
-                  groupGiftsOn={Boolean(data.groupGifts)}
-                  selfPurchasedLabel={data.selfPurchasedLabel}
-                  shop={shopFor(item, data)}
-                  actions={actions}
-                />
-              ))}
+              {section.items.map(cardFor)}
             </Grid>
           </View>
         ))}

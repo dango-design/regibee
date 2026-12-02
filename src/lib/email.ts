@@ -34,6 +34,9 @@ import {
   dayBeforeReminderHtml,
   eventCancelledHtml,
   waitlistAdmittedHtml,
+  joinRequestHostHtml,
+  joinRequestApprovedHtml,
+  joinRequestDeclinedHtml,
   giftRemovedBuyerHtml,
   followApprovedHtml,
   welcomeHtml,
@@ -997,6 +1000,8 @@ export async function sendEventInvitations(opts: {
   replyTo: string | null;
   guests: { name: string; email: string; token: string }[];
   reminder?: boolean;
+  /** For a reminder: the host's own note, shown first. */
+  note?: string | null;
 }): Promise<{ sentTokens: string[]; error: string | null }> {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
   const details = eventEmailDetails(
@@ -1025,6 +1030,7 @@ export async function sendEventInvitations(opts: {
             message: opts.event.message,
             rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
             reminder: opts.reminder,
+            note: opts.reminder ? opts.note : null,
           }),
         })),
       );
@@ -1085,7 +1091,7 @@ export async function confirmRsvpToGuest(opts: {
         event: eventEmailDetails(event, opts.exchange, opts.signups?.title ?? null),
         rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
         calendarUrl: googleCalendarUrl(event, eventUrl),
-        icsUrl: `${eventUrl}/calendar`,
+        icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
         inExchange: opts.inExchange,
         hasWishlist: opts.hasWishlist,
         signups: opts.signups?.claims ?? [],
@@ -1200,11 +1206,129 @@ export async function notifyWaitlistAdmitted(opts: {
         event: eventEmailDetails(event),
         rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
         calendarUrl: googleCalendarUrl(event, eventUrl),
-        icsUrl: `${eventUrl}/calendar`,
+        icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
       }),
     });
   } catch (err) {
     console.error("[email] Failed to tell a guest they're off the waitlist:", err);
+  }
+}
+
+// ── Requests to join ─────────────────────────────────────────
+
+/**
+ * The event's calendar file. With a guest's token, it has what only people
+ * who are in see, like an address the host hides (src/app/e/[slug]/calendar).
+ */
+export function calendarFileUrl(slug: string, token?: string | null): string {
+  return `${siteUrl()}/e/${slug}/calendar${token ? `?g=${encodeURIComponent(token)}` : ""}`;
+}
+
+/**
+ * Tells the event's hosts that someone asked to join. It goes whatever the
+ * event's "Email hosts when someone RSVPs" says, since a request waits for a
+ * host to act. Each host's email counts against the event's visitor limit.
+ */
+export async function notifyHostsOfJoinRequest(opts: {
+  event: EventDetails;
+  hostIds: string[];
+  guestName: string;
+  answer: "yes" | "maybe";
+  partySize: number;
+  note: string | null;
+  /** Requests waiting, counting this one. */
+  waiting: number;
+  answers?: { label: string; value: string }[];
+} & Limited) {
+  await Promise.all(
+    opts.hostIds.map(async (hostId) => {
+      try {
+        const [{ data: userData }, { data: profile }] = await Promise.all([
+          supabaseAdmin.auth.admin.getUserById(hostId),
+          supabaseAdmin.from("profiles").select("full_name").eq("id", hostId).single(),
+        ]);
+        const email = userData?.user?.email;
+        if (!email || (await allowedCount(opts.allow, 1)) < 1) return;
+        await sendEmail({
+          from: FROM,
+          to: TEST_RECIPIENT_OVERRIDE || email,
+          subject: joinRequestHeadline(opts.event, opts.guestName),
+          html: joinRequestHostHtml({
+            hostName: profile?.full_name?.trim() || "there",
+            guestName: opts.guestName,
+            answer: opts.answer,
+            partySize: opts.partySize,
+            note: opts.note,
+            eventTitle: opts.event.title,
+            waiting: opts.waiting,
+            manageUrl: `${siteUrl()}/dashboard/events/${opts.event.id}`,
+            answers: opts.answers,
+            mealTrain: hidesAddressUntilSignup(opts.event.event_type),
+          }),
+        });
+      } catch (err) {
+        console.error("[email] Failed to tell a host about a request to join:", err);
+      }
+    }),
+  );
+}
+
+/** "Glinda asked to join Baby shower", for the hosts' email and push. */
+export function joinRequestHeadline(event: Pick<EventDetails, "event_type" | "title">, guestName: string): string {
+  return hidesAddressUntilSignup(event.event_type)
+    ? `${guestName} asked to help with ${event.title}`
+    : `${guestName} asked to join ${event.title}`;
+}
+
+/** Tells someone who asked to join that a host approved them, with their own link. */
+export async function notifyJoinApproved(opts: {
+  event: EventDetails;
+  guest: { name: string; email: string; token: string };
+  status: "yes" | "maybe" | "waitlist";
+  partySize: number;
+} & Limited) {
+  try {
+    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    // A meal train's helpers haven't picked a day yet, so its address stays out.
+    const event = withAddressFor(opts.event, false);
+    const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
+    const ics = opts.status === "waitlist" ? null : eventIcs(event, eventUrl);
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
+      subject:
+        opts.status === "waitlist" ? `You're on the waitlist for ${opts.event.title}` : `You're in: ${opts.event.title}`,
+      html: joinRequestApprovedHtml({
+        guestName: opts.guest.name,
+        status: opts.status,
+        partySize: opts.partySize,
+        event: eventEmailDetails(event),
+        rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
+        calendarUrl: googleCalendarUrl(event, eventUrl),
+        icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
+      }),
+      ...(ics ? { attachments: [{ filename: "invite.ics", content: ics, contentType: "text/calendar; charset=utf-8" }] } : {}),
+    });
+  } catch (err) {
+    console.error("[email] Failed to tell someone their request was approved:", err);
+  }
+}
+
+/** Tells someone who asked to join that a host declined. Says nothing about the event's details. */
+export async function notifyJoinDeclined(opts: {
+  event: Pick<EventDetails, "title">;
+  guest: { name: string; email: string };
+} & Limited) {
+  try {
+    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
+      subject: `Your request to join ${opts.event.title}`,
+      html: joinRequestDeclinedHtml({ guestName: opts.guest.name, eventTitle: opts.event.title }),
+    });
+  } catch (err) {
+    console.error("[email] Failed to tell someone their request was declined:", err);
   }
 }
 
@@ -1318,7 +1442,7 @@ export async function sendEventChangeEmails(opts: {
         })),
         rsvpUrl: guestRsvpUrl(opts.after.slug, guest.token),
         calendarUrl: parts.includes("date") || parts.includes("time") ? googleCalendarUrl(after, siteEventUrl) : null,
-        icsUrl: parts.includes("date") || parts.includes("time") ? `${siteEventUrl}/calendar` : null,
+        icsUrl: parts.includes("date") || parts.includes("time") ? calendarFileUrl(opts.after.slug, guest.token) : null,
       }),
     });
   }
@@ -1375,7 +1499,7 @@ export async function sendDayBeforeReminders(opts: {
           event: eventEmailDetails(event),
           rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
           calendarUrl: googleCalendarUrl(event, eventUrl),
-          icsUrl: `${eventUrl}/calendar`,
+          icsUrl: calendarFileUrl(opts.event.slug, guest.token),
           signups: guest.signups,
         }),
       };

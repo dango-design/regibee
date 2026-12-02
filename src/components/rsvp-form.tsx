@@ -7,6 +7,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
@@ -54,11 +55,15 @@ const MEAL_TRAIN_ANSWERS: { value: Answer; label: string; icon: typeof Check }[]
   { value: "no", label: "Not this time", icon: X },
 ];
 
-const SUMMARY: Record<Answer | "waitlist", string> = {
+type Shown = Answer | "waitlist" | "requested" | "declined";
+
+const SUMMARY: Record<Shown, string> = {
   yes: "You're going",
   maybe: "You're maybe attending",
   no: "You can't make it",
   waitlist: "You're on the waitlist",
+  requested: "Your request is with the host",
+  declined: "The host couldn't add you this time",
 };
 
 export type { RsvpGuest };
@@ -70,6 +75,8 @@ export interface RsvpFormProps {
   token: string | null;
   /** Whether people without a personal link can RSVP. */
   openRsvp: boolean;
+  /** With openRsvp, someone on the plain link asks to join, and a host approves them. */
+  askToJoin?: boolean;
   maxPartySize: number;
   /** Ask how many of the party are kids. */
   askKids?: boolean;
@@ -97,7 +104,9 @@ export interface RsvpFormProps {
   rsvpBy?: string | null;
   /** Spots left under the event's limit, or null with no limit. A "yes" past it joins the waitlist. */
   spotsLeft?: number | null;
-  submitAction?: (input: RsvpInput) => Promise<{ error: string | null; token?: string; waitlisted?: boolean }>;
+  submitAction?: (
+    input: RsvpInput,
+  ) => Promise<{ error: string | null; token?: string; waitlisted?: boolean; requested?: boolean }>;
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
 }
 
@@ -111,6 +120,7 @@ export function RsvpForm({
   guest,
   token,
   openRsvp,
+  askToJoin = false,
   maxPartySize,
   askKids = false,
   exchange = null,
@@ -138,7 +148,7 @@ export function RsvpForm({
   const [picks, setPicks] = useState<Map<string, string>>(minePicks);
   // The answer just sent, shown until the refreshed page brings it back.
   const [saved, setSaved] = useState<{
-    status: Answer | "waitlist";
+    status: Shown;
     partySize: number;
     kidsCount: number;
     note: string | null;
@@ -152,7 +162,7 @@ export function RsvpForm({
     saved ??
     (guest && guest.status !== "pending"
       ? {
-          status: guest.status as Answer | "waitlist",
+          status: guest.status as Shown,
           partySize: guest.partySize,
           kidsCount: guest.kidsCount ?? 0,
           note: guest.note,
@@ -164,10 +174,18 @@ export function RsvpForm({
   const responded = current?.status ?? null;
   const [editing, setEditing] = useState(!responded);
   // Someone on the waitlist said yes, so the form starts on Going.
-  const [answer, setAnswer] = useState<Answer | null>(responded === "waitlist" ? "yes" : responded);
+  const [answer, setAnswer] = useState<Answer | null>(
+    responded === "waitlist" ? "yes" : responded === "requested" || responded === "declined" ? null : responded,
+  );
+  // "Ask to join": someone on the plain link sends a request, which a host
+  // approves. They can't send a no: there's nothing to say no to yet.
+  const asking = askToJoin && !guest;
   // RSVPs closed for good: the day passed, the host closed them, or the event is cancelled.
   const locked = passed || Boolean(closed);
-  const [partySize, setPartySize] = useState(String(Math.max(guest?.partySize ?? 1, 1)));
+  // A host may have lowered this guest's limit since they answered.
+  const [partySize, setPartySize] = useState(
+    String(Math.min(Math.max(guest?.partySize ?? 1, 1), Math.max(maxPartySize, 1))),
+  );
   const [kids, setKids] = useState(String(guest?.kidsCount ?? 0));
   const [note, setNote] = useState(guest?.note ?? "");
   const [name, setName] = useState("");
@@ -183,9 +201,14 @@ export function RsvpForm({
   const [sending, setSending] = useState(false);
   // The token a new guest gets back from their RSVP, before the page reloads with it.
   const [newToken, setNewToken] = useState<string | null>(null);
-  const answers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
+  const allAnswers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
+  const answers = asking ? allAnswers.filter((a) => a.value !== "no") : allAnswers;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
-  const heading = guest ? `Hi ${guest.name}, ${question}` : question[0].toUpperCase() + question.slice(1);
+  const heading = asking
+    ? "Ask to join"
+    : guest
+      ? `Hi ${guest.name}, ${question}`
+      : question[0].toUpperCase() + question.slice(1);
 
   // A cancelled event's invitation says so at the top. There's nothing to answer.
   if (closed === "cancelled") return null;
@@ -195,6 +218,23 @@ export function RsvpForm({
       <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
         <h2 id="rsvp-heading" className="font-display text-xl font-semibold">RSVP</h2>
         <p className="mt-1 text-tertiary">To RSVP, open the link in your invitation email.</p>
+      </section>
+    );
+  }
+
+  // Someone who asked to join sees their request, and nothing only guests see.
+  if (current && (current.status === "requested" || current.status === "declined")) {
+    const size = current.partySize;
+    return (
+      <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+        <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
+          {SUMMARY[current.status]}
+        </h2>
+        <p className="mt-1 text-tertiary">
+          {current.status === "requested"
+            ? `You asked to come${!noParty && size > 1 ? ` with ${size} people` : ""}. We'll email you when the host answers.`
+            : "Get in touch with the host if you think this was a mistake."}
+        </p>
       </section>
     );
   }
@@ -317,7 +357,7 @@ export function RsvpForm({
   // A guest already going keeps their spots. Anyone else saying yes may join the waitlist.
   const holdsSpots = guest?.status === "yes";
   const spotsText =
-    spotsLeft === null || holdsSpots
+    spotsLeft === null || holdsSpots || asking
       ? null
       : spotsLeft === 0
         ? "The event is full. Say you're going to join the waitlist."
@@ -328,7 +368,8 @@ export function RsvpForm({
   const attending = answer === "yes" || answer === "maybe";
   const showPartySize = !noParty && maxPartySize > 1 && attending;
   const showKids = askKids && attending && !noParty;
-  const showSignup = Boolean(signup) && attending;
+  // A request picks sign-ups and joins the exchange once it's approved, from the guest's own link.
+  const showSignup = Boolean(signup) && attending && !asking;
   // After the draw nobody joins or leaves here, but people in it can still
   // update their wishlist and address.
   const alreadyIn = Boolean(guest?.inExchange);
@@ -351,7 +392,9 @@ export function RsvpForm({
           ? "Choose I'm in or Not this year."
           : mealTrain
             ? "Choose I can help or Not this time."
-            : "Choose Going, Maybe or Can't go.",
+            : asking
+              ? "Choose Going or Maybe."
+              : "Choose Going, Maybe or Can't go.",
       );
       return;
     }
@@ -382,12 +425,12 @@ export function RsvpForm({
       kidsCount: showKids ? Math.min(Number(kids), size) : 0,
       note,
       // When everyone gives everyone, the wishlist comes after, in its own step.
-      exchange: exchange
+      exchange: exchange && !asking
         ? everyone
           ? { join: inExchange, ...(exchange.mailed && inExchange ? { shippingAddress: address } : {}) }
           : { join: inExchange, wishlistUrl, giftIdeas, shippingAddress: address }
         : undefined,
-      signups: signup
+      signups: signup && !asking
         ? answer === "no"
           ? []
           : [...picks].map(([itemId, itemNote]) => ({ itemId, note: itemNote }))
@@ -407,7 +450,7 @@ export function RsvpForm({
     }
     router.refresh();
     setSaved({
-      status: result.waitlisted ? "waitlist" : answer,
+      status: result.requested ? "requested" : result.waitlisted ? "waitlist" : answer,
       partySize: answer === "no" ? 0 : size,
       kidsCount: showKids ? Math.min(Number(kids), size) : 0,
       note: note.trim() || null,
@@ -473,37 +516,31 @@ export function RsvpForm({
               onChange={setEmail}
               isRequired
               autoComplete="email"
-              hint="We'll send your RSVP and a link to change it."
+              hint={asking ? "We'll email you when the host answers." : "We'll send your RSVP and a link to change it."}
             />
           </div>
         )}
 
         {(showPartySize || showKids) && (
-          // Side by side only when both show. Alone, the dropdown keeps the full width.
           <div className={cx("grid gap-4", showPartySize && showKids && "sm:grid-cols-2")}>
             {showPartySize && (
-              <SelectField
+              <QuantityField
                 label="How many people, including you?"
-                value={partySize}
+                value={Number(partySize)}
                 onChange={(value) => {
-                  setPartySize(value);
-                  if (Number(kids) > Number(value)) setKids(value);
+                  setPartySize(String(value));
+                  if (Number(kids) > value) setKids(String(value));
                 }}
-                options={Array.from({ length: maxPartySize }, (_, i) => ({
-                  value: String(i + 1),
-                  label: i === 0 ? "Just me" : String(i + 1),
-                }))}
+                max={maxPartySize}
               />
             )}
             {showKids && (
-              <SelectField
+              <QuantityField
                 label="How many are kids?"
-                value={kids}
-                onChange={setKids}
-                options={Array.from({ length: (showPartySize ? Number(partySize) : 1) + 1 }, (_, i) => ({
-                  value: String(i),
-                  label: i === 0 ? "None" : String(i),
-                }))}
+                value={Number(kids)}
+                onChange={(value) => setKids(String(value))}
+                min={0}
+                max={showPartySize ? Number(partySize) : 1}
               />
             )}
           </div>
@@ -570,7 +607,7 @@ export function RsvpForm({
           </fieldset>
         )}
 
-        {everyone && attending && exchange?.mailed && (
+        {everyone && attending && exchange?.mailed && !asking && (
           <TextArea
             label="Shipping address"
             value={address}
@@ -583,13 +620,13 @@ export function RsvpForm({
           />
         )}
 
-        {everyone && attending && !guest?.wishlistUrl && !guest?.giftIdeas && (
+        {everyone && attending && !asking && !guest?.wishlistUrl && !guest?.giftIdeas && (
           <p className="rounded-xl bg-secondary p-3 text-sm text-secondary">
             Everyone gives everyone. You&apos;ll add your wishlist after you RSVP.
           </p>
         )}
 
-        {exchange && !everyone && (attending || exchangeOnly) && answer !== "no" && (
+        {exchange && !everyone && !asking && (attending || exchangeOnly) && answer !== "no" && (
           <fieldset className="flex flex-col gap-4 rounded-xl bg-mint-50 dark:bg-mint-500/10 p-4">
             <legend className="sr-only">Gift exchange</legend>
             {canChooseJoin ? (
@@ -658,7 +695,7 @@ export function RsvpForm({
           <Button type="submit" disabled={sending}>
             <span className="inline-flex items-center gap-1.5">
               {sending && <Loader2 className="size-4 animate-spin" />}
-              {sending ? "Sending…" : noParty ? "Send" : "Send RSVP"}
+              {sending ? "Sending…" : asking ? "Ask to join" : noParty ? "Send" : "Send RSVP"}
             </span>
           </Button>
           {responded && (

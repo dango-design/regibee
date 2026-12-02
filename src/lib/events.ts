@@ -17,8 +17,11 @@ export type EventType = OccasionId;
 /**
  * A guest's answer. "waitlist" is a yes that didn't fit under the event's
  * limit (src/lib/event-rsvp-rules.ts): the guest waits for a spot.
+ * "requested" is someone who asked to join from the plain link, and
+ * "declined" is a request a host said no to. Neither is a guest yet
+ * (isRequest in src/lib/event-rsvp-rules.ts).
  */
-export type RsvpStatus = "pending" | "yes" | "no" | "maybe" | "waitlist";
+export type RsvpStatus = "pending" | "yes" | "no" | "maybe" | "waitlist" | "requested" | "declined";
 
 export interface EventDetails {
   id: string;
@@ -48,6 +51,16 @@ export interface EventDetails {
   rsvp_by: string | null;
   max_party_size: number;
   open_rsvp: boolean;
+  /**
+   * With open_rsvp on, someone who RSVPs from the plain link asks to join,
+   * and a host approves them (joinMode in src/lib/event-rsvp-rules.ts).
+   */
+  ask_to_join?: boolean;
+  /**
+   * The address, map place and link for joining online show only to people
+   * who are in (withPrivateDetailsFor in src/lib/event-rsvp-rules.ts).
+   */
+  hide_address?: boolean;
   email_host_on_rsvp: boolean;
   /** Shown with the gifts: "No gifts, please", "A book instead of a card". */
   gift_note: string | null;
@@ -104,13 +117,26 @@ export interface EventGuest {
   phone?: string | null;
   token: string;
   rsvp_status: RsvpStatus;
+  /** On a request: the answer it asked with, "yes" or "maybe". Approving saves it. */
+  requested_status?: "yes" | "maybe" | null;
   party_size: number;
+  /**
+   * How many people this guest can RSVP for, when the host gave them their own
+   * limit. Null uses the event's max_party_size. Read with partyLimitFor (src/lib/event-rsvp-rules.ts).
+   */
+  max_party_size?: number | null;
   /** Of party_size, how many are kids. Only asked when the event asks. */
   kids_count: number;
   rsvp_note: string | null;
   responded_at: string | null;
   invited_at: string | null;
   reminded_at: string | null;
+  /**
+   * The first and the latest time the guest opened their own invitation link
+   * (src/lib/guest-opens.ts). Only hosts see them.
+   */
+  first_opened_at?: string | null;
+  last_opened_at?: string | null;
   added_by_guest: boolean;
   /** Joined the gift exchange. */
   in_exchange: boolean;
@@ -137,6 +163,11 @@ export interface EventGuest {
    * and how they follow it now (src/lib/guest-follow-rules.ts).
    */
   follow?: GuestFollow | null;
+  /**
+   * On the host's page only: the ids of the guest's tags (src/lib/guest-tags.ts).
+   * Guests never see their tags, so nothing else sets this.
+   */
+  tag_ids?: string[];
   created_at: string;
 }
 
@@ -151,6 +182,11 @@ export const MAX_GUESTS_PER_EVENT = 300;
 
 /** Most people one RSVP can count. Matches the check on events.max_party_size. */
 export const MAX_PARTY_SIZE_LIMIT = 20;
+
+/** "1 person" or "3 people", for a party limit. */
+export function peopleCount(count: number): string {
+  return count === 1 ? "1 person" : `${count} people`;
+}
 
 export interface EventTypeOption {
   value: EventType;
@@ -333,6 +369,8 @@ export const RSVP_LABELS: Record<RsvpStatus, string> = {
   no: "Can't go",
   pending: "No reply",
   waitlist: "Waitlist",
+  requested: "Asked to join",
+  declined: "Declined",
 };
 
 /** A guest's own reply, as their Events tab shows it on an event they're invited to. */
@@ -342,6 +380,8 @@ export const MY_RSVP_LABELS: Record<RsvpStatus, string> = {
   no: "You can't go",
   pending: "You haven't replied",
   waitlist: "You're on the waitlist",
+  requested: "You asked to join",
+  declined: "The host declined",
 };
 
 export interface RsvpSummary {
@@ -359,6 +399,8 @@ export interface RsvpSummary {
   waitlist: number;
   /** Guests who have been emailed an invitation. */
   invited: number;
+  /** Requests waiting for a host. Requests count toward nothing else. */
+  requested: number;
 }
 
 export function summarizeRsvps(
@@ -374,8 +416,14 @@ export function summarizeRsvps(
     pending: 0,
     waitlist: 0,
     invited: 0,
+    requested: 0,
   };
   for (const guest of guests) {
+    if (guest.rsvp_status === "requested") summary.requested += 1;
+    if (guest.rsvp_status === "requested" || guest.rsvp_status === "declined") {
+      summary.guests -= 1;
+      continue;
+    }
     summary[guest.rsvp_status] += 1;
     if (guest.rsvp_status === "yes") summary.attending += guest.party_size;
     if (guest.rsvp_status === "maybe") summary.maybeHeadcount += guest.party_size;
@@ -384,16 +432,18 @@ export function summarizeRsvps(
   return summary;
 }
 
-/** "4 going · 1 maybe · 2 waiting · 3 no reply", or "No guests yet". Event cards show it. */
+/** "4 going · 1 maybe · 2 waiting · 3 no reply · 1 asking to join", or "No guests yet". Event cards show it. */
 export function rsvpStatsText(
-  summary: Pick<RsvpSummary, "guests" | "attending" | "maybe" | "pending"> & Partial<Pick<RsvpSummary, "waitlist">>,
+  summary: Pick<RsvpSummary, "guests" | "attending" | "maybe" | "pending"> & Partial<Pick<RsvpSummary, "waitlist" | "requested">>,
 ): string {
-  if (summary.guests === 0) return "No guests yet";
+  const asking = summary.requested ? `${summary.requested} asking to join` : null;
+  if (summary.guests === 0) return asking ?? "No guests yet";
   return [
     `${summary.attending} going`,
     summary.maybe > 0 ? `${summary.maybe} maybe` : null,
     summary.waitlist ? `${summary.waitlist} waiting` : null,
     `${summary.pending} no reply`,
+    asking,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -642,9 +692,12 @@ export function invitationReplyCta(rsvp: {
   mealTrain: boolean;
   /** RSVPs are closed for another reason: the reply-by date or a cancellation. */
   closed?: string | null;
+  /** Someone on the plain link asks to join instead of RSVPing. */
+  askToJoin?: boolean;
 }): string | null {
   if (rsvp.passed || rsvp.closed) return null;
   if (rsvp.guest ? rsvp.guest.status !== "pending" : !rsvp.openRsvp) return null;
+  if (!rsvp.guest && rsvp.askToJoin) return "Ask to join";
   return rsvp.mealTrain ? "Sign up to help" : "RSVP";
 }
 

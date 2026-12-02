@@ -55,6 +55,54 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
+    title: "After you change an event's date, time or place, choose whether to email guests, and which ones",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "See who still needs a nudge",
+    body: "Your guest list shows who has opened their invitation and who hasn't. Remind everyone who hasn't replied with a note of your own, or message one guest, or guests by their answer.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "Approve who joins your event",
+    body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests. The phone app gets it with its next update.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "event",
+    title: "Tag your guests",
+    body: "Put tags like Family or Kids table on an event's guests, then filter the guest list or message just one tag. Only hosts see tags.",
+  },
+  {
+    date: "2026-12-01",
+    size: "big",
+    icon: "eye",
+    title: "Co-hosts who can only view, and handing off an event",
+    body: "Invite a co-host who sees the guest list and RSVPs but can't change anything, like a parent or the venue. You can also make a co-host the event's owner.",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Share one item from a list: its link opens the list with that item first",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Pick how many with − and + buttons, or type the number",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
     title: "List and event cards show your header's color and pattern when there's no photo",
   },
   {

@@ -82,6 +82,9 @@ export function reminderDue(
   return Math.max(1, Math.round(msLeft / HOUR_MS));
 }
 
+/** The most of one item a list can ask for, where its quantity is picked with + and −. */
+export const MAX_ITEM_QUANTITY = 99;
+
 /** A visitor's own gift on an item, as the public registry page sends it. */
 export interface MyItemGift {
   purchaseId: string;
