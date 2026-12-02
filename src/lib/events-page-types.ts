@@ -5,6 +5,7 @@
 import type { EventDetails, EventGuest, EventType, ExchangeStatus, GiftExchange, RsvpStatus, RsvpSummary } from "./events";
 import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
+import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
@@ -153,6 +154,14 @@ export interface EventPageData {
   questions: RsvpQuestion[];
   /** How many guests with an email each "Message guests" choice reaches. */
   audienceCounts: Record<MessageAudience, number>;
+  /**
+   * The event's guest tags, by name (src/lib/guest-tags.ts). Each guest's
+   * tag_ids point at them. Only hosts ever get these. Builds of the website
+   * before tags send none.
+   */
+  tags?: GuestTag[];
+  /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
+  tagAudienceCounts?: Record<string, Record<MessageAudience, number>>;
   /** The newest messages to guests. */
   messages: EventMessage[];
   time: string | null;

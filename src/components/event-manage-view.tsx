@@ -215,6 +215,7 @@ export function EventManageView({
             capacity={event.capacity ?? null}
             spotsLeft={spotsLeft(event.capacity, guests)}
             hostedBy={event.hosted_by}
+            tags={data.tags ?? []}
             readOnly={viewOnly}
           />
           {comments && (
@@ -307,6 +308,8 @@ export function EventManageView({
               eventId={event.id}
               eventTitle={event.title}
               counts={audienceCounts}
+              tags={data.tags ?? []}
+              tagCounts={data.tagAudienceCounts ?? {}}
               messages={messages}
               remindDayBefore={event.remind_day_before ?? true}
               editHref={editSectionHref(editPath, "rsvps")}
