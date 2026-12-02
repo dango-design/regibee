@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { ChecklistManager } from "@/components/checklist-manager";
-import { SupportListSubpage } from "@/components/support/support-list-subpage";
+import { SupportSubpage } from "@/components/support/support-subpage";
 import { loadChecklistPageForSupport } from "@/lib/checklist-page";
 import { recordSupportView, requireSupport } from "@/lib/support";
 
@@ -20,8 +20,8 @@ export default async function SupportChecklistPage({ params }: { params: Promise
   await recordSupportView({ supportUserId: support.id, what: "list", accountId: loaded.ownerId, registryId });
 
   return (
-    <SupportListSubpage registryId={registryId} title={loaded.page.registry.title}>
+    <SupportSubpage back={{ href: `/support/lists/${registryId}`, label: loaded.page.registry.title }}>
       <ChecklistManager data={loaded.page} readOnly />
-    </SupportListSubpage>
+    </SupportSubpage>
   );
 }

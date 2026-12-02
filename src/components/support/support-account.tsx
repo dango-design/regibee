@@ -1,6 +1,7 @@
 // One account on the support pages (/support/users/[userId]). See "Support
 // view" in CLAUDE.md.
 
+import Link from "next/link";
 import { RSVP_LABELS, eventTypeLabel } from "@/lib/events";
 import { NO_RECIPIENT_LABEL } from "@/lib/gift-ideas";
 import { formatPrice } from "@/lib/money";
@@ -61,6 +62,14 @@ export function SupportAccountView({ account }: { account: SupportAccount }) {
             {
               label: "Signs in with",
               value: account.signInMethods.map((m) => SIGN_IN_METHODS[m] ?? m).join(", ") || "—",
+            },
+            {
+              label: "Their Account page",
+              value: (
+                <Link href={`/support/users/${account.id}/settings`} className="underline underline-offset-2">
+                  Settings, follows and emails
+                </Link>
+              ),
             },
             { label: "Account level", value: account.level === "star" ? "Star" : "Basic" },
             {

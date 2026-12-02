@@ -31,6 +31,14 @@ export function SupportEventView({ page, owner }: { page: EventPageData; owner: 
                 </a>
               ),
             },
+            {
+              label: "The owner's other pages",
+              value: (
+                <Link href={`/support/events/${event.id}/edit`} className="underline underline-offset-2">
+                  Edit event
+                </Link>
+              ),
+            },
             { label: "Made", value: supportDate(event.created_at) },
             { label: "Cancelled", value: event.cancelled_at ? supportDateTime(event.cancelled_at) : "No" },
           ]}

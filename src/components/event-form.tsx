@@ -135,6 +135,11 @@ export interface EventFormProps {
   sendChangeAction?: React.ComponentProps<typeof ChangeNoticeDialog>["sendAction"];
   setImageAction?: (eventId: string, url: string | null) => Promise<ActionResult>;
   uploadImage?: (eventId: string, file: File) => Promise<PhotoUploadResult>;
+  /**
+   * For the support pages: the edit form shows every choice the host made,
+   * but nothing in it can be changed or saved. The section links stay.
+   */
+  readOnly?: boolean;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
@@ -175,6 +180,7 @@ export function EventForm({
   sendChangeAction,
   setImageAction = setEventImage,
   uploadImage = uploadEventImage,
+  readOnly,
 }: EventFormProps) {
   const router = useRouter();
   const editing = Boolean(eventId);
@@ -1110,7 +1116,7 @@ export function EventForm({
   return (
     <div className={SECTION_NAV_GRID}>
       <SectionNav sections={editSections} label="Event sections" />
-      <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
+      <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate inert={readOnly}>
         <Section id="details" title="What are you celebrating?">
           <div role="group" aria-label="Occasion" className="flex flex-wrap gap-2">
             {EVENT_TYPE_OPTIONS.map((option) => (

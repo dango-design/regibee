@@ -337,6 +337,30 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
   };
 }
 
+/**
+ * An event's edit page as its owner sees it, for the support team
+ * (/support/events/[eventId]/edit). The lists to pick from are the owner's.
+ * Null for anyone not on the support team. See "Support view" in CLAUDE.md.
+ */
+export async function loadEventFormForSupport(eventId: string): Promise<(EventFormData & { event: EventDetails }) | null> {
+  if (!(await getSupportViewer())) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(eventId)) return null;
+  const { data } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
+  if (!data) return null;
+  const event = data as EventDetails;
+  const [registries, linked, exchange] = await Promise.all([
+    getManageableRegistries(event.owner_id),
+    getEventRegistries(event.id),
+    getGiftExchange(event.id),
+  ]);
+  return {
+    registries,
+    event,
+    linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
+    exchange,
+  };
+}
+
 /** "Start something new": your first name, for suggested titles, and the lists you can link. */
 export async function loadPlanPicker(): Promise<PlanPickerData | null> {
   const viewer = await getViewer();
