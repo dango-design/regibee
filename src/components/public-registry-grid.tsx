@@ -705,7 +705,8 @@ function PublicItemCard({
                   path={itemSharePath(itemShare.slug, item.id)}
                   itemTitle={item.title}
                   listTitle={itemShare.listTitle}
-                  className="-mt-2 -mr-2"
+                  // On a clickable card, this button keeps its own click.
+                  className="card-action -mt-2 -mr-2"
                 />
               )}
             </div>
