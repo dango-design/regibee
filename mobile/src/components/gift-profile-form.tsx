@@ -3,23 +3,31 @@
 // the same rules (src/lib/gift-profile.ts). It's on the Account screen for your
 // own profile, and in a child's list's settings for theirs.
 //
+// Each part is a card with a heading. On your own profile, the heading's top
+// right has the button for who sees the part (AudienceButton). The birthday
+// and who sees each part save as soon as they change. The text (sizes,
+// colors, likes, things to skip and notes) has one Save, and leaving the
+// screen with unsaved text asks first.
+//
 // The website drags tags into order. Here, a tap on a tag opens a sheet that
 // moves it earlier or later, to the other list, or removes it.
 
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { usePreventRemove } from "expo-router";
+import { useState, type ReactNode } from "react";
+import { Alert, View } from "react-native";
 
 import {
-  daysInMonth,
-  GIFT_PROFILE_AUDIENCE_LABELS,
-  GIFT_PROFILE_AUDIENCES,
-  giftProfileAudienceHint,
+  giftProfileAudienceButtonLabel,
+  giftProfileAudienceNote,
+  giftProfileAudienceOptions,
+  giftProfileAudienceTitle,
+} from "@shared/audience-icons";
+import {
   giftProfileAudiences,
   MAX_SIZE_LENGTH,
   MAX_TAG_LENGTH,
   MAX_TAGS,
   MAX_TEXT_LENGTH,
-  MONTH_OPTIONS,
   parseGiftProfile,
   SIZE_LABELS,
   type GiftProfile,
@@ -27,13 +35,15 @@ import {
   type GiftProfileAudiences,
   type GiftProfileSection,
   type GiftProfileSizes,
+  type MonthDay,
 } from "@shared/gift-profile";
 
+import { AudienceButton, SavedNote, useSavedFlash } from "@/components/audience-button";
+import { BirthdayRow } from "@/components/birthday-sheet";
 import { ChoiceSheet, type SheetChoice } from "@/components/choice-sheet";
-import { Icon } from "@/components/icon";
-import { Button, Chip, Field, haptic, Text } from "@/components/ui";
+import { Button, Card, Chip, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
-import { spacing, useTheme } from "@/lib/theme";
+import { spacing } from "@/lib/theme";
 
 const SIZE_FIELDS: { key: keyof GiftProfileSizes; placeholder: string }[] = [
   { key: "tops", placeholder: "M" },
@@ -149,40 +159,51 @@ function tagChoices(
   return choices;
 }
 
-/** Who sees one part of your own profile, under its heading. */
-function AudienceChips({
-  section,
-  value,
-  onChange,
-}: {
-  section: GiftProfileSection;
-  value: GiftProfileAudience;
-  onChange: (value: GiftProfileAudience) => void;
-}) {
-  return (
-    <View style={{ gap: spacing.xs }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        {GIFT_PROFILE_AUDIENCES.map((choice) => (
-          <Chip
-            key={choice}
-            label={GIFT_PROFILE_AUDIENCE_LABELS[choice]}
-            selected={value === choice}
-            onPress={() => onChange(choice)}
-          />
-        ))}
-      </View>
-      <Text variant="footnote" tone="tertiary">
-        {giftProfileAudienceHint(section, value)}
-      </Text>
-    </View>
-  );
+/** The text parts of a profile: everything that Save saves. */
+function textParts(profile: GiftProfile) {
+  return {
+    sizes: profile.sizes ?? {},
+    colors: profile.colors ?? "",
+    likes: profile.likes ?? [],
+    skip: profile.skip ?? [],
+    notes: profile.notes ?? "",
+  };
 }
 
-function SectionTitle({ children }: { children: string }) {
+type TextParts = ReturnType<typeof textParts>;
+
+/** Whether two sets of text parts would save the same profile. */
+function sameText(a: TextParts, b: TextParts): boolean {
+  return JSON.stringify(parseGiftProfile(a)) === JSON.stringify(parseGiftProfile(b));
+}
+
+/**
+ * One part, with its heading and maybe the button for who sees it. On your
+ * own profile each is a card. A child's list's settings already sit in a
+ * card, so there the parts are plain.
+ */
+function Part({ title, plain, audience, children }: { title: string; plain: boolean; audience?: ReactNode; children: ReactNode }) {
+  const heading = (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md, minHeight: 36 }}>
+      <Text variant="headline" accessibilityRole="header" style={{ flexShrink: 1 }}>
+        {title}
+      </Text>
+      {audience}
+    </View>
+  );
+  if (plain) {
+    return (
+      <View style={{ gap: spacing.md }}>
+        {heading}
+        {children}
+      </View>
+    );
+  }
   return (
-    <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+    <Card>
+      {heading}
       {children}
-    </Text>
+    </Card>
   );
 }
 
@@ -196,8 +217,14 @@ export function GiftProfileForm({
   /** Set for a list kept for a child: whose profile this is. */
   child?: { name?: string | null };
 }) {
-  const [month, setMonth] = useState<number | null>(initial.birthday?.month ?? null);
-  const [day, setDay] = useState<number | null>(initial.birthday?.day ?? null);
+  // What's saved now. Each save starts from it, so saving the birthday keeps
+  // the saved text and leaves the text being typed alone.
+  const [saved, setSaved] = useState<GiftProfile>(initial);
+  const [birthday, setBirthday] = useState<MonthDay | null>(initial.birthday ?? null);
+  const [audiences, setAudiences] = useState<GiftProfileAudiences>(giftProfileAudiences(initial));
+  const [birthdaySaved, flashBirthdaySaved] = useSavedFlash();
+  const [birthdayError, setBirthdayError] = useState("");
+
   const [sizes, setSizes] = useState<GiftProfileSizes>(initial.sizes ?? {});
   const [colors, setColors] = useState(initial.colors ?? "");
   const [likes, setLikes] = useState<string[]>(initial.likes ?? []);
@@ -208,61 +235,105 @@ export function GiftProfileForm({
   // the sheet doesn't go blank.
   const [picked, setPicked] = useState<{ list: TagList; tag: string; open: boolean } | null>(null);
   const [notes, setNotes] = useState(initial.notes ?? "");
-  const [audiences, setAudiences] = useState<GiftProfileAudiences>(giftProfileAudiences(initial));
+  const [savedText, setSavedText] = useState(() => textParts(initial));
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [textSaved, flashTextSaved] = useSavedFlash();
   const [error, setError] = useState("");
-  const theme = useTheme();
 
   const childName = child?.name?.trim() || null;
   // "Toto's birthday" for a child's list, "Birthday" for your own.
   const title = (label: string) =>
     child ? `${childName ? `${childName}'s` : "Your child's"} ${label.toLowerCase()}` : label;
   const whose = childName ? `${childName}'s` : "your child's";
-  const days = month ? daysInMonth(month) : 31;
-  // The audience chips for a part, on your own profile only.
-  const audienceChips = (section: GiftProfileSection) =>
-    child ? null : (
-      <AudienceChips
-        section={section}
+
+  const text: TextParts = {
+    sizes,
+    colors,
+    likes: addTags(likes, [likeDraft]),
+    skip: addTags(skip, [skipDraft]),
+    notes,
+  };
+  const dirty = !sameText(text, savedText);
+
+  // Leaving the screen with unsaved text asks first.
+  usePreventRemove(dirty, ({ repeat }) => {
+    Alert.alert("Leave without saving?", "Your changes to the gift profile aren't saved.", [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Leave", style: "destructive", onPress: repeat },
+    ]);
+  });
+
+  /**
+   * Saves the saved profile with these changes. It counts as saved straight
+   * away, so a change made before this save ends keeps it too, and goes back
+   * if the save fails. Throws if it didn't save.
+   */
+  async function saveChange(change: GiftProfile) {
+    const before = saved;
+    const next = parseGiftProfile({
+      ...before,
+      ...change,
+      // A child's list has no audience choices.
+      ...(child ? { audience: undefined } : {}),
+    });
+    setSaved(next);
+    try {
+      await onSave(next);
+    } catch (e) {
+      setSaved(before);
+      throw e;
+    }
+  }
+
+  async function changeBirthday(next: MonthDay | null) {
+    const before = birthday;
+    setBirthday(next);
+    setBirthdayError("");
+    try {
+      await saveChange({ birthday: next });
+      haptic("success");
+      flashBirthdaySaved();
+    } catch (e) {
+      setBirthday(before);
+      setBirthdayError(errorMessage(e));
+    }
+  }
+
+  // The button for who sees a part, on your own profile only.
+  const audienceButton = (section: GiftProfileSection) =>
+    child ? undefined : (
+      <AudienceButton<GiftProfileAudience>
         value={audiences[section]}
-        onChange={(value) => {
-          setAudiences((current) => ({ ...current, [section]: value }));
-          setSaved(false);
+        options={giftProfileAudienceOptions()}
+        title={giftProfileAudienceTitle(section)}
+        accessibilityLabel={giftProfileAudienceButtonLabel(section, audiences[section])}
+        note={giftProfileAudienceNote(section)}
+        onChange={async (value) => {
+          const before = audiences;
+          const next = { ...audiences, [section]: value };
+          setAudiences(next);
+          try {
+            await saveChange({ audience: next });
+          } catch (e) {
+            setAudiences(before);
+            throw e;
+          }
         }}
       />
     );
 
   async function save() {
     setError("");
-    setSaved(false);
-    if (Boolean(month) !== Boolean(day)) {
-      setError(month ? "Pick a day for the birthday too." : "Pick a month for the birthday too.");
-      return;
-    }
     // Keep anything typed in a tag box that wasn't added yet.
-    const allLikes = addTags(likes, [likeDraft]);
-    const allSkip = addTags(skip, [skipDraft]);
-    setLikes(allLikes);
-    setSkip(allSkip);
+    setLikes(text.likes);
+    setSkip(text.skip);
     setLikeDraft("");
     setSkipDraft("");
-    const profile = parseGiftProfile({
-      birthday: month && day ? { month, day } : null,
-      sizes,
-      colors,
-      likes: allLikes,
-      skip: allSkip,
-      notes,
-      // A child's list has no audience choices.
-      ...(child ? {} : { audience: audiences }),
-    });
     setSaving(true);
     try {
-      await onSave(profile);
-      setSaved(true);
-      // "Saved" shows for a moment, as on the website.
-      setTimeout(() => setSaved(false), 2000);
+      await saveChange(text);
+      setSavedText(text);
+      flashTextSaved();
       haptic("success");
     } catch (e) {
       setError(errorMessage(e));
@@ -271,46 +342,30 @@ export function GiftProfileForm({
     }
   }
 
+  const plain = Boolean(child);
+
   return (
-    <View style={{ gap: spacing.lg }}>
-      <View style={{ gap: spacing.sm }}>
-        <SectionTitle>{title("Birthday")}</SectionTitle>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          {MONTH_OPTIONS.map((m) => (
-            <Chip
-              key={m.value}
-              label={m.label}
-              selected={month === m.value}
-              onPress={() => {
-                const next = month === m.value ? null : m.value;
-                setMonth(next);
-                setSaved(false);
-                if (day && next && day > daysInMonth(next)) setDay(null);
-              }}
-            />
-          ))}
-        </ScrollView>
-        {month ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-            {Array.from({ length: days }, (_, i) => i + 1).map((d) => (
-              <Chip key={d} label={String(d)} selected={day === d} onPress={() => setDay(day === d ? null : d)} />
-            ))}
-          </ScrollView>
+    <View style={{ gap: plain ? spacing.xl : spacing.lg }}>
+      <Part title={title("Birthday")} plain={plain} audience={audienceButton("birthday")}>
+        <View style={{ marginHorizontal: -spacing.lg }}>
+          <BirthdayRow label={title("Birthday")} value={birthday} onChange={changeBirthday} trailing={<SavedNote show={birthdaySaved} />} />
+        </View>
+        {birthdayError ? (
+          <Text variant="footnote" tone="danger">
+            {birthdayError}
+          </Text>
         ) : null}
         {child ? (
           <Text variant="footnote" tone="tertiary">
             {`Only you and followers you approve see ${whose} birthday, while this list is on your profile.`}
           </Text>
-        ) : (
-          audienceChips("birthday")
-        )}
-      </View>
+        ) : null}
+      </Part>
 
-      <View style={{ gap: spacing.sm }}>
-        <SectionTitle>{title("Sizes")}</SectionTitle>
+      <Part title={title("Sizes")} plain={plain} audience={audienceButton("sizes")}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md }}>
           {SIZE_FIELDS.map(({ key, placeholder }) => (
-            <View key={key} style={{ width: "47%" }}>
+            <View key={key} style={{ width: "47%", flexGrow: 1 }}>
               <Field
                 label={SIZE_LABELS[key]}
                 value={sizes[key] ?? ""}
@@ -321,33 +376,32 @@ export function GiftProfileForm({
             </View>
           ))}
         </View>
-        {audienceChips("sizes")}
-      </View>
+      </Part>
 
-      <View style={{ gap: spacing.sm }}>
-        <SectionTitle>{title("Likes and dislikes")}</SectionTitle>
-        {audienceChips("likes")}
-      </View>
-      <Field label="Favorite colors" value={colors} onChangeText={setColors} placeholder="Green, gold, anything sparkly" maxLength={MAX_TEXT_LENGTH} />
-      <TagField
-        label="Likes"
-        hint="Press return after each one."
-        placeholder="Tea, puzzles, hiking"
-        tags={likes}
-        onTagsChange={setLikes}
-        onTagPress={(tag) => setPicked({ list: "likes", tag, open: true })}
-        draft={likeDraft}
-        onDraftChange={setLikeDraft}
-      />
-      <TagField
-        label="Please skip"
-        placeholder="Candles, mugs"
-        tags={skip}
-        onTagsChange={setSkip}
-        onTagPress={(tag) => setPicked({ list: "skip", tag, open: true })}
-        draft={skipDraft}
-        onDraftChange={setSkipDraft}
-      />
+      <Part title={title("Likes and dislikes")} plain={plain} audience={audienceButton("likes")}>
+        <Field label="Favorite colors" value={colors} onChangeText={setColors} placeholder="Green, gold, anything sparkly" maxLength={MAX_TEXT_LENGTH} />
+        <TagField
+          label="Likes"
+          hint="Press return after each one."
+          placeholder="Tea, puzzles, hiking"
+          tags={likes}
+          onTagsChange={setLikes}
+          onTagPress={(tag) => setPicked({ list: "likes", tag, open: true })}
+          draft={likeDraft}
+          onDraftChange={setLikeDraft}
+        />
+        <TagField
+          label="Please skip"
+          placeholder="Candles, mugs"
+          tags={skip}
+          onTagsChange={setSkip}
+          onTagPress={(tag) => setPicked({ list: "skip", tag, open: true })}
+          draft={skipDraft}
+          onDraftChange={setSkipDraft}
+        />
+        <Field label="Notes" value={notes} onChangeText={setNotes} placeholder="Anything else givers should know" maxLength={MAX_TEXT_LENGTH} multiline />
+      </Part>
+
       <ChoiceSheet
         visible={picked?.open ?? false}
         onClose={() => setPicked((current) => current && { ...current, open: false })}
@@ -361,22 +415,18 @@ export function GiftProfileForm({
             : []
         }
       />
-      <Field label="Notes" value={notes} onChangeText={setNotes} placeholder="Anything else givers should know" maxLength={MAX_TEXT_LENGTH} multiline />
 
       {error ? (
         <Text variant="footnote" tone="danger">
           {error}
         </Text>
       ) : null}
-      <Button title="Save" onPress={save} loading={saving} />
-      {saved ? (
-        <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", gap: 4, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="check" size={14} color={theme.textTertiary} />
-          <Text variant="footnote" tone="tertiary">
-            Saved
-          </Text>
+      <View style={{ gap: spacing.sm }}>
+        <Button title="Save" onPress={save} loading={saving} disabled={!dirty} />
+        <View style={{ alignItems: "center" }}>
+          <SavedNote show={textSaved} />
         </View>
-      ) : null}
+      </View>
     </View>
   );
 }

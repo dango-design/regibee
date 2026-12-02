@@ -72,6 +72,7 @@ const ICONS = {
   card: { ios: "creditcard", android: "credit_card" },
   tag: { ios: "tag", android: "sell" },
   person1: { ios: "person", android: "person_outline" },
+  personCheck: { ios: "person.crop.circle.badge.checkmark", android: "how_to_reg" },
   arrowUp: { ios: "arrow.up", android: "arrow_upward" },
   arrowDown: { ios: "arrow.down", android: "arrow_downward" },
   baby: { ios: "stroller", android: "child_friendly" },
