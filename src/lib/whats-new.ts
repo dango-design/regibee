@@ -49,6 +49,13 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
+    size: "big",
+    icon: "eye",
+    title: "Co-hosts who can only view, and handing off an event",
+    body: "Invite a co-host who sees the guest list and RSVPs but can't change anything, like a parent or the venue. You can also make a co-host the event's owner.",
+  },
+  {
+    date: "2026-12-01",
     size: "small",
     title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
   },

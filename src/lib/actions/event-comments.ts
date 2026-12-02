@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForManager } from "@/lib/events-server";
+import { getEventForEditor } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { track } from "@/lib/analytics-server";
 import { MAX_COMMENTS_PER_GUEST_PER_DAY, cleanComment } from "@/lib/event-guest-list";
@@ -44,7 +44,7 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
   }
 
   const user = await getSessionUser();
-  if (!user || !(await getEventForManager(event.id, user.id))) {
+  if (!user || !(await getEventForEditor(event.id, user.id))) {
     return { error: "Open the link in your invitation to post." };
   }
   const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
@@ -120,7 +120,7 @@ export async function deleteEventComment(input: EventCommentInput & { commentId:
   // A host can delete any comment on their event, from the invitation or
   // their own page, even with comments turned off since.
   const user = await getSessionUser();
-  const isHost = Boolean(user && (await getEventForManager(event.id, user.id)));
+  const isHost = Boolean(user && (await getEventForEditor(event.id, user.id)));
   let allowed = isHost;
   if (!allowed && input.token) {
     const { data: guest } = await supabaseAdmin

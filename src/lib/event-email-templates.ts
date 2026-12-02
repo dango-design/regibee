@@ -42,17 +42,50 @@ export function registryLinkedHtml(opts: {
 }
 
 /** Invites someone to co-host an event. */
-export function coHostInviteHtml(opts: { inviterName: string; eventTitle: string; inviteUrl: string }): string {
+export function coHostInviteHtml(opts: {
+  inviterName: string;
+  eventTitle: string;
+  inviteUrl: string;
+  /** "view" for a co-host who can only see the event. Missing means "edit". */
+  role?: "edit" | "view";
+}): string {
+  const viewOnly = opts.role === "view";
   return emailLayout({
-    preheader: `${opts.inviterName} asked you to co-host on Regibee.`,
+    preheader: viewOnly
+      ? `${opts.inviterName} asked you to follow along as a co-host on Regibee.`
+      : `${opts.inviterName} asked you to co-host on Regibee.`,
     eyebrow: `From ${opts.inviterName}`,
     heading: `Co-host ${opts.eventTitle}`,
     body: `
       <p><strong>${escapeHtml(opts.inviterName)}</strong> asked you to co-host <strong>${escapeHtml(opts.eventTitle)}</strong>.</p>
-      <p>Co-hosts can edit the event, add guests, send invitations and reminders, see RSVPs and draw names.</p>
+      <p>${
+        viewOnly
+          ? "You'll see the guest list and RSVPs as they come in. You won't be able to change the event or message guests."
+          : "Co-hosts can edit the event, add guests, send invitations and reminders, see RSVPs and draw names."
+      }</p>
       ${emailButton(opts.inviteUrl, "Co-host this event")}
       ${emailCopyLink(opts.inviteUrl)}`,
     footer: `You're getting this because ${escapeHtml(opts.inviterName)} entered your email address on Regibee. The invitation expires in 14 days. If you don't know them, you can ignore this email.`,
+  });
+}
+
+/** Tells a co-host that the owner handed them the event (handOffEvent). */
+export function eventHandedOffHtml(opts: {
+  fromName: string;
+  eventTitle: string;
+  eventDate?: string | null;
+  eventUrl: string;
+}): string {
+  const when = opts.eventDate ? ` on ${escapeHtml(opts.eventDate)}` : "";
+  return emailLayout({
+    preheader: `You're now the host of ${opts.eventTitle}.`,
+    eyebrow: `From ${opts.fromName}`,
+    heading: `${opts.eventTitle} is yours now`,
+    body: `
+      <p><strong>${escapeHtml(opts.fromName)}</strong> made you the host of <strong>${escapeHtml(opts.eventTitle)}</strong>${when}.</p>
+      <p>You can now cancel or delete the event and manage its co-hosts. ${escapeHtml(opts.fromName)} is still a co-host and can edit it, unless you change that.</p>
+      ${emailButton(opts.eventUrl, "Open the event")}`,
+    footer: `You're getting this because you co-host ${escapeHtml(opts.eventTitle)} on Regibee.`,
   });
 }
 

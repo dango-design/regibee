@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { EventCoHosts, type CoHostActions } from "@/components/event-co-hosts";
+import type { CoHostRole } from "@/lib/event-host-roles";
 import { EventGuestManager, type GuestManagerActions } from "@/components/event-guest-manager";
 import { ExchangeManager, type ExchangeActions } from "@/components/exchange-manager";
 import { GuestMessages } from "@/components/guest-messages";
@@ -338,7 +339,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const [sheet, setSheet] = useState(event.signup);
   const [messages, setMessages] = useState(event.messages);
   const [hosts, setHosts] = useState(event.hosts);
-  const [invites, setInvites] = useState<{ id: string; email: string | null; expires_at: string }[]>([]);
+  const [invites, setInvites] = useState<{ id: string; email: string | null; expires_at: string; role: CoHostRole }[]>([]);
 
   const registry = event.registryId ? findDemoRegistry(today, { id: event.registryId }) : null;
   const theme = eventTheme(event.event_type);
@@ -397,11 +398,14 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   };
 
   const coHostActions: CoHostActions = {
-    invite: async (_eventId, email) => {
+    invite: async (_eventId, email, role) => {
       const address = email.trim().toLowerCase();
       if (!isEmail(address)) return { error: "Enter an email address." };
       if (invites.some((i) => i.email === address)) return { error: "You've already invited them." };
-      setInvites((current) => [...current, { id: newId("invite"), email: address, expires_at: `${addDays(today, 14)}T00:00:00Z` }]);
+      setInvites((current) => [
+        ...current,
+        { id: newId("invite"), email: address, expires_at: `${addDays(today, 14)}T00:00:00Z`, role },
+      ]);
       return ok;
     },
     createLink: async () => ({ error: "The demo can't make co-host links." }),
@@ -415,6 +419,10 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
       setHosts((current) => current.filter((h) => h.userId !== userId));
       return ok;
     },
+    // In the demo, Remi & Max co-host Glinda's shower, so only Glinda could
+    // change roles or hand it off.
+    setRole: async () => ({ error: "Only the event's owner can change what co-hosts can do." }),
+    handOff: async () => ({ error: "Only the event's owner can hand it to someone else." }),
   };
 
   return (

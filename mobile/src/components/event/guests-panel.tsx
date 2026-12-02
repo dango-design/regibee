@@ -8,6 +8,7 @@ import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Share, StyleSheet, View } from "react-native";
 
+import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData } from "@shared/events-page-types";
 import {
   exchangeKind,
@@ -103,6 +104,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const theme = useTheme();
   const { run } = useRunEventAction();
   const { event, guests } = data;
+  // A co-host who can only view sees the counts, filters, guests and answers,
+  // with nothing to add, send, text or edit, like the website.
+  const viewOnly = !canEditEvent(pageRole(data));
   const summary = summarizeRsvps(guests);
   // The event's limit on how many come, or null for none. A yes past it joins the waitlist.
   const capacity = event.capacity ?? null;
@@ -601,7 +605,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             if (texted > 0) setMessage({ text: `Marked ${texted === 1 ? "1 guest" : `${texted} guests`} as invited`, error: false });
           }}
         />
-      ) : notSent > 0 || remindable.length > 0 ? (
+      ) : !viewOnly && (notSent > 0 || remindable.length > 0) ? (
         <Card>
           <Text variant="subhead" style={{ fontWeight: "600" }}>
             {notSent > 0
@@ -643,8 +647,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         </Card>
       ) : null}
 
-      {addFirst ? addSection : null}
-      {addFirst ? followedPicker : null}
+      {addFirst && !viewOnly ? addSection : null}
+      {addFirst && !viewOnly ? followedPicker : null}
 
       {noticeByAdd ? null : notice}
 
@@ -655,7 +659,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           </Text>
           {guests.length > 0 ? (
             <View style={{ flexDirection: "row", gap: 4 }}>
-              <Button title="Save as a group" size="small" variant="ghost" onPress={() => setGroupDraft(event.title)} />
+              {viewOnly ? null : (
+                <Button title="Save as a group" size="small" variant="ghost" onPress={() => setGroupDraft(event.title)} />
+              )}
               <Button
                 title="Share CSV"
                 size="small"
@@ -695,9 +701,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             <Text variant="subhead" style={{ fontWeight: "600" }}>
               No guests yet
             </Text>
-            <Text variant="footnote" tone="tertiary">
-              Add guests above, or share the event link.
-            </Text>
+            {viewOnly ? null : (
+              <Text variant="footnote" tone="tertiary">
+                Add guests above, or share the event link.
+              </Text>
+            )}
           </View>
         ) : shown.length === 0 ? (
           <Text variant="footnote" tone="tertiary">
@@ -711,13 +719,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 {editingId === guest.id ? (
                   <GuestEditor data={data} guest={guest} onClose={() => setEditingId(null)} />
                 ) : (
-                  <GuestRow data={data} guest={guest} everyoneGives={everyoneGives} onEdit={() => setEditingId(guest.id)} />
+                  <GuestRow
+                    data={data}
+                    guest={guest}
+                    everyoneGives={everyoneGives}
+                    onEdit={viewOnly ? undefined : () => setEditingId(guest.id)}
+                  />
                 )}
               </View>
             ))}
           </View>
         )}
-        {withoutEmail > 0 ? (
+        {!viewOnly && withoutEmail > 0 ? (
           <Text variant="footnote" tone="tertiary">
             {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text or copy
             their RSVP link from Edit.
@@ -725,8 +738,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         ) : null}
       </View>
 
-      {addFirst ? null : addSection}
-      {addFirst ? null : followedPicker}
+      {addFirst || viewOnly ? null : addSection}
+      {addFirst || viewOnly ? null : followedPicker}
       {noticeByAdd ? notice : null}
 
       <ChoiceSheet visible={choosing === "group"} onClose={() => setChoosing(null)} title="Invite a group" choices={groupChoices} />
@@ -769,7 +782,8 @@ function GuestRow({
   data: EventPageData;
   guest: EventGuest;
   everyoneGives: boolean;
-  onEdit: () => void;
+  /** Left out for a co-host who can only view: the row doesn't open. */
+  onEdit?: () => void;
 }) {
   const theme = useTheme();
   const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe";
@@ -780,11 +794,12 @@ function GuestRow({
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Edit ${guest.name}`}
+      accessibilityRole={onEdit ? "button" : undefined}
+      accessibilityLabel={onEdit ? `Edit ${guest.name}` : undefined}
+      disabled={!onEdit}
       onPress={() => {
         haptic();
-        onEdit();
+        onEdit?.();
       }}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}
     >
