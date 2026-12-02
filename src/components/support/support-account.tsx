@@ -65,11 +65,17 @@ export function SupportAccountView({ account }: { account: SupportAccount }) {
               value: account.signInMethods.map((m) => SIGN_IN_METHODS[m] ?? m).join(", ") || "—",
             },
             {
-              label: "Their Account page",
+              label: "Their pages",
               value: (
-                <Link href={`/support/users/${account.id}/settings`} className="underline underline-offset-2">
-                  Settings, follows and emails
-                </Link>
+                <>
+                  <Link href={`/support/users/${account.id}/home`} className="underline underline-offset-2">
+                    Home
+                  </Link>
+                  {" · "}
+                  <Link href={`/support/users/${account.id}/settings`} className="underline underline-offset-2">
+                    Account page
+                  </Link>
+                </>
               ),
             },
             { label: "Account level", value: account.level === "star" ? "Star" : "Basic" },
