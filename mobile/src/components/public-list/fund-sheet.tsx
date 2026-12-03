@@ -21,6 +21,7 @@ import { spacing } from "@/lib/theme";
 
 import { PaymentHandles, PaymentOptions } from "./payment-options";
 import { ErrorLine, SheetFrame } from "./sheet-frame";
+import { midSentence } from "@shared/registry-copy";
 
 export function FundSheet({
   fund,
@@ -99,7 +100,7 @@ export function FundSheet({
         {hasMethods ? (
           <View style={{ gap: spacing.sm }}>
             <Text variant="subhead" style={{ fontWeight: "600" }}>
-              {contributed > 0 ? `Send ${formatPrice(contributed)} to ${page.parentName}` : `Send it to ${page.parentName}`}
+              {contributed > 0 ? `Send ${formatPrice(contributed)} to ${midSentence(page.parentName)}` : `Send it to ${midSentence(page.parentName)}`}
             </Text>
             <PaymentOptions methods={page.paymentMethods} amount={contributed > 0 ? contributed : null} note={paymentNote(fund.title)} parentName={page.parentName} />
           </View>

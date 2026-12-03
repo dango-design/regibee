@@ -18,6 +18,7 @@ import type { PaymentMethods } from "@shared/types";
 
 import { Button, haptic, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { midSentence } from "@shared/registry-copy";
 
 function hasPaymentMethod(methods: PaymentMethods | null | undefined): methods is PaymentMethods {
   return Boolean(methods && (methods.venmo || methods.paypal || methods.zelle));
@@ -76,7 +77,7 @@ export function PaymentOptions({
   if (!hasPaymentMethod(methods)) {
     return (
       <Text variant="footnote" tone="secondary">
-        No Venmo, PayPal or Zelle yet. Ask {parentName} how to send it.
+        No Venmo, PayPal or Zelle yet. Ask {midSentence(parentName)} how to send it.
       </Text>
     );
   }

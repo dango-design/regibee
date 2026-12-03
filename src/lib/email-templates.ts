@@ -15,6 +15,7 @@ import { answerLabel } from "@/lib/rsvp-questions";
 import { formatPrice } from "@/lib/money";
 import { formatBirthdayDate } from "@/lib/gift-profile";
 import { holdLength } from "@/lib/gifts";
+import { midSentence } from "@/lib/registry-copy";
 import {
   EMAIL_BOX_STYLE,
   EMAIL_MUTED,
@@ -57,7 +58,7 @@ function formatPaymentBlock(paymentMethods?: { venmo?: string; paypal?: string; 
 
 function registryStoreLine(parentName: string, storeName?: string): string {
   return storeName
-    ? `<p>It's on ${escapeHtml(parentName)}'s ${escapeHtml(storeName)} registry, so buy it there and it counts toward the registry. ${escapeHtml(storeName)} has their address.</p>`
+    ? `<p>It's on ${escapeHtml(midSentence(parentName))}'s ${escapeHtml(storeName)} registry, so buy it there and it counts toward the registry. ${escapeHtml(storeName)} has their address.</p>`
     : "";
 }
 
@@ -91,7 +92,7 @@ export function itemReservedBuyerHtml(opts: {
   const buyLabel = opts.storeName ? `Buy at ${opts.storeName}` : "Buy it";
 
   return emailLayout({
-    preheader: `Buy it, then tell ${opts.parentName} it's from you.`,
+    preheader: `Buy it, then tell ${midSentence(opts.parentName)} it's from you.`,
     eyebrow: opts.registryTitle,
     heading: `It's held for you for ${holdLength(opts.holdHours)}`,
     body: `
@@ -104,7 +105,7 @@ export function itemReservedBuyerHtml(opts: {
       ${registryStoreLine(opts.parentName, opts.registryStoreName)}
       ${addressBlock(opts.shippingAddress)}
       ${opts.shopUrl ? emailButton(opts.shopUrl, buyLabel) : ""}
-      <p>When you've bought it, tell ${escapeHtml(opts.parentName)} so they know it's from you.</p>
+      <p>When you've bought it, tell ${escapeHtml(midSentence(opts.parentName))} so they know it's from you.</p>
       ${emailLinks([
         { href: opts.confirmUrl, label: "I bought it" },
         { href: opts.releaseUrl, label: "I'm not getting it" },
@@ -135,7 +136,7 @@ export function itemReservationReminderBuyerHtml(opts: {
   const hours = opts.hoursLeft === 1 ? "about an hour" : `about ${opts.hoursLeft} hours`;
 
   return emailLayout({
-    preheader: `Already bought it? Tell ${opts.parentName} so they know it's from you.`,
+    preheader: `Already bought it? Tell ${midSentence(opts.parentName)} so they know it's from you.`,
     eyebrow: opts.registryTitle,
     heading: `Your hold ends in ${hours}`,
     body: `
@@ -148,7 +149,7 @@ export function itemReservationReminderBuyerHtml(opts: {
       ${registryStoreLine(opts.parentName, opts.registryStoreName)}
       ${addressBlock(opts.shippingAddress)}
       ${opts.shopUrl ? emailButton(opts.shopUrl, buyLabel) : ""}
-      <p>Already bought it? Tell ${escapeHtml(opts.parentName)} so they know it's from you.</p>
+      <p>Already bought it? Tell ${escapeHtml(midSentence(opts.parentName))} so they know it's from you.</p>
       ${emailLinks([
         { href: opts.confirmUrl, label: "I bought it" },
         { href: opts.releaseUrl, label: "I'm not getting it" },
@@ -193,7 +194,7 @@ export function itemReservationCancelledBuyerHtml(opts: {
     heading: "Your reservation was cancelled",
     body: `
       <p>${escapeHtml(opts.parentName)} cancelled your reservation of <strong>${escapeHtml(opts.itemTitle)}</strong>, so you don't need to buy it.</p>
-      <p>If you already bought it, tell ${escapeHtml(opts.parentName)} it's from you, or pick something else from the list.</p>
+      <p>If you already bought it, tell ${escapeHtml(midSentence(opts.parentName))} it's from you, or pick something else from the list.</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}`,
     footer: `You're getting this because you reserved a gift on ${escapeHtml(opts.registryTitle)}.`,
   });
@@ -1125,7 +1126,7 @@ export function giftRemovedBuyerHtml(opts: {
   const parent = escapeHtml(opts.parentName);
   return emailLayout({
     preheader: opts.bought
-      ? `You'd already bought it, so tell ${opts.parentName} it's from you.`
+      ? `You'd already bought it, so tell ${midSentence(opts.parentName)} it's from you.`
       : "You don't need to buy it.",
     eyebrow: opts.registryTitle,
     heading: `${opts.itemTitle} was taken off the list`,
@@ -1133,7 +1134,7 @@ export function giftRemovedBuyerHtml(opts: {
       <p>${parent} took <strong>${escapeHtml(opts.itemTitle)}</strong> off <em>${escapeHtml(opts.registryTitle)}</em>, so your ${opts.bought ? "gift" : "reservation"} is gone from the list too.</p>
       <p>${
         opts.bought
-          ? `You'd already said you bought it. If it's on its way, tell ${parent} it's from you, since the list no longer shows it.`
+          ? `You'd already said you bought it. If it's on its way, tell ${escapeHtml(midSentence(opts.parentName))} it's from you, since the list no longer shows it.`
           : "You don't need to buy it. You could pick something else."
       }</p>
       ${opts.listUrl ? emailButton(opts.listUrl, "See the list") : ""}`,

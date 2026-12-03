@@ -23,6 +23,7 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { PaymentOptions } from "./payment-options";
 import { ErrorLine, SheetFrame } from "./sheet-frame";
+import { midSentence } from "@shared/registry-copy";
 
 type Step = "pay" | "done" | "details" | "release";
 
@@ -119,13 +120,13 @@ export function CoverSheet({
       <>
         <Text variant="callout" tone="secondary">
           {page.coverFlavor || `${parentName} already bought this one.`}{" "}
-          {page.coverAction ?? "Give it by sending them the money for it."}
+          {page.coverAction ?? "Gift it by covering the cost directly to them."}
         </Text>
         <ItemPhoto item={item} />
         <View style={{ gap: spacing.md }}>
           <View style={{ borderRadius: radius.md, backgroundColor: theme.surfaceAlt, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: 2 }}>
             <Text variant="caption" tone="tertiary">
-              1. Send {parentName}
+              1. Send {midSentence(parentName)}
             </Text>
             {amount != null ? (
               <Text variant="title">{formatPrice(amount)}</Text>
@@ -157,7 +158,7 @@ export function CoverSheet({
         </View>
         <View style={{ gap: spacing.md }}>
           <Text variant="headline">
-            2. Tell {parentName} it&apos;s from {fromWhom}
+            2. Tell {midSentence(parentName)} it&apos;s from {fromWhom}
           </Text>
           <Field label="Your Name" value={name} onChangeText={setName} placeholder="Alex Kim" autoComplete="name" textContentType="name" returnKeyType="next" />
           <Field
@@ -212,7 +213,7 @@ export function CoverSheet({
     content = (
       <>
         <Text variant="callout" tone="secondary">
-          It goes back on the list. Regibee doesn&apos;t move money, so ask {parentName} if you need it back.
+          It goes back on the list. Regibee doesn&apos;t move money, so ask {midSentence(parentName)} if you need it back.
         </Text>
         <ErrorLine error={error} />
         <Button title="Undo gift" variant="danger" loading={release.isPending} onPress={undo} />

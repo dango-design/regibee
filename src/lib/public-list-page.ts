@@ -27,7 +27,7 @@ import { exchangeKind } from "@/lib/events";
 import { isUuid } from "@/lib/extension";
 import { verifyBuyerLink } from "@/lib/buyer-link";
 import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types";
-import { copyForRegistry, honoreeDisplayName } from "@/lib/registry-copy";
+import { copyForRegistry, honoreeDisplayName, LIST_OWNER } from "@/lib/registry-copy";
 import { headerChoice } from "@/lib/list-headers";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
@@ -420,7 +420,9 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     };
     return hideReservations ? fundAsUnpledged(shown) : shown;
   });
-  const parentName = honoreeDisplayName(registry);
+  // A list with no name for its owner uses the owner's name when the page
+  // already shows it, and "The list's owner" otherwise.
+  const parentName = honoreeDisplayName(registry, owner?.name ?? LIST_OWNER);
   const copy = copyForRegistry(registry);
   const registryType = (registry.registry_type as RegistryType | undefined) || "baby";
   const isBabyRegistry = registryType === "baby";

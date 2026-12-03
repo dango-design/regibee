@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import type { PaymentMethods } from "@/lib/types";
 import { paypalPayUrl, venmoPayUrl } from "@/lib/payment-links";
+import { midSentence } from "@/lib/registry-copy";
 
 interface PaymentMethodsDisplayProps {
   paymentMethods?: PaymentMethods;
@@ -160,7 +161,7 @@ export function PaymentOptions({ paymentMethods, amount, note, parentName, demo 
   if (!hasPaymentMethod(paymentMethods)) {
     return (
       <p className="text-sm text-secondary">
-        No Venmo, PayPal or Zelle yet. Ask {parentName} how to send it.
+        No Venmo, PayPal or Zelle yet. Ask {midSentence(parentName)} how to send it.
       </p>
     );
   }
