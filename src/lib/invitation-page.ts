@@ -88,6 +88,7 @@ function invitationEvent(event: EventDetails): InvitationEvent {
     cancel_note: event.cancel_note ?? null,
     header_pattern: event.header_pattern ?? null,
     title_font: event.title_font ?? null,
+    design: event.design ?? null,
   };
 }
 

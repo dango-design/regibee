@@ -41,7 +41,8 @@ import { ChangeNoticeDialog } from "@/components/change-notice-dialog";
 import { cx } from "@/lib/utils/cx";
 import { OccasionChoices, OccasionField } from "@/components/occasion-field";
 import { InvitationDesignField, type InvitationDesign } from "@/components/invitation-design-field";
-import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@/lib/event-design";
+import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, type EventDesign } from "@/lib/event-design";
+import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
@@ -95,6 +96,7 @@ type Values = Pick<
   | "allow_comments"
   | "header_pattern"
   | "title_font"
+  | "design"
 >;
 
 /** A registry on the form's list of links. */
@@ -128,6 +130,8 @@ export interface EventFormProps {
   startRegistryId?: string | null;
   /** The event's gift exchange, when it has one. */
   exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
+  /** The event has a sign-up sheet, so the invitation's sections include it. */
+  hasSignup?: boolean;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
@@ -174,6 +178,7 @@ export function EventForm({
   linkedRegistries,
   startRegistryId = null,
   exchange = null,
+  hasSignup = false,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
@@ -234,6 +239,8 @@ export function EventForm({
     pattern: initial.header_pattern ?? DEFAULT_EVENT_PATTERN,
     font: initial.title_font ?? DEFAULT_TITLE_FONT,
   });
+  // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
+  const [layout, setLayout] = useState<EventDesign>(() => eventDesign(initial.design));
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -435,6 +442,7 @@ export function EventForm({
     data.set("themeColor", themeColor);
     data.set("headerPattern", design.pattern);
     data.set("titleFont", design.font);
+    data.set("design", JSON.stringify(designToSend(initial.design, layout)));
     data.set("capacity", capacity);
     data.set("closeAtRsvpBy", String(closeAtRsvpBy && Boolean(rsvpBy)));
     data.set("videoUrl", videoUrl);
@@ -687,6 +695,25 @@ export function EventForm({
         setThemeColor(next.color);
         setDesign({ pattern: next.pattern, font: next.font });
       }}
+      design={layout}
+      onDesignChange={setLayout}
+    />
+  );
+
+  const sectionsField = (
+    <InvitationSectionsField
+      order={layout.sections}
+      onOrderChange={(sections) => setLayout((was) => ({ ...was, sections }))}
+      context={{
+        hasMessage: Boolean(message.trim()),
+        editing,
+        exchange: exchangeOn ? kind : null,
+        hasSignup,
+      }}
+      showGuestList={showGuestList}
+      onShowGuestListChange={setShowGuestList}
+      allowComments={allowComments}
+      onAllowCommentsChange={setAllowComments}
     />
   );
 
@@ -1036,6 +1063,7 @@ export function EventForm({
             rows={3}
             placeholder="Parking, dress code, what to bring: anything guests should know."
           />
+          {sectionsField}
         </div>
         <StepFooter
           label={footerLabel("invitation")}
@@ -1142,7 +1170,8 @@ export function EventForm({
         <Section id="invitation" title="Invitation">
           <div className="flex flex-col gap-6">
             {pictureField}
-              {designField}
+            {designField}
+            {sectionsField}
           </div>
         </Section>
 

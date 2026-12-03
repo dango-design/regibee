@@ -74,7 +74,7 @@ import {
   rsvpClosedReason,
   waitlistToAdmit,
 } from "@/lib/event-rsvp-rules";
-import { readEventPattern, readTitleFont } from "@/lib/event-design";
+import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
 import { cleanPlaceId } from "@/lib/place-search";
@@ -275,6 +275,9 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
   const allowComments = flag("allowComments");
   const rawPattern = formData.get("headerPattern");
   const rawFont = formData.get("titleFont");
+  // The rest of the design (src/lib/event-design.ts), as JSON. Older app builds
+  // don't send it, which keeps what's saved.
+  const rawDesign = formData.get("design");
   const locationAddress = text(formData, "locationAddress", 300);
   // Google's id for a place picked from the suggestions. It only means
   // something with an address. Missing, as from an older app, keeps what's
@@ -318,6 +321,7 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(allowComments !== undefined && { allow_comments: allowComments }),
       ...(rawPattern !== null && { header_pattern: readEventPattern(rawPattern) }),
       ...(rawFont !== null && { title_font: readTitleFont(rawFont) }),
+      ...(rawDesign !== null && { design: readEventDesign(String(rawDesign)) }),
     },
   };
 }
@@ -2569,6 +2573,10 @@ async function copyEventForNextYear(
       remind_day_before: old.remind_day_before ?? true,
       auto_rsvp_reminder: old.auto_rsvp_reminder ?? true,
       theme_color: old.theme_color ?? null,
+      header_pattern: old.header_pattern ?? null,
+      title_font: old.title_font ?? null,
+      // Sent only when there's one, so a copy still works before the migration runs.
+      ...(old.design && { design: old.design }),
       repeated_from: old.id,
       group_id: groupId,
     })

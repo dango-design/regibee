@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import {
   Ban,
   CalendarDays,
@@ -33,11 +34,12 @@ import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { cx } from "@/lib/utils/cx";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { eventPattern } from "@/lib/event-design";
+import { eventBackdrop, eventDesign, eventPattern, type InvitationSectionId } from "@/lib/event-design";
+import { BACKDROP_FILL, BAND_ARCH_PADDING, backdropVars, bandFrameLines, bandShapeClass } from "@/lib/invitation-style";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { videoHost } from "@/lib/event-rsvp-rules";
 import type { InvitationGuestList } from "@/lib/event-guest-list";
-import { titleFontStyle } from "@/app/invitation-fonts";
+import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { EventGuestList } from "@/components/event-guest-list";
 
 // The invitation's data types are shared with the phone app.
@@ -191,9 +193,9 @@ function HostUpdates({ updates, timeZone }: { updates: InvitationUpdate[]; timeZ
 
 /**
  * The event as guests see it: the invitation picture or a band in the
- * event's color, a countdown, the details (gifts among them), the host's
- * updates, and the RSVP form below. The public
- * event page and the host's preview both use it.
+ * event's color, a countdown, then the sections in the host's order: by
+ * default the details (gifts among them), the host's message and updates,
+ * the RSVP form and the rest. The public event page and the demo both use it.
  */
 export function EventInvitation({
   event,
@@ -234,10 +236,15 @@ export function EventInvitation({
   // "12 days to go", "Tomorrow" or "Today". Nothing once the day has passed,
   // or when the event is cancelled.
   const cancelled = Boolean(event.cancelled_at);
-  const countdown = today && !cancelled ? eventCountdown(event.event_date, today) : null;
+  // The rest of the host's design: the band's shape and frame, the font of
+  // its other words, the countdown and the order of the sections (src/lib/event-design.ts).
+  const design = eventDesign(event.design);
+  const countdown = today && !cancelled && design.countdown ? eventCountdown(event.event_date, today) : null;
   // The host's design: the pattern on the band and the font of the name (src/lib/event-design.ts).
   const pattern = eventPatternStyle(eventPattern(event.header_pattern).id);
   const fontStyle = titleFontStyle(event.title_font);
+  const bodyStyle = bodyFontStyle(design.bodyFont);
+  const frameLines = bandFrameLines(design.frame, design.shape);
   // Gifts are a detail row when the host gave a note or linked a list
   // (everyone's wishlists show below instead).
   const giftRow = !everyone && (registries.length > 0 || Boolean(event.gift_note));
@@ -252,13 +259,177 @@ export function EventInvitation({
       giftRow,
   );
 
+  // Each section under the band, by id. The host puts them in order
+  // (design.sections); each shows only when it has something.
+  const sections: Record<InvitationSectionId, React.ReactNode> = {
+    details: hasDetails && (
+      <div
+        className={cx(
+          "flex flex-col gap-4 rounded-2xl border border-secondary bg-primary p-4 sm:p-5",
+          // A cancelled event's details stay, faded, so guests can tell which event it was.
+          cancelled && "opacity-60",
+        )}
+      >
+        {event.event_date && (
+          <DetailRow icon={CalendarDays}>
+            <p className="font-medium text-primary">{formatEventDate(event.event_date)}</p>
+            {time && <p>{time}</p>}
+            {calendar && (
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm max-sm:gap-y-0">
+                <a
+                  href={calendar.google}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
+                >
+                  <CalendarPlus aria-hidden="true" className="size-3.5" />
+                  Google Calendar
+                </a>
+                <a href={calendar.ics} className="font-medium text-brand-tertiary hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
+                  Apple or Outlook (.ics)
+                </a>
+              </p>
+            )}
+          </DetailRow>
+        )}
+        {(event.location_name || event.location_address) && (
+          <DetailRow icon={MapPin}>
+            {event.location_name && <p className="font-medium text-primary">{event.location_name}</p>}
+            {event.location_address && <p className="whitespace-pre-line">{event.location_address}</p>}
+            {map && (
+              <a
+                href={map}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-block text-sm font-medium text-brand-tertiary hover:underline max-sm:mt-0 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+              >
+                Open in Maps
+              </a>
+            )}
+          </DetailRow>
+        )}
+        {event.video_url && (
+          <DetailRow icon={Video}>
+            <p className="font-medium text-primary">Join online</p>
+            <a
+              href={event.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block text-sm font-medium break-all text-brand-tertiary hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+            >
+              {videoHost(event.video_url)}
+            </a>
+          </DetailRow>
+        )}
+        {addressHidden && (
+          <DetailRow icon={MapPin}>
+            <p>The drop-off address shows here once you sign up for a day.</p>
+          </DetailRow>
+        )}
+        {detailsHidden && !addressHidden && (
+          <DetailRow icon={MapPin}>
+            <p>The address shows here once you&apos;re on the guest list.</p>
+          </DetailRow>
+        )}
+        {event.rsvp_by && (
+          <DetailRow icon={Clock}>
+            <p>Please reply by {formatEventDate(event.rsvp_by)}</p>
+          </DetailRow>
+        )}
+        {/* Gifts are one more detail of the event, like the place. With no
+            note and no list, there's no row: the invitation doesn't say
+            anything about gifts the host didn't. When everyone gives
+            everyone, the lists are in everyone's wishlists below instead. */}
+        {giftRow && (
+          <DetailRow icon={Gift}>
+            {event.gift_note && <p className="whitespace-pre-line">{event.gift_note}</p>}
+            {registries.map((linked) => {
+              const details = [
+                linked.honoree ? `${linked.honoree}'s registry` : null,
+                linked.itemsLeft !== undefined
+                  ? linked.itemsLeft === 0
+                    ? "Every gift is taken"
+                    : `${linked.itemsLeft} ${linked.itemsLeft === 1 ? "gift" : "gifts"} available`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <a key={linked.slug} href={giftHref(linked.slug)} className="group mt-1 block first:mt-0 max-sm:py-1">
+                  <span className="inline-flex items-center gap-0.5 font-medium text-brand-tertiary group-hover:underline">
+                    {linked.title}
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 transition motion-safe:group-hover:translate-x-0.5"
+                    />
+                  </span>
+                  {details && <span className="block text-sm text-tertiary">{details}</span>}
+                </a>
+              );
+            })}
+          </DetailRow>
+        )}
+      </div>
+    ),
+    message: event.message && (
+      <p className="text-lg leading-relaxed whitespace-pre-line text-secondary" style={bodyStyle}>
+        {event.message}
+      </p>
+    ),
+    updates: updates.length > 0 && <HostUpdates updates={updates} timeZone={event.time_zone} />,
+    reply: reply && (
+      // The button at the top jumps here.
+      <div id="reply" className="flex scroll-mt-6 flex-col gap-6">
+        {reply}
+      </div>
+    ),
+    guests: guestList && !cancelled && <EventGuestList guestList={guestList} />,
+    wishlists: everyone && (
+      <GuestWishLists
+        lists={wishLists?.lists ?? null}
+        registries={registries}
+        giftNote={event.gift_note}
+        budget={exchange.budget}
+        mailed={exchange.mailed}
+        addresses={exchange.address_audience}
+        themeColor={hostColor}
+        eventSlug={eventSlug}
+        guestToken={guestToken}
+        waitingCount={wishLists?.waitingCount}
+        basePath={basePath || undefined}
+      />
+    ),
+    signup: signup && <SignupSheetSection signup={signup} />,
+    exchange: exchange && exchange.kind !== "everyone" && (
+      <section aria-labelledby="exchange-heading" className="flex items-start gap-3 rounded-2xl bg-mint-50 dark:bg-mint-500/10 p-4">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
+          <Shuffle aria-hidden="true" className="size-4.5 text-mint-800 dark:text-mint-300" />
+        </span>
+        <div className="min-w-0 pt-1">
+          <h2 id="exchange-heading" className="font-medium text-primary">
+            Gift exchange
+          </h2>
+          <p className="mt-1 text-secondary">
+            Draw a name and give that person a gift{exchange.budget ? `, about ${exchange.budget}` : ""}.
+          </p>
+          <p className="mt-1 text-sm text-tertiary">
+            {exchange.drawn_at
+              ? "Names have been drawn."
+              : exchange.draw_by
+                ? `Names are drawn by ${formatEventDate(exchange.draw_by)}.`
+                : "Names are drawn once everyone's in."}{" "}
+            {exchange.mailed ? "Gifts are mailed." : "Bring your gift to the party."}
+          </p>
+        </div>
+      </section>
+    ),
+    comments,
+  };
+
   return (
-    <div
-      className={cx(
-        "mx-auto w-full",
-        hasImage ? "max-w-5xl lg:grid lg:grid-cols-2 lg:items-start lg:gap-12" : "max-w-xl",
-      )}
-    >
+    // The picture or the band is the card: on a wide screen it stays on the
+    // left while the rest scrolls by on the right.
+    <div className="mx-auto w-full max-w-xl lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12">
       {hasImage ? (
         <div className="lg:sticky lg:top-6">
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
@@ -272,12 +443,25 @@ export function EventInvitation({
         // Without a picture, the band in the event's color is the invitation:
         // the occasion, the name, who's hosting and how long until it.
         <div
-          className={cx("relative overflow-hidden rounded-2xl px-6 py-10 text-center sm:py-14", colors ? HOST_FILL : theme.bg)}
+          className={cx(
+            "relative overflow-hidden px-6 py-10 text-center sm:py-14 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
+            bandShapeClass(design.shape),
+            design.shape === "arch" && BAND_ARCH_PADDING,
+            colors ? HOST_FILL : theme.bg,
+          )}
           style={colors ? hostColorVars(colors) : undefined}
         >
           {pattern && (
             <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />
           )}
+          {frameLines.map((line) => (
+            <div
+              key={line}
+              aria-hidden="true"
+              className={cx(line, colors ? HOST_INK : theme.icon)}
+              style={colors ? hostColorVars(colors) : undefined}
+            />
+          ))}
           <div className="relative flex flex-col items-center gap-3">
             <span className="flex size-14 items-center justify-center rounded-full bg-primary shadow-xs">
               {/* A meal train is help after a birth, an illness or a loss, not a party. */}
@@ -297,7 +481,7 @@ export function EventInvitation({
             </span>
             <p
               className={cx("text-sm font-semibold tracking-wide uppercase", colors ? HOST_INK : theme.text)}
-              style={colors ? hostColorVars(colors) : undefined}
+              style={{ ...(colors ? hostColorVars(colors) : {}), ...bodyStyle }}
             >
               {eventTypeLabel(event.event_type)}
             </p>
@@ -310,7 +494,11 @@ export function EventInvitation({
             >
               {event.title}
             </h1>
-            {event.hosted_by && <p className="text-lg text-secondary">Hosted by {event.hosted_by}</p>}
+            {event.hosted_by && (
+              <p className="text-lg text-secondary" style={bodyStyle}>
+                Hosted by {event.hosted_by}
+              </p>
+            )}
             {(countdown || replyCta) && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
                 {countdown && <Countdown label={countdown} />}
@@ -321,11 +509,11 @@ export function EventInvitation({
         </div>
       )}
 
-      <div className={cx("flex flex-col gap-6", hasImage ? "mt-8 lg:mt-0" : "mt-6")}>
-        {cancelled && hasImage && <CancelledNotice note={event.cancel_note ?? null} />}
+      <div className="mt-6 flex flex-col gap-6 lg:mt-0">
+        {cancelled && <CancelledNotice note={event.cancel_note ?? null} />}
         {hasImage && (
           <div>
-            <p className={cx("text-sm font-semibold tracking-wide uppercase", theme.text)}>
+            <p className={cx("text-sm font-semibold tracking-wide uppercase", theme.text)} style={bodyStyle}>
               {eventTypeLabel(event.event_type)}
             </p>
             <h1
@@ -334,7 +522,11 @@ export function EventInvitation({
             >
               {event.title}
             </h1>
-            {event.hosted_by && <p className="mt-2 text-lg text-secondary">Hosted by {event.hosted_by}</p>}
+            {event.hosted_by && (
+              <p className="mt-2 text-lg text-secondary" style={bodyStyle}>
+                Hosted by {event.hosted_by}
+              </p>
+            )}
             {(countdown || replyCta) && (
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 {countdown && <Countdown label={countdown} />}
@@ -344,183 +536,32 @@ export function EventInvitation({
           </div>
         )}
 
-        {cancelled && !hasImage && <CancelledNotice note={event.cancel_note ?? null} />}
-
-        {hasDetails && (
-          <div
-            className={cx(
-              "flex flex-col gap-4 rounded-2xl border border-secondary p-4 sm:p-5",
-              // A cancelled event's details stay, faded, so guests can tell which event it was.
-              cancelled && "opacity-60",
-            )}
-          >
-            {event.event_date && (
-              <DetailRow icon={CalendarDays}>
-                <p className="font-medium text-primary">{formatEventDate(event.event_date)}</p>
-                {time && <p>{time}</p>}
-                {calendar && (
-                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm max-sm:gap-y-0">
-                    <a
-                      href={calendar.google}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
-                    >
-                      <CalendarPlus aria-hidden="true" className="size-3.5" />
-                      Google Calendar
-                    </a>
-                    <a href={calendar.ics} className="font-medium text-brand-tertiary hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
-                      Apple or Outlook (.ics)
-                    </a>
-                  </p>
-                )}
-              </DetailRow>
-            )}
-            {(event.location_name || event.location_address) && (
-              <DetailRow icon={MapPin}>
-                {event.location_name && <p className="font-medium text-primary">{event.location_name}</p>}
-                {event.location_address && <p className="whitespace-pre-line">{event.location_address}</p>}
-                {map && (
-                  <a
-                    href={map}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1 inline-block text-sm font-medium text-brand-tertiary hover:underline max-sm:mt-0 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
-                  >
-                    Open in Maps
-                  </a>
-                )}
-              </DetailRow>
-            )}
-            {event.video_url && (
-              <DetailRow icon={Video}>
-                <p className="font-medium text-primary">Join online</p>
-                <a
-                  href={event.video_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block text-sm font-medium break-all text-brand-tertiary hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
-                >
-                  {videoHost(event.video_url)}
-                </a>
-              </DetailRow>
-            )}
-            {addressHidden && (
-              <DetailRow icon={MapPin}>
-                <p>The drop-off address shows here once you sign up for a day.</p>
-              </DetailRow>
-            )}
-            {detailsHidden && !addressHidden && (
-              <DetailRow icon={MapPin}>
-                <p>The address shows here once you&apos;re on the guest list.</p>
-              </DetailRow>
-            )}
-            {event.rsvp_by && (
-              <DetailRow icon={Clock}>
-                <p>Please reply by {formatEventDate(event.rsvp_by)}</p>
-              </DetailRow>
-            )}
-            {/* Gifts are one more detail of the event, like the place. With no
-                note and no list, there's no row: the invitation doesn't say
-                anything about gifts the host didn't. When everyone gives
-                everyone, the lists are in everyone's wishlists below instead. */}
-            {giftRow && (
-              <DetailRow icon={Gift}>
-                {event.gift_note && <p className="whitespace-pre-line">{event.gift_note}</p>}
-                {registries.map((linked) => {
-                  const details = [
-                    linked.honoree ? `${linked.honoree}'s registry` : null,
-                    linked.itemsLeft !== undefined
-                      ? linked.itemsLeft === 0
-                        ? "Every gift is taken"
-                        : `${linked.itemsLeft} ${linked.itemsLeft === 1 ? "gift" : "gifts"} available`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <a
-                      key={linked.slug}
-                      href={giftHref(linked.slug)}
-                      className="group mt-1 block first:mt-0 max-sm:py-1"
-                    >
-                      <span className="inline-flex items-center gap-0.5 font-medium text-brand-tertiary group-hover:underline">
-                        {linked.title}
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="size-4 shrink-0 transition motion-safe:group-hover:translate-x-0.5"
-                        />
-                      </span>
-                      {details && <span className="block text-sm text-tertiary">{details}</span>}
-                    </a>
-                  );
-                })}
-              </DetailRow>
-            )}
-          </div>
-        )}
-
-        {event.message && (
-          <p className="text-lg leading-relaxed whitespace-pre-line text-secondary">{event.message}</p>
-        )}
-
-        {updates.length > 0 && <HostUpdates updates={updates} timeZone={event.time_zone} />}
-
-        {reply && (
-          // The button at the top jumps here.
-          <div id="reply" className="flex scroll-mt-6 flex-col gap-6">
-            {reply}
-          </div>
-        )}
-
-        {guestList && !cancelled && <EventGuestList guestList={guestList} />}
-
-        {everyone && (
-          <GuestWishLists
-            lists={wishLists?.lists ?? null}
-            registries={registries}
-            giftNote={event.gift_note}
-            budget={exchange.budget}
-            mailed={exchange.mailed}
-            addresses={exchange.address_audience}
-            themeColor={hostColor}
-            eventSlug={eventSlug}
-            guestToken={guestToken}
-            waitingCount={wishLists?.waitingCount}
-            basePath={basePath || undefined}
-          />
-        )}
-
-        {signup && <SignupSheetSection signup={signup} />}
-
-        {exchange && exchange.kind !== "everyone" && (
-          <section aria-labelledby="exchange-heading" className="flex items-start gap-3 rounded-2xl bg-mint-50 dark:bg-mint-500/10 p-4">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
-              <Shuffle aria-hidden="true" className="size-4.5 text-mint-800 dark:text-mint-300" />
-            </span>
-            <div className="min-w-0 pt-1">
-              <h2 id="exchange-heading" className="font-medium text-primary">
-                Gift exchange
-              </h2>
-              <p className="mt-1 text-secondary">
-                Draw a name and give that person a gift{exchange.budget ? `, about ${exchange.budget}` : ""}.
-              </p>
-              <p className="mt-1 text-sm text-tertiary">
-                {exchange.drawn_at
-                  ? "Names have been drawn."
-                  : exchange.draw_by
-                    ? `Names are drawn by ${formatEventDate(exchange.draw_by)}.`
-                    : "Names are drawn once everyone's in."}{" "}
-                {exchange.mailed ? "Gifts are mailed." : "Bring your gift to the party."}
-              </p>
-            </div>
-          </section>
-        )}
-
-        {comments}
+        {design.sections.map((id) => (sections[id] ? <Fragment key={id}>{sections[id]}</Fragment> : null))}
 
         {children}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The page behind an invitation: the host's backdrop
+ * (src/lib/event-design.ts), or the page's own color. The public event page
+ * and the demo's put the invitation in it.
+ */
+export function InvitationBackdrop({
+  event,
+  className,
+  children,
+}: {
+  event: Pick<InvitationEvent, "design" | "theme_color" | "event_type">;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const backdrop = eventBackdrop(eventDesign(event.design), event.theme_color, event.event_type);
+  return (
+    <div className={cx(backdrop ? BACKDROP_FILL : "bg-primary", className)} style={backdrop ? backdropVars(backdrop) : undefined}>
+      {children}
     </div>
   );
 }

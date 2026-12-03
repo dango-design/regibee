@@ -104,6 +104,11 @@ export interface EventDetails {
   header_pattern?: string | null;
   /** The font of the invitation's name, or null for the site's own. */
   title_font?: string | null;
+  /**
+   * The rest of the invitation's design, as saved: only what differs from the
+   * defaults. Read it with eventDesign (src/lib/event-design.ts).
+   */
+  design?: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 }

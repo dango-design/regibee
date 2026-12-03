@@ -45,12 +45,12 @@ const MODULES = {
     ],
   },
   "invitation-font-faces.ts": {
-    about: "The fonts a host can pick for an invitation's name. src/app/invitation-fonts.ts uses them.",
+    about: "The fonts a host can pick for an invitation's name and its other words. src/app/invitation-fonts.ts uses them.",
     fonts: [
       {
         name: "playfairDisplay",
         google: "Playfair_Display",
-        options: { subsets: ["latin"], weight: ["600", "700"] },
+        options: { subsets: ["latin"], weight: ["400", "600", "700"] },
         preload: false,
         fallback: "Times New Roman",
       },
@@ -61,7 +61,13 @@ const MODULES = {
         preload: false,
         fallback: "Arial",
       },
-      { name: "fredoka", google: "Fredoka", options: { subsets: ["latin"], weight: ["600"] }, preload: false, fallback: "Arial" },
+      {
+        name: "fredoka",
+        google: "Fredoka",
+        options: { subsets: ["latin"], weight: ["400", "600"] },
+        preload: false,
+        fallback: "Arial",
+      },
       {
         name: "specialElite",
         google: "Special_Elite",

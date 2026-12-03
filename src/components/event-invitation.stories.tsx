@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
-import { EventInvitation, type InvitationRegistry } from "./event-invitation";
+import { EventInvitation, InvitationBackdrop, type InvitationRegistry } from "./event-invitation";
 import { RsvpForm } from "./rsvp-form";
 import { EventComments } from "./event-comments";
 import {
@@ -743,6 +743,79 @@ export const DesignedWithGuestListAndComments: Story = {
       }
     />
   ),
+};
+
+const archedEvent = {
+  ...sampleEvent,
+  image_url: null,
+  event_type: "bridal_shower" as const,
+  title: "Olivia's Bridal Shower",
+  hosted_by: "Aunt Linda & Grandma Jo",
+  message: "Brunch, mimosas and a few silly games. Come as you are!",
+  theme_color: "#a0e4d4",
+  header_pattern: "flowers",
+  title_font: "classic",
+  // The message first, then the RSVP, then the details.
+  design: {
+    backdrop: "sage",
+    shape: "arch",
+    frame: "double",
+    body_font: "classic",
+    sections: ["message", "reply", "details"],
+  },
+};
+
+/**
+ * The rest of the host's design: an arched band with a double frame, a font
+ * for its other words, on a sage background, with the message first and the
+ * RSVP before the details. On a wide screen the band stays on the left.
+ */
+export const ArchedOnBackdrop: Story = {
+  parameters: { layout: "fullscreen" },
+  args: { event: archedEvent, replyCta: "RSVP" },
+  render: (args) => (
+    <InvitationBackdrop event={args.event} className="min-h-screen px-4 py-8">
+      <EventInvitation
+        {...args}
+        reply={
+          <RsvpForm slug={sampleEvent.slug} guest={null} token={null} openRsvp maxPartySize={2} passed={false} submitAction={submitAction} />
+        }
+      />
+    </InvitationBackdrop>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const message = canvas.getByText(/Brunch, mimosas/);
+    const reply = canvas.getByRole("group", { name: "Your answer" });
+    const reply_by = canvas.getByText(/Please reply by/);
+    // The host's order: the message, the RSVP, then the details.
+    await expect(message.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await expect(reply.compareDocumentPosition(reply_by) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+};
+
+/** The same on a phone: the band on top, then the sections in the host's order. */
+export const ArchedOnBackdropPhone: Story = {
+  ...ArchedOnBackdrop,
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { layout: "fullscreen", chromatic: { modes: PHONE_MODES } },
+};
+
+/** In dark mode, the background is the dark page with a hint of its color. */
+export const ArchedOnBackdropDark: Story = {
+  ...ArchedOnBackdrop,
+  parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
+};
+
+/** The host turned off the countdown. */
+export const NoCountdown: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    event: { ...sampleEvent, image_url: null, event_type: "birthday", title: "Max Turns 30", design: { countdown: false } },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByText(/to go$/)).toBeNull();
+  },
 };
 
 /** A script font and flowers, for a bridal shower. */

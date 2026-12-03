@@ -36,7 +36,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { EditEventSection } from "@shared/edit-event-sections";
-import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@shared/event-design";
+import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, type EventDesign } from "@shared/event-design";
 import { JOIN_MODES, MAX_CAPACITY, joinMode, type JoinMode } from "@shared/event-rsvp-rules";
 import {
   CHANGE_AUDIENCES,
@@ -89,6 +89,7 @@ import {
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
 import { InvitationDesignField } from "@/components/event/invitation-design-field";
+import { InvitationSectionsField } from "@/components/event/invitation-sections-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { Icon } from "@/components/icon";
@@ -335,6 +336,8 @@ function EventForm({
   const [allowComments, setAllowComments] = useState(data.event ? Boolean(data.event.allow_comments) : true);
   const [headerPattern, setHeaderPattern] = useState(data.event?.header_pattern ?? DEFAULT_EVENT_PATTERN);
   const [titleFont, setTitleFont] = useState(data.event?.title_font ?? DEFAULT_TITLE_FONT);
+  // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
+  const [layout, setLayout] = useState<EventDesign>(() => eventDesign(data.event?.design));
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -561,6 +564,7 @@ function EventForm({
     themeColor,
     headerPattern,
     titleFont,
+    design: JSON.stringify(designToSend(data.event?.design, layout)),
     capacity: capacity.trim(),
     closeAtRsvpBy: String(closeAtRsvpBy && Boolean(rsvpBy)),
     videoUrl,
@@ -861,6 +865,25 @@ function EventForm({
         setHeaderPattern(next.pattern);
         setTitleFont(next.font);
       }}
+      design={layout}
+      onDesignChange={setLayout}
+    />
+  );
+
+  const sectionsField = (
+    <InvitationSectionsField
+      order={layout.sections}
+      onOrderChange={(sections) => setLayout((was) => ({ ...was, sections }))}
+      context={{
+        hasMessage: Boolean(message.trim()),
+        editing,
+        exchange: exchangeOn ? kind : null,
+        hasSignup: Boolean(data.hasSignup),
+      }}
+      showGuestList={showGuestList}
+      onShowGuestListChange={setShowGuestList}
+      allowComments={allowComments}
+      onAllowCommentsChange={setAllowComments}
     />
   );
 
@@ -1245,6 +1268,7 @@ function EventForm({
             multiline
             placeholder="Parking, dress code, what to bring: anything guests should know."
           />
+          {sectionsField}
           <StepFooter label={footerLabel("invitation")} onPress={() => finish("invitation")} primary={stepInfo.invitation.hasContent} />
         </StepCard>
       ),
@@ -1329,6 +1353,7 @@ function EventForm({
         >
           {pictureField}
           {designField}
+          {sectionsField}
         </Group>
 
         <Group title="When" onLayout={(event) => sectionLayout("when", event)}>

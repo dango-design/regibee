@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-03",
+    size: "big",
+    icon: "palette",
+    title: "More ways to design an invitation",
+    body: "Give it a background, an arched or framed card and a font for its words. Arrange sections puts the RSVP, your message and the rest in the order you like.",
+  },
+  {
     date: "2026-12-01",
     size: "small",
     title: "Your list's page now shows your note, sizes and likes, as guests see them",
