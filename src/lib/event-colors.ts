@@ -116,3 +116,36 @@ export function themeColors(color: string): ThemeColors {
   }
   return { fill, ink, darkFill, darkInk };
 }
+
+/**
+ * The lightest page the site's dark-mode tertiary text needs is the dark page
+ * itself, so a dark backdrop stays at or under this.
+ */
+const MAX_DARK_BACKDROP_LUMINANCE = 0.012;
+
+/** The darkest a light backdrop gets: light enough that every text color and white panels read on it. */
+const MIN_BACKDROP_LUMINANCE = 0.84;
+
+export interface BackdropColors {
+  /** The page behind the invitation in light mode: the color, mostly white. */
+  light: string;
+  /** In dark mode: the dark page with a hint of the color. */
+  dark: string;
+}
+
+/**
+ * The page behind an invitation in a color (the host's backdrop,
+ * src/lib/event-design.ts). It's paler than the band, so the band still
+ * stands out, and every text color reads on it in both modes.
+ */
+export function backdropColors(color: string): BackdropColors {
+  let light = mix(color, "#ffffff", 0.55);
+  for (let step = 1; luminance(light) < MIN_BACKDROP_LUMINANCE && step <= 20; step++) {
+    light = mix(color, "#ffffff", 0.55 + (0.45 * step) / 20);
+  }
+  let dark = mix(DARK_PAGE, color, 0.1);
+  for (let step = 1; luminance(dark) > MAX_DARK_BACKDROP_LUMINANCE && step <= 20; step++) {
+    dark = mix(DARK_PAGE, color, 0.1 * (1 - step / 20));
+  }
+  return { light, dark };
+}

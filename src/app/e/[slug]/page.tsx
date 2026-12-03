@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Nav } from "@/components/nav";
-import { EventInvitation } from "@/components/event-invitation";
+import { EventInvitation, InvitationBackdrop } from "@/components/event-invitation";
 import { RsvpForm } from "@/components/rsvp-form";
 import { PoweredByFooter } from "@/components/site-footer";
 import { SecretSantaCard } from "@/components/secret-santa-card";
@@ -58,7 +58,8 @@ export default async function PublicEventPage({
   const { rsvp, santa, guestToken } = page;
 
   return (
-    <div className="min-h-screen bg-primary">
+    // The host's backdrop, or the page's own color.
+    <InvitationBackdrop event={page.event} className="min-h-screen">
       {/* The site's top bar. Logging in or signing up from it comes back to
           this invitation, on the guest's own link when they have one. */}
       <Nav returnTo={`/e/${page.slug}${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}`} />
@@ -127,6 +128,6 @@ export default async function PublicEventPage({
       </main>
 
       <PoweredByFooter />
-    </div>
+    </InvitationBackdrop>
   );
 }

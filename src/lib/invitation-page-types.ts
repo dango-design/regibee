@@ -44,6 +44,7 @@ export type InvitationEvent = Pick<
       | "header_pattern"
       | "title_font"
       | "location_place_id"
+      | "design"
     >
   >;
 

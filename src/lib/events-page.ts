@@ -312,6 +312,15 @@ async function buildEventPage(
   };
 }
 
+/** Whether the event has a sign-up sheet, for the form's list of the invitation's sections. */
+async function hasSignupSheet(eventId: string): Promise<boolean> {
+  const { count } = await supabaseAdmin
+    .from("signup_sheets")
+    .select("event_id", { count: "exact", head: true })
+    .eq("event_id", eventId);
+  return (count ?? 0) > 0;
+}
+
 /**
  * The event form: the lists you could link, and for an existing event, its
  * details, linked lists and gift exchange. Null when you can't edit the event.
@@ -324,16 +333,18 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
   // The edit form is only for hosts who can change the event.
   const found = await getEventForEditor(eventId, viewer.id);
   if (!found) return null;
-  const [registries, linked, exchange] = await Promise.all([
+  const [registries, linked, exchange, hasSignup] = await Promise.all([
     getManageableRegistries(viewer.id),
     getEventRegistries(found.event.id),
     getGiftExchange(found.event.id),
+    hasSignupSheet(found.event.id),
   ]);
   return {
     registries,
     event: found.event,
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
     exchange,
+    hasSignup,
   };
 }
 
@@ -348,16 +359,18 @@ export async function loadEventFormForSupport(eventId: string): Promise<(EventFo
   const { data } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
   if (!data) return null;
   const event = data as EventDetails;
-  const [registries, linked, exchange] = await Promise.all([
+  const [registries, linked, exchange, hasSignup] = await Promise.all([
     getManageableRegistries(event.owner_id),
     getEventRegistries(event.id),
     getGiftExchange(event.id),
+    hasSignupSheet(event.id),
   ]);
   return {
     registries,
     event,
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
     exchange,
+    hasSignup,
   };
 }
 

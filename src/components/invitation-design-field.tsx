@@ -3,18 +3,26 @@
 import { useState } from "react";
 import { Check, ChevronDown, CookingPot, PartyPopper } from "lucide-react";
 import {
+  BACKDROPS,
+  BODY_FONTS,
+  CARD_FRAMES,
+  CARD_SHAPES,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
   INVITATION_STYLES,
   TITLE_FONTS,
+  eventBackdrop,
   eventPattern,
   eventPatternsFor,
+  type EventDesign,
 } from "@/lib/event-design";
+import { BACKDROP_FILL, backdropVars, bandFrameLines, bandShapeClass } from "@/lib/invitation-style";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { eventPatternMaskStyle, eventPatternStyle } from "@/lib/event-band-style";
 import { eventTheme, eventTypeLabel, type EventType } from "@/lib/events";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { titleFontStyle } from "@/app/invitation-fonts";
+import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ThemeColorField } from "@/components/theme-color-field";
 import { cx } from "@/lib/utils/cx";
 
@@ -37,12 +45,29 @@ function styleOf(value: InvitationDesign) {
   );
 }
 
-/** Nothing picked yet: the occasion's color, dots and the site's font. */
-function isDefault(value: InvitationDesign) {
+/** Nothing picked yet: the occasion's color, dots and the site's font, and none of the rest. */
+function isDefault(value: InvitationDesign, design: EventDesign) {
   return (
     !normalizeThemeColor(value.color) &&
     (value.pattern || DEFAULT_EVENT_PATTERN) === DEFAULT_EVENT_PATTERN &&
-    (value.font || DEFAULT_TITLE_FONT) === DEFAULT_TITLE_FONT
+    (value.font || DEFAULT_TITLE_FONT) === DEFAULT_TITLE_FONT &&
+    design.backdrop === "none" &&
+    design.shape === "rounded" &&
+    design.frame === "none" &&
+    design.bodyFont === DEFAULT_TITLE_FONT &&
+    design.countdown
+  );
+}
+
+/** A small picture of a band shape, for its chip. */
+function ShapeIcon({ shape, frame = "none" }: { shape: string; frame?: string }) {
+  const corners =
+    shape === "square" ? "rounded-none" : shape === "arch" ? "rounded-t-full rounded-b-sm" : "rounded-md";
+  return (
+    <span aria-hidden="true" className={cx("relative block h-7 w-6 bg-current opacity-60", corners)}>
+      {frame !== "none" && <span className={cx("absolute inset-1 border border-white", corners)} />}
+      {frame === "double" && <span className={cx("absolute inset-[7px] border border-white", corners)} />}
+    </span>
   );
 }
 
@@ -57,6 +82,8 @@ export function InvitationDesignField({
   title,
   value,
   onChange,
+  design,
+  onDesignChange,
   hasPicture,
 }: {
   eventType: EventType;
@@ -64,11 +91,14 @@ export function InvitationDesignField({
   title: string;
   value: InvitationDesign;
   onChange: (value: InvitationDesign) => void;
+  /** The rest of the design: the backdrop, the band's shape and frame, the font of its other words and the countdown. */
+  design: EventDesign;
+  onDesignChange: (design: EventDesign) => void;
   /** The host uploaded a picture, which shows instead of the band. */
   hasPicture: boolean;
 }) {
   // A design of the host's own starts with Customize open, so they see what they picked.
-  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value));
+  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value, design));
   const color = normalizeThemeColor(value.color);
   const fill = color ? hostColorVars(themeColors(color)) : undefined;
   const theme = eventTheme(eventType);
@@ -77,6 +107,9 @@ export function InvitationDesignField({
   const patterns = eventPatternsFor(eventType);
   const pattern = eventPatternStyle(eventPattern(value.pattern).id);
   const BandIcon = eventType === "meal_train" ? CookingPot : PartyPopper;
+  const backdrop = eventBackdrop(design, value.color, eventType);
+  const bodyStyle = bodyFontStyle(design.bodyFont);
+  const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
 
   return (
     <div role="group" aria-labelledby="invitation-look-label" className="flex flex-col gap-4">
@@ -84,22 +117,38 @@ export function InvitationDesignField({
         <p id="invitation-look-label" className="text-sm font-medium text-secondary">
           Look
         </p>
-        {hasPicture && <p className="text-sm text-tertiary">Guests see your picture instead of this top.</p>}
+        {hasPicture && <p className="text-sm text-tertiary">Guests see your picture instead of this top, on your background.</p>}
       </div>
 
-      {/* The invitation's top, drawn like the band on the invitation (src/components/event-invitation.tsx). */}
+      {/* The invitation's top, drawn like the band on the invitation
+          (src/components/event-invitation.tsx), on its backdrop. */}
       <div
         role="img"
         aria-label="Preview of the invitation's top"
-        className={cx("relative overflow-hidden rounded-xl px-4 py-7 text-center", band)}
+        className={cx("rounded-xl", backdrop ? cx(BACKDROP_FILL, "p-4 ring-1 ring-secondary") : "")}
+        style={backdrop ? backdropVars(backdrop) : undefined}
+      >
+      <div
+        className={cx(
+          "relative overflow-hidden px-4 py-7 text-center",
+          design.shape === "rounded" ? "rounded-xl" : bandShapeClass(design.shape),
+          design.shape === "arch" && "pt-14",
+          band,
+        )}
         style={fill}
       >
         {pattern && <span aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
+        {bandFrameLines(design.frame, design.shape).map((line) => (
+          <span key={line} aria-hidden="true" className={cx(line, ink)} style={fill} />
+        ))}
         <span className="relative flex flex-col items-center gap-2">
           <span className="flex size-10 items-center justify-center rounded-full bg-primary shadow-xs">
             <BandIcon aria-hidden="true" className={cx("size-5", ink)} style={fill} />
           </span>
-          <span className={cx("text-xs font-semibold tracking-wide uppercase", color ? HOST_INK : theme.text)} style={fill}>
+          <span
+            className={cx("text-xs font-semibold tracking-wide uppercase", color ? HOST_INK : theme.text)}
+            style={{ ...fill, ...bodyStyle }}
+          >
             {eventTypeLabel(eventType)}
           </span>
           {/* transform-gpu draws the name in its own layer, apart from the
@@ -114,6 +163,7 @@ export function InvitationDesignField({
             {title.trim() || "Your event"}
           </span>
         </span>
+      </div>
       </div>
 
       <div role="group" aria-label="Style" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -223,6 +273,134 @@ export function InvitationDesignField({
               })}
             </div>
           </div>
+
+          <div role="group" aria-labelledby="invitation-body-font-label" className="flex flex-col gap-2">
+            <p id="invitation-body-font-label" className="text-sm font-medium text-secondary">
+              Font for the other words
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {BODY_FONTS.map((font) => {
+                const selected = design.bodyFont === font.id;
+                return (
+                  <button
+                    key={font.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => set({ bodyFont: font.id })}
+                    className={cx(
+                      chip,
+                      "px-3.5 py-2 text-base max-sm:min-h-11",
+                      selected ? "bg-brand-primary text-primary ring-2 ring-brand-solid" : "text-secondary ring-secondary hover:ring-primary",
+                    )}
+                    style={bodyFontStyle(font.id)}
+                  >
+                    {font.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div role="group" aria-labelledby="invitation-shape-label" className="flex flex-col gap-2">
+              <p id="invitation-shape-label" className="text-sm font-medium text-secondary">
+                Shape
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {CARD_SHAPES.map((shape) => {
+                  const selected = design.shape === shape.id;
+                  return (
+                    <button
+                      key={shape.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => set({ shape: shape.id })}
+                      className={cx(
+                        chip,
+                        "flex items-center gap-2 px-3 py-1.5 text-sm font-medium max-sm:min-h-11",
+                        selected ? "bg-brand-primary text-primary ring-2 ring-brand-solid" : "text-secondary ring-secondary hover:ring-primary",
+                      )}
+                    >
+                      <span className={ink} style={fill}>
+                        <ShapeIcon shape={shape.id} />
+                      </span>
+                      {shape.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div role="group" aria-labelledby="invitation-frame-label" className="flex flex-col gap-2">
+              <p id="invitation-frame-label" className="text-sm font-medium text-secondary">
+                Frame
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {CARD_FRAMES.map((frame) => {
+                  const selected = design.frame === frame.id;
+                  return (
+                    <button
+                      key={frame.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => set({ frame: frame.id })}
+                      className={cx(
+                        chip,
+                        "flex items-center gap-2 px-3 py-1.5 text-sm font-medium max-sm:min-h-11",
+                        selected ? "bg-brand-primary text-primary ring-2 ring-brand-solid" : "text-secondary ring-secondary hover:ring-primary",
+                      )}
+                    >
+                      <span className={ink} style={fill}>
+                        <ShapeIcon shape="rounded" frame={frame.id} />
+                      </span>
+                      {frame.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div role="group" aria-labelledby="invitation-backdrop-label" className="flex flex-col gap-2">
+            <p id="invitation-backdrop-label" className="text-sm font-medium text-secondary">
+              Background
+            </p>
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+              {BACKDROPS.map((option) => {
+                const selected = design.backdrop === option.id;
+                const colors = eventBackdrop({ backdrop: option.id }, value.color, eventType);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => set({ backdrop: option.id })}
+                    className={cx(
+                      chip,
+                      "flex flex-col items-center gap-1.5 p-1.5 pb-2",
+                      selected ? "bg-brand-primary ring-2 ring-brand-solid" : "ring-secondary hover:ring-primary",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        "block aspect-square w-full rounded-lg ring-1 ring-secondary ring-inset",
+                        colors ? BACKDROP_FILL : "bg-primary",
+                      )}
+                      style={colors ? backdropVars(colors) : undefined}
+                    />
+                    <span className="text-center text-xs leading-tight font-medium text-secondary">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <Checkbox
+            isSelected={design.countdown}
+            onChange={(on) => set({ countdown: on })}
+            label={<span className="font-normal">Show a countdown</span>}
+          />
         </div>
       )}
     </div>

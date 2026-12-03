@@ -1,5 +1,5 @@
 // Made by `npm run fonts:update` (src/assets/fonts/update.mjs). Don't edit it by hand.
-// The fonts a host can pick for an invitation's name. src/app/invitation-fonts.ts uses them.
+// The fonts a host can pick for an invitation's name and its other words. src/app/invitation-fonts.ts uses them.
 //
 // Each call loads one of Google's files for a font, with Google's
 // unicode-range, so a page downloads only the files its text needs. A
@@ -9,6 +9,7 @@ import localFont from "next/font/local";
 
 const playfairDisplayCyrillic = localFont({
   src: [
+    { path: "../assets/fonts/playfair-display/cyrillic.woff2", weight: "400", style: "normal" },
     { path: "../assets/fonts/playfair-display/cyrillic.woff2", weight: "600", style: "normal" },
     { path: "../assets/fonts/playfair-display/cyrillic.woff2", weight: "700", style: "normal" },
   ],
@@ -20,6 +21,7 @@ const playfairDisplayCyrillic = localFont({
 
 const playfairDisplayLatinExt = localFont({
   src: [
+    { path: "../assets/fonts/playfair-display/latin-ext.woff2", weight: "400", style: "normal" },
     { path: "../assets/fonts/playfair-display/latin-ext.woff2", weight: "600", style: "normal" },
     { path: "../assets/fonts/playfair-display/latin-ext.woff2", weight: "700", style: "normal" },
   ],
@@ -31,6 +33,7 @@ const playfairDisplayLatinExt = localFont({
 
 const playfairDisplayVietnamese = localFont({
   src: [
+    { path: "../assets/fonts/playfair-display/vietnamese.woff2", weight: "400", style: "normal" },
     { path: "../assets/fonts/playfair-display/vietnamese.woff2", weight: "600", style: "normal" },
     { path: "../assets/fonts/playfair-display/vietnamese.woff2", weight: "700", style: "normal" },
   ],
@@ -42,6 +45,7 @@ const playfairDisplayVietnamese = localFont({
 
 const playfairDisplayLatin = localFont({
   src: [
+    { path: "../assets/fonts/playfair-display/latin.woff2", weight: "400", style: "normal" },
     { path: "../assets/fonts/playfair-display/latin.woff2", weight: "600", style: "normal" },
     { path: "../assets/fonts/playfair-display/latin.woff2", weight: "700", style: "normal" },
   ],
@@ -86,6 +90,7 @@ const dancingScriptLatin = localFont({
 
 const fredokaHebrew = localFont({
   src: [
+    { path: "../assets/fonts/fredoka/hebrew.woff2", weight: "400", style: "normal" },
     { path: "../assets/fonts/fredoka/hebrew.woff2", weight: "600", style: "normal" },
   ],
   display: "swap",
@@ -96,6 +101,7 @@ const fredokaHebrew = localFont({
 
 const fredokaLatinExt = localFont({
   src: [
+    { path: "../assets/fonts/fredoka/latin-ext.woff2", weight: "400", style: "normal" },
     { path: "../assets/fonts/fredoka/latin-ext.woff2", weight: "600", style: "normal" },
   ],
   display: "swap",
@@ -106,6 +112,7 @@ const fredokaLatinExt = localFont({
 
 const fredokaLatin = localFont({
   src: [
+    { path: "../assets/fonts/fredoka/latin.woff2", weight: "400", style: "normal" },
     { path: "../assets/fonts/fredoka/latin.woff2", weight: "600", style: "normal" },
   ],
   display: "swap",
@@ -149,7 +156,6 @@ export const dancingScript = {
 /** Fredoka. */
 export const fredoka = {
   fontFamily: [fredokaHebrew, fredokaLatinExt, fredokaLatin].map((font) => font.style.fontFamily).join(", "),
-  fontWeight: 600,
   fontStyle: "normal",
 };
 

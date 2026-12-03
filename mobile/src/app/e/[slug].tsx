@@ -10,9 +10,10 @@
 // (src/lib/api.ts).
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Platform, RefreshControl, Share, View, type ScrollViewInstance } from "react-native";
 
+import { eventBackdrop, eventDesign, type InvitationSectionId } from "@shared/event-design";
 import { dateIn } from "@shared/event-updates";
 import { invitationReplyCta } from "@shared/events";
 import { eventCountdown } from "@shared/occasions";
@@ -20,7 +21,15 @@ import { eventCountdown } from "@shared/occasions";
 import { Icon } from "@/components/icon";
 import { useInvitationColors } from "@/components/invitation/colors";
 import { CommentWall } from "@/components/invitation/comments";
-import { InvitationDetails, InvitationHero, type InvitationTop } from "@/components/invitation/details";
+import { backdropFor } from "@/components/invitation/band-card";
+import {
+  DetailsCard,
+  HostMessage,
+  HostUpdates,
+  InvitationHero,
+  InvitationTitle,
+  type InvitationTop,
+} from "@/components/invitation/details";
 import { GuestListSection } from "@/components/invitation/guest-list";
 import { RsvpForm } from "@/components/invitation/rsvp-form";
 import {
@@ -80,11 +89,49 @@ export default function InvitationScreen() {
   };
   const everyone = data.exchange?.kind === "everyone";
   const cancelled = Boolean(data.event.cancelled_at);
+  // The host's design: the page's background, the countdown and the order of
+  // the sections under the band (src/lib/event-design.ts).
+  const design = eventDesign(data.event.design);
+  const backdrop = backdropFor(eventBackdrop(design, data.event.theme_color, data.event.event_type), theme.dark);
   const top: InvitationTop = {
-    // No countdown to an event that isn't happening.
-    countdown: cancelled ? null : eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
+    // No countdown to an event that isn't happening, or when the host turned it off.
+    countdown: cancelled || !design.countdown ? null : eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
     replyCta: invitationReplyCta(data.rsvp),
     onReply: () => scroll.current?.scrollTo({ y: Math.max(replyY - spacing.lg, 0), animated: true }),
+  };
+
+  // Each section under the band, by id.
+  const sections: Record<InvitationSectionId, React.ReactNode> = {
+    details: <DetailsCard page={data} />,
+    message: <HostMessage page={data} />,
+    updates: <HostUpdates page={data} />,
+    // The RSVP button at the top scrolls here.
+    reply: (
+      <View style={{ gap: spacing.xl }} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
+        {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
+        {data.staleToken ? (
+          <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.lg, backgroundColor: theme.accentSoft }}>
+            <Icon name="info" size={18} color={theme.onAccentSoft} />
+            <Text variant="footnote" style={{ flex: 1, color: theme.dark ? theme.text : theme.onAccentSoft }}>
+              This RSVP link no longer works. Ask the host for a new one.
+            </Text>
+          </View>
+        ) : null}
+        <RsvpForm
+          // A new token is a different guest: start the form over.
+          key={data.guestToken ?? "event-link"}
+          page={data}
+          onNewToken={(next) => router.setParams({ g: next })}
+        />
+      </View>
+    ),
+    guests: data.guestList && !cancelled ? <GuestListSection guestList={data.guestList} /> : null,
+    wishlists: everyone ? <WishListsSection page={data} colors={colors} /> : null,
+    signup: <SignupSection page={data} />,
+    exchange: <ExchangeSection page={data} />,
+    comments: data.comments ? (
+      <CommentWall slug={data.slug} token={data.guestToken} wall={data.comments} timeZone={data.event.time_zone} />
+    ) : null,
   };
 
   return (
@@ -100,41 +147,17 @@ export default function InvitationScreen() {
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: theme.background }}
+        style={{ backgroundColor: backdrop ?? theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         <InvitationHero page={data} colors={colors} top={top} />
         {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
-        <InvitationDetails page={data} colors={colors} top={top} />
-
-        {/* The reply comes right after the details: a guest answers before
-            browsing what to give. The RSVP button at the top scrolls here. */}
-        <View style={{ gap: spacing.xl }} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
-          {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
-          {data.staleToken ? (
-            <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.lg, backgroundColor: theme.accentSoft }}>
-              <Icon name="info" size={18} color={theme.onAccentSoft} />
-              <Text variant="footnote" style={{ flex: 1, color: theme.dark ? theme.text : theme.onAccentSoft }}>
-                This RSVP link no longer works. Ask the host for a new one.
-              </Text>
-            </View>
-          ) : null}
-          <RsvpForm
-            // A new token is a different guest: start the form over.
-            key={data.guestToken ?? "event-link"}
-            page={data}
-            onNewToken={(next) => router.setParams({ g: next })}
-          />
-        </View>
-
-        {data.guestList && !cancelled ? <GuestListSection guestList={data.guestList} /> : null}
-        {everyone ? <WishListsSection page={data} colors={colors} /> : null}
-        <SignupSection page={data} />
-        <ExchangeSection page={data} />
-        {data.comments ? (
-          <CommentWall slug={data.slug} token={data.guestToken} wall={data.comments} timeZone={data.event.time_zone} />
-        ) : null}
+        <InvitationTitle page={data} colors={colors} top={top} />
+        {/* The sections in the host's order. Each shows only when it has something. */}
+        {design.sections.map((id) => (
+          <Fragment key={id}>{sections[id]}</Fragment>
+        ))}
         <GroupGiftsSection gifts={data.groupGifts} />
       </KeyboardScrollView>
     </>

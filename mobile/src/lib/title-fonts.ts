@@ -7,7 +7,7 @@
 
 import { Platform, type TextStyle } from "react-native";
 
-import { titleFont } from "@shared/event-design";
+import { bodyFont, titleFont } from "@shared/event-design";
 
 import { fonts } from "@/lib/theme";
 
@@ -46,4 +46,22 @@ export function titleFontStyle(id: string | null | undefined): TextStyle | null 
 /** The style for a font's name in the picker, in that font. */
 export function titleFontPreviewStyle(id: string): TextStyle {
   return titleFontStyle(id) ?? { fontFamily: fonts.display };
+}
+
+const BODY_IOS: Record<string, string> = {
+  classic: "Georgia",
+  playful: "Chalkboard SE",
+  typewriter: "American Typewriter",
+};
+
+/**
+ * The style for the invitation's other words (the occasion, who's hosting
+ * and the host's message) in the host's body font (BODY_FONTS in
+ * src/lib/event-design.ts). Null for the default, the system font.
+ */
+export function bodyFontStyle(id: string | null | undefined): TextStyle | null {
+  const font = bodyFont(id);
+  if (font.id === "modern") return null;
+  const family = Platform.OS === "ios" ? BODY_IOS[font.id] : ANDROID[font.id];
+  return family ? { fontFamily: family } : null;
 }

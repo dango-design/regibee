@@ -184,6 +184,8 @@ export interface EventFormData {
   event: (EventDetails & { remind_day_before?: boolean | null; rsvp_questions?: unknown }) | null;
   linkedRegistries: { id: string; title: string; honoree: string | null }[];
   exchange: GiftExchange | null;
+  /** The event has a sign-up sheet, so the invitation's sections include it. Missing from older servers. */
+  hasSignup?: boolean;
 }
 
 export interface PlanPickerData {

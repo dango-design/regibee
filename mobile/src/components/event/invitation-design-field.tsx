@@ -1,6 +1,8 @@
 // The invitation's look in the event form, as one section: a preview of the
 // invitation's top, ready-made styles, and Customize, which opens the color,
-// the pattern on the band and the font of the name. A style sets all three.
+// the pattern on the band, the fonts, the band's shape and frame, the
+// background and the countdown. A style sets the color, the pattern and the
+// name's font.
 // The website's InvitationDesignField (src/components/invitation-design-field.tsx),
 // with the same choices (@shared/event-design) and words.
 //
@@ -14,22 +16,30 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { normalizeThemeColor, themeColors } from "@shared/event-colors";
 import {
+  BACKDROPS,
+  BODY_FONTS,
+  CARD_FRAMES,
+  CARD_SHAPES,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
+  eventBackdrop,
   eventPattern,
   eventPatternsFor,
   INVITATION_STYLES,
   TITLE_FONTS,
+  type DesignChoice,
+  type EventDesign,
 } from "@shared/event-design";
 import { eventTypeLabel, type EventType } from "@shared/events";
 
 import { BandPattern } from "@/components/band-pattern";
 import { ThemeColorField } from "@/components/event/theme-color-field";
 import { Icon } from "@/components/icon";
+import { BandCard, backdropFor } from "@/components/invitation/band-card";
 import { useInvitationColors } from "@/components/invitation/colors";
-import { haptic, Text } from "@/components/ui";
+import { haptic, SwitchRow, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { titleFontPreviewStyle, titleFontStyle } from "@/lib/title-fonts";
+import { bodyFontStyle, titleFontPreviewStyle, titleFontStyle } from "@/lib/title-fonts";
 
 export interface InvitationDesign {
   /** The band's color: "" for the occasion's, or "#rrggbb". */
@@ -46,12 +56,66 @@ function styleOf(value: InvitationDesign) {
   return INVITATION_STYLES.find((style) => color === style.color && value.pattern === style.pattern && value.font === style.font);
 }
 
-/** Nothing picked yet: the occasion's color, dots and the app's font. */
-function isDefault(value: InvitationDesign) {
+/** Nothing picked yet: the occasion's color, dots and the app's font, and none of the rest. */
+function isDefault(value: InvitationDesign, design: EventDesign) {
   return (
     !normalizeThemeColor(value.color) &&
     (value.pattern || DEFAULT_EVENT_PATTERN) === DEFAULT_EVENT_PATTERN &&
-    (value.font || DEFAULT_TITLE_FONT) === DEFAULT_TITLE_FONT
+    (value.font || DEFAULT_TITLE_FONT) === DEFAULT_TITLE_FONT &&
+    design.backdrop === "none" &&
+    design.shape === "rounded" &&
+    design.frame === "none" &&
+    design.bodyFont === DEFAULT_TITLE_FONT &&
+    design.countdown
+  );
+}
+
+/** A row of choices as chips with words, like the fonts. */
+function ChoiceChips({
+  choices,
+  selected,
+  onSelect,
+  textStyle,
+}: {
+  choices: DesignChoice[];
+  selected: string;
+  onSelect: (id: string) => void;
+  /** A choice's words in its own font, for the fonts. */
+  textStyle?: (id: string) => object | null;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+      {choices.map((option) => {
+        const on = selected === option.id;
+        return (
+          <Pressable
+            key={option.id}
+            accessibilityRole="button"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              haptic();
+              onSelect(option.id);
+            }}
+            style={({ pressed }) => ({
+              minHeight: 44,
+              justifyContent: "center",
+              paddingHorizontal: spacing.md,
+              borderRadius: radius.md,
+              borderWidth: on ? 2 : 1,
+              borderColor: on ? theme.tint : theme.border,
+              backgroundColor: on ? theme.tintSoft : theme.surface,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Text variant="callout" style={[{ color: on ? theme.text : theme.textSecondary, fontWeight: "500" }, textStyle?.(option.id)]}>
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -85,6 +149,8 @@ export function InvitationDesignField({
   title,
   value,
   onChange,
+  design,
+  onDesignChange,
   hasPicture,
 }: {
   eventType: EventType;
@@ -92,40 +158,50 @@ export function InvitationDesignField({
   title: string;
   value: InvitationDesign;
   onChange: (value: InvitationDesign) => void;
+  /** The rest of the design: the background, the band's shape and frame, the font of its other words and the countdown. */
+  design: EventDesign;
+  onDesignChange: (design: EventDesign) => void;
   /** The host uploaded a picture, which shows instead of the band. */
   hasPicture: boolean;
 }) {
   const theme = useTheme();
   // A design of the host's own starts with Customize open, so they see what they picked.
-  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value));
+  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value, design));
   const colors = useInvitationColors(value.color, eventType);
   const patterns = eventPatternsFor(eventType);
   const chosenStyle = styleOf(value);
-  // The invitation draws its pattern in white, faint in dark mode.
-  const patternOpacity = theme.dark ? 0.1 : 0.7;
+  const backdrop = backdropFor(eventBackdrop(design, value.color, eventType), theme.dark);
+  const bodyStyle = bodyFontStyle(design.bodyFont);
+  const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
 
   return (
     <View style={{ gap: spacing.md }}>
-      <Label hint={hasPicture ? "Guests see your picture instead of this top." : undefined}>Look</Label>
+      <Label hint={hasPicture ? "Guests see your picture instead of this top, on your background." : undefined}>Look</Label>
 
       <View
         accessible
         accessibilityRole="image"
         accessibilityLabel="Preview of the invitation's top"
-        style={[styles.preview, { backgroundColor: colors.fill }]}
+        style={backdrop ? { backgroundColor: backdrop, padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border } : null}
       >
-        <View style={[StyleSheet.absoluteFill, { opacity: patternOpacity }]}>
-          <BandPattern patternId={eventPattern(value.pattern).id} color="#FFFFFF" />
-        </View>
+      <BandCard
+        fill={colors.fill}
+        ink={colors.ink}
+        patternId={eventPattern(value.pattern).id}
+        shape={design.shape}
+        frame={design.frame}
+        style={styles.preview}
+      >
         <View style={[styles.previewIcon, { backgroundColor: theme.surface }]}>
           <Icon name={eventType === "meal_train" ? "heart" : "party"} size={20} color={colors.ink} />
         </View>
-        <Text variant="caption" style={{ color: colors.ink, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 }}>
+        <Text variant="caption" style={[{ color: colors.ink, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 }, bodyStyle]}>
           {eventTypeLabel(eventType)}
         </Text>
         <Text variant="title" numberOfLines={2} style={[{ textAlign: "center" }, titleFontStyle(value.font)]}>
           {title.trim() || "Your event"}
         </Text>
+      </BandCard>
       </View>
 
       <View accessibilityLabel="Style" style={styles.grid}>
@@ -270,6 +346,74 @@ export function InvitationDesignField({
               })}
             </View>
           </View>
+
+          <View style={{ gap: spacing.sm }}>
+            <Label>Font for the other words</Label>
+            <ChoiceChips choices={BODY_FONTS} selected={design.bodyFont} onSelect={(id) => set({ bodyFont: id })} textStyle={bodyFontStyle} />
+          </View>
+
+          <View style={{ gap: spacing.sm }}>
+            <Label>Shape</Label>
+            <ChoiceChips choices={CARD_SHAPES} selected={design.shape} onSelect={(id) => set({ shape: id })} />
+          </View>
+
+          <View style={{ gap: spacing.sm }}>
+            <Label>Frame</Label>
+            <ChoiceChips choices={CARD_FRAMES} selected={design.frame} onSelect={(id) => set({ frame: id })} />
+          </View>
+
+          <View style={{ gap: spacing.sm }}>
+            <Label>Background</Label>
+            {rowsOf(BACKDROPS, 4).map((row) => (
+              <View key={row.map((b) => b.id).join()} style={{ flexDirection: "row", gap: spacing.sm }}>
+                {row.map((option) => {
+                  const selected = design.backdrop === option.id;
+                  const swatch = backdropFor(eventBackdrop({ backdrop: option.id }, value.color, eventType), theme.dark) ?? theme.background;
+                  return (
+                    <Pressable
+                      key={option.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={option.label}
+                      accessibilityState={{ selected }}
+                      onPress={() => {
+                        haptic();
+                        set({ backdrop: option.id });
+                      }}
+                      style={({ pressed }) => [
+                        styles.patternOption,
+                        {
+                          borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                          borderColor: selected ? theme.tint : theme.border,
+                          backgroundColor: selected ? theme.tintSoft : "transparent",
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.patternTile,
+                          { backgroundColor: swatch, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border },
+                        ]}
+                      />
+                      <Text
+                        variant="caption"
+                        tone={selected ? "primary" : "secondary"}
+                        numberOfLines={1}
+                        style={{ textAlign: "center", fontWeight: selected ? "700" : "500" }}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+                {Array.from({ length: 4 - row.length }, (_, i) => (
+                  <View key={i} style={{ flex: 1 }} />
+                ))}
+              </View>
+            ))}
+          </View>
+
+          <SwitchRow label="Show a countdown" value={design.countdown} onValueChange={(on) => set({ countdown: on })} />
         </View>
       ) : null}
     </View>
@@ -287,10 +431,8 @@ const styles = StyleSheet.create({
   preview: {
     alignItems: "center",
     gap: spacing.sm,
-    borderRadius: radius.lg,
     paddingVertical: spacing.xl,
     paddingHorizontal: spacing.lg,
-    overflow: "hidden",
   },
   previewIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },

@@ -1,23 +1,25 @@
 // The top of an invitation: the picture or a band in the event's color, the
-// title, a countdown and a button to the RSVP, then the date, place, reply-by
-// and gifts in one card, the host's message and their updates. The website's
-// EventInvitation (src/components/event-invitation.tsx), as a phone screen.
+// title, a countdown and a button to the RSVP. Then sections the screen puts
+// in the host's order (sectionOrder in src/lib/event-design.ts): the date,
+// place, reply-by and gifts in one card, the host's message and their
+// updates. The website's EventInvitation (src/components/event-invitation.tsx),
+// as a phone screen.
 
 import { Image } from "expo-image";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
-import { eventPattern } from "@shared/event-design";
+import { eventDesign, eventPattern } from "@shared/event-design";
 import { videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, eventTypeLabel, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
 
-import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
 import { Button, haptic, Text } from "@/components/ui";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { titleFontStyle } from "@/lib/title-fonts";
+import { bodyFontStyle, titleFontStyle } from "@/lib/title-fonts";
 
+import { BandCard } from "./band-card";
 import type { PanelColors } from "./colors";
 import { openInvitationLink } from "./sections";
 
@@ -68,19 +70,6 @@ function TopActions({ top, centered }: { top: InvitationTop; centered: boolean }
   );
 }
 
-/**
- * The pattern over the band, in white, as the website draws it
- * (src/lib/event-band-style.ts): faint in dark mode. Plain draws nothing.
- */
-function BandOverlay({ patternId }: { patternId: string }) {
-  const theme = useTheme();
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
-      <BandPattern patternId={patternId} color="#FFFFFF" />
-    </View>
-  );
-}
-
 /** At the top of a cancelled event's invitation, with what the host said. */
 export function CancelledNotice({ note }: { note: string | null }) {
   const theme = useTheme();
@@ -123,6 +112,8 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   const { event } = page;
   const fontStyle = titleFontStyle(event.title_font);
   const patternId = eventPattern(event.header_pattern).id;
+  const design = eventDesign(event.design);
+  const bodyStyle = bodyFontStyle(design.bodyFont);
   if (event.image_url) {
     return (
       <Image
@@ -134,39 +125,79 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
     );
   }
   return (
-    <View style={[styles.band, { backgroundColor: colors.fill }]}>
-      {patternId === "plain" ? null : <BandOverlay patternId={patternId} />}
+    <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
       <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
         {/* A meal train is help after a birth, an illness or a loss, not a party. */}
         <Icon name={event.event_type === "meal_train" ? "heart" : "party"} size={28} color={colors.ink} />
       </View>
-      <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
+      <Text variant="footnote" style={[styles.kind, { color: colors.ink }, bodyStyle]}>
         {eventTypeLabel(event.event_type)}
       </Text>
       <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
         {event.title}
       </Text>
       {event.hosted_by ? (
-        <Text variant="body" tone="secondary" style={{ textAlign: "center" }}>
+        <Text variant="body" tone="secondary" style={[{ textAlign: "center" }, bodyStyle]}>
           Hosted by {event.hosted_by}
         </Text>
       ) : null}
       <View style={{ height: spacing.xs }} />
       <TopActions top={top} centered />
-    </View>
+    </BandCard>
   );
 }
 
 /**
- * Under a picture, the title, who's hosting, the countdown and the RSVP
- * button (without one, the band above shows them). Then the date, place,
- * reply-by and gifts in one card, the host's message and their updates.
+ * Under the top: the cancelled notice, and under a picture, the title, who's
+ * hosting, the countdown and the RSVP button (without one, the band shows
+ * them). Nothing for an event with neither.
  */
-export function InvitationDetails({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
-  const theme = useTheme();
+export function InvitationTitle({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const { event } = page;
   const cancelled = Boolean(event.cancelled_at);
   const fontStyle = titleFontStyle(event.title_font);
+  const bodyStyle = bodyFontStyle(eventDesign(event.design).bodyFont);
+  if (!cancelled && !event.image_url) return null;
+  return (
+    <View style={{ gap: spacing.xl }}>
+      {cancelled ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
+      {event.image_url ? (
+        <View style={{ gap: spacing.xs }}>
+          <Text variant="footnote" style={[styles.kind, { color: colors.ink }, bodyStyle]}>
+            {eventTypeLabel(event.event_type)}
+          </Text>
+          <Text variant="display" accessibilityRole="header" style={fontStyle}>
+            {event.title}
+          </Text>
+          {event.hosted_by ? (
+            <Text variant="body" tone="secondary" style={bodyStyle}>
+              Hosted by {event.hosted_by}
+            </Text>
+          ) : null}
+          <View style={{ height: spacing.sm }} />
+          <TopActions top={top} centered={false} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The host's message to guests, in their body font. Nothing without one. */
+export function HostMessage({ page }: { page: InvitationPageData }) {
+  const { event } = page;
+  if (!event.message) return null;
+  return (
+    <Text variant="body" tone="secondary" style={[{ lineHeight: 26 }, bodyFontStyle(eventDesign(event.design).bodyFont)]}>
+      {event.message}
+    </Text>
+  );
+}
+
+/** The date, place, reply-by and gifts in one card. Nothing when the event has none of them. */
+export function DetailsCard({ page }: { page: InvitationPageData }) {
+  const theme = useTheme();
+  const { event } = page;
+  const cancelled = Boolean(event.cancelled_at);
   // Gifts are a detail row when the host gave a note or linked a list (GiftsRow).
   const giftRow = page.exchange?.kind !== "everyone" && (page.registries.length > 0 || Boolean(event.gift_note));
   const hasDetails = Boolean(
@@ -187,32 +218,10 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
   // gets the website's Google Calendar link instead.
   const calendarLink = page.calendar ? (Platform.OS === "ios" ? `${SITE_URL}${page.calendar.ics}` : page.calendar.google) : null;
 
+  if (!hasDetails) return null;
   return (
-    <View style={{ gap: spacing.xl }}>
-      {cancelled && event.image_url ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
-      {event.image_url ? (
-        <View style={{ gap: spacing.xs }}>
-          <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
-            {eventTypeLabel(event.event_type)}
-          </Text>
-          <Text variant="display" accessibilityRole="header" style={fontStyle}>
-            {event.title}
-          </Text>
-          {event.hosted_by ? (
-            <Text variant="body" tone="secondary">
-              Hosted by {event.hosted_by}
-            </Text>
-          ) : null}
-          <View style={{ height: spacing.sm }} />
-          <TopActions top={top} centered={false} />
-        </View>
-      ) : null}
-
-      {cancelled && !event.image_url ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
-
-      {hasDetails ? (
         // A cancelled event's details stay, faded, so guests can tell which event it was.
-        <View style={[styles.card, { borderColor: theme.border, opacity: cancelled ? 0.6 : 1 }]}>
+        <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface, opacity: cancelled ? 0.6 : 1 }]}>
           {event.event_date ? (
             <DetailRow icon="calendar">
               <Text variant="callout" style={{ fontWeight: "600" }}>
@@ -302,16 +311,6 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
           ) : null}
           <GiftsRow page={page} />
         </View>
-      ) : null}
-
-      {event.message ? (
-        <Text variant="body" tone="secondary" style={{ lineHeight: 26 }}>
-          {event.message}
-        </Text>
-      ) : null}
-
-      {page.updates.length > 0 ? <HostUpdates page={page} /> : null}
-    </View>
   );
 }
 
@@ -378,8 +377,9 @@ function GiftsRow({ page }: { page: InvitationPageData }) {
  * What the host told guests after the invitation went out: their messages,
  * and a line for each new date, time or place.
  */
-function HostUpdates({ page }: { page: InvitationPageData }) {
+export function HostUpdates({ page }: { page: InvitationPageData }) {
   const theme = useTheme();
+  if (page.updates.length === 0) return null;
   return (
     <View style={[styles.panel, { backgroundColor: theme.surfaceAlt }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
@@ -430,10 +430,8 @@ export const styles = StyleSheet.create({
   band: {
     alignItems: "center",
     gap: spacing.md,
-    borderRadius: radius.lg,
     paddingVertical: 40,
     paddingHorizontal: spacing.xl,
-    overflow: "hidden",
   },
   cancelled: {
     flexDirection: "row",

@@ -2,10 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
 import { InvitationDesignField, type InvitationDesign } from "./invitation-design-field";
+import { DEFAULT_DESIGN, type EventDesign } from "@/lib/event-design";
 
 // The invitation's look in the event form: a preview of its top, ready-made
-// styles, and Customize for the color, the pattern on the band and the font
-// of the name.
+// styles, and Customize for the color, the pattern on the band, the fonts,
+// its shape and frame, the background and the countdown.
 
 const meta: Meta<typeof InvitationDesignField> = {
   title: "Components/InvitationDesignField",
@@ -14,9 +15,10 @@ const meta: Meta<typeof InvitationDesignField> = {
   args: { eventType: "birthday", title: "Maya's 30th", hasPicture: false },
   render: function Render(args) {
     const [value, setValue] = useState<InvitationDesign>({ color: "", pattern: "dots", font: "modern" });
+    const [design, setDesign] = useState<EventDesign>(DEFAULT_DESIGN);
     return (
       <div className="max-w-xl">
-        <InvitationDesignField {...args} value={value} onChange={setValue} />
+        <InvitationDesignField {...args} value={value} onChange={setValue} design={design} onDesignChange={setDesign} />
       </div>
     );
   },
@@ -43,10 +45,28 @@ export const Customizing: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Customize" }));
     const patterns = within(canvas.getByRole("group", { name: "Pattern" }));
     await expect(patterns.getByRole("button", { name: "Confetti" })).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.getByRole("button", { name: "Playful" })).toHaveAttribute("aria-pressed", "true");
+    const nameFonts = within(canvas.getByRole("group", { name: "Font for the name" }));
+    await expect(nameFonts.getByRole("button", { name: "Playful" })).toHaveAttribute("aria-pressed", "true");
     // Changing one part leaves the style.
     await userEvent.click(patterns.getByRole("button", { name: "Balloons" }));
     await expect(styles.getByRole("button", { name: "Confetti" })).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+/** The band's shape and frame, the font of its other words and the background, which the preview shows. */
+export const CustomizingShapeAndBackground: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Garden party" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Customize" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Shape" })).getByRole("button", { name: "Arch" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Frame" })).getByRole("button", { name: "Double" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Background" })).getByRole("button", { name: "Match" }));
+    const bodyFonts = within(canvas.getByRole("group", { name: "Font for the other words" }));
+    await userEvent.click(bodyFonts.getByRole("button", { name: "Classic" }));
+    await expect(bodyFonts.queryByRole("button", { name: "Script" })).toBeNull();
+    // The style stays picked: it sets the color, the pattern and the name's font.
+    await expect(canvas.getByRole("button", { name: "Garden party" })).toHaveAttribute("aria-pressed", "true");
   },
 };
 

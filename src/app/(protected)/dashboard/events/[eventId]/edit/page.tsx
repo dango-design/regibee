@@ -15,7 +15,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ even
   // The phone app loads the same data (src/lib/events-page.ts).
   const data = await loadEventForm(eventId);
   if (!data?.event) notFound();
-  const { event, registries, linkedRegistries, exchange } = data;
+  const { event, registries, linkedRegistries, exchange, hasSignup } = data;
 
   return (
     // As wide as the Account page, for the section navigation on the left from lg.
@@ -35,6 +35,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ even
           registries={registries}
           linkedRegistries={linkedRegistries}
           exchange={exchange}
+          hasSignup={hasSignup}
         />
       </div>
     </div>

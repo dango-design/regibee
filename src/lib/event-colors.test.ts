@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { THEME_COLOR_PRESETS, contrast, markOn, normalizeThemeColor, themeColors } from "./event-colors.ts";
+import { THEME_COLOR_PRESETS, backdropColors, contrast, markOn, normalizeThemeColor, themeColors } from "./event-colors.ts";
 
 // The site's text colors (src/styles/theme.css): primary, secondary, tertiary.
 const TEXT = ["#231b18", "#4d4440", "#5e5652"];
@@ -98,4 +98,26 @@ test("the dark fill keeps the host's hue", () => {
   const { darkFill } = themeColors("#a0e4d4");
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(darkFill.slice(i, i + 2), 16));
   assert.ok(g > r && b > r, `${darkFill} should still be mint`);
+});
+
+test("every text color reads on a backdrop, in both modes", () => {
+  // The site's dark-mode text colors: primary, secondary, tertiary.
+  const darkText = ["#fdfaf6", "#dcd5cf", "#ada5a0"];
+  for (const color of SAMPLES) {
+    const { light, dark } = backdropColors(color);
+    for (const text of TEXT) {
+      assert.ok(contrast(text, light) >= 4.5, `${text} on ${light} (from ${color}) is ${contrast(text, light).toFixed(2)}`);
+    }
+    for (const text of darkText) {
+      assert.ok(contrast(text, dark) >= 4.5, `${text} on ${dark} (from ${color}) is ${contrast(text, dark).toFixed(2)}`);
+    }
+  }
+});
+
+test("a backdrop is paler than the band in the same color", () => {
+  for (const color of SAMPLES) {
+    const { light } = backdropColors(color);
+    const { fill } = themeColors(color);
+    assert.ok(contrast(light, "#000000") >= contrast(fill, "#000000"), `${light} should be at least as light as ${fill}`);
+  }
 });
