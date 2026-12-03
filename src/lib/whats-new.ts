@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-02",
+    size: "big",
+    icon: "palette",
+    title: "Calmer settings",
+    body: "Things you rarely change, like your birthday or a list's date, now show as plain rows. Tap one to change it. Who sees each part of your gift profile is the icon at the top of that part.",
+  },
+  {
     date: "2026-12-01",
     size: "small",
     title: "Your list's page now shows your note, sizes and likes, as guests see them",
