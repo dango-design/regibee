@@ -13,6 +13,7 @@ import { PaymentOptions } from "@/components/payment-methods-display";
 import { paymentNote } from "@/lib/payment-links";
 import { formatPrice } from "@/lib/money";
 import type { PaymentMethods } from "@/lib/types";
+import { midSentence } from "@/lib/registry-copy";
 
 interface CelebrationDialogProps {
   open: boolean;
@@ -131,7 +132,7 @@ export function CelebrationDialog({
               style={{ animation: "celebration-fade-in 0.5s ease-out 0.5s both" }}
             >
               <p className="text-sm font-medium text-primary">
-                {amount ? `Send ${formatPrice(amount)} to ${parentName}` : `Send it to ${parentName}`}
+                {amount ? `Send ${formatPrice(amount)} to ${midSentence(parentName)}` : `Send it to ${midSentence(parentName)}`}
               </p>
               <PaymentOptions
                 paymentMethods={paymentMethods}

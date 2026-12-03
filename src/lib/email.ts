@@ -43,6 +43,7 @@ import {
   type EventEmailDetails,
 } from "./email-templates";
 import { displayName, profilePath } from "./profile-link";
+import { honoreeDisplayName } from "./registry-copy";
 import {
   eventLocationText,
   formatEventDate,
@@ -234,10 +235,7 @@ async function getRegistryInfoForBuyer(opts: {
   const paymentMethods = pm && (pm.venmo || pm.paypal || pm.zelle) ? pm : undefined;
 
   return {
-    parentName:
-      registry.honoree_names ||
-      registry.parent_names ||
-      "The Registry Owner",
+    parentName: honoreeDisplayName(registry),
     registryTitle: registry.title,
     shippingAddress,
     paymentMethods,

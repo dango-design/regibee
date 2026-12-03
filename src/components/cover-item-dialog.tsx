@@ -29,6 +29,7 @@ import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { ItemPhotoPanel } from "@/components/item-image";
 import type { PaymentMethods } from "@/lib/types";
 import { formatPrice } from "@/lib/money";
+import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
 
 // Giving an item the owners already bought: the guest sends them its price,
 // then says so. Paying takes seconds and nothing ships, so the gift is saved
@@ -82,9 +83,9 @@ export function CoverItemDialog({
   item,
   availableToGift,
   paymentMethods,
-  parentName = "The Registry Owner",
+  parentName = LIST_OWNER,
   coverFlavor,
-  coverAction = "Give it by sending them the money for it.",
+  coverAction = "Gift it by covering the cost directly to them.",
   gift: giftProp = null,
   actions,
   initialStep,
@@ -243,7 +244,7 @@ export function CoverItemDialog({
         <section className="space-y-3" aria-labelledby="cover-pay-heading">
           <div className="rounded-lg bg-secondary px-4 py-3">
             <h3 id="cover-pay-heading" className="text-xs font-medium text-tertiary">
-              1. Send {parentName}
+              1. Send {midSentence(parentName)}
             </h3>
             {amount != null ? (
               <p className="text-2xl font-semibold text-primary">{formatPrice(amount)}</p>
@@ -276,7 +277,7 @@ export function CoverItemDialog({
 
         <section className="space-y-4" aria-labelledby="cover-tell-heading">
           <h3 id="cover-tell-heading" className="text-sm font-semibold text-primary">
-            2. Tell {parentName} it&apos;s from {fromWhom}
+            2. Tell {midSentence(parentName)} it&apos;s from {fromWhom}
           </h3>
           <Input
             label="Your Name"
@@ -351,7 +352,7 @@ export function CoverItemDialog({
         <DialogHeader className="pr-8">
           <DialogTitle>Undo your gift of the {item.title}?</DialogTitle>
           <DialogDescription>
-            It goes back on the list. Regibee doesn&apos;t move money, so ask {parentName} if you need it
+            It goes back on the list. Regibee doesn&apos;t move money, so ask {midSentence(parentName)} if you need it
             back.
           </DialogDescription>
         </DialogHeader>

@@ -62,6 +62,13 @@ export const UPDATES: Update[] = [
     body: "Give it a background, an arched or framed card and a font for its words. Arrange sections puts the RSVP, your message and the rest in the order you like.",
   },
   {
+    date: "2026-12-02",
+    size: "big",
+    icon: "palette",
+    title: "Calmer settings",
+    body: "Things you rarely change, like your birthday or a list's date, now show as plain rows. Tap one to change it. Who sees each part of your gift profile is the icon at the top of that part.",
+  },
+  {
     date: "2026-12-01",
     size: "small",
     title: "Your list's page now shows your note, sizes and likes, as guests see them",
