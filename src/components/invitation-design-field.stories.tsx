@@ -45,7 +45,8 @@ export const Customizing: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Customize" }));
     const patterns = within(canvas.getByRole("group", { name: "Pattern" }));
     await expect(patterns.getByRole("button", { name: "Confetti" })).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.getByRole("button", { name: "Playful" })).toHaveAttribute("aria-pressed", "true");
+    const nameFonts = within(canvas.getByRole("group", { name: "Font for the name" }));
+    await expect(nameFonts.getByRole("button", { name: "Playful" })).toHaveAttribute("aria-pressed", "true");
     // Changing one part leaves the style.
     await userEvent.click(patterns.getByRole("button", { name: "Balloons" }));
     await expect(styles.getByRole("button", { name: "Confetti" })).toHaveAttribute("aria-pressed", "false");
