@@ -1,6 +1,8 @@
 import { ExternalLink, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ExchangeGiftee } from "@/lib/events";
+import { SECTION_CARD } from "@/lib/invitation-style";
+import { cx } from "@/lib/utils/cx";
 
 /**
  * Who a guest drew in the gift exchange, on their own RSVP link. Nobody else
@@ -19,7 +21,7 @@ export function SecretSantaCard({
   wishlistHref: string | null;
 }) {
   return (
-    <section aria-labelledby="santa-heading" className="flex flex-col gap-4 rounded-2xl border-2 border-mint-500 bg-mint-50 dark:bg-mint-500/10 p-5">
+    <section aria-labelledby="santa-heading" className={cx("flex flex-col gap-4 rounded-2xl border-2 border-mint-500 bg-mint-50 p-5 dark:bg-mint-500/10", SECTION_CARD)}>
       <div className="flex items-start gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary">
           <Gift aria-hidden="true" className="size-5 text-mint-800 dark:text-mint-300" />

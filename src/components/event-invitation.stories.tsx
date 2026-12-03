@@ -807,6 +807,28 @@ export const ArchedOnBackdropDark: Story = {
   parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
 };
 
+/**
+ * The sections on one sheet with a shadow, nearly solid, on a lavender
+ * background. The band has no icon.
+ */
+export const SheetOnBackdrop: Story = {
+  ...ArchedOnBackdrop,
+  args: {
+    event: {
+      ...archedEvent,
+      design: {
+        backdrop: "lavender",
+        icon: "none",
+        section_layout: "sheet",
+        section_opacity: 85,
+        section_border: "shadow",
+      },
+    },
+    replyCta: "RSVP",
+  },
+  play: undefined,
+};
+
 /** The host turned off the countdown. */
 export const NoCountdown: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
