@@ -27,6 +27,7 @@ import { formatPrice } from "@/lib/format";
 import { useConfirmGift, useReleaseGift, useReserveItem, type EventLink } from "@/lib/public-list-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
+import { midSentence } from "@shared/registry-copy";
 
 export type GiftStep = "reserve" | "already" | "buy" | "confirm" | "notyet" | "done" | "release" | "details";
 
@@ -207,13 +208,13 @@ export function GiftSheet({
   let content: ReactNode = null;
 
   if (step === "reserve" || step === "already") {
-    title = step === "reserve" ? `Gift the ${item.title}` : `Tell ${parentName} you bought it`;
+    title = step === "reserve" ? `Gift the ${item.title}` : `Tell ${midSentence(parentName)} you bought it`;
     content = (
       <>
         <Text variant="callout" tone="secondary">
           {step === "reserve"
             ? registryStoreName
-              ? `It's on ${parentName}'s ${registryStoreName} registry, so the store has their address.`
+              ? `It's on ${midSentence(parentName)}'s ${registryStoreName} registry, so the store has their address.`
               : "Reserve it so nobody else buys it."
             : `They'll see it's from ${fromWhom}.`}
         </Text>
@@ -276,7 +277,7 @@ export function GiftSheet({
     );
   } else if (step === "buy") {
     const copyAndGo = !registryStoreName && Boolean(address) && Boolean(item.external_url);
-    title = registryStoreName || !address ? (shopName ? `Buy it at ${shopName}` : "Buy it") : `Ship it to ${parentName}`;
+    title = registryStoreName || !address ? (shopName ? `Buy it at ${shopName}` : "Buy it") : `Ship it to ${midSentence(parentName)}`;
     content = (
       <>
         {until ? (
@@ -304,7 +305,7 @@ export function GiftSheet({
           <Text variant="callout" tone="secondary">
             {prefill?.secretGiver
               ? "No shipping address yet. Bring it to the gift exchange, or ask the host."
-              : `No shipping address yet. Ask ${parentName} where to send it.`}
+              : `No shipping address yet. Ask ${midSentence(parentName)} where to send it.`}
           </Text>
         ) : null}
         {!registryStoreName ? shipTo(!copyAndGo) : null}
