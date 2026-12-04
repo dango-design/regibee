@@ -281,6 +281,10 @@ export const LeavingWithUnsavedChanges: Story = {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
     await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
     await expect(dialog.getByRole("button", { name: "Leave" })).toBeInTheDocument();
+    // Clicking Cancel scrolled the page to its end. Back at the top, the
+    // picture shows the dialog over the start of the page, not its last screen.
+    window.scrollTo(0, 0);
+    await settle();
   },
 };
 
