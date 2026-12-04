@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { leadsTo } from "@/stories/flows/flow-edges";
 import { DemoPublicRegistry } from "./_components/demo-public-registry";
 import { demoPageParameters, withDemoToday } from "./story-today";
 
@@ -12,7 +13,13 @@ export default meta;
 type Story = StoryObj<typeof DemoPublicRegistry>;
 
 // Remi & Max's baby registry, which /demo shows.
-export const Default: Story = { args: { slug: "remi-and-max" } };
+export const Default: Story = {
+  args: { slug: "remi-and-max" },
+  parameters: leadsTo(
+    { to: "components-reserveitemdialog--reserve", via: "Gift this" },
+    { to: "components-reserveitemdialog--reserve-on-store-registry", via: "Gift this, on an item from their Amazon registry" },
+  ),
+};
 
 // A personal registry: Max's birthday wishlist.
 export const BirthdayWishlist: Story = { args: { slug: "max-turns-30" } };

@@ -409,6 +409,13 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - Changes merged while Chromatic is paused get no snapshot. When it resumes, `onlyChanged` only captures stories affected by later commits, so those stories may keep their old baselines until a later PR touches them, and that PR's build then shows the earlier changes too.
 - Storybook can't render async server components. Put a page's markup in a plain component and write the story for that. The landing page works this way.
 
+## Flow canvas (prototype)
+
+- The story "Flows/Canvas" (`src/stories/flows/`) draws a user flow from real stories: a saved path left to right, and, for any screen you click, the other ways out of it. You can follow a branch, drag screens around, and drag a story from the list into the flow. "Copy flow" gives the steps to paste into `flows.ts`, where the saved flows live.
+- A story says where it leads with `leadsTo` (`src/stories/flows/flow-edges.ts`) in its parameters: the other story's id, the button or link in the page's words, and whether it's a click, an email or something that happens later. List the likeliest way out first. Only the gift dialog's stories, the gift and RSVP emails, two invitation stories and the guest registry page have links so far.
+- The canvas shows each story's picture from Story screenshots as accepted on `main`, read from GitHub. A story with no picture loads live, one at a time. Live stories are slow under `npm run storybook` and fast in a built Storybook.
+- It's a tool, not a state of the app, so it's the one story file with no snapshot.
+
 ## Story screenshots
 
 - `.github/workflows/story-screenshots.yml` takes a screenshot of every story with Playwright and compares it with its baseline, a PNG in `story-screenshots/baselines`. It does what Chromatic's UI Tests do, with no snapshot limit, so it keeps testing while Chromatic is paused. [story-screenshots/README.md](story-screenshots/README.md) covers how it works.
