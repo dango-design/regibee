@@ -485,7 +485,8 @@ export const FollowingGuests: Story = {
 
 // Everyone's been sent the invitation. Of those who haven't replied, Fiyero
 // viewed his invitation, Chistery opened the email, Avaric's email was
-// delivered, Pfannee's bounced (her address has a typo), and Shiz was texted it and viewed it.
+// delivered, Pfannee's bounced twice (her address has a typo), so Regibee
+// stopped emailing it, and Shiz was texted it and viewed it.
 const nudgeGuests = [
   ...sampleGuests
     .filter((g) => g.id !== "g6" && g.id !== "g7")
@@ -524,8 +525,10 @@ const nudgeGuests = [
     id: "g11",
     name: "Pfannee Ama",
     email: "pfannee@exmaple.com",
-    reminded_at: null,
-    email_bounced_at: "2026-02-03T18:01:00Z",
+    reminded_at: "2026-02-10T18:00:00Z",
+    email_bounced_at: "2026-02-10T18:01:00Z",
+    email_bounces: 2,
+    email_stopped: true,
     first_opened_at: null,
   },
   {
@@ -543,7 +546,7 @@ const nudgeGuests = [
 /**
  * Under "No reply", how far each guest got: viewed the invitation, opened
  * the email, delivered, or bounced. A texted guest counts once they open
- * their link.
+ * their link. An address Regibee stopped emailing shows "Email stopped".
  */
 export const HowFarTheyGot: Story = {
   args: { guests: nudgeGuests },
@@ -569,7 +572,25 @@ export const EmailBounced: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "No reply (5)" }));
     await userEvent.click(canvas.getByRole("button", { name: "Email bounced (1)" }));
     await expect(canvas.getByText("Pfannee Ama")).toBeInTheDocument();
+    await expect(canvas.getByText("Email stopped")).toBeInTheDocument();
     await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * Pfannee's address bounced twice in a row, so Regibee stopped emailing it.
+ * Her details say so, and the timeline counts the bounces.
+ */
+export const EmailStopped: Story = {
+  args: { guests: nudgeGuests },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Pfannee Ama" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(
+      dialog.getByText("Emails to this address bounced twice, so Regibee stopped sending to it. Check the address."),
+    ).toBeInTheDocument();
+    await expect(dialog.getByText(/Email bounced twice/)).toBeInTheDocument();
   },
 };
 
@@ -614,18 +635,20 @@ export const FilteredByTag: Story = {
 /**
  * "Remind everyone who hasn't replied": the invitation again, with a note
  * the host can change. Shiz has no email address, so the host texts them.
+ * Pfannee's address bounced twice, so she's left out.
  */
 export const RemindingEveryone: Story = {
   args: { guests: nudgeGuests },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Remind 4" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 3" }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("heading", { name: "Remind everyone who hasn't replied" })).toBeInTheDocument();
     await expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue(
       "Hope you can make it! Let me know if you can come.",
     );
     await expect(dialog.getByText(/1 more has no email address/)).toBeInTheDocument();
+    await expect(dialog.getByText("1 more won't get it: their email bounced twice.")).toBeInTheDocument();
     await expect(args.actions?.sendReminders).not.toHaveBeenCalled();
   },
 };
@@ -636,10 +659,10 @@ export const SendingReminders: Story = {
   args: { guests: nudgeGuests },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Remind 4" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 3" }));
     const dialog = within(await screen.findByRole("dialog"));
     await fill(dialog.getByRole("textbox", { name: "Note" }), "Can you make it Saturday?");
-    await userEvent.click(dialog.getByRole("button", { name: "Send 4 reminders" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Send 3 reminders" }));
     await expect(args.actions?.sendReminders).toHaveBeenCalledWith(sampleEvent.id, { note: "Can you make it Saturday?" });
   },
 };

@@ -50,6 +50,7 @@ import {
 } from "@/lib/events";
 import { partyLimitFor } from "@/lib/event-rsvp-rules";
 import { canEmail, emailLabel } from "@/lib/guest-emails";
+import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
@@ -235,7 +236,7 @@ function seenTitle(guest: EventGuest, state: SeenState): string | undefined {
     steps.push(`Last viewed ${formatShortDate(guest.last_opened_at)}`);
   }
   if (state === "email_opened") steps.push(EMAIL_OPEN_HINT);
-  if (state === "bounced") steps.push("Check the email address, then send it again.");
+  if (state === "bounced") steps.push(bounceNote(guest) ?? "Check the email address, then send it again.");
   return steps.length > 0 ? steps.join("\n") : undefined;
 }
 
@@ -388,9 +389,12 @@ export function EventGuestManager({
   // Matches sendEventInvites: guests who already replied, including people
   // who added themselves from the event link, don't need the invitation. A
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
-  const uninvited = guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending");
+  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  const emailable = (g: EventGuest) => canEmail(g) && !g.email_stopped;
+  const uninvited = guests.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
   // Matches sendEventReminders (src/lib/event-updates.ts).
-  const remindable = remindableGuests(guests, now, canEmail);
+  const remindable = remindableGuests(guests, now, emailable);
+  const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
   const unremindable = unremindableGuests(guests, canEmail).length;
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
@@ -1025,6 +1029,7 @@ export function EventGuestManager({
         <RemindDialog
           count={remindable.length}
           withoutEmail={unremindable}
+          stopped={remindStopped}
           replyToEmail={replyToEmail}
           onSend={async (note) => {
             const result = await actions.sendReminders(eventId, { note });
@@ -1158,7 +1163,7 @@ function GuestRow({
               className={cx("rounded-full px-2 py-0.5 text-xs font-medium", SEEN_STYLES[opened])}
               title={seenTitle(guest, opened)}
             >
-              {SEEN_LABELS[opened]}
+              {opened === "bounced" && guest.email_stopped ? STOPPED_LABEL : SEEN_LABELS[opened]}
             </span>
           )}
           {hasExchange && guest.in_exchange && (
@@ -1233,6 +1238,7 @@ function GuestRow({
 function RemindDialog({
   count,
   withoutEmail,
+  stopped = 0,
   replyToEmail,
   onSend,
   onClose,
@@ -1240,6 +1246,8 @@ function RemindDialog({
   count: number;
   /** Invited guests who haven't replied and have no email address. */
   withoutEmail: number;
+  /** Guests who'd get it, but whose address Regibee stopped emailing after it bounced. */
+  stopped?: number;
   replyToEmail: string | null;
   /** Sends it, and returns an error to show or null. */
   onSend: (note: string) => Promise<string | null>;
@@ -1283,6 +1291,7 @@ function RemindDialog({
               instead.
             </p>
           )}
+          {stopped > 0 && <p className="text-sm text-tertiary">{stoppedNotice(stopped)}</p>}
           {error && (
             <p role="alert" className="text-sm text-error-primary">
               {error}
@@ -1582,9 +1591,7 @@ function GuestDialog({
         <DialogHeader>
           <DialogTitle>{guest.name}</DialogTitle>
           <DialogDescription>{guestSteps(guest)}</DialogDescription>
-          {seenState(guest) === "bounced" && (
-            <p className="text-sm text-error-primary">The last email bounced. Check the address, then send it again.</p>
-          )}
+          {bounceNote(guest) && <p className="text-sm text-error-primary">{bounceNote(guest)}</p>}
           {seenState(guest) === "email_opened" && <p className="text-sm text-tertiary">{EMAIL_OPEN_HINT}</p>}
         </DialogHeader>
         <div className="flex flex-col gap-4">

@@ -1,5 +1,7 @@
 import { getMailer, sendEmail } from "./mailer";
 import { supabaseAdmin } from "./supabase-admin";
+import { withoutStopped } from "./email-bounces-server";
+import { guestEmailTags } from "./email-tracking";
 import { formatEventDate, type EventDetails, type EventGuest, type GiftExchange } from "./events";
 import { coHostInviteHtml, eventHandedOffHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
@@ -192,8 +194,12 @@ export async function sendExchangeAssignments(opts: {
     return { url, title: regibee.title };
   };
 
-  const emails = opts.pairs.map(({ giver, giftee }) => ({
+  // An address that bounced too often is skipped (src/lib/email-bounces.ts).
+  // The giver still sees their name on their own invitation link.
+  const pairs = await withoutStopped(opts.event, opts.pairs, ({ giver }) => giver.email);
+  const emails = pairs.map(({ giver, giftee }) => ({
     from: fromHost(opts.hostName),
+    tags: guestEmailTags(opts.event.id),
     to: TEST_RECIPIENT_OVERRIDE || giver.email,
     ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
     subject:
