@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   audienceCounts,
   cancellationRecipients,
+  changeAudienceCounts,
+  changeAudienceStopped,
+  skippedForBounces,
   changePromptTitle,
   changeSendLabel,
   cleanReminderNote,
@@ -166,9 +169,9 @@ test("a message goes only to the guests in the audience with an email address", 
 
 test("the counts say how many are in each audience and how many get the email", () => {
   const counts = audienceCounts(listed);
-  assert.deepEqual(counts.pending, { total: 3, emailed: 2 });
-  assert.deepEqual(counts.going, { total: 1, emailed: 1 });
-  assert.deepEqual(counts.not_declined, { total: 7, emailed: 6 });
+  assert.deepEqual(counts.pending, { total: 3, emailed: 2, stopped: 0 });
+  assert.deepEqual(counts.going, { total: 1, emailed: 1, stopped: 0 });
+  assert.deepEqual(counts.not_declined, { total: 7, emailed: 6, stopped: 0 });
   assert.deepEqual(Object.keys(counts), Object.keys(MESSAGE_AUDIENCES));
 });
 
@@ -265,4 +268,30 @@ test("a cancellation skips requests to join, waiting or declined", () => {
     sent.map((g) => g.rsvp_status),
     ["yes", "waitlist"],
   );
+});
+
+test("guests whose address Regibee stopped emailing get no message, change notice or cancellation, and are counted apart", () => {
+  const guests = [
+    { id: "a", email: "a@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "b", email: "b@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
+    { id: "c", email: null, rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "d", email: "d@example.com", rsvp_status: "no", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
+  ];
+  assert.deepEqual(
+    messageRecipients(guests, "going").map((g) => g.id),
+    ["a"],
+  );
+  assert.deepEqual(audienceCounts(guests).going, { total: 3, emailed: 1, stopped: 1 });
+  assert.deepEqual(changeAudienceCounts(guests), { going_maybe: 1, not_declined: 1, everyone: 1 });
+  assert.deepEqual(changeAudienceStopped(guests), { going_maybe: 1, not_declined: 1, everyone: 2 });
+
+  const event = { event_date: null, time_zone: null };
+  assert.deepEqual(
+    cancellationRecipients(event, guests).map((g) => g.id),
+    ["a"],
+  );
+  // The guest who said no wouldn't get the cancellation anyway.
+  assert.equal(skippedForBounces(guests, (list) => cancellationRecipients(event, list)), 1);
+  // Without email_stopped, as before, everyone with an address counts.
+  assert.equal(skippedForBounces([{ email: "x@example.com" }], (list) => list), 0);
 });

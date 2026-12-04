@@ -9,6 +9,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 import { cancellationNotice } from "@shared/event-updates";
+import { stoppedNotice } from "@shared/email-bounces";
 
 import { Icon } from "@/components/icon";
 import { Button, Field, haptic, Text } from "@/components/ui";
@@ -22,12 +23,15 @@ export function CancelEventDialog({
   onClose,
   eventId,
   cancellationCount,
+  cancellationStopped = 0,
 }: {
   visible: boolean;
   onClose: () => void;
   eventId: string;
   /** How many guests get the "cancelled" email (cancellationRecipients). */
   cancellationCount: number;
+  /** How many more would get it but for addresses Regibee stopped emailing. */
+  cancellationStopped?: number;
 }) {
   const theme = useTheme();
   const { run } = useRunEventAction();
@@ -67,6 +71,7 @@ export function CancelEventDialog({
   const message = [
     "The invitation stays up and says it's cancelled. RSVPs and reminders stop.",
     cancellationNotice(cancellationCount),
+    stoppedNotice(cancellationStopped, cancellationCount),
   ]
     .filter(Boolean)
     .join(" ");

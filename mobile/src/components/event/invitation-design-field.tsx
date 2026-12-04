@@ -207,53 +207,34 @@ function OpacityStepper({ value, onChange }: { value: number; onChange: (value: 
   );
 }
 
-export function InvitationDesignField({
+/**
+ * The invitation's top in the host's look: the band with its icon and the
+ * event's name, on the background with two sections when there is one. The
+ * field shows it over the styles, and the event form beside its "Design
+ * invitation" button.
+ */
+export function InvitationTopPreview({
   eventType,
   title,
   value,
-  onChange,
   design,
-  onDesignChange,
-  hasPicture,
 }: {
   eventType: EventType;
-  /** The event's name, for the preview. */
   title: string;
   value: InvitationDesign;
-  onChange: (value: InvitationDesign) => void;
-  /** The rest of the design: the background, the band's shape and frame, the font of its other words and the countdown. */
   design: EventDesign;
-  onDesignChange: (design: EventDesign) => void;
-  /** The host uploaded a picture, which shows instead of the band. */
-  hasPicture: boolean;
 }) {
   const theme = useTheme();
-  // A design of the host's own starts with Customize open, so they see what they picked.
-  const chosenStyle = matchingStyle(value, design);
-  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
-  // The styles that suit the event come first. The rest wait behind "More
-  // styles", unless the chosen one is among them.
-  const allStylesList = stylesFor(eventType);
-  const [allStyles, setAllStyles] = useState(
-    () => Boolean(chosenStyle) && allStylesList.indexOf(chosenStyle!) >= STYLES_SHOWN
-  );
-  const shownStyles = allStyles ? allStylesList : allStylesList.slice(0, STYLES_SHOWN);
   const colors = useInvitationColors(value.color, eventType);
-  const patterns = eventPatternsFor(eventType);
   const backdrop = backdropFor(eventBackdrop(design, value.color, eventType), theme.dark);
   const iconId = bandIcon(design, eventType);
-  const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
-
   return (
-    <View style={{ gap: spacing.md }}>
-      <Label hint={hasPicture ? "Guests see your picture instead of this top, on your background." : undefined}>Look</Label>
-
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel="Preview of the invitation's top"
-        style={backdrop ? { backgroundColor: backdrop, padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border } : null}
-      >
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel="Preview of the invitation's top"
+      style={backdrop ? { backgroundColor: backdrop, padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border } : null}
+    >
       <BandCard
         fill={colors.fill}
         ink={colors.ink}
@@ -279,7 +260,62 @@ export function InvitationDesignField({
           </SectionSurfaceProvider>
         </View>
       ) : null}
-      </View>
+    </View>
+  );
+}
+
+export function InvitationDesignField({
+  eventType,
+  title,
+  value,
+  onChange,
+  design,
+  onDesignChange,
+  hasPicture,
+  hideLabel = false,
+}: {
+  eventType: EventType;
+  /** The event's name, for the preview. */
+  title: string;
+  value: InvitationDesign;
+  onChange: (value: InvitationDesign) => void;
+  /** The rest of the design: the background, the band's shape and frame, the font of its other words and the countdown. */
+  design: EventDesign;
+  onDesignChange: (design: EventDesign) => void;
+  /** The host uploaded a picture, which shows instead of the band. */
+  hasPicture: boolean;
+  /** The invitation designer heads the field "Look" itself. */
+  hideLabel?: boolean;
+}) {
+  const theme = useTheme();
+  // A design of the host's own starts with Customize open, so they see what they picked.
+  const chosenStyle = matchingStyle(value, design);
+  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
+  // The styles that suit the event come first. The rest wait behind "More
+  // styles", unless the chosen one is among them.
+  const allStylesList = stylesFor(eventType);
+  const [allStyles, setAllStyles] = useState(
+    () => Boolean(chosenStyle) && allStylesList.indexOf(chosenStyle!) >= STYLES_SHOWN
+  );
+  const shownStyles = allStyles ? allStylesList : allStylesList.slice(0, STYLES_SHOWN);
+  const colors = useInvitationColors(value.color, eventType);
+  const patterns = eventPatternsFor(eventType);
+  const iconId = bandIcon(design, eventType);
+  const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      {hideLabel ? (
+        hasPicture ? (
+          <Text variant="footnote" tone="tertiary">
+            Guests see your picture instead of this top, on your background.
+          </Text>
+        ) : null
+      ) : (
+        <Label hint={hasPicture ? "Guests see your picture instead of this top, on your background." : undefined}>Look</Label>
+      )}
+
+      <InvitationTopPreview eventType={eventType} title={title} value={value} design={design} />
 
       <View accessibilityLabel="Style" style={styles.grid}>
         {shownStyles.map((style) => {

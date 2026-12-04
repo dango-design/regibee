@@ -36,16 +36,18 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { EditEventSection } from "@shared/edit-event-sections";
-import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, type EventDesign } from "@shared/event-design";
+import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, matchingStyle, type EventDesign } from "@shared/event-design";
 import { JOIN_MODES, MAX_CAPACITY, joinMode, type JoinMode } from "@shared/event-rsvp-rules";
 import {
   CHANGE_AUDIENCES,
   CHANGE_AUDIENCE_ORDER,
   changePromptTitle,
   changeSendLabel,
+  dateIn,
   type ChangeAudience,
   type PendingChange,
 } from "@shared/event-updates";
+import { stoppedNotice } from "@shared/email-bounces";
 import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
@@ -88,11 +90,13 @@ import {
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
-import { InvitationDesignField } from "@/components/event/invitation-design-field";
+import { InvitationDesignField, InvitationTopPreview } from "@/components/event/invitation-design-field";
+import { InvitationStudio } from "@/components/event/invitation-studio";
 import { InvitationSectionsField } from "@/components/event/invitation-sections-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { Icon } from "@/components/icon";
+import { InvitationPreview } from "@/components/invitation/invitation-preview";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { StepCard, StepFooter, useSteps } from "@/components/steps";
 import {
@@ -339,6 +343,8 @@ function EventForm({
   const [titleFont, setTitleFont] = useState(data.event?.title_font ?? DEFAULT_TITLE_FONT);
   // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
   const [layout, setLayout] = useState<EventDesign>(() => eventDesign(data.event?.design));
+  // The invitation designer, which fills the screen (InvitationStudio).
+  const [studioOpen, setStudioOpen] = useState(false);
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -479,6 +485,17 @@ function EventForm({
     ]);
   };
 
+  // The look's name for the Invitation step and section: a style's, or "Custom look".
+  const look = { color: themeColor, pattern: headerPattern, font: titleFont };
+  const chosenStyle = matchingStyle(look, layout);
+  const defaultLook = eventDesign(null);
+  const customLook =
+    Boolean(themeColor) ||
+    headerPattern !== DEFAULT_EVENT_PATTERN ||
+    titleFont !== DEFAULT_TITLE_FONT ||
+    (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom look" : "";
+
   // ── A new event's steps (@shared/event-steps) ────────────────
 
   const stepValues: EventStepValues = {
@@ -496,6 +513,7 @@ function EventForm({
     exchangeKind: kind,
     budget,
     hasPicture: Boolean(shownImage),
+    lookLabel,
     hostedBy,
     message,
     maxPartySize,
@@ -869,6 +887,7 @@ function EventForm({
       }}
       design={layout}
       onDesignChange={setLayout}
+      hideLabel
     />
   );
 
@@ -887,6 +906,147 @@ function EventForm({
       allowComments={allowComments}
       onAllowCommentsChange={setAllowComments}
     />
+  );
+
+  /** A heading over each group of the designer's controls. */
+  const studioGroup = (heading: string, children: ReactNode) => (
+    <View style={{ gap: spacing.md }}>
+      <Text variant="headline" accessibilityRole="header">
+        {heading}
+      </Text>
+      {children}
+    </View>
+  );
+
+  // The invitation designer's controls: everything that changes how the
+  // invitation looks. The preview shows each change as it's made.
+  const invitationControls = (
+    <>
+      {studioGroup("Look", designField)}
+      {studioGroup("Picture", pictureField)}
+      {studioGroup(
+        "Words",
+        <>
+          <Field
+            label="Event name"
+            value={title}
+            onChangeText={(value) => {
+              setTitle(value);
+              if (value.trim()) setTitleError(false);
+            }}
+            maxLength={120}
+            placeholder={typeOption.titlePlaceholder}
+            autoCapitalize="words"
+          />
+          <Field
+            label="Hosted by (optional)"
+            value={hostedBy}
+            onChangeText={setHostedBy}
+            maxLength={120}
+            placeholder='e.g., "Aunt Linda & Grandma Jo"'
+            autoCapitalize="words"
+          />
+          <Field
+            label="Message to guests (optional)"
+            value={message}
+            onChangeText={setMessage}
+            maxLength={2000}
+            multiline
+            placeholder="Parking, dress code, what to bring: anything guests should know."
+          />
+        </>,
+      )}
+      {studioGroup("Sections", sectionsField)}
+    </>
+  );
+
+  const hidesAddress = hidesAddressUntilSignup(eventType);
+  const studio = (
+    <InvitationStudio
+      visible={studioOpen}
+      onClose={() => setStudioOpen(false)}
+      controls={invitationControls}
+      preview={() => (
+        <InvitationPreview
+          // The event as guests will see it, from what the form holds now.
+          event={{
+            event_type: eventType,
+            title,
+            hosted_by: hostedBy.trim() || null,
+            event_date: eventDate || null,
+            start_time: startTime || null,
+            end_time: endTime || null,
+            time_zone: timeZone || null,
+            location_name: hidesAddress ? null : locationName.trim() || null,
+            location_address: hidesAddress ? null : locationAddress.trim() || null,
+            location_place_id: locationPlaceId,
+            message: message.trim() || null,
+            image_url: shownImage,
+            rsvp_by: rsvpBy || null,
+            gift_note: giftNote.trim() || null,
+            theme_color: themeColor || null,
+            video_url: hidesAddress ? null : videoUrl.trim() || null,
+            header_pattern: headerPattern,
+            title_font: titleFont,
+            design: designToSend(data.event?.design, layout),
+          }}
+          registries={linked.map((r) => ({ title: r.title, slug: r.id, honoree: r.honoree ?? null }))}
+          exchange={
+            exchangeOn
+              ? {
+                  kind,
+                  budget: budget.trim() || null,
+                  draw_by: drawBy || null,
+                  mailed,
+                  drawn_at: exchange?.drawn_at ?? null,
+                  address_audience: addresses,
+                }
+              : null
+          }
+          rsvp={{
+            openRsvp,
+            askToJoin: join === "ask",
+            maxPartySize,
+            askKids,
+            questions,
+            mealTrain: hidesAddress,
+          }}
+          showGuestList={showGuestList}
+          allowComments={allowComments}
+          today={dateIn(timeZone || null)}
+        />
+      )}
+    />
+  );
+
+  /** In the form, the invitation is a small picture of it with a button that opens the designer. */
+  const invitationSummary = (
+    <View style={{ gap: spacing.md }}>
+      {shownImage ? (
+        <Image
+          source={{ uri: shownImage }}
+          style={{ width: "100%", height: 200, borderRadius: radius.md }}
+          contentFit="contain"
+          transition={150}
+          accessibilityLabel="Invitation picture"
+          accessibilityIgnoresInvertColors
+        />
+      ) : (
+        <InvitationTopPreview eventType={eventType} title={title} value={look} design={layout} />
+      )}
+      {lookLabel && !shownImage ? (
+        <Text variant="footnote" tone="secondary">
+          {lookLabel}
+        </Text>
+      ) : null}
+      <Button
+        title="Design invitation"
+        icon="palette"
+        variant={editing ? "secondary" : "primary"}
+        size="medium"
+        onPress={() => setStudioOpen(true)}
+      />
+    </View>
   );
 
   const videoField = (
@@ -1193,7 +1353,6 @@ function EventForm({
     ) : null;
 
   if (!editing) {
-    const hidesAddress = hidesAddressUntilSignup(eventType);
     // Each step's card. They show in the order of newEventSteps
     // (src/lib/event-steps.ts), which puts gifts last for occasions without them.
     const stepCards: Record<EventStepId, ReactNode> = {
@@ -1259,25 +1418,7 @@ function EventForm({
       ),
       invitation: (
         <StepCard {...stepCard("invitation")}>
-          {pictureField}
-          {designField}
-          <Field
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChangeText={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            autoCapitalize="words"
-          />
-          <Field
-            label="Message to guests (optional)"
-            value={message}
-            onChangeText={setMessage}
-            maxLength={2000}
-            multiline
-            placeholder="Parking, dress code, what to bring: anything guests should know."
-          />
-          {sectionsField}
+          {invitationSummary}
           <StepFooter label={footerLabel("invitation")} onPress={() => finish("invitation")} primary={stepInfo.invitation.hasContent} />
         </StepCard>
       ),
@@ -1328,6 +1469,7 @@ function EventForm({
           <Button title="Create event" onPress={() => void submit()} loading={saving} />
         </KeyboardFooter>
         {sheets}
+        {studio}
       </>
     );
   }
@@ -1360,10 +1502,9 @@ function EventForm({
           title="Invitation"
           onLayout={(event) => sectionLayout("invitation", event)}
         >
-          {pictureField}
-          {designField}
-          {sectionsField}
+          {invitationSummary}
         </Group>
+        {studio}
 
         <Group title="When" onLayout={(event) => sectionLayout("when", event)}>
           <DateField label="Date" value={eventDate || null} onChange={(value) => setEventDate(value ?? "")} />
@@ -1466,7 +1607,14 @@ function EventForm({
           onClose={() => setAskingAboutChange(false)}
           onCancel={() => router.back()}
           cancelLabel="Don't send"
-          title={`${changePromptTitle(pendingChange.parts)} Your changes are saved.`}
+          title={[
+            `${changePromptTitle(pendingChange.parts)} Your changes are saved.`,
+            // Guests whose address bounced too often aren't emailed, whichever
+            // choice is picked (@shared/email-bounces). "Everyone" holds them all.
+            stoppedNotice(pendingChange.stopped?.everyone ?? 0, 0),
+          ]
+            .filter(Boolean)
+            .join(" ")}
           choices={CHANGE_AUDIENCE_ORDER.map((audience) => ({
             key: audience,
             label: CHANGE_AUDIENCES[audience].label,

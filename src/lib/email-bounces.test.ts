@@ -39,4 +39,7 @@ test("send dialogs count the guests they skip", () => {
   assert.equal(stoppedNotice(0), "");
   assert.equal(stoppedNotice(1), "1 more won't get it: their email bounced twice.");
   assert.equal(stoppedNotice(3), "3 more won't get it: their emails bounced twice.");
+  assert.equal(stoppedNotice(1, 0), "1 guest won't be emailed: their address bounced twice.");
+  assert.equal(stoppedNotice(2, 0), "2 guests won't be emailed: their addresses bounced twice.");
+  assert.equal(stoppedNotice(2, 4), "2 more won't get it: their emails bounced twice.");
 });

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Gift, ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import { Eye, Gift, ImagePlus, Loader2, Palette, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -40,8 +40,17 @@ import type { PendingChange } from "@/lib/event-updates";
 import { ChangeNoticeDialog } from "@/components/change-notice-dialog";
 import { cx } from "@/lib/utils/cx";
 import { OccasionChoices, OccasionField } from "@/components/occasion-field";
-import { InvitationDesignField, type InvitationDesign } from "@/components/invitation-design-field";
-import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, type EventDesign } from "@/lib/event-design";
+import { InvitationDesignField, InvitationTopPreview, type InvitationDesign } from "@/components/invitation-design-field";
+import {
+  DEFAULT_EVENT_PATTERN,
+  DEFAULT_TITLE_FONT,
+  designToSend,
+  eventDesign,
+  matchingStyle,
+  type EventDesign,
+} from "@/lib/event-design";
+import { InvitationStudio } from "@/components/invitation-studio";
+import { InvitationPreview } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
@@ -145,16 +154,21 @@ export interface EventFormProps {
    * but nothing in it can be changed or saved. The section links stay.
    */
   readOnly?: boolean;
+  /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
+  today?: string;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
 function Section({
   id,
   title,
+  readOnly,
   children,
 }: {
   id: EditEventSection;
   title: string;
+  /** The support pages: nothing in the section works. */
+  readOnly?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -166,7 +180,9 @@ function Section({
       <SectionTitle sectionId={id} className="text-md font-semibold text-primary">
         {title}
       </SectionTitle>
-      <div className="mt-4 flex flex-col gap-4">{children}</div>
+      <div className="mt-4 flex flex-col gap-4" inert={readOnly}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -187,6 +203,7 @@ export function EventForm({
   setImageAction = setEventImage,
   uploadImage = uploadEventImage,
   readOnly,
+  today,
 }: EventFormProps) {
   const router = useRouter();
   const editing = Boolean(eventId);
@@ -243,6 +260,8 @@ export function EventForm({
   });
   // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
   const [layout, setLayout] = useState<EventDesign>(() => eventDesign(initial.design));
+  // The invitation designer, which fills the screen (InvitationStudio).
+  const [studioOpen, setStudioOpen] = useState(false);
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -357,6 +376,16 @@ export function EventForm({
   // The steps and what they say are shared with the phone app (src/lib/event-steps.ts).
   // Editing an event shows every section at once instead.
   const hidesAddress = hidesAddressUntilSignup(eventType);
+  // The look's name for the Invitation step and section: a style's, or "Custom look".
+  const look = { color: themeColor, ...design };
+  const chosenStyle = matchingStyle(look, layout);
+  const defaultLook = eventDesign(null);
+  const customLook =
+    Boolean(themeColor) ||
+    design.pattern !== DEFAULT_EVENT_PATTERN ||
+    design.font !== DEFAULT_TITLE_FONT ||
+    (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom look" : "";
   const stepValues: EventStepValues = {
     eventType,
     title,
@@ -372,6 +401,7 @@ export function EventForm({
     exchangeKind: kind,
     budget,
     hasPicture: Boolean(shownImage),
+    lookLabel,
     hostedBy,
     message,
     maxPartySize: Number(maxPartySize),
@@ -731,6 +761,9 @@ export function EventForm({
       }}
       design={layout}
       onDesignChange={setLayout}
+      // The designer shows the whole invitation beside the controls on a wide screen.
+      previewClassName="lg:hidden"
+      hideLabel
     />
   );
 
@@ -749,6 +782,147 @@ export function EventForm({
       allowComments={allowComments}
       onAllowCommentsChange={setAllowComments}
     />
+  );
+
+  /** A heading over each group of the designer's controls. */
+  const studioGroup = (title: string, children: React.ReactNode) => (
+    <section aria-label={title} className="flex flex-col gap-4">
+      <h3 className="text-md font-semibold text-primary">{title}</h3>
+      {children}
+    </section>
+  );
+
+  // The invitation designer's controls: everything that changes how the
+  // invitation looks. The preview beside them shows each change as it's made.
+  const invitationControls = (
+    <>
+      {studioGroup("Look", designField)}
+      {studioGroup("Picture", pictureField)}
+      {studioGroup(
+        "Words",
+        <>
+          <Input
+            label="Event name"
+            value={title}
+            onChange={(value) => {
+              setTitle(value);
+              if (value.trim()) setTitleError(false);
+            }}
+            isRequired
+            maxLength={120}
+            placeholder={typeOption.titlePlaceholder}
+          />
+          <Input
+            label="Hosted by (optional)"
+            value={hostedBy}
+            onChange={setHostedBy}
+            maxLength={120}
+            placeholder='e.g., "Aunt Linda & Grandma Jo"'
+          />
+          <TextArea
+            label="Message to guests (optional)"
+            value={message}
+            onChange={setMessage}
+            maxLength={2000}
+            rows={4}
+            placeholder="Parking, dress code, what to bring: anything guests should know."
+          />
+        </>,
+      )}
+      {studioGroup("Sections", sectionsField)}
+    </>
+  );
+
+  // The event as guests will see it, from what the form holds now.
+  const previewEvent = {
+    event_type: eventType,
+    title,
+    hosted_by: hostedBy.trim() || null,
+    event_date: eventDate || null,
+    start_time: startTime || null,
+    end_time: endTime || null,
+    time_zone: timeZone || null,
+    location_name: hidesAddress ? null : locationName.trim() || null,
+    location_address: hidesAddress ? null : locationAddress.trim() || null,
+    location_place_id: locationPlaceId,
+    message: message.trim() || null,
+    image_url: shownImage,
+    rsvp_by: rsvpBy || null,
+    gift_note: giftNote.trim() || null,
+    theme_color: themeColor || null,
+    video_url: hidesAddress ? null : videoUrl.trim() || null,
+    header_pattern: design.pattern,
+    title_font: design.font,
+    design: designToSend(initial.design, layout),
+  };
+
+  const studio = (
+    <InvitationStudio
+      isOpen={studioOpen}
+      onClose={() => setStudioOpen(false)}
+      readOnly={readOnly}
+      controls={invitationControls}
+      preview={(device) => (
+        <InvitationPreview
+          device={device}
+          event={previewEvent}
+          registries={linked.map((r) => ({ title: r.title, slug: r.id, honoree: r.honoree ?? null }))}
+          exchange={
+            exchangeOn
+              ? {
+                  kind,
+                  budget: budget.trim() || null,
+                  draw_by: drawBy || null,
+                  mailed,
+                  drawn_at: exchange?.drawn_at ?? null,
+                  address_audience: addresses,
+                }
+              : null
+          }
+          rsvp={{
+            openRsvp,
+            askToJoin: join === "ask",
+            maxPartySize: Number(maxPartySize),
+            askKids,
+            questions,
+            mealTrain: hidesAddress,
+          }}
+          showGuestList={showGuestList}
+          allowComments={allowComments}
+          today={today}
+        />
+      )}
+    />
+  );
+
+  /**
+   * In the form, the invitation is a small picture of it with a button that
+   * opens the designer. Support accounts can open it too, to look.
+   */
+  const invitationSummary = (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+      <div className={cx("shrink-0", shownImage ? "self-start max-sm:self-center" : "w-full sm:w-60")}>
+        {shownImage ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture
+          <img
+            src={shownImage}
+            alt="Invitation picture"
+            className="max-h-48 w-auto max-w-full rounded-lg shadow-sm ring-1 ring-black/5 dark:ring-white/10"
+          />
+        ) : (
+          <InvitationTopPreview eventType={eventType} title={title} value={look} design={layout} />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col items-start gap-3">
+        {lookLabel && !shownImage && <p className="text-sm text-secondary">{lookLabel}</p>}
+        <Button type="button" variant={editing ? "outline" : "default"} onClick={() => setStudioOpen(true)}>
+          <span className="inline-flex items-center gap-1.5">
+            {readOnly ? <Eye aria-hidden="true" className="size-4 shrink-0" /> : <Palette aria-hidden="true" className="size-4 shrink-0" />}
+            {readOnly ? "View invitation" : "Design invitation"}
+          </span>
+        </Button>
+      </div>
+    </div>
   );
 
   const videoField = (
@@ -1085,26 +1259,7 @@ export function EventForm({
     ),
     invitation: (
       <StepSection {...stepProps("invitation")}>
-        <div className="flex flex-col gap-4">
-          {pictureField}
-          {designField}
-          <Input
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChange={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-          />
-          <TextArea
-            label="Message to guests (optional)"
-            value={message}
-            onChange={setMessage}
-            maxLength={2000}
-            rows={3}
-            placeholder="Parking, dress code, what to bring: anything guests should know."
-          />
-          {sectionsField}
-        </div>
+        {invitationSummary}
         <StepFooter
           label={footerLabel("invitation")}
           onClick={() => finish("invitation")}
@@ -1150,6 +1305,7 @@ export function EventForm({
             <Fragment key={id}>{stepContent[id]}</Fragment>
           ))}
         </div>
+        {studio}
 
         <div ref={createRef} className="mt-6 space-y-3">
           {error && (
@@ -1213,14 +1369,10 @@ export function EventForm({
           </section>
         )}
       </div>
-      <form
-        ref={formRef}
-        onSubmit={handleSubmit}
-        className="flex min-w-0 flex-col gap-5"
-        noValidate
-        inert={readOnly}
-      >
-        <Section id="details" title="What are you celebrating?">
+      {/* On the support pages, every section but the invitation is inert.
+          The invitation's button stays, to look at it in the designer. */}
+      <form ref={formRef} onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
+        <Section id="details" title="What are you celebrating?" readOnly={readOnly}>
           <OccasionField value={eventType} onChange={chooseType} />
           <Input
             label="Event name"
@@ -1241,14 +1393,11 @@ export function EventForm({
         </Section>
 
         <Section id="invitation" title="Invitation">
-          <div className="flex flex-col gap-6">
-            {pictureField}
-            {designField}
-            {sectionsField}
-          </div>
+          {invitationSummary}
         </Section>
+        {studio}
 
-        <Section id="when" title="When">
+        <Section id="when" title="When" readOnly={readOnly}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Date" type="date" value={eventDate} onChange={setEventDate} className="sm:col-span-2" />
             <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
@@ -1264,7 +1413,7 @@ export function EventForm({
         </Section>
 
         {hidesAddress ? (
-          <Section id="where" title="Where to drop off">
+          <Section id="where" title="Where to drop off" readOnly={readOnly}>
             <PlaceFields
               value={place}
               onChange={setPlace}
@@ -1274,7 +1423,7 @@ export function EventForm({
             />
           </Section>
         ) : (
-          <Section id="where" title="Where">
+          <Section id="where" title="Where" readOnly={readOnly}>
             <PlaceFields
               value={place}
               onChange={setPlace}
@@ -1286,7 +1435,7 @@ export function EventForm({
           </Section>
         )}
 
-        <Section id="message" title="Message to guests">
+        <Section id="message" title="Message to guests" readOnly={readOnly}>
           <TextArea
             aria-label="Message to guests"
             value={message}
@@ -1297,11 +1446,11 @@ export function EventForm({
           />
         </Section>
 
-        <Section id="rsvps" title="RSVPs">
+        <Section id="rsvps" title="RSVPs" readOnly={readOnly}>
           {rsvpFields}
         </Section>
 
-        <Section id="gifts" title="Gifts">
+        <Section id="gifts" title="Gifts" readOnly={readOnly}>
           <div className="flex flex-col gap-3">
             <div>
               <p className="text-sm font-medium text-secondary">Registries and wishlists</p>
@@ -1315,7 +1464,7 @@ export function EventForm({
           {giftNoteField}
         </Section>
 
-        <Section id="exchange" title="Gifts among the guests">
+        <Section id="exchange" title="Gifts among the guests" readOnly={readOnly}>
           {exchangeFields(false)}
         </Section>
 
@@ -1329,6 +1478,7 @@ export function EventForm({
             so saving doesn't mean scrolling past every section first. On
             tablets the bar sticks once something changed. */}
         <div
+          inert={readOnly}
           className={cx(
             "flex flex-wrap gap-2",
             unsaved &&
