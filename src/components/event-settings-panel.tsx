@@ -9,7 +9,7 @@ import { ChevronRight } from "lucide-react";
 import { eventTypeLabel, exchangeKind, formatEventDate, type EventDetails, type GiftExchange } from "@/lib/events";
 import { joinMode, videoHost, type JoinMode } from "@/lib/event-rsvp-rules";
 import { partyLimitText } from "@/lib/party-limits";
-import { editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
+import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
 
 type SettingsEvent = Pick<
   EventDetails,
@@ -180,7 +180,8 @@ export function EventSettingsPanel({
                     </div>
                   ) : (
                     <Link
-                      href={editSectionHref(editPath, row.section)}
+                      // The look opens the invitation designer itself.
+                      href={row.label === "Look" ? designerHref(editPath) : editSectionHref(editPath, row.section)}
                       className="flex min-h-13 items-center gap-3 px-4 py-3 outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2"
                     >
                       <RowText row={row} />

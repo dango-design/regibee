@@ -16,7 +16,7 @@ import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { eventPattern } from "@/lib/event-design";
 import { eventPatternStyle } from "@/lib/event-band-style";
-import { editSectionHref } from "@/lib/edit-event-sections";
+import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import { cx } from "@/lib/utils/cx";
 
 type OverviewEvent = Pick<
@@ -187,7 +187,7 @@ export function EventOverview({
           <CardContent className="flex gap-2 p-3">
             {!viewOnly && (
               <Button variant="outline" size="sm" asChild className="flex-1">
-                <Link href={editSectionHref(editPath, "invitation")}>
+                <Link href={designerHref(editPath)}>
                   <span className="inline-flex items-center gap-1.5">
                     <Paintbrush aria-hidden="true" className="size-4 shrink-0" />
                     Change design

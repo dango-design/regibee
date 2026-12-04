@@ -37,7 +37,16 @@ function DemoNotice() {
  * The event form, new or editing a demo event. Like the pages in
  * src/app/(protected)/dashboard/events/new and [eventId]/edit.
  */
-export function DemoEventForm({ eventId, registryId }: { eventId?: string; registryId?: string }) {
+export function DemoEventForm({
+  eventId,
+  registryId,
+  openDesigner = false,
+}: {
+  eventId?: string;
+  registryId?: string;
+  /** "Change design" on the event's page opens the designer straight away. */
+  openDesigner?: boolean;
+}) {
   const today = useDemoToday();
   const event = eventId ? findDemoEvent(today, { id: eventId }) : null;
   // Only hosts edit an event, like the real site.
@@ -65,6 +74,7 @@ export function DemoEventForm({ eventId, registryId }: { eventId?: string; regis
               registries={registries}
               startRegistryId={event.registryId}
               exchange={event.exchange}
+              openDesigner={openDesigner}
               lookupAction={demoLookup(today)}
               updateAction={notSaved}
               setImageAction={notSaved}

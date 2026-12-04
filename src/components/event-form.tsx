@@ -156,6 +156,8 @@ export interface EventFormProps {
   readOnly?: boolean;
   /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
   today?: string;
+  /** Open the invitation designer straight away: the event page's "Change design" (designerHref). */
+  openDesigner?: boolean;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
@@ -204,6 +206,7 @@ export function EventForm({
   uploadImage = uploadEventImage,
   readOnly,
   today,
+  openDesigner = false,
 }: EventFormProps) {
   const router = useRouter();
   const editing = Boolean(eventId);
@@ -261,7 +264,7 @@ export function EventForm({
   // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
   const [layout, setLayout] = useState<EventDesign>(() => eventDesign(initial.design));
   // The invitation designer, which fills the screen (InvitationStudio).
-  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(openDesigner);
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
