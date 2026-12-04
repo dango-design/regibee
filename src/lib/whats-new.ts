@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-03",
     size: "small",
+    title: "Pick your invitation's icon, or none, and on a background show its sections as cards or one sheet",
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
     title: "More invitation styles, patterns and fonts, like Picnic, Game night and Cap and gown",
   },
   {

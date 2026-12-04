@@ -5,17 +5,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BACKDROPS,
+  bandIcon,
   BODY_FONTS,
   CARD_FRAMES,
   CARD_SHAPES,
   DEFAULT_DESIGN,
-  INVITATION_STYLES,
-  STYLES_SHOWN,
-  TITLE_FONTS,
+  defaultEventIcon,
+  EVENT_ICONS,
   eventPatternsFor,
+  hasSectionSurface,
+  INVITATION_STYLES,
   matchingStyle,
   readTitleFont,
+  STYLES_SHOWN,
   stylesFor,
+  TITLE_FONTS,
   withStyle,
   designToSend,
   INVITATION_SECTIONS,
@@ -28,6 +32,7 @@ import {
   sectionOrder,
   storedDesign,
 } from "./event-design.ts";
+import { OCCASION_IDS } from "./occasions.ts";
 
 const DEFAULT_ORDER = INVITATION_SECTIONS.map((s) => s.id);
 
@@ -227,4 +232,48 @@ test("new fonts are kept, and capital-only Poster isn't offered for the other wo
 test("party and food events see their patterns first", () => {
   assert.equal(eventPatternsFor("potluck")[0].id, "gingham");
   assert.equal(eventPatternsFor("gathering")[0].id, "confetti");
+});
+
+test("the band's icon follows the occasion until the host picks one", () => {
+  assert.equal(bandIcon(eventDesign(null), "birthday"), "cake");
+  assert.equal(bandIcon(eventDesign(null), "gathering"), "people");
+  assert.equal(bandIcon(eventDesign(null), "other"), "party");
+  assert.equal(bandIcon(eventDesign({ icon: "music" }), "birthday"), "music");
+  assert.equal(bandIcon(eventDesign({ icon: "none" }), "birthday"), null);
+  // An icon this version doesn't know is the occasion's.
+  assert.equal(bandIcon(eventDesign({ icon: "rocket" }), "birthday"), "cake");
+  assert.deepEqual(storedDesign({ ...DEFAULT_DESIGN, icon: "none" }), { icon: "none" });
+  assert.deepEqual(designToSend({ backdrop: "sage" }, { ...eventDesign({ backdrop: "sage" }), icon: "sun" }), { backdrop: "sage", icon: "sun" });
+});
+
+test("every occasion's icon is one the host can pick", () => {
+  const ids = EVENT_ICONS.map((icon) => icon.id);
+  for (const occasion of OCCASION_IDS) {
+    assert.ok(ids.includes(defaultEventIcon(occasion)), occasion);
+  }
+});
+
+test("the sections' opacity is a step of 5 between 0 and 100", () => {
+  assert.equal(eventDesign(null).sectionOpacity, 55);
+  assert.equal(eventDesign({ section_opacity: 0 }).sectionOpacity, 0);
+  assert.equal(eventDesign({ section_opacity: 100 }).sectionOpacity, 100);
+  assert.equal(eventDesign({ section_opacity: 63 }).sectionOpacity, 65);
+  assert.equal(eventDesign({ section_opacity: 140 }).sectionOpacity, 100);
+  assert.equal(eventDesign({ section_opacity: -3 }).sectionOpacity, 0);
+  assert.equal(eventDesign({ section_opacity: "70" }).sectionOpacity, 55);
+  assert.deepEqual(storedDesign({ ...DEFAULT_DESIGN, sectionOpacity: 0 }), { section_opacity: 0 });
+});
+
+test("the sections' layout and border are saved only when they differ", () => {
+  const design = eventDesign({ section_layout: "sheet", section_border: "shadow" });
+  assert.equal(design.sectionLayout, "sheet");
+  assert.equal(design.sectionBorder, "shadow");
+  assert.equal(eventDesign({ section_layout: "grid", section_border: "dotted" }).sectionLayout, "cards");
+  assert.equal(eventDesign({ section_border: "dotted" }).sectionBorder, "light");
+  assert.deepEqual(storedDesign(design), { section_layout: "sheet", section_border: "shadow" });
+});
+
+test("sections take the host's look only on a background", () => {
+  assert.equal(hasSectionSurface(eventDesign(null)), false);
+  assert.equal(hasSectionSurface(eventDesign({ backdrop: "sage" })), true);
 });

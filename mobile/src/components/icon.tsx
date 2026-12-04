@@ -89,6 +89,15 @@ const ICONS = {
   moon: { ios: "moon", android: "dark_mode" },
   lightbulb: { ios: "lightbulb", android: "lightbulb" },
   palette: { ios: "paintpalette", android: "palette" },
+  ring: { ios: "diamond", android: "diamond" },
+  snowflake: { ios: "snowflake", android: "ac_unit" },
+  meal: { ios: "fork.knife", android: "restaurant" },
+  drinks: { ios: "wineglass", android: "wine_bar" },
+  coffee: { ios: "cup.and.saucer", android: "local_cafe" },
+  music: { ios: "music.note", android: "music_note" },
+  games: { ios: "dice", android: "casino" },
+  sun: { ios: "sun.max", android: "wb_sunny" },
+  leaf: { ios: "leaf", android: "eco" },
 } as const satisfies Record<string, { ios: string; android: string }>;
 
 export type IconName = keyof typeof ICONS;

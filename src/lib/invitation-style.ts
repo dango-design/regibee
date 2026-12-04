@@ -40,3 +40,61 @@ export function bandFrameLines(frame: string, shape: string): string[] {
   if (frame === "dotted") return [`${line} inset-3 border-[2.5px] border-dotted`];
   return [];
 }
+
+// ---------------------------------------------------------------------------
+// The sections on a background (SECTION_LAYOUTS and SECTION_BORDERS in
+// src/lib/event-design.ts). Each section's outer box has the class
+// SECTION_CARD, and the RSVP's box, which can hold more than one, has
+// SECTION_GROUP. Those classes draw nothing on their own. On a background,
+// the element around the sections takes sectionSurface's classes, which give
+// every SECTION_CARD inside it the host's fill, border and padding, over the
+// section's own look. So a new section on the invitation needs SECTION_CARD
+// on its outer box.
+
+export const SECTION_CARD = "invitation-card";
+export const SECTION_GROUP = "invitation-group";
+
+const CARDS =
+  "flex flex-col gap-6 [&_.invitation-card]:rounded-2xl [&_.invitation-card]:border [&_.invitation-card]:border-(--section-line) [&_.invitation-card]:bg-(--section-fill) [&_.invitation-card]:p-4 [&_.invitation-card]:shadow-(--section-shadow) sm:[&_.invitation-card]:p-5";
+
+// The sheet clips the line above its first section (-mt-px inside overflow-hidden).
+const SHEET_OUTER =
+  "overflow-hidden rounded-2xl border border-(--section-line) bg-(--section-fill) shadow-(--section-shadow)";
+const SHEET_INNER =
+  "-mt-px flex flex-col [&_.invitation-card]:rounded-none [&_.invitation-card]:border-x-0 [&_.invitation-card]:border-t [&_.invitation-card]:border-b-0 [&_.invitation-card]:border-secondary [&_.invitation-card]:bg-transparent [&_.invitation-card]:p-4 [&_.invitation-card]:shadow-none sm:[&_.invitation-card]:p-5 [&_.invitation-group]:gap-0";
+
+const LINES: Record<string, string> = {
+  light: "[--section-line:rgb(255_255_255/0.8)] dark:[--section-line:rgb(255_255_255/0.1)]",
+  gray: "[--section-line:var(--color-border-secondary)]",
+};
+const SHADOW = "[--section-shadow:0_1px_3px_rgb(16_24_40/0.1),0_1px_2px_rgb(16_24_40/0.06)]";
+
+export interface SectionSurface {
+  /** On the element around the sections, or the sheet. */
+  outer: string;
+  /** Inside the sheet, around the sections. Empty for cards. */
+  inner: string;
+  style: CSSProperties;
+}
+
+/**
+ * The classes that draw the sections in the host's layout, opacity and
+ * border. Null without a background: the sections keep their own look.
+ */
+export function sectionSurface(design: {
+  backdrop: string;
+  sectionLayout: string;
+  sectionOpacity: number;
+  sectionBorder: string;
+}): SectionSurface | null {
+  if (design.backdrop === "none") return null;
+  const line = LINES[design.sectionBorder] ?? "[--section-line:transparent]";
+  const shadow = design.sectionBorder === "shadow" ? SHADOW : "[--section-shadow:0_0_#0000]";
+  const vars = `${line} ${shadow}`;
+  const style = {
+    "--section-fill": `color-mix(in srgb, var(--color-bg-primary) ${design.sectionOpacity}%, transparent)`,
+  } as CSSProperties;
+  return design.sectionLayout === "sheet"
+    ? { outer: `${SHEET_OUTER} ${vars}`, inner: SHEET_INNER, style }
+    : { outer: `${CARDS} ${vars}`, inner: "", style };
+}

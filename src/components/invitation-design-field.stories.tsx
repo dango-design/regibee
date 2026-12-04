@@ -53,7 +53,11 @@ export const Customizing: Story = {
   },
 };
 
-/** The band's shape and frame, the font of its other words and the background, which the preview shows. */
+/**
+ * The band's icon, shape and frame, the font of its other words and the
+ * background. On a background the sections' layout, border and opacity show
+ * too. The preview shows all of it.
+ */
 export const CustomizingShapeAndBackground: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -61,7 +65,13 @@ export const CustomizingShapeAndBackground: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Customize" }));
     await userEvent.click(within(canvas.getByRole("group", { name: "Shape" })).getByRole("button", { name: "Arch" }));
     await userEvent.click(within(canvas.getByRole("group", { name: "Frame" })).getByRole("button", { name: "Double" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Icon" })).getByRole("button", { name: "Music" }));
+    // Without a background, the sections keep their own look and have no settings.
+    await expect(canvas.queryByRole("group", { name: "Sections" })).toBeNull();
     await userEvent.click(within(canvas.getByRole("group", { name: "Background" })).getByRole("button", { name: "Match" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Sections" })).getByRole("button", { name: "Sheet" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Border" })).getByRole("button", { name: "Shadow" }));
+    await expect(canvas.getByRole("slider", { name: "Opacity" })).toHaveValue("55");
     const bodyFonts = within(canvas.getByRole("group", { name: "Font for the other words" }));
     await userEvent.click(bodyFonts.getByRole("button", { name: "Classic" }));
     await expect(bodyFonts.queryByRole("button", { name: "Script" })).toBeNull();

@@ -26,6 +26,7 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 
 import { useSectionColors, type PanelColors } from "./colors";
+import { useSectionBox } from "./section-surface";
 
 /**
  * Opens a link from the invitation: the account's own list on its own
@@ -181,6 +182,7 @@ function WishListRow({
  */
 export function WishListsSection({ page, colors }: { page: InvitationPageData; colors: PanelColors & { hostColor: string | null } }) {
   const theme = useTheme();
+  const box = useSectionBox();
   const lists = page.wishLists?.lists ?? null;
   const waitingCount = page.wishLists?.waitingCount ?? 0;
   const hrefFor = (slug: string) => invitationGiftPath(page.slug, page.guestToken, slug);
@@ -194,7 +196,7 @@ export function WishListsSection({ page, colors }: { page: InvitationPageData; c
   const ink = colors.hostColor ? colors.ink : theme.tint;
 
   return (
-    <View style={[{ gap: spacing.md }, colors.hostColor ? [styles.panel, { backgroundColor: colors.fill }] : null]}>
+    <View style={[{ gap: spacing.md }, colors.hostColor ? [styles.panel, { backgroundColor: colors.fill }] : null, box]}>
       <SectionHeading icon="people" title="Everyone's wishlists" ink={ink} circle={colors.hostColor ? theme.surface : theme.surfaceAlt}>
         {page.event.gift_note ? (
           <Text variant="callout" tone="secondary">
@@ -407,10 +409,11 @@ function GuestFollowButton({ name, follow }: { name: string; follow: NonNullable
 export function SignupSection({ page }: { page: InvitationPageData }) {
   const theme = useTheme();
   const colors = useSectionColors("sunshineSoft");
+  const box = useSectionBox();
   const signup = page.signup;
   if (!signup) return null;
   return (
-    <View style={[styles.panel, { backgroundColor: colors.fill }]}>
+    <View style={[styles.panel, { backgroundColor: colors.fill }, box]}>
       <SectionHeading icon="checklist" title={signup.title} ink={colors.ink} circle={theme.surface}>
         {signup.note ? (
           <Text variant="callout" tone="secondary">
@@ -470,10 +473,11 @@ export function SignupSection({ page }: { page: InvitationPageData }) {
 export function ExchangeSection({ page }: { page: InvitationPageData }) {
   const theme = useTheme();
   const colors = useSectionColors("mintSoft");
+  const box = useSectionBox();
   const exchange = page.exchange;
   if (!exchange || exchange.kind === "everyone") return null;
   return (
-    <View style={[styles.panel, { backgroundColor: colors.fill }]}>
+    <View style={[styles.panel, { backgroundColor: colors.fill }, box]}>
       <SectionHeading icon="shuffle" title="Gift exchange" ink={colors.ink} circle={theme.surface}>
         <Text variant="callout" tone="secondary">
           Everyone who joins draws one name and gives that person a gift
@@ -496,9 +500,10 @@ export function ExchangeSection({ page }: { page: InvitationPageData }) {
 export function SecretSantaCard({ santa }: { santa: NonNullable<InvitationPageData["santa"]> }) {
   const theme = useTheme();
   const colors = useSectionColors("mintSoft");
+  const box = useSectionBox();
   const { giftee, budget, mailed, wishlistHref } = santa;
   return (
-    <View style={[styles.panel, { backgroundColor: colors.fill, borderWidth: 2, borderColor: theme.dark ? colors.ink : "#09C69A" }]}>
+    <View style={[styles.panel, { backgroundColor: colors.fill, borderWidth: 2, borderColor: theme.dark ? colors.ink : "#09C69A" }, box]}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "flex-start" }}>
         <View style={[styles.circle, { backgroundColor: theme.surface, width: 40, height: 40, borderRadius: 20 }]}>
           <Icon name="gift" size={20} color={colors.ink} />
@@ -580,9 +585,10 @@ export function SecretSantaCard({ santa }: { santa: NonNullable<InvitationPageDa
  */
 export function GroupGiftsSection({ gifts }: { gifts: EventGroupGift[] }) {
   const theme = useTheme();
+  const box = useSectionBox();
   if (gifts.length === 0) return null;
   return (
-    <View style={{ gap: spacing.md }}>
+    <View style={[{ gap: spacing.md }, box]}>
       <View style={{ gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
           <Icon name="people" size={18} color={theme.text} />
