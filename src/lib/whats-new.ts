@@ -65,8 +65,10 @@ export const UPDATES: Update[] = [
     icon: "palette",
     title: "Design your invitation with a live preview",
     body: "Design invitation opens the whole screen: pick a style, colors, words and sections, and see the invitation change beside them, as guests will see it on a phone or a computer.",
-    // The phone app still edits the invitation on its event form.
-    app: false,
+    // The app previews only a phone, and has Edit and Preview instead of side by side.
+    app: {
+      body: "Design invitation opens the whole screen: pick a style, colors, words and sections, then tap Preview to see the invitation as guests will.",
+    },
   },
   {
     date: "2026-12-04",
