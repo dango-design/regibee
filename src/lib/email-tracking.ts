@@ -7,8 +7,10 @@
 //
 // - Delivered and bounced come from Resend's webhook. Each invitation carries
 //   two Resend tags, the kind and the guest's id, and Resend sends them back
-//   with each event. Other guest emails carry the kind "guest" and the
-//   event's id, and the webhook finds the guest by the address it went to.
+//   with each event. A copy to a family person's own address also names its
+//   row in event_guest_emails (src/lib/family-emails.ts). Other guest emails
+//   carry the kind "guest" and the event's id, and the webhook finds the
+//   guest, or the family person, by the address it went to.
 //   src/app/api/webhooks/resend/route.ts reads them.
 // - Opened comes from a 1x1 image at the end of the email, and from
 //   Resend's own open tracking when it's on, through the same webhook. Loading it calls
@@ -30,11 +32,16 @@ export function isGuestId(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value);
 }
 
-/** The Resend tags for a guest's invitation. Tag values allow letters, digits, _ and -. */
-export function invitationTags(guestId: string): { name: string; value: string }[] {
+/**
+ * The Resend tags for a guest's invitation. Tag values allow letters, digits,
+ * _ and -. A copy to a family person's own address also names its row in
+ * event_guest_emails (src/lib/family-emails.ts).
+ */
+export function invitationTags(guestId: string, copyId?: string): { name: string; value: string }[] {
   return [
     { name: "kind", value: INVITATION_KIND },
     { name: "guest_id", value: guestId },
+    ...(copyId ? [{ name: "copy_id", value: copyId }] : []),
   ];
 }
 
@@ -46,12 +53,15 @@ export function guestEmailTags(eventId: string): { name: string; value: string }
   ];
 }
 
-/** The address of the image that records an open. */
+/**
+ * The address of the image that records an open. It names the guest's id, or
+ * for a copy to a family person's own address, the copy's id.
+ */
 export function openPixelUrl(siteUrl: string, guestId: string): string {
   return `${siteUrl.replace(/\/+$/, "")}/api/email/open/${guestId}.gif`;
 }
 
-/** The guest id in the image's file name, "<id>.gif", or null. */
+/** The guest's or copy's id in the image's file name, "<id>.gif", or null. */
 export function guestIdFromPixel(file: string): string | null {
   const id = file.replace(/\.gif$/i, "");
   return isGuestId(id) ? id.toLowerCase() : null;
@@ -76,7 +86,12 @@ export type DeliveryChange = {
   /** Resend's id for the email, so a bounce sent twice counts once. */
   emailId: string | null;
 } & (
-  | { kind: "invitation"; guestId: string }
+  | {
+      kind: "invitation";
+      guestId: string;
+      /** For a copy to a family person's own address: its row in event_guest_emails. */
+      copyId?: string;
+    }
   /** Any other guest email: the guest is whoever on the event has the address. */
   | { kind: "guest"; eventId: string }
 );
@@ -113,7 +128,8 @@ export function deliveryChange(event: unknown): DeliveryChange | null {
   const emailId = typeof email_id === "string" && email_id ? email_id : null;
 
   if (tagList.kind === INVITATION_KIND && isGuestId(tagList.guest_id)) {
-    return { kind: "invitation", guestId: tagList.guest_id.toLowerCase(), to: addresses, status, at, emailId };
+    const copyId = isGuestId(tagList.copy_id) ? tagList.copy_id.toLowerCase() : undefined;
+    return { kind: "invitation", guestId: tagList.guest_id.toLowerCase(), ...(copyId && { copyId }), to: addresses, status, at, emailId };
   }
   // Only invitations carry the image, so an open of any other email says nothing.
   if (tagList.kind === GUEST_KIND && isGuestId(tagList.event_id) && status !== "opened" && addresses.length > 0) {

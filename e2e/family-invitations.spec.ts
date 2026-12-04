@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { linkIn, waitForEmail } from "./mailbox";
 
 test("a host invites a family as one, and the family picks who's coming", async ({ page, browser }) => {
   const host = await createAccount("Hana Host");
@@ -105,4 +106,69 @@ test("a host combines two guests into one family invitation", async ({ page }) =
       ],
     },
   ]);
+});
+
+test("a person in a family with their own email gets their own copy of the invitation", async ({ page, browser }) => {
+  const host = await createAccount("Hana Host");
+  const id = uniqueId();
+  const title = `Supper ${id}`;
+  const { data: event, error } = await db
+    .from("events")
+    .insert({ owner_id: host.id, slug: `e2e-family-emails-${id}`, title, event_type: "other" })
+    .select("id, slug")
+    .single();
+  if (error) throw error;
+  const garcias = uniqueEmail("garcias");
+  const luis = uniqueEmail("luis");
+  const { error: guestError } = await db.from("event_guests").insert({
+    event_id: event.id,
+    name: "Maria & Luis Garcia",
+    email: garcias,
+    token: randomUUID().replace(/-/g, ""),
+    members: [
+      { id: "m1", name: "Maria Garcia" },
+      { id: "m2", name: "Luis Garcia" },
+    ],
+  });
+  if (guestError) throw guestError;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const edit = page.getByRole("button", { name: "Edit Maria & Luis Garcia" });
+  await waitForReact(edit);
+  await edit.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Person 2 email" }).fill(luis);
+  await expect(dialog.getByText("Each of these gets a copy of every email to the family.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(`${garcias} +1 email`)).toBeVisible();
+
+  // Luis's address is kept apart from the family's people, which go to the family's own page.
+  const { data: guest } = await db.from("event_guests").select("id, token, members").eq("event_id", event.id).single();
+  expect(guest?.members).toEqual([
+    { id: "m1", name: "Maria Garcia" },
+    { id: "m2", name: "Luis Garcia" },
+  ]);
+  const { data: copies } = await db.from("event_guest_emails").select("member_id, email").eq("guest_id", guest!.id);
+  expect(copies).toEqual([{ member_id: "m2", email: luis }]);
+
+  // One send, two emails: the family's address and Luis's, each with the family's one link.
+  await page.getByRole("button", { name: "Send invitations" }).click();
+  await expect(page.getByText("Email the invitation to 1 guest now?")).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const toFamily = await waitForEmail(garcias, `You're invited: ${title}`);
+  const toLuis = await waitForEmail(luis, `You're invited: ${title}`);
+  const rsvp = new RegExp(`/e/${event.slug}\\?g=${guest!.token}`);
+  expect(linkIn(toFamily, rsvp)).toBe(linkIn(toLuis, rsvp));
+  // Nobody sees another's address.
+  expect(toLuis.to).toEqual([luis]);
+  expect(toLuis.html).not.toContain(garcias);
+
+  // The family's own page never shows Luis's address.
+  const family = await browser.newPage();
+  await family.goto(`/e/${event.slug}?g=${guest!.token}`);
+  await expect(family.getByRole("heading", { name: /Hi Maria & Luis/ })).toBeVisible();
+  expect(await family.content()).not.toContain(luis);
+  await family.close();
 });

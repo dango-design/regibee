@@ -62,7 +62,14 @@ import {
   storedMembers,
 } from "@/lib/households";
 import { MAX_PARTY_SIZE_LIMIT } from "@/lib/party-limits";
-import { HouseholdMembersEditor, memberDraft, type MemberDraft } from "@/components/household-members-editor";
+import {
+  HouseholdMembersEditor,
+  draftFromMember,
+  memberDraft,
+  membersToSend,
+  type MemberDraft,
+} from "@/components/household-members-editor";
+import { hostMembers, memberEmailsCell, moreEmailsLabel } from "@/lib/family-emails";
 import { HouseholdPicker } from "@/components/household-picker";
 import { canEmail, emailLabel } from "@/lib/guest-emails";
 import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
@@ -122,8 +129,11 @@ export interface GuestManagerActions {
       email: string | null;
       phone?: string | null;
       maxPartySize?: number | null;
-      /** The people on a family's invitation. Null makes it one guest again. */
-      members?: { id?: string; name: string; kid?: boolean }[] | null;
+      /**
+       * The people on a family's invitation, each with their own email or null
+       * (src/lib/family-emails.ts). Null makes it one guest again.
+       */
+      members?: { id?: string; name: string; kid?: boolean; email?: string | null }[] | null;
     },
   ) => Promise<ActionResult>;
   /** Makes one family invitation out of guests the host picked (planCombine). */
@@ -306,13 +316,16 @@ function downloadCsv(
   } = {},
 ) {
   const coming = (g: EventGuest) => g.rsvp_status === "yes" || g.rsvp_status === "maybe";
-  // Families' people, when there are any (src/lib/households.ts).
+  // Families' people, when there are any (src/lib/households.ts), and their
+  // own addresses (src/lib/family-emails.ts).
   const families = guests.some((g) => isHousehold(storedMembers(g.members)));
+  const memberEmails = guests.some((g) => memberEmailsCell(hostMembers(g.members)));
   const rows = [
     [
       "Name",
       ...(families ? ["People on the invitation"] : []),
       "Email",
+      ...(memberEmails ? ["Their own emails"] : []),
       "RSVP",
       "People",
       ...(askKids ? ["Kids"] : []),
@@ -332,6 +345,7 @@ function downloadCsv(
       g.name,
       ...(families ? [membersLine(storedMembers(g.members), g.rsvp_status).replace(/ · /g, "; ")] : []),
       g.email ?? (g.email_hidden ? "Private" : null),
+      ...(memberEmails ? [memberEmailsCell(hostMembers(g.members))] : []),
       RSVP_LABELS[g.rsvp_status],
       coming(g) ? g.party_size : "",
       ...(askKids ? [coming(g) ? g.kids_count : ""] : []),
@@ -1240,6 +1254,7 @@ function GuestRow({
         {family && <p className="text-sm text-secondary">{membersLine(members, guest.rsvp_status)}</p>}
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
+          {moreEmailsLabel(hostMembers(guest.members)) ? ` ${moreEmailsLabel(hostMembers(guest.members))}` : ""}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
           {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}
@@ -1640,15 +1655,14 @@ function GuestDialog({
   const [partyLimit, setPartyLimit] = useState(guest.max_party_size ? String(guest.max_party_size) : "event");
   const ownLimit = partyLimit === "event" ? null : Number(partyLimit);
   // A family's people (src/lib/households.ts): as saved, and as the host edits them.
-  const saved = storedMembers(guest.members);
+  // Each person's own address comes from the host's loader (src/lib/family-emails.ts).
+  const saved = hostMembers(guest.members);
   const family = isHousehold(saved);
-  const [drafts, setDrafts] = useState<MemberDraft[]>(() =>
-    family ? saved.map((m) => memberDraft(m.name, Boolean(m.kid), m.id)) : [],
-  );
-  const typedMembers = drafts.filter((d) => d.name.trim());
+  const [drafts, setDrafts] = useState<MemberDraft[]>(() => (family ? saved.map(draftFromMember) : []));
+  const typedMembers = membersToSend(drafts);
   const membersChanged =
-    JSON.stringify(typedMembers.map((d) => [d.id ?? null, d.name.trim(), d.kid])) !==
-    JSON.stringify(saved.map((m) => [m.id, m.name, Boolean(m.kid)]));
+    JSON.stringify(typedMembers.map((d) => [d.id ?? null, d.name, d.kid, d.email])) !==
+    JSON.stringify(saved.map((m) => [m.id, m.name, Boolean(m.kid), m.email ?? null]));
   const limit = family ? householdLimit(maxPartySize, ownLimit, saved.length) : partyLimitFor(maxPartySize, ownLimit);
   // Who's going, and the others they bring, picked from the people as saved.
   const [going, setGoing] = useState<string[]>(() => initialGoing(saved));
@@ -1701,9 +1715,7 @@ function GuestDialog({
         email: email.trim() || null,
         phone: phone.trim() || null,
         maxPartySize: ownLimit,
-        ...(membersChanged && {
-          members: typedMembers.length >= 2 ? typedMembers.map((d) => ({ id: d.id, name: d.name.trim(), kid: d.kid })) : null,
-        }),
+        ...(membersChanged && { members: typedMembers.length >= 2 ? typedMembers : null }),
       });
       if (result.error) {
         setError(result.error);

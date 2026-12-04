@@ -83,6 +83,7 @@ import { isUuid } from "@/lib/extension";
 import { newPeople, personKey, type Person } from "@/lib/groups";
 import {
   cleanMembers,
+  membersToStore,
   extraSpots,
   goingMembers,
   householdLimit,
@@ -155,6 +156,15 @@ import {
   type GiftPlan,
 } from "@/lib/occasions";
 import { insertRegistry } from "@/lib/registry-create";
+import {
+  copyFamilyEmails,
+  getFamilyEmailRows,
+  rowsByGuest,
+  saveFamilyEmails,
+  takenAddresses,
+  withCopies,
+} from "@/lib/family-emails-server";
+import { addressCount, fitAddresses, memberEmailProblem, withoutFamilyEmail } from "@/lib/family-emails";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
@@ -851,11 +861,12 @@ async function admitFromWaitlist(event: EventDetails) {
   if (toEmail.length === 0) return;
   const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
   after(async () => {
-    for (const guest of toEmail) {
+    // A family's people with their own address hear it too (src/lib/family-emails.ts).
+    for (const guest of await withCopies(event, toEmail)) {
       await notifyWaitlistAdmitted({
         allow,
         event,
-        guest: { name: guest.name, email: guest.email!, token: guest.token },
+        guest: { name: guest.name, email: guest.email!, token: guest.token, copies: guest.copies },
         partySize: guest.party_size,
       });
     }
@@ -890,20 +901,26 @@ export async function cancelEvent(eventId: string, note: string): Promise<Result
   }
 
   const [guests, hostName] = await Promise.all([getEventGuests(eventId), hostNameFor(access.event, access.user.id)]);
-  const toTell = cancellationRecipients(access.event, withStopped(guests, access.event));
+  // A family's people with their own address hear it too (src/lib/family-emails.ts).
+  const toTell = await withCopies(access.event, cancellationRecipients(access.event, withStopped(guests, access.event)));
   let emailed = 0;
   if (toTell.length > 0) {
     // Addresses the host typed count against the host's daily allowance. Past
     // it, the event is still cancelled, and its page says so.
-    const reservation = await reserveEmails(access.user.id, "cancellation", toTell.length);
-    const { sent } = await sendEventCancelledEmails({
+    const reservation = await reserveEmails(access.user.id, "cancellation", addressCount(toTell));
+    const { sent, emails } = await sendEventCancelledEmails({
       event: { ...access.event, cancel_note: cancelNote },
       hostName,
       replyTo: access.user.email ?? null,
-      guests: toTell.slice(0, reservation.granted).map((g) => ({ name: g.name, email: g.email!, token: g.token })),
+      guests: fitAddresses(toTell, reservation.granted).map((g) => ({
+        name: g.name,
+        email: g.email!,
+        token: g.token,
+        copies: g.copies,
+      })),
       pageStaysUp: true,
     });
-    await settleEmails(reservation, sent);
+    await settleEmails(reservation, emails);
     emailed = sent;
   }
   track("event_cancelled", { userId: access.user.id }, { emailed });
@@ -949,20 +966,22 @@ async function sendChangeNotice(
     hostNameFor(nextEvent, sender.id),
   ]);
   const signedUp = sheet ? claimsByGuest(sheet) : new Map();
-  let recipients = changeRecipients(withStopped(guests, nextEvent), audience);
-  const reservation = await reserveEmails(sender.id, "change", recipients.length, { allOrNothing: true });
+  // A family's people with their own address get it too (src/lib/family-emails.ts).
+  let recipients = await withCopies(nextEvent, changeRecipients(withStopped(guests, nextEvent), audience));
+  const emailCount = addressCount(recipients);
+  const reservation = await reserveEmails(sender.id, "change", emailCount, { allOrNothing: true });
   if (reservation.granted === 0 && recipients.length > 0) {
     if (overLimit === "refuse") {
       return {
         error: reservation.failed
           ? noEmailsMessage(reservation)
-          : notEnoughLeftMessage(recipients.length, reservation.left, "message"),
+          : notEnoughLeftMessage(emailCount, reservation.left, "message"),
       };
     }
     console.warn(`[events] Didn't email a change to ${recipients.length} guests: over the email limit or the check failed.`);
     recipients = [];
   }
-  const { sent, error } =
+  const { sent, emails, error } =
     recipients.length > 0
       ? await sendEventChangeEmails({
           before,
@@ -970,10 +989,16 @@ async function sendChangeNotice(
           parts,
           hostName,
           replyTo: sender.email,
-          guests: recipients.map((g) => ({ name: g.name, email: g.email, token: g.token, signedUp: signedUp.has(g.id) })),
+          guests: recipients.map((g) => ({
+            name: g.name,
+            email: g.email,
+            token: g.token,
+            signedUp: signedUp.has(g.id),
+            copies: g.copies,
+          })),
         })
-      : { sent: 0, error: null };
-  await settleEmails(reservation, sent);
+      : { sent: 0, emails: 0, error: null };
+  await settleEmails(reservation, emails);
   // Nothing went out, so the host tries again rather than posting it twice.
   if (overLimit === "refuse" && sent === 0 && error) return { error };
   const when = nextEvent.event_date
@@ -1022,8 +1047,11 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
     getEventGuests(eventId),
     hostNameFor(access.event, access.user.id),
   ]);
-  // A cancelled event already told them.
-  const toTell = access.event.cancelled_at ? [] : cancellationRecipients(access.event, withStopped(guests, access.event));
+  // A cancelled event already told them. A family's people with their own
+  // address hear it too, read now since they go with the event.
+  const toTell = access.event.cancelled_at
+    ? []
+    : await withCopies(access.event, cancellationRecipients(access.event, withStopped(guests, access.event)));
 
   const { error } = await supabaseAdmin.from("events").delete().eq("id", eventId);
   if (error) return { error: "The event wasn't deleted. Try again." };
@@ -1031,15 +1059,20 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
   if (toTell.length > 0) {
     // These are addresses the host typed, so they count against the host's
     // daily allowance. Past it, the event is still deleted.
-    const reservation = await reserveEmails(access.user.id, "cancellation", toTell.length);
-    const recipients = toTell.slice(0, reservation.granted).map((g) => ({ name: g.name, email: g.email!, token: g.token }));
-    const { sent } = await sendEventCancelledEmails({
+    const reservation = await reserveEmails(access.user.id, "cancellation", addressCount(toTell));
+    const recipients = fitAddresses(toTell, reservation.granted).map((g) => ({
+      name: g.name,
+      email: g.email!,
+      token: g.token,
+      copies: g.copies,
+    }));
+    const { emails } = await sendEventCancelledEmails({
       event: access.event,
       hostName,
       replyTo: access.user.email ?? null,
       guests: recipients,
     });
-    await settleEmails(reservation, sent);
+    await settleEmails(reservation, emails);
   }
 
   revalidateEvent(access.event);
@@ -1065,26 +1098,33 @@ export async function addEventGuests(
     if (!name) continue;
     if (email && !isEmail(email)) return { error: `"${email}" isn't an email address.` };
     if (phone === "invalid") return { error: `${name}'s phone number doesn't look right.` };
-    // A family: one invitation naming each person (src/lib/households.ts).
+    // A family: one invitation naming each person (src/lib/households.ts),
+    // and any person's own address (src/lib/family-emails.ts).
     const members = cleanMembers(Array.isArray(guest.members) ? guest.members : null);
     if ("error" in members) return { error: members.error };
-    cleaned.push({ name, email, phone, members: members.members });
+    cleaned.push({ name, email, phone, members: withoutFamilyEmail(members.members, email) });
   }
   if (cleaned.length === 0) return { error: "Add a name for each guest." };
 
   // Someone who asked to join already has a row with their email: the host
-  // approves them in Requests instead.
-  const existing = await getEventGuests(eventId, { withRequests: true });
-  const knownEmails = new Set(existing.map((g) => g.email?.toLowerCase()).filter(Boolean));
-  const toAdd: (typeof cleaned)[number][] = [];
+  // approves them in Requests instead. A family person's own address counts
+  // as on the list too.
+  const [existing, familyRows] = await Promise.all([getEventGuests(eventId, { withRequests: true }), getFamilyEmailRows(eventId)]);
+  const knownEmails = new Set(
+    [...existing.map((g) => g.email?.toLowerCase()), ...familyRows.map((row) => row.email)].filter((e): e is string => Boolean(e)),
+  );
+  const toAdd: ((typeof cleaned)[number] & { token: string })[] = [];
   let alreadyListed = 0;
   for (const guest of cleaned) {
     if (guest.email && knownEmails.has(guest.email)) {
       alreadyListed += 1;
       continue;
     }
+    const problem = memberEmailProblem(guest.members, guest.email, knownEmails);
+    if (problem) return { error: problem };
     if (guest.email) knownEmails.add(guest.email);
-    toAdd.push(guest);
+    for (const m of guest.members) if (m.email) knownEmails.add(m.email);
+    toAdd.push({ ...guest, token: generateGuestToken() });
   }
 
   if (existing.length + toAdd.length > MAX_GUESTS_PER_EVENT) {
@@ -1092,21 +1132,31 @@ export async function addEventGuests(
   }
 
   if (toAdd.length > 0) {
-    const { error } = await supabaseAdmin.from("event_guests").insert(
-      toAdd.map((guest) => ({
-        event_id: eventId,
-        name: guest.name,
-        email: guest.email,
-        // Sent only when there is one, so adding guests still works on a
-        // database the 20261129072350 migration hasn't reached.
-        ...(guest.phone ? { phone: guest.phone } : {}),
-        ...(guest.members.length > 0 ? { members: guest.members } : {}),
-        token: generateGuestToken(),
-      })),
-    );
+    const { data: added, error } = await supabaseAdmin
+      .from("event_guests")
+      .insert(
+        toAdd.map((guest) => ({
+          event_id: eventId,
+          name: guest.name,
+          email: guest.email,
+          // Sent only when there is one, so adding guests still works on a
+          // database the 20261129072350 migration hasn't reached.
+          ...(guest.phone ? { phone: guest.phone } : {}),
+          ...(guest.members.length > 0 ? { members: membersToStore(guest.members) } : {}),
+          token: guest.token,
+        })),
+      )
+      .select("id, token");
     if (error) {
       console.error("[events] Failed to add guests:", error);
       return { error: "The guests weren't added. Try again." };
+    }
+    const idByToken = new Map(((added || []) as { id: string; token: string }[]).map((g) => [g.token, g.id]));
+    for (const guest of toAdd) {
+      const guestId = idByToken.get(guest.token);
+      if (!guestId || !guest.members.some((m) => m.email)) continue;
+      const saved = await saveFamilyEmails(eventId, guestId, guest.members);
+      if (saved.error) return { error: `${guest.name} was added, but not everyone's email. Open them to try again.` };
     }
   }
 
@@ -1136,11 +1186,12 @@ export async function inviteFollowedPeople(
   const people = (await listFollowedAccounts(access.user.id)).filter((person) => wanted.has(person.public_id));
   if (people.length === 0) return { error: "You can only invite people you follow." };
 
-  const [existing, accounts] = await Promise.all([
+  const [existing, accounts, knownEmails] = await Promise.all([
     getEventGuests(eventId, { withRequests: true }),
     Promise.all(people.map((person) => supabaseAdmin.auth.admin.getUserById(person.id))),
+    // Guests' addresses and their family's people's (src/lib/family-emails.ts).
+    takenAddresses(eventId, null),
   ]);
-  const knownEmails = new Set(existing.map((g) => g.email?.toLowerCase()).filter(Boolean));
   const knownAccounts = new Set(existing.map((g) => g.profile_id).filter(Boolean));
   const toAdd: Person[] = [];
   let alreadyListed = 0;
@@ -1212,12 +1263,23 @@ export async function updateEventGuest(
   // A family's people keep their answers when renamed. Someone taken off
   // who said they're going takes their place in the party with them.
   let household: Record<string, unknown> = {};
+  // The family's people as saved, with their own addresses (src/lib/family-emails.ts).
+  let familyMembers: HouseholdMember[] | null = null;
   if (changes.members !== undefined && saved) {
-    const before = storedMembers(saved.members);
+    const rows = await getFamilyEmailRows(eventId, [guestId]);
+    const emailOf = new Map(rows.map((row) => [row.member_id, row.email]));
+    const before = storedMembers(saved.members).map((m) => (emailOf.has(m.id) ? { ...m, email: emailOf.get(m.id) } : m));
     const cleaned = cleanMembers(changes.members, before);
     if ("error" in cleaned) return { error: cleaned.error };
-    const after = cleaned.members;
-    household = { members: after.length > 0 ? after : null };
+    // A person whose address is the family's gets everything already.
+    const familyEmail = saved.profile_id ? saved.email : email;
+    const after = withoutFamilyEmail(cleaned.members, familyEmail);
+    if (after.some((m) => m.email)) {
+      const problem = memberEmailProblem(after, familyEmail, await takenAddresses(eventId, guestId));
+      if (problem) return { error: problem };
+    }
+    familyMembers = after;
+    household = { members: after.length > 0 ? membersToStore(after) : null };
     const counted = saved.rsvp_status === "yes" || saved.rsvp_status === "maybe" || saved.rsvp_status === "waitlist";
     if (counted && before.some((m) => typeof m.going === "boolean")) {
       const extras = Math.max(saved.party_size - goingMembers(before).length, 0);
@@ -1233,22 +1295,27 @@ export async function updateEventGuest(
   const newAddress = !fromAccount && Boolean(saved) && (saved?.email ?? null) !== email;
   if (!fromAccount && email && !isEmail(email)) return { error: "That email address doesn't look right." };
 
-  const { error } = await supabaseAdmin
-    .from("event_guests")
-    .update({
-      ...(fromAccount ? { name } : { name, email }),
-      ...(newAddress && { email_delivered_at: null, email_bounced_at: null, email_opened_at: null }),
-      ...(phone !== undefined && { phone }),
-      ...(partyLimit !== undefined && { max_party_size: partyLimit }),
-      ...household,
-    })
-    .eq("id", guestId)
-    .eq("event_id", eventId);
-  if (error) {
+  const saveGuest = async (): Promise<{ error: string | null }> => {
+    const { error } = await supabaseAdmin
+      .from("event_guests")
+      .update({
+        ...(fromAccount ? { name } : { name, email }),
+        ...(newAddress && { email_delivered_at: null, email_bounced_at: null, email_opened_at: null }),
+        ...(phone !== undefined && { phone }),
+        ...(partyLimit !== undefined && { max_party_size: partyLimit }),
+        ...household,
+      })
+      .eq("id", guestId)
+      .eq("event_id", eventId);
+    if (!error) return { error: null };
     return {
       error: error.code === "23505" ? "Another guest already has that email address." : "The guest wasn't saved. Try again.",
     };
-  }
+  };
+  // The people's own addresses save around the guest's, so one can move
+  // between a person and the family in one save.
+  const { error } = familyMembers ? await saveFamilyEmails(eventId, guestId, familyMembers, saveGuest) : await saveGuest();
+  if (error) return { error };
   revalidateEvent(access.event);
   return { error: null };
 }
@@ -1552,7 +1619,9 @@ export async function removeEventGuest(eventId: string, guestId: string): Promis
  * picked (planCombine in src/lib/households.ts). The family keeps one guest's
  * row, with its link, answer and tags, and gets the others' tags and people.
  * The others are removed, so a link one of them was sent stops working; the
- * page says so before the host confirms. Sends nothing.
+ * page says so before the host confirms. Everyone's address comes along: a
+ * removed guest's becomes their person's own (src/lib/family-emails.ts).
+ * Sends nothing.
  */
 export async function combineGuests(eventId: string, guestIds: string[]): Promise<Result<{ guestId: string }>> {
   const access = await requireEventManager(eventId);
@@ -1568,7 +1637,13 @@ export async function combineGuests(eventId: string, guestIds: string[]): Promis
     .order("created_at");
   const guests = (data || []) as (Pick<EventGuest, "id" | "name" | "email" | "rsvp_status" | "invited_at" | "in_exchange" | "members">)[];
   if (guests.length !== ids.length) return { error: "Some of those guests were removed. Reload the page and try again." };
-  const plan = planCombine(guests);
+  const familyRows = rowsByGuest(await getFamilyEmailRows(eventId, ids));
+  const plan = planCombine(
+    guests.map((g) => ({
+      ...g,
+      memberEmails: Object.fromEntries((familyRows.get(g.id) ?? []).map((row) => [row.member_id, row.email])),
+    })),
+  );
   if (plan.error !== null) return { error: plan.error };
 
   // The others' tags move to the family before their rows go.
@@ -1595,20 +1670,22 @@ export async function combineGuests(eventId: string, guestIds: string[]): Promis
   if (removeError) return { error: "The guests weren't combined. Try again." };
 
   const kept = guests.find((g) => g.id === plan.keepId)!;
-  const { error } = await supabaseAdmin
-    .from("event_guests")
-    .update({
-      name: plan.name,
-      members: plan.members,
-      // An address that came from a removed guest hasn't been sent anything yet.
-      ...(plan.email !== kept.email ? { email: plan.email, email_delivered_at: null, email_bounced_at: null, email_opened_at: null } : {}),
-    })
-    .eq("id", plan.keepId)
-    .eq("event_id", eventId);
-  if (error) {
-    console.error("[events] Failed to save a combined family:", error);
-    return { error: "The guests weren't combined. Try again." };
-  }
+  const saveFamily = async (): Promise<{ error: string | null }> => {
+    const { error } = await supabaseAdmin
+      .from("event_guests")
+      .update({
+        name: plan.name,
+        members: membersToStore(plan.members),
+        // An address that came from a removed guest hasn't been sent anything yet.
+        ...(plan.email !== kept.email ? { email: plan.email, email_delivered_at: null, email_bounced_at: null, email_opened_at: null } : {}),
+      })
+      .eq("id", plan.keepId)
+      .eq("event_id", eventId);
+    if (error) console.error("[events] Failed to save a combined family:", error);
+    return { error: error ? "The guests weren't combined. Try again." : null };
+  };
+  const { error } = await saveFamilyEmails(eventId, plan.keepId, plan.members, saveFamily);
+  if (error) return { error };
   revalidateEvent(access.event);
   return { error: null, guestId: plan.keepId };
 }
@@ -1636,7 +1713,11 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
     (g) => g.email && (chosen ? chosen.has(g.id) : !g.invited_at && g.rsvp_status === "pending"),
   ) as (typeof guests[number] & { email: string })[];
   // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
-  const recipients = addressed.filter((g) => !emailStopped(g, access.event));
+  // A family's people with their own address get a copy (src/lib/family-emails.ts).
+  const recipients = await withCopies(
+    access.event,
+    addressed.filter((g) => !emailStopped(g, access.event)),
+  );
   if (recipients.length === 0) {
     return {
       error:
@@ -1650,7 +1731,7 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
 
   // As many as today's email limit allows. The rest stay uninvited, so the
   // same button sends to them another day.
-  const reservation = await reserveEmails(access.user.id, "invitation", recipients.length);
+  const reservation = await reserveEmails(access.user.id, "invitation", addressCount(recipients));
   if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
 
   const [exchange, hostName, signups] = await Promise.all([
@@ -1658,15 +1739,15 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
     hostNameFor(access.event, access.user.id),
     getSignupSheet(eventId),
   ]);
-  const { sentTokens, error } = await sendEventInvitations({
+  const { sentTokens, emails, error } = await sendEventInvitations({
     event: access.event,
     exchange,
     signupTitle: signups?.sheet.title ?? null,
     hostName,
     replyTo: access.user.email ?? null,
-    guests: recipients.slice(0, reservation.granted),
+    guests: fitAddresses(recipients, reservation.granted),
   });
-  await settleEmails(reservation, sentTokens.length);
+  await settleEmails(reservation, emails);
 
   if (sentTokens.length > 0) {
     track("event_invites_sent", { userId: access.user.id }, { count: sentTokens.length });
@@ -1700,16 +1781,17 @@ export async function sendEventReminders(
   const note = cleanReminderNote(input?.note);
   const guests = await getEventGuests(eventId);
   // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
-  const recipients = remindableGuests(
-    guests,
-    Date.now(),
-    (g) => Boolean(g.email) && !emailStopped(g, access.event),
-  ) as (typeof guests[number] & { email: string })[];
+  const recipients = await withCopies(
+    access.event,
+    remindableGuests(guests, Date.now(), (g) => Boolean(g.email) && !emailStopped(g, access.event)) as (typeof guests[number] & {
+      email: string;
+    })[],
+  );
   if (recipients.length === 0) {
     return { error: "Everyone invited has replied or got a reminder in the last day." };
   }
 
-  const reservation = await reserveEmails(access.user.id, "reminder", recipients.length);
+  const reservation = await reserveEmails(access.user.id, "reminder", addressCount(recipients));
   if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
 
   const [exchange, hostName, signups] = await Promise.all([
@@ -1717,17 +1799,17 @@ export async function sendEventReminders(
     hostNameFor(access.event, access.user.id),
     getSignupSheet(eventId),
   ]);
-  const { sentTokens, error } = await sendEventInvitations({
+  const { sentTokens, emails, error } = await sendEventInvitations({
     event: access.event,
     exchange,
     signupTitle: signups?.sheet.title ?? null,
     hostName,
     replyTo: access.user.email ?? null,
-    guests: recipients.slice(0, reservation.granted),
+    guests: fitAddresses(recipients, reservation.granted),
     reminder: true,
     note,
   });
-  await settleEmails(reservation, sentTokens.length);
+  await settleEmails(reservation, emails);
 
   if (sentTokens.length > 0) {
     await supabaseAdmin
@@ -2194,6 +2276,9 @@ export async function submitRsvp(
     const claims: GuestClaim[] = savedSheet ? (claimsByGuest(savedSheet).get(guest.id) ?? []) : [];
     const tasks: Promise<void>[] = [];
     if (guest.email) {
+      // A family shares one link, so its people with their own address get
+      // the confirmation too (src/lib/family-emails.ts).
+      const [{ copies }] = await withCopies(event, [guest]);
       tasks.push(
         confirmRsvpToGuest({
           allow,
@@ -2201,7 +2286,7 @@ export async function submitRsvp(
           exchange,
           inExchange: guest.in_exchange,
           hasWishlist: Boolean(guest.wishlist_url || guest.gift_ideas),
-          guest: { name: guest.name, email: guest.email, token: guest.token },
+          guest: { name: guest.name, email: guest.email, token: guest.token, copies },
           status: savedStatus,
           partySize,
           signups: savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,
@@ -2687,7 +2772,8 @@ export async function copyGuestsFromEvent(
   }
   const source = await getEventGuests(sourceEventId);
   const existing = await getEventGuests(eventId, { withRequests: true });
-  const emails = new Set(existing.map((g) => g.email?.toLowerCase()).filter(Boolean));
+  // A family person's own address on this event counts as on the list (src/lib/family-emails.ts).
+  const emails = await takenAddresses(eventId, null);
   const names = new Set(existing.filter((g) => !g.email).map((g) => g.name.toLowerCase()));
   const accounts = new Set(existing.map((g) => g.profile_id).filter(Boolean));
 
@@ -2712,6 +2798,8 @@ export async function copyGuestsFromEvent(
     const newIds = new Map<string, string>();
     (inserted || []).forEach((row, index) => toAdd[index] && newIds.set(toAdd[index].id, row.id as string));
     await copyGuestTags(sourceEventId, eventId, newIds);
+    // And each family person's own address (src/lib/family-emails.ts).
+    await copyFamilyEmails(sourceEventId, eventId, newIds);
   }
   revalidateEvent(access.event);
   return { error: null, added: toAdd.length, alreadyListed: source.length - toAdd.length };
@@ -2820,6 +2908,8 @@ async function copyEventForNextYear(
       rows.forEach((row, index) => newIds.set(oldGuests[index].id, row.id));
     }
   }
+  // A family's people keep their own addresses (src/lib/family-emails.ts).
+  await copyFamilyEmails(old.id, copy.id, newIds);
   const newIdFor = (oldId: string) => newIds.get(oldId);
   // The guests who carry over keep their tags (src/lib/guest-tags.ts).
   await copyGuestTags(old.id, copy.id, newIds);
@@ -2929,8 +3019,13 @@ export async function inviteGroupToEvent(
   const group = await getGroupForOwner(groupId, access.user.id);
   if (!group) return { error: "You can only invite your own groups." };
 
-  const [members, existing] = await Promise.all([getGroupMembers(groupId), getEventGuests(eventId, { withRequests: true })]);
-  const toAdd = newPeople(existing, members);
+  const [members, existing, familyRows] = await Promise.all([
+    getGroupMembers(groupId),
+    getEventGuests(eventId, { withRequests: true }),
+    getFamilyEmailRows(eventId),
+  ]);
+  // A family person's own address counts as on the list (src/lib/family-emails.ts).
+  const toAdd = newPeople([...existing, ...familyRows.map((row) => ({ name: "", email: row.email }))], members);
   if (existing.length + toAdd.length > MAX_GUESTS_PER_EVENT) {
     return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
   }
@@ -3133,7 +3228,8 @@ export async function drawExchangeNames(
 
   // Everyone with an email gets theirs, or nobody does: a half-emailed draw
   // leaves some people without a name to buy for.
-  const withEmail = participants.filter((g) => g.email).length;
+  // A family's people with their own address get a copy (src/lib/family-emails.ts).
+  const withEmail = addressCount(await withCopies(access.event, participants.filter((g) => g.email)));
   const reservation = await reserveEmails(access.user.id, "exchange", withEmail, { allOrNothing: true });
   if (withEmail > 0 && reservation.granted === 0) {
     return {

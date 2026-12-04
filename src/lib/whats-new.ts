@@ -56,6 +56,11 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-04",
+    size: "small",
+    title: "In a family invitation, give anyone their own email, and they get a copy of every email to the family",
+  },
+  {
+    date: "2026-12-04",
     size: "big",
     icon: "event",
     title: "Invite a family as one",

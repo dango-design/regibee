@@ -8,12 +8,14 @@
 //
 // Each is sent once per date: a *_for column holds the date it was sent for,
 // so moving the date sends another. These emails count against no allowance,
-// like the other daily emails (see "Account levels" in CLAUDE.md).
+// like the other daily emails (see "Account levels" in CLAUDE.md). A family's
+// people with their own address get each one too (src/lib/family-emails.ts).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendDayBeforeReminders, sendEventInvitations } from "@/lib/email";
 import { sendExchangeAssignments } from "@/lib/event-email";
+import { withCopies } from "@/lib/family-emails-server";
 import { addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
@@ -75,11 +77,12 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
       event,
       hostName,
       replyTo: owner.data.user?.email ?? null,
-      guests: guests.map((g) => ({
+      guests: (await withCopies(event, guests)).map((g) => ({
         name: g.name,
         email: g.email,
         token: g.token,
         signups: (claims.get(g.id) ?? []).map(describeClaim),
+        copies: g.copies,
       })),
     });
     if (sent > 0) {
@@ -162,7 +165,7 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
       signupTitle: sheet?.sheet.title ?? null,
       hostName,
       replyTo: owner.data.user?.email ?? null,
-      guests,
+      guests: await withCopies(event, guests),
       reminder: true,
     });
     if (sentTokens.length > 0) {

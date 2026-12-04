@@ -10,6 +10,9 @@
 //   every count, limit and waitlist rule works as it does for any guest.
 // - A household can RSVP for its people and no more, unless the host gives it
 //   a bigger limit (householdLimit).
+// - A host can give any person their own email address. It's kept in its own
+//   table, never in `members`, and gets a copy of every email the family gets
+//   (src/lib/family-emails.ts).
 //
 // The website, the server and the phone app all use these rules. No imports,
 // so the phone app can share it (@shared/households) and its tests run on
@@ -23,6 +26,12 @@ export interface HouseholdMember {
   kid?: boolean;
   /** From the RSVP: true when going, false when not, missing before they answer. */
   going?: boolean;
+  /**
+   * Their own email address, for hosts only (src/lib/family-emails.ts). It's
+   * saved in event_guest_emails, never in event_guests.members, so
+   * storedMembers leaves it out.
+   */
+  email?: string;
 }
 
 /** A person typed into a form, before they have an id. */
@@ -30,6 +39,11 @@ export interface MemberInput {
   id?: string;
   name: string;
   kid?: boolean;
+  /**
+   * Their own email address. Missing, as from an older phone app, keeps the
+   * saved one. Null or empty removes it.
+   */
+  email?: string | null;
 }
 
 /** The most people one invitation can name. */
@@ -73,11 +87,20 @@ export function isHousehold(members: readonly unknown[] | null | undefined): boo
   return Array.isArray(members) && members.length >= 2;
 }
 
+/** An email address as typed, trimmed and in lower case, or undefined when empty. */
+function typedEmail(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim().toLowerCase().slice(0, 254) : undefined;
+}
+
 /**
  * The people a host typed for one invitation, checked. Keeps each person's id
  * and answer from `saved` when the host sent their id back, and gives new
  * people the next free id. Fewer than two people is no household: it comes
  * back empty, and the guest is one person again.
+ *
+ * A person's email comes along as typed (src/lib/family-emails.ts checks
+ * it). A person sent without an `email` key, as from an older phone app,
+ * keeps the one in `saved`.
  */
 export function cleanMembers(
   raw: unknown,
@@ -95,15 +118,22 @@ export function cleanMembers(
     const old = typeof item.id === "string" && !used.has(item.id) ? byId.get(item.id) : undefined;
     const id = old ? old.id : `m${next++}`;
     used.add(id);
+    const email = item && typeof item === "object" && "email" in item ? typedEmail(item.email) : old?.email;
     members.push({
       id,
       name,
       ...(item.kid === true ? { kid: true } : {}),
       ...(old && typeof old.going === "boolean" ? { going: old.going } : {}),
+      ...(email ? { email } : {}),
     });
   }
   if (members.length > MAX_MEMBERS) return { error: `One invitation can name up to ${MAX_MEMBERS} people.` };
   return { members: members.length >= 2 ? members : [] };
+}
+
+/** The members as event_guests.members keeps them: without anyone's email. */
+export function membersToStore(members: HouseholdMember[]): HouseholdMember[] {
+  return members.map(({ email: _email, ...m }) => m);
 }
 
 /** New members from plain names, with ids m1, m2… */
@@ -252,6 +282,8 @@ export interface CombinableGuest {
   invited_at: string | null;
   in_exchange?: boolean;
   members?: unknown;
+  /** The family's people's own email addresses, by person id (src/lib/family-emails.ts). */
+  memberEmails?: Record<string, string>;
 }
 
 export type CombinePlan =
@@ -290,14 +322,36 @@ export function planCombine(guests: CombinableGuest[]): CombinePlan {
   const inExchange = others.find((g) => g.in_exchange);
   if (inExchange) return { error: `Take ${inExchange.name} out of the gift exchange first.` };
 
+  // The family's address: the kept guest's, or the first one there is.
+  const email = keep.email ?? others.find((g) => g.email)?.email ?? null;
   const people: MemberInput[] = [];
-  // In the order the host sees them.
+  // In the order the host sees them. Every address comes along: a guest's
+  // own becomes their person's, and a family's that isn't kept goes to its
+  // first person without one.
   for (const guest of guests) {
     const own = storedMembers(guest.members);
-    if (isHousehold(own)) people.push(...own.map((m) => ({ id: guest.id === keep.id ? m.id : undefined, name: m.name, kid: m.kid })));
-    else people.push({ id: undefined, name: guest.name });
+    if (isHousehold(own)) {
+      const emails = own.map((m) => guest.memberEmails?.[m.id] ?? null);
+      if (guest.id !== keep.id && guest.email && !emails.includes(guest.email)) {
+        const first = emails.indexOf(null);
+        if (first !== -1) emails[first] = guest.email;
+      }
+      people.push(
+        ...own.map((m, i) => ({ id: guest.id === keep.id ? m.id : undefined, name: m.name, kid: m.kid, email: emails[i] })),
+      );
+    } else {
+      people.push({ id: undefined, name: guest.name, email: guest.email });
+    }
   }
   if (people.length > MAX_MEMBERS) return { error: `One invitation can name up to ${MAX_MEMBERS} people.` };
+  // The family's own address isn't anyone's copy, and each address goes to one person.
+  const seen = new Set(email ? [email.toLowerCase()] : []);
+  for (const person of people) {
+    const address = person.email?.trim().toLowerCase();
+    if (!address) continue;
+    if (seen.has(address)) person.email = null;
+    seen.add(address);
+  }
   // The kept family's people keep their ids and answers.
   const cleaned = cleanMembers(people, storedMembers(keep.members));
   if ("error" in cleaned) return { error: cleaned.error };
@@ -306,7 +360,7 @@ export function planCombine(guests: CombinableGuest[]): CombinePlan {
     keepId: keep.id,
     removeIds: others.map((g) => g.id),
     name: householdName(cleaned.members) || keep.name,
-    email: keep.email ?? others.find((g) => g.email)?.email ?? null,
+    email,
     members: cleaned.members,
     sentLinks: others.filter((g) => g.invited_at).length,
   };

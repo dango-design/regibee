@@ -825,9 +825,9 @@ export const AddingAFamilySaved: Story = {
         name: "Frex & Melena Thropp",
         email: null,
         members: [
-          { name: "Frex Thropp", kid: false },
-          { name: "Melena Thropp", kid: false },
-          { name: "Shell", kid: true },
+          { name: "Frex Thropp", kid: false, email: null },
+          { name: "Melena Thropp", kid: false, email: null },
+          { name: "Shell", kid: true, email: null },
         ],
       },
     ]);
@@ -844,6 +844,60 @@ export const EditingAFamily: Story = {
     await expect(dialog.getByRole("textbox", { name: "Person 4 name" })).toHaveValue("Nanny");
     await expect(dialog.getByRole("checkbox", { name: /Nanny/ })).not.toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: /Shell Thropp/ })).toBeChecked();
+  },
+};
+
+// The same family, two of them with their own address (src/lib/family-emails.ts),
+// as the host's loader sends them: Melena's was delivered and Nanny's bounced.
+const throppsWithEmails = {
+  ...thropps,
+  members: [
+    thropps.members[0],
+    { ...thropps.members[1], email: "melena@example.com", email_state: "delivered" },
+    thropps.members[2],
+    { ...thropps.members[3], email: "nanny@example.com", email_state: "bounced" },
+  ],
+};
+
+/**
+ * Anyone in a family can have their own email, for a copy of the family's
+ * emails. The row counts them, and the dialog shows how each one is doing.
+ */
+export const FamilyMemberEmails: Story = {
+  args: { guests: [...sampleGuests, throppsWithEmails], askKids: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/thropps@example.com \+2 emails/)).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Edit The Thropp family" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("textbox", { name: "Person 2 email" })).toHaveValue("melena@example.com");
+    await expect(dialog.getByText("Email bounced")).toBeInTheDocument();
+    await expect(dialog.getByText("Each of these gets a copy of every email to the family.")).toBeInTheDocument();
+  },
+};
+
+/** Saving sends each person's own email, and null for the ones without. */
+export const FamilyMemberEmailsSaved: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit The Thropp family" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fill(dialog.getByRole("textbox", { name: "Person 2 email" }), "Melena@Example.com");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions?.updateGuest).toHaveBeenCalledWith(
+      sampleEvent.id,
+      "g8",
+      expect.objectContaining({
+        members: [
+          { id: "m1", name: "Frex Thropp", kid: false, email: null },
+          { id: "m2", name: "Melena Thropp", kid: false, email: "melena@example.com" },
+          { id: "m3", name: "Shell Thropp", kid: true, email: null },
+          { id: "m4", name: "Nanny", kid: false, email: null },
+        ],
+      }),
+    );
   },
 };
 

@@ -46,6 +46,20 @@ test("invitation tags carry the kind and the guest", () => {
   ]);
 });
 
+test("a copy to a family person's address names the copy too", () => {
+  const copyId = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+  assert.deepEqual(invitationTags(guestId, copyId), [
+    { name: "kind", value: "invitation" },
+    { name: "guest_id", value: guestId },
+    { name: "copy_id", value: copyId },
+  ]);
+  const change = deliveryChange(event("email.delivered", { kind: "invitation", guest_id: guestId, copy_id: copyId.toUpperCase() }));
+  assert.equal(change?.kind === "invitation" && change.copyId, copyId);
+  // A copy id that isn't one is left out: the event is about the guest.
+  const plain = deliveryChange(event("email.delivered", { kind: "invitation", guest_id: guestId, copy_id: "nope" }));
+  assert.equal(plain?.kind === "invitation" && "copyId" in plain, false);
+});
+
 test("delivered, bounced, failed and suppressed change the guest", () => {
   assert.deepEqual(deliveryChange(event("email.delivered")), {
     kind: "invitation",

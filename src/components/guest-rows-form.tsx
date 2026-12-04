@@ -77,7 +77,7 @@ export function GuestRowsForm({
       rows.map((row) => ({
         name: row.name,
         email: row.email,
-        members: row.members && row.members.map((m) => ({ name: m.name, kid: m.kid })),
+        members: row.members && row.members.map((m) => ({ name: m.name, kid: m.kid, email: m.email.trim() || null })),
       })),
     );
     if (result.guests === null) {
