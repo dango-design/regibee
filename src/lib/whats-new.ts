@@ -62,6 +62,15 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-04",
     size: "big",
+    icon: "palette",
+    title: "Design your invitation with a live preview",
+    body: "Design invitation opens the whole screen: pick a style, colors, words and sections, and see the invitation change beside them, as guests will see it on a phone or a computer.",
+    // The phone app still edits the invitation on its event form.
+    app: false,
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
     icon: "eye",
     title: "See who opened your invitation",
     body: "Under No reply on your guest list, see who opened the email and who viewed the invitation. Each guest's details list every step with its date.",

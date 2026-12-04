@@ -116,6 +116,11 @@ export interface EventInvitationProps {
   children?: React.ReactNode;
   /** Put in front of the registry link. The demo passes "/demo". */
   basePath?: string;
+  /**
+   * Always one column, as on a phone, whatever the window's width. The event
+   * form's preview passes it to show the phone layout in a narrow pane.
+   */
+  stacked?: boolean;
 }
 
 function DetailRow({ icon: Icon, children }: { icon: typeof CalendarDays; children: React.ReactNode }) {
@@ -224,6 +229,7 @@ export function EventInvitation({
   comments,
   children,
   basePath = "",
+  stacked = false,
 }: EventInvitationProps) {
   const registries: InvitationRegistry[] = registryList ?? (registry ? [registry] : []);
   const giftHref = (slug: string) =>
@@ -448,9 +454,9 @@ export function EventInvitation({
   return (
     // The picture or the band is the card: on a wide screen it stays on the
     // left while the rest scrolls by on the right.
-    <div className="mx-auto w-full max-w-xl lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12">
+    <div className={cx("mx-auto w-full max-w-xl", !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12")}>
       {hasImage ? (
-        <div className="lg:sticky lg:top-6">
+        <div className={cx(!stacked && "lg:sticky lg:top-6")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
           <img
             src={event.image_url!}
@@ -464,9 +470,11 @@ export function EventInvitation({
         // occasion isn't shown: it's for the host, and the name says it.
         <div
           className={cx(
-            "relative overflow-hidden px-6 py-10 text-center sm:py-14 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
+            // Stacked keeps a phone's sizes on a wider screen too.
+            "relative overflow-hidden px-6 py-10 text-center",
+            !stacked && "sm:py-14 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
             bandShapeClass(design.shape),
-            design.shape === "arch" && BAND_ARCH_PADDING,
+            design.shape === "arch" && (stacked ? "pt-20" : BAND_ARCH_PADDING),
             colors ? HOST_FILL : theme.bg,
           )}
           style={colors ? hostColorVars(colors) : undefined}
@@ -494,7 +502,8 @@ export function EventInvitation({
             )}
             <h1
               className={cx(
-                "font-display text-4xl leading-tight font-bold text-balance text-primary sm:text-5xl",
+                "font-display text-4xl leading-tight font-bold text-balance text-primary",
+                !stacked && "sm:text-5xl",
                 !fontStyle && "tracking-tight",
               )}
               style={fontStyle}
@@ -516,7 +525,7 @@ export function EventInvitation({
         </div>
       )}
 
-      <div className="mt-6 flex flex-col gap-6 lg:mt-0">
+      <div className={cx("mt-6 flex flex-col gap-6", !stacked && "lg:mt-0")}>
         {cancelled && <CancelledNotice note={event.cancel_note ?? null} />}
         {hasImage && (
           <div>
