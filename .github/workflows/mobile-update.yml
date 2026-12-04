@@ -39,6 +39,7 @@ on:
       - src/lib/event-images.ts
       - src/lib/event-rsvp-rules.ts
       - src/lib/event-steps.ts
+      - src/lib/event-tabs.ts
       - src/lib/event-updates.ts
       - src/lib/events-page-types.ts
       - src/lib/events.ts
@@ -50,6 +51,7 @@ on:
       - src/lib/gifts.ts
       - src/lib/group-gifts.ts
       - src/lib/home-feed.ts
+      - src/lib/host-todos.ts
       - src/lib/groups.ts
       - src/lib/guest-emails.ts
       - src/lib/guest-follow-rules.ts
