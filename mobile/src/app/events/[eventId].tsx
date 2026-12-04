@@ -3,7 +3,8 @@
 // loader (src/lib/events-page.ts), section by section.
 
 import * as Clipboard from "expo-clipboard";
-import { cancellationNotice, cancellationRecipients } from "@shared/event-updates";
+import { cancellationNotice, cancellationRecipients, skippedForBounces } from "@shared/event-updates";
+import { stoppedNotice } from "@shared/email-bounces";
 import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
@@ -77,6 +78,8 @@ export default function EventScreen() {
   const viewOnly = !canEditEvent(pageRole(data));
   // Guests who get the "cancelled" email. A cancelled event emails nobody when it's deleted.
   const cancellationCount = cancellationRecipients(data.event, data.guests).length;
+  // And how many more would, but for addresses Regibee stopped emailing.
+  const cancellationStopped = skippedForBounces(data.guests, (list) => cancellationRecipients(data.event, list));
   // A potluck or a game night usually has no gifts. Until the host adds some,
   // the screen offers them with one line instead of a card, like the website.
   const showGiftsCard =
@@ -429,6 +432,7 @@ export default function EventScreen() {
           onClose={() => setConfirmingCancel(false)}
           eventId={event.id}
           cancellationCount={cancellationCount}
+          cancellationStopped={cancellationStopped}
         />
       ) : null}
       <ConfirmDelete
@@ -440,6 +444,7 @@ export default function EventScreen() {
             ? `The event page stops working and the guest list of ${data.guests.length} is deleted.`
             : "The event page stops working.",
           cancelled ? "" : cancellationNotice(cancellationCount),
+          cancelled ? "" : stoppedNotice(cancellationStopped, cancellationCount),
           "This can't be undone.",
         ]
           .filter(Boolean)

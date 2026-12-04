@@ -865,6 +865,21 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   await waitForEmail(goodEmail, `Reminder: will you be at ${event.title}?`);
   expect(await emailsTo(badEmail)).toHaveLength(0);
 
+  // Bouncy's row has no Message button, and a message to everyone who hasn't
+  // replied says Bouncy won't get it.
+  await expect(page.getByRole("button", { name: "Message Fine" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Message Bouncy" })).toHaveCount(0);
+  const messageDialog = page.getByRole("dialog", { name: "Message guests" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Message guests" }).click();
+    await expect(messageDialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await chooseOption(messageDialog, /Send to$/, `${MESSAGE_AUDIENCES.pending.label} · 2`);
+  await expect(messageDialog.getByText("1 more won't get it: their email bounced twice.")).toBeVisible();
+  await expect(messageDialog.getByRole("button", { name: "Send to 1 guest" })).toBeVisible();
+  await messageDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(messageDialog).toBeHidden();
+
   // The host chooses to keep emailing addresses that bounce: Bouncy gets it.
   await db.from("events").update({ retry_bounced_emails: true }).eq("id", event.id);
   await page.reload();

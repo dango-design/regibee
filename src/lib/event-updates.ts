@@ -78,19 +78,48 @@ export function messageAudience<T extends AudienceGuest>(guests: T[], audience: 
   return guests.filter((g) => inAudience(g, audience));
 }
 
+type EmailGuest = { email: string | null; email_stopped?: boolean | null };
+
 /**
- * For each audience: how many guests are in it, and how many of them have an
- * email address and will get the message.
+ * Whether a guest gets an email: they have an address, and Regibee hasn't
+ * stopped emailing it after it bounced (`email_stopped`, from withStopped in
+ * src/lib/email-bounces.ts). A guest with no `email_stopped` counts as emailed.
  */
-export function audienceCounts<T extends AudienceGuest & { email: string | null }>(
+function getsEmail(guest: EmailGuest): boolean {
+  return Boolean(guest.email) && !guest.email_stopped;
+}
+
+/**
+ * How many guests a send leaves out only because Regibee stopped emailing
+ * their address. `recipients` is the send's own rule, such as
+ * messageRecipients for one audience.
+ */
+export function skippedForBounces<G extends EmailGuest>(guests: G[], recipients: (guests: G[]) => unknown[]): number {
+  const stopped = guests.filter((g) => g.email && g.email_stopped);
+  if (stopped.length === 0) return 0;
+  return recipients(stopped.map((g) => ({ ...g, email_stopped: false }))).length;
+}
+
+/**
+ * For each audience: how many guests are in it, how many of them will get
+ * the message, and how many have an address Regibee stopped emailing.
+ */
+export function audienceCounts<T extends AudienceGuest & EmailGuest>(
   guests: T[],
-): Record<MessageAudience, { total: number; emailed: number }> {
+): Record<MessageAudience, { total: number; emailed: number; stopped: number }> {
   return Object.fromEntries(
     (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => {
       const members = messageAudience(guests, a);
-      return [a, { total: members.length, emailed: members.filter((g) => Boolean(g.email)).length }];
+      return [
+        a,
+        {
+          total: members.length,
+          emailed: members.filter(getsEmail).length,
+          stopped: members.filter((g) => g.email && g.email_stopped).length,
+        },
+      ];
     }),
-  ) as Record<MessageAudience, { total: number; emailed: number }>;
+  ) as Record<MessageAudience, { total: number; emailed: number; stopped: number }>;
 }
 
 /**
@@ -293,12 +322,15 @@ export function someoneHasInvitation<T extends { email: string | null; rsvp_stat
   );
 }
 
-/** The guests a message goes to: those in the audience with an email address. */
-export function messageRecipients<T extends AudienceGuest & { email: string | null }>(
+/**
+ * The guests a message goes to: those in the audience with an email address
+ * Regibee still sends to.
+ */
+export function messageRecipients<T extends AudienceGuest & EmailGuest>(
   guests: T[],
   audience: MessageAudience,
 ): (T & { email: string })[] {
-  return messageAudience(guests, audience).filter((g): g is T & { email: string } => Boolean(g.email));
+  return messageAudience(guests, audience).filter((g): g is T & { email: string } => getsEmail(g));
 }
 
 // ── Telling guests about a new date, time or place ──────────
@@ -346,21 +378,32 @@ function inChangeAudience(guest: { rsvp_status: string; invited_at: string | nul
  * everyone who said yes or maybe, is on the waitlist, or was invited and
  * hasn't answered.
  */
-export function changeRecipients<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
+export function changeRecipients<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
   guests: T[],
   audience: ChangeAudience = DEFAULT_CHANGE_AUDIENCE,
 ): (T & { email: string })[] {
-  return guests.filter((g): g is T & { email: string } => Boolean(g.email) && inChangeAudience(g, audience));
+  return guests.filter((g): g is T & { email: string } => getsEmail(g) && inChangeAudience(g, audience));
 }
 
 /** How many guests each change audience emails. */
-export function changeAudienceCounts<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
+export function changeAudienceCounts<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
   guests: T[],
 ): Record<ChangeAudience, number> {
   return {
     going_maybe: changeRecipients(guests, "going_maybe").length,
     not_declined: changeRecipients(guests, "not_declined").length,
     everyone: changeRecipients(guests, "everyone").length,
+  };
+}
+
+/** How many guests each change audience leaves out because Regibee stopped emailing them. */
+export function changeAudienceStopped<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
+  guests: T[],
+): Record<ChangeAudience, number> {
+  return {
+    going_maybe: skippedForBounces(guests, (list) => changeRecipients(list, "going_maybe")),
+    not_declined: skippedForBounces(guests, (list) => changeRecipients(list, "not_declined")),
+    everyone: skippedForBounces(guests, (list) => changeRecipients(list, "everyone")),
   };
 }
 
@@ -374,6 +417,8 @@ export interface PendingChange {
   parts: ChangedPart[];
   before: WhenAndWhere;
   counts: Record<ChangeAudience, number>;
+  /** How many more each audience would hold but for addresses Regibee stopped emailing. Older servers leave it out. */
+  stopped?: Record<ChangeAudience, number>;
 }
 
 /** "Tell guests about the new time?" */
@@ -525,13 +570,13 @@ export function isDaysBefore(
  * day has passed.
  */
 export function cancellationRecipients<
-  G extends { email: string | null; invited_at: string | null; rsvp_status: string; responded_at?: string | null },
+  G extends EmailGuest & { invited_at: string | null; rsvp_status: string; responded_at?: string | null },
 >(event: { event_date: string | null; time_zone: string | null }, guests: G[], now: Date = new Date()): G[] {
   if (event.event_date && event.event_date < dateIn(event.time_zone, now)) return [];
   // A request to join isn't a guest, even one waiting for a host.
   return guests.filter(
     (g) =>
-      g.email &&
+      getsEmail(g) &&
       (g.invited_at || g.responded_at) &&
       g.rsvp_status !== "no" &&
       g.rsvp_status !== "requested" &&

@@ -416,15 +416,20 @@ function GuestForm({
                   }}
                 />
                 <Divider inset={52} />
-                <NavRow
-                  icon="chat"
-                  label="Message"
-                  onPress={() => {
-                    setNotice(null);
-                    setWriting(!writing);
-                  }}
-                />
-                <Divider inset={52} />
+                {/* Regibee stopped emailing an address that bounced too often (@shared/email-bounces). */}
+                {!guest.email_stopped ? (
+                  <>
+                    <NavRow
+                      icon="chat"
+                      label="Message"
+                      onPress={() => {
+                        setNotice(null);
+                        setWriting(!writing);
+                      }}
+                    />
+                    <Divider inset={52} />
+                  </>
+                ) : null}
               </>
             ) : null}
             <NavRow icon="link" label="Share link…" detail={copied ? "Copied" : undefined} onPress={() => setSharing(true)} />

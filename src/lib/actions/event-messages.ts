@@ -10,6 +10,7 @@ import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsForMessage } from "@/lib/guest-tags";
+import { withStopped } from "@/lib/email-bounces";
 import {
   MAX_MESSAGES_PER_DAY,
   MAX_MESSAGE_BODY_LENGTH,
@@ -77,7 +78,9 @@ export async function sendEventMessage(
   // With a tag, only the guests who have it, then the audience among them.
   // A message to one guest ignores the tag.
   const tagId = !guestId && typeof input.tagId === "string" && input.tagId ? input.tagId : null;
-  const [guests, guestTags] = await Promise.all([getEventGuests(eventId), tagId ? getEventTags(eventId) : null]);
+  const [allGuests, guestTags] = await Promise.all([getEventGuests(eventId), tagId ? getEventTags(eventId) : null]);
+  // Addresses that bounced too often aren't emailed (src/lib/email-bounces.ts).
+  const guests = withStopped(allGuests, event);
   const tag = tagId ? guestTags?.tags.find((t) => t.id === tagId) : null;
   if (tagId && !tag) return { error: "That tag wasn't found. Choose another." };
   let recipients: ((typeof guests)[number] & { email: string })[];
@@ -87,6 +90,7 @@ export async function sendEventMessage(
     const guest = guests.find((g) => g.id === guestId);
     if (!guest) return { error: "That guest isn't on the list anymore." };
     if (!guest.email) return { error: `${guest.name} has no email address. Text them their link instead.` };
+    if (guest.email_stopped) return { error: `Emails to ${guest.name} bounced twice, so Regibee stopped sending to them. Check their address.` };
     recipients = [guest as typeof guest & { email: string }];
     audience = "guest";
   } else {
