@@ -1,77 +1,100 @@
-// An event's page for its hosts: the website's manage page
-// (src/app/(protected)/dashboard/events/[eventId]/page.tsx), from the same
-// loader (src/lib/events-page.ts), section by section.
+// An event's screen for its hosts: the website's host page
+// (src/components/event-manage-view.tsx), from the same loader
+// (src/lib/events-page.ts). Like the website, it's a band in the
+// invitation's color and pattern, then tabs that scroll sideways
+// (@shared/event-tabs): Overview, Guests, Messages, Gifts, Comments and
+// Settings, plus Sign-ups and Gift exchange once the host adds one. Settings
+// lists every setting with its value, and each row opens the event form at
+// its part. A `tab` param opens one tab, as the website's ?tab= does.
 
 import * as Clipboard from "expo-clipboard";
 import { cancellationNotice, cancellationRecipients, skippedForBounces } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
-import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
-import { Alert, Linking, Platform, Pressable, RefreshControl, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import {
+  Alert,
+  Platform,
+  RefreshControl,
+  Share,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EditEventSection } from "@shared/edit-event-sections";
-import { appleMapsUrl, formatEventDate, mapsUrl } from "@shared/events";
+import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
-import { joinMode, joinModeText } from "@shared/event-rsvp-rules";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CancelEventDialog, CancelledBanner } from "@/components/event/cancel-event";
 import { ExchangePanel } from "@/components/event/exchange-panel";
+import { GiftsPanel } from "@/components/event/gifts-panel";
 import { GuestsPanel } from "@/components/event/guests-panel";
+import { EventHostBand } from "@/components/event/host-band";
+import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
-import { CommentWall } from "@/components/invitation/comments";
 import { MessagesPanel } from "@/components/event/messages-panel";
+import { OverviewPanel } from "@/components/event/overview-panel";
+import { SettingsPanel } from "@/components/event/settings-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
-import { Icon } from "@/components/icon";
+import { useInvitationColors } from "@/components/invitation/colors";
+import { CommentWall } from "@/components/invitation/comments";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ReadOnlyView } from "@/components/read-only-view";
-import { Button, Card, ErrorState, haptic, IconButton, LoadingState, Text } from "@/components/ui";
+import { Card, ErrorState, haptic, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
-import { pickPhoto, uploadEventImage } from "@/lib/photos";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
-import { pageContent } from "@/lib/layout";
-
-type JumpSection = "guests" | "messages" | "hosts";
-
-const JUMPS: { section: JumpSection; label: string; icon: "people" | "chat" | "person" }[] = [
-  { section: "guests", label: "Guests", icon: "people" },
-  { section: "messages", label: "Messages", icon: "chat" },
-  { section: "hosts", label: "Hosts", icon: "person" },
-];
+import { column, PAGE_WIDTH, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 
 export default function EventScreen() {
-  const { eventId } = useLocalSearchParams<{ eventId: string }>();
-  const theme = useTheme();
+  const { eventId, tab: tabParam } = useLocalSearchParams<{ eventId: string; tab?: string }>();
   const page = useEventPage(eventId);
+  const data = page.data;
+  if (!data) {
+    return page.isError ? <ErrorState message={errorMessage(page.error)} onRetry={() => page.refetch()} /> : <LoadingState />;
+  }
+  return <EventHostScreen data={data} page={page} startTab={tabParam ?? null} />;
+}
+
+function EventHostScreen({
+  data,
+  page,
+  startTab,
+}: {
+  data: NonNullable<ReturnType<typeof useEventPage>["data"]>;
+  page: ReturnType<typeof useEventPage>;
+  startTab: string | null;
+}) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const pull = usePullToRefresh(page.refetch);
   const update = useUpdateStatus(page, pull.refreshing);
   const { run } = useRunEventAction();
-  const [uploading, setUploading] = useState(false);
+  const wide = useWideWindow();
+  const screen = useWindowDimensions();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  // Guests, messages and hosts sit below the invitation and the gifts, and a
-  // long guest list pushes the last two far down. The row under the title
-  // scrolls to each, so it's where each one starts on the page.
   const scroller = useRef<ScrollViewInstance>(null);
-  const sectionTops = useRef<Record<JumpSection, number>>({ guests: 0, messages: 0, hosts: 0 });
-  const data = page.data;
-
-  if (!data) {
-    return page.isError ? <ErrorState message={errorMessage(page.error)} onRetry={() => page.refetch()} /> : <LoadingState />;
-  }
+  const scrollY = useRef(0);
+  const bandHeight = useRef(0);
+  const [scrolled, setScrolled] = useState(false);
 
   const { event } = data;
+  const colors = useInvitationColors(event.theme_color, event.event_type);
   const cancelled = Boolean(event.cancelled_at);
   // A co-host who can only view sees the screen read-only, like the website:
   // what only leads to changes is left out, and the panels can't be tapped.
@@ -81,14 +104,25 @@ export default function EventScreen() {
   // And how many more would, but for addresses Regibee stopped emailing.
   const cancellationStopped = skippedForBounces(data.guests, (list) => cancellationRecipients(data.event, list));
   // A potluck or a game night usually has no gifts. Until the host adds some,
-  // the screen offers them with one line instead of a card, like the website.
-  const showGiftsCard =
-    data.registries.length > 0 || data.listRequests.length > 0 || Boolean(event.gift_note) || usuallyHasGifts(event.event_type);
+  // it has no Gifts tab, and the Overview offers them with one line.
+  const hasGifts = data.registries.length > 0 || data.listRequests.length > 0 || Boolean(event.gift_note);
+  const usualGifts = usuallyHasGifts(event.event_type);
+  const tabs = eventTabs({
+    gifts: hasGifts || usualGifts,
+    signups: Boolean(data.signupSheet),
+    exchange: Boolean(data.exchange && data.exchangeStatus),
+    comments: Boolean(data.comments),
+  });
+  const [tab, setTab] = useState<EventTab>(() => readEventTab(startTab, tabs));
+  const [opened, setOpened] = useState<EventTab[]>(() => [readEventTab(startTab, tabs)]);
+  // A tab can go, such as Sign-ups when its sheet is deleted: show the Overview then.
+  const current = tabs.includes(tab) ? tab : "overview";
+  if (!opened.includes(current)) setOpened((list) => [...list, current]);
+  const waiting = (data.requests ?? []).filter((r) => r.rsvp_status === "requested").length;
+  // On a wide screen the Overview, Gifts and Settings put a column beside the rest.
+  const pageWidth = wide ? WIDE_PAGE_WIDTH : PAGE_WIDTH;
   const publicUrl = `${SITE_URL}/e/${event.slug}`;
-  // The place in the phone's maps app: Apple Maps on iPhone, and whichever
-  // app handles Google Maps links on Android.
-  const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
-  // Links to a part of the event open the edit form at that section, like the website's.
+  // Links to a part of the event open the edit form at that part, like the website's.
   const edit = (section?: EditEventSection) =>
     router.push({ pathname: "/event-form", params: section ? { eventId: event.id, section } : { eventId: event.id } });
 
@@ -173,31 +207,90 @@ export default function EventScreen() {
     }
   }
 
-  async function changePicture() {
-    const asset = await pickPhoto();
-    if (!asset) return;
-    setUploading(true);
-    try {
-      const url = await uploadEventImage(event.id, asset);
-      await run("events.setEventImage", event.id, url);
-      haptic("success");
-    } catch (e) {
-      Alert.alert("The picture didn't upload", errorMessage(e));
-    } finally {
-      setUploading(false);
-    }
-  }
+  // At the top, the header takes the band's color, so the band starts at the
+  // top of the screen. Once the tabs reach the header, it takes the page's
+  // and shows the event's name.
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.current = e.nativeEvent.contentOffset.y;
+    // The header has a fill, so the page starts under it: at rest the offset is 0.
+    const next = scrollY.current > bandHeight.current - spacing.xl;
+    if (next !== scrolled) setScrolled(next);
+  };
+
+  // Opening a tab from low on the page starts it at its top, under the header.
+  const openTab = (next: EventTab) => {
+    setTab(next);
+    setOpened((list) => (list.includes(next) ? list : [...list, next]));
+    if (scrollY.current > bandHeight.current) scroller.current?.scrollTo({ y: bandHeight.current, animated: false });
+  };
+
+  const content: Record<EventTab, ReactNode> = {
+    overview: (
+      <OverviewPanel
+        data={data}
+        colors={colors}
+        viewOnly={viewOnly}
+        wide={wide}
+        hasGiftsTab={tabs.includes("gifts")}
+        // A gift exchange is the event's gifts, so a Secret Santa isn't asked for a list.
+        needsGifts={usualGifts && !hasGifts && !data.exchange}
+        publicUrl={publicUrl}
+        onOpenTab={openTab}
+        onEdit={edit}
+        onPreview={() => openSite(publicUrl)}
+        signupStarter={!data.signupSheet && !viewOnly ? <SignupStarter eventId={event.id} /> : undefined}
+      />
+    ),
+    guests: <GuestsPanel data={data} />,
+    messages: (
+      <ReadOnlyView on={viewOnly}>
+        <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
+      </ReadOnlyView>
+    ),
+    signups: data.signupSheet ? (
+      <ReadOnlyView on={viewOnly}>
+        <SignupPanel data={data} />
+      </ReadOnlyView>
+    ) : null,
+    gifts: <GiftsPanel data={data} viewOnly={viewOnly} wide={wide} onEdit={edit} />,
+    exchange:
+      data.exchange && data.exchangeStatus ? (
+        <ReadOnlyView on={viewOnly}>
+          <ExchangePanel data={data} onEditSettings={() => edit("exchange")} />
+        </ReadOnlyView>
+      ) : null,
+    comments: data.comments ? (
+      <CommentWall
+        slug={event.slug}
+        token={null}
+        wall={data.comments}
+        timeZone={event.time_zone}
+        audienceNote="On the invitation, for guests on their own link."
+      />
+    ) : null,
+    settings: (
+      <SettingsPanel
+        data={data}
+        viewOnly={viewOnly}
+        wide={wide}
+        onEdit={edit}
+        hosts={<HostsPanel data={data} onLeft={() => router.back()} />}
+      />
+    ),
+  };
+  // These read best at the width of a page of text, as on the website.
+  const narrow: EventTab[] = ["guests", "messages", "signups", "exchange", "comments"];
 
   return (
     <>
       <Stack.Screen
         options={{
-          title: event.title,
-          ...updatingHeader(update, theme.textSecondary),
+          title: scrolled ? event.title : "",
+          ...updatingHeader(update, scrolled ? theme.textSecondary : colors.ink),
+          headerStyle: { backgroundColor: scrolled ? theme.background : colors.fill },
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />
-              {viewOnly ? null : <IconButton icon="edit" accessibilityLabel="Edit" onPress={() => edit()} />}
               <HeaderMenu accessibilityLabel="More actions" title={event.title} choices={moreActions} />
             </View>
           ),
@@ -208,223 +301,58 @@ export default function EventScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
-        refreshControl={
-          <RefreshControl
-            {...pull}
-            tintColor={theme.tint}
-          />
-        }
+        contentContainerStyle={{ paddingBottom: spacing.xxl + insets.bottom }}
+        // The tabs stay under the header while the page scrolls.
+        stickyHeaderIndices={[1]}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
-        {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
-        <View style={{ gap: spacing.xs }}>
-          <Text variant="footnote" tone="tint" style={{ fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 }}>
-            {data.typeLabel}
-          </Text>
-          <Text variant="display">{event.title}</Text>
-          <View style={styles.meta}>
-            <Icon name="calendar" size={15} color={theme.textSecondary} />
-            <Text variant="subhead" tone="secondary">
-              {event.event_date ? `${formatEventDate(event.event_date)}${data.time ? ` · ${data.time}` : ""}` : "No date yet"}
-            </Text>
-          </View>
-          {event.location_name ? (
-            <View style={styles.meta}>
-              <Icon name="location" size={15} color={theme.textSecondary} />
-              <Text variant="subhead" tone="secondary">
-                {event.location_name}
-              </Text>
-            </View>
-          ) : null}
-          {/* Two things a phone can do with the date and the address. */}
-          {event.event_date || directions ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.xs }}>
-              {event.event_date ? (
-                <Button
-                  title="Add to my calendar"
-                  icon="calendar"
-                  size="small"
-                  variant="secondary"
-                  onPress={() => Linking.openURL(`${publicUrl}/calendar`)}
-                />
-              ) : null}
-              {directions ? (
-                <Button title="Directions" icon="location" size="small" variant="secondary" onPress={() => Linking.openURL(directions)} />
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-
-        <View accessibilityRole="toolbar" accessibilityLabel="Go to" style={{ flexDirection: "row", gap: spacing.sm }}>
-          {JUMPS.map((jump) => (
-            <View key={jump.section} style={{ flex: 1 }}>
-              <Button
-                title={jump.label}
-                icon={jump.icon}
-                size="small"
-                variant="secondary"
-                accessibilityLabel={`Go to ${jump.label}`}
-                onPress={() => scroller.current?.scrollTo({ y: Math.max(0, sectionTops.current[jump.section] - spacing.lg), animated: true })}
-              />
-            </View>
-          ))}
-        </View>
-
-        {viewOnly ? (
-          <Card>
-            <Text variant="footnote" tone="secondary">
-              You can see this event but not change it. Ask the owner if you need to edit.
-            </Text>
-          </Card>
-        ) : null}
-
-        {cancelled ? <CancelledBanner eventId={event.id} note={event.cancel_note ?? null} isOwner={data.isOwner} /> : null}
-
-        <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
-          {event.image_url ? (
-            <Image
-              source={{ uri: event.image_url }}
-              style={{ width: "100%", aspectRatio: 4 / 5 }}
-              contentFit="contain"
-              accessibilityLabel={`${event.title} invitation`}
-            />
-          ) : viewOnly ? (
-            <View style={[styles.addPicture, { backgroundColor: theme.accentSoft }]}>
-              <Text variant="footnote" tone="secondary">
-                No invitation picture yet
-              </Text>
-            </View>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              onPress={changePicture}
-              style={[styles.addPicture, { backgroundColor: theme.accentSoft }]}
-            >
-              <Icon name="image" size={30} color={theme.onAccentSoft} />
-              <Text variant="headline">Add your invitation</Text>
-            </Pressable>
-          )}
-          <View style={{ padding: spacing.lg, gap: spacing.sm }}>
-            <View style={{ gap: 2 }}>
-              <Text variant="footnote" tone="tertiary">
-                {joinModeText(joinMode(event))}
-              </Text>
-              {event.hide_address ? (
-                <Text variant="footnote" tone="tertiary">
-                  Only guests see the address and video link.
-                </Text>
-              ) : null}
-              {event.show_guest_list ? (
-                <Text variant="footnote" tone="tertiary">
-                  Guests see who&apos;s coming.
-                </Text>
-              ) : null}
-              {event.close_at_rsvp_by && event.rsvp_by ? (
-                <Text variant="footnote" tone="tertiary">
-                  RSVPs close after {formatEventDate(event.rsvp_by)}.
-                </Text>
-              ) : null}
-            </View>
-            <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
-              {viewOnly ? null : (
-                <Button
-                  title={event.image_url ? "Change picture" : "Upload picture"}
-                  icon="camera"
-                  size="small"
-                  variant="secondary"
-                  loading={uploading}
-                  onPress={changePicture}
-                />
-              )}
-              <Button title="Preview" icon="external" size="small" variant="ghost" onPress={() => openSite(publicUrl)} />
-            </View>
-          </View>
-        </Card>
-
-        {showGiftsCard ? (
-          <Card>
-            <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "flex-start" }}>
-              <View style={[styles.giftIcon, { backgroundColor: theme.tintSoft }]}>
-                <Icon name="gift" size={18} color={theme.tint} />
-              </View>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text variant="headline">Gifts</Text>
-                {data.registries.length > 0 ? (
-                  data.registries.map((registry) => (
-                    <Text key={registry.id} variant="footnote">
-                      <Text
-                        variant="footnote"
-                        tone="tint"
-                        accessibilityRole="link"
-                        onPress={() => openSite(`/r/${registry.slug}`)}
-                      >
-                        {registry.title}
-                      </Text>
-                      {registry.honoree ? <Text variant="footnote" tone="tertiary">{` · ${registry.honoree}`}</Text> : null}
-                    </Text>
-                  ))
-                ) : data.listRequests.length === 0 ? (
-                  <Text variant="footnote" tone="tertiary">
-                    No registry linked.
-                  </Text>
-        ) : null}
-              {data.listRequests.map((request) => (
-                <Text key={request.email} variant="footnote" tone="tertiary">
-                  Waiting for {request.name} to make their list. We emailed {request.email}.
-                </Text>
-              ))}
-              {event.gift_note ? (
-                <Text variant="footnote" tone="secondary">
-                  {event.gift_note}
-                </Text>
-              ) : null}
-              {viewOnly ? null : (
-                <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={() => edit("gifts")} style={{ fontWeight: "600" }}>
-                  {data.registries.length > 0 || event.gift_note ? "Change gifts" : "Link a registry or add a gift note"}
-                </Text>
-              )}
-            </View>
-          </View>
-        </Card>
-        ) : null}
-
-        {data.exchange && data.exchangeStatus ? (
-          <ReadOnlyView on={viewOnly}>
-            <ExchangePanel data={data} onEditSettings={() => edit("exchange")} />
-          </ReadOnlyView>
-        ) : null}
-        {data.signupSheet ? (
-          <ReadOnlyView on={viewOnly}>
-            <SignupPanel data={data} />
-          </ReadOnlyView>
-        ) : null}
-
-        <View onLayout={(e) => (sectionTops.current.guests = e.nativeEvent.layout.y)}>
-          <GuestsPanel data={data} />
-        </View>
-        {data.comments ? (
-          <CommentWall
-            slug={event.slug}
-            token={null}
-            wall={data.comments}
-            timeZone={event.time_zone}
-            audienceNote="On the invitation, for guests on their own link."
+        <View onLayout={(e) => (bandHeight.current = e.nativeEvent.layout.height)}>
+          <EventHostBand
+            event={event}
+            typeLabel={data.typeLabel}
+            time={data.time}
+            fill={colors.fill}
+            ink={colors.ink}
+            bleed={insets.top + 200}
+            width={pageWidth}
           />
-        ) : null}
-        <View onLayout={(e) => (sectionTops.current.messages = e.nativeEvent.layout.y)}>
-          <ReadOnlyView on={viewOnly}>
-            <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
-          </ReadOnlyView>
         </View>
-        <View onLayout={(e) => (sectionTops.current.hosts = e.nativeEvent.layout.y)}>
-          <HostsPanel data={data} onLeft={() => router.back()} />
+        <EventHostTabs
+          width={pageWidth}
+          open={current}
+          onOpen={openTab}
+          tabs={tabs.map((id) => ({
+            id,
+            count: id === "guests" ? data.guests.length : id === "comments" ? data.comments?.comments.length : undefined,
+            alert: id === "guests" && waiting > 0 ? (waiting === 1 ? "1 asked to join" : `${waiting} asked to join`) : undefined,
+          }))}
+        />
+        {/* At least a screen tall, so a short tab can still scroll its tabs up to the header. */}
+        <View style={[column(pageWidth), { paddingTop: spacing.lg, gap: spacing.lg, minHeight: screen.height - insets.top - 44 - 49 }]}>
+          {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
+          {viewOnly ? (
+            <Card>
+              <Text variant="footnote" tone="secondary">
+                You can see this event but not change it. Ask the owner if you need to edit.
+              </Text>
+            </Card>
+          ) : null}
+          {cancelled ? <CancelledBanner eventId={event.id} note={event.cancel_note ?? null} isOwner={data.isOwner} /> : null}
+          {/* A tab is drawn the first time it's opened and then only hidden,
+              so a half-typed guest list survives switching away and back. */}
+          {tabs.map((id) =>
+            opened.includes(id) ? (
+              <View
+                key={id}
+                style={[id !== current && { display: "none" }, narrow.includes(id) && { maxWidth: PAGE_WIDTH - spacing.lg * 2 }]}
+              >
+                {content[id]}
+              </View>
+            ) : null,
+          )}
         </View>
-        {!showGiftsCard && !viewOnly ? (
-          <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={() => edit("gifts")} style={{ fontWeight: "600", paddingVertical: spacing.sm }}>
-            Add a gift list or note
-          </Text>
-        ) : null}
-        {!data.signupSheet && !viewOnly ? <SignupStarter eventId={event.id} /> : null}
       </KeyboardScrollView>
       {data.isOwner && !cancelled ? (
         <CancelEventDialog
@@ -460,10 +388,3 @@ export default function EventScreen() {
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  meta: { flexDirection: "row", alignItems: "center", gap: 6 },
-  addPicture: { alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingVertical: spacing.xxl },
-  giftIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-});
-

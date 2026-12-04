@@ -1,0 +1,153 @@
+// The Gifts tab of an event's screen for its hosts: the lists linked to the
+// invitation, the gift note, and a way to start a gift exchange. Changes
+// happen in the event form's Gifts part. The website's EventGiftsPanel
+// (src/components/event-gifts-panel.tsx), in its words.
+//
+// It shows nothing about what's been given: a list's owner may hide what's
+// been reserved, and the lists' managers never see a group gift's pledges.
+
+import { StyleSheet, View } from "react-native";
+
+import type { EditEventSection } from "@shared/edit-event-sections";
+import type { EventPageData } from "@shared/events-page-types";
+
+import { Icon } from "@/components/icon";
+import { Button, Card, GroupHeading, Text } from "@/components/ui";
+import { radius, spacing, useTheme } from "@/lib/theme";
+import { openSite } from "@/lib/web";
+
+export function GiftsPanel({
+  data,
+  viewOnly,
+  wide,
+  onEdit,
+}: {
+  data: EventPageData;
+  /** A co-host who can only view: nothing that leads to a change. */
+  viewOnly: boolean;
+  /** Room for the gift exchange card in a column beside the rest. */
+  wide: boolean;
+  onEdit: (section: EditEventSection) => void;
+}) {
+  const theme = useTheme();
+  const { registries, listRequests, event } = data;
+  const giftNote = event.gift_note;
+
+  const main = (
+    <View style={{ gap: spacing.lg }}>
+      <Card>
+        <GroupHeading
+          trailing={
+            viewOnly ? null : (
+              <Button
+                title={registries.length > 0 ? "Change" : "Link a list"}
+                size="small"
+                variant="secondary"
+                onPress={() => onEdit("gifts")}
+              />
+            )
+          }
+        >
+          Gift lists on the invitation
+        </GroupHeading>
+        {registries.length === 0 && listRequests.length === 0 ? (
+          <Text variant="footnote" tone="tertiary">
+            No list linked.
+          </Text>
+        ) : null}
+        {registries.map((registry) => (
+          <View key={registry.id} style={[styles.list, { borderColor: theme.border }]}>
+            <View style={[styles.listIcon, { backgroundColor: theme.tintSoft }]}>
+              <Icon name="gift" size={20} color={theme.tint} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="subhead" style={{ fontWeight: "600" }}>
+                {registry.title}
+              </Text>
+              {registry.honoree ? (
+                <Text variant="footnote" tone="tertiary">
+                  {registry.honoree}
+                </Text>
+              ) : null}
+            </View>
+            <Button title="Open" icon="external" size="small" variant="secondary" onPress={() => openSite(`/r/${registry.slug}`)} />
+          </View>
+        ))}
+        {listRequests.map((request) => (
+          <Text key={request.email} variant="footnote" tone="tertiary">
+            Waiting for {request.name} to make their list. We emailed {request.email}.
+          </Text>
+        ))}
+      </Card>
+
+      <Card>
+        <GroupHeading
+          trailing={
+            viewOnly ? null : (
+              <Button
+                title={giftNote ? "Edit" : "Add a note"}
+                icon="edit"
+                size="small"
+                variant="secondary"
+                onPress={() => onEdit("gifts")}
+              />
+            )
+          }
+        >
+          Gift note
+        </GroupHeading>
+        {giftNote ? (
+          <Text variant="subhead" tone="secondary">
+            {giftNote}
+          </Text>
+        ) : (
+          <Text variant="footnote" tone="tertiary">
+            No gift note.
+          </Text>
+        )}
+      </Card>
+    </View>
+  );
+
+  const exchange =
+    !data.exchange && !viewOnly ? (
+      <Card style={{ alignItems: "flex-start", gap: spacing.sm }}>
+        <View style={[styles.exchangeIcon, { backgroundColor: theme.tintSoft }]}>
+          <Icon name="shuffle" size={18} color={theme.tint} />
+        </View>
+        <Text variant="headline">Gift exchange</Text>
+        <Text variant="footnote" tone="tertiary">
+          A name draw, or everyone gives everyone.
+        </Text>
+        <Button title="Set up" size="small" variant="secondary" onPress={() => onEdit("exchange")} />
+      </Card>
+    ) : null;
+
+  if (!wide || !exchange) {
+    return (
+      <View style={{ gap: spacing.lg }}>
+        {main}
+        {exchange}
+      </View>
+    );
+  }
+  return (
+    <View style={{ flexDirection: "row", gap: spacing.xl, alignItems: "flex-start" }}>
+      <View style={{ flex: 1, minWidth: 0 }}>{main}</View>
+      <View style={{ width: 320 }}>{exchange}</View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  listIcon: { width: 40, height: 40, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  exchangeIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+});
