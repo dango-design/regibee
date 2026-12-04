@@ -252,6 +252,21 @@ export const EditingWithPicture: Story = {
 };
 
 /**
+ * Once something changes, a Save button shows on the left under the
+ * sections, and stays in view as the page scrolls.
+ */
+export const EditingWithUnsavedChanges: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await expect(await canvas.findByText("Unsaved changes")).toBeVisible();
+  },
+};
+
+/**
  * "Add your invitation" on the event's page links to #invitation. The page
  * opens there: Invitation is current in the navigation, and focus is on its
  * title, so Tab goes on to the upload button.
@@ -485,8 +500,12 @@ export const ChangingThePlace: Story = {
     fireEvent.change(canvas.getByRole("combobox", { name: /^Place/ }), {
       target: { value: "Grandma Jo's garden, in the back" },
     });
-    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    // The Save button that shows on the left once something changed.
+    const unsaved = within(await canvas.findByRole("region", { name: "Unsaved changes" }));
+    await userEvent.click(unsaved.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(args.updateAction).toHaveBeenCalled());
+    // Saved, so it goes while the page asks whether to tell guests.
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument());
     const sent = (args.updateAction as ReturnType<typeof fn>).mock.calls[0][1] as FormData;
     await expect(sent.get("notifyGuests")).toBe("ask");
     const body = within(document.body);

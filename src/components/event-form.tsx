@@ -299,12 +299,17 @@ export function EventForm({
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   // New events start in the browser's own time zone. Done after the first
   // render, so the server's HTML and the browser's agree.
+  // The zone filled in that way, which the edit page doesn't count as a change.
+  const [browserZone, setBrowserZone] = useState<string | null>(null);
   useEffect(() => {
     if (!initial.time_zone) {
-      setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      setTimeZone(zone);
+      setBrowserZone(zone);
     }
   }, [initial.time_zone]);
 
@@ -491,6 +496,30 @@ export function EventForm({
     return data;
   };
 
+  // ── Unsaved changes ──────────────────────────────────────────
+
+  // Everything a save would send, as one string. The edit page compares it
+  // with what the page opened with, to show a Save button once something changed.
+  const sent = formData();
+  if (browserZone && timeZone === browserZone) sent.set("timeZone", initial.time_zone ?? "");
+  const current = JSON.stringify([
+    [...sent.entries()],
+    imageUrl,
+    imageFile && [imageFile.name, imageFile.size, imageFile.lastModified],
+  ]);
+  // What the page opened with, from the first render. Taking it any later,
+  // such as in an effect, could take in the host's first change.
+  const [baseline, setBaseline] = useState(current);
+  const unsaved = editing && !readOnly && current !== baseline;
+
+  // Closing the tab or reloading with unsaved changes asks first.
+  useEffect(() => {
+    if (!unsaved || saving) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved, saving]);
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!title.trim()) {
@@ -530,6 +559,8 @@ export function EventForm({
         return;
       }
       if (result.change) {
+        // Saved: the Save button goes while the page asks whether to tell guests.
+        setBaseline(current);
         setPendingChange(result.change);
         return;
       }
@@ -1310,10 +1341,37 @@ export function EventForm({
   // is max-w-2xl, and lg:max-w-5xl.
   return (
     <div className={SECTION_NAV_GRID}>
-      <SectionNav sections={editSections} label="Event sections" />
+      {/* From lg, the left column stays in view, and a Save button shows in it
+          under the sections once something changed. Below lg the wrapper
+          drops out of the layout, so the row of links still sticks. */}
+      <div className="contents lg:sticky lg:top-24 lg:block">
+        <SectionNav sections={editSections} label="Event sections" />
+        {unsaved && (
+          <section
+            aria-labelledby="unsaved-changes"
+            className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block"
+          >
+            <p id="unsaved-changes" className="text-sm font-medium text-primary">
+              Unsaved changes
+            </p>
+            <Button className="mt-3 w-full" disabled={saving} onClick={() => formRef.current?.requestSubmit()}>
+              <span className="inline-flex items-center gap-1.5">
+                {saving && <Loader2 className="size-4 animate-spin" />}
+                {saving ? "Saving…" : "Save changes"}
+              </span>
+            </Button>
+            {/* The form's own error, at its end, is the one screen readers hear. */}
+            {error && (
+              <p className="mt-2 text-sm text-error-primary" aria-hidden="true">
+                {error}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
       {/* On the support pages, every section but the invitation is inert.
           The invitation's button stays, to look at it in the designer. */}
-      <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
+      <form ref={formRef} onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
         <Section id="details" title="What are you celebrating?" readOnly={readOnly}>
           <OccasionField value={eventType} onChange={chooseType} />
           <Input
@@ -1417,10 +1475,17 @@ export function EventForm({
         )}
 
         {/* On phones the buttons stay in a bar at the bottom of the screen,
-            so saving doesn't mean scrolling past every section first. */}
+            so saving doesn't mean scrolling past every section first. On
+            tablets the bar sticks once something changed. */}
         <div
           inert={readOnly}
-          className="flex flex-wrap gap-2 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:flex-nowrap max-sm:border-t max-sm:border-secondary max-sm:bg-primary max-sm:px-4 max-sm:pt-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:*:flex-1">
+          className={cx(
+            "flex flex-wrap gap-2",
+            unsaved &&
+              "sm:max-lg:sticky sm:max-lg:bottom-0 sm:max-lg:z-10 sm:max-lg:-mx-4 sm:max-lg:border-t sm:max-lg:border-secondary sm:max-lg:bg-primary sm:max-lg:px-4 sm:max-lg:py-3",
+            "max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:flex-nowrap max-sm:border-t max-sm:border-secondary max-sm:bg-primary max-sm:px-4 max-sm:pt-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:*:flex-1",
+          )}
+        >
           <Button type="submit" disabled={saving}>
             <span className="inline-flex items-center gap-1.5">
               {saving && <Loader2 className="size-4 animate-spin" />}
