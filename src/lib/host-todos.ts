@@ -34,7 +34,7 @@ export function hostTodos(input: {
   guests: TodoGuest[];
   /** Requests to join: rows with rsvp_status 'requested' count, declined ones don't. */
   requests: { name: string; rsvp_status: string }[];
-  /** The occasion usually has gifts and the host hasn't added a list or a note. */
+  /** The occasion usually has gifts and the host hasn't added a list, a note or a gift exchange. */
   needsGifts: boolean;
   /** Someone joined or left the gift exchange after its draw (ExchangeStatus.stale). */
   drawStale: boolean;

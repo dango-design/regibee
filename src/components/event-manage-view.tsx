@@ -113,7 +113,8 @@ export function EventManageView({
         editPath={editPath}
         publicPath={publicPath}
         hasGiftsTab={tabs.includes("gifts")}
-        needsGifts={usualGifts && !hasGifts}
+        // A gift exchange is the gifts at a Secret Santa: no list or note needed.
+        needsGifts={usualGifts && !hasGifts && !exchange}
         drawStale={Boolean(status?.stale)}
         viewOnly={viewOnly}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}

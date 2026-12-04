@@ -527,7 +527,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         editPath={editPath}
         publicPath={publicPath}
         hasGiftsTab={tabs.includes("gifts")}
-        needsGifts={usuallyHasGifts(event.event_type) && !registry && !event.gift_note}
+        needsGifts={usuallyHasGifts(event.event_type) && !registry && !event.gift_note && !exchange}
         drawStale={Boolean(status?.stale)}
         viewOnly={false}
         signupStarter={!sheet ? <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} /> : undefined}
