@@ -9,6 +9,8 @@ import { localSupabase } from "./local-supabase";
 
 export const SITE_URL = "http://localhost:3100";
 export const CRON_SECRET = "e2e-cron-secret";
+/** Signs the Resend webhook calls tests send (rsvp-and-messages.spec.ts). Svix's format: "whsec_" and base64. */
+export const RESEND_WEBHOOK_SECRET = `whsec_${Buffer.from("e2e-resend-webhook-secret").toString("base64")}`;
 /** Where the site sends warnings about itself, such as auth-email-alerts.spec.ts checks. */
 export const ALERT_EMAIL = "site-alerts@example.com";
 

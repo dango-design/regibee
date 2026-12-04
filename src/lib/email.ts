@@ -1,3 +1,4 @@
+import { invitationTags, openPixelUrl, withOpenPixel } from "./email-tracking";
 import { getMailer, sendEmail } from "./mailer";
 import { eventIcs } from "./event-ics";
 import { parseGiftEmails, type GiftEmails } from "./gift-emails";
@@ -996,7 +997,7 @@ export async function sendEventInvitations(opts: {
   signupTitle?: string | null;
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token: string }[];
+  guests: { id: string; name: string; email: string; token: string }[];
   reminder?: boolean;
   /** For a reminder: the host's own note, shown first. */
   note?: string | null;
@@ -1021,15 +1022,21 @@ export async function sendEventInvitations(opts: {
           to: TEST_RECIPIENT_OVERRIDE || guest.email,
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
           subject,
-          html: eventInvitationHtml({
-            guestName: guest.name,
-            hostName: opts.hostName,
-            event: details,
-            message: opts.event.message,
-            rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-            reminder: opts.reminder,
-            note: opts.reminder ? opts.note : null,
-          }),
+          // The image records when the guest's email app opens it, and the
+          // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
+          html: withOpenPixel(
+            eventInvitationHtml({
+              guestName: guest.name,
+              hostName: opts.hostName,
+              event: details,
+              message: opts.event.message,
+              rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
+              reminder: opts.reminder,
+              note: opts.reminder ? opts.note : null,
+            }),
+            openPixelUrl(siteUrl(), guest.id),
+          ),
+          tags: invitationTags(guest.id),
         })),
       );
       if (error) {

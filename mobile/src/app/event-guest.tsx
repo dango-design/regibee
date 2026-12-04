@@ -22,6 +22,7 @@ import {
   type RsvpStatus,
 } from "@shared/events";
 import { canEmail } from "@shared/guest-emails";
+import { EMAIL_OPEN_HINT, guestTimeline, seenState } from "@shared/guest-opens";
 import { partyLimitFor } from "@shared/event-rsvp-rules";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
 import type { GuestTag } from "@shared/guest-tags";
@@ -276,22 +277,17 @@ function GuestForm({
     ]);
   }
 
-  const status = [
-    guest.responded_at
-      ? `Replied ${formatShortDate(guest.responded_at)}`
-      : guest.invited_at
-        ? `Invited ${formatShortDate(guest.invited_at)}, no reply yet`
-        : "Not invited yet",
-    !guest.responded_at && guest.first_opened_at
-      ? `Opened ${formatShortDate(guest.first_opened_at)}${
-          guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)
-            ? `, last ${formatShortDate(guest.last_opened_at)}`
-            : ""
-        }`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(". ");
+  // Everything that has happened with the invitation, as on the website's guest dialog.
+  const steps = guestTimeline(guest).map((step) => `${step.label} ${formatShortDate(step.at)}`);
+  const status =
+    steps.length === 0
+      ? guest.invited_at
+        ? "No reply yet"
+        : "Not invited yet"
+      : guest.rsvp_status === "pending"
+        ? `${steps.join(" · ")} · No reply yet`
+        : steps.join(" · ");
+  const seen = seenState(guest);
 
   return (
     <>
@@ -309,6 +305,15 @@ function GuestForm({
           <Text variant="footnote" tone="tertiary">
             {status}
           </Text>
+          {seen === "bounced" ? (
+            <Text variant="footnote" tone="danger">
+              The last email bounced. Check the address, then send it again.
+            </Text>
+          ) : seen === "email_opened" ? (
+            <Text variant="footnote" tone="tertiary">
+              {EMAIL_OPEN_HINT}
+            </Text>
+          ) : null}
           {guest.follow ? <GuestFollow guest={guest} follow={guest.follow} /> : null}
         </View>
 

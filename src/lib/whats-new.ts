@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-04",
+    size: "big",
+    icon: "eye",
+    title: "See who opened your invitation",
+    body: "Under No reply on your guest list, see who opened the email and who viewed the invitation. Each guest's details list every step with its date.",
+  },
+  {
     date: "2026-12-03",
     size: "small",
     title: "Pick your invitation's icon, or none, and on a background show its sections as cards or one sheet",

@@ -145,7 +145,7 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
       .eq("rsvp_status", "pending")
       .not("invited_at", "is", null)
       .not("email", "is", null);
-    const guests = ((guestRows || []) as { name: string; email: string; token: string; reminded_at: string | null }[]).filter(
+    const guests = ((guestRows || []) as { id: string; name: string; email: string; token: string; reminded_at: string | null }[]).filter(
       (g) => !g.reminded_at || now.getTime() - Date.parse(g.reminded_at) >= RECENT_REMINDER_MS,
     );
     if (guests.length === 0) continue;
@@ -168,7 +168,7 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
     if (sentTokens.length > 0) {
       await supabaseAdmin
         .from("event_guests")
-        .update({ reminded_at: now.toISOString() })
+        .update({ reminded_at: now.toISOString(), email_bounced_at: null })
         .eq("event_id", event.id)
         .in("token", sentTokens);
       result.events += 1;
