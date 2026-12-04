@@ -55,17 +55,18 @@ export function EventGiftsPanel({
                       <Gift aria-hidden="true" className="size-5 text-brand-tertiary" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-primary">{registry.title}</p>
+                      {/* Opens the list as guests see it. */}
+                      <a
+                        href={registry.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-primary hover:underline"
+                      >
+                        {registry.title}
+                      </a>
                       {registry.honoree && <p className="text-sm text-tertiary">{registry.honoree}</p>}
                     </div>
-                    <Button variant="outline" size="sm" asChild>
-                      <a href={registry.href} target="_blank" rel="noopener noreferrer">
-                        <span className="inline-flex items-center gap-1.5">
-                          <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-                          Open
-                        </span>
-                      </a>
-                    </Button>
+                    <ExternalLink aria-hidden="true" className="size-4 shrink-0 text-quaternary" />
                   </li>
                 ))}
               </ul>
