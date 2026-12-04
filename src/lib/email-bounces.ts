@@ -26,6 +26,18 @@ export function emailStopped(
   return !event.retry_bounced_emails && (guest.email_bounces ?? 0) >= BOUNCE_LIMIT;
 }
 
+/**
+ * The guests with `email_stopped` set for this event, as the recipient rules
+ * in src/lib/event-updates.ts read it. Server actions pass the guests they
+ * read through this before counting who gets an email.
+ */
+export function withStopped<G extends { email_bounces?: number | null }>(
+  guests: G[],
+  event: { retry_bounced_emails?: boolean | null },
+): (G & { email_stopped: boolean })[] {
+  return guests.map((g) => ({ ...g, email_stopped: emailStopped(g, event) }));
+}
+
 /** The guest list's pill for a guest whose address Regibee stopped emailing. */
 export const STOPPED_LABEL = "Email stopped";
 
@@ -49,9 +61,18 @@ function bounceTimes(n: number): string {
   return n === 2 ? "twice" : `${n} times`;
 }
 
-/** The line a send dialog adds for guests it skips, or "". */
-export function stoppedNotice(count: number): string {
+/**
+ * The line a send dialog adds for guests it skips, or "". It follows the
+ * line saying who gets the email; with `sent` at 0 there's no such line, so
+ * it stands on its own.
+ */
+export function stoppedNotice(count: number, sent?: number): string {
   if (count <= 0) return "";
+  if (sent === 0) {
+    return count === 1
+      ? "1 guest won't be emailed: their address bounced twice."
+      : `${count} guests won't be emailed: their addresses bounced twice.`;
+  }
   return count === 1
     ? "1 more won't get it: their email bounced twice."
     : `${count} more won't get it: their emails bounced twice.`;

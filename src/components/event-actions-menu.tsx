@@ -17,6 +17,7 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { cancelEvent, deleteEvent, planEventAgain } from "@/lib/actions/events";
 import { cancellationNotice } from "@/lib/event-updates";
+import { stoppedNotice } from "@/lib/email-bounces";
 import { deletePhrase } from "@/lib/delete-confirmation";
 
 type Choice = "plan-again" | "cancel" | "delete";
@@ -36,6 +37,7 @@ export function EventActionsMenu({
   isOwner,
   guestCount,
   cancellationCount = 0,
+  cancellationStopped = 0,
   cancelled = false,
   planAction = planEventAgain,
   deleteAction = deleteEvent,
@@ -47,6 +49,8 @@ export function EventActionsMenu({
   guestCount: number;
   /** How many guests get the "cancelled" email if the event is cancelled or deleted (cancellationRecipients). */
   cancellationCount?: number;
+  /** How many more would get it but for addresses Regibee stopped emailing (src/lib/email-bounces.ts). */
+  cancellationStopped?: number;
   /** The event is already cancelled: no Cancel, and deleting emails nobody. */
   cancelled?: boolean;
   /** Stand-ins for the server actions. The demo and stories pass them. */
@@ -163,6 +167,7 @@ export function EventActionsMenu({
                 {[
                   "The invitation stays up and says it's cancelled. RSVPs and reminders stop.",
                   cancellationNotice(cancellationCount),
+                  stoppedNotice(cancellationStopped, cancellationCount),
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -206,6 +211,7 @@ export function EventActionsMenu({
               ? `The event page stops working and the guest list of ${guestCount} is deleted.`
               : "The event page stops working.",
             cancelled ? "" : cancellationNotice(cancellationCount),
+            cancelled ? "" : stoppedNotice(cancellationStopped, cancellationCount),
             "This can't be undone.",
           ]
             .filter(Boolean)

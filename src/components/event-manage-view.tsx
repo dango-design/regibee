@@ -22,7 +22,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { cancellationRecipients } from "@/lib/event-updates";
+import { cancellationRecipients, skippedForBounces } from "@/lib/event-updates";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -152,6 +152,7 @@ export function EventManageView({
             eventTitle={event.title}
             counts={audienceCounts}
             totals={audienceTotals}
+            stopped={data.audienceStopped}
             tags={data.tags ?? []}
             tagCounts={data.tagAudienceCounts ?? {}}
             messages={messages}
@@ -268,6 +269,7 @@ export function EventManageView({
                     isOwner={isOwner}
                     guestCount={guests.length}
                     cancellationCount={cancellationRecipients(event, guests).length}
+                    cancellationStopped={skippedForBounces(guests, (list) => cancellationRecipients(event, list))}
                     cancelled={Boolean(event.cancelled_at)}
                   />
                 </div>

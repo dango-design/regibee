@@ -46,6 +46,7 @@ import {
   type ChangeAudience,
   type PendingChange,
 } from "@shared/event-updates";
+import { stoppedNotice } from "@shared/email-bounces";
 import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
@@ -1466,7 +1467,14 @@ function EventForm({
           onClose={() => setAskingAboutChange(false)}
           onCancel={() => router.back()}
           cancelLabel="Don't send"
-          title={`${changePromptTitle(pendingChange.parts)} Your changes are saved.`}
+          title={[
+            `${changePromptTitle(pendingChange.parts)} Your changes are saved.`,
+            // Guests whose address bounced too often aren't emailed, whichever
+            // choice is picked (@shared/email-bounces). "Everyone" holds them all.
+            stoppedNotice(pendingChange.stopped?.everyone ?? 0, 0),
+          ]
+            .filter(Boolean)
+            .join(" ")}
           choices={CHANGE_AUDIENCE_ORDER.map((audience) => ({
             key: audience,
             label: CHANGE_AUDIENCES[audience].label,

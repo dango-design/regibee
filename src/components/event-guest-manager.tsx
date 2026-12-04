@@ -956,7 +956,7 @@ export function EventGuestManager({
                 tags={tags}
                 followActions={followActions}
                 onEdit={readOnly ? undefined : () => setEditingId(guest.id)}
-                onMessage={!readOnly && canEmail(guest) ? () => setMessaging({ id: guest.id, name: guest.name }) : undefined}
+                onMessage={!readOnly && canEmail(guest) && !guest.email_stopped ? () => setMessaging({ id: guest.id, name: guest.name }) : undefined}
                 selecting={selecting}
                 selected={selected.has(guest.id)}
                 onSelect={(on) =>

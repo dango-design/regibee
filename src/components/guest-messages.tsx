@@ -24,6 +24,7 @@ import {
   type MessageAudience,
 } from "@/lib/event-updates";
 import { sortTags, type GuestTag } from "@/lib/guest-tags";
+import { stoppedNotice } from "@/lib/email-bounces";
 
 export type SendMessageAction = (
   eventId: string,
@@ -74,6 +75,8 @@ export interface MessageGuestsDialogProps {
   counts?: Record<MessageAudience, number>;
   /** How many guests each audience holds, email or not. */
   totals?: Record<MessageAudience, number>;
+  /** How many guests in each audience have an address Regibee stopped emailing (src/lib/email-bounces.ts). */
+  stopped?: Record<MessageAudience, number>;
   /** The audience chosen when it opens. */
   initialAudience?: MessageAudience;
   /** Writes to this one guest instead of an audience. */
@@ -101,6 +104,7 @@ export function MessageGuestsDialog({
   eventTitle,
   counts,
   totals,
+  stopped,
   initialAudience = "going",
   guest = null,
   tags = [],
@@ -125,7 +129,10 @@ export function MessageGuestsDialog({
   // Nobody in a narrow group: nothing to email and no link to post it on. A
   // message to a tag isn't posted, so it needs someone to email.
   const nobody = !guest && (tag ? emailed === 0 : !everyone && total === 0);
-  const notice = guest || tag ? "" : noEmailNotice(total, emailed);
+  // Guests whose address bounced too often are in the total but aren't emailed.
+  const skipped = stopped?.[audience] ?? 0;
+  const notice =
+    guest || tag ? "" : [noEmailNotice(total - skipped, emailed), stoppedNotice(skipped, emailed)].filter(Boolean).join(" ");
   const audiences = (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).filter(
     // The waitlist only matters on an event with one.
     (value) => value !== "waitlist" || (totals?.waitlist ?? counts?.waitlist ?? 0) > 0 || audience === "waitlist",
@@ -255,6 +262,8 @@ export interface GuestMessagesProps {
   counts: Record<MessageAudience, number>;
   /** How many guests each audience holds, email or not. */
   totals?: Record<MessageAudience, number>;
+  /** How many guests in each audience have an address Regibee stopped emailing. */
+  stopped?: Record<MessageAudience, number>;
   /** What was emailed to guests after the invitation, newest first. */
   messages: EventMessage[];
   /** Whether the day-before reminder is on. */
@@ -282,6 +291,7 @@ export function GuestMessages({
   eventTitle,
   counts,
   totals,
+  stopped,
   messages,
   remindDayBefore,
   editHref,
@@ -424,6 +434,7 @@ export function GuestMessages({
         eventTitle={eventTitle}
         counts={counts}
         totals={totals}
+        stopped={stopped}
         tags={tags}
         tagCounts={tagCounts}
         sendAction={sendAction}
