@@ -106,12 +106,41 @@ const ICONS = {
   "sun": "<circle cx='12' cy='12' r='4'/><path d='M12 2v2'/><path d='M12 20v2'/><path d='m4.93 4.93 1.41 1.41'/><path d='m17.66 17.66 1.41 1.41'/><path d='M2 12h2'/><path d='M20 12h2'/><path d='m6.34 17.66-1.41 1.41'/><path d='m19.07 4.93-1.41 1.41'/>",
   "rainbow": "<path d='M22 17a10 10 0 0 0-20 0'/><path d='M6 17a6 6 0 0 1 12 0'/><path d='M10 17a2 2 0 0 1 4 0'/>",
   "paw-print": "<circle cx='11' cy='4' r='2'/><circle cx='18' cy='8' r='2'/><circle cx='20' cy='16' r='2'/><path d='M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z'/>",
+  "music": "<path d='M9 18V5l12-2v13'/><circle cx='6' cy='18' r='3'/><circle cx='18' cy='16' r='3'/>",
+  "music-2": "<circle cx='8' cy='18' r='4'/><path d='M12 18V2l7 4'/>",
+  "pizza": "<path d='m12 14-1 1'/><path d='m13.75 18.25-1.25 1.42'/><path d='M17.775 5.654a15.68 15.68 0 0 0-12.121 12.12'/><path d='M18.8 9.3a1 1 0 0 0 2.1 7.7'/><path d='M21.964 20.732a1 1 0 0 1-1.232 1.232l-18-5a1 1 0 0 1-.695-1.232A19.68 19.68 0 0 1 15.732 2.037a1 1 0 0 1 1.232.695z'/>",
+  "utensils-crossed": "<path d='m16 2-2.3 2.3a3 3 0 0 0 0 4.2l1.8 1.8a3 3 0 0 0 4.2 0L22 8'/><path d='M15 15 3.3 3.3a4.2 4.2 0 0 0 0 6l7.3 7.3c.7.7 2 .7 2.8 0L15 15Zm0 0 7 7'/><path d='m2.1 21.8 6.4-6.3'/><path d='m19 5-7 7'/>",
+  "cookie": "<path d='M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5'/><path d='M8.5 8.5v.01'/><path d='M16 15.5v.01'/><path d='M12 12v.01'/><path d='M11 17v.01'/><path d='M7 14v.01'/>",
+  "wine": "<path d='M8 22h8'/><path d='M7 10h10'/><path d='M12 15v7'/><path d='M12 15a5 5 0 0 0 5-5c0-2-.5-4-2-8H9c-1.5 4-2 6-2 8a5 5 0 0 0 5 5Z'/>",
+  "martini": "<path d='M8 22h8'/><path d='M12 11v11'/><path d='m19 3-7 8-7-8Z'/>",
+  "party-popper": "<path d='M5.8 11.3 2 22l10.7-3.79'/><path d='M4 3h.01'/><path d='M22 8h.01'/><path d='M15 2h.01'/><path d='M22 20h.01'/><path d='m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10'/><path d='m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17'/><path d='m11 2 .33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7'/><path d='M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z'/>",
+  "graduation-cap": "<path d='M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z'/><path d='M22 10v6'/><path d='M6 12.5V16a6 3 0 0 0 12 0v-3.5'/>",
+  "scroll-text": "<path d='M15 12h-5'/><path d='M15 8h-5'/><path d='M19 17V5a2 2 0 0 0-2-2H4'/><path d='M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3'/>",
+  "tree-palm": "<path d='M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4'/><path d='M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3'/><path d='M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35'/><path d='M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14'/>",
+  "shell": "<path d='M14 11a2 2 0 1 1-4 0 4 4 0 0 1 8 0 6 6 0 0 1-12 0 8 8 0 0 1 16 0 10 10 0 1 1-20 0 11.93 11.93 0 0 1 2.42-7.22 2 2 0 1 1 3.16 2.44'/>",
+  "dice-5": "<rect width='18' height='18' x='3' y='3' rx='2' ry='2'/><path d='M16 8h.01'/><path d='M8 8h.01'/><path d='M8 16h.01'/><path d='M16 16h.01'/><path d='M12 12h.01'/>",
+  "puzzle": "<path d='M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z'/>",
+  "gamepad-2": "<line x1='6' x2='10' y1='11' y2='11'/><line x1='8' x2='8' y1='9' y2='13'/><line x1='15' x2='15.01' y1='12' y2='12'/><line x1='18' x2='18.01' y1='10' y2='10'/><path d='M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z'/>",
+  "ghost": "<path d='M9 10h.01'/><path d='M15 10h.01'/><path d='M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z'/>",
+  "candy": "<path d='M10 7v10.9'/><path d='M14 6.1V17'/><path d='M16 7V3a1 1 0 0 1 1.707-.707 2.5 2.5 0 0 0 2.152.717 1 1 0 0 1 1.131 1.131 2.5 2.5 0 0 0 .717 2.152A1 1 0 0 1 21 8h-4'/><path d='M16.536 7.465a5 5 0 0 0-7.072 0l-2 2a5 5 0 0 0 0 7.07 5 5 0 0 0 7.072 0l2-2a5 5 0 0 0 0-7.07'/><path d='M8 17v4a1 1 0 0 1-1.707.707 2.5 2.5 0 0 0-2.152-.717 1 1 0 0 1-1.131-1.131 2.5 2.5 0 0 0-.717-2.152A1 1 0 0 1 3 16h4'/>",
 } as const;
 
 type IconName = keyof typeof ICONS;
 
-/** The kinds of list a pattern suits, so the picker can show those first. */
-export type HeaderOccasion = "baby" | "birthday" | "christmas" | "wedding" | "housewarming" | "graduation";
+/**
+ * The kinds of list or event a pattern suits, so the picker can show those
+ * first. "party" and "food" are only events: a get-together, a retirement, a
+ * potluck or a meal train (EVENT_OCCASIONS in src/lib/event-design.ts).
+ */
+export type HeaderOccasion =
+  | "baby"
+  | "birthday"
+  | "christmas"
+  | "wedding"
+  | "housewarming"
+  | "graduation"
+  | "party"
+  | "food";
 
 export interface HeaderPattern {
   id: string;
@@ -124,19 +153,29 @@ export interface HeaderPattern {
 export const HEADER_PATTERNS: HeaderPattern[] = [
   { id: "dots", label: "Dots", suits: [] },
   { id: "plain", label: "Plain", suits: [] },
+  { id: "stripes", label: "Stripes", suits: [] },
+  { id: "waves", label: "Waves", suits: [] },
+  { id: "gingham", label: "Gingham", suits: ["food"] },
   { id: "feet", label: "Little feet", suits: ["baby"] },
   { id: "animals", label: "Animals", suits: ["baby"] },
   { id: "dreams", label: "Moon and stars", suits: ["baby"] },
   { id: "baby", label: "Baby things", suits: ["baby"] },
   { id: "balloons", label: "Balloons", suits: ["birthday"] },
-  { id: "confetti", label: "Confetti", suits: ["birthday", "graduation"] },
+  { id: "confetti", label: "Confetti", suits: ["birthday", "graduation", "party"] },
   { id: "cake", label: "Cake and gifts", suits: ["birthday"] },
   { id: "snowflakes", label: "Snowflakes", suits: ["christmas"] },
   { id: "holiday", label: "Holiday", suits: ["christmas"] },
   { id: "hearts", label: "Hearts", suits: ["wedding", "baby"] },
   { id: "flowers", label: "Flowers", suits: ["wedding", "housewarming"] },
   { id: "stars", label: "Stars", suits: ["graduation", "christmas"] },
+  { id: "grad", label: "Caps and diplomas", suits: ["graduation"] },
   { id: "sunny", label: "Sunny days", suits: ["housewarming"] },
+  { id: "cheers", label: "Cheers", suits: ["party", "wedding"] },
+  { id: "music", label: "Music", suits: ["party", "birthday"] },
+  { id: "games", label: "Games", suits: ["party"] },
+  { id: "food", label: "Food", suits: ["food"] },
+  { id: "beach", label: "Beach", suits: [] },
+  { id: "spooky", label: "Spooky", suits: [] },
   { id: "paws", label: "Paws", suits: [] },
 ];
 
@@ -154,6 +193,13 @@ const PATTERN_ICONS: Record<string, IconName[]> = {
   flowers: ["flower", "leaf", "flower-2"],
   stars: ["star", "sparkle"],
   sunny: ["sun", "cloud", "rainbow"],
+  grad: ["graduation-cap", "scroll-text", "star"],
+  cheers: ["wine", "party-popper", "martini"],
+  music: ["music", "music-2", "sparkle"],
+  games: ["dice-5", "puzzle", "gamepad-2"],
+  food: ["pizza", "utensils-crossed", "cookie"],
+  beach: ["tree-palm", "shell", "sun"],
+  spooky: ["ghost", "candy", "moon"],
   paws: ["paw-print"],
 };
 
@@ -255,6 +301,27 @@ const CONFETTI = [
 ].join("");
 const CONFETTI_TILE = 72;
 
+/**
+ * Patterns made of lines and shapes instead of icons, each one tile in the
+ * pattern's color. Each tile's edges meet the next tile's, so the band shows
+ * no seams. Gingham's two stripes are see-through where they cross, which
+ * makes its darker squares.
+ */
+const SHAPES: Record<string, (color: string) => PatternTile> = {
+  stripes: (color) => ({
+    size: 24,
+    body: `<path d='M-6 6 6-6M0 24 24 0M18 30 30 18' stroke='${color}' stroke-width='3'/>`,
+  }),
+  waves: (color) => ({
+    size: 32,
+    body: `<path d='M0 8q8-6 16 0t16 0M0 24q8-6 16 0t16 0' fill='none' stroke='${color}' stroke-width='2' stroke-linecap='round'/>`,
+  }),
+  gingham: (color) => ({
+    size: 24,
+    body: `<g fill='${color}' fill-opacity='0.45'><rect width='24' height='12'/><rect width='12' height='24'/></g>`,
+  }),
+};
+
 export interface PatternTile {
   /** Width and height of one tile, in CSS pixels. Tiles repeat across the band. */
   size: number;
@@ -270,6 +337,7 @@ export function patternTile(patternId: string, color: string): PatternTile | nul
   if (patternId === "plain") return null;
   if (patternId === "dots") return { size: 20, body: `<circle cx='10' cy='10' r='1.4' fill='${color}'/>` };
   if (patternId === "confetti") return { size: CONFETTI_TILE, body: `<g fill='${color}'>${CONFETTI}</g>` };
+  if (SHAPES[patternId]) return SHAPES[patternId](color);
   const icons = PATTERN_ICONS[patternId];
   if (!icons) return null;
   const drawn = PLACES.map((place, i) => {

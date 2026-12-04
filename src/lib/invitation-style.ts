@@ -35,5 +35,8 @@ export function bandFrameLines(frame: string, shape: string): string[] {
   const line = `pointer-events-none absolute border-current opacity-45 dark:opacity-35 ${corners}`;
   if (frame === "line") return [`${line} inset-3 border-[1.5px]`];
   if (frame === "double") return [`${line} inset-3 border-[1.5px]`, `${line} inset-[18px] border`];
+  if (frame === "dashed") return [`${line} inset-3 border-[1.5px] border-dashed`];
+  // Dots need a wider border to read as dots.
+  if (frame === "dotted") return [`${line} inset-3 border-[2.5px] border-dotted`];
   return [];
 }

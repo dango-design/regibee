@@ -834,6 +834,50 @@ export const ScriptFontAndFlowers: Story = {
   },
 };
 
+/**
+ * The newer looks: the Picnic style on a potluck, with gingham, a handwritten
+ * font, a dashed frame and a cream background.
+ */
+export const PicnicLook: Story = {
+  parameters: { layout: "fullscreen" },
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      event_type: "potluck",
+      title: "Friendsgiving Potluck",
+      hosted_by: "Sam & Priya",
+      message: "Bring a dish to share. We'll have the turkey and the pie.",
+      theme_color: "#ff9f8a",
+      header_pattern: "gingham",
+      title_font: "handwritten",
+      design: { backdrop: "cream", frame: "dashed", body_font: "handwritten" },
+    },
+  },
+  render: (args) => (
+    <InvitationBackdrop event={args.event} className="min-h-screen px-4 py-8">
+      <EventInvitation {...args} />
+    </InvitationBackdrop>
+  ),
+};
+
+/** The Poster font, the Games pattern and a dotted frame on a square band. */
+export const PosterFontAndGames: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      event_type: "gathering",
+      title: "Game Night",
+      theme_color: "#a0e4d4",
+      header_pattern: "games",
+      title_font: "poster",
+      design: { shape: "square", frame: "dotted" },
+    },
+  },
+};
+
 /** The host cancelled the event: the page stays up, says so with their note, and takes no RSVPs. */
 export const Cancelled: Story = {
   args: {

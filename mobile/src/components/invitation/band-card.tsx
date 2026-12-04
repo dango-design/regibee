@@ -1,6 +1,6 @@
 // The band at the top of an invitation, as a card: the color, the pattern in
 // white over it, the host's shape (rounded, square or an arch) and frame
-// (lines inside its edge, in its ink). The invitation (InvitationHero in
+// (lines inside its edge, in its ink: solid, double, dashed or dotted). The invitation (InvitationHero in
 // ./details.tsx) and the event form's preview both draw it. The website draws
 // the same with classes (src/lib/invitation-style.ts).
 //
@@ -14,7 +14,7 @@ import { BandPattern } from "@/components/band-pattern";
 import { radius as RADIUS, useTheme } from "@/lib/theme";
 
 /** How far each frame line sits inside the band's edge. */
-const FRAME_INSETS = { line: [12], double: [12, 18] } as Record<string, number[]>;
+const FRAME_INSETS = { line: [12], double: [12, 18], dashed: [12], dotted: [12] } as Record<string, number[]>;
 
 export function BandCard({
   fill,
@@ -75,7 +75,9 @@ export function BandCard({
             corners(inset),
             {
               margin: inset,
-              borderWidth: index === 0 ? 1.5 : 1,
+              // Dots need a wider border to read as dots, as on the website.
+              borderWidth: frame === "dotted" ? 2.5 : index === 0 ? 1.5 : 1,
+              borderStyle: frame === "dashed" || frame === "dotted" ? frame : "solid",
               borderColor: ink,
               opacity: theme.dark ? 0.35 : 0.45,
             },

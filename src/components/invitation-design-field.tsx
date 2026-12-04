@@ -9,11 +9,14 @@ import {
   CARD_SHAPES,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
-  INVITATION_STYLES,
+  STYLES_SHOWN,
   TITLE_FONTS,
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
+  matchingStyle,
+  stylesFor,
+  withStyle,
   type EventDesign,
 } from "@/lib/event-design";
 import { BACKDROP_FILL, backdropVars, bandFrameLines, bandShapeClass } from "@/lib/invitation-style";
@@ -38,13 +41,6 @@ export interface InvitationDesign {
 const chip =
   "cursor-pointer rounded-xl ring-1 transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid";
 
-/** The ready-made style the design is, if it's one of them. */
-function styleOf(value: InvitationDesign) {
-  return INVITATION_STYLES.find(
-    (style) => value.color === style.color && value.pattern === style.pattern && value.font === style.font,
-  );
-}
-
 /** Nothing picked yet: the occasion's color, dots and the site's font, and none of the rest. */
 function isDefault(value: InvitationDesign, design: EventDesign) {
   return (
@@ -63,9 +59,10 @@ function isDefault(value: InvitationDesign, design: EventDesign) {
 function ShapeIcon({ shape, frame = "none" }: { shape: string; frame?: string }) {
   const corners =
     shape === "square" ? "rounded-none" : shape === "arch" ? "rounded-t-full rounded-b-sm" : "rounded-md";
+  const style = frame === "dashed" ? "border-dashed" : frame === "dotted" ? "border-2 border-dotted" : "";
   return (
     <span aria-hidden="true" className={cx("relative block h-7 w-6 bg-current opacity-60", corners)}>
-      {frame !== "none" && <span className={cx("absolute inset-1 border border-white", corners)} />}
+      {frame !== "none" && <span className={cx("absolute inset-1 border border-white", style, corners)} />}
       {frame === "double" && <span className={cx("absolute inset-[7px] border border-white", corners)} />}
     </span>
   );
@@ -74,7 +71,8 @@ function ShapeIcon({ shape, frame = "none" }: { shape: string; frame?: string })
 /**
  * The invitation's look in the event form, as one section: a preview of the
  * invitation's top, ready-made styles, and Customize, which opens the color,
- * the pattern on the band and the font of the name. A style sets all three.
+ * the pattern, the fonts, the band's shape and frame, the background and the
+ * countdown. A style sets all of them but the countdown.
  * The phone app's version is mobile/src/components/event/invitation-design-field.tsx.
  */
 export function InvitationDesignField({
@@ -98,7 +96,15 @@ export function InvitationDesignField({
   hasPicture: boolean;
 }) {
   // A design of the host's own starts with Customize open, so they see what they picked.
-  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value, design));
+  const chosenStyle = matchingStyle(value, design);
+  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
+  // The styles that suit the event come first. The rest wait behind "More
+  // styles", unless the chosen one is among them.
+  const styles = stylesFor(eventType);
+  const [allStyles, setAllStyles] = useState(
+    () => Boolean(chosenStyle) && styles.indexOf(chosenStyle!) >= STYLES_SHOWN,
+  );
+  const shownStyles = allStyles ? styles : styles.slice(0, STYLES_SHOWN);
   const color = normalizeThemeColor(value.color);
   const fill = color ? hostColorVars(themeColors(color)) : undefined;
   const theme = eventTheme(eventType);
@@ -167,15 +173,18 @@ export function InvitationDesignField({
       </div>
 
       <div role="group" aria-label="Style" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {INVITATION_STYLES.map((style) => {
-          const selected = styleOf(value)?.id === style.id;
+        {shownStyles.map((style) => {
+          const selected = chosenStyle?.id === style.id;
           const stylePattern = eventPatternStyle(style.pattern, 0.6);
           return (
             <button
               key={style.id}
               type="button"
               aria-pressed={selected}
-              onClick={() => onChange({ color: style.color, pattern: style.pattern, font: style.font })}
+              onClick={() => {
+                onChange({ color: style.color, pattern: style.pattern, font: style.font });
+                onDesignChange(withStyle(design, style));
+              }}
               className={cx(chip, "relative overflow-hidden", selected ? "ring-2 ring-brand-solid" : "ring-secondary hover:ring-primary")}
             >
               <span
@@ -198,6 +207,16 @@ export function InvitationDesignField({
           );
         })}
       </div>
+
+      {styles.length > STYLES_SHOWN && (
+        <button
+          type="button"
+          onClick={() => setAllStyles((all) => !all)}
+          className="-mt-2 inline-flex cursor-pointer items-center gap-1 self-start rounded-md text-sm font-semibold text-brand-tertiary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11"
+        >
+          {allStyles ? "Fewer styles" : "More styles"}
+        </button>
+      )}
 
       <button
         type="button"
@@ -301,7 +320,7 @@ export function InvitationDesignField({
             </div>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="flex flex-col gap-5">
             <div role="group" aria-labelledby="invitation-shape-label" className="flex flex-col gap-2">
               <p id="invitation-shape-label" className="text-sm font-medium text-secondary">
                 Shape
@@ -365,7 +384,7 @@ export function InvitationDesignField({
             <p id="invitation-backdrop-label" className="text-sm font-medium text-secondary">
               Background
             </p>
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
               {BACKDROPS.map((option) => {
                 const selected = design.backdrop === option.id;
                 const colors = eventBackdrop({ backdrop: option.id }, value.color, eventType);

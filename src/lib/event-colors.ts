@@ -15,6 +15,12 @@ export const THEME_COLOR_PRESETS: { label: string; color: string }[] = [
   { label: "Mint", color: "#a0e4d4" },
   { label: "Sky", color: "#c3e3e8" },
   { label: "Lavender", color: "#d9c8f0" },
+  { label: "Coral", color: "#ff9f8a" },
+  { label: "Rose", color: "#eeb2d1" },
+  { label: "Gold", color: "#f1cd78" },
+  { label: "Sage", color: "#bcd3b5" },
+  { label: "Ocean", color: "#93c4e8" },
+  { label: "Linen", color: "#e6dccf" },
 ];
 
 export interface ThemeColors {

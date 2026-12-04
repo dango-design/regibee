@@ -65,8 +65,36 @@ export const CustomizingShapeAndBackground: Story = {
     const bodyFonts = within(canvas.getByRole("group", { name: "Font for the other words" }));
     await userEvent.click(bodyFonts.getByRole("button", { name: "Classic" }));
     await expect(bodyFonts.queryByRole("button", { name: "Script" })).toBeNull();
-    // The style stays picked: it sets the color, the pattern and the name's font.
-    await expect(canvas.getByRole("button", { name: "Garden party" })).toHaveAttribute("aria-pressed", "true");
+    // A style sets the whole look, so changing the shape leaves it.
+    await expect(canvas.getByRole("button", { name: "Garden party" })).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+/**
+ * A potluck: Picnic, the style that suits it, comes first. More styles shows
+ * the rest. A style sets the frame, the background and the other words' font
+ * too.
+ */
+export const PotluckStyles: Story = {
+  args: { eventType: "potluck", title: "Friendsgiving Potluck" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const styles = within(canvas.getByRole("group", { name: "Style" }));
+    await expect(styles.getAllByRole("button")[0]).toHaveAccessibleName("Picnic");
+    await expect(styles.queryByRole("button", { name: "Spooky" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "More styles" }));
+    await expect(styles.getByRole("button", { name: "Spooky" })).toBeInTheDocument();
+    await userEvent.click(styles.getByRole("button", { name: "Picnic" }));
+    await expect(styles.getByRole("button", { name: "Picnic" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(canvas.getByRole("button", { name: "Customize" }));
+    await expect(within(canvas.getByRole("group", { name: "Frame" })).getByRole("button", { name: "Dashed" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(within(canvas.getByRole("group", { name: "Pattern" })).getByRole("button", { name: "Gingham" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   },
 };
 

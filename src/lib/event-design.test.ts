@@ -4,7 +4,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  BACKDROPS,
+  BODY_FONTS,
+  CARD_FRAMES,
+  CARD_SHAPES,
   DEFAULT_DESIGN,
+  INVITATION_STYLES,
+  STYLES_SHOWN,
+  TITLE_FONTS,
+  eventPatternsFor,
+  matchingStyle,
+  readTitleFont,
+  stylesFor,
+  withStyle,
   designToSend,
   INVITATION_SECTIONS,
   eventBackdrop,
@@ -150,4 +162,69 @@ test("a form keeps choices it doesn't know and changes only what the host change
   // Back to the default takes the key away.
   assert.deepEqual(designToSend(saved, { ...eventDesign(saved), frame: "none" }), { backdrop: "confetti-paper", future: true });
   assert.deepEqual(designToSend(null, DEFAULT_DESIGN), {});
+});
+
+test("every ready-made style uses choices that exist, and ids are unique", () => {
+  assert.equal(new Set(INVITATION_STYLES.map((s) => s.id)).size, INVITATION_STYLES.length);
+  const patterns = eventPatternsFor("other").map((p) => p.id);
+  for (const style of INVITATION_STYLES) {
+    assert.match(style.color, /^#[0-9a-f]{6}$/, style.id);
+    assert.ok(patterns.includes(style.pattern), style.id);
+    assert.ok(TITLE_FONTS.some((f) => f.id === style.font), style.id);
+    const look = style.look ?? {};
+    if (look.backdrop) assert.ok(BACKDROPS.some((b) => b.id === look.backdrop), style.id);
+    if (look.shape) assert.ok(CARD_SHAPES.some((b) => b.id === look.shape), style.id);
+    if (look.frame) assert.ok(CARD_FRAMES.some((b) => b.id === look.frame), style.id);
+    if (look.bodyFont) assert.ok(BODY_FONTS.some((b) => b.id === look.bodyFont), style.id);
+  }
+});
+
+test("a style sets the whole look but keeps the countdown and the sections", () => {
+  const picnic = INVITATION_STYLES.find((s) => s.id === "picnic")!;
+  const mine = { ...DEFAULT_DESIGN, shape: "arch", countdown: false, sections: [...DEFAULT_DESIGN.sections].reverse() };
+  const design = withStyle(mine, picnic);
+  assert.equal(design.frame, "dashed");
+  assert.equal(design.backdrop, "cream");
+  assert.equal(design.bodyFont, "handwritten");
+  // Picnic doesn't set a shape, so it goes back to the default.
+  assert.equal(design.shape, "rounded");
+  assert.equal(design.countdown, false);
+  assert.deepEqual(design.sections, mine.sections);
+});
+
+test("the chosen style is found only when the whole look matches", () => {
+  const picnic = INVITATION_STYLES.find((s) => s.id === "picnic")!;
+  const value = { color: picnic.color.toUpperCase(), pattern: picnic.pattern, font: picnic.font };
+  assert.equal(matchingStyle(value, withStyle(DEFAULT_DESIGN, picnic))?.id, "picnic");
+  assert.equal(matchingStyle(value, DEFAULT_DESIGN), undefined);
+  assert.equal(matchingStyle(value, { ...withStyle(DEFAULT_DESIGN, picnic), frame: "line" }), undefined);
+  // The first styles set nothing past the color, pattern and font, so they
+  // still match a design that's otherwise the default, as saved before.
+  const garden = INVITATION_STYLES.find((s) => s.id === "garden")!;
+  assert.equal(matchingStyle({ color: garden.color, pattern: garden.pattern, font: garden.font }, DEFAULT_DESIGN)?.id, "garden");
+});
+
+test("styles that suit the event come first, and none go missing", () => {
+  const potluck = stylesFor("potluck");
+  assert.equal(potluck[0].id, "picnic");
+  assert.equal(potluck.length, INVITATION_STYLES.length);
+  assert.equal(new Set(potluck.map((s) => s.id)).size, INVITATION_STYLES.length);
+  assert.equal(stylesFor("graduation")[0].id, "grad");
+  assert.deepEqual(stylesFor("other"), INVITATION_STYLES);
+  assert.ok(STYLES_SHOWN < INVITATION_STYLES.length);
+});
+
+test("new fonts are kept, and capital-only Poster isn't offered for the other words", () => {
+  assert.equal(readTitleFont("poster"), "poster");
+  assert.equal(readTitleFont("elegant"), "elegant");
+  assert.equal(readTitleFont("handwritten"), "handwritten");
+  assert.equal(readTitleFont("modern"), null);
+  assert.ok(!BODY_FONTS.some((f) => f.id === "poster" || f.id === "script"));
+  assert.equal(eventDesign({ body_font: "poster" }).bodyFont, DEFAULT_DESIGN.bodyFont);
+  assert.equal(eventDesign({ body_font: "handwritten", frame: "dotted", backdrop: "stone" }).frame, "dotted");
+});
+
+test("party and food events see their patterns first", () => {
+  assert.equal(eventPatternsFor("potluck")[0].id, "gingham");
+  assert.equal(eventPatternsFor("gathering")[0].id, "confetti");
 });

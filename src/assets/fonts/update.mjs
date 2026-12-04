@@ -75,6 +75,27 @@ const MODULES = {
         preload: false,
         fallback: "Arial",
       },
+      {
+        name: "cormorantGaramond",
+        google: "Cormorant_Garamond",
+        options: { subsets: ["latin"], weight: ["500", "600", "700"] },
+        preload: false,
+        fallback: "Times New Roman",
+      },
+      {
+        name: "bebasNeue",
+        google: "Bebas_Neue",
+        options: { subsets: ["latin"], weight: "400" },
+        preload: false,
+        fallback: "Arial",
+      },
+      {
+        name: "caveat",
+        google: "Caveat",
+        options: { subsets: ["latin"], weight: ["500", "700"] },
+        preload: false,
+        fallback: "Arial",
+      },
     ],
   },
 };

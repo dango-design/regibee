@@ -29,6 +29,9 @@ export const TITLE_FONTS: TitleFont[] = [
   { id: "script", label: "Script" },
   { id: "playful", label: "Playful" },
   { id: "typewriter", label: "Typewriter" },
+  { id: "elegant", label: "Elegant" },
+  { id: "poster", label: "Poster" },
+  { id: "handwritten", label: "Handwritten" },
 ];
 
 export const DEFAULT_TITLE_FONT = "modern";
@@ -70,25 +73,17 @@ const EVENT_OCCASIONS: Record<string, HeaderOccasion> = {
   engagement: "wedding",
   housewarming: "housewarming",
   graduation: "graduation",
+  bachelor: "party",
+  retirement: "party",
+  gathering: "party",
+  potluck: "food",
+  meal_train: "food",
 };
 
 /** The patterns in the order to show for an occasion: the ones that suit it first. */
 export function eventPatternsFor(eventType: string): HeaderPattern[] {
   return patternsFor(EVENT_OCCASIONS[eventType] ?? null);
 }
-
-/**
- * Ready-made looks: a color, a pattern and a font together. Picking one sets
- * all three, and the host can change each after.
- */
-export const INVITATION_STYLES: { id: string; label: string; color: string; pattern: string; font: string }[] = [
-  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic" },
-  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful" },
-  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script" },
-  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic" },
-  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter" },
-  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern" },
-];
 
 // ---------------------------------------------------------------------------
 // events.design: one JSON object, so a new choice needs no new column. It
@@ -124,6 +119,10 @@ export const BACKDROPS: (DesignChoice & { color: string | null })[] = [
   { id: "sky", label: "Sky", color: "#b5d5e6" },
   { id: "lavender", label: "Lavender", color: "#d2c3ec" },
   { id: "sand", label: "Sand", color: "#dcc6a8" },
+  { id: "peach", label: "Peach", color: "#f6c7a8" },
+  { id: "butter", label: "Butter", color: "#f0e09a" },
+  { id: "mint", label: "Mint", color: "#b3e2d2" },
+  { id: "stone", label: "Stone", color: "#cfcbc6" },
 ];
 
 /** The band's corners. Arch rounds its top into an arch. */
@@ -138,14 +137,16 @@ export const CARD_FRAMES: DesignChoice[] = [
   { id: "none", label: "None" },
   { id: "line", label: "Line" },
   { id: "double", label: "Double" },
+  { id: "dashed", label: "Dashed" },
+  { id: "dotted", label: "Dotted" },
 ];
 
 /**
  * The font of the band's other words (the occasion and who's hosting) and of
  * the host's message. The title fonts, except Script, which is hard to read
- * at that size.
+ * at that size, and Poster, which has only capital letters.
  */
-export const BODY_FONTS: TitleFont[] = TITLE_FONTS.filter((font) => font.id !== "script");
+export const BODY_FONTS: TitleFont[] = TITLE_FONTS.filter((font) => font.id !== "script" && font.id !== "poster");
 
 /** The sections under the band, which the host can put in any order. */
 export type InvitationSectionId =
@@ -197,6 +198,153 @@ export const DEFAULT_DESIGN: EventDesign = {
   countdown: true,
   sections: SECTION_IDS,
 };
+
+/** The parts of events.design a ready-made style sets. The countdown and the sections stay the host's. */
+export type StyleLook = Pick<EventDesign, "backdrop" | "shape" | "frame" | "bodyFont">;
+
+export interface InvitationStyle {
+  id: string;
+  label: string;
+  color: string;
+  pattern: string;
+  font: string;
+  /** What the style changes from the default design. */
+  look?: Partial<StyleLook>;
+  /** Kinds of event it suits. The picker shows these first. */
+  suits?: HeaderOccasion[];
+}
+
+/**
+ * Ready-made looks: a color, a pattern, a font and the rest of the look
+ * together. Picking one sets all of them, and the host can change each after.
+ */
+export const INVITATION_STYLES: InvitationStyle[] = [
+  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic", suits: ["wedding", "housewarming"] },
+  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful", suits: ["birthday", "party"] },
+  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script", suits: ["baby", "wedding"] },
+  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic", suits: ["baby"] },
+  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter", suits: ["christmas"] },
+  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern" },
+  {
+    id: "elegant",
+    label: "Elegant",
+    color: "#e6dccf",
+    pattern: "plain",
+    font: "elegant",
+    look: { shape: "arch", frame: "double", backdrop: "cream", bodyFont: "elegant" },
+    suits: ["wedding"],
+  },
+  {
+    id: "cheers",
+    label: "Cheers",
+    color: "#f1cd78",
+    pattern: "cheers",
+    font: "poster",
+    look: { frame: "line", backdrop: "butter" },
+    suits: ["party", "wedding"],
+  },
+  {
+    id: "picnic",
+    label: "Picnic",
+    color: "#ff9f8a",
+    pattern: "gingham",
+    font: "handwritten",
+    look: { frame: "dashed", backdrop: "cream", bodyFont: "handwritten" },
+    suits: ["food", "party"],
+  },
+  {
+    id: "game-night",
+    label: "Game night",
+    color: "#a0e4d4",
+    pattern: "games",
+    font: "poster",
+    look: { shape: "square", frame: "dotted" },
+    suits: ["party"],
+  },
+  {
+    id: "dance",
+    label: "Dance party",
+    color: "#eeb2d1",
+    pattern: "music",
+    font: "playful",
+    look: { shape: "arch", backdrop: "blush" },
+    suits: ["birthday", "party"],
+  },
+  {
+    id: "grad",
+    label: "Cap and gown",
+    color: "#93c4e8",
+    pattern: "grad",
+    font: "poster",
+    look: { frame: "double", backdrop: "sky" },
+    suits: ["graduation"],
+  },
+  {
+    id: "beach",
+    label: "Beach day",
+    color: "#93c4e8",
+    pattern: "beach",
+    font: "handwritten",
+    look: { shape: "arch", backdrop: "sand", bodyFont: "handwritten" },
+  },
+  {
+    id: "spooky",
+    label: "Spooky",
+    color: "#d9c8f0",
+    pattern: "spooky",
+    font: "typewriter",
+    look: { frame: "dashed", backdrop: "lavender", bodyFont: "typewriter" },
+  },
+];
+
+/** A style's whole look: what it sets, and the defaults for the rest. */
+export function styleLook(style: InvitationStyle): StyleLook {
+  return {
+    backdrop: style.look?.backdrop ?? DEFAULT_DESIGN.backdrop,
+    shape: style.look?.shape ?? DEFAULT_DESIGN.shape,
+    frame: style.look?.frame ?? DEFAULT_DESIGN.frame,
+    bodyFont: style.look?.bodyFont ?? DEFAULT_DESIGN.bodyFont,
+  };
+}
+
+/** The design with a style's look, keeping the host's countdown and sections. */
+export function withStyle(design: EventDesign, style: InvitationStyle): EventDesign {
+  return { ...design, ...styleLook(style) };
+}
+
+/**
+ * The ready-made style the invitation looks like, if it's one of them: the
+ * same color, pattern, font and look.
+ */
+export function matchingStyle(
+  value: { color: string; pattern: string; font: string },
+  design: EventDesign,
+): InvitationStyle | undefined {
+  const color = normalizeThemeColor(value.color);
+  return INVITATION_STYLES.find((style) => {
+    const look = styleLook(style);
+    return (
+      color === style.color &&
+      value.pattern === style.pattern &&
+      value.font === style.font &&
+      design.backdrop === look.backdrop &&
+      design.shape === look.shape &&
+      design.frame === look.frame &&
+      design.bodyFont === look.bodyFont
+    );
+  });
+}
+
+/** The styles in the order to show for an event: the ones that suit it first. */
+export function stylesFor(eventType: string): InvitationStyle[] {
+  const occasion = EVENT_OCCASIONS[eventType];
+  if (!occasion) return INVITATION_STYLES;
+  const suits = INVITATION_STYLES.filter((style) => style.suits?.includes(occasion));
+  return [...suits, ...INVITATION_STYLES.filter((style) => !suits.includes(style))];
+}
+
+/** How many styles the picker shows before "More styles". */
+export const STYLES_SHOWN = 6;
 
 function choice(list: DesignChoice[], value: unknown, fallback: string): string {
   return typeof value === "string" && list.some((item) => item.id === value) ? value : fallback;
