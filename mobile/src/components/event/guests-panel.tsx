@@ -47,6 +47,7 @@ import {
 } from "@shared/guest-tags";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
+import { CombineSheet } from "@/components/event/combine-sheet";
 import { HeaderMenu } from "@/components/header-menu";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
@@ -153,6 +154,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [managingTags, setManagingTags] = useState(false);
+  // "Combine into one invitation", while its sheet is open (planCombine in src/lib/households.ts).
+  const [combining, setCombining] = useState(false);
   // The RSVP filters count the guests with the chosen tag. The numbers at the top count everyone.
   const tagged = guestsWithTag(guests, tagFilter);
   const summary = summarizeRsvps(tagged);
@@ -877,6 +880,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             busy={busy === "tag"}
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
+            onCombine={() => setCombining(true)}
             onTag={(name) =>
               attempt(
                 "tag",
@@ -967,14 +971,27 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         title="Copy guests from another event"
         choices={copyChoices}
       />
+      <CombineSheet
+        visible={combining}
+        guests={selectedGuests}
+        onClose={() => setCombining(false)}
+        onCombine={async () => {
+          await run("events.combineGuests", event.id, selectedGuests.map((g) => g.id));
+          setCombining(false);
+          setSelected(new Set());
+          setSelecting(false);
+          setMessage({ text: "Combined into one invitation", error: false });
+        }}
+      />
       {contacts.sheet}
     </View>
   );
 }
 
 /**
- * While the host is choosing guests: how many are chosen, and adding or
- * taking off a tag for all of them at once. The website's SelectionBar.
+ * While the host is choosing guests: how many are chosen, adding or taking
+ * off a tag for all of them at once, and combining them into one family
+ * invitation. The website's SelectionBar.
  */
 function SelectionCard({
   tags,
@@ -983,6 +1000,7 @@ function SelectionCard({
   busy,
   onSelectAll,
   onClear,
+  onCombine,
   onTag,
   onUntag,
 }: {
@@ -992,6 +1010,8 @@ function SelectionCard({
   busy: boolean;
   onSelectAll: () => void;
   onClear: () => void;
+  /** Opens the sheet that combines the chosen guests into one family. */
+  onCombine: () => void;
   onTag: (name: string) => void;
   onUntag: (tag: GuestTag) => void;
 }) {
@@ -1029,6 +1049,14 @@ function SelectionCard({
           ) : null}
         </>
       ) : null}
+      <Button
+        title="Combine into one invitation"
+        icon="people"
+        size="small"
+        variant="secondary"
+        disabled={count < 2 || busy}
+        onPress={onCombine}
+      />
     </Card>
   );
 }
