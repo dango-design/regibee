@@ -16,6 +16,7 @@ import {
   Platform,
   RefreshControl,
   Share,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -81,6 +82,7 @@ function EventHostScreen({
   const update = useUpdateStatus(page, pull.refreshing);
   const { run } = useRunEventAction();
   const wide = useWideWindow();
+  const screen = useWindowDimensions();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -116,9 +118,6 @@ function EventHostScreen({
   const waiting = (data.requests ?? []).filter((r) => r.rsvp_status === "requested").length;
   // On a wide screen the Overview, Gifts and Settings put a column beside the rest.
   const pageWidth = wide ? WIDE_PAGE_WIDTH : PAGE_WIDTH;
-  // On iPhone the page starts under the header, so at rest it's scrolled to
-  // about minus the header's height. Android's starts at 0.
-  const restOffset = Platform.OS === "ios" ? -(insets.top + 44) : 0;
   const publicUrl = `${SITE_URL}/e/${event.slug}`;
   // Links to a part of the event open the edit form at that part, like the website's.
   const edit = (section?: EditEventSection) =>
@@ -210,7 +209,8 @@ function EventHostScreen({
   // and shows the event's name.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollY.current = e.nativeEvent.contentOffset.y;
-    const next = scrollY.current - restOffset > bandHeight.current - spacing.xl;
+    // The header has a fill, so the page starts under it: at rest the offset is 0.
+    const next = scrollY.current > bandHeight.current - spacing.xl;
     if (next !== scrolled) setScrolled(next);
   };
 
@@ -218,8 +218,7 @@ function EventHostScreen({
   const openTab = (next: EventTab) => {
     setTab(next);
     setOpened((list) => (list.includes(next) ? list : [...list, next]));
-    const tabsTop = bandHeight.current + restOffset;
-    if (scrollY.current > tabsTop) scroller.current?.scrollTo({ y: tabsTop, animated: false });
+    if (scrollY.current > bandHeight.current) scroller.current?.scrollTo({ y: bandHeight.current, animated: false });
   };
 
   const content: Record<EventTab, ReactNode> = {
@@ -298,7 +297,7 @@ function EventHostScreen({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: spacing.xxl + insets.bottom }}
         // The tabs stay under the header while the page scrolls.
         stickyHeaderIndices={[1]}
         onScroll={onScroll}
@@ -326,7 +325,8 @@ function EventHostScreen({
             alert: id === "guests" && waiting > 0 ? (waiting === 1 ? "1 asked to join" : `${waiting} asked to join`) : undefined,
           }))}
         />
-        <View style={[column(pageWidth), { paddingTop: spacing.lg, gap: spacing.lg }]}>
+        {/* At least a screen tall, so a short tab can still scroll its tabs up to the header. */}
+        <View style={[column(pageWidth), { paddingTop: spacing.lg, gap: spacing.lg, minHeight: screen.height - insets.top - 44 - 49 }]}>
           {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
           {viewOnly ? (
             <Card>
