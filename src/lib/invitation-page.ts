@@ -25,6 +25,7 @@ import {
 } from "@/lib/events-server";
 import { hidesAddressUntilSignup, signupRowsForGuest, withAddressFor } from "@/lib/signups";
 import { storedAnswers, storedQuestions } from "@/lib/rsvp-questions";
+import { householdLimit, isHousehold, storedMembers } from "@/lib/households";
 import {
   eventHasPassed,
   exchangeKind,
@@ -38,7 +39,6 @@ import {
   isIn,
   isRequest,
   joinMode,
-  partyLimitFor,
   privateDetailsHidden,
   rsvpClosedReason,
   spotsLeft,
@@ -102,6 +102,7 @@ type InvitationGuest = Pick<
   | "party_size"
   | "max_party_size"
   | "kids_count"
+  | "members"
   | "rsvp_note"
   | "token"
   | "in_exchange"
@@ -129,7 +130,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at",
+            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -167,6 +168,9 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   // until a host approves them: they see their request and nothing a guest
   // sees. `guest` is the guest on the link only when they're in.
   const request = linkGuest && isRequest(linkGuest.rsvp_status) ? linkGuest : null;
+  // A family's people, for the guest on its own link (src/lib/households.ts).
+  const linkMembers = storedMembers(linkGuest?.members);
+  const household = !request && isHousehold(linkMembers) ? linkMembers : [];
   const guest = request ? null : linkGuest;
   const viewerIsIn = isIn({ isHost: viewerIsHost, guestStatus: linkGuest?.rsvp_status ?? null });
   // On a guest's own link, without the changes from before they had it. On
@@ -434,12 +438,16 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
             giftIdeas: linkGuest.gift_ideas,
             shippingAddress: linkGuest.shipping_address,
             answers: storedAnswers(linkGuest.answers),
+            // A family picks who's coming (src/lib/households.ts).
+            ...(household.length > 0 ? { members: household } : {}),
           }
         : null,
       openRsvp: event.open_rsvp && !(exchange?.drawn_at && exchange.mailed),
       askToJoin: joinMode(event) === "ask",
-      // The guest's own limit, when the host gave them one.
-      maxPartySize: partyLimitFor(event.max_party_size, linkGuest?.max_party_size),
+      // The guest's own limit, when the host gave them one, or room for a
+      // family's people. Older app builds read only this, so a family can
+      // still RSVP for all of them there.
+      maxPartySize: householdLimit(event.max_party_size, linkGuest?.max_party_size, household.length),
       askKids: event.ask_kids,
       exchange: exchange
         ? {

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { leadsTo } from "@/stories/flows/flow-edges";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { EventInvitation, InvitationBackdrop, type InvitationRegistry } from "./event-invitation";
 import { RsvpForm } from "./rsvp-form";
@@ -134,7 +135,14 @@ export const GetTogether: Story = {
 
 /** A guest from their invitation link picks Going, so the party size shows. */
 export const ChoosingGoing: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo(
+      { to: "pages-event-invitation-guest-view--with-registries-and-gift-note", via: "Send RSVP" },
+      { to: "email-templates--rsvp-guest-confirmation", via: "Send RSVP", kind: "email" },
+      { to: "email-templates--rsvp-host-notification", via: "To the host", kind: "email" },
+    ),
+  },
   args: { event: { ...sampleEvent, image_url: null }, registry: null, calendar: null, replyCta: "RSVP" },
   render: (args) => (
     <EventInvitation
@@ -258,6 +266,7 @@ const linkedRegistries: InvitationRegistry[] = [
  * how many gifts it still needs. This guest already replied.
  */
 export const WithRegistriesAndGiftNote: Story = {
+  parameters: leadsTo({ to: "pages-public-registry-gift-giver-view--default", via: "Remi & Max's Baby Registry" }),
   args: {
     event: {
       ...sampleEvent,

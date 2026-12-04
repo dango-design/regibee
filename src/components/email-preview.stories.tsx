@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { leadsTo } from "@/stories/flows/flow-edges";
 import { EmailPreview } from "./email-preview";
 import {
   itemReservedBuyerHtml,
@@ -62,6 +63,11 @@ const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c
 
 // Sent when a guest reserves an item, which holds it for them for as long as the list chose.
 export const BuyerItemReserved: Story = {
+  parameters: leadsTo(
+    { to: "components-reserveitemdialog--confirm", via: "I bought it", kind: "email" },
+    { to: "components-reserveitemdialog--release", via: "I'm not getting it", kind: "email" },
+    { to: "email-templates--buyer-item-reservation-reminder", via: "The hold is two thirds over", kind: "later" },
+  ),
   args: {
     subject: 'You reserved "Glass Baby Bottles, 4 Pack". It\'s held for 24 hours',
     html: itemReservedBuyerHtml({
@@ -106,6 +112,11 @@ export const BuyerItemReservedOnStoreRegistry: Story = {
 
 // Sent once, about a day before a reservation the guest hasn't confirmed ends.
 export const BuyerItemReservationReminder: Story = {
+  parameters: leadsTo(
+    { to: "components-reserveitemdialog--confirm", via: "I bought it", kind: "email" },
+    { to: "components-reserveitemdialog--release", via: "I'm not getting it", kind: "email" },
+    { to: "email-templates--buyer-item-reservation-ended", via: "The hold runs out", kind: "later" },
+  ),
   args: {
     subject: 'Your reservation of "Glass Baby Bottles, 4 Pack" ends soon',
     html: itemReservationReminderBuyerHtml({
@@ -127,7 +138,10 @@ export const BuyerItemReservationReminder: Story = {
 
 // Sent when a reservation runs out and the item goes back on the list.
 export const BuyerItemReservationEnded: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo({ to: "pages-public-registry-gift-giver-view--default", via: "See the list", kind: "email" }),
+  },
   args: {
     subject: 'Your reservation of "Glass Baby Bottles, 4 Pack" ended',
     html: itemReservationEndedBuyerHtml({
@@ -156,7 +170,10 @@ export const BuyerReservationCancelled: Story = {
 
 // Sent when the guest says they bought it.
 export const BuyerItemGiven: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo({ to: "components-reserveitemdialog--release", via: "Undo this gift", kind: "email" }),
+  },
   args: {
     subject: 'Your gift is confirmed — "Glass Baby Bottles, 4 Pack"',
     html: itemGivenBuyerHtml({
@@ -210,6 +227,7 @@ export const BuyerCashFundContribution: Story = {
 
 // Sent when a guest says they bought an item, not when they reserve it.
 export const OwnerItemGiven: Story = {
+  parameters: leadsTo({ to: "pages-registry-management--default", via: "See your gifts", kind: "email" }),
   args: {
     subject: '🎁 Auntie Glinda bought "Glass Baby Bottles, 4 Pack"',
     to: "max@example.com",
@@ -373,6 +391,7 @@ const sampleEventEmailWithGifts = {
 };
 
 export const EventInvitation: Story = {
+  parameters: leadsTo({ to: "pages-event-invitation-guest-view--choosing-going", via: "RSVP", kind: "email" }),
   args: {
     subject: "You're invited: Remi's Baby Shower",
     from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
@@ -420,7 +439,10 @@ export const EventInvitationReminderWithNote: Story = {
 };
 
 export const RsvpGuestConfirmation: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo({ to: "pages-event-invitation-guest-view--with-registries-and-gift-note", via: "See the invitation or change your RSVP", kind: "email" }),
+  },
   args: {
     subject: "You're going to Remi's Baby Shower",
     html: rsvpGuestConfirmationHtml({

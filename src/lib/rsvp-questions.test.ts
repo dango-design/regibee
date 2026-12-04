@@ -11,6 +11,7 @@ import {
   defaultQuestions,
   mealCounts,
   missingAnswers,
+  questionsForParty,
   readAnswers,
   storedAnswers,
   type RsvpQuestion,
@@ -181,4 +182,23 @@ test("tomorrow is worked out in the event's own time zone", () => {
   assert.equal(isTomorrowFor({ event_date: "2026-11-21", time_zone: "Asia/Tokyo" }, now), false);
   assert.equal(isTomorrowFor({ event_date: "2026-11-22", time_zone: "Asia/Tokyo" }, now), true);
   assert.equal(isTomorrowFor({ event_date: null, time_zone: null }, now), false);
+});
+
+test("a household's meals name its people, and plus-ones are only the others", () => {
+  const named = ["Maria", "Luis"];
+  // Two going and nobody else: no plus-ones question.
+  assert.deepEqual(readAnswers(wedding, { meal: ["Fish", "Chicken"] }, 2, named), { answers: { meal: ["Fish", "Chicken"] } });
+  assert.deepEqual(
+    questionsForParty(wedding, 2, named).map((q) => q.id),
+    ["meal", "diet"],
+  );
+  // One more: one name.
+  assert.match(String((readAnswers(wedding, { meal: ["Fish", "Fish", "Fish"] }, 3, named) as { error: string }).error), /other person/);
+  const answers = { meal: ["Fish", "Chicken", "Fish"], plus_ones: ["Sam"] };
+  assert.deepEqual(readAnswers(wedding, answers, 3, named), { answers });
+  assert.deepEqual(answerLines(wedding, answers, "The Garcias", named)[0], {
+    label: "Meal choice",
+    value: "Maria: Fish, Luis: Chicken, Sam: Fish",
+  });
+  assert.deepEqual(missingAnswers(wedding, { meal: ["Fish", "Chicken"] }, 2, named).map((q) => q.id), ["diet"]);
 });

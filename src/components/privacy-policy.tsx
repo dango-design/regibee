@@ -252,7 +252,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               For an event you add its details, which can include a date, a place and its address, a link for
               joining online, a message, a gift note, an invitation picture and design, a limit on how many can come,
               questions to ask when guests RSVP, a sign-up sheet, and a guest list with names, email addresses and
-              phone numbers. We keep a copy of the messages you send guests, so you can see what
+              phone numbers. When you invite a family as one, the list names each person in it and which of them are
+              kids, and the family sees those names when they RSVP. We keep a copy of the messages you send guests, so you can see what
               you sent, and show them on the event&apos;s page, with a line when its date, time or place changes, so
               guests without email see them too. You can link
               registries to it, yours or anyone else&apos;s you have the link to, and we email a registry&apos;s

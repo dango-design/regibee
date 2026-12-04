@@ -59,6 +59,7 @@ on:
       - src/lib/email-bounces.ts
       - src/lib/guest-opens.ts
       - src/lib/guest-tags.ts
+      - src/lib/households.ts
       - src/lib/in-app.ts
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts

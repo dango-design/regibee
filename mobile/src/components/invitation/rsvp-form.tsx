@@ -15,11 +15,21 @@ import {
   answerLabel,
   answerRows,
   missingAnswers,
+  personName,
   plusOneCount,
   readAnswers,
   type RsvpAnswers,
   type RsvpQuestion,
 } from "@shared/rsvp-questions";
+import {
+  comingLine,
+  extraSpots,
+  goingMembers,
+  greetingName,
+  initialGoing,
+  isHousehold,
+  type HouseholdMember,
+} from "@shared/households";
 import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsLabel, type GuestSignupRow } from "@shared/signups";
 
 import { Icon, type IconName } from "@/components/icon";
@@ -76,6 +86,8 @@ interface Saved {
   inExchange: boolean;
   picks: Map<string, string>;
   answers: RsvpAnswers;
+  /** A family's people going, by id. */
+  going: string[];
   /** Only the answers to the questions changed, so there's no thanks line. */
   answersOnly?: boolean;
 }
@@ -125,6 +137,10 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   const minePicks = () => new Map(rows.filter((r) => r.mine).map((r) => [r.id, r.mine?.note ?? ""]));
   const [picks, setPicks] = useState<Map<string, string>>(minePicks);
   const [saved, setSaved] = useState<Saved | null>(null);
+  // A family's invitation: the guest picks which of its people are coming
+  // (src/lib/households.ts). Older servers don't send members.
+  const members: HouseholdMember[] = !noParty && guest?.members && isHousehold(guest.members) ? guest.members : [];
+  const household = members.length > 0;
   const current: Saved | null =
     saved ??
     (guest && guest.status !== "pending"
@@ -136,6 +152,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           inExchange: Boolean(guest.inExchange),
           picks: minePicks(),
           answers: guest.answers ?? {},
+          going: goingMembers(members).map((m) => m.id),
         }
       : null);
   const responded = current?.status ?? null;
@@ -152,6 +169,17 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
     Math.min(Math.max(guest?.partySize ?? 1, 1), Math.max(maxPartySize, 1)),
   );
   const [kids, setKids] = useState(guest?.kidsCount ?? 0);
+  // A family: who's going, and how many others they bring when the host allows it.
+  const extraLimit = extraSpots(maxPartySize, members.length);
+  const [going, setGoing] = useState<string[]>(() => initialGoing(members));
+  const [extras, setExtras] = useState(() =>
+    Math.min(Math.max((guest?.partySize ?? 0) - goingMembers(members).length, 0), extraLimit),
+  );
+  const [extraKids, setExtraKids] = useState(() =>
+    Math.max((guest?.kidsCount ?? 0) - goingMembers(members).filter((m) => m.kid).length, 0),
+  );
+  const goingPeople = members.filter((m) => going.includes(m.id));
+  const named = goingPeople.map((m) => m.name);
   const [note, setNote] = useState(guest?.note ?? "");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -166,7 +194,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   const allAnswers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
   const answers = asking ? allAnswers.filter((a) => a.value !== "no") : allAnswers;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
-  const heading = asking ? "Ask to join" : guest ? `Hi ${guest.name}, ${question}` : question[0].toUpperCase() + question.slice(1);
+  const heading = asking ? "Ask to join" : guest ? `Hi ${greetingName(guest.name, members)}, ${question}` : question[0].toUpperCase() + question.slice(1);
 
   // A cancelled event's invitation says so at the top. There's nothing to answer.
   if (closed === "cancelled") return null;
@@ -227,6 +255,11 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
               : `${SUMMARY[current.status]}${current.status !== "no" && size > 1 ? ` (${size} people${kidsText})` : ""}`
         }
       >
+        {household && current.status !== "no" && comingLine(members, current.going, current.partySize) ? (
+          <Text variant="callout" tone="secondary">
+            {comingLine(members, current.going, current.partySize)}
+          </Text>
+        ) : null}
         {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
         {current.status === "waitlist" ? (
           <Text variant="callout" tone="tertiary">
@@ -257,6 +290,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             questions={questions}
             answers={current.answers}
             partySize={Math.max(current.partySize, 1)}
+            named={members.filter((m) => current.going.includes(m.id)).map((m) => m.name)}
             // A guest changes their answers on their own link. Once RSVPs
             // close, they only see them.
             token={locked ? null : token}
@@ -322,8 +356,9 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           : null;
 
   const attending = answer === "yes" || answer === "maybe";
-  const showPartySize = !noParty && maxPartySize > 1 && attending;
-  const showKids = askKids && attending && !noParty;
+  // A family picks its people instead, and counts kids from them.
+  const showPartySize = !noParty && !household && maxPartySize > 1 && attending;
+  const showKids = askKids && attending && !noParty && !household;
   // A request picks sign-ups and joins the exchange once it's approved, from the guest's own link.
   const showSignup = Boolean(signup) && attending && !asking;
   // After the draw nobody joins or leaves here, but people in it can still
@@ -339,7 +374,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           ? answer === "yes"
           : attending && join
     : false;
-  const size = showPartySize ? partySize : 1;
+  const size = household ? goingPeople.length + extras : showPartySize ? partySize : 1;
 
   async function send() {
     if (!answer) {
@@ -362,15 +397,23 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       setError("Pick at least one day you can help.");
       return;
     }
+    if (household && attending && goingPeople.length === 0) {
+      setError("Pick who's coming, or choose Can't go.");
+      return;
+    }
     // The same check the server makes, so a missing answer shows at once.
-    const checked = attending && questions.length > 0 ? readAnswers(questions, replies, size) : { answers: {} };
+    const checked = attending && questions.length > 0 ? readAnswers(questions, replies, size, named) : { answers: {} };
     if ("error" in checked) {
       setError(checked.error);
       return;
     }
     setSending(true);
     setError("");
-    const kidsCount = showKids ? Math.min(kids, size) : 0;
+    const kidsCount = household
+      ? goingPeople.filter((m) => m.kid).length + (askKids ? Math.min(extraKids, extras) : 0)
+      : showKids
+        ? Math.min(kids, size)
+        : 0;
     try {
       const result = await run<{ token?: string; waitlisted?: boolean; requested?: boolean }>("events.submitRsvp", {
         slug: page.slug,
@@ -380,6 +423,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         status: answer,
         partySize: size,
         kidsCount,
+        ...(household ? { going: answer === "no" ? [] : going } : {}),
         note,
         // When everyone gives everyone, the wishlist comes after, in its own step.
         exchange: exchange && !asking
@@ -394,7 +438,8 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       setSaved({
         status: result?.requested ? "requested" : result?.waitlisted ? "waitlist" : answer,
         partySize: answer === "no" ? 0 : size,
-        kidsCount,
+        kidsCount: answer === "no" ? 0 : kidsCount,
+        going: answer === "no" ? [] : going,
         note: note.trim() || null,
         inExchange,
         picks: answer === "no" ? new Map() : new Map(picks),
@@ -496,6 +541,67 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         <CountRow label="How many are kids?" value={Math.min(kids, size)} display={kids === 0 ? "None" : undefined} min={0} max={size} onChange={setKids} />
       ) : null}
 
+      {household && attending ? (
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+            Who&apos;s coming?
+          </Text>
+          {members.map((member) => {
+            const on = going.includes(member.id);
+            return (
+              <Pressable
+                key={member.id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={member.kid ? `${member.name}, kid` : member.name}
+                onPress={() => {
+                  haptic();
+                  setError("");
+                  const next = new Set(going);
+                  if (on) next.delete(member.id);
+                  else next.add(member.id);
+                  setGoing(members.filter((m) => next.has(m.id)).map((m) => m.id));
+                }}
+                style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center", minHeight: 44 }}
+              >
+                <Icon name={on ? "checkbox" : "checkboxEmpty"} size={22} color={on ? theme.tint : theme.textTertiary} />
+                <Text variant="callout" style={{ flex: 1 }}>
+                  {member.name}
+                </Text>
+                {member.kid ? (
+                  <Text variant="footnote" tone="tertiary">
+                    Kid
+                  </Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
+          {extraLimit > 0 ? (
+            <CountRow
+              label="Anyone else coming?"
+              value={Math.min(extras, extraLimit)}
+              display={extras === 0 ? "No" : undefined}
+              min={0}
+              max={extraLimit}
+              onChange={(value) => {
+                setExtras(value);
+                if (extraKids > value) setExtraKids(value);
+              }}
+            />
+          ) : null}
+          {extraLimit > 0 && askKids && extras > 0 ? (
+            <CountRow
+              label="How many of them are kids?"
+              value={Math.min(extraKids, extras)}
+              display={extraKids === 0 ? "None" : undefined}
+              min={0}
+              max={extras}
+              onChange={setExtraKids}
+            />
+          ) : null}
+        </View>
+      ) : null}
+
       {attending && questions.length > 0 ? (
         <QuestionFields
           questions={questions}
@@ -505,6 +611,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             setReplies((now) => ({ ...now, [id]: value }));
           }}
           partySize={size}
+          named={named}
         />
       ) : null}
 
@@ -680,6 +787,7 @@ function YourAnswers({
   questions,
   answers,
   partySize,
+  named,
   token,
   slug,
   onSaved,
@@ -687,6 +795,8 @@ function YourAnswers({
   questions: RsvpQuestion[];
   answers: RsvpAnswers;
   partySize: number;
+  /** A family's people going, by name, so each meal says who it's for. */
+  named: string[];
   /** The guest's token, or null when they can't change their answers. */
   token: string | null;
   slug: string;
@@ -697,14 +807,14 @@ function YourAnswers({
   const [replies, setReplies] = useState<RsvpAnswers>(answers);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const rows = answerRows(questions, answers, partySize, "You");
+  const rows = answerRows(questions, answers, partySize, "You", named);
   // Read-only, an unanswered question has nothing to show.
   const shown = token ? rows : rows.filter((row) => row.value);
-  const required = missingAnswers(questions, answers, partySize).filter((q) => q.required).length;
+  const required = missingAnswers(questions, answers, partySize, named).filter((q) => q.required).length;
 
   async function save() {
     // The same check the server makes, so a missing answer shows at once.
-    const checked = readAnswers(questions, replies, partySize);
+    const checked = readAnswers(questions, replies, partySize, named);
     if ("error" in checked) {
       setError(checked.error);
       return;
@@ -735,6 +845,7 @@ function YourAnswers({
             setReplies((now) => ({ ...now, [id]: value }));
           }}
           partySize={partySize}
+          named={named}
         />
         {error ? (
           <Text variant="footnote" tone="danger" accessibilityRole="alert">
@@ -829,11 +940,14 @@ function QuestionFields({
   answers,
   onChange,
   partySize,
+  named = [],
 }: {
   questions: RsvpQuestion[];
   answers: RsvpAnswers;
   onChange: (id: string, value: string | string[]) => void;
   partySize: number;
+  /** A family's people going, by name: their meals come first, and plus-ones are only the others. */
+  named?: string[];
 }) {
   const label = (q: RsvpQuestion) => (q.required ? q.label : `${q.label} (optional)`);
   const plusOnes = questions.find((q) => q.kind === "plus_ones");
@@ -854,8 +968,10 @@ function QuestionFields({
     <View style={{ gap: spacing.lg }}>
       {ordered.map((q) => {
         if (q.kind === "plus_ones") {
-          const count = plusOneCount(partySize);
+          const count = plusOneCount(partySize, named.length);
           if (count === 0) return null;
+          // In a family, the names asked for are the others they bring.
+          const first = Math.max(named.length, 1) + 1;
           return (
             <View key={q.id} style={{ gap: spacing.sm }}>
               <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
@@ -864,8 +980,8 @@ function QuestionFields({
               {listOf(q.id, count).map((value, i) => (
                 <Field
                   key={i}
-                  accessibilityLabel={`Name of guest ${i + 2}`}
-                  placeholder={`Guest ${i + 2}'s name`}
+                  accessibilityLabel={`Name of guest ${i + first}`}
+                  placeholder={`Guest ${i + first}'s name`}
                   value={value}
                   onChangeText={(next) => setAt(q.id, count, i, next)}
                   maxLength={100}
@@ -886,7 +1002,7 @@ function QuestionFields({
                 <View key={i} style={{ gap: 6 }}>
                   {people > 1 ? (
                     <Text variant="footnote" tone="tertiary">
-                      For {i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`}
+                      For {named.length > 0 ? personName(i, names, named) : i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`}
                     </Text>
                   ) : null}
                   <View accessibilityRole="radiogroup" accessibilityLabel={q.label} style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>

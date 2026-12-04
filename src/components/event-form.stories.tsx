@@ -252,6 +252,21 @@ export const EditingWithPicture: Story = {
 };
 
 /**
+ * Once something changes, a Save button shows on the left under the
+ * sections, and stays in view as the page scrolls.
+ */
+export const EditingWithUnsavedChanges: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await expect(await canvas.findByText("Unsaved changes")).toBeVisible();
+  },
+};
+
+/**
  * "Add your invitation" on the event's page links to #invitation. The page
  * opens there: Invitation is current in the navigation, and focus is on its
  * title, so Tab goes on to the upload button.
@@ -263,7 +278,7 @@ export const EditingFromAddYourInvitation: Story = {
   beforeEach: withSectionInUrl("invitation"),
   play: async ({ canvas }) => {
     const nav = within(canvas.getByRole("navigation", { name: "Event sections" }));
-    await waitFor(() => expect(canvas.getByRole("heading", { name: "Invitation" })).toHaveFocus());
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Invitation", level: 2 })).toHaveFocus());
     await expect(nav.getByRole("link", { name: "Invitation" })).toHaveAttribute("aria-current", "location");
     await expect(nav.getByRole("link", { name: "Occasion and name" })).not.toHaveAttribute("aria-current");
     // The section starts just under the top bar, not hidden behind it.
@@ -271,7 +286,87 @@ export const EditingFromAddYourInvitation: Story = {
     await expect(top).toBeGreaterThanOrEqual(64);
     await expect(top).toBeLessThan(160);
     await userEvent.tab();
-    await expect(canvas.getByRole("button", { name: /Upload your invitation/ })).toHaveFocus();
+    await expect(canvas.getByRole("button", { name: "Design invitation" })).toHaveFocus();
+  },
+};
+
+// The countdown in the designer's preview counts from this day, so snapshots don't change from day to day.
+const today = "2026-03-01";
+
+/**
+ * The designer covers the screen, but the edit page under it is taller, and
+ * the story screenshots take the whole page. While a designer story shows,
+ * the page is one screen tall, so the picture is what a host sees.
+ */
+const oneScreenTall = () => {
+  // Clip the story's root. It needs position: relative too, or the form's
+  // hidden native inputs, placed against the whole page, still make the
+  // page taller than the screen.
+  const root = document.getElementById("storybook-root");
+  if (!root) return;
+  const was = root.style.cssText;
+  root.style.position = "relative";
+  root.style.height = "100dvh";
+  root.style.overflow = "hidden";
+  return () => {
+    root.style.cssText = was;
+  };
+};
+
+/** Opens the invitation designer from the Invitation section. */
+const openDesigner = async (canvasElement: HTMLElement) => {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: "Design invitation" }));
+  const designer = within(await within(document.body).findByRole("dialog", { name: "Invitation" }));
+  await settle();
+  return designer;
+};
+
+/**
+ * The invitation designer fills the screen: the controls on the left, and on
+ * the right the invitation as guests see it on a phone, with a sample guest.
+ * Picking a style changes the preview at once.
+ */
+export const DesigningTheInvitation: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await expect(designer.getByRole("heading", { level: 1, name: sampleEvent.title })).toBeVisible();
+    await expect(designer.getByRole("heading", { name: /can you make it/ })).toBeVisible();
+    const name = designer.getByRole("textbox", { name: /Event name/ });
+    fill(name, "Remi's Sprinkle");
+    await waitFor(() => expect(designer.getByRole("heading", { level: 1, name: "Remi's Sprinkle" })).toBeVisible());
+  },
+};
+
+/** The preview's other switch shows the invitation as a computer's window does: the band on the left. */
+export const DesigningOnComputer: Story = {
+  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await userEvent.click(designer.getByRole("button", { name: "Computer" }));
+    await expect(designer.getByRole("button", { name: "Computer" })).toHaveAttribute("aria-pressed", "true");
+    await settle();
+  },
+};
+
+/** On a phone the designer shows the controls or the preview, with Edit and Preview at the top. */
+export const DesigningOnPhone: Story = {
+  parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await expect(designer.queryByRole("heading", { level: 1, name: sampleEvent.title })).toBeNull();
+    await userEvent.click(designer.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(designer.getByRole("heading", { level: 1, name: sampleEvent.title })).toBeVisible());
+    await settle();
   },
 };
 
@@ -405,8 +500,12 @@ export const ChangingThePlace: Story = {
     fireEvent.change(canvas.getByRole("combobox", { name: /^Place/ }), {
       target: { value: "Grandma Jo's garden, in the back" },
     });
-    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    // The Save button that shows on the left once something changed.
+    const unsaved = within(await canvas.findByRole("region", { name: "Unsaved changes" }));
+    await userEvent.click(unsaved.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(args.updateAction).toHaveBeenCalled());
+    // Saved, so it goes while the page asks whether to tell guests.
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument());
     const sent = (args.updateAction as ReturnType<typeof fn>).mock.calls[0][1] as FormData;
     await expect(sent.get("notifyGuests")).toBe("ask");
     const body = within(document.body);

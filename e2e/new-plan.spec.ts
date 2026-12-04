@@ -159,6 +159,8 @@ test("asking the person it's for to make a list links it once they do", async ({
   await expect(page.getByText(`An email to ${remi.email} asking for a baby registry`)).toBeVisible();
   await page.getByRole("button", { name: "Make the event" }).click();
   const eventId = await eventIdFrom(page);
+  // The event's Gifts tab says who it's waiting for.
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Gifts" }).click();
   await expect(page.getByText(`Waiting for Remi to make their list. We emailed ${remi.email}.`)).toBeVisible();
 
   const email = await waitForEmail(remi.email, "Hal Host asked you to make a baby registry for Remi's Baby Shower");

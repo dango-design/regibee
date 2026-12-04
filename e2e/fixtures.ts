@@ -135,6 +135,15 @@ export async function waitForReact(locator: Locator) {
 }
 
 /**
+ * Saves the edit event page with the Save button that shows on the left once
+ * something changed. The tests' browser is wide enough to show it. The form's
+ * own Save changes button, at its end, has the same name.
+ */
+export async function saveEventEdits(page: Page) {
+  await page.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save changes" }).click();
+}
+
+/**
  * Picks an option in one of the site's dropdowns. They open their own list
  * instead of the browser's menu, so Playwright's selectOption can't use them.
  * The dropdown's button is named by its value and then its label, so a string

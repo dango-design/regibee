@@ -165,7 +165,7 @@ test("guests on their own link see who's coming and post comments; the host dele
   // The host sees it on their page and deletes it.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
-  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=comments`);
   await expect(hostPage.getByText("Who's bringing snacks?")).toBeVisible();
   // The first click asks. Before the page's scripts load it does nothing, so try until it asks.
   await expect(async () => {
@@ -191,7 +191,7 @@ test("Text invitations walks through guests with a number and marks only the one
   await db.from("event_guests").update({ phone: "4155550135" }).eq("id", guests[1].id);
 
   await signIn(page, host);
-  await page.goto(`/dashboard/events/${event.id}`);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   const dialog = page.getByRole("dialog", { name: "Text invitations" });
   // A click that lands before the page's scripts have loaded does nothing, so it's tried again.
   await expect(async () => {

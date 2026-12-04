@@ -117,72 +117,40 @@ function PreviewSections({ design }: { design: EventDesign }) {
 }
 
 /**
- * The invitation's look in the event form, as one section: a preview of the
- * invitation's top, ready-made styles, and Customize, which opens the color,
- * the pattern, the fonts, the band's shape and frame, the background and the
- * countdown. A style sets all of them but the countdown.
- * The phone app's version is mobile/src/components/event/invitation-design-field.tsx.
+ * A small picture of the invitation's top: the band in the host's color,
+ * pattern, shape and frame, with the icon and the name, on the backdrop with
+ * two sample sections. The design field and the event form's Invitation
+ * section show it.
  */
-export function InvitationDesignField({
+export function InvitationTopPreview({
   eventType,
   title,
   value,
-  onChange,
   design,
-  onDesignChange,
-  hasPicture,
+  className,
 }: {
   eventType: EventType;
-  /** The event's name, for the preview. */
   title: string;
   value: InvitationDesign;
-  onChange: (value: InvitationDesign) => void;
-  /** The rest of the design: the backdrop, the band's shape and frame, the font of its other words and the countdown. */
   design: EventDesign;
-  onDesignChange: (design: EventDesign) => void;
-  /** The host uploaded a picture, which shows instead of the band. */
-  hasPicture: boolean;
+  className?: string;
 }) {
-  // A design of the host's own starts with Customize open, so they see what they picked.
-  const chosenStyle = matchingStyle(value, design);
-  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
-  // The styles that suit the event come first. The rest wait behind "More
-  // styles", unless the chosen one is among them.
-  const styles = stylesFor(eventType);
-  const [allStyles, setAllStyles] = useState(
-    () => Boolean(chosenStyle) && styles.indexOf(chosenStyle!) >= STYLES_SHOWN,
-  );
-  const shownStyles = allStyles ? styles : styles.slice(0, STYLES_SHOWN);
   const color = normalizeThemeColor(value.color);
   const fill = color ? hostColorVars(themeColors(color)) : undefined;
   const theme = eventTheme(eventType);
   const band = color ? HOST_FILL : theme.bg;
   const ink = color ? HOST_INK : theme.icon;
-  const patterns = eventPatternsFor(eventType);
   const pattern = eventPatternStyle(eventPattern(value.pattern).id);
   const iconId = bandIcon(design, eventType);
   const BandIcon = iconId ? eventIconComponent(iconId) : null;
   const backdrop = eventBackdrop(design, value.color, eventType);
-  const bodyStyle = bodyFontStyle(design.bodyFont);
-  const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
-
   return (
-    <div role="group" aria-labelledby="invitation-look-label" className="flex flex-col gap-4">
-      <div>
-        <p id="invitation-look-label" className="text-sm font-medium text-secondary">
-          Look
-        </p>
-        {hasPicture && <p className="text-sm text-tertiary">Guests see your picture instead of this top, on your background.</p>}
-      </div>
-
-      {/* The invitation's top, drawn like the band on the invitation
-          (src/components/event-invitation.tsx), on its backdrop. */}
-      <div
-        role="img"
-        aria-label="Preview of the invitation's top"
-        className={cx("rounded-xl", backdrop ? cx(BACKDROP_FILL, "p-4 ring-1 ring-secondary") : "")}
-        style={backdrop ? backdropVars(backdrop) : undefined}
-      >
+    <div
+      role="img"
+      aria-label="Preview of the invitation's top"
+      className={cx("rounded-xl", backdrop ? cx(BACKDROP_FILL, "p-4 ring-1 ring-secondary") : "", className)}
+      style={backdrop ? backdropVars(backdrop) : undefined}
+    >
       <div
         className={cx(
           "relative overflow-hidden px-4 py-7 text-center",
@@ -216,7 +184,81 @@ export function InvitationDesignField({
         </span>
       </div>
       {backdrop && <PreviewSections design={design} />}
+    </div>
+  );
+}
+
+/**
+ * The invitation's look in the event form, as one section: a preview of the
+ * invitation's top, ready-made styles, and Customize, which opens the color,
+ * the pattern, the fonts, the band's shape and frame, the background and the
+ * countdown. A style sets all of them but the countdown.
+ * The phone app's version is mobile/src/components/event/invitation-design-field.tsx.
+ */
+export function InvitationDesignField({
+  eventType,
+  title,
+  value,
+  onChange,
+  design,
+  onDesignChange,
+  hasPicture,
+  previewClassName,
+  hideLabel = false,
+}: {
+  eventType: EventType;
+  /** The event's name, for the preview. */
+  title: string;
+  value: InvitationDesign;
+  onChange: (value: InvitationDesign) => void;
+  /** The rest of the design: the backdrop, the band's shape and frame, the font of its other words and the countdown. */
+  design: EventDesign;
+  onDesignChange: (design: EventDesign) => void;
+  /** The host uploaded a picture, which shows instead of the band. */
+  hasPicture: boolean;
+  /** On the small preview of the invitation's top. The invitation designer hides it where it shows the whole invitation. */
+  previewClassName?: string;
+  /** For screen readers only, under a heading that already says it. */
+  hideLabel?: boolean;
+}) {
+  // A design of the host's own starts with Customize open, so they see what they picked.
+  const chosenStyle = matchingStyle(value, design);
+  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
+  // The styles that suit the event come first. The rest wait behind "More
+  // styles", unless the chosen one is among them.
+  const styles = stylesFor(eventType);
+  const [allStyles, setAllStyles] = useState(
+    () => Boolean(chosenStyle) && styles.indexOf(chosenStyle!) >= STYLES_SHOWN,
+  );
+  const shownStyles = allStyles ? styles : styles.slice(0, STYLES_SHOWN);
+  const color = normalizeThemeColor(value.color);
+  const fill = color ? hostColorVars(themeColors(color)) : undefined;
+  const theme = eventTheme(eventType);
+  const band = color ? HOST_FILL : theme.bg;
+  const ink = color ? HOST_INK : theme.icon;
+  const patterns = eventPatternsFor(eventType);
+  const iconId = bandIcon(design, eventType);
+  const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
+
+  return (
+    <div role="group" aria-labelledby="invitation-look-label" className="flex flex-col gap-4">
+      {/* With the label hidden and no line under it, this box takes no room. */}
+      <div className={cx(hideLabel && !hasPicture && "contents")}>
+        <p id="invitation-look-label" className={cx("text-sm font-medium text-secondary", hideLabel && "sr-only")}>
+          Look
+        </p>
+        {hasPicture && <p className="text-sm text-tertiary">Guests see your picture instead of this top, on your background.</p>}
       </div>
+
+      {/* The invitation's top, drawn like the band on the invitation
+          (src/components/event-invitation.tsx), on its backdrop. */}
+      <InvitationTopPreview
+        eventType={eventType}
+        title={title}
+        value={value}
+        design={design}
+        className={previewClassName}
+      />
 
       <div role="group" aria-label="Style" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {shownStyles.map((style) => {

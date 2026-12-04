@@ -56,8 +56,39 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-04",
+    size: "big",
+    icon: "event",
+    title: "A new page for your events",
+    body: "Your event opens in its invitation's colors, with tabs for guests, messages, gifts and settings. Overview shows what needs you and who's replied.",
+    // The phone app's event screen hasn't changed yet.
+    app: false,
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "event",
+    title: "Invite a family as one",
+    body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+    app: {
+      title: "Invite a family as one",
+      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming.",
+    },
+  },
+  {
+    date: "2026-12-04",
     size: "small",
     title: "Regibee stops emailing a guest's address after it bounces twice. To keep trying, change it in your event's RSVP settings",
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "palette",
+    title: "Design your invitation with a live preview",
+    body: "Design invitation opens the whole screen: pick a style, colors, words and sections, and see the invitation change beside them, as guests will see it on a phone or a computer.",
+    // The app previews only a phone, and has Edit and Preview instead of side by side.
+    app: {
+      body: "Design invitation opens the whole screen: pick a style, colors, words and sections, then tap Preview to see the invitation as guests will.",
+    },
   },
   {
     date: "2026-12-04",
@@ -65,6 +96,12 @@ export const UPDATES: Update[] = [
     icon: "eye",
     title: "See who opened your invitation",
     body: "Under No reply on your guest list, see who opened the email and who viewed the invitation. Each guest's details list every step with its date.",
+  },
+  {
+    date: "2026-12-04",
+    size: "small",
+    title: "Editing an event shows a Save button on the left as soon as you change something",
+    app: false,
   },
   {
     date: "2026-12-03",
