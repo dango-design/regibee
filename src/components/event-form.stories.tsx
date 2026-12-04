@@ -420,8 +420,12 @@ export const ChangingThePlace: Story = {
     fireEvent.change(canvas.getByRole("combobox", { name: /^Place/ }), {
       target: { value: "Grandma Jo's garden, in the back" },
     });
-    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    // The Save button that shows on the left once something changed.
+    const unsaved = within(await canvas.findByRole("region", { name: "Unsaved changes" }));
+    await userEvent.click(unsaved.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(args.updateAction).toHaveBeenCalled());
+    // Saved, so it goes while the page asks whether to tell guests.
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument());
     const sent = (args.updateAction as ReturnType<typeof fn>).mock.calls[0][1] as FormData;
     await expect(sent.get("notifyGuests")).toBe("ask");
     const body = within(document.body);

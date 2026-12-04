@@ -282,9 +282,13 @@ export function EventForm({
 
   // New events start in the browser's own time zone. Done after the first
   // render, so the server's HTML and the browser's agree.
+  // The zone filled in that way, which the edit page doesn't count as a change.
+  const [browserZone, setBrowserZone] = useState<string | null>(null);
   useEffect(() => {
     if (!initial.time_zone) {
-      setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      setTimeZone(zone);
+      setBrowserZone(zone);
     }
   }, [initial.time_zone]);
 
@@ -463,20 +467,17 @@ export function EventForm({
 
   // Everything a save would send, as one string. The edit page compares it
   // with what the page opened with, to show a Save button once something changed.
+  const sent = formData();
+  if (browserZone && timeZone === browserZone) sent.set("timeZone", initial.time_zone ?? "");
   const current = JSON.stringify([
-    [...formData().entries()],
+    [...sent.entries()],
     imageUrl,
     imageFile && [imageFile.name, imageFile.size, imageFile.lastModified],
   ]);
-  // Taken after the first render, so a time zone filled in from the browser
-  // (the effect above) doesn't count as a change.
-  const [mounted, setMounted] = useState(false);
-  const [baseline, setBaseline] = useState<string | null>(null);
-  useEffect(() => setMounted(true), []);
-  useEffect(() => {
-    if (mounted && baseline === null) setBaseline(current);
-  }, [mounted, baseline, current]);
-  const unsaved = editing && !readOnly && baseline !== null && current !== baseline;
+  // What the page opened with, from the first render. Taking it any later,
+  // such as in an effect, could take in the host's first change.
+  const [baseline, setBaseline] = useState(current);
+  const unsaved = editing && !readOnly && current !== baseline;
 
   // Closing the tab or reloading with unsaved changes asks first.
   useEffect(() => {
