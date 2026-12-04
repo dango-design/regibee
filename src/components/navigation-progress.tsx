@@ -11,7 +11,7 @@ const GIVE_UP_MS = 15_000;
 const SHOW_AFTER_MS = 120;
 
 /** The link a click will follow to another page of this site, if any. */
-function pageLinkFor(event: MouseEvent): URL | null {
+export function pageLinkFor(event: MouseEvent): URL | null {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
   const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
   if (!link || link.hasAttribute("download")) return null;

@@ -267,6 +267,24 @@ export const EditingWithUnsavedChanges: Story = {
 };
 
 /**
+ * A link to another page, here Cancel, asks first while there are unsaved
+ * changes. Keep editing stays; Leave goes on to the page.
+ */
+export const LeavingWithUnsavedChanges: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await canvas.findByRole("region", { name: "Unsaved changes" });
+    await userEvent.click(canvas.getByRole("link", { name: "Cancel" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
+    await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: "Leave" })).toBeInTheDocument();
+  },
+};
+
+/**
  * "Add your invitation" on the event's page links to #invitation. The page
  * opens there: Invitation is current in the navigation, and focus is on its
  * title, so Tab goes on to the upload button.
