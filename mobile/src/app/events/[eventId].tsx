@@ -232,7 +232,8 @@ function EventHostScreen({
         viewOnly={viewOnly}
         wide={wide}
         hasGiftsTab={tabs.includes("gifts")}
-        needsGifts={usualGifts && !hasGifts}
+        // A gift exchange is the event's gifts, so a Secret Santa isn't asked for a list.
+        needsGifts={usualGifts && !hasGifts && !data.exchange}
         publicUrl={publicUrl}
         onOpenTab={openTab}
         onEdit={edit}
