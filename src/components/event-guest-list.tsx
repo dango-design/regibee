@@ -1,5 +1,7 @@
 import { Users } from "lucide-react";
 import { guestListName, type InvitationGuestList } from "@/lib/event-guest-list";
+import { SECTION_CARD } from "@/lib/invitation-style";
+import { cx } from "@/lib/utils/cx";
 
 /**
  * Who's coming, on the invitation, when the host shows the guest list.
@@ -16,7 +18,7 @@ export function EventGuestList({ guestList }: { guestList: InvitationGuestList }
     .filter(Boolean)
     .join(" · ");
   return (
-    <section aria-labelledby="guest-list-heading" className="flex flex-col gap-3 rounded-2xl border border-secondary p-4 sm:p-5">
+    <section aria-labelledby="guest-list-heading" className={cx("flex flex-col gap-3 rounded-2xl border border-secondary p-4 sm:p-5", SECTION_CARD)}>
       <div className="flex items-center gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary">
           <Users aria-hidden="true" className="size-4.5 text-brand-tertiary" />

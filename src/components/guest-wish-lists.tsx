@@ -9,6 +9,7 @@ import type { AddressAudience } from "@/lib/exchange-addresses";
 import { cx } from "@/lib/utils/cx";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
+import { SECTION_CARD } from "@/lib/invitation-style";
 
 export interface GuestWishListsProps {
   /**
@@ -213,7 +214,7 @@ export function GuestWishLists({
     // invitation picture. Each list is its own outlined row.
     <section
       aria-labelledby="wish-lists-heading"
-      className={cx("flex flex-col gap-4", colors && cx("rounded-2xl p-4 sm:p-5", HOST_FILL))}
+      className={cx("flex flex-col gap-4", SECTION_CARD, colors && cx("rounded-2xl p-4 sm:p-5", HOST_FILL))}
       style={colors ? hostColorVars(colors) : undefined}
     >
       <div className="flex items-start gap-3">

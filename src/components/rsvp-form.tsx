@@ -34,6 +34,7 @@ import {
 import { cx } from "@/lib/utils/cx";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
 import type { RsvpGuest } from "@/lib/invitation-page-types";
+import { SECTION_CARD } from "@/lib/invitation-style";
 
 type Answer = "yes" | "maybe" | "no";
 
@@ -215,7 +216,7 @@ export function RsvpForm({
 
   if (!guest && !openRsvp) {
     return (
-      <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+      <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <h2 id="rsvp-heading" className="font-display text-xl font-semibold">RSVP</h2>
         <p className="mt-1 text-tertiary">To RSVP, open the link in your invitation email.</p>
       </section>
@@ -226,7 +227,7 @@ export function RsvpForm({
   if (current && (current.status === "requested" || current.status === "declined")) {
     const size = current.partySize;
     return (
-      <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+      <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
           {SUMMARY[current.status]}
         </h2>
@@ -252,7 +253,7 @@ export function RsvpForm({
           ? "Change RSVP or sign-ups"
           : "Change RSVP";
     return (
-      <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+      <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         {/* Changing an answer is rare, so it's a small pencil beside the heading, not a button in the card. */}
         <div className="flex items-start justify-between gap-3">
           <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
@@ -336,7 +337,7 @@ export function RsvpForm({
 
   if (passed) {
     return (
-      <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+      <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <h2 id="rsvp-heading" className="font-display text-xl font-semibold">This event has passed</h2>
         <p className="mt-1 text-tertiary">RSVPs are closed.</p>
       </section>
@@ -345,7 +346,7 @@ export function RsvpForm({
 
   if (closed === "deadline") {
     return (
-      <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+      <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <h2 id="rsvp-heading" className="font-display text-xl font-semibold">RSVPs are closed</h2>
         <p className="mt-1 text-tertiary">
           {rsvpBy ? `The host asked for replies by ${formatEventDate(rsvpBy)}. ` : ""}Get in touch with the host.
@@ -474,7 +475,7 @@ export function RsvpForm({
   };
 
   return (
-    <section aria-labelledby="rsvp-heading" className="rounded-2xl border border-secondary p-5">
+    <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
       <h2 id="rsvp-heading" className="font-display text-xl font-semibold">{heading}</h2>
       <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
         <div

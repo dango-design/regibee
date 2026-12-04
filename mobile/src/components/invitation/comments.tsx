@@ -17,6 +17,7 @@ import { Button, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { useSectionBox } from "./section-surface";
 
 /** "Mar 5, 2:14 PM", where the event is. */
 function formatPosted(iso: string, timeZone: string | null) {
@@ -45,6 +46,7 @@ export function CommentWall({
   audienceNote?: string;
 }) {
   const theme = useTheme();
+  const box = useSectionBox();
   const { run } = useRunEventAction();
   const [body, setBody] = useState("");
   const [posting, setPosting] = useState(false);
@@ -92,7 +94,7 @@ export function CommentWall({
   };
 
   return (
-    <View style={[styles.box, { borderColor: theme.border }]}>
+    <View style={[styles.box, { borderColor: theme.border }, box]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
         <View style={[styles.circle, { backgroundColor: theme.surfaceAlt }]}>
           <Icon name="chat" size={17} color={theme.tint} />

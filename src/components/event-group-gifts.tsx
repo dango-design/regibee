@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { groupGiftPath, groupGiftProgress, type EventGroupGift } from "@/lib/group-gifts";
 import { formatAmount as money } from "@/lib/money";
+import { SECTION_CARD } from "@/lib/invitation-style";
+import { cx } from "@/lib/utils/cx";
 
 /**
  * Group gifts started from this event, on a guest's own invitation link, so
@@ -21,7 +23,7 @@ export function EventGroupGifts({
 }) {
   if (gifts.length === 0) return null;
   return (
-    <section aria-labelledby="event-group-gifts-heading" className="flex flex-col gap-3">
+    <section aria-labelledby="event-group-gifts-heading" className={cx("flex flex-col gap-3", SECTION_CARD)}>
       <div>
         <h2 id="event-group-gifts-heading" className="flex items-center gap-2 text-lg font-semibold text-primary">
           <Users aria-hidden="true" className="size-5" />
