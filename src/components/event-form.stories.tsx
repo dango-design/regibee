@@ -278,6 +278,24 @@ export const EditingFromAddYourInvitation: Story = {
 // The countdown in the designer's preview counts from this day, so snapshots don't change from day to day.
 const today = "2026-03-01";
 
+/**
+ * The designer covers the screen, but the edit page under it is taller, and
+ * the story screenshots take the whole page. While a designer story shows,
+ * the page is one screen tall, so the picture is what a host sees.
+ */
+const oneScreenTall = () => {
+  // The story's root, not <html> or <body>: the screenshot measures the
+  // body's scroll height, which counts what a clipped body hides.
+  const root = document.getElementById("storybook-root");
+  if (!root) return;
+  const was = root.style.cssText;
+  root.style.height = "100dvh";
+  root.style.overflow = "hidden";
+  return () => {
+    root.style.cssText = was;
+  };
+};
+
 /** Opens the invitation designer from the Invitation section. */
 const openDesigner = async (canvasElement: HTMLElement) => {
   await userEvent.click(within(canvasElement).getByRole("button", { name: "Design invitation" }));
@@ -295,6 +313,7 @@ export const DesigningTheInvitation: Story = {
   parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
   play: async ({ canvasElement }) => {
     const designer = await openDesigner(canvasElement);
     await expect(designer.getByRole("heading", { level: 1, name: sampleEvent.title })).toBeVisible();
@@ -310,6 +329,7 @@ export const DesigningOnComputer: Story = {
   parameters: { ...editPage, chromatic: { disableSnapshot: true } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
   play: async ({ canvasElement }) => {
     const designer = await openDesigner(canvasElement);
     await userEvent.click(designer.getByRole("button", { name: "Computer" }));
@@ -323,6 +343,7 @@ export const DesigningOnPhone: Story = {
   parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
   play: async ({ canvasElement }) => {
     const designer = await openDesigner(canvasElement);
     await expect(designer.queryByRole("heading", { level: 1, name: sampleEvent.title })).toBeNull();
