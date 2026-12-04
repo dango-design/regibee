@@ -1,6 +1,8 @@
 // Reading the guests a host types or pastes into an event's guest list, or a
 // group. The website and the phone app share it, through src/lib/events.ts.
-// It has no imports, so `npm test` can run guest-input.test.ts on it.
+// It imports only households.ts, so `npm test` can run guest-input.test.ts on it.
+
+import { householdName, parseHouseholdName, type MemberInput } from "./households.ts";
 
 const EMAIL_PATTERN = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
 
@@ -11,12 +13,24 @@ export function isEmail(value: string): boolean {
 export interface ParsedGuest {
   name: string;
   email: string | null;
+  /**
+   * The people on one invitation, for a family (src/lib/households.ts). Read
+   * from a name like "Maria & Luis Garcia", or typed by the host.
+   */
+  members?: MemberInput[];
+}
+
+/** The people a name names, as members, or nothing for one person. */
+function membersIn(name: string): MemberInput[] | undefined {
+  const people = parseHouseholdName(name);
+  return people.length >= 2 ? people.map((person) => ({ name: person })) : undefined;
 }
 
 /**
  * Reads a pasted guest list, one guest per line. Understands the ways people
  * copy addresses: "Glinda Upland <glinda@example.com>", "Glinda, glinda@…",
  * a tab between them (from a spreadsheet), or a name or an address alone.
+ * A name like "Maria & Luis Garcia" is one invitation for both of them.
  * Lines it can't make sense of come back in `skipped`.
  */
 export function parseGuestList(text: string): { guests: ParsedGuest[]; skipped: string[] } {
@@ -52,7 +66,8 @@ export function parseGuestList(text: string): { guests: ParsedGuest[]; skipped: 
       skipped.push(line);
       continue;
     }
-    guests.push({ name, email: email ? email.toLowerCase() : null });
+    const members = membersIn(name);
+    guests.push({ name, email: email ? email.toLowerCase() : null, ...(members ? { members } : {}) });
   }
   return { guests, skipped };
 }
@@ -61,6 +76,11 @@ export function parseGuestList(text: string): { guests: ParsedGuest[]; skipped: 
 export interface GuestRow {
   name: string;
   email: string;
+  /**
+   * The people the host listed for this invitation, or null to read them
+   * from the name ("Maria & Luis Garcia").
+   */
+  members?: MemberInput[] | null;
 }
 
 export type GuestRowsResult =
@@ -71,12 +91,16 @@ export type GuestRowsResult =
  * Reads the add guests form, where a host types a name and an optional email
  * on each row. Rows left blank are skipped. Every other row needs a name, and
  * an email has to look like one. On the first problem it says which row
- * (counting from 0) and which field, so the form can point at it.
+ * (counting from 0) and which field, so the form can point at it. A row with
+ * two or more people listed, or a name that names them, is one invitation for
+ * a family.
  */
 export function readGuestRows(rows: GuestRow[]): GuestRowsResult {
   const guests: ParsedGuest[] = [];
   for (const [row, typed] of rows.entries()) {
-    const name = typed.name.trim();
+    const members = rowMembers(typed);
+    // A family with no name of its own is named after its people.
+    const name = typed.name.trim() || (members ? householdName(members) : "");
     const email = typed.email.trim();
     if (!name && !email) continue;
     if (!name) {
@@ -86,13 +110,24 @@ export function readGuestRows(rows: GuestRow[]): GuestRowsResult {
     if (email && !isEmail(email)) {
       return { guests: null, error: "That email address doesn't look right.", row, field: "email" };
     }
-    guests.push({ name, email: email ? email.toLowerCase() : null });
+    guests.push({ name, email: email ? email.toLowerCase() : null, ...(members ? { members } : {}) });
   }
   if (guests.length === 0) return { guests: null, error: "Add the guest's name.", row: 0, field: "name" };
   return { guests, error: null };
 }
 
+/** The people on a row's invitation: the ones the host listed, or the ones its name names. */
+export function rowMembers(row: GuestRow): MemberInput[] | undefined {
+  if (row.members) {
+    const listed = row.members
+      .map((m) => ({ ...m, name: m.name.trim() }))
+      .filter((m) => m.name);
+    return listed.length >= 2 ? listed : undefined;
+  }
+  return membersIn(row.name.trim());
+}
+
 /** How many rows of the add guests form have something typed in them. */
 export function filledGuestRows(rows: GuestRow[]): number {
-  return rows.filter((row) => row.name.trim() || row.email.trim()).length;
+  return rows.filter((row) => row.name.trim() || row.email.trim() || (row.members ?? []).some((m) => m.name.trim())).length;
 }

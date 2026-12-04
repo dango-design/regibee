@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanMembers, isHousehold, membersFromNames, planCombine, storedMembers, withGoing } from "@/lib/households";
 import { useState, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -109,7 +110,10 @@ function guestActions(
   tags: GuestTag[],
   setTags: React.Dispatch<React.SetStateAction<GuestTag[]>>,
 ): Omit<GuestManagerActions, "sendMessage"> {
-  const add = (eventId: string, list: { name: string; email: string | null; profile_id?: string }[]) => {
+  const add = (
+    eventId: string,
+    list: { name: string; email: string | null; profile_id?: string; members?: { name: string; kid?: boolean }[] }[],
+  ) => {
     const known = new Set(guests.map((g) => g.email).filter(Boolean));
     const fresh = list.filter((g) => !g.email || !known.has(g.email.toLowerCase()));
     setGuests((current) => [
@@ -134,6 +138,7 @@ function guestActions(
         reminded_at: null,
         added_by_guest: false,
         profile_id: g.profile_id ?? null,
+        members: g.members ? membersFromNames(g.members) : null,
         created_at: now(),
       })),
     ]);
@@ -156,7 +161,7 @@ function guestActions(
       setGuests((current) => current.map((g) => (ids.has(g.id) ? { ...g, reminded_at: now() } : g)));
       return { ...ok, sent: due.length };
     },
-    setRsvp: async (_eventId, guestId, status, partySize) => {
+    setRsvp: async (_eventId, guestId, status, partySize, goingIds) => {
       setGuests((current) =>
         current.map((g) =>
           g.id === guestId
@@ -165,11 +170,25 @@ function guestActions(
                 rsvp_status: status,
                 party_size: status === "no" ? 0 : Math.max(partySize, 1),
                 responded_at: status === "pending" ? null : now(),
+                ...(isHousehold(storedMembers(g.members)) && {
+                  members: withGoing(storedMembers(g.members), goingIds ?? null, status),
+                }),
               }
             : g,
         ),
       );
       return ok;
+    },
+    // Like the real one: one family keeps a guest's row, and the others go.
+    combineGuests: async (_eventId, guestIds) => {
+      const plan = planCombine(guests.filter((g) => guestIds.includes(g.id)));
+      if (plan.error !== null) return { error: plan.error };
+      setGuests((current) =>
+        current
+          .filter((g) => !plan.removeIds.includes(g.id))
+          .map((g) => (g.id === plan.keepId ? { ...g, name: plan.name, email: plan.email, members: plan.members } : g)),
+      );
+      return { ...ok, guestId: plan.keepId };
     },
     updateGuest: async (_eventId, guestId, changes) => {
       setGuests((current) =>
@@ -181,6 +200,12 @@ function guestActions(
                 email: changes.email?.toLowerCase() ?? null,
                 ...(changes.phone !== undefined && { phone: changes.phone }),
                 ...(changes.maxPartySize !== undefined && { max_party_size: changes.maxPartySize }),
+                ...(changes.members !== undefined && {
+                  members: (() => {
+                    const cleaned = cleanMembers(changes.members, storedMembers(g.members));
+                    return "members" in cleaned && cleaned.members.length > 0 ? cleaned.members : null;
+                  })(),
+                }),
               }
             : g,
         ),

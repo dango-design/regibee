@@ -110,9 +110,13 @@ export function storedQuestions(raw: unknown): RsvpQuestion[] {
   return "questions" in cleaned ? cleaned.questions : [];
 }
 
-/** How many names a plus-ones question asks for: everyone coming but the guest. */
-export function plusOneCount(partySize: number): number {
-  return Math.max(partySize - 1, 0);
+/**
+ * How many names a plus-ones question asks for: everyone coming but the guest.
+ * In a household (src/lib/households.ts), `named` is how many of its people
+ * are going, and the question asks only for the others they bring.
+ */
+export function plusOneCount(partySize: number, named = 0): number {
+  return Math.max(partySize - Math.max(named, 1), 0);
 }
 
 function text(value: unknown, max: number): string {
@@ -123,11 +127,14 @@ function text(value: unknown, max: number): string {
  * A guest's answers, checked against the questions. `partySize` is how many
  * people are coming, the guest included: a meal question takes one choice
  * each, and a plus-ones question one name for each person but the guest.
+ * `named` is the household's people who are going, in order: their meals come
+ * first, and the plus-ones question asks only for the others.
  */
 export function readAnswers(
   questions: RsvpQuestion[],
   raw: unknown,
   partySize: number,
+  named: readonly string[] = [],
 ): { answers: RsvpAnswers } | { error: string } {
   const given = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const answers: RsvpAnswers = {};
@@ -144,12 +151,16 @@ export function readAnswers(
       }
       if (picks.some(Boolean)) answers[question.id] = picks;
     } else if (question.kind === "plus_ones") {
-      const count = plusOneCount(partySize);
+      const count = plusOneCount(partySize, named.length);
       if (count === 0) continue;
       const list = Array.isArray(value) ? value : [];
       const names = Array.from({ length: count }, (_, i) => text(list[i], MAX_NAME_LENGTH));
       if (question.required && names.some((n) => !n)) {
-        return { error: count === 1 ? "Add the name of the person coming with you." : "Add the name of each person coming with you." };
+        return {
+          error: named.length > 1
+            ? count === 1 ? "Add the name of the other person coming." : "Add the name of each other person coming."
+            : count === 1 ? "Add the name of the person coming with you." : "Add the name of each person coming with you.",
+        };
       }
       if (names.some(Boolean)) answers[question.id] = names;
     } else {
@@ -174,17 +185,19 @@ export function storedAnswers(raw: unknown): RsvpAnswers {
 
 /**
  * A guest's answers as lines to show: "Meal choice: Chicken, Fish". A meal
- * answer names each person when the plus-ones' names are known.
+ * answer names each person when the plus-ones' names are known, or when the
+ * guest is a household (`named`, its people going).
  */
 export function answerLines(
   questions: RsvpQuestion[],
   answers: RsvpAnswers,
   guestName?: string,
+  named: readonly string[] = [],
 ): { label: string; value: string }[] {
   const names = plusOneNames(questions, answers);
   const lines: { label: string; value: string }[] = [];
   for (const question of questions) {
-    const value = shownAnswer(question, answers, names, guestName);
+    const value = shownAnswer(question, answers, names, guestName, named);
     if (value) lines.push({ label: question.label, value });
   }
   return lines;
@@ -195,14 +208,31 @@ function plusOneNames(questions: RsvpQuestion[], answers: RsvpAnswers): string[]
   return plusOnes && Array.isArray(answers[plusOnes.id]) ? (answers[plusOnes.id] as string[]) : [];
 }
 
+/**
+ * Who the person at `index` of a party is: a household's people going come
+ * first (`named`), then the plus-ones. Without a household, the guest is first.
+ */
+export function personName(index: number, plusOnes: readonly string[], named: readonly string[], guestName?: string): string {
+  if (named.length > 0) {
+    return index < named.length ? named[index] : plusOnes[index - named.length]?.trim() || `Guest ${index + 1}`;
+  }
+  return index === 0 ? (guestName ?? "Guest") : plusOnes[index - 1]?.trim() || `Guest ${index + 1}`;
+}
+
 /** One answer as text to show, or "" when there's none. */
-function shownAnswer(question: RsvpQuestion, answers: RsvpAnswers, names: string[], guestName?: string): string {
+function shownAnswer(
+  question: RsvpQuestion,
+  answers: RsvpAnswers,
+  names: string[],
+  guestName?: string,
+  named: readonly string[] = [],
+): string {
   const value = answers[question.id];
   if (value === undefined) return "";
   if (!Array.isArray(value)) return value;
-  return question.kind === "meal" && names.some(Boolean)
+  return question.kind === "meal" && (names.some(Boolean) || named.length > 1)
     ? value
-        .map((pick, i) => (pick ? `${i === 0 ? (guestName ?? "Guest") : names[i - 1] || `Guest ${i + 1}`}: ${pick}` : ""))
+        .map((pick, i) => (pick ? `${personName(i, names, named, guestName)}: ${pick}` : ""))
         .filter(Boolean)
         .join(", ")
     : value.filter(Boolean).join(", ");
@@ -212,18 +242,18 @@ function shownAnswer(question: RsvpQuestion, answers: RsvpAnswers, names: string
  * The questions that apply to a party of this size. A plus-ones question
  * applies only when the guest brings someone.
  */
-export function questionsForParty(questions: RsvpQuestion[], partySize: number): RsvpQuestion[] {
-  return questions.filter((q) => q.kind !== "plus_ones" || plusOneCount(partySize) > 0);
+export function questionsForParty(questions: RsvpQuestion[], partySize: number, named: readonly string[] = []): RsvpQuestion[] {
+  return questions.filter((q) => q.kind !== "plus_ones" || plusOneCount(partySize, named.length) > 0);
 }
 
 /**
  * Whether a question still needs something from the guest: a text answer is
  * empty, or a meal or name is missing for someone in the party.
  */
-function isMissing(question: RsvpQuestion, answers: RsvpAnswers, partySize: number): boolean {
+function isMissing(question: RsvpQuestion, answers: RsvpAnswers, partySize: number, named: readonly string[]): boolean {
   const value = answers[question.id];
   if (question.kind === "meal" || question.kind === "plus_ones") {
-    const length = question.kind === "meal" ? Math.max(partySize, 1) : plusOneCount(partySize);
+    const length = question.kind === "meal" ? Math.max(partySize, 1) : plusOneCount(partySize, named.length);
     const list = Array.isArray(value) ? value : [];
     return Array.from({ length }, (_, i) => list[i]?.trim() ?? "").some((v) => !v);
   }
@@ -235,8 +265,13 @@ function isMissing(question: RsvpQuestion, answers: RsvpAnswers, partySize: numb
  * yet, optional ones included. A required one is missing when the host added
  * it after the guest answered, or made an optional one required.
  */
-export function missingAnswers(questions: RsvpQuestion[], answers: RsvpAnswers, partySize: number): RsvpQuestion[] {
-  return questionsForParty(questions, partySize).filter((q) => isMissing(q, answers, partySize));
+export function missingAnswers(
+  questions: RsvpQuestion[],
+  answers: RsvpAnswers,
+  partySize: number,
+  named: readonly string[] = [],
+): RsvpQuestion[] {
+  return questionsForParty(questions, partySize, named).filter((q) => isMissing(q, answers, partySize, named));
 }
 
 /**
@@ -250,12 +285,13 @@ export function answerRows(
   answers: RsvpAnswers,
   partySize: number,
   guestName?: string,
+  named: readonly string[] = [],
 ): { id: string; label: string; value: string | null }[] {
   const names = plusOneNames(questions, answers);
-  return questionsForParty(questions, partySize).map((question) => ({
+  return questionsForParty(questions, partySize, named).map((question) => ({
     id: question.id,
     label: question.label,
-    value: shownAnswer(question, answers, names, guestName) || null,
+    value: shownAnswer(question, answers, names, guestName, named) || null,
   }));
 }
 

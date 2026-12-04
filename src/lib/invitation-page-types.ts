@@ -13,6 +13,7 @@ import type { RsvpClosedReason } from "./event-rsvp-rules";
 import type { EventGroupGift } from "./group-gifts";
 import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
+import type { HouseholdMember } from "./households";
 
 /**
  * The event as its invitation shows it. Only these fields leave the server:
@@ -98,6 +99,11 @@ export interface RsvpGuest {
   shippingAddress?: string | null;
   /** Their answers to the host's questions. */
   answers?: RsvpAnswers;
+  /**
+   * A family's people, for picking who's coming (src/lib/households.ts).
+   * Only on a family's own link.
+   */
+  members?: HouseholdMember[];
 }
 
 /** What the wishlist step after an RSVP needs, on an everyone-gives-everyone event. */

@@ -23,6 +23,8 @@ export interface GroupMember {
   profile_id: string | null;
   name: string;
   email: string | null;
+  /** A family kept together (src/lib/households.ts). */
+  members?: unknown;
   created_at: string;
 }
 
@@ -88,6 +90,11 @@ export interface Person {
    * browser sends.
    */
   profile_id?: string | null;
+  /**
+   * The people on a family's invitation, as saved (src/lib/households.ts).
+   * Copied as they are; read with storedMembers before use.
+   */
+  members?: unknown;
 }
 
 /**
@@ -112,6 +119,7 @@ export function newPeople(existing: Person[], incoming: Person[]): Person[] {
     if (!name) continue;
     const person: Person = { name, email: raw.email?.trim().toLowerCase() || null };
     if (raw.profile_id) person.profile_id = raw.profile_id;
+    if (Array.isArray(raw.members) && raw.members.length >= 2) person.members = raw.members;
     const key = personKey(person);
     if (seen.has(key)) continue;
     seen.add(key);

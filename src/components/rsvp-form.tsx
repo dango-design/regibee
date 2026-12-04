@@ -26,6 +26,7 @@ import {
   answerLabel,
   answerRows,
   missingAnswers,
+  personName,
   plusOneCount,
   readAnswers,
   type RsvpAnswers,
@@ -33,6 +34,16 @@ import {
 } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
+import { HouseholdPicker } from "@/components/household-picker";
+import {
+  comingLine,
+  extraSpots,
+  goingMembers,
+  greetingName,
+  initialGoing,
+  isHousehold,
+  type HouseholdMember,
+} from "@/lib/households";
 import type { RsvpGuest } from "@/lib/invitation-page-types";
 import { SECTION_CARD } from "@/lib/invitation-style";
 
@@ -156,9 +167,15 @@ export function RsvpForm({
     inExchange: boolean;
     picks: Map<string, string>;
     answers: RsvpAnswers;
+    /** A family's people going, by id. */
+    going: string[];
     /** Only the answers to the questions changed, so there's no thanks line. */
     answersOnly?: boolean;
   } | null>(null);
+  // A family's invitation: the guest picks which of its people are coming
+  // (src/lib/households.ts). Not for an event with no get-together.
+  const members: HouseholdMember[] = !noParty && guest?.members && isHousehold(guest.members) ? guest.members : [];
+  const household = members.length > 0;
   const current =
     saved ??
     (guest && guest.status !== "pending"
@@ -170,6 +187,7 @@ export function RsvpForm({
           inExchange: Boolean(guest.inExchange),
           picks: minePicks(),
           answers: guest.answers ?? {},
+          going: goingMembers(members).map((m) => m.id),
         }
       : null);
   const responded = current?.status ?? null;
@@ -188,6 +206,17 @@ export function RsvpForm({
     String(Math.min(Math.max(guest?.partySize ?? 1, 1), Math.max(maxPartySize, 1))),
   );
   const [kids, setKids] = useState(String(guest?.kidsCount ?? 0));
+  // A family: who's going, and how many others they bring when the host allows it.
+  const extraLimit = extraSpots(maxPartySize, members.length);
+  const [going, setGoing] = useState<string[]>(() => initialGoing(members));
+  const [extras, setExtras] = useState(() =>
+    Math.min(Math.max((guest?.partySize ?? 0) - goingMembers(members).length, 0), extraLimit),
+  );
+  const [extraKids, setExtraKids] = useState(() =>
+    Math.max((guest?.kidsCount ?? 0) - goingMembers(members).filter((m) => m.kid).length, 0),
+  );
+  const goingPeople = members.filter((m) => going.includes(m.id));
+  const named = goingPeople.map((m) => m.name);
   const [note, setNote] = useState(guest?.note ?? "");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -208,7 +237,7 @@ export function RsvpForm({
   const heading = asking
     ? "Ask to join"
     : guest
-      ? `Hi ${guest.name}, ${question}`
+      ? `Hi ${greetingName(guest.name, members)}, ${question}`
       : question[0].toUpperCase() + question.slice(1);
 
   // A cancelled event's invitation says so at the top. There's nothing to answer.
@@ -279,6 +308,9 @@ export function RsvpForm({
             </Tooltip>
           )}
         </div>
+        {household && current.status !== "no" && comingLine(members, current.going, current.partySize) && (
+          <p className="mt-1 text-secondary">{comingLine(members, current.going, current.partySize)}</p>
+        )}
         {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
         {current.status === "waitlist" ? (
           <p className="mt-1 text-tertiary">The event is full. If a spot opens up, you&apos;re in.</p>
@@ -305,6 +337,7 @@ export function RsvpForm({
             questions={questions}
             answers={current.answers}
             partySize={Math.max(current.partySize, 1)}
+            named={members.filter((m) => current.going.includes(m.id)).map((m) => m.name)}
             // A guest changes their answers on their own link. Once RSVPs
             // close, they only see them.
             token={locked ? null : (token ?? newToken)}
@@ -367,8 +400,9 @@ export function RsvpForm({
           : null;
 
   const attending = answer === "yes" || answer === "maybe";
-  const showPartySize = !noParty && maxPartySize > 1 && attending;
-  const showKids = askKids && attending && !noParty;
+  // A family picks its people instead, and counts kids from them.
+  const showPartySize = !noParty && !household && maxPartySize > 1 && attending;
+  const showKids = askKids && attending && !noParty && !household;
   // A request picks sign-ups and joins the exchange once it's approved, from the guest's own link.
   const showSignup = Boolean(signup) && attending && !asking;
   // After the draw nobody joins or leaves here, but people in it can still
@@ -407,9 +441,18 @@ export function RsvpForm({
       setError("Pick at least one day you can help.");
       return;
     }
-    const size = showPartySize ? Number(partySize) : 1;
+    if (household && attending && goingPeople.length === 0) {
+      setError("Pick who's coming, or choose Can't go.");
+      return;
+    }
+    const size = household ? goingPeople.length + extras : showPartySize ? Number(partySize) : 1;
+    const kidsCount = household
+      ? goingPeople.filter((m) => m.kid).length + (askKids ? Math.min(extraKids, extras) : 0)
+      : showKids
+        ? Math.min(Number(kids), size)
+        : 0;
     // The same check the server makes, so a missing answer shows at once.
-    const checked = attending && questions.length > 0 ? readAnswers(questions, replies, size) : { answers: {} };
+    const checked = attending && questions.length > 0 ? readAnswers(questions, replies, size, named) : { answers: {} };
     if ("error" in checked) {
       setError(checked.error);
       return;
@@ -423,7 +466,8 @@ export function RsvpForm({
       email: guest ? undefined : email,
       status: answer,
       partySize: size,
-      kidsCount: showKids ? Math.min(Number(kids), size) : 0,
+      kidsCount,
+      ...(household ? { going: answer === "no" ? [] : going } : {}),
       note,
       // When everyone gives everyone, the wishlist comes after, in its own step.
       exchange: exchange && !asking
@@ -453,7 +497,8 @@ export function RsvpForm({
     setSaved({
       status: result.requested ? "requested" : result.waitlisted ? "waitlist" : answer,
       partySize: answer === "no" ? 0 : size,
-      kidsCount: showKids ? Math.min(Number(kids), size) : 0,
+      kidsCount: answer === "no" ? 0 : kidsCount,
+      going: answer === "no" ? [] : going,
       note: note.trim() || null,
       inExchange,
       picks: answer === "no" ? new Map() : new Map(picks),
@@ -547,6 +592,23 @@ export function RsvpForm({
           </div>
         )}
 
+        {household && attending && (
+          <HouseholdPicker
+            members={members}
+            going={going}
+            onChange={(next) => {
+              setError("");
+              setGoing(next);
+            }}
+            extraLimit={extraLimit}
+            extras={extras}
+            onExtras={setExtras}
+            askKids={askKids}
+            extraKids={extraKids}
+            onExtraKids={setExtraKids}
+          />
+        )}
+
         {attending && questions.length > 0 && (
           <QuestionFields
             questions={questions}
@@ -555,7 +617,8 @@ export function RsvpForm({
               setError("");
               setReplies((current) => ({ ...current, [id]: value }));
             }}
-            partySize={showPartySize ? Number(partySize) : 1}
+            partySize={household ? goingPeople.length + extras : showPartySize ? Number(partySize) : 1}
+            named={named}
           />
         )}
 
@@ -720,6 +783,7 @@ function YourAnswers({
   questions,
   answers,
   partySize,
+  named,
   token,
   slug,
   saveAction,
@@ -728,6 +792,8 @@ function YourAnswers({
   questions: RsvpQuestion[];
   answers: RsvpAnswers;
   partySize: number;
+  /** A family's people going, by name, so each meal says who it's for. */
+  named: string[];
   /** The guest's token, or null when they can't change their answers. */
   token: string | null;
   slug: string;
@@ -738,16 +804,16 @@ function YourAnswers({
   const [replies, setReplies] = useState<RsvpAnswers>(answers);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const rows = answerRows(questions, answers, partySize, "You");
+  const rows = answerRows(questions, answers, partySize, "You", named);
   // Read-only, an unanswered question has nothing to show.
   const shown = token ? rows : rows.filter((row) => row.value);
-  const required = missingAnswers(questions, answers, partySize).filter((q) => q.required).length;
+  const required = missingAnswers(questions, answers, partySize, named).filter((q) => q.required).length;
 
   if (editing) {
     const save = async (event: React.FormEvent) => {
       event.preventDefault();
       // The same check the server makes, so a missing answer shows at once.
-      const checked = readAnswers(questions, replies, partySize);
+      const checked = readAnswers(questions, replies, partySize, named);
       if ("error" in checked) {
         setError(checked.error);
         return;
@@ -773,6 +839,7 @@ function YourAnswers({
             setReplies((current) => ({ ...current, [id]: value }));
           }}
           partySize={partySize}
+          named={named}
         />
         {error && (
           <p role="alert" className="text-sm text-error-primary">
@@ -842,11 +909,14 @@ function QuestionFields({
   answers,
   onChange,
   partySize,
+  named = [],
 }: {
   questions: RsvpQuestion[];
   answers: RsvpAnswers;
   onChange: (id: string, value: string | string[]) => void;
   partySize: number;
+  /** A family's people going, by name: their meals come first, and plus-ones are only the others. */
+  named?: string[];
 }) {
   const label = (question: RsvpQuestion) => (question.required ? question.label : `${question.label} (optional)`);
   const plusOnes = questions.find((q) => q.kind === "plus_ones");
@@ -868,16 +938,18 @@ function QuestionFields({
     <div className="flex flex-col gap-4">
       {ordered.map((question) => {
         if (question.kind === "plus_ones") {
-          const count = plusOneCount(partySize);
+          const count = plusOneCount(partySize, named.length);
           if (count === 0) return null;
+          // In a family, the names asked for are the others they bring.
+          const first = Math.max(named.length, 1) + 1;
           return (
             <fieldset key={question.id} className="flex flex-col gap-2">
               <legend className="mb-1.5 text-sm font-medium text-secondary">{label(question)}</legend>
               {listOf(question.id, count).map((name, i) => (
                 <Input
                   key={i}
-                  aria-label={`Name of guest ${i + 2}`}
-                  placeholder={`Guest ${i + 2}'s name`}
+                  aria-label={`Name of guest ${i + first}`}
+                  placeholder={`Guest ${i + first}'s name`}
                   value={name}
                   onChange={(value) => setAt(question.id, count, i, value)}
                   maxLength={100}
@@ -897,7 +969,11 @@ function QuestionFields({
                     key={i}
                     // Alone, the group's legend says what it is. With others, each says who it's for.
                     aria-label={question.label}
-                    label={people > 1 ? `For ${i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`}` : undefined}
+                    label={
+                      people > 1
+                        ? `For ${named.length > 0 ? personName(i, names, named) : i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`}`
+                        : undefined
+                    }
                     value={pick}
                     onChange={(value) => setAt(question.id, people, i, value)}
                     options={[

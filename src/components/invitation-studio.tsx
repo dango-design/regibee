@@ -1,0 +1,162 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { Monitor, Smartphone } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cx } from "@/lib/utils/cx";
+
+type Device = "phone" | "computer";
+
+// Tailwind's lg: a wide screen shows the controls and the preview side by side.
+const WIDE = "(min-width: 64rem)";
+
+/** Whether the window is lg or wider. Only one preview is drawn at a time, so its ids stay unique. */
+function useWide() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
+}
+
+/** Two or three buttons that act as one choice, like iOS's segmented control. */
+function Segmented<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  className,
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string; icon?: typeof Monitor }[];
+  className?: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className={cx("inline-flex rounded-lg bg-secondary p-0.5", className)}>
+      {options.map((option) => {
+        const Icon = option.icon;
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(option.value)}
+            className={cx(
+              "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-10",
+              selected ? "bg-primary text-primary shadow-xs" : "text-tertiary hover:text-secondary",
+            )}
+          >
+            {Icon && <Icon aria-hidden="true" className="size-4" />}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The invitation designer: the whole screen, with the invitation's controls
+ * on one side and the invitation as guests see it on the other, changing as
+ * the host picks. On a phone there's room for one at a time, so Edit and
+ * Preview switch between them. Done closes it; the event form saves.
+ */
+export function InvitationStudio({
+  isOpen,
+  onClose,
+  controls,
+  preview,
+  readOnly = false,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  /** The invitation's fields. */
+  controls: React.ReactNode;
+  /** The invitation as guests see it, at a phone's width or a computer's. */
+  preview: (device: Device) => React.ReactNode;
+  /** The support pages: everything shows, but only Done and the preview's switches work. */
+  readOnly?: boolean;
+}) {
+  // A phone shows the controls or the preview; a wide screen shows both.
+  const [view, setView] = useState<"edit" | "preview">("edit");
+  // Most guests open their invitation on a phone, so the preview starts there.
+  const [device, setDevice] = useState<Device>("phone");
+  const wide = useWide();
+
+  return (
+    <ModalOverlay
+      isOpen={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      isDismissable={false}
+      className="fixed inset-0 z-50 bg-primary"
+    >
+      <Modal className="h-dvh w-full outline-hidden">
+        <Dialog aria-labelledby="invitation-studio-title" className="flex h-full flex-col outline-hidden">
+          <header className="flex shrink-0 items-center gap-3 border-b border-secondary px-4 py-3 sm:px-6">
+            <Heading slot="title" id="invitation-studio-title" className="min-w-0 flex-1 truncate text-lg font-semibold text-primary">
+              Invitation
+            </Heading>
+            <Segmented
+              label="Show"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "edit", label: "Edit" },
+                { value: "preview", label: "Preview" },
+              ]}
+              className="lg:hidden"
+            />
+            <Button type="button" onClick={onClose}>
+              Done
+            </Button>
+          </header>
+
+          <div className="min-h-0 flex-1 lg:grid lg:grid-cols-[minmax(22rem,28rem)_1fr]">
+            <div
+              inert={readOnly}
+              className={cx(
+                "h-full overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 lg:border-r lg:border-secondary",
+                view === "preview" && "max-lg:hidden",
+              )}
+            >
+              <div className="mx-auto flex max-w-xl flex-col gap-8">{controls}</div>
+            </div>
+
+            <div
+              className={cx(
+                "h-full overflow-y-auto overscroll-contain bg-secondary px-4 py-5 sm:px-8 lg:py-8",
+                view === "edit" && "max-lg:hidden",
+              )}
+            >
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 max-lg:hidden">
+                <p className="text-sm text-tertiary">What guests see. The guest and their names are examples.</p>
+                <Segmented
+                  label="Preview on"
+                  value={device}
+                  onChange={setDevice}
+                  options={[
+                    { value: "phone", label: "Phone", icon: Smartphone },
+                    { value: "computer", label: "Computer", icon: Monitor },
+                  ]}
+                />
+              </div>
+              <p className="mb-4 text-sm text-tertiary lg:hidden">What guests see. The guest and their names are examples.</p>
+              {/* A narrow window always previews the phone layout. */}
+              {wide ? preview(device) : view === "preview" && preview("phone")}
+            </div>
+          </div>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}

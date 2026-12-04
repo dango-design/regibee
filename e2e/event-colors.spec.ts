@@ -2,7 +2,7 @@
 // Guests see it on the invitation, and None takes it away again.
 
 import { expect, test } from "@playwright/test";
-import { createAccount, db, signIn, uniqueId } from "./fixtures";
+import { createAccount, db, saveEventEdits, signIn, uniqueId } from "./fixtures";
 
 test("the host picks a color for the invitation, and guests see it", async ({ page, browser }) => {
   const host = await createAccount("Hal Host");
@@ -14,20 +14,30 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     .single();
   if (error) throw error;
 
-  // The host picks Lavender under the invitation's Look, behind Customize.
+  // The host opens the invitation designer and picks Lavender under its
+  // Look, behind Customize. Done closes the designer; Save changes saves.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
-  const colors = hostPage.getByRole("group", { name: "Color" });
+  const designer = hostPage.getByRole("dialog", { name: "Invitation" });
+  const colors = designer.getByRole("group", { name: "Color" });
   await expect(async () => {
-    const customize = hostPage.getByRole("button", { name: "Customize" });
+    if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();
+    const customize = designer.getByRole("button", { name: "Customize" });
     if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
     await colors.getByRole("button", { name: "Lavender" }).click({ timeout: 1000 });
     await expect(colors.getByRole("button", { name: "Lavender" })).toHaveAttribute("aria-pressed", "true", {
       timeout: 1000,
     });
   }).toPass();
-  await hostPage.getByRole("button", { name: "Save changes" }).click();
+  // The preview beside the controls already shows the color.
+  // It can't be clicked, so it's left out of the accessibility tree: find its name by tag.
+  await expect(designer.locator("h1", { hasText: `Max Turns 30 ${id}` }).locator("xpath=../..")).toHaveCSS(
+    "background-color",
+    "rgb(217, 200, 240)",
+  );
+  await designer.getByRole("button", { name: "Done" }).click();
+  await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: saved } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(saved?.theme_color).toBe("#d9c8f0");
@@ -42,10 +52,12 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   // host's own opens with Customize already open.
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await expect(async () => {
-    await colors.getByRole("button", { name: "None" }).click();
+    if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();
+    await colors.getByRole("button", { name: "None" }).click({ timeout: 1000 });
     await expect(colors.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();
-  await hostPage.getByRole("button", { name: "Save changes" }).click();
+  await designer.getByRole("button", { name: "Done" }).click();
+  await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: cleared } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(cleared?.theme_color).toBeNull();
