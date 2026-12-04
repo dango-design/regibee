@@ -56,6 +56,11 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-04",
+    size: "small",
+    title: "Regibee stops emailing a guest's address after it bounces twice. To keep trying, change it in your event's RSVP settings",
+  },
+  {
+    date: "2026-12-04",
     size: "big",
     icon: "palette",
     title: "Design your invitation with a live preview",
