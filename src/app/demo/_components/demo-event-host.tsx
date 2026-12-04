@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState, type ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarDays, ExternalLink, Gift, ImagePlus, MapPin, Pencil } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { EventHostBand } from "@/components/event-host-band";
+import { EventTabs } from "@/components/event-tabs";
+import { EventOverview } from "@/components/event-overview";
+import { EventGiftsPanel } from "@/components/event-gifts-panel";
+import { EventSettingsPanel } from "@/components/event-settings-panel";
+import { eventTabs, type EventTab } from "@/lib/event-tabs";
+import { usuallyHasGifts } from "@/lib/occasions";
+import { spotsLeft } from "@/lib/event-rsvp-rules";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { EventCoHosts, type CoHostActions } from "@/components/event-co-hosts";
@@ -38,11 +44,8 @@ import {
   type GuestTag,
 } from "@/lib/guest-tags";
 import {
-  eventTheme,
-  eventTypeLabel,
   exchangeKind,
   exchangeStatus,
-  formatEventDate,
   formatEventTime,
   guestForHost,
   isEmail,
@@ -61,7 +64,6 @@ import {
   type SignupItem,
   type SignupSheetWithRows,
 } from "@/lib/signups";
-import { cx } from "@/lib/utils/cx";
 import { useDemoToday } from "../demo-today";
 import { DemoOwnerShell } from "./demo-shell";
 
@@ -394,7 +396,6 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const [invites, setInvites] = useState<{ id: string; email: string | null; expires_at: string; role: CoHostRole }[]>([]);
 
   const registry = event.registryId ? findDemoRegistry(today, { id: event.registryId }) : null;
-  const theme = eventTheme(event.event_type);
   const time = formatEventTime(event);
   const publicPath = `/demo/e/${event.slug}`;
   const editPath = `/demo/dashboard/events/${event.id}/edit`;
@@ -507,44 +508,133 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
     handOff: async () => ({ error: "Only the event's owner can hand it to someone else." }),
   };
 
+  const tabs = eventTabs({
+    // The demo's events with gifts all link a registry or have a note.
+    gifts: Boolean(registry || event.gift_note) || usuallyHasGifts(event.event_type),
+    signups: Boolean(sheet),
+    exchange: Boolean(exchange && status),
+    comments: false,
+  });
+  const content: Record<EventTab, ReactNode> = {
+    overview: (
+      <EventOverview
+        event={event}
+        time={time}
+        guests={shownGuests}
+        requests={[]}
+        capacity={event.capacity ?? null}
+        spotsLeft={spotsLeft(event.capacity, guests)}
+        editPath={editPath}
+        publicPath={publicPath}
+        hasGiftsTab={tabs.includes("gifts")}
+        needsGifts={usuallyHasGifts(event.event_type) && !registry && !event.gift_note}
+        drawStale={Boolean(status?.stale)}
+        viewOnly={false}
+        signupStarter={!sheet ? <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} /> : undefined}
+      />
+    ),
+    guests: (
+      <EventGuestManager
+        eventId={event.id}
+        eventSlug={event.slug}
+        guests={shownGuests}
+        maxPartySize={event.max_party_size}
+        replyToEmail={DEMO_ME.email}
+        basePath="/demo"
+        askKids={event.ask_kids}
+        hasExchange={Boolean(exchange)}
+        everyoneGives={exchangeKind(exchange) === "everyone"}
+        copySources={copySources}
+        groups={[]}
+        followedPeople={demoFollowedPeople(guests)}
+        eventTitle={event.title}
+        signups={signupsByGuest}
+        questions={event.rsvp_questions}
+        actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
+        tags={tags}
+      />
+    ),
+    messages: (
+      <div className="max-w-2xl">
+        <GuestMessages
+          eventId={event.id}
+          eventTitle={event.title}
+          counts={audienceCounts}
+          totals={audienceTotals}
+          tags={tags}
+          tagCounts={tagAudienceCounts}
+          messages={messages}
+          remindDayBefore={event.remind_day_before ?? true}
+          editHref={editSectionHref(editPath, "rsvps")}
+          sendAction={sendMessage}
+          editAction={editUpdate}
+          deleteAction={deleteUpdate}
+        />
+      </div>
+    ),
+    signups: sheet && (
+      <SignupSheetManager
+        // A new sheet starts the manager over.
+        key={sheet.sheet.created_at}
+        eventId={event.id}
+        sheet={sheet.sheet}
+        rows={signupRowsForHost(sheet, guests)}
+        mealTrain={hidesAddressUntilSignup(event.event_type)}
+        actions={signupActions(setSheet)}
+      />
+    ),
+    gifts: (
+      <EventGiftsPanel
+        registries={
+          registry
+            ? [{ id: registry.id, title: registry.title, honoree: registry.honoree_names, href: demoRegistryPath(registry) }]
+            : []
+        }
+        listRequests={[]}
+        giftNote={event.gift_note}
+        editPath={editPath}
+        viewOnly={false}
+        offerExchange={!exchange}
+      />
+    ),
+    exchange: exchange && status && (
+      <ExchangeManager
+        eventId={event.id}
+        exchange={exchange}
+        status={status}
+        guests={shownGuests}
+        exclusions={exclusions}
+        editHref={editSectionHref(editPath, "exchange")}
+        actions={exchangeActions(guests, setGuests, exclusions, setExclusions, setExchange)}
+      />
+    ),
+    comments: null,
+    settings: (
+      <EventSettingsPanel
+        event={event}
+        time={time}
+        questionCount={event.rsvp_questions?.length ?? 0}
+        registryCount={registry ? 1 : 0}
+        exchange={exchange}
+        mealTrain={hidesAddressUntilSignup(event.event_type)}
+        editPath={editPath}
+        viewOnly={false}
+        hosts={
+          <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={DEMO_ME_ID} actions={coHostActions} />
+        }
+      />
+    ),
+  };
+
   return (
     <DemoOwnerShell>
-      <div className="container mx-auto px-4 py-8">
-        <Link
-          href="/demo/dashboard/events"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
-        >
-          <ArrowLeft className="size-4" />
-          Events
-        </Link>
-
-        {/* On phones the buttons wrap under the title, so the "More actions" button
-            sits at the top right instead of on a line of its own. */}
-        <div className="relative mt-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div className="max-md:pr-12">
-            <p className={cx("text-sm font-semibold tracking-wide uppercase", theme.text)}>
-              {eventTypeLabel(event.event_type)}
-            </p>
-            <h1 className="text-3xl font-bold">{event.title}</h1>
-            <div className="mt-1 flex flex-col gap-0.5 text-tertiary sm:flex-row sm:flex-wrap sm:gap-x-4">
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarDays aria-hidden="true" className="size-4" />
-                {event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : "No date yet"}
-              </span>
-              {event.location_name && (
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin aria-hidden="true" className="size-4" />
-                  {event.location_name}
-                </span>
-              )}
-            </div>
-            {!isOwner && owner && (
-              <p className="mt-2 text-sm text-tertiary">
-                {owner.name.split(" ")[0]} made this event and added you as a co-host.
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
+      <EventHostBand
+        event={event}
+        time={time}
+        back={{ href: "/demo/dashboard/events", label: "Events" }}
+        note={!isOwner && owner ? `${owner.name.split(" ")[0]} made this event and added you as a co-host.` : undefined}
+        actions={
+          <>
             <CopyLinkButton path={publicPath} />
             <Button variant="outline" asChild>
               <a href={publicPath} target="_blank" rel="noopener noreferrer">
@@ -553,14 +643,6 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
                   Preview
                 </span>
               </a>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href={editPath}>
-                <span className="inline-flex items-center gap-1.5">
-                  <Pencil className="h-4 w-4 shrink-0" />
-                  Edit
-                </span>
-              </Link>
             </Button>
             <div className="max-md:absolute max-md:top-0 max-md:right-0">
               <EventActionsMenu
@@ -571,137 +653,16 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
                 deleteAction={async () => ({ error: DEMO_NOT_SAVED })}
               />
             </div>
-          </div>
-        </div>
-
-        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="flex min-w-0 flex-col gap-6">
-            {exchange && status && (
-              <ExchangeManager
-                eventId={event.id}
-                exchange={exchange}
-                status={status}
-                guests={shownGuests}
-                exclusions={exclusions}
-                editHref={editSectionHref(editPath, "exchange")}
-                actions={exchangeActions(guests, setGuests, exclusions, setExclusions, setExchange)}
-              />
-            )}
-            {sheet && (
-              <SignupSheetManager
-                // A new sheet starts the manager over.
-                key={sheet.sheet.created_at}
-                eventId={event.id}
-                sheet={sheet.sheet}
-                rows={signupRowsForHost(sheet, guests)}
-                mealTrain={hidesAddressUntilSignup(event.event_type)}
-                actions={signupActions(setSheet)}
-              />
-            )}
-            <EventGuestManager
-              eventId={event.id}
-              eventSlug={event.slug}
-              guests={shownGuests}
-              maxPartySize={event.max_party_size}
-              replyToEmail={DEMO_ME.email}
-              basePath="/demo"
-              askKids={event.ask_kids}
-              hasExchange={Boolean(exchange)}
-              everyoneGives={exchangeKind(exchange) === "everyone"}
-              copySources={copySources}
-              groups={[]}
-              followedPeople={demoFollowedPeople(guests)}
-              eventTitle={event.title}
-              signups={signupsByGuest}
-              questions={event.rsvp_questions}
-              actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
-              tags={tags}
-            />
-          </div>
-
-          <aside className="flex flex-col gap-4">
-            <Card className="gap-0 overflow-hidden py-0">
-              {event.image_url ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a picture from /public
-                <img src={event.image_url} alt={`${event.title} invitation`} className="block h-auto w-full" />
-              ) : (
-                <Link
-                  href={editSectionHref(editPath, "invitation")}
-                  className={cx(
-                    "flex flex-col items-center justify-center gap-2 px-4 py-10 text-center hover:opacity-90",
-                    theme.bg,
-                  )}
-                >
-                  <ImagePlus aria-hidden="true" className={cx("size-8", theme.icon)} />
-                  <span className="font-medium text-primary">Add your invitation</span>
-                </Link>
-              )}
-              <CardContent className="p-4">
-                <p className="text-sm text-tertiary">
-                  {event.open_rsvp ? "Anyone with the link can RSVP." : "Only invited guests can RSVP."}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="py-0">
-              <CardContent className="p-4">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-primary">
-                    <Gift aria-hidden="true" className="size-4.5 text-brand-tertiary" />
-                  </span>
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="font-medium text-primary">Gifts</p>
-                    {registry ? (
-                      <p className="text-sm">
-                        <a
-                          href={demoRegistryPath(registry)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-brand-tertiary hover:underline"
-                        >
-                          {registry.title}
-                        </a>
-                        <span className="text-tertiary"> · {registry.honoree_names}</span>
-                      </p>
-                    ) : (
-                      <p className="text-sm text-tertiary">No registry linked.</p>
-                    )}
-                    {event.gift_note && <p className="text-sm whitespace-pre-line text-secondary">{event.gift_note}</p>}
-                    <Link href={editSectionHref(editPath, "gifts")} className="text-sm font-medium text-brand-tertiary hover:underline">
-                      {registry || event.gift_note ? "Change gifts" : "Link a registry or add a gift note"}
-                    </Link>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <GuestMessages
-              eventId={event.id}
-              eventTitle={event.title}
-              counts={audienceCounts}
-              totals={audienceTotals}
-              tags={tags}
-              tagCounts={tagAudienceCounts}
-              messages={messages}
-              remindDayBefore={event.remind_day_before ?? true}
-              editHref={editSectionHref(editPath, "rsvps")}
-              sendAction={sendMessage}
-              editAction={editUpdate}
-              deleteAction={deleteUpdate}
-            />
-
-            <EventCoHosts
-              eventId={event.id}
-              hosts={hosts}
-              invites={invites}
-              viewerId={DEMO_ME_ID}
-              actions={coHostActions}
-            />
-
-            {!sheet && <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} />}
-          </aside>
-        </div>
-      </div>
+          </>
+        }
+      />
+      <EventTabs
+        panels={tabs.map((id) => ({
+          id,
+          count: id === "guests" ? guests.length : undefined,
+          content: content[id],
+        }))}
+      />
     </DemoOwnerShell>
   );
 }

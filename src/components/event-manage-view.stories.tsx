@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { EventPageData } from "@/lib/events-page-types";
 import { guestForHost } from "@/lib/events";
-import { sampleEvent, sampleGuests } from "@/lib/event-sample-data";
+import { sampleEvent, sampleGuests, sampleJoinRequests } from "@/lib/event-sample-data";
+import { PHONE_MODES } from "@/stories/viewports";
 import { EventManageView } from "./event-manage-view";
 
-// An event's page for its hosts (/dashboard/events/<id>). The data is made
-// up. The support team's copy is under Pages/Support.
+// An event's page for its hosts (/dashboard/events/<id>): the band in the
+// invitation's color, then tabs. A story opens a tab with the page's ?tab=
+// param. The data is made up. The support team's copy is under Pages/Support.
 
 const meta: Meta<typeof EventManageView> = {
   title: "Pages/Event host page",
@@ -48,6 +50,102 @@ const page = {
   followedPeople: [],
   comments: null,
 } as unknown as EventPageData;
+
+const ownerPage = {
+  ...page,
+  isOwner: true,
+  role: "owner",
+  viewerId: OWNER_ID,
+  replyToEmail: "remi@example.com",
+  guests: sampleGuests.map(guestForHost),
+  hosts: [
+    { userId: OWNER_ID, name: "Remi Chen", isOwner: true, role: "owner" },
+    { userId: VENUE_ID, name: "Rose Garden Events", isOwner: false, role: "view" },
+  ],
+  event: { ...page.event, capacity: 30, show_guest_list: true, allow_comments: true },
+  comments: { comments: [], canPost: true, canModerate: true },
+} as unknown as EventPageData;
+
+function onTab(tab: string) {
+  return { nextjs: { navigation: { pathname: `/dashboard/events/${sampleEvent.id}`, query: { tab } } } };
+}
+
+/** The owner's page as it opens: what needs them, the RSVPs, the latest replies and the invitation. */
+export const Overview: Story = {
+  args: { data: ownerPage },
+};
+
+export const OverviewPhone: Story = {
+  args: { data: ownerPage },
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { chromatic: { modes: PHONE_MODES } },
+};
+
+export const GuestsTab: Story = {
+  args: { data: ownerPage },
+  parameters: onTab("guests"),
+};
+
+/** Every setting with its value. Each row opens its section of the edit page. */
+export const SettingsTab: Story = {
+  args: { data: ownerPage },
+  parameters: onTab("settings"),
+};
+
+export const GiftsTab: Story = {
+  args: { data: { ...ownerPage, event: { ...ownerPage.event, gift_note: "Bring a favorite children's book instead of a card." } } },
+  parameters: { ...onTab("gifts"), chromatic: { disableSnapshot: true } },
+};
+
+/** A brand-new birthday with no guests or picture yet, in the host's own color. */
+export const NewEvent: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: {
+        ...ownerPage.event,
+        event_type: "kids_birthday",
+        title: "Max turns 1",
+        image_url: null,
+        theme_color: "#f9eb80",
+        header_pattern: "balloons",
+        location_name: "Tilden Park",
+        location_address: null,
+        capacity: null,
+        rsvp_by: null,
+      },
+      guests: [],
+      registries: [],
+      hosts: [{ userId: OWNER_ID, name: "Remi Chen", isOwner: true, role: "owner" }],
+      comments: { comments: [], canPost: true, canModerate: true },
+    } as unknown as EventPageData,
+  },
+};
+
+/**
+ * A game night: no Gifts tab, people ask to join from the event link, and a
+ * guest limit that's full.
+ */
+export const GameNight: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: {
+        ...ownerPage.event,
+        event_type: "gathering",
+        title: "Board Game Night",
+        image_url: null,
+        theme_color: "#d9c8f0",
+        header_pattern: "stars",
+        location_name: "Boq's place",
+        ask_to_join: true,
+        capacity: 3,
+      },
+      registries: [],
+      requests: sampleJoinRequests.map(guestForHost),
+    } as unknown as EventPageData,
+  },
+};
 
 /**
  * A co-host who can only view, like a venue: the guest list, answers and

@@ -500,7 +500,8 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      router.push(`/dashboard/events/${eventId}`);
+      // Back to the Settings tab, where the edit started.
+      router.push(`/dashboard/events/${eventId}?tab=settings`);
       return;
     }
 
@@ -1262,7 +1263,7 @@ export function EventForm({
             </span>
           </Button>
           <Button variant="outline" asChild>
-            <Link href={eventId ? `/dashboard/events/${eventId}` : "/dashboard/events"}>Cancel</Link>
+            <Link href={eventId ? `/dashboard/events/${eventId}?tab=settings` : "/dashboard/events"}>Cancel</Link>
           </Button>
         </div>
       </form>
@@ -1274,7 +1275,7 @@ export function EventForm({
           sendAction={sendChangeAction}
           onDone={(sent) => {
             if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
-            router.push(`/dashboard/events/${eventId}`);
+            router.push(`/dashboard/events/${eventId}?tab=settings`);
           }}
         />
       )}

@@ -22,7 +22,7 @@ async function choose(page: Page, name: string) {
 }
 
 async function openGuestList(page: Page, eventId: string) {
-  await page.goto(`/dashboard/events/${eventId}`);
+  await page.goto(`/dashboard/events/${eventId}?tab=guests`);
   await expect(page.getByRole("heading", { name: "Add guests" })).toBeVisible();
 }
 

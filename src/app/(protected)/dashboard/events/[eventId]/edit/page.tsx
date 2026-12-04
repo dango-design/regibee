@@ -21,7 +21,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ even
     // As wide as the Account page, for the section navigation on the left from lg.
     <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
       <Link
-        href={`/dashboard/events/${event.id}`}
+        href={`/dashboard/events/${event.id}?tab=settings`}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
       >
         <ArrowLeft className="size-4" />
