@@ -60,8 +60,6 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "A new page for your events",
     body: "Your event opens in its invitation's colors, with tabs for guests, messages, gifts and settings. Overview shows what needs you and who's replied.",
-    // The phone app's event screen hasn't changed yet.
-    app: false,
   },
   {
     date: "2026-12-04",
