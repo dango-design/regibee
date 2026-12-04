@@ -5,7 +5,7 @@
 
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
@@ -111,7 +111,7 @@ test("the host adds a question of their own, and guests must answer it", async (
   }).toPass();
   await hostPage.getByRole("textbox", { name: "Question", exact: true }).fill("What song gets you dancing?");
   await hostPage.getByRole("checkbox", { name: "Guests must answer" }).click({ force: true });
-  await hostPage.getByRole("button", { name: "Save changes" }).click();
+  await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
   const { data: saved } = await db.from("events").select("rsvp_questions").eq("id", event.id).single();
   expect(saved?.rsvp_questions).toMatchObject([{ kind: "text", label: "What song gets you dancing?", required: true }]);
@@ -202,7 +202,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   await page.goto(`/dashboard/events/${event.id}/edit`);
   await waitForReact(page.getByRole("button", { name: "Save changes" }));
   await page.getByLabel("Starts").fill("15:30");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await saveEventEdits(page);
 
   // Saving emails nobody. The page asks first, starting on everyone who might come.
   const dialog = page.getByRole("dialog", { name: "Tell guests about the new time?" });
@@ -233,7 +233,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   await page.goto(`/dashboard/events/${event.id}/edit`);
   await waitForReact(page.getByRole("button", { name: "Save changes" }));
   await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await saveEventEdits(page);
   const placeDialog = page.getByRole("dialog", { name: "Tell guests about the new place?" });
   await placeDialog.getByRole("radio", { name: /Everyone invited/ }).check();
   await placeDialog.getByRole("button", { name: "Send to 4 guests" }).click();
@@ -246,7 +246,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   await page.goto(`/dashboard/events/${event.id}/edit`);
   await waitForReact(page.getByRole("button", { name: "Save changes" }));
   await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake, north side");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await saveEventEdits(page);
   await page.getByRole("dialog", { name: "Tell guests about the new place?" }).getByRole("button", { name: "Don't send" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}`);
   await page.waitForTimeout(3000);

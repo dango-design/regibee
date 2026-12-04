@@ -2,7 +2,7 @@
 // Guests see it on the invitation, and None takes it away again.
 
 import { expect, test } from "@playwright/test";
-import { createAccount, db, signIn, uniqueId } from "./fixtures";
+import { createAccount, db, saveEventEdits, signIn, uniqueId } from "./fixtures";
 
 test("the host picks a color for the invitation, and guests see it", async ({ page, browser }) => {
   const host = await createAccount("Hal Host");
@@ -27,7 +27,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
       timeout: 1000,
     });
   }).toPass();
-  await hostPage.getByRole("button", { name: "Save changes" }).click();
+  await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
   const { data: saved } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(saved?.theme_color).toBe("#d9c8f0");
@@ -45,7 +45,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     await colors.getByRole("button", { name: "None" }).click();
     await expect(colors.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();
-  await hostPage.getByRole("button", { name: "Save changes" }).click();
+  await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
   const { data: cleared } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(cleared?.theme_color).toBeNull();

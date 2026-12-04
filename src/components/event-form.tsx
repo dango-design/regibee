@@ -1181,8 +1181,13 @@ export function EventForm({
       <div className="contents lg:sticky lg:top-24 lg:block">
         <SectionNav sections={editSections} label="Event sections" />
         {unsaved && (
-          <div className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block">
-            <p className="text-sm font-medium text-primary">Unsaved changes</p>
+          <section
+            aria-labelledby="unsaved-changes"
+            className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block"
+          >
+            <p id="unsaved-changes" className="text-sm font-medium text-primary">
+              Unsaved changes
+            </p>
             <Button className="mt-3 w-full" disabled={saving} onClick={() => formRef.current?.requestSubmit()}>
               <span className="inline-flex items-center gap-1.5">
                 {saving && <Loader2 className="size-4 animate-spin" />}
@@ -1195,7 +1200,7 @@ export function EventForm({
                 {error}
               </p>
             )}
-          </div>
+          </section>
         )}
       </div>
       <form
