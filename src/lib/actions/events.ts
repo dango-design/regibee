@@ -1169,17 +1169,22 @@ export async function updateEventGuest(
   // but not change or see it (src/lib/guest-emails.ts).
   const { data: current } = await supabaseAdmin
     .from("event_guests")
-    .select("profile_id")
+    .select("profile_id, email")
     .eq("id", guestId)
     .eq("event_id", eventId)
     .maybeSingle();
-  const fromAccount = Boolean((current as { profile_id?: string | null } | null)?.profile_id);
+  const saved = current as { profile_id?: string | null; email?: string | null } | null;
+  const fromAccount = Boolean(saved?.profile_id);
+  // A new address hasn't been sent anything, so what the old one's emails
+  // did no longer applies (src/lib/guest-opens.ts).
+  const newAddress = !fromAccount && Boolean(saved) && (saved?.email ?? null) !== email;
   if (!fromAccount && email && !isEmail(email)) return { error: "That email address doesn't look right." };
 
   const { error } = await supabaseAdmin
     .from("event_guests")
     .update({
       ...(fromAccount ? { name } : { name, email }),
+      ...(newAddress && { email_delivered_at: null, email_bounced_at: null, email_opened_at: null }),
       ...(phone !== undefined && { phone }),
       ...(partyLimit !== undefined && { max_party_size: partyLimit }),
     })
@@ -1505,9 +1510,10 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
 
   if (sentTokens.length > 0) {
     track("event_invites_sent", { userId: access.user.id }, { count: sentTokens.length });
+    // A new email clears an old bounce. Resend's webhook says how this one went.
     await supabaseAdmin
       .from("event_guests")
-      .update({ invited_at: new Date().toISOString() })
+      .update({ invited_at: new Date().toISOString(), email_bounced_at: null })
       .eq("event_id", eventId)
       .in("token", sentTokens);
     revalidateEvent(access.event);
@@ -1561,7 +1567,7 @@ export async function sendEventReminders(
   if (sentTokens.length > 0) {
     await supabaseAdmin
       .from("event_guests")
-      .update({ reminded_at: new Date().toISOString() })
+      .update({ reminded_at: new Date().toISOString(), email_bounced_at: null })
       .eq("event_id", eventId)
       .in("token", sentTokens);
     revalidateEvent(access.event);

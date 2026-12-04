@@ -142,6 +142,14 @@ export interface EventGuest {
    */
   first_opened_at?: string | null;
   last_opened_at?: string | null;
+  /**
+   * How the latest invitation or reminder email went, from Resend's webhook,
+   * and the first time the guest's email app opened one (src/lib/email-tracking.ts).
+   * Only hosts see them.
+   */
+  email_delivered_at?: string | null;
+  email_bounced_at?: string | null;
+  email_opened_at?: string | null;
   added_by_guest: boolean;
   /** Joined the gift exchange. */
   in_exchange: boolean;

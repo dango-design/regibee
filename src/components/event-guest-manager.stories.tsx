@@ -484,13 +484,20 @@ export const FollowingGuests: Story = {
 };
 
 // Everyone's been sent the invitation. Of those who haven't replied, Fiyero
-// opened his link, Chistery hasn't, and Shiz was texted it and opened it.
+// viewed his invitation, Chistery opened the email, Avaric's email was
+// delivered, Nessa's bounced (her address has a typo), and Shiz was texted it and viewed it.
 const nudgeGuests = [
   ...sampleGuests
     .filter((g) => g.id !== "g6" && g.id !== "g7")
     .map((g) =>
       g.id === "g4"
-        ? { ...g, first_opened_at: "2026-02-04T09:00:00Z", last_opened_at: "2026-02-21T09:00:00Z" }
+        ? {
+            ...g,
+            email_delivered_at: "2026-02-03T18:01:00Z",
+            email_opened_at: "2026-02-03T20:00:00Z",
+            first_opened_at: "2026-02-04T09:00:00Z",
+            last_opened_at: "2026-02-21T09:00:00Z",
+          }
         : g,
     ),
   {
@@ -499,6 +506,26 @@ const nudgeGuests = [
     name: "Chistery Monkey",
     email: "chistery@example.com",
     reminded_at: null,
+    email_delivered_at: "2026-02-03T18:01:00Z",
+    email_opened_at: "2026-02-04T07:30:00Z",
+    first_opened_at: null,
+  },
+  {
+    ...sampleGuests[3],
+    id: "g10",
+    name: "Avaric Tenmeadows",
+    email: "avaric@example.com",
+    reminded_at: null,
+    email_delivered_at: "2026-02-03T18:01:00Z",
+    first_opened_at: null,
+  },
+  {
+    ...sampleGuests[3],
+    id: "g11",
+    name: "Nessa Thropp",
+    email: "nessa@exmaple.com",
+    reminded_at: null,
+    email_bounced_at: "2026-02-03T18:01:00Z",
     first_opened_at: null,
   },
   {
@@ -514,30 +541,34 @@ const nudgeGuests = [
 ];
 
 /**
- * Under "No reply", whether each guest has opened their own link. Opening
- * means loading the page, so a texted guest counts once they open it.
+ * Under "No reply", how far each guest got: viewed the invitation, opened
+ * the email, delivered, or bounced. A texted guest counts once they open
+ * their link.
  */
-export const WhoOpenedTheirLink: Story = {
+export const HowFarTheyGot: Story = {
   args: { guests: nudgeGuests },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "No reply (3)" }));
-    const seen = within(canvas.getByRole("group", { name: "Opened their link" }));
-    await expect(seen.getByRole("button", { name: "Opened (2)" })).toBeInTheDocument();
-    await expect(seen.getByRole("button", { name: "Not opened yet (1)" })).toBeInTheDocument();
-    await expect(canvas.getAllByText("Opened")).toHaveLength(2);
+    await userEvent.click(canvas.getByRole("button", { name: "No reply (5)" }));
+    const seen = within(canvas.getByRole("group", { name: "How far they got" }));
+    await expect(seen.getByRole("button", { name: "Viewed invite (2)" })).toBeInTheDocument();
+    await expect(seen.getByRole("button", { name: "Opened email (1)" })).toBeInTheDocument();
+    await expect(seen.getByRole("button", { name: "Delivered (1)" })).toBeInTheDocument();
+    await expect(seen.getByRole("button", { name: "Email bounced (1)" })).toBeInTheDocument();
+    await expect(seen.queryByRole("button", { name: /Not opened yet/ })).not.toBeInTheDocument();
+    await expect(canvas.getAllByText("Viewed invite")).toHaveLength(2);
   },
 };
 
-/** Only the guests who haven't opened their link yet. */
-export const NotOpenedYet: Story = {
+/** Only the guests whose email bounced. */
+export const EmailBounced: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: { guests: nudgeGuests },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "No reply (3)" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Not opened yet (1)" }));
-    await expect(canvas.getByText("Chistery Monkey")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "No reply (5)" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Email bounced (1)" }));
+    await expect(canvas.getByText("Nessa Thropp")).toBeInTheDocument();
     await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
   },
 };

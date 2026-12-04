@@ -3,9 +3,9 @@
 // after a new time the host chooses whom to email, and the day before,
 // everyone going gets a reminder.
 
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, createAccount, CRON_SECRET, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
@@ -699,6 +699,126 @@ test("a guest opening their own link shows as opened, and the host's own visit d
   const list = page.getByRole("list").filter({ hasText: "Waiting" });
   await expect(list.getByText("Not opened yet")).toBeVisible();
   await expect(page.getByText("Opener", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Opened (1)" }).click();
+  await page.getByRole("button", { name: "Viewed invite (1)" }).click();
   await expect(page.getByText("Opener", { exact: true })).toBeVisible();
+});
+
+test("the image in an invitation email marks it opened, and a new address starts over", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const readerEmail = uniqueEmail("reader");
+  const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Reader", email: readerEmail },
+  ]);
+  const [reader] = guests;
+  const emailOpenedAt = async () =>
+    (await db.from("event_guests").select("email_opened_at").eq("id", reader.id).single()).data?.email_opened_at ?? null;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const sendInvitations = page.getByRole("button", { name: "Send invitations" });
+  await waitForReact(sendInvitations);
+  await sendInvitations.click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  // The email ends with the image, named by the guest's id, not their RSVP token.
+  const invitation = await waitForEmail(readerEmail, `You're invited: ${event.title}`);
+  const pixel = invitation.html.match(/<img src="([^"]+\/api\/email\/open\/[^"]+\.gif)"/)?.[1];
+  expect(pixel).toContain(`/api/email/open/${reader.id}.gif`);
+  expect(await emailOpenedAt()).toBeNull();
+
+  // The guest's email app loads it.
+  const image = await page.request.get(new URL(pixel!).pathname);
+  expect(image.headers()["content-type"]).toBe("image/gif");
+  await expect.poll(emailOpenedAt).toBeTruthy();
+
+  await page.reload();
+  const noReply = page.getByRole("button", { name: "No reply (1)" });
+  await waitForReact(noReply);
+  await noReply.click();
+  await expect(page.getByRole("button", { name: "Opened email (1)" })).toBeVisible();
+
+  // An unknown id gets the same image and changes nothing.
+  const unknown = await page.request.get(`/api/email/open/${randomUUID()}.gif`);
+  expect(unknown.status()).toBe(200);
+
+  // The host fixes the guest's address: the old email's open no longer counts.
+  const { data: saved } = await db
+    .from("event_guests")
+    .update({ email_delivered_at: new Date().toISOString() })
+    .eq("id", reader.id)
+    .select("id");
+  expect(saved).toHaveLength(1);
+  await page.getByRole("button", { name: "Edit Reader" }).click();
+  const dialog = page.getByRole("dialog", { name: "Reader" });
+  await expect(dialog.getByText(/Opened email/)).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Email" }).fill(uniqueEmail("reader-new"));
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(async () => (await db.from("event_guests").select("email_opened_at, email_delivered_at").eq("id", reader.id).single()).data)
+    .toEqual({ email_opened_at: null, email_delivered_at: null });
+});
+
+/** Sends an event to the Resend webhook route, signed the way Resend (Svix) signs it. */
+async function resendWebhook(page: Page, event: object, secret = RESEND_WEBHOOK_SECRET) {
+  const body = JSON.stringify(event);
+  const id = `msg_${uniqueId()}`;
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const signature = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
+  return page.request.post("/api/webhooks/resend", {
+    data: body,
+    headers: {
+      "content-type": "application/json",
+      "svix-id": id,
+      "svix-timestamp": timestamp,
+      "svix-signature": `v1,${signature}`,
+    },
+  });
+}
+
+test("Resend's webhook shows hosts which invitations were delivered and which bounced", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const goodEmail = uniqueEmail("delivered");
+  const badEmail = uniqueEmail("bounced");
+  const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Gets it", email: goodEmail, invited_at: daysAgo(1) },
+    { name: "Bounces", email: badEmail, invited_at: daysAgo(1) },
+  ]);
+  const [good, bad] = guests;
+  const delivery = async (id: string) =>
+    (await db.from("event_guests").select("email_delivered_at, email_bounced_at").eq("id", id).single()).data;
+  const invitationEvent = (type: string, guestId: string, to: string) => ({
+    type,
+    created_at: new Date().toISOString(),
+    data: { email_id: randomUUID(), to: [to], subject: "x", tags: { kind: "invitation", guest_id: guestId } },
+  });
+
+  // A call that isn't signed with the secret changes nothing.
+  const forged = await resendWebhook(page, invitationEvent("email.bounced", good.id, goodEmail), `whsec_${Buffer.from("wrong").toString("base64")}`);
+  expect(forged.status()).toBe(401);
+
+  expect((await resendWebhook(page, invitationEvent("email.delivered", good.id, goodEmail))).ok()).toBe(true);
+  expect((await resendWebhook(page, invitationEvent("email.bounced", bad.id, badEmail))).ok()).toBe(true);
+  // A bounce for an address the guest no longer has is skipped.
+  expect((await resendWebhook(page, invitationEvent("email.bounced", good.id, uniqueEmail("old")))).ok()).toBe(true);
+  // So is an email that isn't an invitation.
+  expect(
+    (await resendWebhook(page, { ...invitationEvent("email.bounced", good.id, goodEmail), data: { to: [goodEmail], tags: {} } })).ok(),
+  ).toBe(true);
+
+  expect(await delivery(good.id)).toMatchObject({ email_bounced_at: null });
+  expect((await delivery(good.id))?.email_delivered_at).toBeTruthy();
+  expect(await delivery(bad.id)).toMatchObject({ email_delivered_at: null });
+  expect((await delivery(bad.id))?.email_bounced_at).toBeTruthy();
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const noReply = page.getByRole("button", { name: "No reply (2)" });
+  await waitForReact(noReply);
+  await noReply.click();
+  await expect(page.getByRole("button", { name: "Delivered (1)" })).toBeVisible();
+  await page.getByRole("button", { name: "Email bounced (1)" }).click();
+  await expect(page.getByText("Bounces", { exact: true })).toBeVisible();
+  await expect(page.getByText("Gets it", { exact: true })).toHaveCount(0);
 });
