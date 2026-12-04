@@ -284,11 +284,13 @@ const today = "2026-03-01";
  * the page is one screen tall, so the picture is what a host sees.
  */
 const oneScreenTall = () => {
-  // The story's root, not <html> or <body>: the screenshot measures the
-  // body's scroll height, which counts what a clipped body hides.
+  // Clip the story's root. It needs position: relative too, or the form's
+  // hidden native inputs, placed against the whole page, still make the
+  // page taller than the screen.
   const root = document.getElementById("storybook-root");
   if (!root) return;
   const was = root.style.cssText;
+  root.style.position = "relative";
   root.style.height = "100dvh";
   root.style.overflow = "hidden";
   return () => {
