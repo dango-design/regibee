@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   bareAddress,
   deliveryChange,
+  guestEmailTags,
   guestIdFromPixel,
   invitationTags,
   isForCurrentAddress,
@@ -47,10 +48,12 @@ test("invitation tags carry the kind and the guest", () => {
 
 test("delivered, bounced, failed and suppressed change the guest", () => {
   assert.deepEqual(deliveryChange(event("email.delivered")), {
+    kind: "invitation",
     guestId,
     to: ["glinda@example.com"],
     status: "delivered",
     at: "2027-03-01T10:00:05Z",
+    emailId: "e1",
   });
   for (const type of ["email.bounced", "email.failed", "email.suppressed"]) {
     assert.equal(deliveryChange(event(type))?.status, "bounced", type);
@@ -77,7 +80,8 @@ test("tags sent as a list of { name, value } work too", () => {
     { name: "kind", value: "invitation" },
     { name: "guest_id", value: guestId },
   ];
-  assert.equal(deliveryChange(event("email.delivered", tags))?.guestId, guestId);
+  const change = deliveryChange(event("email.delivered", tags));
+  assert.equal(change?.kind === "invitation" && change.guestId, guestId);
 });
 
 test("an event for an address the guest no longer has is skipped", () => {
@@ -87,6 +91,33 @@ test("an event for an address the guest no longer has is skipped", () => {
   assert.equal(isForCurrentAddress(change, "elphaba@example.com"), false);
   assert.equal(isForCurrentAddress(change, null), false);
   assert.equal(isForCurrentAddress(change, "elphaba@example.com", "test@example.com"), true);
+});
+
+const eventId = "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+
+test("other guest emails carry the kind and the event", () => {
+  assert.deepEqual(guestEmailTags(eventId), [
+    { name: "kind", value: "guest" },
+    { name: "event_id", value: eventId },
+  ]);
+});
+
+test("another guest email's delivery and bounce name the event and the address", () => {
+  const tags = { kind: "guest", event_id: eventId };
+  assert.deepEqual(deliveryChange(event("email.bounced", tags)), {
+    kind: "guest",
+    eventId,
+    to: ["glinda@example.com"],
+    status: "bounced",
+    at: "2027-03-01T10:00:05Z",
+    emailId: "e1",
+  });
+  assert.equal(deliveryChange(event("email.delivered", tags))?.status, "delivered");
+});
+
+test("an open of another guest email changes nothing, since only invitations carry the image", () => {
+  assert.equal(deliveryChange(event("email.opened", { kind: "guest", event_id: eventId })), null);
+  assert.equal(deliveryChange(event("email.bounced", { kind: "guest", event_id: "nope" })), null);
 });
 
 test("bareAddress takes the address out of a named one", () => {

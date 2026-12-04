@@ -60,6 +60,15 @@ test("guestTimeline lists every step with its time, oldest first", () => {
   );
 });
 
+test("guestTimeline says how many times in a row the email bounced", () => {
+  const label = (bounces: number | null) =>
+    guestTimeline({ rsvp_status: "pending", invited_at: null, email_bounced_at: at, email_bounces: bounces })[0].label;
+  assert.equal(label(null), "Email bounced");
+  assert.equal(label(1), "Email bounced");
+  assert.equal(label(2), "Email bounced twice");
+  assert.equal(label(4), "Email bounced 4 times");
+});
+
 test("guestTimeline leaves out the reply while a guest hasn't replied, and says how a guest from the event link came", () => {
   assert.deepEqual(
     guestTimeline({ rsvp_status: "pending", invited_at: at, responded_at: at }).map((s) => s.label),

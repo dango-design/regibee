@@ -5,6 +5,7 @@
 // Server-only: these read with the service-role client after checking who's
 // asking, the same way the pages always have.
 
+import { emailStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -277,6 +278,8 @@ async function buildEventPage(
     guests: allGuests.map((g) => ({
       ...(canEdit ? showEmailTo(guestForHost(g), viewer.id, mutualIds) : guestForViewer(showEmailTo(guestForHost(g), viewer.id, mutualIds))),
       follow: follows.get(g.id) ?? null,
+      // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
+      email_stopped: emailStopped(g, event),
     })),
     // Kept apart from `guests`, so older app builds never see a request.
     requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),

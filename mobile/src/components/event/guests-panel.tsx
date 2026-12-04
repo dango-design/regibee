@@ -21,6 +21,7 @@ import {
 } from "@shared/events";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
 import { canEmail, emailLabel } from "@shared/guest-emails";
+import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
@@ -201,9 +202,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // Matches sendEventInvites: guests who already replied, including people
   // who added themselves from the event link, don't need the invitation. A
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
-  const uninvited = guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending");
+  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  const emailable = (g: (typeof guests)[number]) => canEmail(g) && !g.email_stopped;
+  const uninvited = guests.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
   // Matches sendEventReminders (src/lib/event-updates.ts).
-  const remindable = remindableGuests(guests, now, canEmail);
+  const remindable = remindableGuests(guests, now, emailable);
+  const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
   const unremindable = unremindableGuests(guests, canEmail).length;
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
@@ -728,6 +732,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                   instead.
                 </Text>
               ) : null}
+              {remindStopped > 0 ? (
+                <Text variant="footnote" tone="tertiary">
+                  {stoppedNotice(remindStopped)}
+                </Text>
+              ) : null}
               <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
                 <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
                 <Button
@@ -1095,7 +1104,12 @@ function GuestRow({
               data.event.ask_kids && coming && guest.kids_count > 0 ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})` : ""
             }`}
           />
-          {opened ? <Pill label={SEEN_LABELS[opened]} tone={opened === "bounced" ? "danger" : "neutral"} /> : null}
+          {opened ? (
+            <Pill
+              label={opened === "bounced" && guest.email_stopped ? STOPPED_LABEL : SEEN_LABELS[opened]}
+              tone={opened === "bounced" ? "danger" : "neutral"}
+            />
+          ) : null}
           {data.exchange && guest.in_exchange ? (
             <Pill
               label={

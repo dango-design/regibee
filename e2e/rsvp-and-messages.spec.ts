@@ -822,3 +822,65 @@ test("Resend's webhook shows hosts which invitations were delivered and which bo
   await expect(page.getByText("Bounces", { exact: true })).toBeVisible();
   await expect(page.getByText("Gets it", { exact: true })).toHaveCount(0);
 });
+
+test("after an address bounces twice in a row, Regibee stops emailing it unless the host keeps trying", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const badEmail = uniqueEmail("bouncy");
+  const goodEmail = uniqueEmail("fine");
+  const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
+    { name: "Bouncy", email: badEmail, invited_at: daysAgo(3) },
+    { name: "Fine", email: goodEmail, invited_at: daysAgo(3) },
+  ]);
+  const [bouncy] = guests;
+  const bounces = async () =>
+    (await db.from("event_guests").select("email_bounces").eq("id", bouncy.id).single()).data?.email_bounces;
+  const resendEvent = (type: string, emailId: string, tags: object) => ({
+    type,
+    created_at: new Date().toISOString(),
+    data: { email_id: emailId, to: [badEmail], subject: "x", tags },
+  });
+
+  // The invitation bounces. Resend sends the same event twice: it counts once.
+  const first = resendEvent("email.bounced", randomUUID(), { kind: "invitation", guest_id: bouncy.id });
+  expect((await resendWebhook(page, first)).ok()).toBe(true);
+  expect((await resendWebhook(page, first)).ok()).toBe(true);
+  expect(await bounces()).toBe(1);
+  // A message to the same address bounces too. It names the event, not the guest.
+  expect((await resendWebhook(page, resendEvent("email.bounced", randomUUID(), { kind: "guest", event_id: event.id }))).ok()).toBe(true);
+  expect(await bounces()).toBe(2);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  await expect(page.getByText("Email stopped")).toBeVisible();
+
+  // The reminder goes to Fine only, and says Bouncy won't get it.
+  const dialog = page.getByRole("dialog", { name: "Remind everyone who hasn't replied" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Remind 1" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(dialog.getByText("1 more won't get it: their email bounced twice.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Send 1 reminder" }).click();
+  await expect(dialog).toBeHidden();
+  await waitForEmail(goodEmail, `Reminder: will you be at ${event.title}?`);
+  expect(await emailsTo(badEmail)).toHaveLength(0);
+
+  // The host chooses to keep emailing addresses that bounce: Bouncy gets it.
+  await db.from("events").update({ retry_bounced_emails: true }).eq("id", event.id);
+  await page.reload();
+  await expect(page.getByText("Email stopped")).toHaveCount(0);
+  await expect(async () => {
+    await page.getByRole("button", { name: "Remind 1" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Send 1 reminder" }).click();
+  await expect(dialog).toBeHidden();
+  await waitForEmail(badEmail, `Reminder: will you be at ${event.title}?`);
+
+  // A delivery sets the count back to 0, and so does a new address.
+  expect((await resendWebhook(page, resendEvent("email.delivered", randomUUID(), { kind: "guest", event_id: event.id }))).ok()).toBe(true);
+  expect(await bounces()).toBe(0);
+  await db.from("event_guests").update({ email_bounces: 2 }).eq("id", bouncy.id);
+  await db.from("event_guests").update({ email: uniqueEmail("bouncy-new") }).eq("id", bouncy.id);
+  expect(await bounces()).toBe(0);
+});

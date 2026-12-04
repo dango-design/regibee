@@ -279,7 +279,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 apps, or a guest opening the plain event link. Invitation and reminder emails hold a tiny image, and
                 we record the first time a guest&apos;s email app loads it. Some email apps load it on their own, so
                 it can show as opened before the guest reads it. Our email provider tells us whether each one was
-                delivered or bounced.
+                delivered or bounced. For every email we send your guests, we count bounces, and after an
+                address bounces twice in a row we stop emailing it, unless you choose to keep trying.
               </li>
               <li>
                 You can tag guests, such as &ldquo;Family&rdquo; or &ldquo;Kids table&rdquo;, to sort the guest list
@@ -376,8 +377,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 When you open it, we record when, and the host and their co-hosts can see whether and when you first
                 and last opened it. A host&apos;s invitation and reminder emails hold a tiny image: when your email
                 app loads it, we record the first time, and the host and co-hosts see that you opened the email. Our
-                email provider tells us whether the email was delivered or bounced, and they see that too. Nobody
-                else sees this. Turning off images in your email app stops the image from loading.
+                email provider tells us whether the email was delivered or bounced, and they see that too. If the
+                host&apos;s emails to your address bounce twice in a row, we stop sending them there, unless the host
+                chooses to keep trying. Nobody else sees this. Turning off images in your email app stops the image
+                from loading.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Comments.</strong> If the host allows comments, what
