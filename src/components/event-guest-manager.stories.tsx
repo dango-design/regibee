@@ -791,19 +791,34 @@ export const Families: Story = {
   },
 };
 
+// Opens Add guests, types a family's name and lists their kid too.
+const typeAFamily = async (canvas: ReturnType<typeof within>) => {
+  await openAdd(canvas);
+  fill(canvas.getByRole("textbox", { name: "Name" }), "Frex & Melena Thropp");
+  await expect(canvas.getByText(/One invitation for Frex Thropp and Melena Thropp/)).toBeInTheDocument();
+  await userEvent.click(canvas.getByRole("button", { name: "Edit people" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Add a kid" }));
+  fill(canvas.getByRole("textbox", { name: "Person 3 name" }), "Shell");
+};
+
 /**
  * Typing "Frex & Melena Thropp" makes one invitation for both, and says so
  * under the row. The people button lists them, kids included.
  */
 export const AddingAFamily: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await typeAFamily(canvas);
+    await expect(canvas.getByRole("textbox", { name: "Person 3 name" })).toHaveValue("Shell");
+  },
+};
+
+/** Adding the family sends one guest with its people. */
+export const AddingAFamilySaved: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await openAdd(canvas);
-    fill(canvas.getByRole("textbox", { name: "Name" }), "Frex & Melena Thropp");
-    await expect(canvas.getByText(/One invitation for Frex Thropp and Melena Thropp/)).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Edit people" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Add a kid" }));
-    fill(canvas.getByRole("textbox", { name: "Person 3 name" }), "Shell");
+    await typeAFamily(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Add" }));
     await expect(args.actions?.addGuests).toHaveBeenCalledWith(sampleEvent.id, [
       {
@@ -832,20 +847,35 @@ export const EditingAFamily: Story = {
   },
 };
 
+const combineArgs = { actions: { ...meta.args?.actions, combineGuests: fn(async () => ({ error: null, guestId: "g6" })) } };
+
+// Selects Madame Morrible and Doctor Dillamond and opens the combine dialog.
+const openCombine = async (canvas: ReturnType<typeof within>) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+  await userEvent.click(canvas.getByRole("checkbox", { name: "Select Madame Morrible" }));
+  await userEvent.click(canvas.getByRole("checkbox", { name: "Select Doctor Dillamond" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Combine into one invitation" }));
+  return within(await screen.findByRole("dialog"));
+};
+
 /**
  * Select two guests and combine them: the dialog shows the family they make
  * and where its invitations go, before anything changes.
  */
 export const CombiningGuests: Story = {
-  args: { actions: { ...meta.args?.actions, combineGuests: fn(async () => ({ error: null, guestId: "g6" })) } },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Madame Morrible" }));
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Doctor Dillamond" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Combine into one invitation" }));
-    const dialog = within(await screen.findByRole("dialog"));
+  args: combineArgs,
+  play: async ({ canvasElement }) => {
+    const dialog = await openCombine(within(canvasElement));
     await expect(dialog.getByText("Invitations go to morrible@example.com.")).toBeInTheDocument();
+  },
+};
+
+/** Combine sends the selected guests. */
+export const CombiningGuestsConfirmed: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: combineArgs,
+  play: async ({ canvasElement, args }) => {
+    const dialog = await openCombine(within(canvasElement));
     await userEvent.click(dialog.getByRole("button", { name: "Combine" }));
     await expect(args.actions?.combineGuests).toHaveBeenCalledWith(sampleEvent.id, ["g6", "g7"]);
   },
