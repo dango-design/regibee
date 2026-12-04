@@ -2,6 +2,7 @@ import { ClipboardList } from "lucide-react";
 import { formatSlotDate, spotsLabel } from "@/lib/signups";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { cx } from "@/lib/utils/cx";
+import { SECTION_CARD } from "@/lib/invitation-style";
 
 export type { InvitationSignup };
 
@@ -12,7 +13,7 @@ export type { InvitationSignup };
  */
 export function SignupSheetSection({ signup }: { signup: InvitationSignup }) {
   return (
-    <section aria-labelledby="signup-heading" className="flex flex-col gap-3 rounded-2xl bg-sunshine-50 dark:bg-sunshine-400/10 p-4">
+    <section aria-labelledby="signup-heading" className={cx("flex flex-col gap-3 rounded-2xl bg-sunshine-50 p-4 dark:bg-sunshine-400/10", SECTION_CARD)}>
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
           <ClipboardList aria-hidden="true" className="size-4.5 text-sunshine-900 dark:text-sunshine-200" />

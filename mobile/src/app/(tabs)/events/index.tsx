@@ -9,12 +9,13 @@ import { Alert, RefreshControl, StyleSheet, View, type StyleProp, type ViewStyle
 import { eventTypeLabel, formatShortEventDate, MY_RSVP_LABELS, rsvpStatsText, type RsvpStatus } from "@shared/events";
 import type { EventsTabCard, EventsTabInvite } from "@shared/events-page-types";
 import { memberCountLabel } from "@shared/groups";
-import { eventPattern } from "@shared/event-design";
+import { defaultEventIcon, eventPattern } from "@shared/event-design";
 import { countdownLabel } from "@shared/occasions";
 
 import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
 import { useInvitationColors } from "@/components/invitation/colors";
+import { eventIconName } from "@/components/invitation/event-icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, IconButton, LoadingState, Pill, Section, Text } from "@/components/ui";
@@ -190,6 +191,8 @@ export default function EventsScreen() {
 function EventThumb({ event }: { event: EventsTabCard | EventsTabInvite }) {
   const theme = useTheme();
   const colors = useInvitationColors(event.themeColor, event.eventType);
+  // Older servers send no icon: the occasion's, as before.
+  const iconId = event.icon === undefined ? defaultEventIcon(event.eventType) : event.icon;
   if (event.imageUrl) return <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />;
   return (
     <View style={[styles.thumb, { backgroundColor: colors.fill, alignItems: "center", justifyContent: "center", overflow: "hidden" }]}>
@@ -197,9 +200,11 @@ function EventThumb({ event }: { event: EventsTabCard | EventsTabInvite }) {
       <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
         <BandPattern patternId={eventPattern(event.headerPattern).id} color="#FFFFFF" />
       </View>
-      <View style={[styles.thumbIcon, { backgroundColor: theme.surface }]}>
-        <Icon name={event.eventType === "meal_train" ? "heart" : "party"} size={16} color={colors.ink} />
-      </View>
+      {iconId ? (
+        <View style={[styles.thumbIcon, { backgroundColor: theme.surface }]}>
+          <Icon name={eventIconName(iconId)} size={16} color={colors.ink} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -300,9 +305,6 @@ function InviteCard({
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
         <EventThumb event={event} />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="caption" tone="tertiary" style={{ textTransform: "uppercase", letterSpacing: 0.4 }}>
-            {eventTypeLabel(event.eventType)}
-          </Text>
           <Text variant="headline" numberOfLines={2}>
             {event.title}
           </Text>

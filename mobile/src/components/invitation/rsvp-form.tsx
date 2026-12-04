@@ -30,6 +30,7 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { useSectionColors } from "./colors";
 import { WishlistStep } from "./wishlist-step";
+import { useSectionBox } from "./section-surface";
 
 type Answer = "yes" | "maybe" | "no";
 
@@ -83,8 +84,9 @@ interface Saved {
 /** `action` sits beside the heading, such as the pencil that changes an answer. */
 function RsvpBox({ heading, action, children }: { heading: string; action?: React.ReactNode; children?: React.ReactNode }) {
   const theme = useTheme();
+  const box = useSectionBox();
   return (
-    <View style={[styles.box, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+    <View style={[styles.box, { borderColor: theme.border, backgroundColor: theme.surface }, box]}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
         <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>
           {heading}

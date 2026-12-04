@@ -11,6 +11,7 @@ import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { useSectionColors } from "./colors";
+import { useSectionBox } from "./section-surface";
 
 function NamePills({ entries, fill, ink, label }: { entries: GuestListEntry[]; fill: string; ink: string; label: string }) {
   return (
@@ -27,6 +28,7 @@ function NamePills({ entries, fill, ink, label }: { entries: GuestListEntry[]; f
 }
 
 export function GuestListSection({ guestList }: { guestList: InvitationGuestList }) {
+  const box = useSectionBox();
   const theme = useTheme();
   const mint = useSectionColors("mint");
   const { going, maybe, goingCount, waitlistCount } = guestList;
@@ -38,7 +40,7 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
     .filter(Boolean)
     .join(" · ");
   return (
-    <View style={[styles.box, { borderColor: theme.border }]}>
+    <View style={[styles.box, { borderColor: theme.border }, box]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
         <View style={[styles.circle, { backgroundColor: theme.surfaceAlt }]}>
           <Icon name="people" size={17} color={theme.tint} />

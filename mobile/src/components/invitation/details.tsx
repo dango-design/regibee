@@ -8,9 +8,9 @@
 import { Image } from "expo-image";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
-import { eventDesign, eventPattern } from "@shared/event-design";
+import { bandIcon, eventDesign, eventPattern } from "@shared/event-design";
 import { videoHost } from "@shared/event-rsvp-rules";
-import { appleMapsUrl, eventTypeLabel, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
+import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
 
 import { Icon, type IconName } from "@/components/icon";
@@ -20,8 +20,10 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 import { bodyFontStyle, titleFontStyle } from "@/lib/title-fonts";
 
 import { BandCard } from "./band-card";
+import { eventIconName } from "./event-icon";
 import type { PanelColors } from "./colors";
 import { openInvitationLink } from "./sections";
+import { useSectionBox } from "./section-surface";
 
 /** An icon in a circle, then the row's text. */
 function DetailRow({ icon, children }: { icon: IconName; children: React.ReactNode }) {
@@ -104,7 +106,7 @@ function formatPosted(iso: string, timeZone: string | null) {
 
 /**
  * The picture, or a band in the event's color. Without a picture the band is
- * the invitation: the kind of event, its name, who's hosting, the countdown
+ * the invitation: its icon, its name, who's hosting, the countdown
  * and the RSVP button.
  */
 export function InvitationHero({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
@@ -114,6 +116,7 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   const patternId = eventPattern(event.header_pattern).id;
   const design = eventDesign(event.design);
   const bodyStyle = bodyFontStyle(design.bodyFont);
+  const iconId = bandIcon(design, event.event_type);
   if (event.image_url) {
     return (
       <Image
@@ -126,13 +129,11 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   }
   return (
     <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
-      <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
-        {/* A meal train is help after a birth, an illness or a loss, not a party. */}
-        <Icon name={event.event_type === "meal_train" ? "heart" : "party"} size={28} color={colors.ink} />
-      </View>
-      <Text variant="footnote" style={[styles.kind, { color: colors.ink }, bodyStyle]}>
-        {eventTypeLabel(event.event_type)}
-      </Text>
+      {iconId ? (
+        <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
+          <Icon name={eventIconName(iconId)} size={28} color={colors.ink} />
+        </View>
+      ) : null}
       <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
         {event.title}
       </Text>
@@ -163,9 +164,6 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
       {cancelled ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
       {event.image_url ? (
         <View style={{ gap: spacing.xs }}>
-          <Text variant="footnote" style={[styles.kind, { color: colors.ink }, bodyStyle]}>
-            {eventTypeLabel(event.event_type)}
-          </Text>
           <Text variant="display" accessibilityRole="header" style={fontStyle}>
             {event.title}
           </Text>
@@ -184,18 +182,23 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
 
 /** The host's message to guests, in their body font. Nothing without one. */
 export function HostMessage({ page }: { page: InvitationPageData }) {
+  const box = useSectionBox();
   const { event } = page;
   if (!event.message) return null;
   return (
-    <Text variant="body" tone="secondary" style={[{ lineHeight: 26 }, bodyFontStyle(eventDesign(event.design).bodyFont)]}>
-      {event.message}
-    </Text>
+    // A card only on a background (useSectionBox adds nothing otherwise).
+    <View style={box}>
+      <Text variant="body" tone="secondary" style={[{ lineHeight: 26 }, bodyFontStyle(eventDesign(event.design).bodyFont)]}>
+        {event.message}
+      </Text>
+    </View>
   );
 }
 
 /** The date, place, reply-by and gifts in one card. Nothing when the event has none of them. */
 export function DetailsCard({ page }: { page: InvitationPageData }) {
   const theme = useTheme();
+  const box = useSectionBox();
   const { event } = page;
   const cancelled = Boolean(event.cancelled_at);
   // Gifts are a detail row when the host gave a note or linked a list (GiftsRow).
@@ -221,7 +224,7 @@ export function DetailsCard({ page }: { page: InvitationPageData }) {
   if (!hasDetails) return null;
   return (
         // A cancelled event's details stay, faded, so guests can tell which event it was.
-        <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface, opacity: cancelled ? 0.6 : 1 }]}>
+        <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface, opacity: cancelled ? 0.6 : 1 }, box]}>
           {event.event_date ? (
             <DetailRow icon="calendar">
               <Text variant="callout" style={{ fontWeight: "600" }}>
@@ -379,9 +382,10 @@ function GiftsRow({ page }: { page: InvitationPageData }) {
  */
 export function HostUpdates({ page }: { page: InvitationPageData }) {
   const theme = useTheme();
+  const box = useSectionBox();
   if (page.updates.length === 0) return null;
   return (
-    <View style={[styles.panel, { backgroundColor: theme.surfaceAlt }]}>
+    <View style={[styles.panel, { backgroundColor: theme.surfaceAlt }, box]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
         <View style={[styles.circle, { backgroundColor: theme.surface }]}>
           <Icon name="bell" size={17} color={theme.tint} />
@@ -441,7 +445,6 @@ export const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   bandIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-  kind: { fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   panel: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },
   card: { gap: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
   pill: {

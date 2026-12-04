@@ -5,18 +5,15 @@ import {
   CalendarPlus,
   ChevronRight,
   Clock,
-  CookingPot,
   Gift,
   Hourglass,
   MapPin,
   Megaphone,
-  PartyPopper,
   Shuffle,
   Video,
 } from "lucide-react";
 import {
   eventTheme,
-  eventTypeLabel,
   formatEventDate,
   formatEventTime,
   mapsUrl,
@@ -34,8 +31,18 @@ import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { cx } from "@/lib/utils/cx";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { eventBackdrop, eventDesign, eventPattern, type InvitationSectionId } from "@/lib/event-design";
-import { BACKDROP_FILL, BAND_ARCH_PADDING, backdropVars, bandFrameLines, bandShapeClass } from "@/lib/invitation-style";
+import { bandIcon, eventBackdrop, eventDesign, eventPattern, type InvitationSectionId } from "@/lib/event-design";
+import { eventIconComponent } from "@/lib/event-icons";
+import {
+  BACKDROP_FILL,
+  BAND_ARCH_PADDING,
+  SECTION_CARD,
+  SECTION_GROUP,
+  backdropVars,
+  bandFrameLines,
+  bandShapeClass,
+  sectionSurface,
+} from "@/lib/invitation-style";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { videoHost } from "@/lib/event-rsvp-rules";
 import type { InvitationGuestList } from "@/lib/event-guest-list";
@@ -161,7 +168,7 @@ function formatPosted(iso: string, timeZone: string | null) {
  */
 function HostUpdates({ updates, timeZone }: { updates: InvitationUpdate[]; timeZone: string | null }) {
   return (
-    <section aria-labelledby="updates-heading" className="flex flex-col gap-3 rounded-2xl bg-secondary p-4">
+    <section aria-labelledby="updates-heading" className={cx("flex flex-col gap-3 rounded-2xl bg-secondary p-4", SECTION_CARD)}>
       <div className="flex items-center gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
           <Megaphone aria-hidden="true" className="size-4.5 text-brand-tertiary" />
@@ -245,6 +252,8 @@ export function EventInvitation({
   const fontStyle = titleFontStyle(event.title_font);
   const bodyStyle = bodyFontStyle(design.bodyFont);
   const frameLines = bandFrameLines(design.frame, design.shape);
+  const iconId = bandIcon(design, event.event_type);
+  const BandIcon = iconId ? eventIconComponent(iconId) : null;
   // Gifts are a detail row when the host gave a note or linked a list
   // (everyone's wishlists show below instead).
   const giftRow = !everyone && (registries.length > 0 || Boolean(event.gift_note));
@@ -266,6 +275,7 @@ export function EventInvitation({
       <div
         className={cx(
           "flex flex-col gap-4 rounded-2xl border border-secondary bg-primary p-4 sm:p-5",
+          SECTION_CARD,
           // A cancelled event's details stay, faded, so guests can tell which event it was.
           cancelled && "opacity-60",
         )}
@@ -372,14 +382,17 @@ export function EventInvitation({
       </div>
     ),
     message: event.message && (
-      <p className="text-lg leading-relaxed whitespace-pre-line text-secondary" style={bodyStyle}>
-        {event.message}
-      </p>
+      // A card only on a background (SECTION_CARD draws nothing on its own).
+      <div className={SECTION_CARD}>
+        <p className="text-lg leading-relaxed whitespace-pre-line text-secondary" style={bodyStyle}>
+          {event.message}
+        </p>
+      </div>
     ),
     updates: updates.length > 0 && <HostUpdates updates={updates} timeZone={event.time_zone} />,
     reply: reply && (
       // The button at the top jumps here.
-      <div id="reply" className="flex scroll-mt-6 flex-col gap-6">
+      <div id="reply" className={cx("flex scroll-mt-6 flex-col gap-6", SECTION_GROUP)}>
         {reply}
       </div>
     ),
@@ -401,7 +414,10 @@ export function EventInvitation({
     ),
     signup: signup && <SignupSheetSection signup={signup} />,
     exchange: exchange && exchange.kind !== "everyone" && (
-      <section aria-labelledby="exchange-heading" className="flex items-start gap-3 rounded-2xl bg-mint-50 dark:bg-mint-500/10 p-4">
+      <section
+        aria-labelledby="exchange-heading"
+        className={cx("flex items-start gap-3 rounded-2xl bg-mint-50 p-4 dark:bg-mint-500/10", SECTION_CARD)}
+      >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
           <Shuffle aria-hidden="true" className="size-4.5 text-mint-800 dark:text-mint-300" />
         </span>
@@ -426,6 +442,9 @@ export function EventInvitation({
     comments,
   };
 
+  const ordered = design.sections.map((id) => (sections[id] ? <Fragment key={id}>{sections[id]}</Fragment> : null));
+  const surface = sectionSurface(design);
+
   return (
     // The picture or the band is the card: on a wide screen it stays on the
     // left while the rest scrolls by on the right.
@@ -441,7 +460,8 @@ export function EventInvitation({
         </div>
       ) : (
         // Without a picture, the band in the event's color is the invitation:
-        // the occasion, the name, who's hosting and how long until it.
+        // its icon, the name, who's hosting and how long until it. The
+        // occasion isn't shown: it's for the host, and the name says it.
         <div
           className={cx(
             "relative overflow-hidden px-6 py-10 text-center sm:py-14 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
@@ -463,28 +483,15 @@ export function EventInvitation({
             />
           ))}
           <div className="relative flex flex-col items-center gap-3">
-            <span className="flex size-14 items-center justify-center rounded-full bg-primary shadow-xs">
-              {/* A meal train is help after a birth, an illness or a loss, not a party. */}
-              {event.event_type === "meal_train" ? (
-                <CookingPot
+            {BandIcon && (
+              <span className="flex size-14 items-center justify-center rounded-full bg-primary shadow-xs">
+                <BandIcon
                   aria-hidden="true"
                   className={cx("size-7", colors ? HOST_INK : theme.icon)}
                   style={colors ? hostColorVars(colors) : undefined}
                 />
-              ) : (
-                <PartyPopper
-                  aria-hidden="true"
-                  className={cx("size-7", colors ? HOST_INK : theme.icon)}
-                  style={colors ? hostColorVars(colors) : undefined}
-                />
-              )}
-            </span>
-            <p
-              className={cx("text-sm font-semibold tracking-wide uppercase", colors ? HOST_INK : theme.text)}
-              style={{ ...(colors ? hostColorVars(colors) : {}), ...bodyStyle }}
-            >
-              {eventTypeLabel(event.event_type)}
-            </p>
+              </span>
+            )}
             <h1
               className={cx(
                 "font-display text-4xl leading-tight font-bold text-balance text-primary sm:text-5xl",
@@ -513,11 +520,8 @@ export function EventInvitation({
         {cancelled && <CancelledNotice note={event.cancel_note ?? null} />}
         {hasImage && (
           <div>
-            <p className={cx("text-sm font-semibold tracking-wide uppercase", theme.text)} style={bodyStyle}>
-              {eventTypeLabel(event.event_type)}
-            </p>
             <h1
-              className={cx("mt-1 font-display text-4xl leading-tight font-bold text-primary", !fontStyle && "tracking-tight")}
+              className={cx("font-display text-4xl leading-tight font-bold text-primary", !fontStyle && "tracking-tight")}
               style={fontStyle}
             >
               {event.title}
@@ -536,9 +540,21 @@ export function EventInvitation({
           </div>
         )}
 
-        {design.sections.map((id) => (sections[id] ? <Fragment key={id}>{sections[id]}</Fragment> : null))}
-
-        {children}
+        {/* On a background, the sections take the host's layout, opacity
+            and border (sectionSurface in src/lib/invitation-style.ts). */}
+        {surface ? (
+          <div className={surface.outer} style={surface.style}>
+            <div className={surface.inner || "contents"}>
+              {ordered}
+              {children}
+            </div>
+          </div>
+        ) : (
+          <>
+            {ordered}
+            {children}
+          </>
+        )}
       </div>
     </div>
   );

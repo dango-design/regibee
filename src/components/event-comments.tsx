@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { deleteEventComment, postEventComment } from "@/lib/actions/event-comments";
 import { MAX_COMMENT_LENGTH, type InvitationComment, type InvitationComments } from "@/lib/event-guest-list";
+import { SECTION_CARD } from "@/lib/invitation-style";
+import { cx } from "@/lib/utils/cx";
 
 export interface EventCommentsProps {
   slug: string;
@@ -93,7 +95,7 @@ export function EventComments({
   };
 
   return (
-    <section aria-labelledby="comments-heading" className="flex flex-col gap-4 rounded-2xl border border-secondary p-4 sm:p-5">
+    <section aria-labelledby="comments-heading" className={cx("flex flex-col gap-4 rounded-2xl border border-secondary p-4 sm:p-5", SECTION_CARD)}>
       <div className="flex items-center gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary">
           <MessageCircle aria-hidden="true" className="size-4.5 text-brand-tertiary" />

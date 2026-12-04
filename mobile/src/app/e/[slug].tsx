@@ -22,6 +22,7 @@ import { Icon } from "@/components/icon";
 import { useInvitationColors } from "@/components/invitation/colors";
 import { CommentWall } from "@/components/invitation/comments";
 import { backdropFor } from "@/components/invitation/band-card";
+import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
 import {
   DetailsCard,
   HostMessage,
@@ -63,6 +64,8 @@ export default function InvitationScreen() {
   // The RSVP button at the top scrolls to the reply, which starts at replyY.
   const scroll = useRef<ScrollViewInstance>(null);
   const [replyY, setReplyY] = useState(0);
+  // The reply sits inside the sections, which start at sectionsY.
+  const [sectionsY, setSectionsY] = useState(0);
 
   if (!data) {
     if (!page.isError) return <LoadingState />;
@@ -97,7 +100,7 @@ export default function InvitationScreen() {
     // No countdown to an event that isn't happening, or when the host turned it off.
     countdown: cancelled || !design.countdown ? null : eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
     replyCta: invitationReplyCta(data.rsvp),
-    onReply: () => scroll.current?.scrollTo({ y: Math.max(replyY - spacing.lg, 0), animated: true }),
+    onReply: () => scroll.current?.scrollTo({ y: Math.max(sectionsY + replyY - spacing.lg, 0), animated: true }),
   };
 
   // Each section under the band, by id.
@@ -107,7 +110,7 @@ export default function InvitationScreen() {
     updates: <HostUpdates page={data} />,
     // The RSVP button at the top scrolls here.
     reply: (
-      <View style={{ gap: spacing.xl }} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
+      <SectionGroup gap={spacing.xl} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
         {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
         {data.staleToken ? (
           <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.lg, backgroundColor: theme.accentSoft }}>
@@ -123,7 +126,7 @@ export default function InvitationScreen() {
           page={data}
           onNewToken={(next) => router.setParams({ g: next })}
         />
-      </View>
+      </SectionGroup>
     ),
     guests: data.guestList && !cancelled ? <GuestListSection guestList={data.guestList} /> : null,
     wishlists: everyone ? <WishListsSection page={data} colors={colors} /> : null,
@@ -155,10 +158,14 @@ export default function InvitationScreen() {
         {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
         <InvitationTitle page={data} colors={colors} top={top} />
         {/* The sections in the host's order. Each shows only when it has something. */}
-        {design.sections.map((id) => (
-          <Fragment key={id}>{sections[id]}</Fragment>
-        ))}
-        <GroupGiftsSection gifts={data.groupGifts} />
+        {/* On a background, the sections take the host's layout, opacity
+            and border (section-surface.tsx). */}
+        <SectionSurfaceProvider design={design} gap={spacing.xl} onLayout={(event) => setSectionsY(event.nativeEvent.layout.y)}>
+          {design.sections.map((id) => (
+            <Fragment key={id}>{sections[id]}</Fragment>
+          ))}
+          <GroupGiftsSection gifts={data.groupGifts} />
+        </SectionSurfaceProvider>
       </KeyboardScrollView>
     </>
   );

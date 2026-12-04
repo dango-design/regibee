@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleCheck, CircleHelp, CircleX, CookingPot, ExternalLink, Hourglass, Mail, PartyPopper } from "lucide-react";
+import { CircleCheck, CircleHelp, CircleX, ExternalLink, Hourglass, Mail } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,11 +16,12 @@ import {
 } from "@/lib/events";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { eventPattern } from "@/lib/event-design";
+import { defaultEventIcon, eventPattern } from "@/lib/event-design";
+import { eventIconComponent } from "@/lib/event-icons";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { cx } from "@/lib/utils/cx";
 
-/** What every event card shows: the picture, the occasion, the title and when it is. */
+/** What every event card shows: the picture, the title and when it is. */
 interface EventCardBase {
   title: string;
   eventType: EventType;
@@ -33,6 +34,8 @@ interface EventCardBase {
   themeColor?: string | null;
   /** The pattern on the invitation's band (events.header_pattern). */
   headerPattern?: string | null;
+  /** The band's icon, null for none, or missing for the occasion's (bandIcon in src/lib/event-design.ts). */
+  icon?: string | null;
   /** YYYY-MM-DD. Passed in so stories get a fixed countdown. */
   today: string;
   /** Shown next to the title, like "Co-host". */
@@ -63,12 +66,14 @@ export interface InvitedEventCardProps extends EventCardBase {
  * invitation's band: the host's color and pattern, as the invitation draws
  * them (src/components/event-invitation.tsx).
  */
-function EventCardPicture({ eventType, eventDate, imageUrl, themeColor, headerPattern, today, cancelled }: EventCardBase) {
+function EventCardPicture({ eventType, eventDate, imageUrl, themeColor, headerPattern, icon, today, cancelled }: EventCardBase) {
   const theme = eventTheme(eventType);
   const hostColor = normalizeThemeColor(themeColor);
   const colors = hostColor ? themeColors(hostColor) : null;
   const pattern = imageUrl ? null : eventPatternStyle(eventPattern(headerPattern).id);
   const ink = colors ? HOST_INK : theme.icon;
+  const iconId = icon === undefined ? defaultEventIcon(eventType) : icon;
+  const BandIcon = iconId ? eventIconComponent(iconId) : null;
   return (
     <div
       className={cx(
@@ -87,13 +92,11 @@ function EventCardPicture({ eventType, eventDate, imageUrl, themeColor, headerPa
       ) : (
         <>
           {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
-          <span className="relative flex size-12 items-center justify-center rounded-full bg-primary">
-            {eventType === "meal_train" ? (
-              <CookingPot aria-hidden="true" className={cx("size-6 motion-safe:group-hover/card:animate-hop", ink)} />
-            ) : (
-              <PartyPopper aria-hidden="true" className={cx("size-6 motion-safe:group-hover/card:animate-wiggle", ink)} />
-            )}
-          </span>
+          {BandIcon && (
+            <span className="relative flex size-12 items-center justify-center rounded-full bg-primary">
+              <BandIcon aria-hidden="true" className={cx("size-6 motion-safe:group-hover/card:animate-wiggle", ink)} />
+            </span>
+          )}
         </>
       )}
       {eventDate && !cancelled && (
@@ -105,7 +108,10 @@ function EventCardPicture({ eventType, eventDate, imageUrl, themeColor, headerPa
   );
 }
 
-/** The occasion, the title (linking to `href`) and the date. */
+/**
+ * The title (linking to `href`) and the date, under the occasion on a host's
+ * card. Guests don't see the occasion: it's for the host, and the title says it.
+ */
 function EventCardHeading({
   title,
   eventType,
@@ -114,13 +120,14 @@ function EventCardHeading({
   badge,
   headingLevel = 2,
   href,
-}: EventCardBase & { href: string }) {
+  showOccasion,
+}: EventCardBase & { href: string; showOccasion: boolean }) {
   const theme = eventTheme(eventType);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <div>
-      <p className={cx("text-xs font-semibold tracking-wide uppercase", theme.text)}>{eventTypeLabel(eventType)}</p>
-      <div className="mt-1 flex items-start gap-2">
+      {showOccasion && <p className={cx("mb-1 text-xs font-semibold tracking-wide uppercase", theme.text)}>{eventTypeLabel(eventType)}</p>}
+      <div className="flex items-start gap-2">
         <Heading className="min-w-0 flex-1 text-lg leading-snug font-semibold text-primary">
           <Link href={href} className="card-link">
             {title}
@@ -145,7 +152,7 @@ export function EventCard({ summary, manageHref, publicHref, ...base }: EventCar
     <Card className="group/card clickable-card gap-0 overflow-hidden py-0">
       <EventCardPicture {...base} />
       <div className="flex flex-1 flex-col gap-4 p-5">
-        <EventCardHeading {...base} href={manageHref} />
+        <EventCardHeading {...base} href={manageHref} showOccasion />
         <p className="text-sm text-secondary">{rsvpStatsText(summary)}</p>
         <div className="mt-auto flex gap-2">
           <Button size="sm" className="card-action flex-1" asChild>
@@ -200,7 +207,7 @@ export function InvitedEventCard({ hostedBy, rsvp, href, ...base }: InvitedEvent
     <Card className="group/card clickable-card gap-0 overflow-hidden py-0">
       <EventCardPicture {...base} />
       <div className="flex flex-1 flex-col gap-4 p-5">
-        <EventCardHeading {...base} href={href} />
+        <EventCardHeading {...base} href={href} showOccasion={false} />
         <div className="flex flex-col gap-1 text-sm">
           {hostedBy && <p className="text-secondary">Hosted by {hostedBy}</p>}
           <p className={cx("inline-flex items-center gap-1.5 font-medium", REPLY_COLORS[rsvp])}>
