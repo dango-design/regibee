@@ -46,6 +46,8 @@ export interface GuestProgress {
   email_delivered_at?: string | null;
   email_bounced_at?: string | null;
   email_opened_at?: string | null;
+  /** Emails to the address that bounced in a row (src/lib/email-bounces.ts). */
+  email_bounces?: number | null;
 }
 
 /**
@@ -85,12 +87,18 @@ export interface GuestStep {
  * invited, reminded, delivered or bounced, opened the email, viewed the
  * invitation and replied. Each step shows once, with its time.
  */
+/** "Email bounced", or "Email bounced twice" once it has bounced more than once in a row. */
+function bouncedLabel(bounces: number | null | undefined): string {
+  if (!bounces || bounces < 2) return "Email bounced";
+  return `Email bounced ${bounces === 2 ? "twice" : `${bounces} times`}`;
+}
+
 export function guestTimeline(guest: GuestProgress): GuestStep[] {
   const steps: (GuestStep | null)[] = [
     guest.added_by_guest ? null : step("Invited", guest.invited_at),
     step("Reminded", guest.reminded_at),
     step("Delivered", guest.email_delivered_at),
-    step("Email bounced", guest.email_bounced_at),
+    step(bouncedLabel(guest.email_bounces), guest.email_bounced_at),
     step("Opened email", guest.email_opened_at),
     step("Viewed invite", guest.first_opened_at),
     guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at),

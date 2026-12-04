@@ -77,6 +77,7 @@ import {
 import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
+import { emailStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
@@ -233,6 +234,7 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
   const rawRemind = formData.get("remindDayBefore");
   // Missing, as from an older app, keeps what's saved.
   const rawAutoRsvp = formData.get("autoRsvpReminder");
+  const rawRetryBounced = formData.get("retryBouncedEmails");
   // The invitation's color: "" for none. Missing, as from an older app, keeps it.
   const rawTheme = formData.get("themeColor");
   const themeColor = rawTheme === null || String(rawTheme).trim() === "" ? null : normalizeThemeColor(rawTheme);
@@ -308,6 +310,8 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(join ?? { open_rsvp: formData.get("openRsvp") !== "false" }),
       ...(hideAddress !== undefined && { hide_address: hideAddress }),
       email_host_on_rsvp: formData.get("emailHostOnRsvp") !== "false",
+      // Missing, as from an older app build, keeps what's saved.
+      ...(rawRetryBounced !== null && { retry_bounced_emails: rawRetryBounced === "true" }),
       gift_note: text(formData, "giftNote", MAX_GIFT_NOTE_LENGTH),
       ask_kids: formData.get("askKids") === "true",
       ...(questions !== undefined && { rsvp_questions: questions }),
@@ -1483,10 +1487,21 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
 
   const guests = await getEventGuests(eventId);
   const chosen = guestIds ? new Set(guestIds) : null;
-  const recipients = guests.filter(
+  const addressed = guests.filter(
     (g) => g.email && (chosen ? chosen.has(g.id) : !g.invited_at && g.rsvp_status === "pending"),
   ) as (typeof guests[number] & { email: string })[];
-  if (recipients.length === 0) return { error: "There's no one to send it to. Add guests with email addresses." };
+  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  const recipients = addressed.filter((g) => !emailStopped(g, access.event));
+  if (recipients.length === 0) {
+    return {
+      error:
+        addressed.length > 0
+          ? addressed.length === 1
+            ? "That email bounced twice, so Regibee stopped sending to it. Check the address."
+            : "Those emails bounced twice, so Regibee stopped sending to them. Check the addresses."
+          : "There's no one to send it to. Add guests with email addresses.",
+    };
+  }
 
   // As many as today's email limit allows. The rest stay uninvited, so the
   // same button sends to them another day.
@@ -1539,7 +1554,12 @@ export async function sendEventReminders(
 
   const note = cleanReminderNote(input?.note);
   const guests = await getEventGuests(eventId);
-  const recipients = remindableGuests(guests) as (typeof guests[number] & { email: string })[];
+  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  const recipients = remindableGuests(
+    guests,
+    Date.now(),
+    (g) => Boolean(g.email) && !emailStopped(g, access.event),
+  ) as (typeof guests[number] & { email: string })[];
   if (recipients.length === 0) {
     return { error: "Everyone invited has replied or got a reminder in the last day." };
   }
@@ -2573,6 +2593,8 @@ async function copyEventForNextYear(
       ...(old.ask_to_join && { ask_to_join: true }),
       ...(old.hide_address && { hide_address: true }),
       email_host_on_rsvp: old.email_host_on_rsvp,
+      // Sent only when on, so a copy still works before the migration runs.
+      ...(old.retry_bounced_emails && { retry_bounced_emails: true }),
       gift_note: old.gift_note,
       ask_kids: old.ask_kids,
       rsvp_questions: storedQuestions(old.rsvp_questions),

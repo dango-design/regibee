@@ -23,6 +23,7 @@ import {
 } from "@shared/events";
 import { canEmail } from "@shared/guest-emails";
 import { EMAIL_OPEN_HINT, guestTimeline, seenState } from "@shared/guest-opens";
+import { bounceNote } from "@shared/email-bounces";
 import { partyLimitFor } from "@shared/event-rsvp-rules";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
 import type { GuestTag } from "@shared/guest-tags";
@@ -305,9 +306,9 @@ function GuestForm({
           <Text variant="footnote" tone="tertiary">
             {status}
           </Text>
-          {seen === "bounced" ? (
+          {bounceNote(guest) ? (
             <Text variant="footnote" tone="danger">
-              The last email bounced. Check the address, then send it again.
+              {bounceNote(guest)}
             </Text>
           ) : seen === "email_opened" ? (
             <Text variant="footnote" tone="tertiary">

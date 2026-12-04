@@ -62,6 +62,11 @@ export interface EventDetails {
    */
   hide_address?: boolean;
   email_host_on_rsvp: boolean;
+  /**
+   * Keep emailing guest addresses that bounced. Off: Regibee stops after
+   * two bounces in a row (src/lib/email-bounces.ts).
+   */
+  retry_bounced_emails?: boolean;
   /** Shown with the gifts: "No gifts, please", "A book instead of a card". */
   gift_note: string | null;
   /** The RSVP asks how many of the party are kids. */
@@ -150,6 +155,10 @@ export interface EventGuest {
   email_delivered_at?: string | null;
   email_bounced_at?: string | null;
   email_opened_at?: string | null;
+  /** Emails to the guest's address that bounced in a row (src/lib/email-bounces.ts). */
+  email_bounces?: number;
+  /** Set by the host's page loader: Regibee has stopped emailing this guest's address. */
+  email_stopped?: boolean;
   added_by_guest: boolean;
   /** Joined the gift exchange. */
   in_exchange: boolean;

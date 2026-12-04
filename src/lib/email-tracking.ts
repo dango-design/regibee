@@ -1,11 +1,15 @@
 // Tracking invitation emails: whether each one was delivered, bounced or
-// opened. Only invitations and reminders to event guests are tracked
-// (sendEventInvitations in src/lib/email.ts). Hosts see the result on their
+// opened. Invitations and reminders to event guests are tracked in full
+// (sendEventInvitations in src/lib/email.ts). Every other email to a guest
+// is tracked only for bounces, so Regibee can stop emailing an address that
+// keeps bouncing (src/lib/email-bounces.ts). Hosts see the result on their
 // guest list (src/lib/guest-opens.ts). Nothing about it goes to analytics.
 //
 // - Delivered and bounced come from Resend's webhook. Each invitation carries
 //   two Resend tags, the kind and the guest's id, and Resend sends them back
-//   with each event. src/app/api/webhooks/resend/route.ts reads them.
+//   with each event. Other guest emails carry the kind "guest" and the
+//   event's id, and the webhook finds the guest by the address it went to.
+//   src/app/api/webhooks/resend/route.ts reads them.
 // - Opened comes from a 1x1 image at the end of the email, and from
 //   Resend's own open tracking when it's on, through the same webhook. Loading it calls
 //   src/app/api/email/open/[file]/route.ts with the guest's id. The id, not
@@ -16,6 +20,9 @@
 
 /** The Resend tag that marks an email as a guest's invitation or reminder. */
 export const INVITATION_KIND = "invitation";
+
+/** The Resend tag that marks any other email to an event's guest. */
+export const GUEST_KIND = "guest";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,6 +35,14 @@ export function invitationTags(guestId: string): { name: string; value: string }
   return [
     { name: "kind", value: INVITATION_KIND },
     { name: "guest_id", value: guestId },
+  ];
+}
+
+/** The Resend tags for any other email to one of an event's guests. */
+export function guestEmailTags(eventId: string): { name: string; value: string }[] {
+  return [
+    { name: "kind", value: GUEST_KIND },
+    { name: "event_id", value: eventId },
   ];
 }
 
@@ -53,29 +68,33 @@ export function withOpenPixel(html: string, pixelUrl: string): string {
 }
 
 /** The change one of Resend's webhook events makes to a guest. */
-export interface DeliveryChange {
-  guestId: string;
+export type DeliveryChange = {
   /** The addresses the email went to, to check it's still the guest's. */
   to: string[];
   status: "delivered" | "bounced" | "opened";
   at: string;
-}
+  /** Resend's id for the email, so a bounce sent twice counts once. */
+  emailId: string | null;
+} & (
+  | { kind: "invitation"; guestId: string }
+  /** Any other guest email: the guest is whoever on the event has the address. */
+  | { kind: "guest"; eventId: string }
+);
 
 /**
  * Reads one of Resend's webhook events. Delivered counts as delivered.
  * Bounced, failed (Resend couldn't send it) and suppressed (Resend didn't
  * send it, since the address bounced or complained before) count as
  * bounced. Opened, from Resend's own open tracking when it's on, counts the
- * same as our image loading. Anything else, or an email that isn't a guest's
- * invitation, changes nothing.
+ * same as our image loading, for invitations only. Anything else, or an
+ * email that isn't to an event guest, changes nothing.
  */
 export function deliveryChange(event: unknown): DeliveryChange | null {
   if (!event || typeof event !== "object") return null;
   const { type, created_at, data } = event as { type?: unknown; created_at?: unknown; data?: unknown };
   if (!data || typeof data !== "object") return null;
-  const { tags, to } = data as { tags?: unknown; to?: unknown };
+  const { tags, to, email_id } = data as { tags?: unknown; to?: unknown; email_id?: unknown };
   const tagList = readTags(tags);
-  if (tagList.kind !== INVITATION_KIND || !isGuestId(tagList.guest_id)) return null;
 
   const status =
     type === "email.delivered"
@@ -91,7 +110,16 @@ export function deliveryChange(event: unknown): DeliveryChange | null {
   const addresses = (Array.isArray(to) ? to : typeof to === "string" ? [to] : [])
     .filter((a): a is string => typeof a === "string")
     .map(bareAddress);
-  return { guestId: tagList.guest_id.toLowerCase(), to: addresses, status, at };
+  const emailId = typeof email_id === "string" && email_id ? email_id : null;
+
+  if (tagList.kind === INVITATION_KIND && isGuestId(tagList.guest_id)) {
+    return { kind: "invitation", guestId: tagList.guest_id.toLowerCase(), to: addresses, status, at, emailId };
+  }
+  // Only invitations carry the image, so an open of any other email says nothing.
+  if (tagList.kind === GUEST_KIND && isGuestId(tagList.event_id) && status !== "opened" && addresses.length > 0) {
+    return { kind: "guest", eventId: tagList.event_id.toLowerCase(), to: addresses, status, at, emailId };
+  }
+  return null;
 }
 
 /** Resend sends tags as { name: value }. Older payloads sent [{ name, value }]. */
