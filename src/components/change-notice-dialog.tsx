@@ -22,6 +22,7 @@ import {
   type PendingChange,
 } from "@/lib/event-updates";
 import { cx } from "@/lib/utils/cx";
+import { stoppedNotice } from "@/lib/email-bounces";
 
 type SendAction = (
   eventId: string,
@@ -64,6 +65,8 @@ export function ChangeNoticeDialog({
   };
 
   const count = change?.counts[audience] ?? 0;
+  // Guests whose address bounced too often aren't emailed (src/lib/email-bounces.ts).
+  const skipped = stoppedNotice(change?.stopped?.[audience] ?? 0, count);
 
   return (
     <Dialog open={change !== null} onOpenChange={(next) => !next && !sending && onDone(null)}>
@@ -109,6 +112,7 @@ export function ChangeNoticeDialog({
                   );
                 })}
               </div>
+              {skipped && <p className="mt-2 text-sm text-tertiary">{skipped}</p>}
             </fieldset>
 
             {error && (

@@ -61,6 +61,15 @@ export const OverTheLimit: Story = {
   },
 };
 
+/** Two guests' addresses bounced twice in a row, so Regibee doesn't email them. */
+export const StoppedAddresses: Story = {
+  args: { change: { ...newTime, stopped: { going_maybe: 1, not_declined: 2, everyone: 2 } } },
+  play: async () => {
+    const body = within(document.body);
+    await expect(await body.findByText("2 more won't get it: their emails bounced twice.")).toBeInTheDocument();
+  },
+};
+
 export const Phone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },

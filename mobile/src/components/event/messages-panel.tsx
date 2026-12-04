@@ -19,6 +19,7 @@ import {
   type EventMessage,
   type MessageAudience,
 } from "@shared/event-updates";
+import { stoppedNotice } from "@shared/email-bounces";
 import { sortTags } from "@shared/guest-tags";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
@@ -124,7 +125,9 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
   // Nobody in a narrow group: nothing to email and no link to post it on. A
   // message to a tag needs someone to email.
   const nobody = tag ? emailed === 0 : !everyone && total === 0;
-  const missing = tag ? "" : noEmailNotice(total, emailed);
+  // Guests whose address bounced too often are in the total but aren't emailed.
+  const skipped = data.audienceStopped?.[audience] ?? 0;
+  const missing = tag ? "" : [noEmailNotice(total - skipped, emailed), stoppedNotice(skipped, emailed)].filter(Boolean).join(" ");
   // How many guests each audience has: with a tag, the ones emailed; without, everyone in it.
   const audienceCount = (value: MessageAudience) =>
     tag ? (shownCounts[value] ?? 0) : (totals?.[value] ?? counts[value] ?? 0);
