@@ -8,6 +8,7 @@ import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasio
 import type { QuestionKind, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
 import type { AddressAudience } from "./exchange-addresses";
+import type { HouseholdMember } from "./households";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -137,6 +138,11 @@ export interface EventGuest {
   max_party_size?: number | null;
   /** Of party_size, how many are kids. Only asked when the event asks. */
   kids_count: number;
+  /**
+   * The people on a family's invitation, and who's going, when there are two
+   * or more (src/lib/households.ts). Read with storedMembers.
+   */
+  members?: HouseholdMember[] | null;
   rsvp_note: string | null;
   responded_at: string | null;
   invited_at: string | null;

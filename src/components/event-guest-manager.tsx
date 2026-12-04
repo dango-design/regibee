@@ -27,6 +27,7 @@ import { InviteFollowedDialog } from "@/components/invite-followed-dialog";
 import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
 import {
   addEventGuests,
+  combineGuests,
   copyGuestsFromEvent,
   inviteFollowedPeople,
   inviteGroupToEvent,
@@ -49,6 +50,20 @@ import {
   type RsvpStatus,
 } from "@/lib/events";
 import { partyLimitFor } from "@/lib/event-rsvp-rules";
+import {
+  extraSpots,
+  goingMembers,
+  householdLimit,
+  householdLimitOptions,
+  initialGoing,
+  isHousehold,
+  membersLine,
+  planCombine,
+  storedMembers,
+} from "@/lib/households";
+import { MAX_PARTY_SIZE_LIMIT } from "@/lib/party-limits";
+import { HouseholdMembersEditor, memberDraft, type MemberDraft } from "@/components/household-members-editor";
+import { HouseholdPicker } from "@/components/household-picker";
 import { canEmail, emailLabel } from "@/lib/guest-emails";
 import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
@@ -91,12 +106,28 @@ export interface GuestManagerActions {
   sendReminders: (eventId: string, input?: { note?: string | null }) => Promise<ActionResult & { sent?: number }>;
   /** Emails one guest, from their row (sendEventMessage with a guestId). */
   sendMessage: SendMessageAction;
-  setRsvp: (eventId: string, guestId: string, status: RsvpStatus, partySize: number) => Promise<ActionResult>;
+  /** For a family, `goingIds` are its people going (src/lib/households.ts). */
+  setRsvp: (
+    eventId: string,
+    guestId: string,
+    status: RsvpStatus,
+    partySize: number,
+    goingIds?: string[] | null,
+  ) => Promise<ActionResult>;
   updateGuest: (
     eventId: string,
     guestId: string,
-    changes: { name: string; email: string | null; phone?: string | null; maxPartySize?: number | null },
+    changes: {
+      name: string;
+      email: string | null;
+      phone?: string | null;
+      maxPartySize?: number | null;
+      /** The people on a family's invitation. Null makes it one guest again. */
+      members?: { id?: string; name: string; kid?: boolean }[] | null;
+    },
   ) => Promise<ActionResult>;
+  /** Makes one family invitation out of guests the host picked (planCombine). */
+  combineGuests: (eventId: string, guestIds: string[]) => Promise<ActionResult & { guestId?: string }>;
   /** The host texted the guest their link from their own phone, so they count as invited. */
   markTexted: (eventId: string, guestId: string) => Promise<ActionResult>;
   removeGuest: (eventId: string, guestId: string) => Promise<ActionResult>;
@@ -125,6 +156,7 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
   sendMessage: sendEventMessage,
   setRsvp: setGuestRsvp,
   updateGuest: updateEventGuest,
+  combineGuests,
   markTexted: markTextInvited,
   removeGuest: removeEventGuest,
   copyGuests: copyGuestsFromEvent,
@@ -274,9 +306,12 @@ function downloadCsv(
   } = {},
 ) {
   const coming = (g: EventGuest) => g.rsvp_status === "yes" || g.rsvp_status === "maybe";
+  // Families' people, when there are any (src/lib/households.ts).
+  const families = guests.some((g) => isHousehold(storedMembers(g.members)));
   const rows = [
     [
       "Name",
+      ...(families ? ["People on the invitation"] : []),
       "Email",
       "RSVP",
       "People",
@@ -295,6 +330,7 @@ function downloadCsv(
     ],
     ...guests.map((g) => [
       g.name,
+      ...(families ? [membersLine(storedMembers(g.members), g.rsvp_status).replace(/ · /g, "; ")] : []),
       g.email ?? (g.email_hidden ? "Private" : null),
       RSVP_LABELS[g.rsvp_status],
       coming(g) ? g.party_size : "",
@@ -360,6 +396,7 @@ export function EventGuestManager({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [tagging, setTagging] = useState(false);
   const [managingTags, setManagingTags] = useState(false);
+  const [combining, setCombining] = useState(false);
   // The status counts follow the tag filter, so "Family" shows how many of them are going.
   const tagged = guestsWithTag(guests, tagFilter);
   const summary = summarizeRsvps(tagged);
@@ -912,6 +949,7 @@ export function EventGuestManager({
             busy={tagging}
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
+            onCombine={() => setCombining(true)}
             onTag={async (name) => {
               setTagging(true);
               const result = await actions.tagGuests(eventId, [...selected], name);
@@ -990,6 +1028,23 @@ export function EventGuestManager({
       </section>
 
       {!readOnly && !addFirst && addSection}
+
+      {combining && (
+        <CombineDialog
+          guests={selectedGuests}
+          onClose={() => setCombining(false)}
+          onCombine={async () => {
+            const result = await actions.combineGuests(eventId, selectedGuests.map((g) => g.id));
+            if (result.error) return result;
+            setCombining(false);
+            setSelected(new Set());
+            setSelecting(false);
+            toast.success("Combined into one invitation");
+            router.refresh();
+            return result;
+          }}
+        />
+      )}
 
       {editingGuest && (
         <GuestDialog
@@ -1128,6 +1183,9 @@ function GuestRow({
 }) {
   const opened = seenState(guest);
   const guestTags = tagsOf(guest, tags);
+  // A family: one invitation naming its people (src/lib/households.ts).
+  const members = storedMembers(guest.members);
+  const family = isHousehold(members);
   return (
     <li className={cx("flex items-start gap-3 p-4", selected && "bg-brand-primary")}>
       {selecting && (
@@ -1143,7 +1201,7 @@ function GuestRow({
         aria-hidden="true"
         className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary"
       >
-        {initialsFor(guest.name)}
+        {family ? <Users className="size-4" /> : initialsFor(guest.name)}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1179,6 +1237,7 @@ function GuestRow({
             <GuestTagChip key={tag.id} name={tag.name} />
           ))}
         </div>
+        {family && <p className="text-sm text-secondary">{membersLine(members, guest.rsvp_status)}</p>}
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
@@ -1191,7 +1250,12 @@ function GuestRow({
               : "Not sent yet"}
         </p>
         {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
-          answerLines(questions, storedAnswers(guest.answers), guest.name).map((line) => (
+          answerLines(
+            questions,
+            storedAnswers(guest.answers),
+            guest.name,
+            goingMembers(members).map((m) => m.name),
+          ).map((line) => (
             <p key={line.label} className="mt-1 text-sm text-secondary">
               <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}
             </p>
@@ -1325,6 +1389,7 @@ function SelectionBar({
   busy,
   onSelectAll,
   onClear,
+  onCombine,
   onTag,
   onUntag,
 }: {
@@ -1334,6 +1399,8 @@ function SelectionBar({
   busy: boolean;
   onSelectAll: () => void;
   onClear: () => void;
+  /** Opens the dialog that combines the selected guests into one family. */
+  onCombine: () => void;
   onTag: (name: string) => Promise<void>;
   onUntag: (tag: GuestTag) => Promise<void>;
 }) {
@@ -1383,9 +1450,89 @@ function SelectionBar({
             }))}
           />
         )}
+        <Button variant="outline" size="sm" onClick={onCombine} disabled={count < 2 || busy}>
+          <span className="inline-flex items-center gap-1.5">
+            <Users className="size-4" />
+            Combine into one invitation
+          </span>
+        </Button>
         {busy && <Loader2 aria-label="Saving" className="size-4 animate-spin text-tertiary" />}
       </div>
     </div>
+  );
+}
+
+/**
+ * "Combine into one invitation": shows the family the selected guests would
+ * make, and what stops working, before the host confirms (planCombine in
+ * src/lib/households.ts).
+ */
+function CombineDialog({
+  guests,
+  onClose,
+  onCombine,
+}: {
+  guests: EventGuest[];
+  onClose: () => void;
+  onCombine: () => Promise<ActionResult>;
+}) {
+  const plan = planCombine(guests);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const confirm = async () => {
+    setBusy(true);
+    setError("");
+    const result = await onCombine();
+    setBusy(false);
+    if (result.error) setError(result.error);
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Combine into one invitation</DialogTitle>
+          <DialogDescription>
+            {plan.error === null
+              ? `${plan.name} get one link and one RSVP, and pick who's coming.`
+              : "These guests can't be combined yet."}
+          </DialogDescription>
+        </DialogHeader>
+        {plan.error !== null ? (
+          <p className="text-sm text-secondary">{plan.error}</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-1 rounded-lg bg-secondary p-3 text-sm text-primary">
+              {plan.members.map((m) => (
+                <li key={m.id}>
+                  {m.name}
+                  {m.kid ? <span className="text-tertiary"> (kid)</span> : null}
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-tertiary">
+              {plan.email ? `Invitations go to ${plan.email}.` : "Nobody in it has an email address."}
+              {plan.sentLinks > 0 &&
+                ` ${plan.sentLinks === 1 ? "1 guest was" : `${plan.sentLinks} guests were`} already sent their own link, which will stop working.`}
+            </p>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-error-primary">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            {plan.error === null ? "Cancel" : "Close"}
+          </Button>
+          {plan.error === null && (
+            <Button onClick={confirm} disabled={busy}>
+              {busy ? "Combining…" : "Combine"}
+            </Button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1492,7 +1639,22 @@ function GuestDialog({
   // "event" uses the event's limit. A number is this guest's own.
   const [partyLimit, setPartyLimit] = useState(guest.max_party_size ? String(guest.max_party_size) : "event");
   const ownLimit = partyLimit === "event" ? null : Number(partyLimit);
-  const limit = partyLimitFor(maxPartySize, ownLimit);
+  // A family's people (src/lib/households.ts): as saved, and as the host edits them.
+  const saved = storedMembers(guest.members);
+  const family = isHousehold(saved);
+  const [drafts, setDrafts] = useState<MemberDraft[]>(() =>
+    family ? saved.map((m) => memberDraft(m.name, Boolean(m.kid), m.id)) : [],
+  );
+  const typedMembers = drafts.filter((d) => d.name.trim());
+  const membersChanged =
+    JSON.stringify(typedMembers.map((d) => [d.id ?? null, d.name.trim(), d.kid])) !==
+    JSON.stringify(saved.map((m) => [m.id, m.name, Boolean(m.kid)]));
+  const limit = family ? householdLimit(maxPartySize, ownLimit, saved.length) : partyLimitFor(maxPartySize, ownLimit);
+  // Who's going, and the others they bring, picked from the people as saved.
+  const [going, setGoing] = useState<string[]>(() => initialGoing(saved));
+  const [extras, setExtras] = useState(() =>
+    Math.min(Math.max(guest.party_size - goingMembers(saved).length, 0), extraSpots(limit, saved.length)),
+  );
   const [busy, setBusy] = useState<"save" | "send" | "remove" | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -1505,7 +1667,8 @@ function GuestDialog({
     name.trim() !== guest.name ||
     (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
     (phone.trim() || null) !== (guest.phone ?? null) ||
-    ownLimit !== (guest.max_party_size ?? null);
+    ownLimit !== (guest.max_party_size ?? null) ||
+    membersChanged;
   // Opens the host's messaging app with the guest's own link in a text
   // (src/lib/text-invites.ts). Regibee sends nothing itself.
   const textHref = smsLink(
@@ -1521,9 +1684,13 @@ function GuestDialog({
     if (result.error) setError(result.error);
     else onSaved();
   };
+  const familySize = going.length + extras;
   const rsvpChanged =
     status !== guest.rsvp_status ||
-    ((status === "yes" || status === "maybe") && Number(partySize) !== guest.party_size);
+    ((status === "yes" || status === "maybe") &&
+      (family
+        ? familySize !== guest.party_size || going.join() !== goingMembers(saved).map((m) => m.id).join()
+        : Number(partySize) !== guest.party_size));
 
   const save = async () => {
     setBusy("save");
@@ -1534,6 +1701,9 @@ function GuestDialog({
         email: email.trim() || null,
         phone: phone.trim() || null,
         maxPartySize: ownLimit,
+        ...(membersChanged && {
+          members: typedMembers.length >= 2 ? typedMembers.map((d) => ({ id: d.id, name: d.name.trim(), kid: d.kid })) : null,
+        }),
       });
       if (result.error) {
         setError(result.error);
@@ -1542,7 +1712,14 @@ function GuestDialog({
       }
     }
     if (rsvpChanged) {
-      const result = await actions.setRsvp(eventId, guest.id, status, Number(partySize));
+      if (family && (status === "yes" || status === "maybe") && going.length === 0) {
+        setError("Pick who's coming, or choose Can't go.");
+        setBusy(null);
+        return;
+      }
+      const result = family
+        ? await actions.setRsvp(eventId, guest.id, status, familySize, going)
+        : await actions.setRsvp(eventId, guest.id, status, Number(partySize));
       if (result.error) {
         setError(result.error);
         setBusy(null);
@@ -1620,6 +1797,24 @@ function GuestDialog({
               hint="For texting them their link. Only hosts see it."
             />
           </div>
+          {drafts.length > 0 ? (
+            <HouseholdMembersEditor members={drafts} onChange={setDrafts} />
+          ) : (
+            <Button
+              variant="link"
+              size="sm"
+              className="self-start"
+              onClick={() => setDrafts([memberDraft(name.trim()), memberDraft()])}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="size-4" />
+                Add family members
+              </span>
+            </Button>
+          )}
+          {drafts.length > 0 && typedMembers.length < 2 && (
+            <p className="-mt-2 text-sm text-tertiary">Add two or more people to make this one invitation for a family.</p>
+          )}
           <SegmentedControl
             label="RSVP"
             value={status}
@@ -1627,8 +1822,19 @@ function GuestDialog({
             // A waitlisted guest shows as waiting. The host can move them to going.
             options={hostRsvpChoices(guest.rsvp_status).map((value) => ({ value, label: RSVP_LABELS[value] }))}
           />
+          {family && (status === "yes" || status === "maybe" || status === "waitlist") && (
+            <HouseholdPicker
+              members={saved}
+              going={going}
+              onChange={setGoing}
+              extraLimit={extraSpots(limit, saved.length)}
+              extras={extras}
+              onExtras={setExtras}
+            />
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            {(status === "yes" || status === "maybe" || status === "waitlist") &&
+            {!family &&
+              (status === "yes" || status === "maybe" || status === "waitlist") &&
               (limit > 1 || guest.party_size > 1) && (
               <QuantityField
                 label="People"
@@ -1637,15 +1843,27 @@ function GuestDialog({
                 max={Math.max(limit, guest.party_size)}
               />
             )}
-            <SelectField
-              label="People per RSVP"
-              value={partyLimit}
-              onChange={setPartyLimit}
-              options={guestPartyLimitOptions(maxPartySize, guest.max_party_size).map((option) => ({
-                value: option.limit === null ? "event" : String(option.limit),
-                label: option.label,
-              }))}
-            />
+            {family ? (
+              <SelectField
+                label="Can they bring others?"
+                value={partyLimit}
+                onChange={setPartyLimit}
+                options={householdLimitOptions(saved.length, guest.max_party_size, MAX_PARTY_SIZE_LIMIT).map((option) => ({
+                  value: option.limit === null ? "event" : String(option.limit),
+                  label: option.label,
+                }))}
+              />
+            ) : (
+              <SelectField
+                label="People per RSVP"
+                value={partyLimit}
+                onChange={setPartyLimit}
+                options={guestPartyLimitOptions(maxPartySize, guest.max_party_size).map((option) => ({
+                  value: option.limit === null ? "event" : String(option.limit),
+                  label: option.label,
+                }))}
+              />
+            )}
           </div>
           {guest.rsvp_note && <p className="text-sm text-secondary">Their note: “{guest.rsvp_note}”</p>}
 

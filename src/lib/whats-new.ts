@@ -56,6 +56,17 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-04",
+    size: "big",
+    icon: "event",
+    title: "Invite a family as one",
+    body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+    app: {
+      title: "Invite a family as one",
+      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming.",
+    },
+  },
+  {
+    date: "2026-12-04",
     size: "small",
     title: "Regibee stops emailing a guest's address after it bounces twice. To keep trying, change it in your event's RSVP settings",
   },
