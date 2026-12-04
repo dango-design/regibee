@@ -485,7 +485,7 @@ export const FollowingGuests: Story = {
 
 // Everyone's been sent the invitation. Of those who haven't replied, Fiyero
 // viewed his invitation, Chistery opened the email, Avaric's email was
-// delivered, Nessa's bounced (her address has a typo), and Shiz was texted it and viewed it.
+// delivered, Pfannee's bounced (her address has a typo), and Shiz was texted it and viewed it.
 const nudgeGuests = [
   ...sampleGuests
     .filter((g) => g.id !== "g6" && g.id !== "g7")
@@ -522,8 +522,8 @@ const nudgeGuests = [
   {
     ...sampleGuests[3],
     id: "g11",
-    name: "Nessa Thropp",
-    email: "nessa@exmaple.com",
+    name: "Pfannee Ama",
+    email: "pfannee@exmaple.com",
     reminded_at: null,
     email_bounced_at: "2026-02-03T18:01:00Z",
     first_opened_at: null,
@@ -568,7 +568,7 @@ export const EmailBounced: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "No reply (5)" }));
     await userEvent.click(canvas.getByRole("button", { name: "Email bounced (1)" }));
-    await expect(canvas.getByText("Nessa Thropp")).toBeInTheDocument();
+    await expect(canvas.getByText("Pfannee Ama")).toBeInTheDocument();
     await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
   },
 };
@@ -619,7 +619,7 @@ export const RemindingEveryone: Story = {
   args: { guests: nudgeGuests },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Remind 2" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 4" }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("heading", { name: "Remind everyone who hasn't replied" })).toBeInTheDocument();
     await expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue(
@@ -636,10 +636,10 @@ export const SendingReminders: Story = {
   args: { guests: nudgeGuests },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Remind 2" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remind 4" }));
     const dialog = within(await screen.findByRole("dialog"));
     await fill(dialog.getByRole("textbox", { name: "Note" }), "Can you make it Saturday?");
-    await userEvent.click(dialog.getByRole("button", { name: "Send 2 reminders" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Send 4 reminders" }));
     await expect(args.actions?.sendReminders).toHaveBeenCalledWith(sampleEvent.id, { note: "Can you make it Saturday?" });
   },
 };
