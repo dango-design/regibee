@@ -1,8 +1,7 @@
 // The invitation's look in the event form, as one section: a preview of the
 // invitation's top, ready-made styles, and Customize, which opens the color,
 // the pattern on the band, the fonts, the band's shape and frame, the
-// background and the countdown. A style sets the color, the pattern and the
-// name's font.
+// background and the countdown. A style sets all of them but the countdown.
 // The website's InvitationDesignField (src/components/invitation-design-field.tsx),
 // with the same choices (@shared/event-design) and words.
 //
@@ -27,11 +26,14 @@ import {
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
-  INVITATION_STYLES,
+  matchingStyle,
   SECTION_BORDERS,
   SECTION_LAYOUTS,
   SECTION_OPACITY_STEP,
+  STYLES_SHOWN,
+  stylesFor,
   TITLE_FONTS,
+  withStyle,
   type DesignChoice,
   type EventDesign,
 } from "@shared/event-design";
@@ -55,12 +57,6 @@ export interface InvitationDesign {
   pattern: string;
   /** A font id from src/lib/event-design.ts. */
   font: string;
-}
-
-/** The ready-made style the design is, if it's one of them. */
-function styleOf(value: InvitationDesign) {
-  const color = normalizeThemeColor(value.color);
-  return INVITATION_STYLES.find((style) => color === style.color && value.pattern === style.pattern && value.font === style.font);
 }
 
 /** Nothing picked yet: the occasion's color, dots and the app's font, and none of the rest. */
@@ -233,10 +229,17 @@ export function InvitationDesignField({
 }) {
   const theme = useTheme();
   // A design of the host's own starts with Customize open, so they see what they picked.
-  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value, design));
+  const chosenStyle = matchingStyle(value, design);
+  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
+  // The styles that suit the event come first. The rest wait behind "More
+  // styles", unless the chosen one is among them.
+  const allStylesList = stylesFor(eventType);
+  const [allStyles, setAllStyles] = useState(
+    () => Boolean(chosenStyle) && allStylesList.indexOf(chosenStyle!) >= STYLES_SHOWN
+  );
+  const shownStyles = allStyles ? allStylesList : allStylesList.slice(0, STYLES_SHOWN);
   const colors = useInvitationColors(value.color, eventType);
   const patterns = eventPatternsFor(eventType);
-  const chosenStyle = styleOf(value);
   const backdrop = backdropFor(eventBackdrop(design, value.color, eventType), theme.dark);
   const iconId = bandIcon(design, eventType);
   const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
@@ -279,7 +282,7 @@ export function InvitationDesignField({
       </View>
 
       <View accessibilityLabel="Style" style={styles.grid}>
-        {INVITATION_STYLES.map((style) => {
+        {shownStyles.map((style) => {
           const selected = chosenStyle?.id === style.id;
           return (
             <Pressable
@@ -290,6 +293,7 @@ export function InvitationDesignField({
               onPress={() => {
                 haptic();
                 onChange({ color: style.color, pattern: style.pattern, font: style.font });
+                onDesignChange(withStyle(design, style));
               }}
               style={({ pressed }) => [
                 styles.style,
@@ -313,6 +317,21 @@ export function InvitationDesignField({
           );
         })}
       </View>
+
+      {allStylesList.length > STYLES_SHOWN ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            haptic();
+            setAllStyles((all) => !all);
+          }}
+          style={styles.customize}
+        >
+          <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
+            {allStyles ? "Fewer styles" : "More styles"}
+          </Text>
+        </Pressable>
+      ) : null}
 
       <Pressable
         accessibilityRole="button"

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { dancingScript, fredoka, playfairDisplay, specialElite } from "./invitation-font-faces";
+import { bebasNeue, caveat, cormorantGaramond, dancingScript, fredoka, playfairDisplay, specialElite } from "./invitation-font-faces";
 
 // The fonts a host can pick for their invitation's name and for its other
 // words (src/lib/event-design.ts). Only invitations use them, so none
@@ -12,6 +12,9 @@ const FONTS: Record<string, CSSProperties> = {
   script: dancingScript,
   playful: fredoka,
   typewriter: specialElite,
+  elegant: cormorantGaramond,
+  poster: bebasNeue,
+  handwritten: caveat,
 };
 
 /** The style for an invitation's name in this font, or nothing for the site's own. */
@@ -25,6 +28,9 @@ export function titleFontStyle(id: string | null | undefined): CSSProperties | u
  * is the site's body font, as before.
  */
 export function bodyFontStyle(id: string | null | undefined): CSSProperties | undefined {
-  if (!id || id === "script") return undefined;
+  if (!id || id === "script" || id === "poster") return undefined;
+  // Handwritten's small letters are short, so small text in it reads tiny.
+  // font-size-adjust draws it at the x-height of the site's own font.
+  if (id === "handwritten") return { ...FONTS[id], fontSizeAdjust: "0.53" };
   return FONTS[id];
 }
