@@ -284,16 +284,15 @@ const today = "2026-03-01";
  * the page is one screen tall, so the picture is what a host sees.
  */
 const oneScreenTall = () => {
-  const html = document.documentElement;
-  const body = document.body;
-  const was = { html: html.style.cssText, body: body.style.cssText };
-  html.style.height = "100dvh";
-  html.style.overflow = "hidden";
-  body.style.height = "100%";
-  body.style.overflow = "hidden";
+  // The story's root, not <html> or <body>: the screenshot measures the
+  // body's scroll height, which counts what a clipped body hides.
+  const root = document.getElementById("storybook-root");
+  if (!root) return;
+  const was = root.style.cssText;
+  root.style.height = "100dvh";
+  root.style.overflow = "hidden";
   return () => {
-    html.style.cssText = was.html;
-    body.style.cssText = was.body;
+    root.style.cssText = was;
   };
 };
 
