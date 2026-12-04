@@ -155,6 +155,8 @@ export interface PublicListPageData {
   santaFor: string | null;
   /** A guest from an event's gift link. */
   guestPrefill: PublicListPrefill | null;
+  /** For a guest from an event's gift link: their own invitation, to go back to. Older loaders sent none. */
+  fromEvent?: { title: string; href: string } | null;
   /** Group gifts. Null for the list's own managers, who only ever see an ordinary reservation. */
   groupGifts: {
     /** The viewer's own group gifts, by item id. */

@@ -262,6 +262,17 @@ test("an item that asks for more keeps its count at zero", () => {
   assert.equal(ownerItemStatus(two, [cover(2)]).quantity, "0 of 2 available");
 });
 
+test("an item that's partly given names who gave it", () => {
+  const two = { quantity_needed: 2, quantity_fulfilled: 1, is_essential: false, is_parent_purchased: false };
+  const ann = { status: "purchased", reserved_until: null, buyer_name: "Ann", quantity: 1 };
+  assert.deepEqual(ownerItemStatus(two, [ann]), { tag: { kind: "gifted", label: "Gifted by Ann" }, quantity: "1 of 2 available" });
+  const ben = { status: "reserved", reserved_until: new Date(Date.now() + 3_600_000).toISOString(), buyer_name: "Ben", quantity: 1 };
+  assert.deepEqual(ownerItemStatus(two, [ben]).tag, { kind: "reserved", label: "Reserved by Ben" });
+  // Nobody yet, or only a cancelled gift: no tag.
+  assert.equal(ownerItemStatus({ ...two, quantity_fulfilled: 0 }).tag, null);
+  assert.equal(ownerItemStatus({ ...two, quantity_fulfilled: 0 }, [{ ...ann, status: "cancelled" }]).tag, null);
+});
+
 // ── A gift a manager records themselves ─────────────────────────────────
 
 test("any item with some left to give can be marked as gifted", () => {

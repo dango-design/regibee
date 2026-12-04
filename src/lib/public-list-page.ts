@@ -176,8 +176,10 @@ async function loadGuestPrefill(
   eventTitle: string | null;
   /** The guest, when this list is part of their event. */
   guest: EventGuestContext | null;
+  /** The guest's own invitation, to link back to. */
+  fromEvent: { title: string; href: string } | null;
 }> {
-  const none = { prefill: null, santaFor: null, eventTitle: null, guest: null };
+  const none = { prefill: null, santaFor: null, eventTitle: null, guest: null, fromEvent: null };
   try {
     const guest = eventLink
       ? await eventGuestFromToken(eventLink.event, eventLink.token, [registry.id])
@@ -190,13 +192,30 @@ async function loadGuestPrefill(
     // (eventFromInvitation in src/lib/actions/group-gifts.ts).
     let eventTitle: string | null = null;
     let included = false;
-    if (isUuid(guest.eventId)) {
-      const [includes, { data: event }] = await Promise.all([
+    let fromEvent: { title: string; href: string } | null = null;
+    if (isUuid(guest.eventId) && isUuid(guest.guestId)) {
+      const [includes, { data: event }, { data: me }] = await Promise.all([
         eventIncludesRegistry(guest.eventId, registry.id),
-        supabaseAdmin.from("events").select("title").eq("id", guest.eventId).maybeSingle(),
+        supabaseAdmin.from("events").select("title, slug").eq("id", guest.eventId).maybeSingle(),
+        supabaseAdmin
+          .from("event_guests")
+          .select("token")
+          .eq("id", guest.guestId)
+          .eq("event_id", guest.eventId)
+          .not("rsvp_status", "in", "(requested,declined)")
+          .maybeSingle(),
       ]);
       included = includes;
       eventTitle = included ? ((event?.title as string | undefined) ?? null) : null;
+      // Back to their own invitation, where their RSVP shows. Only this
+      // guest's cookie gets here, and their invitation already holds the
+      // token. Off the guest list now, there's no link.
+      if (event?.slug && me?.token) {
+        fromEvent = {
+          title: event.title as string,
+          href: `/e/${event.slug}?g=${encodeURIComponent(me.token as string)}`,
+        };
+      }
     }
     if (!included && !isSanta) {
       return none;
@@ -206,6 +225,7 @@ async function loadGuestPrefill(
       santaFor: isSanta ? guest.santa?.gifteeName || null : null,
       eventTitle,
       guest: isSanta ? null : guest,
+      fromEvent,
     };
   } catch (err) {
     console.error("[registry] Failed to read the event guest:", err);
@@ -328,7 +348,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     { data: categories },
     { data: items },
     { data: cashFunds },
-    { prefill: guestPrefill, santaFor, eventTitle: guestEventTitle, guest: eventGuest },
+    { prefill: guestPrefill, santaFor, eventTitle: guestEventTitle, guest: eventGuest, fromEvent },
     viewerManages,
     giftProfile,
     listEvents,
@@ -680,6 +700,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     listEvents: fellowGuests ? listEvents.filter((e) => e.id !== fellowGuests.eventId) : listEvents,
     santaFor,
     guestPrefill,
+    fromEvent: viewerManages ? null : fromEvent,
     groupGifts: viewerManages ? null : { mine: myGroupGifts, eventTitle: guestEventTitle },
     fulfilledItems: listProgress(shownItems, (i) => coverCounts[i.id] || 0).gifted,
     totalItems: shownItems.length,
