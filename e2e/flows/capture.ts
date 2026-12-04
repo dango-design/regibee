@@ -38,6 +38,17 @@ export interface FlowStep {
   to?: string;
 }
 
+export interface FlowNotes {
+  /** What the map leaves out. Listed under the canvas. */
+  notCovered?: string[];
+  /** Anything odd seen while capturing. Listed under the canvas. */
+  noticed?: string[];
+  /** A lane's name and device, when "Host, on a laptop" or "Guest, on a phone" doesn't fit. */
+  lanes?: Partial<Record<FlowStep["lane"], { label: string; sub: string }>>;
+  /** Replaces "The host is on a laptop…" under "How to read it". */
+  devices?: string;
+}
+
 export interface Shot {
   id: string;
   lane: FlowStep["lane"];
@@ -54,7 +65,7 @@ export class FlowCapture {
   readonly dir: string;
   private steps: FlowStep[] = [];
   private phases: { title: string; summary: string }[] = [];
-  private extra: { notCovered?: string[]; noticed?: string[] } = {};
+  private extra: FlowNotes = {};
 
   constructor(
     private flow: string,
@@ -66,8 +77,8 @@ export class FlowCapture {
     fs.mkdirSync(this.dir, { recursive: true });
   }
 
-  /** What the map leaves out, and anything odd seen along the way. The map lists both under the canvas. */
-  notes(notes: { notCovered?: string[]; noticed?: string[] }) {
+  /** What the map leaves out, anything odd seen along the way, and who each lane is. */
+  notes(notes: FlowNotes) {
     this.extra = { ...this.extra, ...notes };
   }
 
