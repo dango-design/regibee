@@ -20,3 +20,12 @@ export type EditEventSection =
 export function editSectionHref(editPath: string, section: EditEventSection) {
   return `${editPath}#${section}`;
 }
+
+/**
+ * The edit event page with the invitation designer already open, for "Change
+ * design" on the event's page. Closing the designer leaves the host on the
+ * Invitation section.
+ */
+export function designerHref(editPath: string) {
+  return `${editPath}?design=1#invitation`;
+}

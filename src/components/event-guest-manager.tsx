@@ -72,6 +72,7 @@ import {
 import { hostMembers, memberEmailsCell, moreEmailsLabel } from "@/lib/family-emails";
 import { HouseholdPicker } from "@/components/household-picker";
 import { canEmail, emailLabel } from "@/lib/guest-emails";
+import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
@@ -236,16 +237,6 @@ export interface EventGuestManagerProps {
 
 type Filter = "all" | RsvpStatus;
 
-const STATUS_STYLES: Record<RsvpStatus, string> = {
-  yes: "bg-mint-100 dark:bg-mint-500/15 text-mint-800 dark:text-mint-300",
-  maybe: "bg-sunshine-100 dark:bg-sunshine-400/15 text-sunshine-900 dark:text-sunshine-200",
-  no: "bg-secondary text-tertiary",
-  pending: "bg-brand-primary text-brand-secondary",
-  waitlist: "bg-sunshine-50 dark:bg-sunshine-400/10 text-sunshine-900 dark:text-sunshine-200 ring-1 ring-inset ring-sunshine-300 dark:ring-sunshine-400/30",
-  // Requests show in JoinRequests, not on the list.
-  requested: "bg-brand-primary text-brand-secondary",
-  declined: "bg-secondary text-tertiary",
-};
 
 function formatShortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -1220,7 +1211,7 @@ function GuestRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium text-primary">{guest.name}</span>
-          <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLES[guest.rsvp_status])}>
+          <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
             {RSVP_LABELS[guest.rsvp_status]}
             {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist") &&
             guest.party_size > 1

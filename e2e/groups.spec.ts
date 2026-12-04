@@ -12,7 +12,7 @@ async function guestsOf(eventId: string) {
 }
 
 async function openEvent(page: Page, eventId: string) {
-  await page.goto(`/dashboard/events/${eventId}`);
+  await page.goto(`/dashboard/events/${eventId}?tab=guests`);
   await expect(page.getByRole("heading", { name: "Add guests" })).toBeVisible();
 }
 
@@ -116,7 +116,7 @@ test("a guest list saved as a group fills an event and runs next year's exchange
 
   // Everyone joins, the host draws, and nobody gets last year's person.
   await db.from("event_guests").update({ in_exchange: true }).eq("event_id", thisYearId);
-  await page.reload();
+  await page.goto(`/dashboard/events/${thisYearId}?tab=exchange`);
   const drawNames = page.getByRole("button", { name: "Draw names" });
   await waitForReact(drawNames);
   await drawNames.click();

@@ -19,7 +19,7 @@ test("a host invites a family as one, and the family picks who's coming", async 
   const garcias = uniqueEmail("garcias");
 
   await signIn(page, host);
-  await page.goto(`/dashboard/events/${event.id}`);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   // A new event's list is empty, so Add guests starts open.
   const name = page.getByRole("textbox", { name: "Name", exact: true });
   await waitForReact(name);
@@ -83,7 +83,7 @@ test("a host combines two guests into one family invitation", async ({ page }) =
   if (guestError) throw guestError;
 
   await signIn(page, host);
-  await page.goto(`/dashboard/events/${event.id}`);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   const select = page.getByRole("button", { name: "Select", exact: true });
   await waitForReact(select);
   await select.click();

@@ -14,12 +14,16 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     .single();
   if (error) throw error;
 
-  // The host opens the invitation designer and picks Lavender under its
-  // Look, behind Customize. Done closes the designer; Save changes saves.
+  // The host opens the invitation designer from "Change design" on the
+  // event's Overview and picks Lavender under its Look, behind Customize.
+  // Done closes the designer; Save changes saves.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
-  await hostPage.goto(`/dashboard/events/${event.id}/edit`);
+  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.getByRole("link", { name: "Change design" }).click();
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}/edit?design=1#invitation`);
   const designer = hostPage.getByRole("dialog", { name: "Invitation" });
+  await expect(designer).toBeVisible();
   const colors = designer.getByRole("group", { name: "Color" });
   await expect(async () => {
     if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();
@@ -38,7 +42,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   );
   await designer.getByRole("button", { name: "Done" }).click();
   await saveEventEdits(hostPage);
-  await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: saved } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(saved?.theme_color).toBe("#d9c8f0");
 
@@ -58,7 +62,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   }).toPass();
   await designer.getByRole("button", { name: "Done" }).click();
   await saveEventEdits(hostPage);
-  await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: cleared } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(cleared?.theme_color).toBeNull();
   await hostPage.context().close();

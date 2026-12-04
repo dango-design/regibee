@@ -48,7 +48,7 @@ test("a basic account's invitations stop at the daily limit, and the rest wait",
     const { event, guests } = await createParty(host.id);
 
     await signIn(page, host);
-    await page.goto(`/dashboard/events/${event.id}`);
+    await page.goto(`/dashboard/events/${event.id}?tab=guests`);
     // A click before React takes over the page opens nothing.
     const sendInvitations = page.getByRole("button", { name: "Send invitations" });
     await waitForReact(sendInvitations);
@@ -91,7 +91,7 @@ test("a star account isn't held to the basic limit", async ({ page }) => {
     const { event, guests } = await createParty(host.id);
 
     await signIn(page, host);
-    await page.goto(`/dashboard/events/${event.id}`);
+    await page.goto(`/dashboard/events/${event.id}?tab=guests`);
     // A click before React takes over the page opens nothing.
     const sendInvitations = page.getByRole("button", { name: "Send invitations" });
     await waitForReact(sendInvitations);

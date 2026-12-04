@@ -7,11 +7,17 @@ import { getViewer } from "@/lib/viewer";
 
 export const metadata = { title: "Edit event | Regibee" };
 
-export default async function EditEventPage({ params }: { params: Promise<{ eventId: string }> }) {
+export default async function EditEventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ eventId: string }>;
+  searchParams: Promise<{ design?: string }>;
+}) {
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
 
-  const { eventId } = await params;
+  const [{ eventId }, { design }] = await Promise.all([params, searchParams]);
   // The phone app loads the same data (src/lib/events-page.ts).
   const data = await loadEventForm(eventId);
   if (!data?.event) notFound();
@@ -21,7 +27,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ even
     // As wide as the Account page, for the section navigation on the left from lg.
     <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
       <Link
-        href={`/dashboard/events/${event.id}`}
+        href={`/dashboard/events/${event.id}?tab=settings`}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
       >
         <ArrowLeft className="size-4" />
@@ -36,6 +42,8 @@ export default async function EditEventPage({ params }: { params: Promise<{ even
           linkedRegistries={linkedRegistries}
           exchange={exchange}
           hasSignup={hasSignup}
+          // "Change design" on the event's page opens the designer straight away.
+          openDesigner={design === "1"}
         />
       </div>
     </div>
