@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 1, 2026",
+  effectiveDate: "December 4, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -272,10 +272,15 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 you and your co-hosts see the number.
               </li>
               <li>
-                For guests who haven&apos;t replied, you and your co-hosts see whether they&apos;ve opened their own
-                RSVP link yet, and when. We record the first and the latest time a guest opens it, on the website or in
-                the app. We don&apos;t count your own visits, link previews made by messaging apps, or a guest
-                opening the plain event link. We don&apos;t track whether anyone opens our emails.
+                For guests who haven&apos;t replied, you and your co-hosts see how far each one got: whether their
+                invitation email was delivered or bounced, whether they opened it, and whether they&apos;ve opened
+                their own RSVP link, and when. We record the first and the latest time a guest opens their link, on
+                the website or in the app. We don&apos;t count your own visits, link previews made by messaging
+                apps, or a guest opening the plain event link. Invitation and reminder emails hold a tiny image, and
+                we record the first time a guest&apos;s email app loads it. Some email apps load it on their own, so
+                it can show as opened before the guest reads it. Our email provider tells us whether each one was
+                delivered or bounced. For every email we send your guests, we count bounces, and after an
+                address bounces twice in a row we stop emailing it, unless you choose to keep trying.
               </li>
               <li>
                 You can tag guests, such as &ldquo;Family&rdquo; or &ldquo;Kids table&rdquo;, to sort the guest list
@@ -370,7 +375,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,
                 and how many come with you. Your personal RSVP link has a secret code in it, so keep it to yourself.
                 When you open it, we record when, and the host and their co-hosts can see whether and when you first
-                and last opened it. Nobody else sees this.
+                and last opened it. A host&apos;s invitation and reminder emails hold a tiny image: when your email
+                app loads it, we record the first time, and the host and co-hosts see that you opened the email. Our
+                email provider tells us whether the email was delivered or bounced, and they see that too. If the
+                host&apos;s emails to your address bounce twice in a row, we stop sending them there, unless the host
+                chooses to keep trying. Nobody else sees this. Turning off images in your email app stops the image
+                from loading.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Comments.</strong> If the host allows comments, what
@@ -610,8 +620,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               Our email service, Resend, records when one of our emails is opened and which of its links are
               clicked. It does this with a tiny image in the email, and by sending links through its own address on
-              the way to where they go. Your email app may block the image. We look at this only to check that our
-              emails arrive and work, never for advertising.
+              the way to where they go. Your email app may block the image. We look at this to check that our
+              emails arrive and work, never for advertising. For an event&apos;s invitations and reminders, we also
+              show the host and their co-hosts whether each guest&apos;s email was delivered, bounced or opened.
             </P>
           </Section>
 

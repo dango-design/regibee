@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown, CookingPot, PartyPopper } from "lucide-react";
+import { Ban, Check, ChevronDown } from "lucide-react";
 import {
   BACKDROPS,
   BODY_FONTS,
@@ -9,17 +9,26 @@ import {
   CARD_SHAPES,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
-  INVITATION_STYLES,
+  EVENT_ICONS,
+  SECTION_BORDERS,
+  SECTION_LAYOUTS,
+  SECTION_OPACITY_STEP,
+  STYLES_SHOWN,
   TITLE_FONTS,
+  bandIcon,
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
+  matchingStyle,
+  stylesFor,
+  withStyle,
   type EventDesign,
 } from "@/lib/event-design";
-import { BACKDROP_FILL, backdropVars, bandFrameLines, bandShapeClass } from "@/lib/invitation-style";
+import { BACKDROP_FILL, SECTION_CARD, backdropVars, bandFrameLines, bandShapeClass, sectionSurface } from "@/lib/invitation-style";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { eventPatternMaskStyle, eventPatternStyle } from "@/lib/event-band-style";
-import { eventTheme, eventTypeLabel, type EventType } from "@/lib/events";
+import { eventTheme, type EventType } from "@/lib/events";
+import { eventIconComponent } from "@/lib/event-icons";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
@@ -38,13 +47,6 @@ export interface InvitationDesign {
 const chip =
   "cursor-pointer rounded-xl ring-1 transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid";
 
-/** The ready-made style the design is, if it's one of them. */
-function styleOf(value: InvitationDesign) {
-  return INVITATION_STYLES.find(
-    (style) => value.color === style.color && value.pattern === style.pattern && value.font === style.font,
-  );
-}
-
 /** Nothing picked yet: the occasion's color, dots and the site's font, and none of the rest. */
 function isDefault(value: InvitationDesign, design: EventDesign) {
   return (
@@ -55,7 +57,11 @@ function isDefault(value: InvitationDesign, design: EventDesign) {
     design.shape === "rounded" &&
     design.frame === "none" &&
     design.bodyFont === DEFAULT_TITLE_FONT &&
-    design.countdown
+    design.countdown &&
+    !design.icon &&
+    design.sectionLayout === "cards" &&
+    design.sectionOpacity === 55 &&
+    design.sectionBorder === "light"
   );
 }
 
@@ -63,10 +69,49 @@ function isDefault(value: InvitationDesign, design: EventDesign) {
 function ShapeIcon({ shape, frame = "none" }: { shape: string; frame?: string }) {
   const corners =
     shape === "square" ? "rounded-none" : shape === "arch" ? "rounded-t-full rounded-b-sm" : "rounded-md";
+  const style = frame === "dashed" ? "border-dashed" : frame === "dotted" ? "border-2 border-dotted" : "";
   return (
     <span aria-hidden="true" className={cx("relative block h-7 w-6 bg-current opacity-60", corners)}>
-      {frame !== "none" && <span className={cx("absolute inset-1 border border-white", corners)} />}
+      {frame !== "none" && <span className={cx("absolute inset-1 border border-white", style, corners)} />}
       {frame === "double" && <span className={cx("absolute inset-[7px] border border-white", corners)} />}
+    </span>
+  );
+}
+
+/** A small picture of the sections' layout, for its chip: two cards, or one sheet with a line. */
+function LayoutIcon({ layout }: { layout: string }) {
+  if (layout === "sheet") {
+    return (
+      <span aria-hidden="true" className="flex h-7 w-6 flex-col justify-center rounded-md bg-current/60">
+        <span className="block h-px w-full bg-white" />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden="true" className="flex h-7 w-6 flex-col gap-1">
+      <span className="block flex-1 rounded-sm bg-current/60" />
+      <span className="block flex-1 rounded-sm bg-current/60" />
+    </span>
+  );
+}
+
+/** Two sections with placeholder lines, drawn in the host's layout, for the preview. */
+function PreviewSections({ design }: { design: EventDesign }) {
+  const surface = sectionSurface(design);
+  if (!surface) return null;
+  const card = (key: string, widths: string[]) => (
+    <span key={key} className={cx(SECTION_CARD, "flex flex-col gap-1.5 rounded-xl")}>
+      {widths.map((w) => (
+        <span key={w} className={cx("block h-1.5 rounded-full bg-quaternary", w)} />
+      ))}
+    </span>
+  );
+  return (
+    <span className={cx("mt-3 [&_.invitation-card]:p-3! sm:[&_.invitation-card]:p-3!", surface.inner && "block", surface.outer, "gap-3!")} style={surface.style}>
+      <span className={surface.inner || "contents"}>
+        {card("a", ["w-2/3", "w-1/2"])}
+        {card("b", ["w-1/2", "w-3/4"])}
+      </span>
     </span>
   );
 }
@@ -74,7 +119,8 @@ function ShapeIcon({ shape, frame = "none" }: { shape: string; frame?: string })
 /**
  * The invitation's look in the event form, as one section: a preview of the
  * invitation's top, ready-made styles, and Customize, which opens the color,
- * the pattern on the band and the font of the name. A style sets all three.
+ * the pattern, the fonts, the band's shape and frame, the background and the
+ * countdown. A style sets all of them but the countdown.
  * The phone app's version is mobile/src/components/event/invitation-design-field.tsx.
  */
 export function InvitationDesignField({
@@ -98,7 +144,15 @@ export function InvitationDesignField({
   hasPicture: boolean;
 }) {
   // A design of the host's own starts with Customize open, so they see what they picked.
-  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value, design));
+  const chosenStyle = matchingStyle(value, design);
+  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
+  // The styles that suit the event come first. The rest wait behind "More
+  // styles", unless the chosen one is among them.
+  const styles = stylesFor(eventType);
+  const [allStyles, setAllStyles] = useState(
+    () => Boolean(chosenStyle) && styles.indexOf(chosenStyle!) >= STYLES_SHOWN,
+  );
+  const shownStyles = allStyles ? styles : styles.slice(0, STYLES_SHOWN);
   const color = normalizeThemeColor(value.color);
   const fill = color ? hostColorVars(themeColors(color)) : undefined;
   const theme = eventTheme(eventType);
@@ -106,7 +160,8 @@ export function InvitationDesignField({
   const ink = color ? HOST_INK : theme.icon;
   const patterns = eventPatternsFor(eventType);
   const pattern = eventPatternStyle(eventPattern(value.pattern).id);
-  const BandIcon = eventType === "meal_train" ? CookingPot : PartyPopper;
+  const iconId = bandIcon(design, eventType);
+  const BandIcon = iconId ? eventIconComponent(iconId) : null;
   const backdrop = eventBackdrop(design, value.color, eventType);
   const bodyStyle = bodyFontStyle(design.bodyFont);
   const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
@@ -142,15 +197,11 @@ export function InvitationDesignField({
           <span key={line} aria-hidden="true" className={cx(line, ink)} style={fill} />
         ))}
         <span className="relative flex flex-col items-center gap-2">
-          <span className="flex size-10 items-center justify-center rounded-full bg-primary shadow-xs">
-            <BandIcon aria-hidden="true" className={cx("size-5", ink)} style={fill} />
-          </span>
-          <span
-            className={cx("text-xs font-semibold tracking-wide uppercase", color ? HOST_INK : theme.text)}
-            style={{ ...fill, ...bodyStyle }}
-          >
-            {eventTypeLabel(eventType)}
-          </span>
+          {BandIcon && (
+            <span className="flex size-10 items-center justify-center rounded-full bg-primary shadow-xs">
+              <BandIcon aria-hidden="true" className={cx("size-5", ink)} style={fill} />
+            </span>
+          )}
           {/* transform-gpu draws the name in its own layer, apart from the
               see-through pattern under it, so screenshots match from run to run. */}
           <span
@@ -164,18 +215,22 @@ export function InvitationDesignField({
           </span>
         </span>
       </div>
+      {backdrop && <PreviewSections design={design} />}
       </div>
 
       <div role="group" aria-label="Style" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {INVITATION_STYLES.map((style) => {
-          const selected = styleOf(value)?.id === style.id;
+        {shownStyles.map((style) => {
+          const selected = chosenStyle?.id === style.id;
           const stylePattern = eventPatternStyle(style.pattern, 0.6);
           return (
             <button
               key={style.id}
               type="button"
               aria-pressed={selected}
-              onClick={() => onChange({ color: style.color, pattern: style.pattern, font: style.font })}
+              onClick={() => {
+                onChange({ color: style.color, pattern: style.pattern, font: style.font });
+                onDesignChange(withStyle(design, style));
+              }}
               className={cx(chip, "relative overflow-hidden", selected ? "ring-2 ring-brand-solid" : "ring-secondary hover:ring-primary")}
             >
               <span
@@ -199,6 +254,16 @@ export function InvitationDesignField({
         })}
       </div>
 
+      {styles.length > STYLES_SHOWN && (
+        <button
+          type="button"
+          onClick={() => setAllStyles((all) => !all)}
+          className="-mt-2 inline-flex cursor-pointer items-center gap-1 self-start rounded-md text-sm font-semibold text-brand-tertiary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11"
+        >
+          {allStyles ? "Fewer styles" : "More styles"}
+        </button>
+      )}
+
       <button
         type="button"
         aria-expanded={customizing}
@@ -213,6 +278,39 @@ export function InvitationDesignField({
       {customizing && (
         <div id="invitation-customize" className="flex flex-col gap-5 rounded-xl border border-secondary p-4">
           <ThemeColorField value={value.color} onChange={(next) => onChange({ ...value, color: next })} />
+
+          <div role="group" aria-labelledby="invitation-icon-label" className="flex flex-col gap-2">
+            <p id="invitation-icon-label" className="text-sm font-medium text-secondary">
+              Icon
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[{ id: "none", label: "None" }, ...EVENT_ICONS].map((option) => {
+                const selected = (iconId ?? "none") === option.id;
+                const OptionIcon = option.id === "none" ? Ban : eventIconComponent(option.id);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={option.label}
+                    title={option.label}
+                    onClick={() => set({ icon: option.id })}
+                    className={cx(
+                      chip,
+                      "flex size-11 items-center justify-center",
+                      selected ? "bg-brand-primary ring-2 ring-brand-solid" : "ring-secondary hover:ring-primary",
+                    )}
+                  >
+                    <OptionIcon
+                      aria-hidden="true"
+                      className={cx("size-5", option.id === "none" ? "text-quaternary" : ink)}
+                      style={option.id === "none" ? undefined : fill}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div role="group" aria-labelledby="invitation-pattern-label" className="flex flex-col gap-2">
             <p id="invitation-pattern-label" className="text-sm font-medium text-secondary">
@@ -301,7 +399,7 @@ export function InvitationDesignField({
             </div>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="flex flex-col gap-5">
             <div role="group" aria-labelledby="invitation-shape-label" className="flex flex-col gap-2">
               <p id="invitation-shape-label" className="text-sm font-medium text-secondary">
                 Shape
@@ -365,7 +463,7 @@ export function InvitationDesignField({
             <p id="invitation-backdrop-label" className="text-sm font-medium text-secondary">
               Background
             </p>
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
               {BACKDROPS.map((option) => {
                 const selected = design.backdrop === option.id;
                 const colors = eventBackdrop({ backdrop: option.id }, value.color, eventType);
@@ -395,6 +493,86 @@ export function InvitationDesignField({
               })}
             </div>
           </div>
+
+          {design.backdrop !== "none" && (
+            <div className="flex flex-col gap-5 rounded-lg bg-secondary p-3">
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div role="group" aria-labelledby="invitation-layout-label" className="flex flex-col gap-2">
+                  <p id="invitation-layout-label" className="text-sm font-medium text-secondary">
+                    Sections
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {SECTION_LAYOUTS.map((layout) => {
+                      const selected = design.sectionLayout === layout.id;
+                      return (
+                        <button
+                          key={layout.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => set({ sectionLayout: layout.id })}
+                          className={cx(
+                            chip,
+                            "flex items-center gap-2 bg-primary px-3 py-1.5 text-sm font-medium max-sm:min-h-11",
+                            selected ? "bg-brand-primary text-primary ring-2 ring-brand-solid" : "text-secondary ring-secondary hover:ring-primary",
+                          )}
+                        >
+                          <span className={ink} style={fill}>
+                            <LayoutIcon layout={layout.id} />
+                          </span>
+                          {layout.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div role="group" aria-labelledby="invitation-border-label" className="flex flex-col gap-2">
+                  <p id="invitation-border-label" className="text-sm font-medium text-secondary">
+                    Border
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {SECTION_BORDERS.map((border) => {
+                      const selected = design.sectionBorder === border.id;
+                      return (
+                        <button
+                          key={border.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => set({ sectionBorder: border.id })}
+                          className={cx(
+                            chip,
+                            "bg-primary px-3 py-1.5 text-sm font-medium max-sm:min-h-11",
+                            selected ? "bg-brand-primary text-primary ring-2 ring-brand-solid" : "text-secondary ring-secondary hover:ring-primary",
+                          )}
+                        >
+                          {border.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="invitation-opacity" className="text-sm font-medium text-secondary">
+                    Opacity
+                  </label>
+                  <span className="text-sm text-tertiary tabular-nums">{design.sectionOpacity}%</span>
+                </div>
+                <input
+                  id="invitation-opacity"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={SECTION_OPACITY_STEP}
+                  value={design.sectionOpacity}
+                  onChange={(event) => set({ sectionOpacity: Number(event.target.value) })}
+                  className="h-11 w-full cursor-pointer accent-brand-600 dark:accent-brand-300"
+                />
+              </div>
+            </div>
+          )}
 
           <Checkbox
             isSelected={design.countdown}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countsAsOpen, isLinkPreview, seenState } from "./guest-opens.ts";
+import { countsAsOpen, guestTimeline, isLinkPreview, seenCounts, seenState } from "./guest-opens.ts";
 
 const at = "2027-03-01T10:00:00Z";
 
@@ -13,6 +13,71 @@ test("a guest who hasn't replied shows whether they opened their link", () => {
 test("a guest nobody sent the invitation shows nothing, unless they opened a link anyway", () => {
   assert.equal(seenState({ rsvp_status: "pending", invited_at: null, first_opened_at: null }), null);
   assert.equal(seenState({ rsvp_status: "pending", invited_at: null, first_opened_at: at }), "opened");
+});
+
+test("a guest who hasn't replied shows how far the email got", () => {
+  const sent = { rsvp_status: "pending", invited_at: at, first_opened_at: null };
+  assert.equal(seenState({ ...sent, email_delivered_at: at }), "delivered");
+  assert.equal(seenState({ ...sent, email_delivered_at: at, email_opened_at: at }), "email_opened");
+  assert.equal(seenState({ ...sent, email_bounced_at: at }), "bounced");
+});
+
+test("viewing the invitation beats what the email says, and a bounce beats an open", () => {
+  const sent = { rsvp_status: "pending", invited_at: at };
+  assert.equal(seenState({ ...sent, email_bounced_at: at, first_opened_at: at }), "opened");
+  assert.equal(seenState({ ...sent, email_opened_at: at, first_opened_at: at }), "opened");
+  assert.equal(seenState({ ...sent, email_opened_at: at, email_bounced_at: at }), "bounced");
+});
+
+test("a guest nobody sent the invitation shows nothing, whatever the email columns say", () => {
+  assert.equal(seenState({ rsvp_status: "pending", invited_at: null, email_delivered_at: at }), null);
+});
+
+test("seenCounts counts each guest who hasn't replied once", () => {
+  const counts = seenCounts([
+    { rsvp_status: "pending", invited_at: at, first_opened_at: at },
+    { rsvp_status: "pending", invited_at: at, email_opened_at: at },
+    { rsvp_status: "pending", invited_at: at, email_bounced_at: at },
+    { rsvp_status: "pending", invited_at: at },
+    { rsvp_status: "yes", invited_at: at, first_opened_at: at },
+  ]);
+  assert.deepEqual(counts, { opened: 1, email_opened: 1, delivered: 0, not_opened: 1, bounced: 1 });
+});
+
+test("guestTimeline lists every step with its time, oldest first", () => {
+  const steps = guestTimeline({
+    rsvp_status: "yes",
+    invited_at: "2027-03-01T10:00:00Z",
+    email_delivered_at: "2027-03-01T10:01:00Z",
+    email_opened_at: "2027-03-02T08:00:00Z",
+    first_opened_at: "2027-03-02T08:05:00Z",
+    responded_at: "2027-03-02T08:10:00Z",
+    reminded_at: null,
+  });
+  assert.deepEqual(
+    steps.map((s) => s.label),
+    ["Invited", "Delivered", "Opened email", "Viewed invite", "Replied"],
+  );
+});
+
+test("guestTimeline says how many times in a row the email bounced", () => {
+  const label = (bounces: number | null) =>
+    guestTimeline({ rsvp_status: "pending", invited_at: null, email_bounced_at: at, email_bounces: bounces })[0].label;
+  assert.equal(label(null), "Email bounced");
+  assert.equal(label(1), "Email bounced");
+  assert.equal(label(2), "Email bounced twice");
+  assert.equal(label(4), "Email bounced 4 times");
+});
+
+test("guestTimeline leaves out the reply while a guest hasn't replied, and says how a guest from the event link came", () => {
+  assert.deepEqual(
+    guestTimeline({ rsvp_status: "pending", invited_at: at, responded_at: at }).map((s) => s.label),
+    ["Invited"],
+  );
+  assert.deepEqual(
+    guestTimeline({ rsvp_status: "yes", invited_at: null, added_by_guest: true, responded_at: at }).map((s) => s.label),
+    ["RSVPed from the event link"],
+  );
 });
 
 test("a guest who replied shows their answer, not whether they opened it", () => {

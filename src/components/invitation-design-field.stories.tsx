@@ -53,7 +53,11 @@ export const Customizing: Story = {
   },
 };
 
-/** The band's shape and frame, the font of its other words and the background, which the preview shows. */
+/**
+ * The band's icon, shape and frame, the font of its other words and the
+ * background. On a background the sections' layout, border and opacity show
+ * too. The preview shows all of it.
+ */
 export const CustomizingShapeAndBackground: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -61,12 +65,46 @@ export const CustomizingShapeAndBackground: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Customize" }));
     await userEvent.click(within(canvas.getByRole("group", { name: "Shape" })).getByRole("button", { name: "Arch" }));
     await userEvent.click(within(canvas.getByRole("group", { name: "Frame" })).getByRole("button", { name: "Double" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Icon" })).getByRole("button", { name: "Music" }));
+    // Without a background, the sections keep their own look and have no settings.
+    await expect(canvas.queryByRole("group", { name: "Sections" })).toBeNull();
     await userEvent.click(within(canvas.getByRole("group", { name: "Background" })).getByRole("button", { name: "Match" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Sections" })).getByRole("button", { name: "Sheet" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Border" })).getByRole("button", { name: "Shadow" }));
+    await expect(canvas.getByRole("slider", { name: "Opacity" })).toHaveValue("55");
     const bodyFonts = within(canvas.getByRole("group", { name: "Font for the other words" }));
     await userEvent.click(bodyFonts.getByRole("button", { name: "Classic" }));
     await expect(bodyFonts.queryByRole("button", { name: "Script" })).toBeNull();
-    // The style stays picked: it sets the color, the pattern and the name's font.
-    await expect(canvas.getByRole("button", { name: "Garden party" })).toHaveAttribute("aria-pressed", "true");
+    // A style sets the whole look, so changing the shape leaves it.
+    await expect(canvas.getByRole("button", { name: "Garden party" })).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+/**
+ * A potluck: Picnic, the style that suits it, comes first. More styles shows
+ * the rest. A style sets the frame, the background and the other words' font
+ * too.
+ */
+export const PotluckStyles: Story = {
+  args: { eventType: "potluck", title: "Friendsgiving Potluck" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const styles = within(canvas.getByRole("group", { name: "Style" }));
+    await expect(styles.getAllByRole("button")[0]).toHaveAccessibleName("Picnic");
+    await expect(styles.queryByRole("button", { name: "Spooky" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "More styles" }));
+    await expect(styles.getByRole("button", { name: "Spooky" })).toBeInTheDocument();
+    await userEvent.click(styles.getByRole("button", { name: "Picnic" }));
+    await expect(styles.getByRole("button", { name: "Picnic" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(canvas.getByRole("button", { name: "Customize" }));
+    await expect(within(canvas.getByRole("group", { name: "Frame" })).getByRole("button", { name: "Dashed" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(within(canvas.getByRole("group", { name: "Pattern" })).getByRole("button", { name: "Gingham" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   },
 };
 

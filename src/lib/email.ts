@@ -1,3 +1,5 @@
+import { guestEmailTags, invitationTags, openPixelUrl, withOpenPixel } from "./email-tracking";
+import { withoutStopped } from "./email-bounces-server";
 import { getMailer, sendEmail } from "./mailer";
 import { eventIcs } from "./event-ics";
 import { parseGiftEmails, type GiftEmails } from "./gift-emails";
@@ -984,6 +986,17 @@ function fromHost(hostName: string): string {
 // Resend takes up to 100 emails in one batch request.
 const BATCH_SIZE = 100;
 
+type BounceEvent = Pick<EventDetails, "id" | "retry_bounced_emails">;
+
+/**
+ * Whether Regibee still emails this guest address for the event. After it
+ * bounced twice in a row, it doesn't, unless the host chose to keep trying
+ * (src/lib/email-bounces.ts).
+ */
+async function stillEmailed(event: BounceEvent, email: string): Promise<boolean> {
+  return (await withoutStopped(event, [email], (e) => e)).length > 0;
+}
+
 /**
  * Emails invitations (or reminders) to guests, in batches. Returns the tokens
  * of the guests whose emails Resend accepted, so the caller marks only those
@@ -996,7 +1009,7 @@ export async function sendEventInvitations(opts: {
   signupTitle?: string | null;
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token: string }[];
+  guests: { id: string; name: string; email: string; token: string }[];
   reminder?: boolean;
   /** For a reminder: the host's own note, shown first. */
   note?: string | null;
@@ -1011,9 +1024,13 @@ export async function sendEventInvitations(opts: {
     ? `Reminder: will you be at ${opts.event.title}?`
     : `You're invited: ${opts.event.title}`;
   const sentTokens: string[] = [];
+  // An address that bounced too often is skipped, and its guest isn't
+  // marked as invited or reminded. Callers leave these out first, so their
+  // counts are right; this catches anything that slips past.
+  const guests = await withoutStopped(opts.event, opts.guests, (g) => g.email);
 
-  for (let start = 0; start < opts.guests.length; start += BATCH_SIZE) {
-    const chunk = opts.guests.slice(start, start + BATCH_SIZE);
+  for (let start = 0; start < guests.length; start += BATCH_SIZE) {
+    const chunk = guests.slice(start, start + BATCH_SIZE);
     try {
       const { error } = await getMailer().sendBatch(
         chunk.map((guest) => ({
@@ -1021,15 +1038,21 @@ export async function sendEventInvitations(opts: {
           to: TEST_RECIPIENT_OVERRIDE || guest.email,
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
           subject,
-          html: eventInvitationHtml({
-            guestName: guest.name,
-            hostName: opts.hostName,
-            event: details,
-            message: opts.event.message,
-            rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-            reminder: opts.reminder,
-            note: opts.reminder ? opts.note : null,
-          }),
+          // The image records when the guest's email app opens it, and the
+          // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
+          html: withOpenPixel(
+            eventInvitationHtml({
+              guestName: guest.name,
+              hostName: opts.hostName,
+              event: details,
+              message: opts.event.message,
+              rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
+              reminder: opts.reminder,
+              note: opts.reminder ? opts.note : null,
+            }),
+            openPixelUrl(siteUrl(), guest.id),
+          ),
+          tags: invitationTags(guest.id),
         })),
       );
       if (error) {
@@ -1064,6 +1087,7 @@ export async function confirmRsvpToGuest(opts: {
   answers?: { label: string; value: string }[];
 } & Limited) {
   try {
+    if (!(await stillEmailed(opts.event, opts.guest.email))) return;
     if ((await allowedCount(opts.allow, 1)) < 1) return;
     // A meal train's address goes only to people who signed up for a day.
     const event = withAddressFor(opts.event, (opts.signups?.claims.length ?? 0) > 0);
@@ -1095,6 +1119,7 @@ export async function confirmRsvpToGuest(opts: {
         signups: opts.signups?.claims ?? [],
         answers: opts.answers,
       }),
+      tags: guestEmailTags(opts.event.id),
       // The event as a calendar file: one tap adds it in Apple Mail and Outlook.
       ...(ics ? { attachments: [{ filename: "invite.ics", content: ics, contentType: "text/calendar; charset=utf-8" }] } : {}),
     });
@@ -1189,6 +1214,7 @@ export async function notifyWaitlistAdmitted(opts: {
   partySize: number;
 } & Limited) {
   try {
+    if (!(await stillEmailed(opts.event, opts.guest.email))) return;
     if ((await allowedCount(opts.allow, 1)) < 1) return;
     // A meal train's helpers sign up for days, and the address goes with
     // those. A waitlisted helper hasn't got a day yet, so it stays out.
@@ -1198,6 +1224,7 @@ export async function notifyWaitlistAdmitted(opts: {
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
       subject: `You're in: ${opts.event.title}`,
+      tags: guestEmailTags(opts.event.id),
       html: waitlistAdmittedHtml({
         guestName: opts.guest.name,
         partySize: opts.partySize,
@@ -1286,6 +1313,7 @@ export async function notifyJoinApproved(opts: {
   partySize: number;
 } & Limited) {
   try {
+    if (!(await stillEmailed(opts.event, opts.guest.email))) return;
     if ((await allowedCount(opts.allow, 1)) < 1) return;
     // A meal train's helpers haven't picked a day yet, so its address stays out.
     const event = withAddressFor(opts.event, false);
@@ -1296,6 +1324,7 @@ export async function notifyJoinApproved(opts: {
       to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
       subject:
         opts.status === "waitlist" ? `You're on the waitlist for ${opts.event.title}` : `You're in: ${opts.event.title}`,
+      tags: guestEmailTags(opts.event.id),
       html: joinRequestApprovedHtml({
         guestName: opts.guest.name,
         status: opts.status,
@@ -1314,15 +1343,17 @@ export async function notifyJoinApproved(opts: {
 
 /** Tells someone who asked to join that a host declined. Says nothing about the event's details. */
 export async function notifyJoinDeclined(opts: {
-  event: Pick<EventDetails, "title">;
+  event: Pick<EventDetails, "id" | "title" | "retry_bounced_emails">;
   guest: { name: string; email: string };
 } & Limited) {
   try {
+    if (!(await stillEmailed(opts.event, opts.guest.email))) return;
     if ((await allowedCount(opts.allow, 1)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
       subject: `Your request to join ${opts.event.title}`,
+      tags: guestEmailTags(opts.event.id),
       html: joinRequestDeclinedHtml({ guestName: opts.guest.name, eventTitle: opts.event.title }),
     });
   } catch (err) {
@@ -1336,12 +1367,14 @@ type GuestEmail = { to: string; subject: string; html: string };
 
 /**
  * Sends one email per guest, in batches, from the host's name. Returns how
- * many Resend accepted, and an error to show when a batch failed.
+ * many Resend accepted, and an error to show when a batch failed. Addresses
+ * that bounced too often are left out (src/lib/email-bounces.ts).
  */
 async function sendGuestEmails(
-  emails: GuestEmail[],
-  opts: { hostName: string; replyTo: string | null },
+  allEmails: GuestEmail[],
+  opts: { hostName: string; replyTo: string | null; event: BounceEvent },
 ): Promise<{ sent: number; error: string | null }> {
+  const emails = await withoutStopped(opts.event, allEmails, (e) => e.to);
   let sent = 0;
   for (let start = 0; start < emails.length; start += BATCH_SIZE) {
     const chunk = emails.slice(start, start + BATCH_SIZE);
@@ -1353,6 +1386,7 @@ async function sendGuestEmails(
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
           subject: email.subject,
           html: email.html,
+          tags: guestEmailTags(opts.event.id),
         })),
       );
       if (error) {
@@ -1444,7 +1478,7 @@ export async function sendEventChangeEmails(opts: {
       }),
     });
   }
-  return sendGuestEmails(emails, opts);
+  return sendGuestEmails(emails, { ...opts, event: opts.after });
 }
 
 /**
@@ -1502,7 +1536,7 @@ export async function sendDayBeforeReminders(opts: {
         }),
       };
     }),
-    { hostName: opts.hostName, replyTo: opts.replyTo },
+    { hostName: opts.hostName, replyTo: opts.replyTo, event: opts.event },
   );
   return sent;
 }

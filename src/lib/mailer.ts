@@ -20,6 +20,12 @@ export interface Email {
   attachments?: EmailAttachment[];
   /** Extra headers, like List-Unsubscribe. */
   headers?: Record<string, string>;
+  /**
+   * Resend tags. Resend sends them back with each webhook event, so an
+   * invitation's delivery can be matched to its guest (src/lib/email-tracking.ts).
+   * Mailpit doesn't use them.
+   */
+  tags?: { name: string; value: string }[];
 }
 
 /** The email in the shape Resend's API takes. */
@@ -63,7 +69,7 @@ function mailpitAddress(address: string): { Name: string; Email: string } {
 }
 
 function mailpitMailer(baseUrl: string): Mailer {
-  const send: Mailer["send"] = async (email) => {
+  const send: Mailer["send"] = async ({ tags: _tags, ...email }) => {
     const response = await fetch(`${baseUrl}/api/v1/send`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

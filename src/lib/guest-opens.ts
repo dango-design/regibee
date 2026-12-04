@@ -1,40 +1,115 @@
-// Whether a guest has opened their own invitation link. loadInvitationPage
-// (src/lib/invitation-page.ts) records the first and the latest time, in
-// event_guests.first_opened_at and last_opened_at, through
-// src/lib/guest-opens-server.ts. The host's guest list shows it for guests
-// who haven't replied, on the website and in the phone app. Only hosts see
-// it, and it never goes to analytics.
+// How far a guest has got with their invitation, for the host's guest list:
+// the email delivered or bounced, the email opened, the invitation link
+// opened, then the reply. Only hosts see it, on the website and in the phone
+// app, and it never goes to analytics.
 //
-// Opening means loading the page: no email tracking pixels. A text invite
-// counts as opened only when the guest opens the link. The preview a
-// messaging app makes of the link, on the host's phone or the guest's, isn't
-// an open (isLinkPreview).
+// - Opening the link: loadInvitationPage (src/lib/invitation-page.ts) records
+//   the first and the latest time, in event_guests.first_opened_at and
+//   last_opened_at, through src/lib/guest-opens-server.ts. A text invite
+//   counts as opened only when the guest opens the link. The preview a
+//   messaging app makes of the link, on the host's phone or the guest's,
+//   isn't an open (isLinkPreview).
+// - Delivered and bounced: Resend's webhook, through
+//   src/lib/email-tracking-server.ts (email_delivered_at, email_bounced_at).
+// - Opening the email: a 1x1 image in invitations and reminders
+//   (email_opened_at, src/lib/email-tracking.ts). Some email apps load every
+//   image when the email arrives, so it's a hint, not proof.
 //
 // This file has no imports, so the browser, the server, the phone app and
 // tests can all use it.
 
-/** How a guest who hasn't replied stands: opened their link, or was sent it and hasn't. */
-export type SeenState = "opened" | "not_opened";
+/** How a guest who hasn't replied stands, furthest along first. */
+export type SeenState = "opened" | "email_opened" | "delivered" | "not_opened" | "bounced";
+
+/** The states in the order the guest list's filters show them. */
+export const SEEN_STATES: SeenState[] = ["opened", "email_opened", "delivered", "not_opened", "bounced"];
 
 export const SEEN_LABELS: Record<SeenState, string> = {
-  opened: "Opened",
+  opened: "Viewed invite",
+  email_opened: "Opened email",
+  delivered: "Delivered",
   not_opened: "Not opened yet",
+  bounced: "Email bounced",
 };
 
-/**
- * "Opened" or "Not opened yet" for a guest who hasn't replied, or null for
- * anyone else. A guest who replied has opened it. A guest nobody has sent the
- * invitation to yet has nothing to open, unless they opened a link the host
- * handed them some other way.
- */
-export function seenState(guest: {
+/** Said wherever a host sees "Opened email", since it can be wrong. */
+export const EMAIL_OPEN_HINT = "Some email apps open every email on their own, so this can show before the guest reads it.";
+
+export interface GuestProgress {
   rsvp_status: string;
   invited_at: string | null;
+  reminded_at?: string | null;
+  responded_at?: string | null;
+  added_by_guest?: boolean;
   first_opened_at?: string | null;
-}): SeenState | null {
+  last_opened_at?: string | null;
+  email_delivered_at?: string | null;
+  email_bounced_at?: string | null;
+  email_opened_at?: string | null;
+  /** Emails to the address that bounced in a row (src/lib/email-bounces.ts). */
+  email_bounces?: number | null;
+}
+
+/**
+ * Where a guest who hasn't replied stands, or null for anyone else. A guest
+ * who replied has opened it. A guest nobody has sent the invitation to yet
+ * has nothing to open, unless they opened a link the host handed them some
+ * other way. Viewing the invitation beats everything the email says. A
+ * bounce comes next, since the host has to fix the address.
+ */
+export function seenState(guest: GuestProgress): SeenState | null {
   if (guest.rsvp_status !== "pending") return null;
   if (guest.first_opened_at) return "opened";
-  return guest.invited_at ? "not_opened" : null;
+  if (!guest.invited_at) return null;
+  if (guest.email_bounced_at) return "bounced";
+  if (guest.email_opened_at) return "email_opened";
+  if (guest.email_delivered_at) return "delivered";
+  return "not_opened";
+}
+
+/** How many guests are in each state, for the filters. */
+export function seenCounts(guests: GuestProgress[]): Record<SeenState, number> {
+  const counts: Record<SeenState, number> = { opened: 0, email_opened: 0, delivered: 0, not_opened: 0, bounced: 0 };
+  for (const guest of guests) {
+    const state = seenState(guest);
+    if (state) counts[state] += 1;
+  }
+  return counts;
+}
+
+export interface GuestStep {
+  label: string;
+  at: string;
+}
+
+/**
+ * Everything that has happened with a guest's invitation, oldest first:
+ * invited, reminded, delivered or bounced, opened the email, viewed the
+ * invitation and replied. Each step shows once, with its time.
+ */
+/** "Email bounced", or "Email bounced twice" once it has bounced more than once in a row. */
+function bouncedLabel(bounces: number | null | undefined): string {
+  if (!bounces || bounces < 2) return "Email bounced";
+  return `Email bounced ${bounces === 2 ? "twice" : `${bounces} times`}`;
+}
+
+export function guestTimeline(guest: GuestProgress): GuestStep[] {
+  const steps: (GuestStep | null)[] = [
+    guest.added_by_guest ? null : step("Invited", guest.invited_at),
+    step("Reminded", guest.reminded_at),
+    step("Delivered", guest.email_delivered_at),
+    step(bouncedLabel(guest.email_bounces), guest.email_bounced_at),
+    step("Opened email", guest.email_opened_at),
+    step("Viewed invite", guest.first_opened_at),
+    guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at),
+  ];
+  return steps
+    .filter((s): s is GuestStep => s !== null)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+function step(label: string, at: string | null | undefined): GuestStep | null {
+  return at && Number.isFinite(Date.parse(at)) ? { label, at } : null;
 }
 
 /**

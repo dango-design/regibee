@@ -51,6 +51,7 @@ import {
 import { partyLimitFor } from "@/lib/event-rsvp-rules";
 import { canEmail, emailLabel } from "@/lib/guest-emails";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
+import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
@@ -68,7 +69,7 @@ import {
   remindableGuests,
   unremindableGuests,
 } from "@/lib/event-updates";
-import { SEEN_LABELS, seenState, type SeenState } from "@/lib/guest-opens";
+import { EMAIL_OPEN_HINT, SEEN_LABELS, SEEN_STATES, guestTimeline, seenCounts as countSeen, seenState, type SeenState } from "@/lib/guest-opens";
 import { deleteGuestTag, renameGuestTag, tagGuests, untagGuests } from "@/lib/actions/guest-tags";
 import {
   ALL_TAGS,
@@ -199,6 +200,37 @@ function formatShortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+// The further a guest got, the stronger the pill. A bounce needs the host to
+// fix the address, so it stands out.
+const SEEN_STYLES: Record<SeenState, string> = {
+  opened: "bg-secondary text-secondary",
+  email_opened: "bg-secondary text-tertiary",
+  delivered: "text-tertiary ring-1 ring-inset ring-secondary",
+  not_opened: "text-tertiary ring-1 ring-inset ring-secondary",
+  bounced: "bg-error-primary text-error-primary",
+};
+
+/**
+ * Everything that has happened with the guest's invitation, in one line:
+ * "Invited Dec 1 · Delivered Dec 1 · Opened email Dec 2 · Viewed invite Dec 2".
+ */
+function guestSteps(guest: EventGuest): string {
+  const steps = guestTimeline(guest).map((step) => `${step.label} ${formatShortDate(step.at)}`);
+  if (steps.length === 0) return guest.invited_at ? "No reply yet" : "Not invited yet";
+  return guest.rsvp_status === "pending" ? `${steps.join(" · ")} · No reply yet` : steps.join(" · ");
+}
+
+/** The pill's tooltip: every step so far with its date, and the open hint where it applies. */
+function seenTitle(guest: EventGuest, state: SeenState): string | undefined {
+  const steps = guestTimeline(guest).map((step) => `${step.label} ${formatShortDate(step.at)}`);
+  if (guest.first_opened_at && guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)) {
+    steps.push(`Last viewed ${formatShortDate(guest.last_opened_at)}`);
+  }
+  if (state === "email_opened") steps.push(EMAIL_OPEN_HINT);
+  if (state === "bounced") steps.push(bounceNote(guest) ?? "Check the email address, then send it again.");
+  return steps.length > 0 ? steps.join("\n") : undefined;
+}
+
 function Stat({ label, value, detail }: { label: string; value: number; detail?: string }) {
   return (
     <Card className="py-0">
@@ -246,8 +278,11 @@ function downloadCsv(
       ...questions.map((q) => q.label),
       "Note",
       "Invited",
-      "Opened",
-      "Last opened",
+      "Delivered",
+      "Email bounced",
+      "Opened email",
+      "Viewed invite",
+      "Last viewed",
     ],
     ...guests.map((g) => [
       g.name,
@@ -263,9 +298,9 @@ function downloadCsv(
         return Array.isArray(answer) ? answer.filter(Boolean).join("; ") : (answer ?? "");
       }),
       g.rsvp_note,
-      g.invited_at ? new Date(g.invited_at).toISOString().slice(0, 10) : "",
-      g.first_opened_at ? new Date(g.first_opened_at).toISOString().slice(0, 10) : "",
-      g.last_opened_at ? new Date(g.last_opened_at).toISOString().slice(0, 10) : "",
+      ...[g.invited_at, g.email_delivered_at, g.email_bounced_at, g.email_opened_at, g.first_opened_at, g.last_opened_at].map(
+        (at) => (at ? new Date(at).toISOString().slice(0, 10) : ""),
+      ),
     ]),
   ];
   const blob = new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\n")], { type: "text/csv" });
@@ -320,7 +355,7 @@ export function EventGuestManager({
   const tagged = guestsWithTag(guests, tagFilter);
   const summary = summarizeRsvps(tagged);
   const allSummary = summarizeRsvps(guests);
-  // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
+  // Under "No reply": how far each guest got with the invitation (src/lib/guest-opens.ts).
   const [seen, setSeen] = useState<"all" | SeenState>("all");
   const [reminding, setReminding] = useState(false);
   const [messaging, setMessaging] = useState<{ id: string; name: string } | null>(null);
@@ -345,9 +380,12 @@ export function EventGuestManager({
   // Matches sendEventInvites: guests who already replied, including people
   // who added themselves from the event link, don't need the invitation. A
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
-  const uninvited = guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending");
+  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  const emailable = (g: EventGuest) => canEmail(g) && !g.email_stopped;
+  const uninvited = guests.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
   // Matches sendEventReminders (src/lib/event-updates.ts).
-  const remindable = remindableGuests(guests, now, canEmail);
+  const remindable = remindableGuests(guests, now, emailable);
+  const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
   const unremindable = unremindableGuests(guests, canEmail).length;
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
@@ -356,12 +394,9 @@ export function EventGuestManager({
   const shown = (filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter)).filter(
     (g) => filter !== "pending" || seen === "all" || seenState(g) === seen,
   );
-  // Who opened their link, among the guests the tag filter shows.
-  const seenCounts = { opened: 0, not_opened: 0 };
-  for (const g of tagged) {
-    const state = seenState(g);
-    if (state) seenCounts[state] += 1;
-  }
+  // How far each guest got, among the guests the tag filter shows.
+  const seenCounts = countSeen(tagged);
+  const seenTotal = SEEN_STATES.reduce((sum, state) => sum + seenCounts[state], 0);
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const filteringTag = tagFilter === ALL_TAGS || tagFilter === "none" ? null : (tags.find((t) => t.id === tagFilter) ?? null);
   const editingGuest = guests.find((g) => g.id === editingId) ?? null;
@@ -839,9 +874,9 @@ export function EventGuestManager({
           </div>
         )}
 
-        {filter === "pending" && seenCounts.opened + seenCounts.not_opened > 0 && (
-          <div role="group" aria-label="Opened their link" className="mt-2 flex flex-wrap gap-2">
-            {(["all", "opened", "not_opened"] as const).map((value) => (
+        {filter === "pending" && seenTotal > 0 && (
+          <div role="group" aria-label="How far they got" className="mt-2 flex flex-wrap gap-2">
+            {(["all", ...SEEN_STATES.filter((state) => seenCounts[state] > 0 || seen === state)] as const).map((value) => (
               <button
                 key={value}
                 type="button"
@@ -985,6 +1020,7 @@ export function EventGuestManager({
         <RemindDialog
           count={remindable.length}
           withoutEmail={unremindable}
+          stopped={remindStopped}
           replyToEmail={replyToEmail}
           onSend={async (note) => {
             const result = await actions.sendReminders(eventId, { note });
@@ -1115,21 +1151,10 @@ function GuestRow({
           </span>
           {opened && (
             <span
-              className={cx(
-                "rounded-full px-2 py-0.5 text-xs font-medium",
-                opened === "opened" ? "bg-secondary text-secondary" : "text-tertiary ring-1 ring-inset ring-secondary",
-              )}
-              title={
-                opened === "opened" && guest.first_opened_at
-                  ? `First opened ${formatShortDate(guest.first_opened_at)}${
-                      guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)
-                        ? `, last ${formatShortDate(guest.last_opened_at)}`
-                        : ""
-                    }`
-                  : undefined
-              }
+              className={cx("rounded-full px-2 py-0.5 text-xs font-medium", SEEN_STYLES[opened])}
+              title={seenTitle(guest, opened)}
             >
-              {SEEN_LABELS[opened]}
+              {opened === "bounced" && guest.email_stopped ? STOPPED_LABEL : SEEN_LABELS[opened]}
             </span>
           )}
           {hasExchange && guest.in_exchange && (
@@ -1204,6 +1229,7 @@ function GuestRow({
 function RemindDialog({
   count,
   withoutEmail,
+  stopped = 0,
   replyToEmail,
   onSend,
   onClose,
@@ -1211,6 +1237,8 @@ function RemindDialog({
   count: number;
   /** Invited guests who haven't replied and have no email address. */
   withoutEmail: number;
+  /** Guests who'd get it, but whose address Regibee stopped emailing after it bounced. */
+  stopped?: number;
   replyToEmail: string | null;
   /** Sends it, and returns an error to show or null. */
   onSend: (note: string) => Promise<string | null>;
@@ -1254,6 +1282,7 @@ function RemindDialog({
               instead.
             </p>
           )}
+          {stopped > 0 && <p className="text-sm text-tertiary">{stoppedNotice(stopped)}</p>}
           {error && (
             <p role="alert" className="text-sm text-error-primary">
               {error}
@@ -1552,13 +1581,9 @@ function GuestDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{guest.name}</DialogTitle>
-          <DialogDescription>
-            {guest.responded_at
-              ? `Replied ${formatShortDate(guest.responded_at)}`
-              : guest.invited_at
-                ? `Invited ${formatShortDate(guest.invited_at)}, no reply yet`
-                : "Not invited yet"}
-          </DialogDescription>
+          <DialogDescription>{guestSteps(guest)}</DialogDescription>
+          {bounceNote(guest) && <p className="text-sm text-error-primary">{bounceNote(guest)}</p>}
+          {seenState(guest) === "email_opened" && <p className="text-sm text-tertiary">{EMAIL_OPEN_HINT}</p>}
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">

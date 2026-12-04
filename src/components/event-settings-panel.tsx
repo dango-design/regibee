@@ -34,6 +34,7 @@ type SettingsEvent = Pick<
   | "video_url"
   | "show_guest_list"
   | "allow_comments"
+  | "retry_bounced_emails"
 >;
 
 const JOIN_MODE_LABELS: Record<JoinMode, string> = {
@@ -138,6 +139,7 @@ export function EventSettingsPanel({
         { label: "Comments", value: onOff(event.allow_comments), section: "rsvps" },
         { label: "Email me each RSVP", value: onOff(event.email_host_on_rsvp), section: "rsvps" },
         { label: "Reminder the day before", value: onOff(event.remind_day_before ?? true), section: "rsvps" },
+        { label: "Keep emailing addresses that bounce", value: onOff(event.retry_bounced_emails), section: "rsvps" },
       ],
     },
     {

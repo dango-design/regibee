@@ -1,8 +1,7 @@
 // The invitation's look in the event form, as one section: a preview of the
 // invitation's top, ready-made styles, and Customize, which opens the color,
 // the pattern on the band, the fonts, the band's shape and frame, the
-// background and the countdown. A style sets the color, the pattern and the
-// name's font.
+// background and the countdown. A style sets all of them but the countdown.
 // The website's InvitationDesignField (src/components/invitation-design-field.tsx),
 // with the same choices (@shared/event-design) and words.
 //
@@ -17,26 +16,36 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { normalizeThemeColor, themeColors } from "@shared/event-colors";
 import {
   BACKDROPS,
+  bandIcon,
   BODY_FONTS,
   CARD_FRAMES,
   CARD_SHAPES,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
+  EVENT_ICONS,
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
-  INVITATION_STYLES,
+  matchingStyle,
+  SECTION_BORDERS,
+  SECTION_LAYOUTS,
+  SECTION_OPACITY_STEP,
+  STYLES_SHOWN,
+  stylesFor,
   TITLE_FONTS,
+  withStyle,
   type DesignChoice,
   type EventDesign,
 } from "@shared/event-design";
-import { eventTypeLabel, type EventType } from "@shared/events";
+import type { EventType } from "@shared/events";
 
 import { BandPattern } from "@/components/band-pattern";
 import { ThemeColorField } from "@/components/event/theme-color-field";
 import { Icon } from "@/components/icon";
 import { BandCard, backdropFor } from "@/components/invitation/band-card";
 import { useInvitationColors } from "@/components/invitation/colors";
+import { eventIconName } from "@/components/invitation/event-icon";
+import { SectionSurfaceProvider, useSectionBox } from "@/components/invitation/section-surface";
 import { haptic, SwitchRow, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { bodyFontStyle, titleFontPreviewStyle, titleFontStyle } from "@/lib/title-fonts";
@@ -50,12 +59,6 @@ export interface InvitationDesign {
   font: string;
 }
 
-/** The ready-made style the design is, if it's one of them. */
-function styleOf(value: InvitationDesign) {
-  const color = normalizeThemeColor(value.color);
-  return INVITATION_STYLES.find((style) => color === style.color && value.pattern === style.pattern && value.font === style.font);
-}
-
 /** Nothing picked yet: the occasion's color, dots and the app's font, and none of the rest. */
 function isDefault(value: InvitationDesign, design: EventDesign) {
   return (
@@ -66,7 +69,11 @@ function isDefault(value: InvitationDesign, design: EventDesign) {
     design.shape === "rounded" &&
     design.frame === "none" &&
     design.bodyFont === DEFAULT_TITLE_FONT &&
-    design.countdown
+    design.countdown &&
+    !design.icon &&
+    design.sectionLayout === "cards" &&
+    design.sectionOpacity === 55 &&
+    design.sectionBorder === "light"
   );
 }
 
@@ -144,6 +151,62 @@ function Chosen() {
   );
 }
 
+/** One section with placeholder lines, in the host's look, for the preview. */
+function PreviewSection({ widths }: { widths: `${number}%`[] }) {
+  const theme = useTheme();
+  const box = useSectionBox();
+  return (
+    <View style={[{ gap: 6 }, box, { padding: spacing.md }]}>
+      {widths.map((width) => (
+        <View key={width} style={{ height: 6, width, borderRadius: 3, backgroundColor: theme.border }} />
+      ))}
+    </View>
+  );
+}
+
+/** Opacity in steps, with minus and plus buttons. React Native has no slider of its own. */
+function OpacityStepper({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const theme = useTheme();
+  const step = (by: number) => {
+    const next = Math.min(100, Math.max(0, value + by));
+    if (next === value) return;
+    haptic();
+    onChange(next);
+  };
+  const button = (icon: "minus" | "add", label: string, by: number, disabled: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => step(by)}
+      style={({ pressed }) => [
+        styles.stepButton,
+        { borderColor: theme.border, backgroundColor: theme.surface, opacity: disabled ? 0.4 : pressed ? 0.8 : 1 },
+      ]}
+    >
+      <Icon name={icon} size={18} color={theme.text} />
+    </Pressable>
+  );
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel="Opacity"
+      accessibilityValue={{ min: 0, max: 100, now: value, text: `${value}%` }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(event) => step(event.nativeEvent.actionName === "increment" ? SECTION_OPACITY_STEP : -SECTION_OPACITY_STEP)}
+      style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}
+    >
+      {button("minus", "Less opaque", -SECTION_OPACITY_STEP, value <= 0)}
+      <Text variant="headline" style={{ minWidth: 56, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+        {value}%
+      </Text>
+      {button("add", "More opaque", SECTION_OPACITY_STEP, value >= 100)}
+    </View>
+  );
+}
+
 export function InvitationDesignField({
   eventType,
   title,
@@ -166,12 +229,19 @@ export function InvitationDesignField({
 }) {
   const theme = useTheme();
   // A design of the host's own starts with Customize open, so they see what they picked.
-  const [customizing, setCustomizing] = useState(() => !styleOf(value) && !isDefault(value, design));
+  const chosenStyle = matchingStyle(value, design);
+  const [customizing, setCustomizing] = useState(() => !chosenStyle && !isDefault(value, design));
+  // The styles that suit the event come first. The rest wait behind "More
+  // styles", unless the chosen one is among them.
+  const allStylesList = stylesFor(eventType);
+  const [allStyles, setAllStyles] = useState(
+    () => Boolean(chosenStyle) && allStylesList.indexOf(chosenStyle!) >= STYLES_SHOWN
+  );
+  const shownStyles = allStyles ? allStylesList : allStylesList.slice(0, STYLES_SHOWN);
   const colors = useInvitationColors(value.color, eventType);
   const patterns = eventPatternsFor(eventType);
-  const chosenStyle = styleOf(value);
   const backdrop = backdropFor(eventBackdrop(design, value.color, eventType), theme.dark);
-  const bodyStyle = bodyFontStyle(design.bodyFont);
+  const iconId = bandIcon(design, eventType);
   const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
 
   return (
@@ -192,20 +262,27 @@ export function InvitationDesignField({
         frame={design.frame}
         style={styles.preview}
       >
-        <View style={[styles.previewIcon, { backgroundColor: theme.surface }]}>
-          <Icon name={eventType === "meal_train" ? "heart" : "party"} size={20} color={colors.ink} />
-        </View>
-        <Text variant="caption" style={[{ color: colors.ink, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 }, bodyStyle]}>
-          {eventTypeLabel(eventType)}
-        </Text>
+        {iconId ? (
+          <View style={[styles.previewIcon, { backgroundColor: theme.surface }]}>
+            <Icon name={eventIconName(iconId)} size={20} color={colors.ink} />
+          </View>
+        ) : null}
         <Text variant="title" numberOfLines={2} style={[{ textAlign: "center" }, titleFontStyle(value.font)]}>
           {title.trim() || "Your event"}
         </Text>
       </BandCard>
+      {backdrop ? (
+        <View style={{ marginTop: spacing.md }}>
+          <SectionSurfaceProvider design={design} gap={spacing.sm}>
+            <PreviewSection widths={["66%", "50%"]} />
+            <PreviewSection widths={["50%", "75%"]} />
+          </SectionSurfaceProvider>
+        </View>
+      ) : null}
       </View>
 
       <View accessibilityLabel="Style" style={styles.grid}>
-        {INVITATION_STYLES.map((style) => {
+        {shownStyles.map((style) => {
           const selected = chosenStyle?.id === style.id;
           return (
             <Pressable
@@ -216,6 +293,7 @@ export function InvitationDesignField({
               onPress={() => {
                 haptic();
                 onChange({ color: style.color, pattern: style.pattern, font: style.font });
+                onDesignChange(withStyle(design, style));
               }}
               style={({ pressed }) => [
                 styles.style,
@@ -240,6 +318,21 @@ export function InvitationDesignField({
         })}
       </View>
 
+      {allStylesList.length > STYLES_SHOWN ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            haptic();
+            setAllStyles((all) => !all);
+          }}
+          style={styles.customize}
+        >
+          <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
+            {allStyles ? "Fewer styles" : "More styles"}
+          </Text>
+        </Pressable>
+      ) : null}
+
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: customizing }}
@@ -258,6 +351,42 @@ export function InvitationDesignField({
       {customizing ? (
         <View style={[styles.panel, { borderColor: theme.border }]}>
           <ThemeColorField value={value.color} onChange={(next) => onChange({ ...value, color: next })} />
+
+          <View style={{ gap: spacing.sm }}>
+            <Label>Icon</Label>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+              {[{ id: "none", label: "None" }, ...EVENT_ICONS].map((option) => {
+                const selected = (iconId ?? "none") === option.id;
+                return (
+                  <Pressable
+                    key={option.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      haptic();
+                      set({ icon: option.id });
+                    }}
+                    style={({ pressed }) => [
+                      styles.iconOption,
+                      {
+                        borderWidth: selected ? 2 : 1,
+                        borderColor: selected ? theme.tint : theme.border,
+                        backgroundColor: selected ? theme.tintSoft : theme.surface,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <Icon
+                      name={option.id === "none" ? "block" : eventIconName(option.id)}
+                      size={20}
+                      color={option.id === "none" ? theme.textTertiary : colors.ink}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
 
           <View style={{ gap: spacing.sm }}>
             <Label>Pattern</Label>
@@ -413,6 +542,23 @@ export function InvitationDesignField({
             ))}
           </View>
 
+          {design.backdrop !== "none" ? (
+            <View style={[styles.sectionsPanel, { backgroundColor: theme.surfaceAlt }]}>
+              <View style={{ gap: spacing.sm }}>
+                <Label>Sections</Label>
+                <ChoiceChips choices={SECTION_LAYOUTS} selected={design.sectionLayout} onSelect={(id) => set({ sectionLayout: id })} />
+              </View>
+              <View style={{ gap: spacing.sm }}>
+                <Label>Border</Label>
+                <ChoiceChips choices={SECTION_BORDERS} selected={design.sectionBorder} onSelect={(id) => set({ sectionBorder: id })} />
+              </View>
+              <View style={{ gap: spacing.sm }}>
+                <Label>Opacity</Label>
+                <OpacityStepper value={design.sectionOpacity} onChange={(next) => set({ sectionOpacity: next })} />
+              </View>
+            </View>
+          ) : null}
+
           <SwitchRow label="Show a countdown" value={design.countdown} onValueChange={(on) => set({ countdown: on })} />
         </View>
       ) : null}
@@ -435,6 +581,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   previewIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  sectionsPanel: { gap: spacing.lg, borderRadius: radius.md, padding: spacing.md },
+  stepButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  iconOption: { width: 44, height: 44, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   style: {
     flexBasis: "48%",

@@ -25,6 +25,8 @@ export interface EventsTabCard {
   themeColor?: string | null;
   /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
   headerPattern?: string | null;
+  /** The band's icon (bandIcon in src/lib/event-design.ts), or null for none. Missing from older servers: use the occasion's. */
+  icon?: string | null;
   summary: RsvpSummary;
   /** Someone else made it; the viewer co-hosts it. */
   coHost: boolean;
@@ -46,6 +48,8 @@ export interface EventsTabInvite {
   themeColor?: string | null;
   /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
   headerPattern?: string | null;
+  /** The band's icon (bandIcon in src/lib/event-design.ts), or null for none. Missing from older servers: use the occasion's. */
+  icon?: string | null;
   /** The "Hosted by" line on the invitation, or null when the host left it empty. */
   hostedBy: string | null;
   /** The viewer's own reply. */

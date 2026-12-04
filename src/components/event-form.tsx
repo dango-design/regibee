@@ -83,6 +83,7 @@ type Values = Pick<
   | "ask_to_join"
   | "hide_address"
   | "email_host_on_rsvp"
+  | "retry_bounced_emails"
   | "gift_note"
   | "ask_kids"
   | "rsvp_questions"
@@ -225,6 +226,7 @@ export function EventForm({
   );
   const [remindDayBefore, setRemindDayBefore] = useState(initial.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(initial.auto_rsvp_reminder ?? true);
+  const [retryBounced, setRetryBounced] = useState(initial.retry_bounced_emails ?? false);
   // A new date, time or place the host just saved, while the page asks whether to tell guests.
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   // A limit on how many come: "" for none. A yes past it joins the waitlist.
@@ -435,6 +437,7 @@ export function EventForm({
     data.set("rsvpQuestions", JSON.stringify(questions));
     data.set("remindDayBefore", String(remindDayBefore));
     data.set("autoRsvpReminder", String(autoRsvpReminder));
+    data.set("retryBouncedEmails", String(retryBounced));
     // A new date, time or place isn't emailed on save. The server says what
     // changed, and the page asks whether to tell guests (ChangeNoticeDialog).
     data.set("notifyGuests", "ask");
@@ -822,6 +825,12 @@ export function EventForm({
               label={<span className="font-normal">Remind guests who haven&apos;t replied, 3 days before the reply-by date</span>}
             />
           )}
+          <Checkbox
+            isSelected={retryBounced}
+            onChange={setRetryBounced}
+            label={<span className="font-normal">Keep emailing addresses that bounce</span>}
+            hint="Otherwise Regibee stops after an address bounces twice in a row."
+          />
         </div>
       </fieldset>
       <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />

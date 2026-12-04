@@ -5,6 +5,7 @@
 // Server-only: these read with the service-role client after checking who's
 // asking, the same way the pages always have.
 
+import { emailStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -45,6 +46,7 @@ import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { storedQuestions } from "@/lib/rsvp-questions";
+import { bandIcon, eventDesign } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost } from "@/lib/signups";
@@ -103,6 +105,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       imageUrl: event.image_url,
       themeColor: event.theme_color ?? null,
       headerPattern: event.header_pattern ?? null,
+      icon: bandIcon(eventDesign(event.design), event.event_type),
       summary: summarizeRsvps(event.event_guests),
       coHost: event.owner_id !== viewer.id,
       cancelled: Boolean(event.cancelled_at),
@@ -123,6 +126,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       imageUrl: event.image_url,
       themeColor: event.theme_color ?? null,
       headerPattern: event.header_pattern ?? null,
+      icon: bandIcon(eventDesign(event.design), event.event_type),
       hostedBy: event.hosted_by,
       rsvp: event.rsvp_status,
       guestToken: event.guest_token,
@@ -274,6 +278,8 @@ async function buildEventPage(
     guests: allGuests.map((g) => ({
       ...(canEdit ? showEmailTo(guestForHost(g), viewer.id, mutualIds) : guestForViewer(showEmailTo(guestForHost(g), viewer.id, mutualIds))),
       follow: follows.get(g.id) ?? null,
+      // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
+      email_stopped: emailStopped(g, event),
     })),
     // Kept apart from `guests`, so older app builds never see a request.
     requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),

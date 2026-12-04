@@ -807,6 +807,28 @@ export const ArchedOnBackdropDark: Story = {
   parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
 };
 
+/**
+ * The sections on one sheet with a shadow, nearly solid, on a lavender
+ * background. The band has no icon.
+ */
+export const SheetOnBackdrop: Story = {
+  ...ArchedOnBackdrop,
+  args: {
+    event: {
+      ...archedEvent,
+      design: {
+        backdrop: "lavender",
+        icon: "none",
+        section_layout: "sheet",
+        section_opacity: 85,
+        section_border: "shadow",
+      },
+    },
+    replyCta: "RSVP",
+  },
+  play: undefined,
+};
+
 /** The host turned off the countdown. */
 export const NoCountdown: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
@@ -830,6 +852,50 @@ export const ScriptFontAndFlowers: Story = {
       theme_color: "#a0e4d4",
       header_pattern: "flowers",
       title_font: "script",
+    },
+  },
+};
+
+/**
+ * The newer looks: the Picnic style on a potluck, with gingham, a handwritten
+ * font, a dashed frame and a cream background.
+ */
+export const PicnicLook: Story = {
+  parameters: { layout: "fullscreen" },
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      event_type: "potluck",
+      title: "Friendsgiving Potluck",
+      hosted_by: "Sam & Priya",
+      message: "Bring a dish to share. We'll have the turkey and the pie.",
+      theme_color: "#ff9f8a",
+      header_pattern: "gingham",
+      title_font: "handwritten",
+      design: { backdrop: "cream", frame: "dashed", body_font: "handwritten" },
+    },
+  },
+  render: (args) => (
+    <InvitationBackdrop event={args.event} className="min-h-screen px-4 py-8">
+      <EventInvitation {...args} />
+    </InvitationBackdrop>
+  ),
+};
+
+/** The Poster font, the Games pattern and a dotted frame on a square band. */
+export const PosterFontAndGames: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      event_type: "gathering",
+      title: "Game Night",
+      theme_color: "#a0e4d4",
+      header_pattern: "games",
+      title_font: "poster",
+      design: { shape: "square", frame: "dotted" },
     },
   },
 };

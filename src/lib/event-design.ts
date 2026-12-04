@@ -29,6 +29,9 @@ export const TITLE_FONTS: TitleFont[] = [
   { id: "script", label: "Script" },
   { id: "playful", label: "Playful" },
   { id: "typewriter", label: "Typewriter" },
+  { id: "elegant", label: "Elegant" },
+  { id: "poster", label: "Poster" },
+  { id: "handwritten", label: "Handwritten" },
 ];
 
 export const DEFAULT_TITLE_FONT = "modern";
@@ -70,25 +73,17 @@ const EVENT_OCCASIONS: Record<string, HeaderOccasion> = {
   engagement: "wedding",
   housewarming: "housewarming",
   graduation: "graduation",
+  bachelor: "party",
+  retirement: "party",
+  gathering: "party",
+  potluck: "food",
+  meal_train: "food",
 };
 
 /** The patterns in the order to show for an occasion: the ones that suit it first. */
 export function eventPatternsFor(eventType: string): HeaderPattern[] {
   return patternsFor(EVENT_OCCASIONS[eventType] ?? null);
 }
-
-/**
- * Ready-made looks: a color, a pattern and a font together. Picking one sets
- * all three, and the host can change each after.
- */
-export const INVITATION_STYLES: { id: string; label: string; color: string; pattern: string; font: string }[] = [
-  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic" },
-  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful" },
-  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script" },
-  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic" },
-  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter" },
-  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern" },
-];
 
 // ---------------------------------------------------------------------------
 // events.design: one JSON object, so a new choice needs no new column. It
@@ -98,6 +93,13 @@ export const INVITATION_STYLES: { id: string; label: string; color: string; patt
 //   shape      a CARD_SHAPES id
 //   frame      a CARD_FRAMES id
 //   body_font  a BODY_FONTS id
+//   section_layout   a SECTION_LAYOUTS id
+//   section_opacity  how solid the sections' fill is, 0 to 100 in steps of 5
+//   section_border   a SECTION_BORDERS id
+//              (the three section_ keys only change anything on a background)
+//   icon       an EVENT_ICONS id, or "none" for no icon. Missing means the
+//              occasion's icon (defaultEventIcon), so it follows the occasion
+//              until the host picks one.
 //   countdown  false to hide the countdown on the band
 //   sections   the INVITATION_SECTIONS ids, in the host's order
 //
@@ -124,6 +126,10 @@ export const BACKDROPS: (DesignChoice & { color: string | null })[] = [
   { id: "sky", label: "Sky", color: "#b5d5e6" },
   { id: "lavender", label: "Lavender", color: "#d2c3ec" },
   { id: "sand", label: "Sand", color: "#dcc6a8" },
+  { id: "peach", label: "Peach", color: "#f6c7a8" },
+  { id: "butter", label: "Butter", color: "#f0e09a" },
+  { id: "mint", label: "Mint", color: "#b3e2d2" },
+  { id: "stone", label: "Stone", color: "#cfcbc6" },
 ];
 
 /** The band's corners. Arch rounds its top into an arch. */
@@ -138,14 +144,115 @@ export const CARD_FRAMES: DesignChoice[] = [
   { id: "none", label: "None" },
   { id: "line", label: "Line" },
   { id: "double", label: "Double" },
+  { id: "dashed", label: "Dashed" },
+  { id: "dotted", label: "Dotted" },
 ];
+
+/**
+ * How the sections sit on a background: each in its own card, or all on one
+ * sheet with lines between. Without a background they keep their own look.
+ */
+export const SECTION_LAYOUTS: DesignChoice[] = [
+  { id: "cards", label: "Cards" },
+  { id: "sheet", label: "Sheet" },
+];
+
+/**
+ * The edge of each card, or of the sheet. Light is a white line, Gray the
+ * site's usual hairline, and Shadow a soft shadow with no line.
+ */
+export const SECTION_BORDERS: DesignChoice[] = [
+  { id: "none", label: "None" },
+  { id: "light", label: "Light" },
+  { id: "gray", label: "Gray" },
+  { id: "shadow", label: "Shadow" },
+];
+
+/** The opacity steps for the sections' fill, in percent. */
+export const SECTION_OPACITY_STEP = 5;
+
+/** A saved opacity, rounded to a step between 0 and 100, or null when it isn't a number. */
+function readOpacity(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const clamped = Math.min(100, Math.max(0, value));
+  return Math.round(clamped / SECTION_OPACITY_STEP) * SECTION_OPACITY_STEP;
+}
+
+/** Whether the sections take the host's layout, opacity and border: only on a background. */
+export function hasSectionSurface(design: Pick<EventDesign, "backdrop">): boolean {
+  return design.backdrop !== "none";
+}
 
 /**
  * The font of the band's other words (the occasion and who's hosting) and of
  * the host's message. The title fonts, except Script, which is hard to read
- * at that size.
+ * at that size, and Poster, which has only capital letters.
  */
-export const BODY_FONTS: TitleFont[] = TITLE_FONTS.filter((font) => font.id !== "script");
+export const BODY_FONTS: TitleFont[] = TITLE_FONTS.filter((font) => font.id !== "script" && font.id !== "poster");
+
+/**
+ * The icon in the circle at the top of the band. The website draws each with
+ * a Lucide icon (src/lib/event-icons.tsx), the phone app with the closest SF
+ * Symbol or Material Symbol (mobile/src/components/invitation/event-icon.ts).
+ */
+export const EVENT_ICONS: DesignChoice[] = [
+  { id: "party", label: "Party" },
+  { id: "people", label: "People" },
+  { id: "cake", label: "Cake" },
+  { id: "gift", label: "Gift" },
+  { id: "heart", label: "Heart" },
+  { id: "ring", label: "Ring" },
+  { id: "baby", label: "Baby" },
+  { id: "tree", label: "Tree" },
+  { id: "snowflake", label: "Snowflake" },
+  { id: "star", label: "Star" },
+  { id: "sparkles", label: "Sparkles" },
+  { id: "graduation", label: "Graduation" },
+  { id: "home", label: "Home" },
+  { id: "meal", label: "Meal" },
+  { id: "drinks", label: "Drinks" },
+  { id: "coffee", label: "Coffee" },
+  { id: "music", label: "Music" },
+  { id: "games", label: "Games" },
+  { id: "sun", label: "Sun" },
+  { id: "leaf", label: "Leaf" },
+];
+
+const ICON_CHOICES: DesignChoice[] = [{ id: "none", label: "None" }, ...EVENT_ICONS];
+
+// Each occasion's icon until the host picks one. Occasions not listed get the party popper.
+const OCCASION_ICONS: Partial<Record<OccasionId, string>> = {
+  baby_shower: "baby",
+  birthday: "cake",
+  kids_birthday: "cake",
+  gift_exchange: "gift",
+  christmas: "tree",
+  holiday_party: "sparkles",
+  bridal_shower: "heart",
+  wedding: "heart",
+  engagement: "ring",
+  bachelor: "drinks",
+  sip_and_see: "baby",
+  housewarming: "home",
+  graduation: "graduation",
+  retirement: "sun",
+  holiday: "star",
+  potluck: "meal",
+  // A meal train is help after a birth, an illness or a loss, not a party.
+  meal_train: "meal",
+  gathering: "people",
+};
+
+/** The icon an occasion starts with. */
+export function defaultEventIcon(eventType: string): string {
+  return OCCASION_ICONS[eventType as OccasionId] ?? "party";
+}
+
+/** The icon to draw on the band: the host's, or the occasion's. Null when the host chose none. */
+export function bandIcon(design: Pick<EventDesign, "icon">, eventType: string): string | null {
+  if (design.icon === "none") return null;
+  return design.icon || defaultEventIcon(eventType);
+}
 
 /** The sections under the band, which the host can put in any order. */
 export type InvitationSectionId =
@@ -185,6 +292,14 @@ export interface EventDesign {
   bodyFont: string;
   /** Show the countdown on the band ("12 days to go"). */
   countdown: boolean;
+  /** An EVENT_ICONS id, "none", or "" for the occasion's icon (bandIcon). */
+  icon: string;
+  /** A SECTION_LAYOUTS id. */
+  sectionLayout: string;
+  /** How solid the sections' fill is, 0 to 100 in steps of 5. */
+  sectionOpacity: number;
+  /** A SECTION_BORDERS id. */
+  sectionBorder: string;
   /** Every section id, in the order to show them. */
   sections: InvitationSectionId[];
 }
@@ -195,8 +310,159 @@ export const DEFAULT_DESIGN: EventDesign = {
   frame: "none",
   bodyFont: DEFAULT_TITLE_FONT,
   countdown: true,
+  icon: "",
+  sectionLayout: "cards",
+  sectionOpacity: 55,
+  sectionBorder: "light",
   sections: SECTION_IDS,
 };
+
+/** The parts of events.design a ready-made style sets. The countdown and the sections stay the host's. */
+export type StyleLook = Pick<EventDesign, "backdrop" | "shape" | "frame" | "bodyFont">;
+
+export interface InvitationStyle {
+  id: string;
+  label: string;
+  color: string;
+  pattern: string;
+  font: string;
+  /** What the style changes from the default design. */
+  look?: Partial<StyleLook>;
+  /** Kinds of event it suits. The picker shows these first. */
+  suits?: HeaderOccasion[];
+}
+
+/**
+ * Ready-made looks: a color, a pattern, a font and the rest of the look
+ * together. Picking one sets all of them, and the host can change each after.
+ */
+export const INVITATION_STYLES: InvitationStyle[] = [
+  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic", suits: ["wedding", "housewarming"] },
+  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful", suits: ["birthday", "party"] },
+  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script", suits: ["baby", "wedding"] },
+  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic", suits: ["baby"] },
+  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter", suits: ["christmas"] },
+  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern" },
+  {
+    id: "elegant",
+    label: "Elegant",
+    color: "#e6dccf",
+    pattern: "plain",
+    font: "elegant",
+    look: { shape: "arch", frame: "double", backdrop: "cream", bodyFont: "elegant" },
+    suits: ["wedding"],
+  },
+  {
+    id: "cheers",
+    label: "Cheers",
+    color: "#f1cd78",
+    pattern: "cheers",
+    font: "poster",
+    look: { frame: "line", backdrop: "butter" },
+    suits: ["party", "wedding"],
+  },
+  {
+    id: "picnic",
+    label: "Picnic",
+    color: "#ff9f8a",
+    pattern: "gingham",
+    font: "handwritten",
+    look: { frame: "dashed", backdrop: "cream", bodyFont: "handwritten" },
+    suits: ["food", "party"],
+  },
+  {
+    id: "game-night",
+    label: "Game night",
+    color: "#a0e4d4",
+    pattern: "games",
+    font: "poster",
+    look: { shape: "square", frame: "dotted" },
+    suits: ["party"],
+  },
+  {
+    id: "dance",
+    label: "Dance party",
+    color: "#eeb2d1",
+    pattern: "music",
+    font: "playful",
+    look: { shape: "arch", backdrop: "blush" },
+    suits: ["birthday", "party"],
+  },
+  {
+    id: "grad",
+    label: "Cap and gown",
+    color: "#93c4e8",
+    pattern: "grad",
+    font: "poster",
+    look: { frame: "double", backdrop: "sky" },
+    suits: ["graduation"],
+  },
+  {
+    id: "beach",
+    label: "Beach day",
+    color: "#93c4e8",
+    pattern: "beach",
+    font: "handwritten",
+    look: { shape: "arch", backdrop: "sand", bodyFont: "handwritten" },
+  },
+  {
+    id: "spooky",
+    label: "Spooky",
+    color: "#d9c8f0",
+    pattern: "spooky",
+    font: "typewriter",
+    look: { frame: "dashed", backdrop: "lavender", bodyFont: "typewriter" },
+  },
+];
+
+/** A style's whole look: what it sets, and the defaults for the rest. */
+export function styleLook(style: InvitationStyle): StyleLook {
+  return {
+    backdrop: style.look?.backdrop ?? DEFAULT_DESIGN.backdrop,
+    shape: style.look?.shape ?? DEFAULT_DESIGN.shape,
+    frame: style.look?.frame ?? DEFAULT_DESIGN.frame,
+    bodyFont: style.look?.bodyFont ?? DEFAULT_DESIGN.bodyFont,
+  };
+}
+
+/** The design with a style's look, keeping the host's countdown and sections. */
+export function withStyle(design: EventDesign, style: InvitationStyle): EventDesign {
+  return { ...design, ...styleLook(style) };
+}
+
+/**
+ * The ready-made style the invitation looks like, if it's one of them: the
+ * same color, pattern, font and look.
+ */
+export function matchingStyle(
+  value: { color: string; pattern: string; font: string },
+  design: EventDesign,
+): InvitationStyle | undefined {
+  const color = normalizeThemeColor(value.color);
+  return INVITATION_STYLES.find((style) => {
+    const look = styleLook(style);
+    return (
+      color === style.color &&
+      value.pattern === style.pattern &&
+      value.font === style.font &&
+      design.backdrop === look.backdrop &&
+      design.shape === look.shape &&
+      design.frame === look.frame &&
+      design.bodyFont === look.bodyFont
+    );
+  });
+}
+
+/** The styles in the order to show for an event: the ones that suit it first. */
+export function stylesFor(eventType: string): InvitationStyle[] {
+  const occasion = EVENT_OCCASIONS[eventType];
+  if (!occasion) return INVITATION_STYLES;
+  const suits = INVITATION_STYLES.filter((style) => style.suits?.includes(occasion));
+  return [...suits, ...INVITATION_STYLES.filter((style) => !suits.includes(style))];
+}
+
+/** How many styles the picker shows before "More styles". */
+export const STYLES_SHOWN = 6;
 
 function choice(list: DesignChoice[], value: unknown, fallback: string): string {
   return typeof value === "string" && list.some((item) => item.id === value) ? value : fallback;
@@ -231,6 +497,10 @@ export function eventDesign(saved: unknown): EventDesign {
     frame: choice(CARD_FRAMES, raw.frame, DEFAULT_DESIGN.frame),
     bodyFont: choice(BODY_FONTS, raw.body_font, DEFAULT_DESIGN.bodyFont),
     countdown: raw.countdown !== false,
+    icon: choice(ICON_CHOICES, raw.icon, DEFAULT_DESIGN.icon),
+    sectionLayout: choice(SECTION_LAYOUTS, raw.section_layout, DEFAULT_DESIGN.sectionLayout),
+    sectionOpacity: readOpacity(raw.section_opacity) ?? DEFAULT_DESIGN.sectionOpacity,
+    sectionBorder: choice(SECTION_BORDERS, raw.section_border, DEFAULT_DESIGN.sectionBorder),
     sections: sectionOrder(raw.sections),
   };
 }
@@ -243,6 +513,10 @@ export function storedDesign(design: EventDesign): Record<string, unknown> | nul
   if (design.frame !== DEFAULT_DESIGN.frame) stored.frame = design.frame;
   if (design.bodyFont !== DEFAULT_DESIGN.bodyFont) stored.body_font = design.bodyFont;
   if (!design.countdown) stored.countdown = false;
+  if (design.icon) stored.icon = design.icon;
+  if (design.sectionLayout !== DEFAULT_DESIGN.sectionLayout) stored.section_layout = design.sectionLayout;
+  if (design.sectionOpacity !== DEFAULT_DESIGN.sectionOpacity) stored.section_opacity = design.sectionOpacity;
+  if (design.sectionBorder !== DEFAULT_DESIGN.sectionBorder) stored.section_border = design.sectionBorder;
   if (design.sections.some((id, index) => id !== SECTION_IDS[index])) stored.sections = design.sections;
   return Object.keys(stored).length > 0 ? stored : null;
 }
@@ -368,6 +642,10 @@ export function designToSend(saved: unknown, edited: EventDesign): Record<string
     ["frame", "frame"],
     ["bodyFont", "body_font"],
     ["countdown", "countdown"],
+    ["icon", "icon"],
+    ["sectionLayout", "section_layout"],
+    ["sectionOpacity", "section_opacity"],
+    ["sectionBorder", "section_border"],
     ["sections", "sections"],
   ];
   for (const [field, key] of keys) {

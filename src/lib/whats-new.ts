@@ -64,6 +64,33 @@ export const UPDATES: Update[] = [
     app: false,
   },
   {
+    date: "2026-12-04",
+    size: "small",
+    title: "Regibee stops emailing a guest's address after it bounces twice. To keep trying, change it in your event's RSVP settings",
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "eye",
+    title: "See who opened your invitation",
+    body: "Under No reply on your guest list, see who opened the email and who viewed the invitation. Each guest's details list every step with its date.",
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
+    title: "An item that's partly given now says who gave it, right on your list",
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
+    title: "Pick your invitation's icon, or none, and on a background show its sections as cards or one sheet",
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
+    title: "More invitation styles, patterns and fonts, like Picnic, Game night and Cap and gown",
+  },
+  {
     date: "2026-12-03",
     size: "big",
     icon: "palette",

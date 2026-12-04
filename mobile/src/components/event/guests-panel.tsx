@@ -21,6 +21,7 @@ import {
 } from "@shared/events";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
 import { canEmail, emailLabel } from "@shared/guest-emails";
+import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
@@ -31,7 +32,7 @@ import {
   remindableGuests,
   unremindableGuests,
 } from "@shared/event-updates";
-import { SEEN_LABELS, seenState, type SeenState } from "@shared/guest-opens";
+import { SEEN_LABELS, SEEN_STATES, seenCounts as countSeen, seenState, type SeenState } from "@shared/guest-opens";
 import {
   ALL_TAGS,
   guestsWithTag,
@@ -108,8 +109,11 @@ function guestListCsv(data: EventPageData) {
       ...questions.map((q) => q.label),
       "Note",
       "Invited",
-      "Opened",
-      "Last opened",
+      "Delivered",
+      "Email bounced",
+      "Opened email",
+      "Viewed invite",
+      "Last viewed",
     ],
     ...guests.map((g) => [
       g.name,
@@ -125,9 +129,9 @@ function guestListCsv(data: EventPageData) {
         return Array.isArray(answer) ? answer.filter(Boolean).join("; ") : (answer ?? "");
       }),
       g.rsvp_note,
-      g.invited_at ? new Date(g.invited_at).toISOString().slice(0, 10) : "",
-      g.first_opened_at ? new Date(g.first_opened_at).toISOString().slice(0, 10) : "",
-      g.last_opened_at ? new Date(g.last_opened_at).toISOString().slice(0, 10) : "",
+      ...[g.invited_at, g.email_delivered_at, g.email_bounced_at, g.email_opened_at, g.first_opened_at, g.last_opened_at].map(
+        (at) => (at ? new Date(at).toISOString().slice(0, 10) : "")
+      ),
     ]),
   ];
   return rows.map((row) => row.map(csvCell).join(",")).join("\n");
@@ -198,20 +202,20 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // Matches sendEventInvites: guests who already replied, including people
   // who added themselves from the event link, don't need the invitation. A
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
-  const uninvited = guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending");
+  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  const emailable = (g: (typeof guests)[number]) => canEmail(g) && !g.email_stopped;
+  const uninvited = guests.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
   // Matches sendEventReminders (src/lib/event-updates.ts).
-  const remindable = remindableGuests(guests, now, canEmail);
+  const remindable = remindableGuests(guests, now, emailable);
+  const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
   const unremindable = unremindableGuests(guests, canEmail).length;
   const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
   // Everyone not sent the invitation yet, by email or by text.
   const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
-  // Who opened their link, among the guests the tag filter shows.
-  const seenCounts = { opened: 0, not_opened: 0 };
-  for (const g of tagged) {
-    const state = seenState(g);
-    if (state) seenCounts[state] += 1;
-  }
+  // How far each guest got with the invitation, among the guests the tag filter shows.
+  const seenCounts = countSeen(tagged);
+  const seenTotal = SEEN_STATES.reduce((sum, state) => sum + seenCounts[state], 0);
   const shown = (filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter)).filter(
     (g) => filter !== "pending" || seen === "all" || seenState(g) === seen
   );
@@ -728,6 +732,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                   instead.
                 </Text>
               ) : null}
+              {remindStopped > 0 ? (
+                <Text variant="footnote" tone="tertiary">
+                  {stoppedNotice(remindStopped)}
+                </Text>
+              ) : null}
               <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
                 <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
                 <Button
@@ -816,9 +825,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             ))}
           </View>
         ) : null}
-        {filter === "pending" && seenCounts.opened + seenCounts.not_opened > 0 ? (
+        {filter === "pending" && seenTotal > 0 ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {(["all", "opened", "not_opened"] as const).map((value) => (
+            {(["all", ...SEEN_STATES.filter((state) => seenCounts[state] > 0 || seen === state)] as const).map((value) => (
               <Chip
                 key={value}
                 label={value === "all" ? `Everyone (${summary.pending})` : `${SEEN_LABELS[value]} (${seenCounts[value]})`}
@@ -1095,7 +1104,12 @@ function GuestRow({
               data.event.ask_kids && coming && guest.kids_count > 0 ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})` : ""
             }`}
           />
-          {opened ? <Pill label={SEEN_LABELS[opened]} /> : null}
+          {opened ? (
+            <Pill
+              label={opened === "bounced" && guest.email_stopped ? STOPPED_LABEL : SEEN_LABELS[opened]}
+              tone={opened === "bounced" ? "danger" : "neutral"}
+            />
+          ) : null}
           {data.exchange && guest.in_exchange ? (
             <Pill
               label={
