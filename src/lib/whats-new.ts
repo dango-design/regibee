@@ -58,6 +58,15 @@ export const UPDATES: Update[] = [
     date: "2026-12-04",
     size: "big",
     icon: "event",
+    title: "A new page for your events",
+    body: "Your event opens in its invitation's colors, with tabs for guests, messages, gifts and settings. Overview shows what needs you and who's replied.",
+    // The phone app's event screen hasn't changed yet.
+    app: false,
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "event",
     title: "Invite a family as one",
     body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     app: {

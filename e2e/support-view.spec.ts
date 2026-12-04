@@ -188,7 +188,9 @@ test("the support team sees any account and list, read only, and each look is re
   await page.goto(`/support/users/${owner.id}`);
   await page.getByRole("link", { name: new RegExp(event.title) }).click();
   await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
-  await expect(page.getByText("Gus Guest")).toBeVisible();
+  // The tabs still work.
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: /^Guests/ }).click();
+  await expect(page.getByText("Gus Guest", { exact: true })).toBeVisible();
   await expect(page.locator("[inert]").getByText("Send invitations").first()).toBeAttached();
   expect(await liveEditButtons(page)).toEqual([]);
 

@@ -423,26 +423,41 @@ export function ListPageSkeleton() {
   );
 }
 
-/** Matches src/app/(protected)/dashboard/events/[eventId]/page.tsx. */
+/**
+ * Matches src/app/(protected)/dashboard/events/[eventId]/page.tsx: the band,
+ * the tabs, and the Overview tab (src/components/event-manage-view.tsx).
+ */
 export function EventPageSkeleton() {
   return (
-    <div className="container mx-auto px-4 py-8" aria-busy="true">
+    <div aria-busy="true">
       <LoadingMessage>Loading your event</LoadingMessage>
-      <BackLinkSkeleton />
-      <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-9 w-72 max-w-full" />
-          <Skeleton className="h-5 w-56 max-w-full" />
+      <div className="bg-secondary">
+        <div className="container mx-auto flex flex-col gap-6 px-4 pt-5 pb-7 sm:pb-8">
+          <BackLinkSkeleton />
+          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-9 w-72 max-w-full" />
+              <Skeleton className="h-5 w-56 max-w-full" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Skeleton className="h-10 w-28 rounded-full" />
+              <Skeleton className="h-10 w-28 rounded-full" />
+            </div>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Skeleton className="h-10 w-28 rounded-full" />
-          <Skeleton className="h-10 w-28 rounded-full" />
-          <Skeleton className="h-10 w-24 rounded-full" />
+      </div>
+      <div className="border-b border-secondary">
+        <div className="container mx-auto flex gap-6 overflow-hidden px-4 sm:gap-8">
+          {[20, 16, 20, 14, 18].map((width, index) => (
+            <div key={index} className="flex min-h-12 items-center">
+              <Skeleton className="h-5" style={{ width: `${width * 4}px` }} />
+            </div>
+          ))}
         </div>
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="container mx-auto grid gap-8 px-4 py-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
           {[0, 1].map((index) => (
             <Card key={index}>
@@ -451,7 +466,6 @@ export function EventPageSkeleton() {
                 <Skeleton className="h-4 w-2/3" />
               </CardHeader>
               <CardContent className="space-y-3">
-                <Skeleton className="h-12 w-full rounded-lg" />
                 <Skeleton className="h-12 w-full rounded-lg" />
                 <Skeleton className="h-12 w-full rounded-lg" />
               </CardContent>

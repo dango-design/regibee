@@ -1,0 +1,105 @@
+// What an event's Overview tab lists under "Needs you", most urgent first, and
+// its latest replies. Each to-do opens the tab where the host does it: the
+// Guests tab sends invitations, texts and reminders with the same rules as
+// its own buttons (src/components/event-guest-manager.tsx).
+//
+// Only relative imports of files with no imports, so the phone app can share it.
+
+import type { EventTab } from "./event-tabs";
+import { canEmail } from "./guest-emails.ts";
+import { remindableGuests } from "./event-updates.ts";
+
+export interface HostTodo {
+  id: "add_guests" | "requests" | "send" | "remind" | "gifts" | "draw_again";
+  text: string;
+  /** The tab where the host does it. */
+  tab: EventTab;
+}
+
+interface TodoGuest {
+  name: string;
+  email: string | null;
+  email_hidden?: boolean;
+  phone?: string | null;
+  rsvp_status: string;
+  invited_at: string | null;
+  reminded_at: string | null;
+}
+
+function guests(count: number): string {
+  return count === 1 ? "1 guest" : `${count} guests`;
+}
+
+export function hostTodos(input: {
+  guests: TodoGuest[];
+  /** Requests to join: rows with rsvp_status 'requested' count, declined ones don't. */
+  requests: { name: string; rsvp_status: string }[];
+  /** The occasion usually has gifts and the host hasn't added a list, a note or a gift exchange. */
+  needsGifts: boolean;
+  /** Someone joined or left the gift exchange after its draw (ExchangeStatus.stale). */
+  drawStale: boolean;
+  now?: number;
+}): HostTodo[] {
+  const todos: HostTodo[] = [];
+  const waiting = input.requests.filter((r) => r.rsvp_status === "requested");
+  if (waiting.length > 0) {
+    todos.push({
+      id: "requests",
+      text: waiting.length === 1 ? `${waiting[0].name} asked to join` : `${waiting.length} people asked to join`,
+      tab: "guests",
+    });
+  }
+
+  if (input.guests.length === 0) {
+    todos.push({ id: "add_guests", text: "Add your guests", tab: "guests" });
+  }
+
+  // Everyone not sent the invitation yet, by email or by text. Guests who
+  // replied from the event link don't need it.
+  const notSent = input.guests.filter(
+    (g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || Boolean(g.phone)),
+  );
+  if (notSent.length > 0) {
+    todos.push({
+      id: "send",
+      text:
+        notSent.length === 1
+          ? `${notSent[0].name} hasn't been sent the invitation`
+          : `${guests(notSent.length)} haven't been sent the invitation`,
+      tab: "guests",
+    });
+  }
+
+  const remindable = remindableGuests(input.guests, input.now, canEmail);
+  if (remindable.length > 0) {
+    todos.push({
+      id: "remind",
+      text:
+        remindable.length === 1
+          ? `${remindable[0].name} hasn't replied`
+          : `${guests(remindable.length)} haven't replied`,
+      tab: "guests",
+    });
+  }
+
+  if (input.drawStale) {
+    todos.push({ id: "draw_again", text: "Someone joined or left the gift exchange. Draw names again.", tab: "exchange" });
+  }
+
+  if (input.needsGifts) {
+    todos.push({ id: "gifts", text: "Link a gift list or add a gift note", tab: "gifts" });
+  }
+
+  return todos;
+}
+
+/** The guests who replied most recently, newest first. */
+export function latestReplies<G extends { responded_at: string | null; rsvp_status: string }>(
+  list: G[],
+  count = 5,
+): G[] {
+  return list
+    .filter((g) => g.responded_at && ["yes", "maybe", "no", "waitlist"].includes(g.rsvp_status))
+    .sort((a, b) => Date.parse(b.responded_at as string) - Date.parse(a.responded_at as string))
+    .slice(0, count);
+}

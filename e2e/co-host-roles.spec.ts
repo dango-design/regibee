@@ -43,15 +43,19 @@ test("a co-host who can only view sees the guest list but is refused every edit"
   const { coHost, event, guestId } = await createEventWithCoHost("view");
 
   await signIn(page, coHost);
-  await page.goto(`/dashboard/events/${event.id}`);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
   await expect(page.getByText("Gail Guest")).toBeVisible();
   await expect(page.getByText("You can see this event but not change it.")).toBeVisible();
   // Nothing that only leads to a change.
-  await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit Gail Guest" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Add guests" })).toHaveCount(0);
   await expect(page.getByLabel("Invite a co-host")).toHaveCount(0);
+  // Settings shows the values, with no links to the edit page.
+  await page.goto(`/dashboard/events/${event.id}?tab=settings`);
+  await expect(page.getByText("Who can RSVP")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Occasion/ })).toHaveCount(0);
   // The edit form isn't theirs to open. The page has a loading screen, so
   // the not-found page streams in after a 200.
   await page.goto(`/dashboard/events/${event.id}/edit`);
@@ -93,7 +97,7 @@ test("the owner makes a co-host the owner, and stays on as a co-host who can edi
   const { owner, coHost, event } = await createEventWithCoHost("view");
 
   await signIn(page, owner);
-  await page.goto(`/dashboard/events/${event.id}`);
+  await page.goto(`/dashboard/events/${event.id}?tab=settings`);
   const menu = page.getByRole("button", { name: `More actions for ${coHost.name}` });
   await waitForReact(menu);
   await menu.click();
@@ -110,7 +114,8 @@ test("the owner makes a co-host the owner, and stays on as a co-host who can edi
 
   // Hal can still edit, but can't delete it anymore.
   await page.reload();
-  await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeVisible();
+  // The Settings rows open the edit page only for hosts who can edit.
+  await expect(page.getByRole("link", { name: /^Occasion/ })).toBeVisible();
   await expect(page.getByText(`${coHost.name} · Owner`)).toBeVisible();
 
   await waitForEmail(coHost.email, `${owner.name} made you the host of ${event.title}`);

@@ -91,7 +91,7 @@ test("someone asks to join, the host approves, and they see the address", async 
 
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
-  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
   await expect(hostPage.getByRole("heading", { name: "Asking to join (1)" })).toBeVisible();
   const approve = hostPage.getByRole("button", { name: "Approve Ana" });
   await waitForReact(approve);
@@ -121,7 +121,7 @@ test("an approved yes past the limit waits for a spot, and a declined request ge
 
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
-  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
   await expect(hostPage.getByRole("heading", { name: "Asking to join (2)" })).toBeVisible();
   const statusOf = async (email: string) =>
     (await db.from("event_guests").select("rsvp_status").eq("event_id", event.id).eq("email", email).single()).data?.rsvp_status;

@@ -263,7 +263,7 @@ test("a guest logs in after they RSVP and links a list they already have", async
   const hostContext = await browser.newContext();
   const hostPage = await hostContext.newPage();
   await signIn(hostPage, hal);
-  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
   // A click before React takes over the page does nothing.
   const sendInvitations = hostPage.getByRole("button", { name: "Send invitations" });
   await waitForReact(sendInvitations);
