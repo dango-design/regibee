@@ -872,6 +872,8 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   // replied says Bouncy won't get it.
   await expect(page.getByRole("button", { name: "Message Fine" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Message Bouncy" })).toHaveCount(0);
+  // Messages to a group of guests are on the Messages tab.
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
   const messageDialog = page.getByRole("dialog", { name: "Message guests" });
   await expect(async () => {
     await page.getByRole("button", { name: "Message guests" }).click();
@@ -885,7 +887,7 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
 
   // The host chooses to keep emailing addresses that bounce: Bouncy gets it.
   await db.from("events").update({ retry_bounced_emails: true }).eq("id", event.id);
-  await page.reload();
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   await expect(page.getByText("Email stopped")).toHaveCount(0);
   await expect(async () => {
     await page.getByRole("button", { name: "Remind 1" }).click();
