@@ -77,7 +77,7 @@ import {
 import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
-import { emailStopped } from "@/lib/email-bounces";
+import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
@@ -104,6 +104,7 @@ import {
   DEFAULT_CHANGE_AUDIENCE,
   cancellationRecipients,
   changeAudienceCounts,
+  changeAudienceStopped,
   changeNotice,
   changeRecipients,
   changeSummary,
@@ -724,10 +725,15 @@ export async function updateEvent(
   if (parts.length > 0 && !access.event.cancelled_at) {
     const notify = formData.get("notifyGuests");
     if (notify === "ask") {
-      const guests = await getEventGuests(eventId);
+      const guests = withStopped(await getEventGuests(eventId), nextEvent);
       // Nobody has the invitation yet, so there's no old version to correct.
       if (someoneHasInvitation(guests)) {
-        change = { parts, before: whenAndWhere(access.event), counts: changeAudienceCounts(guests) };
+        change = {
+          parts,
+          before: whenAndWhere(access.event),
+          counts: changeAudienceCounts(guests),
+          stopped: changeAudienceStopped(guests),
+        };
       }
     } else if (notify !== "false") {
       const before = access.event;
@@ -869,7 +875,7 @@ export async function cancelEvent(eventId: string, note: string): Promise<Result
   }
 
   const [guests, hostName] = await Promise.all([getEventGuests(eventId), hostNameFor(access.event, access.user.id)]);
-  const toTell = cancellationRecipients(access.event, guests);
+  const toTell = cancellationRecipients(access.event, withStopped(guests, access.event));
   let emailed = 0;
   if (toTell.length > 0) {
     // Addresses the host typed count against the host's daily allowance. Past
@@ -928,7 +934,7 @@ async function sendChangeNotice(
     hostNameFor(nextEvent, sender.id),
   ]);
   const signedUp = sheet ? claimsByGuest(sheet) : new Map();
-  let recipients = changeRecipients(guests, audience);
+  let recipients = changeRecipients(withStopped(guests, nextEvent), audience);
   const reservation = await reserveEmails(sender.id, "change", recipients.length, { allOrNothing: true });
   if (reservation.granted === 0 && recipients.length > 0) {
     if (overLimit === "refuse") {
@@ -1002,7 +1008,7 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
     hostNameFor(access.event, access.user.id),
   ]);
   // A cancelled event already told them.
-  const toTell = access.event.cancelled_at ? [] : cancellationRecipients(access.event, guests);
+  const toTell = access.event.cancelled_at ? [] : cancellationRecipients(access.event, withStopped(guests, access.event));
 
   const { error } = await supabaseAdmin.from("events").delete().eq("id", eventId);
   if (error) return { error: "The event wasn't deleted. Try again." };

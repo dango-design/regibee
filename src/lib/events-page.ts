@@ -5,7 +5,7 @@
 // Server-only: these read with the service-role client after checking who's
 // asking, the same way the pages always have.
 
-import { emailStopped } from "@/lib/email-bounces";
+import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -247,7 +247,9 @@ async function buildEventPage(
     : undefined;
   // How many guests each "Message guests" choice holds, and how many of them
   // have an email address and get it.
-  const counted = countAudiences(allGuests);
+  // Guests whose address Regibee stopped emailing are counted apart.
+  const flagged = withStopped(allGuests, event);
+  const counted = countAudiences(flagged);
   const audienceKeys = Object.keys(counted) as MessageAudience[];
   const audienceCounts = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].emailed])) as Record<
     MessageAudience,
@@ -257,9 +259,13 @@ async function buildEventPage(
     MessageAudience,
     number
   >;
+  const audienceStopped = Object.fromEntries(audienceKeys.map((a) => [a, counted[a].stopped])) as Record<
+    MessageAudience,
+    number
+  >;
   // The same counts among the guests with each tag, for a message to a tag.
   const tagAudienceCounts = countsByTag(
-    allGuests,
+    flagged,
     guestTags.tags,
     Object.keys(MESSAGE_AUDIENCES) as MessageAudience[],
     (list, a) => messageRecipients(list, a).length,
@@ -301,6 +307,7 @@ async function buildEventPage(
     questions: storedQuestions(event.rsvp_questions),
     audienceCounts,
     audienceTotals,
+    audienceStopped,
     tags: guestTags.tags,
     tagAudienceCounts,
     messages: messages.map((m) =>

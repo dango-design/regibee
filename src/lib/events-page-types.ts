@@ -164,6 +164,12 @@ export interface EventPageData {
    */
   audienceTotals?: Record<MessageAudience, number>;
   /**
+   * How many guests in each audience have an address Regibee stopped emailing
+   * after it bounced (src/lib/email-bounces.ts). They aren't in audienceCounts.
+   * Missing from servers older than the app build.
+   */
+  audienceStopped?: Record<MessageAudience, number>;
+  /**
    * The event's guest tags, by name (src/lib/guest-tags.ts). Each guest's
    * tag_ids point at them. Only hosts ever get these. Builds of the website
    * before tags send none.

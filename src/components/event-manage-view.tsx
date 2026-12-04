@@ -14,7 +14,7 @@
 // picture, gifts or a sign-up sheet) are left out instead of turned off.
 
 import Link from "next/link";
-import { cancellationRecipients } from "@/lib/event-updates";
+import { cancellationRecipients, skippedForBounces } from "@/lib/event-updates";
 import { ArrowLeft, CalendarDays, ExternalLink, Gift, ImagePlus, MapPin, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -143,6 +143,7 @@ export function EventManageView({
               isOwner={isOwner}
               guestCount={guests.length}
               cancellationCount={cancellationRecipients(event, guests).length}
+              cancellationStopped={skippedForBounces(guests, (list) => cancellationRecipients(event, list))}
               cancelled={Boolean(event.cancelled_at)}
             />
           </div>
@@ -310,6 +311,7 @@ export function EventManageView({
               eventTitle={event.title}
               counts={audienceCounts}
               totals={audienceTotals}
+              stopped={data.audienceStopped}
               tags={data.tags ?? []}
               tagCounts={data.tagAudienceCounts ?? {}}
               messages={messages}
