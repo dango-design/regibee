@@ -117,7 +117,7 @@ test("event hosting flow", async ({ page, browser }) => {
     lane: "host",
     who: HOST,
     title: "New event: invitation",
-    note: "A picture and colors for the invitation. Maya skips it.",
+    note: "A small preview of the invitation, and a button that opens the designer. Maya skips it.",
   });
   await invitation.getByRole("button", { name: "Skip" }).click();
 
