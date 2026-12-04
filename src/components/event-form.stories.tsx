@@ -252,6 +252,21 @@ export const EditingWithPicture: Story = {
 };
 
 /**
+ * Once something changes, a Save button shows on the left under the
+ * sections, and stays in view as the page scrolls.
+ */
+export const EditingWithUnsavedChanges: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await expect(await canvas.findByText("Unsaved changes")).toBeVisible();
+  },
+};
+
+/**
  * "Add your invitation" on the event's page links to #invitation. The page
  * opens there: Invitation is current in the navigation, and focus is on its
  * title, so Tab goes on to the upload button.

@@ -62,6 +62,12 @@ export const UPDATES: Update[] = [
     body: "Under No reply on your guest list, see who opened the email and who viewed the invitation. Each guest's details list every step with its date.",
   },
   {
+    date: "2026-12-04",
+    size: "small",
+    title: "Editing an event shows a Save button on the left as soon as you change something",
+    app: false,
+  },
+  {
     date: "2026-12-03",
     size: "small",
     title: "An item that's partly given now says who gave it, right on your list",
