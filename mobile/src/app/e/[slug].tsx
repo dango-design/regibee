@@ -10,44 +10,18 @@
 // (src/lib/api.ts).
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Platform, RefreshControl, Share, View, type ScrollViewInstance } from "react-native";
 
-import { eventBackdrop, eventDesign, type InvitationSectionId } from "@shared/event-design";
-import { dateIn } from "@shared/event-updates";
-import { invitationReplyCta } from "@shared/events";
-import { eventCountdown } from "@shared/occasions";
-
-import { Icon } from "@/components/icon";
-import { useInvitationColors } from "@/components/invitation/colors";
-import { CommentWall } from "@/components/invitation/comments";
-import { backdropFor } from "@/components/invitation/band-card";
-import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
-import {
-  DetailsCard,
-  HostMessage,
-  HostUpdates,
-  InvitationHero,
-  InvitationTitle,
-  type InvitationTop,
-} from "@/components/invitation/details";
-import { GuestListSection } from "@/components/invitation/guest-list";
-import { RsvpForm } from "@/components/invitation/rsvp-form";
-import {
-  ExchangeSection,
-  GroupGiftsSection,
-  SecretSantaCard,
-  SignupSection,
-  WishListsSection,
-} from "@/components/invitation/sections";
+import { InvitationBody, useInvitationBackdrop } from "@/components/invitation/invitation-body";
 import { KeyboardScrollView } from "@/components/keyboard";
-import { Button, EmptyState, IconButton, LoadingState, Text } from "@/components/ui";
+import { Button, EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useInvitationPage } from "@/lib/events-data";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
-import { radius, spacing, useTheme } from "@/lib/theme";
+import { spacing, useTheme } from "@/lib/theme";
 import { openWebView } from "@/lib/web";
 import { pageContent } from "@/lib/layout";
 
@@ -59,7 +33,7 @@ export default function InvitationScreen() {
   const pull = usePullToRefresh(page.refetch);
   const update = useUpdateStatus(page, pull.refreshing);
   const data = page.data;
-  const colors = useInvitationColors(data?.event.theme_color, data?.event.event_type ?? "other");
+  const backdrop = useInvitationBackdrop(data);
   const webPath = `/e/${slug}${token ? `?g=${encodeURIComponent(token)}` : ""}`;
   // The RSVP button at the top scrolls to the reply, which starts at replyY.
   const scroll = useRef<ScrollViewInstance>(null);
@@ -90,53 +64,6 @@ export default function InvitationScreen() {
     const link = `${SITE_URL}/e/${data.slug}`;
     Share.share(Platform.OS === "ios" ? { url: link } : { message: link });
   };
-  const everyone = data.exchange?.kind === "everyone";
-  const cancelled = Boolean(data.event.cancelled_at);
-  // The host's design: the page's background, the countdown and the order of
-  // the sections under the band (src/lib/event-design.ts).
-  const design = eventDesign(data.event.design);
-  const backdrop = backdropFor(eventBackdrop(design, data.event.theme_color, data.event.event_type), theme.dark);
-  const top: InvitationTop = {
-    // No countdown to an event that isn't happening, or when the host turned it off.
-    countdown: cancelled || !design.countdown ? null : eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
-    replyCta: invitationReplyCta(data.rsvp),
-    onReply: () => scroll.current?.scrollTo({ y: Math.max(sectionsY + replyY - spacing.lg, 0), animated: true }),
-  };
-
-  // Each section under the band, by id.
-  const sections: Record<InvitationSectionId, React.ReactNode> = {
-    details: <DetailsCard page={data} />,
-    message: <HostMessage page={data} />,
-    updates: <HostUpdates page={data} />,
-    // The RSVP button at the top scrolls here.
-    reply: (
-      <SectionGroup gap={spacing.xl} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
-        {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
-        {data.staleToken ? (
-          <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.lg, backgroundColor: theme.accentSoft }}>
-            <Icon name="info" size={18} color={theme.onAccentSoft} />
-            <Text variant="footnote" style={{ flex: 1, color: theme.dark ? theme.text : theme.onAccentSoft }}>
-              This RSVP link no longer works. Ask the host for a new one.
-            </Text>
-          </View>
-        ) : null}
-        <RsvpForm
-          // A new token is a different guest: start the form over.
-          key={data.guestToken ?? "event-link"}
-          page={data}
-          onNewToken={(next) => router.setParams({ g: next })}
-        />
-      </SectionGroup>
-    ),
-    guests: data.guestList && !cancelled ? <GuestListSection guestList={data.guestList} /> : null,
-    wishlists: everyone ? <WishListsSection page={data} colors={colors} /> : null,
-    signup: <SignupSection page={data} />,
-    exchange: <ExchangeSection page={data} />,
-    comments: data.comments ? (
-      <CommentWall slug={data.slug} token={data.guestToken} wall={data.comments} timeZone={data.event.time_zone} />
-    ) : null,
-  };
-
   return (
     <>
       <Stack.Screen
@@ -154,18 +81,14 @@ export default function InvitationScreen() {
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
-        <InvitationHero page={data} colors={colors} top={top} />
-        {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
-        <InvitationTitle page={data} colors={colors} top={top} />
-        {/* The sections in the host's order. Each shows only when it has something. */}
-        {/* On a background, the sections take the host's layout, opacity
-            and border (section-surface.tsx). */}
-        <SectionSurfaceProvider design={design} gap={spacing.xl} onLayout={(event) => setSectionsY(event.nativeEvent.layout.y)}>
-          {design.sections.map((id) => (
-            <Fragment key={id}>{sections[id]}</Fragment>
-          ))}
-          <GroupGiftsSection gifts={data.groupGifts} />
-        </SectionSurfaceProvider>
+        <InvitationBody
+          page={data}
+          onReply={() => scroll.current?.scrollTo({ y: Math.max(sectionsY + replyY - spacing.lg, 0), animated: true })}
+          onReplyLayout={(event) => setReplyY(event.nativeEvent.layout.y)}
+          onSectionsLayout={(event) => setSectionsY(event.nativeEvent.layout.y)}
+          onNewToken={(next) => router.setParams({ g: next })}
+          notice={update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
+        />
       </KeyboardScrollView>
     </>
   );
