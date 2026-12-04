@@ -64,6 +64,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-03",
     size: "small",
+    title: "An item that's partly given now says who gave it, right on your list",
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
     title: "Pick your invitation's icon, or none, and on a background show its sections as cards or one sheet",
   },
   {
