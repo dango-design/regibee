@@ -133,7 +133,7 @@ test("a person in a family with their own email gets their own copy of the invit
   if (guestError) throw guestError;
 
   await signIn(page, host);
-  await page.goto(`/dashboard/events/${event.id}`);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   const edit = page.getByRole("button", { name: "Edit Maria & Luis Garcia" });
   await waitForReact(edit);
   await edit.click();
