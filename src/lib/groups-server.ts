@@ -223,6 +223,10 @@ export function memberRow(groupId: string, person: Person) {
     name: person.name,
     email: person.email,
     ...(person.profile_id ? { profile_id: person.profile_id } : {}),
+    // A family stays together, without anyone's answer to an event.
+    ...(Array.isArray(person.members) && person.members.length >= 2
+      ? { members: person.members.map((m) => (m && typeof m === "object" ? { ...m, going: undefined } : m)) }
+      : {}),
   };
 }
 

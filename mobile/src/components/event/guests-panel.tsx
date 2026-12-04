@@ -20,6 +20,7 @@ import {
   type RsvpStatus,
 } from "@shared/events";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
+import { goingMembers, isHousehold, membersLine, parseHouseholdName, storedMembers } from "@shared/households";
 import { canEmail, emailLabel } from "@shared/guest-emails";
 import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
@@ -545,6 +546,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                         Phone: {formatPhone(row.phone)}
                       </Text>
                     ) : null}
+                    {/* "Maria & Luis Garcia" is one invitation for a family (src/lib/households.ts).
+                        Kids and more people are added on the guest's screen. */}
+                    {parseHouseholdName(row.name).length >= 2 ? (
+                      <Text variant="footnote" tone="tertiary">
+                        One invitation for {new Intl.ListFormat("en", { type: "conjunction" }).format(parseHouseholdName(row.name))}.
+                      </Text>
+                    ) : null}
                   </View>
                 );
               })}
@@ -1068,7 +1076,12 @@ function GuestRow({
   // A waitlisted party shows its size too, so the host knows how many spots it needs.
   const showsParty = coming || guest.rsvp_status === "waitlist";
   // Like the website, answers show only for guests who are or might be coming.
-  const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers), guest.name) : [];
+  // A family: one invitation naming its people (src/lib/households.ts).
+  const members = storedMembers(guest.members);
+  const family = isHousehold(members);
+  const lines = coming
+    ? answerLines(data.questions, storedAnswers(guest.answers), guest.name, goingMembers(members).map((m) => m.name))
+    : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   const opened = seenState(guest);
   return (
@@ -1089,9 +1102,13 @@ function GuestRow({
     >
       {selecting ? <SelectBox selected={selected} /> : null}
       <View style={[styles.avatar, { backgroundColor: theme.tintSoft }]}>
-        <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
-          {initials(guest.name)}
-        </Text>
+        {family ? (
+          <Icon name="people" size={18} color={theme.tint} />
+        ) : (
+          <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
+            {initials(guest.name)}
+          </Text>
+        )}
       </View>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -1125,6 +1142,11 @@ function GuestRow({
             <TagChip key={tag.id} name={tag.name} />
           ))}
         </View>
+        {family ? (
+          <Text variant="footnote" tone="secondary">
+            {membersLine(members, guest.rsvp_status)}
+          </Text>
+        ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
           {emailLabel(guest)}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
