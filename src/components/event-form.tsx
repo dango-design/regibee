@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Eye, Gift, Loader2, Palette, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -221,7 +220,6 @@ export function EventForm({
   today,
   openDesigner = false,
 }: EventFormProps) {
-  const router = useRouter();
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
   const [title, setTitle] = useState(initial.title ?? "");
@@ -526,9 +524,25 @@ export function EventForm({
   // ── Unsaved changes ──────────────────────────────────────────
 
   // Everything a save would send, as one string. The edit page compares it
-  // with what the page opened with, to show a Save button once something changed.
+  // with what the page opened with, to show a Save button once something
+  // changed. A new event compares it too, to ask before someone leaves.
   const sent = formData();
   if (browserZone && timeZone === browserZone) sent.set("timeZone", initial.time_zone ?? "");
+  // A new event's occasion, and the defaults it fills in, as the form opened.
+  const [openedWith] = useState(() => ({ eventType, askKids, questions, exchangeOn, kind }));
+  if (!editing) {
+    // Picking an occasion isn't worth asking about: it's one click to pick
+    // again. So it, and what it filled in by itself, don't count as changes.
+    const defaults = typeOption.defaults ?? {};
+    const start = startingExchange(eventType);
+    sent.set("eventType", openedWith.eventType);
+    if (askKids === Boolean(defaults.askKids)) sent.set("askKids", String(openedWith.askKids));
+    if (JSON.stringify(questions) === JSON.stringify(defaultQuestions(defaults.questions))) {
+      sent.set("rsvpQuestions", JSON.stringify(openedWith.questions));
+    }
+    if (exchangeOn === start.on) sent.set("exchangeEnabled", String(openedWith.exchangeOn));
+    if (kind === start.kind) sent.set("exchangeKind", openedWith.kind);
+  }
   const current = JSON.stringify([
     [...sent.entries()],
     imageUrl,
@@ -537,9 +551,9 @@ export function EventForm({
   // What the page opened with, from the first render. Taking it any later,
   // such as in an effect, could take in the host's first change.
   const [baseline, setBaseline] = useState(current);
-  const unsaved = editing && !readOnly && current !== baseline;
+  const unsaved = !readOnly && current !== baseline;
   // Leaving with unsaved changes, by a link, Back, a reload or closing the
-  // tab, asks first. `leave` moves on after saving (see the hook).
+  // tab, asks first. `leave` moves on after saving or creating (see the hook).
   const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved && !saving);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -604,7 +618,7 @@ export function EventForm({
       const upload = await uploadImage(created.id, imageFile);
       imageFailed = "error" in upload || Boolean((await setImageAction(created.id, upload.url)).error);
     }
-    router.push(`/dashboard/events/${created.id}${imageFailed ? "?image=failed" : ""}`);
+    leave(`/dashboard/events/${created.id}${imageFailed ? "?image=failed" : ""}`);
   };
 
   // ── Fields both layouts show ─────────────────────────────────
@@ -1357,6 +1371,7 @@ export function EventForm({
           ))}
         </div>
         {studio}
+        {leaveWarning}
 
         <div ref={createRef} className="mt-6 space-y-3">
           {error && (
