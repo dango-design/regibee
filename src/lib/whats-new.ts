@@ -58,8 +58,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-05",
     size: "small",
     title: "Put your invitation's photo on top, behind the whole invitation, or in a circle on its cover",
-    // The app draws all three, but its designer can't pick one yet.
-    app: false,
   },
   {
     date: "2026-12-05",
