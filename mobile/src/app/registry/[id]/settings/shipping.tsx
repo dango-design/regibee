@@ -4,7 +4,8 @@
 import { useState } from "react";
 import { View } from "react-native";
 
-import { ErrorText, ListSettingsScreen, useLeaveGuard, useSavedLabel } from "@/components/list-settings";
+import { ErrorText, ListSettingsScreen, useSavedLabel } from "@/components/list-settings";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { Button, Field } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useSaveShippingAddress } from "@/lib/settings-data";
@@ -24,7 +25,7 @@ function Shipping({ detail }: { detail: RegistryDetail }) {
   const [error, setError] = useState<string | null>(null);
   const [saveLabel, markSaved] = useSavedLabel();
   const unsaved = address.trim() !== savedAddress.trim();
-  useLeaveGuard(unsaved && !save.isPending);
+  useUnsavedChangesWarning(unsaved && !save.isPending);
 
   return (
     <View style={{ gap: spacing.lg }}>

@@ -19,6 +19,7 @@ import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, ErrorState, Field, haptic, IconButton, LoadingState, Section, Text } from "@/components/ui";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
 import { useGroupPage, useRunEventAction } from "@/lib/events-data";
@@ -55,6 +56,11 @@ export default function GroupScreen() {
     (text) => setNotice({ text, error: true })
   );
   const data = page.data;
+  // Leaving with a new name, or a person typed but not added, asks first, as
+  // on the website.
+  const unsaved =
+    (renaming !== null && !!data && renaming.trim() !== data.group.name) || Boolean(name.trim() || email.trim() || pasted.trim());
+  const leave = useUnsavedChangesWarning(unsaved);
 
   if (!data) {
     return page.isError ? <ErrorState message={errorMessage(page.error)} onRetry={() => page.refetch()} /> : <LoadingState />;
@@ -87,6 +93,7 @@ export default function GroupScreen() {
       await run("groups.deleteGroup", group.id);
       haptic("success");
       setConfirmingDelete(false);
+      leave();
       router.back();
     } catch (e) {
       setDeleteError(errorMessage(e));

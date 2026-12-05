@@ -2,7 +2,7 @@
 // (src/components/account-settings.tsx), with the same server actions,
 // including the order of the lists on the profile.
 
-import { Stack, usePreventRemove } from "expo-router";
+import { Stack } from "expo-router";
 import { useState } from "react";
 import { Alert, Share, View } from "react-native";
 import { ScrollViewContainer } from "react-native-reorderable-list";
@@ -19,6 +19,7 @@ import { ListOrderRows, REORDER_HINT } from "@/components/list-order-rows";
 import { SavedNote, useSavedFlash } from "@/components/audience-button";
 import { ProfileAudienceChips } from "@/components/profile-audience-chips";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { Button, Card, ErrorState, Field, haptic, LoadingState, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { profileForm, useAccountPage, useRunPeopleAction } from "@/lib/people-data";
@@ -87,12 +88,7 @@ function ProfileCard({
   const dirty = name.trim() !== savedText.name.trim() || note.trim() !== savedText.note.trim();
 
   // Leaving the screen with an unsaved name or note asks first.
-  usePreventRemove(dirty, ({ repeat }) => {
-    Alert.alert("Leave without saving?", "Your changes to your name or note aren't saved.", [
-      { text: "Keep editing", style: "cancel" },
-      { text: "Leave", style: "destructive", onPress: repeat },
-    ]);
-  });
+  useUnsavedChangesWarning(dirty);
 
   async function save() {
     setError(null);

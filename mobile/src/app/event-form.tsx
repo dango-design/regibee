@@ -102,6 +102,7 @@ import { InvitationPreview } from "@/components/invitation/invitation-preview";
 import type { InvitationPart } from "@/components/invitation/part-outline";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { StepCard, StepFooter, useSteps } from "@/components/steps";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import {
   Button,
   Card,
@@ -613,6 +614,14 @@ function EventForm({
     exchangeAddresses: addresses,
   });
 
+  // Editing: leaving with changes that aren't saved asks first, as on the
+  // website's edit page. The fields as the form opened, from the first draw;
+  // taking them any later could take in the host's first change. The picture
+  // isn't counted: on an existing event it saves as soon as it's picked.
+  const current = JSON.stringify([formFields(), pasted.trim()]);
+  const [opened] = useState(current);
+  const leave = useUnsavedChangesWarning(editing && current !== opened);
+
   /** Emails guests about the change the host just saved, then closes the form. */
   const sendChange = async (audience: ChangeAudience) => {
     if (!eventId || !pendingChange) return;
@@ -658,6 +667,7 @@ function EventForm({
         return;
       }
       haptic("success");
+      leave();
       if (saved?.change) {
         setPendingChange(saved.change);
         setAskingAboutChange(true);
