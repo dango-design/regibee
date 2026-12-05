@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { PHOTO_PLACEMENTS, type PhotoPlacement } from "@/lib/event-design";
 import { cx } from "@/lib/utils/cx";
 
@@ -87,9 +88,10 @@ export function PhotoPlacementField({
   picture: string | null;
   label?: string;
 }) {
+  const id = useId();
   return (
-    <div role="group" aria-labelledby="photo-placement-label" className="flex flex-col gap-2">
-      <p id="photo-placement-label" className="text-sm font-medium text-secondary">
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-2">
+      <p id={id} className="text-sm font-medium text-secondary">
         {label}
       </p>
       <div className="grid grid-cols-3 gap-2">
