@@ -506,6 +506,7 @@ export function EventInvitation({
         // them and their shadow keep them readable on a bright, busy photo,
         // and leave the rest of the photo bright.
         <div
+          data-invitation-part="cover"
           className={cx(
             "relative isolate px-2 py-8 text-center text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5),0_2px_16px_rgb(0_0_0/0.4)]",
             !stacked && "sm:py-12 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
@@ -517,6 +518,7 @@ export function EventInvitation({
               className="pointer-events-none absolute -inset-x-4 -inset-y-6 -z-10 rounded-[50%] bg-black/40 blur-2xl dark:bg-black/50"
             />
             <h1
+              data-invitation-part="title"
               className={cx(
                 "font-display text-4xl leading-tight font-bold text-balance",
                 !stacked && "sm:text-5xl",
@@ -533,7 +535,7 @@ export function EventInvitation({
               </p>
             )}
             {event.hosted_by && (
-              <p className="text-lg" style={bodyStyle}>
+              <p data-invitation-part="words" className="text-lg" style={bodyStyle}>
                 Hosted by {event.hosted_by}
               </p>
             )}

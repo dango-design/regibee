@@ -33,7 +33,6 @@ import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ThemeColorField } from "@/components/theme-color-field";
-import { PhotoPlacementField } from "@/components/photo-placement-field";
 import { cx } from "@/lib/utils/cx";
 
 export interface InvitationDesign {
@@ -204,7 +203,6 @@ export function InvitationDesignField({
   design,
   onDesignChange,
   hasPicture,
-  picture = null,
   previewClassName,
   hideLabel = false,
 }: {
@@ -216,10 +214,8 @@ export function InvitationDesignField({
   /** The rest of the design: the backdrop, the band's shape and frame, the font of its other words and the countdown. */
   design: EventDesign;
   onDesignChange: (design: EventDesign) => void;
-  /** The host uploaded a picture. */
+  /** The host uploaded a picture, which shows instead of the band. */
   hasPicture: boolean;
-  /** The picture itself, for the small pictures of where it goes. */
-  picture?: string | null;
   /** On the small preview of the invitation's top. The invitation designer hides it where it shows the whole invitation. */
   previewClassName?: string;
   /** For screen readers only, under a heading that already says it. */
@@ -247,20 +243,12 @@ export function InvitationDesignField({
   return (
     <div role="group" aria-labelledby="invitation-look-label" className="flex flex-col gap-4">
       {/* With the label hidden and no line under it, this box takes no room. */}
-      <div className={cx(hideLabel && "contents")}>
+      <div className={cx(hideLabel && !hasPicture && "contents")}>
         <p id="invitation-look-label" className={cx("text-sm font-medium text-secondary", hideLabel && "sr-only")}>
           Look
         </p>
+        {hasPicture && <p className="text-sm text-tertiary">Guests see your picture instead of this top, on your background.</p>}
       </div>
-
-      {/* With a photo: on top in place of this top, behind it all, or in a frame on it. */}
-      {hasPicture && (
-        <PhotoPlacementField
-          value={design.photoPlacement}
-          onChange={(photoPlacement) => set({ photoPlacement })}
-          picture={picture}
-        />
-      )}
 
       {/* The invitation's top, drawn like the band on the invitation
           (src/components/event-invitation.tsx), on its backdrop. */}
