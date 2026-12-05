@@ -62,6 +62,7 @@ import {
   type EventStepValues,
 } from "@/lib/event-steps";
 import { isFinishedDate } from "@/lib/step-nav";
+import { UnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import type { EditEventSection } from "@/lib/edit-event-sections";
 import {
   SECTION_NAV_GRID,
@@ -514,14 +515,6 @@ export function EventForm({
   // such as in an effect, could take in the host's first change.
   const [baseline, setBaseline] = useState(current);
   const unsaved = editing && !readOnly && current !== baseline;
-
-  // Closing the tab or reloading with unsaved changes asks first.
-  useEffect(() => {
-    if (!unsaved || saving) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved, saving]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -1501,6 +1494,9 @@ export function EventForm({
           </Button>
         </div>
       </form>
+
+      {/* Leaving with unsaved changes, by a link, a reload or closing the tab, asks first. */}
+      <UnsavedChangesWarning when={unsaved && !saving} />
 
       {eventId && (
         <ChangeNoticeDialog
