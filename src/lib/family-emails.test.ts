@@ -6,11 +6,15 @@ import {
   addressCount,
   familyProgress,
   fitAddresses,
+  freshCopies,
+  groupEmailRows,
   hostMembers,
   memberEmailProblem,
   memberEmailState,
   memberEmailsCell,
+  memberEmailsLine,
   membersForHost,
+  membersWithEmails,
   moreEmailsLabel,
   withoutFamilyEmail,
   type FamilyEmailRow,
@@ -122,4 +126,93 @@ test("lists the addresses for the CSV and the guest's row", () => {
   assert.equal(moreEmailsLabel(people), "+2 emails");
   assert.equal(moreEmailsLabel(people.slice(0, 2)), "+1 email");
   assert.equal(moreEmailsLabel([]), "");
+});
+
+test("lists each person's address on one line, for a group's page", () => {
+  assert.equal(memberEmailsLine(people), "Luis: luis@example.com · Sofia: sofia@example.com");
+  assert.equal(memberEmailsLine([{ id: "m1", name: "Maria Garcia", email: "maria@example.com" }]), "Maria: maria@example.com");
+  assert.equal(memberEmailsLine([{ id: "m1", name: "Maria" }]), "");
+});
+
+test("copies one address per person, and none someone on the event has", () => {
+  const taken = new Set(["ann@example.com"]);
+  const filled = new Set(["g2:m1"]);
+  const fresh = freshCopies(
+    [
+      { guest_id: "g1", member_id: "m2", email: "luis@example.com" },
+      // Another guest on the event has it.
+      { guest_id: "g1", member_id: "m3", email: "ann@example.com" },
+      // This person already has one there.
+      { guest_id: "g2", member_id: "m1", email: "maria@example.com" },
+      // A second candidate for the same person: the first one wins.
+      { guest_id: "g1", member_id: "m2", email: "luis.old@example.com" },
+      // A second person with the same address: the first one wins.
+      { guest_id: "g3", member_id: "m1", email: "luis@example.com" },
+      { guest_id: "g3", member_id: "m2", email: "sofia@example.com" },
+    ],
+    taken,
+    filled,
+  );
+  assert.deepEqual(fresh, [
+    { guest_id: "g1", member_id: "m2", email: "luis@example.com" },
+    { guest_id: "g3", member_id: "m2", email: "sofia@example.com" },
+  ]);
+  assert.ok(taken.has("sofia@example.com"));
+  assert.ok(filled.has("g3:m2"));
+});
+
+test("keeps a family's addresses when it goes into a group", () => {
+  const taken = new Set(["ann@example.com"]);
+  const rows = groupEmailRows(
+    [
+      {
+        groupMemberId: "gm1",
+        familyEmail: "maria@example.com",
+        // As the host's page has them, with how each address is doing.
+        members: [
+          { id: "m1", name: "Maria", email: "maria@example.com" },
+          { id: "m2", name: "Luis", email: "Luis@Example.com", email_state: "delivered", going: true },
+          { id: "m3", name: "Sofia", kid: true },
+        ],
+      },
+      // Someone on their own has no people.
+      { groupMemberId: "gm2", familyEmail: "ann@example.com", members: undefined },
+      {
+        groupMemberId: "gm3",
+        familyEmail: "lees@example.com",
+        members: [
+          // Already in the group as someone else.
+          { id: "m1", name: "Ann", email: "ann@example.com" },
+          // An earlier family's person has it.
+          { id: "m2", name: "Lu", email: "luis@example.com" },
+          { id: "m3", name: "Kim", email: "kim@example.com" },
+        ],
+      },
+    ],
+    taken,
+  );
+  // Maria's is the family's address, so she gets everything already.
+  assert.deepEqual(rows, [
+    { group_member_id: "gm1", member_id: "m2", email: "luis@example.com" },
+    { group_member_id: "gm3", member_id: "m3", email: "kim@example.com" },
+  ]);
+});
+
+test("shows a group's family with each person's address, and nobody's answer", () => {
+  assert.deepEqual(
+    membersWithEmails(
+      [
+        { id: "m1", name: "Maria", going: true },
+        { id: "m2", name: "Luis", email: "stale@example.com" },
+        { id: "m3", name: "Sofia", kid: true },
+      ],
+      [{ member_id: "m2", email: "luis@example.com" }],
+    ),
+    [
+      { id: "m1", name: "Maria" },
+      { id: "m2", name: "Luis", email: "luis@example.com" },
+      { id: "m3", name: "Sofia", kid: true },
+    ],
+  );
+  assert.deepEqual(membersWithEmails(null, []), []);
 });
