@@ -6,6 +6,7 @@ import { Check, CircleHelp, Loader2, Pencil, X } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Button } from "@/components/ui/button";
+import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
 import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -790,7 +791,7 @@ export function RsvpForm({
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={sending}>
+          <Button type="submit" disabled={sending} className={ACCENT_BUTTON}>
             <span className="inline-flex items-center gap-1.5">
               {sending && <Loader2 className="size-4 animate-spin" />}
               {sending ? "Sending…" : asking ? "Ask to join" : noParty ? "Send" : "Send RSVP"}
@@ -881,7 +882,7 @@ function YourAnswers({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={sending}>
+          <Button type="submit" disabled={sending} className={ACCENT_BUTTON}>
             <span className="inline-flex items-center gap-1.5">
               {sending && <Loader2 className="size-4 animate-spin" />}
               {sending ? "Saving…" : "Save answers"}

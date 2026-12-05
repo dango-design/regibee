@@ -34,6 +34,8 @@ import { StoreLinkNotice } from "@/components/store-link-notice";
 import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
 import { ItemImageField } from "@/components/item-image-field";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
+import { ListSwatch } from "@/components/list-swatch";
+import type { ListLook } from "@/lib/list-look";
 
 interface Category {
   id: string;
@@ -47,6 +49,8 @@ export interface SaveToList {
   categories: Category[];
   registryType: RegistryType;
   eventType: PersonalEventType | null;
+  /** Its header and photo, drawn beside its name. */
+  look?: ListLook;
 }
 
 interface AddItemDialogProps {
@@ -533,9 +537,14 @@ export function AddItemDialog({
               label="Save to"
               selectedKey={registryId}
               onSelectionChange={(key) => key && chooseList(key.toString())}
-              items={saveTo.map((list) => ({ id: list.id, label: list.title }))}
+              items={saveTo.map((list) => ({
+                id: list.id,
+                label: list.title,
+                icon: <ListSwatch look={list.look} size="sm" />,
+                description: list.look?.kind,
+              }))}
             >
-              {(item) => <Select.Item id={item.id} label={item.label} />}
+              {(item) => <Select.Item id={item.id} label={item.label} icon={item.icon} description={item.description} />}
             </Select>
           )}
           {/* Step 1 — URL hero */}

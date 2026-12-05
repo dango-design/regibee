@@ -119,7 +119,7 @@ test("the list page fills in missing details and lets the owner put an old value
   // A price that only filled an empty one has no such box.
   await expect(review.getByRole("checkbox")).toHaveCount(1);
 
-  await review.getByRole("button", { name: "Done" }).click();
+  await review.getByRole("button", { name: "Looks good" }).click();
   await expect(review).toBeHidden();
   const { data: reads } = await db.from("item_detail_reads").select("item_id, reviewed_at").in("item_id", ids);
   expect(reads?.map((r) => r.item_id).sort()).toEqual(ids.slice(0, 3).sort());

@@ -66,10 +66,13 @@ const meta: Meta<typeof OwnerListTop> = {
 export default meta;
 type Story = StoryObj<typeof OwnerListTop>;
 
-/** A wishlist with one event the owner hosts. The card is only as wide as that one part. */
+/**
+ * A wishlist with one event the owner hosts. The event is a bar across the top
+ * of the card, in its invitation's color, pattern and icon.
+ */
 export const Wishlist: Story = {
   args: {
-    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true }],
+    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true, theme_color: "#ff9f8a", header_pattern: "confetti", icon: "cake" }],
   },
 };
 
@@ -94,7 +97,7 @@ export const NoteAndGiftProfile: Story = {
         skip: ["Candles"],
       },
     },
-    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true }],
+    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true, theme_color: "#ff9f8a", header_pattern: "confetti", icon: "cake" }],
   },
 };
 
@@ -117,7 +120,7 @@ export const HiddenGifts: Story = {
       settingsHref: "#reservations",
       next: { date: "Dec 15", eventTitle: "Dorothy's 60th" },
     },
-    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true }],
+    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true, theme_color: "#ff9f8a", header_pattern: "confetti", icon: "cake" }],
   },
 };
 
@@ -279,8 +282,9 @@ export const BoughtAndCoveredDark: Story = {
 
 /**
  * Every part at once: gifts revealed after an event (hidden, so no
- * progress), an event the owner hosts, one someone else hosts with an Unlink
- * button, and the checklist.
+ * progress), an event the owner hosts (with no icon on its invitation), one
+ * someone else hosts with an Unlink button (from an older server, with no
+ * color, pattern or icon, so it takes the occasion's), and the checklist.
  */
 export const EverythingShowing: Story = {
   args: {
@@ -293,7 +297,7 @@ export const EverythingShowing: Story = {
     progress: null,
     hidden: { revealed: 2, href: "?tab=purchases", settingsHref: "#reservations" },
     events: [
-      { id: "e2", title: "Baby Shower", event_date: "2026-12-05", event_type: "baby_shower", canManage: true },
+      { id: "e2", title: "Baby Shower", event_date: "2026-12-05", event_type: "baby_shower", canManage: true, theme_color: "#a0e4d4", header_pattern: "feet", icon: null },
       {
         id: "e3",
         slug: "sip-and-see-k2m",

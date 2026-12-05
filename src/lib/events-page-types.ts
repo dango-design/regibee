@@ -8,6 +8,7 @@ import type { InvitationComments } from "./event-guest-list";
 import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
 import type { HouseholdMember } from "./households";
+import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
 import type { CoHostRole, EventHostRole } from "./event-host-roles";
@@ -211,7 +212,7 @@ export interface SendSetup {
 
 export interface EventFormData {
   /** Lists the viewer owns or manages, to link. */
-  registries: { id: string; title: string }[];
+  registries: PickableList[];
   /** The event being edited, or null for a new one. */
   event: (EventDetails & { remind_day_before?: boolean | null; rsvp_questions?: unknown }) | null;
   linkedRegistries: { id: string; title: string; honoree: string | null }[];
@@ -223,7 +224,7 @@ export interface EventFormData {
 export interface PlanPickerData {
   /** The viewer's first name, for suggested titles. */
   myName: string;
-  myLists: { id: string; title: string }[];
+  myLists: PickableList[];
 }
 
 /** Someone in a group, on its page. */

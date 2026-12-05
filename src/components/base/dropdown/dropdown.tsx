@@ -1,6 +1,6 @@
 "use client";
 
-import type { FC, RefAttributes } from "react";
+import type { FC, ReactNode, RefAttributes } from "react";
 import { Check, ChevronRight, DotsVertical } from "@untitledui/icons";
 import type {
     ButtonProps as AriaButtonProps,
@@ -18,6 +18,7 @@ import {
     MenuTrigger as AriaMenuTrigger,
     Popover as AriaPopover,
     Separator as AriaSeparator,
+    Text as AriaText,
 } from "react-aria-components";
 import { cx } from "@/lib/utils/cx";
 
@@ -32,9 +33,13 @@ interface DropdownItemProps extends AriaMenuItemProps {
     icon?: FC<{ className?: string }>;
     /** Shows the item in red, for an action that deletes something. */
     destructive?: boolean;
+    /** Drawn on the left in place of an icon, such as a list's swatch. */
+    leading?: ReactNode;
+    /** A second line under the label. */
+    description?: string;
 }
 
-const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructive, ...props }: DropdownItemProps) => {
+const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructive, leading, description, ...props }: DropdownItemProps) => {
     if (unstyled) {
         return <AriaMenuItem id={label} textValue={label} {...props} />;
     }
@@ -50,7 +55,13 @@ const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructiv
                 )
             }
         >
-            {(state) => (
+            {(state) => {
+                const labelClass = cx(
+                    "truncate text-sm font-semibold",
+                    state.isDisabled ? "text-disabled" : destructive ? "text-error-primary" : "text-secondary",
+                    state.isFocused && !destructive && "text-secondary_hover",
+                );
+                return (
                 <div
                     className={cx(
                         "relative flex items-center rounded-md px-2.5 py-2 outline-focus-ring transition duration-100 ease-linear",
@@ -69,15 +80,21 @@ const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructiv
                         />
                     )}
 
-                    <span
-                        className={cx(
-                            "grow truncate text-sm font-semibold",
-                            state.isDisabled ? "text-disabled" : destructive ? "text-error-primary" : "text-secondary",
-                            state.isFocused && !destructive && "text-secondary_hover",
-                        )}
-                    >
-                        {label || (typeof children === "function" ? children(state) : children)}
-                    </span>
+                    {leading && <span className="mr-2.5 flex shrink-0">{leading}</span>}
+
+                    {description ? (
+                        // Label and description slots, so the item's name is its label alone.
+                        <span className="flex min-w-0 grow flex-col">
+                            <AriaText slot="label" className={labelClass}>
+                                {label || (typeof children === "function" ? children(state) : children)}
+                            </AriaText>
+                            <AriaText slot="description" className={cx("truncate text-xs", state.isDisabled ? "text-disabled" : "text-tertiary")}>
+                                {description}
+                            </AriaText>
+                        </span>
+                    ) : (
+                        <span className={cx("grow", labelClass)}>{label || (typeof children === "function" ? children(state) : children)}</span>
+                    )}
 
                     {/* The chosen item in a menu with selectionMode "single". */}
                     {state.isSelected && <Check aria-hidden="true" className="ml-2 size-4 shrink-0 text-fg-brand-primary" />}
@@ -96,7 +113,8 @@ const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructiv
                         </span>
                     )}
                 </div>
-            )}
+                );
+            }}
         </AriaMenuItem>
     );
 };

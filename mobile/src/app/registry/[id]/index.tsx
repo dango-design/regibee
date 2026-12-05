@@ -29,6 +29,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatShortEventDate, eventTypeLabel } from "@shared/events";
+import { defaultEventIcon, eventPattern } from "@shared/event-design";
 import { LIST_ACCESS, PROFILE_AUDIENCE, listAccess, listVisibility, profileAudience } from "@shared/list-access";
 import { canShareItems, itemSharePath, itemShareMessage } from "@shared/item-share";
 import { headerChoice, listHeader, type ListHeader as BandHeader } from "@shared/list-headers";
@@ -38,6 +39,8 @@ import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
 
 import { BandPattern } from "@/components/band-pattern";
+import { useInvitationColors } from "@/components/invitation/colors";
+import { eventIconName } from "@/components/invitation/event-icon";
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon, type IconName } from "@/components/icon";
 import { ItemQuickActions } from "@/components/item-quick-actions";
@@ -283,7 +286,7 @@ export default function RegistryScreen() {
           {
             label: "Plan an event",
             icon: "calendar" as const,
-            onPress: () => router.push({ pathname: "/event-form", params: { registryId: r.id } }),
+            onPress: () => router.push({ pathname: "/new", params: { registryId: r.id } }),
           },
         ]
       : []),
@@ -778,32 +781,30 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
     rows.push({ key: "gifts", icon: "gift", label: "Gift activity", detail: plural(detail.gifts.length, "gift"), onPress: openGifts });
   }
 
-  for (const event of detail.linkedEvents) {
+  // Each event the list is on gets a bar across the top of the card, in the
+  // invitation's color, pattern and icon, as on the website.
+  const events = detail.linkedEvents.map((event) => {
     const hosted = event.canManage;
     const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
     const open = () =>
       hosted ? router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } }) : openSite(`/e/${event.slug}`);
-    rows.push({
-      key: `event-${event.id}`,
-      icon: "party",
-      // Says how the list and the event are linked, as on the website.
-      caption: event.guestList ? "Your wishlist for" : "On the invitation for",
-      label: event.title,
-      detail: when ?? undefined,
+    return {
+      event,
+      when,
       onPress:
         hosted || event.guestList
           ? open
           : // Someone else's event: the old banner's Unlink button lives here now.
             () => setEventMenu({ event, when, open }),
-    });
-  }
+    };
+  });
   if (detail.linkedEvents.length === 0 && detail.canPlanEvents && !detail.eventPromptDismissed) {
     rows.push({
       key: "plan",
       icon: "party",
       label: "Planning a party?",
       detail: "Plan an event",
-      onPress: () => router.push({ pathname: "/event-form", params: { registryId: id } }),
+      onPress: () => router.push({ pathname: "/new", params: { registryId: id } }),
       onDismiss: () => dismiss.mutate(undefined, { onError: (e) => Alert.alert("Couldn't dismiss it", errorMessage(e)) }),
     });
   }
@@ -851,10 +852,18 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   // and the person's sizes and likes as far as this viewer may see them.
   const note = r.description?.trim();
   const about = detail.giftProfile && hasGiftProfileDetails(detail.giftProfile) ? detail.giftProfile : null;
-  if (!note && !about && !showProgress && rows.length === 0) return <View style={{ height: 0, marginTop: -CARD_OVERLAP }} />;
+  if (!note && !about && !showProgress && rows.length === 0 && events.length === 0)
+    return <View style={{ height: 0, marginTop: -CARD_OVERLAP }} />;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      {events.map(({ event, when, onPress }, index) => (
+        <View key={event.id}>
+          {index > 0 ? <Divider /> : null}
+          <EventBar event={event} when={when} onPress={onPress} />
+        </View>
+      ))}
+      {events.length > 0 && (note || showProgress || about || rows.length > 0) ? <Divider /> : null}
       {note ? (
         <View style={styles.progress}>
           <Text variant="caption" tone="tertiary">
@@ -928,6 +937,55 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
         }
       />
     </View>
+  );
+}
+
+/**
+ * An event the list is on, as a bar in the invitation's color, pattern and
+ * icon, as the website's list page draws it (EventBar in
+ * src/components/owner-list-top.tsx).
+ */
+function EventBar({ event, when, onPress }: { event: RegistryDetail["linkedEvents"][number]; when: string; onPress: () => void }) {
+  const theme = useTheme();
+  const colors = useInvitationColors(event.theme_color, event.event_type);
+  // Older servers send no icon: the occasion's. A host who chose none gets a calendar.
+  const iconId = event.icon === undefined ? defaultEventIcon(event.event_type) : event.icon;
+  // Says how the list and the event are linked, as on the website.
+  const caption = event.guestList ? "Your wishlist for" : "On the invitation for";
+  const who = event.canManage || event.guestList ? null : "hosted by someone else";
+  const detail = [when, who].filter(Boolean).join(" · ");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${caption} ${event.title}, ${detail}`}
+      onPress={() => {
+        haptic();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.eventBar, { backgroundColor: colors.fill, opacity: pressed ? 0.85 : 1 }]}
+    >
+      {/* White over the color, as on the invitation's band. */}
+      <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]} pointerEvents="none">
+        <BandPattern patternId={eventPattern(event.header_pattern).id} color="#FFFFFF" />
+      </View>
+      <View style={[styles.eventBarIcon, { backgroundColor: theme.surface }]}>
+        <Icon name={iconId ? eventIconName(iconId) : "calendar"} size={18} color={colors.ink} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text variant="caption" tone="secondary" numberOfLines={1}>
+          {caption}
+        </Text>
+        <Text variant="headline" numberOfLines={2}>
+          {event.title}
+        </Text>
+        <Text variant="caption" tone="secondary" numberOfLines={1}>
+          {detail}
+        </Text>
+      </View>
+      <View style={[styles.eventBarChevron, { backgroundColor: theme.surface }]}>
+        <Icon name="chevronRight" size={14} color={theme.text} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -1111,6 +1169,17 @@ const styles = StyleSheet.create({
   progress: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.md, minHeight: 48 },
   rowIcon: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  eventBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.md,
+    paddingVertical: spacing.md,
+    overflow: "hidden",
+  },
+  eventBarIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  eventBarChevron: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   sectionHeader: {
     ...column(PAGE_WIDTH, false),

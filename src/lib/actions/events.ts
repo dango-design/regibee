@@ -3384,6 +3384,12 @@ export interface PlanInput {
   registryId?: string;
   /** Who to ask, for "ask". */
   askEmail?: string;
+  /**
+   * The list the picker was opened from ("Plan an event" on a list's page).
+   * It's linked to the event whatever the gift plan. Older app builds don't
+   * send it.
+   */
+  fromListId?: string;
   /** The event's title, or the list's when there's no event. */
   title: string;
   /** YYYY-MM-DD, or empty. */
@@ -3429,6 +3435,8 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
   }
   const askEmail = input.askEmail?.trim().toLowerCase() ?? "";
   if (input.gifts === "ask" && !isEmail(askEmail)) return { error: "Add their email address, so we can ask them." };
+  const fromList = input.fromListId ? { id: input.fromListId } : null;
+  if (fromList && !(await canManageRegistry(user.id, fromList.id))) return { error: "That list isn't one of yours." };
 
   // A new gift list, owned by whoever is making the plan.
   let list: { id: string } | null = null;
@@ -3480,7 +3488,7 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
 
   // From here the event exists. Anything that fails to save shows as missing
   // on its page, where the host can add it from Edit.
-  const linkIds = [list?.id, linked?.id].filter((id): id is string => Boolean(id));
+  const linkIds = [...new Set([fromList?.id, list?.id, linked?.id].filter((id): id is string => Boolean(id)))];
   if (linkIds.length > 0) await saveRegistryLinks(saved, linkIds, user.id);
   if (input.gifts === "everyone") {
     await saveExchange(saved.id, { enabled: true, kind: "everyone", budget: null, draw_by: null, mailed: false });

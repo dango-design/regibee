@@ -102,25 +102,32 @@ export const Parts: Story = {
 };
 
 /**
- * With a photo, the Cover picks where it goes. On top (the default) it has
- * the photo and the color, and no pattern, icon, shape or frame. In a frame,
- * the cover's pattern, shape and frame come back, without the icon, which
- * the photo replaces.
+ * With a photo, the Cover picks where it goes. On top (the default) the photo
+ * takes the cover's place, so there's no color, pattern, icon, shape or
+ * frame. In a frame, the cover's color, pattern, shape and frame come back,
+ * without the icon, which the photo replaces. Background and colors holds the
+ * accent, and a "Match" background follows it.
  */
 export const PartsWithPhoto: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { picture: SAMPLE_INVITATION_URL, eventType: "baby_shower", title: "Remi's Baby Shower" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
     await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/Your photo · On top/);
-    await expect(canvas.getByRole("group", { name: "Color" })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Color" })).toBeNull();
     await expect(canvas.queryByRole("group", { name: "Pattern" })).toBeNull();
     const where = within(canvas.getByRole("group", { name: "Where it goes" }));
     await userEvent.click(where.getByRole("button", { name: "In a frame" }));
     await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/In a frame/);
+    await expect(canvas.getByRole("group", { name: "Color" })).toBeVisible();
     await expect(canvas.getByRole("group", { name: "Pattern" })).toBeVisible();
     await expect(canvas.queryByRole("group", { name: "Icon" })).toBeNull();
+    await userEvent.click(where.getByRole("button", { name: "On top" }));
+
+    await userEvent.click(canvas.getByRole("button", { name: /^Background and colors/ }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Background" })).getByRole("button", { name: "Match accent" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Accent" })).getByRole("button", { name: "Coral" }));
+    await expect(canvas.getByRole("button", { name: /^Background and colors/ })).toHaveAccessibleName(/Match accent · Coral accent/);
   },
 };
 

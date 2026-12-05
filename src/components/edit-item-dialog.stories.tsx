@@ -130,8 +130,16 @@ export const PickingAPhoto: Story = {
 };
 
 const OWNER_LISTS = [
-  { id: "list-2", title: "Remi's Christmas List" },
-  { id: "list-3", title: "Remi's Birthday Wishlist" },
+  {
+    id: "list-2",
+    title: "Remi's Christmas List",
+    look: { header: { color: "mint", pattern: "snowflakes" }, kind: "Christmas", icon: "tree", photoUrl: null },
+  },
+  {
+    id: "list-3",
+    title: "Remi's Birthday Wishlist",
+    look: { header: { color: "peach", pattern: "balloons" }, kind: "Birthday", icon: "cake", photoUrl: null },
+  },
 ];
 
 // The three dots at the bottom left open the actions owners rarely need:
