@@ -7,7 +7,8 @@ import { EventComments } from "@/components/event-comments";
 import { invitationReplyCta, type GiftExchange } from "@/lib/events";
 import { dateIn } from "@/lib/event-updates";
 import type { RsvpQuestion } from "@/lib/rsvp-questions";
-import type { InvitationGuestList } from "@/lib/event-guest-list";
+import type { GuestListShows } from "@/lib/event-guest-list";
+import { sampleComments, sampleGuestList } from "@/lib/invitation-samples";
 import { cx } from "@/lib/utils/cx";
 
 /** What the RSVP form on the preview asks, from the form's RSVP settings. */
@@ -29,6 +30,12 @@ export interface InvitationPreviewProps {
   rsvp: PreviewRsvp;
   showGuestList: boolean;
   allowComments: boolean;
+  /** Which answers the guest list shows. Going and maybe when left out. */
+  guestListShows?: GuestListShows;
+  /** The comments show who answered. */
+  feedRsvps?: boolean;
+  /** The comments show when each was posted. */
+  feedTimes?: boolean;
   /** Phone shows one column at a phone's width. Computer shows the invitation as a wide window does. */
   device: "phone" | "computer";
   /** Today's date (YYYY-MM-DD), for the countdown. Stories pass one; otherwise it's today where the event is. */
@@ -38,17 +45,6 @@ export interface InvitationPreviewProps {
 // A guest who hasn't answered yet, so the preview shows the RSVP form as
 // most guests first see it.
 const SAMPLE_GUEST = { name: "Sam", status: "pending" as const, partySize: 1, note: null };
-
-const SAMPLE_GUEST_LIST: InvitationGuestList = {
-  goingCount: 4,
-  going: [
-    { name: "Maya", extra: 1, isYou: false },
-    { name: "Jordan", extra: 0, isYou: false },
-    { name: "Priya", extra: 0, isYou: false },
-  ],
-  maybe: [{ name: "Alex", extra: 0, isYou: false }],
-  waitlistCount: 0,
-};
 
 const notSaved = async () => ({ error: "This is a preview." });
 
@@ -98,6 +94,9 @@ export function InvitationPreview({
   rsvp,
   showGuestList,
   allowComments,
+  guestListShows = "going_maybe",
+  feedRsvps = true,
+  feedTimes = true,
   device,
   today: fixedToday,
 }: InvitationPreviewProps) {
@@ -132,27 +131,20 @@ export function InvitationPreview({
             exchange={exchange}
             replyCta={invitationReplyCta(reply)}
             today={today}
-            guestList={showGuestList ? SAMPLE_GUEST_LIST : null}
+            guestList={showGuestList ? sampleGuestList(guestListShows) : null}
             comments={
               allowComments ? (
                 <EventComments
                   slug="preview"
                   token={null}
                   timeZone={event.time_zone}
-                  wall={{
-                    canPost: true,
-                    canModerate: false,
-                    comments: [
-                      {
-                        id: "sample",
-                        name: "Maya",
-                        body: "So excited! I'll bring the lemonade.",
-                        created_at: `${today ?? "2027-01-01"}T17:00:00Z`,
-                        fromHost: false,
-                        mine: false,
-                      },
-                    ],
-                  }}
+                  wall={sampleComments({
+                    today: today ?? "2027-01-01",
+                    showGuestList,
+                    shows: guestListShows,
+                    feedRsvps,
+                    feedTimes,
+                  })}
                   postAction={notSaved}
                   deleteAction={notSaved}
                 />
@@ -165,6 +157,7 @@ export function InvitationPreview({
                 guest={SAMPLE_GUEST}
                 openRsvp={rsvp.openRsvp}
                 askToJoin={rsvp.askToJoin}
+                publicMessage={allowComments}
                 maxPartySize={rsvp.maxPartySize}
                 askKids={rsvp.askKids}
                 exchange={exchange ? { kind: exchange.kind, mailed: exchange.mailed, drawn: Boolean(exchange.drawn_at) } : null}

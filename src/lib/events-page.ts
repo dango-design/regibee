@@ -222,7 +222,7 @@ async function buildEventPage(
       getSignupSheet(event.id),
       getEventMessages(event.id, 12),
       listFollowedAccounts(viewer.id),
-      loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !canEdit }),
+      loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !canEdit, hostPage: true }),
       // Guest tags are for hosts only, and this page is only built for them
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),

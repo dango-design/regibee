@@ -20,6 +20,7 @@ import {
 } from "@/lib/event-sample-data";
 import { signupRowsForGuest, withAddressFor } from "@/lib/signups";
 import { changeNotice, type InvitationUpdate } from "@/lib/event-updates";
+import { buildFeed, invitationGuestList, type InvitationComments } from "@/lib/event-guest-list";
 import { formatEventDate, formatEventTime } from "@/lib/events";
 import { PHONE_MODES } from "@/stories/viewports";
 
@@ -194,6 +195,13 @@ export const InviteOnly: Story = {
 
 const hostUpdates: InvitationUpdate[] = [
   {
+    id: "u3",
+    kind: "message",
+    subject: "Bring a sweater",
+    body: "The garden gets chilly once the sun goes down.",
+    created_at: "2026-03-13T17:00:00Z",
+  },
+  {
     id: "u2",
     kind: "message",
     subject: "Parking for Saturday",
@@ -206,15 +214,18 @@ const hostUpdates: InvitationUpdate[] = [
     subject: `New time: ${sampleEvent.title}`,
     body: changeNotice(["time"], `${formatEventDate(sampleEvent.event_date!)}, ${formatEventTime(sampleEvent)}`),
     created_at: "2026-03-05T19:00:00Z",
+    // Seen on an earlier visit, so it folds away.
+    earlier: true,
   },
 ];
 
 /**
- * A guest the host texted the link to. They get no email, so the host's
- * message and the new time show on the invitation, newest first.
+ * A guest the host texted the link to, who answered before the time changed.
+ * They get no email, so the host's messages and the new time show on the
+ * invitation, newest first. The new time they saw on an earlier visit folds
+ * away behind a line, and opens with a tap.
  */
 export const WithHostUpdates: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { event: { ...sampleEvent, image_url: null }, updates: hostUpdates },
   render: (args) => (
     <EventInvitation
@@ -234,8 +245,10 @@ export const WithHostUpdates: Story = {
   ),
   play: async ({ canvasElement }) => {
     const updates = within(canvasElement).getByRole("region", { name: "Updates from the host" });
-    await expect(within(updates).getAllByRole("listitem")).toHaveLength(2);
-    await expect(within(updates).getByText(/^New time\. It's now Saturday, March 14, 2026, 2/)).toBeInTheDocument();
+    await expect(within(updates).getByText("Bring a sweater")).toBeVisible();
+    await expect(within(updates).getByText(/^New time\. It's now Saturday, March 14, 2026, 2/)).not.toBeVisible();
+    await userEvent.click(within(updates).getByText("1 earlier update"));
+    await expect(within(updates).getByText(/^New time\. It's now Saturday, March 14, 2026, 2/)).toBeVisible();
   },
 };
 
@@ -672,25 +685,38 @@ export const DarkWithHostColor: Story = {
 
 // ── Designs, guest lists, comments and cancelling ───────────
 
-const sampleComments = {
-  comments: [
-    {
-      id: "c2",
-      name: "Aunt Linda",
-      body: "Parking is easiest on Elm Street. See you all Saturday!",
-      created_at: "2026-03-08T18:30:00Z",
-      fromHost: true,
-      mine: false,
-    },
-    {
-      id: "c1",
-      name: "Elphaba",
-      body: "Can't wait! Anyone want to carpool from downtown?",
-      created_at: "2026-03-07T21:05:00Z",
-      fromHost: false,
-      mine: false,
-    },
-  ],
+const storyComments = [
+  {
+    id: "c2",
+    name: "Aunt Linda",
+    body: "Parking is easiest on Elm Street. See you all Saturday!",
+    created_at: "2026-03-08T18:30:00Z",
+    fromHost: true,
+    mine: false,
+  },
+  {
+    id: "c1",
+    name: "Elphaba",
+    body: "Can't wait! Anyone want to carpool from downtown?",
+    created_at: "2026-03-07T21:05:00Z",
+    fromHost: false,
+    mine: false,
+    // Posted with her RSVP.
+    rsvp: "yes" as const,
+  },
+];
+const storyRsvps = [
+  { name: "Nessa", status: "yes" as const, isYou: false, at: "2026-03-08T12:00:00Z" },
+  { name: "Fiyero", status: "yes" as const, isYou: false, at: "2026-03-08T09:00:00Z" },
+  { name: "Madame Morrible", status: "maybe" as const, isYou: false, at: "2026-03-07T23:00:00Z" },
+  { name: "Boq", status: "yes" as const, isYou: false, at: "2026-03-06T10:00:00Z" },
+];
+
+/** The comments with who answered between them, as a guest on their own link sees them. */
+const sampleComments: InvitationComments = {
+  comments: storyComments,
+  feed: buildFeed(storyComments, storyRsvps, { showTimes: true }),
+  showTimes: true,
   canPost: true,
   canModerate: false,
 };
@@ -752,6 +778,72 @@ export const DesignedWithGuestListAndComments: Story = {
       }
     />
   ),
+};
+
+/**
+ * The host shows every answer, only once a guest has answered, and hides
+ * when comments were posted. Glinda hasn't answered: the guest list shows
+ * only counts, the comments show no times and no answers, and her RSVP can
+ * share a public message.
+ */
+export const GuestListAfterRsvpAndNoTimes: Story = {
+  args: {
+    event: { ...sampleEvent, image_url: null, event_type: "birthday", title: "Max Turns 30" },
+    replyCta: "RSVP",
+    guestList: invitationGuestList(
+      [
+        { id: "g1", name: "Elphaba", rsvp_status: "yes", party_size: 1 },
+        { id: "g2", name: "Nessa", rsvp_status: "yes", party_size: 3 },
+        { id: "g3", name: "Boq", rsvp_status: "maybe", party_size: 1 },
+        { id: "g4", name: "Fiyero", rsvp_status: "no", party_size: 0 },
+      ],
+      { you: "g5", showNames: false, shows: "all", afterRsvp: true },
+    ),
+  },
+  render: (args) => (
+    <EventInvitation
+      {...args}
+      reply={
+        <RsvpForm
+          slug={sampleEvent.slug}
+          guest={{ name: "Glinda", status: "pending", partySize: 1, note: null }}
+          token="token-g1"
+          openRsvp
+          publicMessage
+          maxPartySize={2}
+          passed={false}
+          submitAction={submitAction}
+        />
+      }
+      comments={
+        <EventComments
+          slug={sampleEvent.slug}
+          token="token-g1"
+          wall={{
+            comments: storyComments.map((c) => ({ ...c, rsvp: null, created_at: null })),
+            feed: buildFeed(
+              storyComments.map((c) => ({ ...c, rsvp: null })),
+              [],
+              { showTimes: false },
+            ),
+            showTimes: false,
+            canPost: true,
+            canModerate: false,
+          }}
+          timeZone="America/Los_Angeles"
+          postAction={fn(async () => ({ error: "This is a story, so nothing was posted." }))}
+          deleteAction={fn(async () => ({ error: null }))}
+        />
+      }
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const guests = canvas.getByRole("region", { name: "Who's coming" });
+    await expect(within(guests).getByText("4 going · 1 maybe · 1 can't go")).toBeVisible();
+    await expect(within(guests).getByText("RSVP to see who's coming.")).toBeVisible();
+    await expect(canvas.getByRole("region", { name: "Comments" }).querySelectorAll("time")).toHaveLength(0);
+  },
 };
 
 const archedEvent = {

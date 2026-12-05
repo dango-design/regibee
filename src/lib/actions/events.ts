@@ -76,6 +76,8 @@ import {
 import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
+import { cleanComment, commentAnswer, isGuestListShows } from "@/lib/event-guest-list";
+import { postRsvpComment } from "@/lib/event-comments-server";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
@@ -301,6 +303,13 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
   const join = isJoinMode(rawJoin) ? joinModeColumns(rawJoin) : null;
   const showGuestList = flag("showGuestList");
   const allowComments = flag("allowComments");
+  // Who the guest list shows and what the comments show
+  // (src/lib/event-guest-list.ts). Older app builds don't send these, which
+  // keeps what's saved.
+  const rawShows = formData.get("guestListShows");
+  const guestListAfterRsvp = flag("guestListAfterRsvp");
+  const feedRsvps = flag("feedRsvps");
+  const feedTimes = flag("feedTimes");
   const rawPattern = formData.get("headerPattern");
   const rawFont = formData.get("titleFont");
   // The rest of the design (src/lib/event-design.ts), as JSON. Older app builds
@@ -349,6 +358,10 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(closeAtRsvpBy !== undefined && { close_at_rsvp_by: closeAtRsvpBy }),
       ...(showGuestList !== undefined && { show_guest_list: showGuestList }),
       ...(allowComments !== undefined && { allow_comments: allowComments }),
+      ...(isGuestListShows(rawShows) && { guest_list_shows: rawShows }),
+      ...(guestListAfterRsvp !== undefined && { guest_list_after_rsvp: guestListAfterRsvp }),
+      ...(feedRsvps !== undefined && { feed_rsvps: feedRsvps }),
+      ...(feedTimes !== undefined && { feed_times: feedTimes }),
       ...(rawPattern !== null && { header_pattern: readEventPattern(rawPattern) }),
       ...(rawFont !== null && { title_font: readTitleFont(rawFont) }),
       ...(rawDesign !== null && { design: readEventDesign(String(rawDesign)) }),
@@ -1845,7 +1858,14 @@ export interface RsvpInput {
    * out and send only partySize.
    */
   going?: string[];
+  /** A private note to the hosts. */
   note?: string;
+  /**
+   * A message for everyone, posted to the comments with the guest's answer
+   * ("Congrats, see you there!"). Only when the host allows comments, and not
+   * for someone asking to join. Older app builds leave it out.
+   */
+  publicMessage?: string;
   /** For an event with a gift exchange. */
   exchange?: {
     join: boolean;
@@ -2070,6 +2090,13 @@ export async function submitRsvp(
   }
   const named = members && input.going ? goingMembers(members).map((m) => m.name) : [];
   const note = input.note?.trim().slice(0, 1000) || null;
+  // The public message is checked before anything is saved, and posted after.
+  let publicMessage: string | null = null;
+  if (input.publicMessage?.trim()) {
+    const cleaned = cleanComment(input.publicMessage);
+    if ("error" in cleaned) return { error: cleaned.error };
+    publicMessage = event.allow_comments && !event.cancelled_at ? cleaned.body : null;
+  }
   // Someone who can't come answers no questions. Everyone else answers the
   // host's, with a meal for each person coming and a name for each plus-one.
   const questions = storedQuestions(event.rsvp_questions);
@@ -2250,6 +2277,8 @@ export async function submitRsvp(
     guest = data;
     newGuest = true;
   }
+
+  if (publicMessage) await postRsvpComment(event, guest, publicMessage, commentAnswer(savedStatus));
 
   // A Secret Santa whose person just added a wishlist or gift ideas hears so.
   if (existing && guest.in_exchange && (guest.wishlist_url || guest.gift_ideas)) {
@@ -2867,6 +2896,11 @@ async function copyEventForNextYear(
       title_font: old.title_font ?? null,
       // Sent only when there's one, so a copy still works before the migration runs.
       ...(old.design && { design: old.design }),
+      // Sent only when not the default, so a copy still works before the migration runs.
+      ...(old.guest_list_shows && old.guest_list_shows !== "going_maybe" && { guest_list_shows: old.guest_list_shows }),
+      ...(old.guest_list_after_rsvp && { guest_list_after_rsvp: true }),
+      ...(old.feed_rsvps === false && { feed_rsvps: false }),
+      ...(old.feed_times === false && { feed_times: false }),
       repeated_from: old.id,
       group_id: groupId,
     })

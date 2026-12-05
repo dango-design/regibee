@@ -1,13 +1,15 @@
 // The invitation as guests will see it, drawn from what the event form holds
 // now, saved or not: the invitation screen's own pieces (InvitationBody) with
-// a sample guest, Sam, sample names on the guest list and a sample comment.
+// a sample guest, Sam, sample names on the guest list and sample comments
+// (src/lib/invitation-samples.ts).
 // Nothing in it can be tapped. The website's InvitationPreview
 // (src/components/invitation-preview.tsx) shows the same.
 
 import { View } from "react-native";
 
 import { exchangeKind, type GiftExchange } from "@shared/events";
-import type { InvitationComments, InvitationGuestList } from "@shared/event-guest-list";
+import type { GuestListShows } from "@shared/event-guest-list";
+import { sampleComments, sampleGuestList } from "@shared/invitation-samples";
 import type { InvitationEvent, InvitationPageData, InvitationRegistry } from "@shared/invitation-page-types";
 import type { RsvpQuestion } from "@shared/rsvp-questions";
 
@@ -29,34 +31,6 @@ export interface PreviewRsvp {
 // most guests first see it.
 const SAMPLE_GUEST = { name: "Sam", status: "pending" as const, partySize: 1, note: null };
 
-const SAMPLE_GUEST_LIST: InvitationGuestList = {
-  goingCount: 4,
-  going: [
-    { name: "Maya", extra: 1, isYou: false },
-    { name: "Jordan", extra: 0, isYou: false },
-    { name: "Priya", extra: 0, isYou: false },
-  ],
-  maybe: [{ name: "Alex", extra: 0, isYou: false }],
-  waitlistCount: 0,
-};
-
-function sampleComments(today: string): InvitationComments {
-  return {
-    canPost: true,
-    canModerate: false,
-    comments: [
-      {
-        id: "sample",
-        name: "Maya",
-        body: "So excited! I'll bring the lemonade.",
-        created_at: `${today}T17:00:00Z`,
-        fromHost: false,
-        mine: false,
-      },
-    ],
-  };
-}
-
 export function InvitationPreview({
   event,
   registries,
@@ -64,6 +38,9 @@ export function InvitationPreview({
   rsvp,
   showGuestList,
   allowComments,
+  guestListShows = "going_maybe",
+  feedRsvps = true,
+  feedTimes = true,
   today,
 }: {
   /** The event as the form has it now. */
@@ -73,6 +50,12 @@ export function InvitationPreview({
   rsvp: PreviewRsvp;
   showGuestList: boolean;
   allowComments: boolean;
+  /** Which answers the guest list shows. */
+  guestListShows?: GuestListShows;
+  /** The comments show who answered. */
+  feedRsvps?: boolean;
+  /** The comments show when each was posted. */
+  feedTimes?: boolean;
   /** Today's date (YYYY-MM-DD) where the event is, for the countdown and the comment's date. */
   today: string;
 }) {
@@ -96,6 +79,7 @@ export function InvitationPreview({
       guest: SAMPLE_GUEST,
       openRsvp: rsvp.openRsvp,
       askToJoin: rsvp.askToJoin,
+      publicMessage: allowComments,
       maxPartySize: rsvp.maxPartySize,
       askKids: rsvp.askKids,
       exchange: exchange
@@ -108,8 +92,10 @@ export function InvitationPreview({
       questions: rsvp.questions,
     },
     groupGifts: [],
-    guestList: showGuestList ? SAMPLE_GUEST_LIST : null,
-    comments: allowComments ? sampleComments(today) : null,
+    guestList: showGuestList ? sampleGuestList(guestListShows) : null,
+    comments: allowComments
+      ? sampleComments({ today, showGuestList, shows: guestListShows, feedRsvps, feedTimes })
+      : null,
   };
   const backdrop = useInvitationBackdrop(page);
 

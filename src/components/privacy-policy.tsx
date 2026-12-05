@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 4, 2026",
+  effectiveDate: "December 5, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -295,7 +295,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
                 invitation, and they all see each comment with the name of the person who posted it. Hosts can
-                delete any comment.
+                delete any comment. You choose which answers the guest list shows, whether guests see it before
+                they reply, whether the comments say who replied, and whether they show when each was posted.
               </li>
               <li>
                 If you cancel an event, its page stays up and says it&apos;s cancelled, with your note, and we email
@@ -391,8 +392,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 <strong className="font-semibold text-primary">Comments.</strong> If the host allows comments, what
-                you post on the invitation shows to the event&apos;s guests and hosts, with your name. You can delete
-                your own comments, and the hosts can delete any.
+                you post on the invitation shows to the event&apos;s guests and hosts, with your name. A public message
+                you share with your RSVP is a comment too, shown with your answer. A private note to the host goes
+                only to the hosts. If the host shows the guest list, the comments can also say that you replied and
+                how, to the guests who can see the guest list. You can delete your own comments, and the hosts can
+                delete any.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Sign-up sheets.</strong> If an event has one, you can

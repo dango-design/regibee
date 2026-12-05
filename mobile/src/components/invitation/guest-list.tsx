@@ -1,10 +1,12 @@
 // Who's coming, on the invitation, when the host shows the guest list: the
-// website's EventGuestList (src/components/event-guest-list.tsx). Guests on
-// their own link and hosts see names. Anyone else sees how many are going.
+// website's EventGuestList (src/components/event-guest-list.tsx). It lists the
+// answers the host chose to show. Hosts and guests on their own link see
+// names, unless the host shows them only after the guest answers. Anyone else
+// sees how many are going.
 
 import { StyleSheet, View } from "react-native";
 
-import { guestListName, type GuestListEntry, type InvitationGuestList } from "@shared/event-guest-list";
+import { guestListCounts, guestListName, type GuestListEntry, type InvitationGuestList } from "@shared/event-guest-list";
 
 import { Icon } from "@/components/icon";
 import { Text } from "@/components/ui";
@@ -31,14 +33,8 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
   const box = useSectionBox();
   const theme = useTheme();
   const mint = useSectionColors("mint");
-  const { going, maybe, goingCount, waitlistCount } = guestList;
-  const counts = [
-    `${goingCount} going`,
-    maybe && maybe.length > 0 ? `${maybe.length} maybe` : null,
-    waitlistCount > 0 ? `${waitlistCount} on the waitlist` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const { going, maybe, cantGo } = guestList;
+  const counts = guestListCounts(guestList);
   return (
     <View style={[styles.box, { borderColor: theme.border }, box]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
@@ -54,6 +50,11 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
           </Text>
         </View>
       </View>
+      {guestList.afterRsvp ? (
+        <Text variant="footnote" tone="tertiary">
+          RSVP to see who&apos;s coming.
+        </Text>
+      ) : null}
       {going && going.length > 0 ? <NamePills entries={going} fill={mint.fill} ink={mint.ink} label="Going" /> : null}
       {maybe && maybe.length > 0 ? (
         <View style={{ gap: spacing.sm }}>
@@ -61,6 +62,14 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
             Maybe
           </Text>
           <NamePills entries={maybe} fill={theme.surfaceAlt} ink={theme.textSecondary} label="Maybe" />
+        </View>
+      ) : null}
+      {cantGo && cantGo.length > 0 ? (
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+            Can&apos;t go
+          </Text>
+          <NamePills entries={cantGo} fill={theme.surfaceAlt} ink={theme.textTertiary} label="Can't go" />
         </View>
       ) : null}
       {going && going.length === 0 && (!maybe || maybe.length === 0) ? (

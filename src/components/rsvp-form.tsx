@@ -32,6 +32,7 @@ import {
   type RsvpAnswers,
   type RsvpQuestion,
 } from "@/lib/rsvp-questions";
+import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
 import { HouseholdPicker } from "@/components/household-picker";
@@ -89,6 +90,8 @@ export interface RsvpFormProps {
   openRsvp: boolean;
   /** With openRsvp, someone on the plain link asks to join, and a host approves them. */
   askToJoin?: boolean;
+  /** The guest can post a public message to the comments with their RSVP. */
+  publicMessage?: boolean;
   maxPartySize: number;
   /** Ask how many of the party are kids. */
   askKids?: boolean;
@@ -133,6 +136,7 @@ export function RsvpForm({
   token,
   openRsvp,
   askToJoin = false,
+  publicMessage = false,
   maxPartySize,
   askKids = false,
   exchange = null,
@@ -218,6 +222,10 @@ export function RsvpForm({
   const goingPeople = members.filter((m) => going.includes(m.id));
   const named = goingPeople.map((m) => m.name);
   const [note, setNote] = useState(guest?.note ?? "");
+  // The private note sits behind a link, since most people only want to say
+  // something to everyone. It starts open when there's one already.
+  const [noteOpen, setNoteOpen] = useState(Boolean(guest?.note));
+  const [message, setMessage] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   // New guests join the exchange unless they say otherwise.
@@ -359,7 +367,9 @@ export function RsvpForm({
             </ul>
           </div>
         )}
-        {current.note && <p className="mt-3 text-sm whitespace-pre-line text-secondary">Your note: {current.note}</p>}
+        {current.note && (
+          <p className="mt-3 text-sm whitespace-pre-line text-secondary">Your private note: {current.note}</p>
+        )}
         {/* The wishlist comes after the RSVP, as its own quieter part. */}
         {everyone && current.status !== "no" && wishlist && (
           <RsvpWishlistStep slug={slug} token={token ?? newToken ?? ""} {...wishlist} />
@@ -469,6 +479,7 @@ export function RsvpForm({
       kidsCount,
       ...(household ? { going: answer === "no" ? [] : going } : {}),
       note,
+      ...(publicMessage && !asking && message.trim() ? { publicMessage: message } : {}),
       // When everyone gives everyone, the wishlist comes after, in its own step.
       exchange: exchange && !asking
         ? everyone
@@ -505,6 +516,8 @@ export function RsvpForm({
       answers: checked.answers,
     });
     if (answer === "no") setPicks(new Map());
+    // The message is in the comments now. Another RSVP starts a new one.
+    setMessage("");
     setSending(false);
     setEditing(false);
   };
@@ -740,14 +753,35 @@ export function RsvpForm({
           </fieldset>
         )}
 
-        <TextArea
-          label="Note to the host (optional)"
-          value={note}
-          onChange={setNote}
-          rows={2}
-          maxLength={1000}
-          placeholder={answer === "no" ? "Sorry to miss it!" : mealTrain ? "Happy to help!" : "Can't wait!"}
-        />
+        {publicMessage && !asking && (
+          <TextArea
+            label="Share a public message (optional)"
+            value={message}
+            onChange={setMessage}
+            rows={2}
+            maxLength={MAX_COMMENT_LENGTH}
+            placeholder={answer === "no" ? "Sorry to miss it! Have a great time." : mealTrain ? "Happy to help!" : "Congrats! Can't wait."}
+            hint="Guests and hosts see it in the comments."
+          />
+        )}
+        {noteOpen || !(publicMessage && !asking) ? (
+          <TextArea
+            label="Private note to the host (optional)"
+            value={note}
+            onChange={setNote}
+            rows={2}
+            maxLength={1000}
+            placeholder={publicMessage && !asking ? "Only the hosts see this." : answer === "no" ? "Sorry to miss it!" : "Can't wait!"}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setNoteOpen(true)}
+            className="self-start cursor-pointer text-sm font-medium text-tertiary hover:text-secondary hover:underline max-sm:min-h-11"
+          >
+            Add a private note to the host
+          </button>
+        )}
 
         {error && (
           <p role="alert" className="text-sm text-error-primary">

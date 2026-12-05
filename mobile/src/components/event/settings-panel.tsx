@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import type { EditEventSection } from "@shared/edit-event-sections";
+import { commentsSummary, guestListSummary } from "@shared/event-guest-list";
 import { joinMode, videoHost, type JoinMode } from "@shared/event-rsvp-rules";
 import { exchangeKind, formatEventDate } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
@@ -113,8 +114,8 @@ export function SettingsPanel({
           value: questionCount === 0 ? "None" : questionCount === 1 ? "1 question" : `${questionCount} questions`,
           section: "rsvps",
         },
-        { label: "Guests see who's coming", value: onOff(event.show_guest_list), section: "rsvps" },
-        { label: "Comments", value: onOff(event.allow_comments), section: "rsvps" },
+        { label: "Guests see who's coming", value: guestListSummary(event), section: "rsvps" },
+        { label: "Comments", value: commentsSummary(event), section: "rsvps" },
         { label: "Email me each RSVP", value: onOff(event.email_host_on_rsvp), section: "rsvps" },
         { label: "Reminder the day before", value: onOff(event.remind_day_before ?? true), section: "rsvps" },
       ],

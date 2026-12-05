@@ -44,7 +44,7 @@ import {
   spotsLeft,
   withPrivateDetailsFor,
 } from "@/lib/event-rsvp-rules";
-import { invitationGuestList } from "@/lib/event-guest-list";
+import { guestListShows, invitationGuestList, seesGuestNames } from "@/lib/event-guest-list";
 import { loadInvitationComments } from "@/lib/event-comments-server";
 import { dateIn, updateShowsTo, updatesForGuest } from "@/lib/event-updates";
 import { countsAsOpen } from "@/lib/guest-opens";
@@ -114,6 +114,7 @@ type InvitationGuest = Pick<
   | "invited_at"
   | "responded_at"
   | "created_at"
+  | "last_opened_at"
 >;
 
 /**
@@ -130,7 +131,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at",
+            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at, last_opened_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -173,9 +174,11 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const household = !request && isHousehold(linkMembers) ? linkMembers : [];
   const guest = request ? null : linkGuest;
   const viewerIsIn = isIn({ isHost: viewerIsHost, guestStatus: linkGuest?.rsvp_status ?? null });
-  // On a guest's own link, without the changes from before they had it. On
-  // an event that asks people to join, or hides its address, the updates
-  // are for people who are in. A request never sees them.
+  // A change to the date, time or place shows only on the link of a guest
+  // who answered before it, and an update the guest saw on an earlier visit
+  // is folded away (updatesForGuest). On an event that asks people to join,
+  // or hides its address, the updates are for people who are in. A request
+  // never sees them.
   // A message to a narrower audience, or to one guest, shows only on the
   // links of the guests it's for. Who it was for stays on the server. A guest
   // looking at their own link has the invitation, whether or not the host
@@ -223,9 +226,10 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     });
   }
 
-  // Who's coming, when the host shows it, and the comment wall. Names and
-  // comments go only to guests on their own link and hosts. Anyone else on
-  // the plain link sees how many are going.
+  // Who's coming, when the host shows it, and the comments. Names go to
+  // hosts, and to guests on their own link unless the host waits for their
+  // answer. Comments go to guests on their own link and hosts. Anyone else
+  // on the plain link sees how many are going.
   const [guestList, comments] = await Promise.all([
     event.show_guest_list || event.capacity
       ? Promise.all([
@@ -245,6 +249,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     hostAccess.then((host) =>
       loadInvitationComments(event, {
         guestId: guest?.id ?? null,
+        guestStatus: guest?.rsvp_status ?? null,
         hostId: host && viewer ? viewer.id : null,
         readOnly: Boolean(host && !host.canEdit),
       }),
@@ -252,7 +257,16 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   ]);
   const shownGuestList =
     guestList && event.show_guest_list
-      ? invitationGuestList(guestList.rows, { you: guest?.id ?? null, showNames: Boolean(guest) || guestList.isHost })
+      ? invitationGuestList(guestList.rows, {
+          you: guest?.id ?? null,
+          showNames: seesGuestNames({
+            isHost: guestList.isHost,
+            guestStatus: guest?.rsvp_status ?? null,
+            afterRsvp: Boolean(event.guest_list_after_rsvp),
+          }),
+          shows: guestListShows(event),
+          afterRsvp: Boolean(guest) && Boolean(event.guest_list_after_rsvp),
+        })
       : null;
   const spots = guestList && event.capacity ? spotsLeft(event.capacity, guestList.rows) : null;
 
@@ -444,6 +458,10 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         : null,
       openRsvp: event.open_rsvp && !(exchange?.drawn_at && exchange.mailed),
       askToJoin: joinMode(event) === "ask",
+      // The form can post a public message to the comments with the RSVP.
+      // Not for someone asking to join, who posts once a host lets them in.
+      publicMessage:
+        Boolean(event.allow_comments) && !event.cancelled_at && !request && (Boolean(guest) || joinMode(event) !== "ask"),
       // The guest's own limit, when the host gave them one, or room for a
       // family's people. Older app builds read only this, so a family can
       // still RSVP for all of them there.

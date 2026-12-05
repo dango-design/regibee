@@ -33,6 +33,13 @@ import {
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { startingExchange } from "@/lib/occasions";
 import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
+import {
+  GUEST_LIST_SHOWS,
+  GUEST_LIST_WHEN,
+  guestListShows,
+  isGuestListShows,
+  type GuestListShows,
+} from "@/lib/event-guest-list";
 import { hidesAddressUntilSignup } from "@/lib/signups";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
 import { defaultQuestions, storedQuestions, type RsvpQuestion } from "@/lib/rsvp-questions";
@@ -104,7 +111,11 @@ type Values = Pick<
   | "close_at_rsvp_by"
   | "video_url"
   | "show_guest_list"
+  | "guest_list_shows"
+  | "guest_list_after_rsvp"
   | "allow_comments"
+  | "feed_rsvps"
+  | "feed_times"
   | "header_pattern"
   | "title_font"
   | "design"
@@ -258,6 +269,11 @@ export function EventForm({
   // before these existed keep them off until the host turns them on.
   const [showGuestList, setShowGuestList] = useState(eventId ? Boolean(initial.show_guest_list) : true);
   const [allowComments, setAllowComments] = useState(eventId ? Boolean(initial.allow_comments) : true);
+  // Who the guest list shows, and what the comments show (src/lib/event-guest-list.ts).
+  const [shows, setShows] = useState<GuestListShows>(guestListShows(initial));
+  const [afterRsvp, setAfterRsvp] = useState(Boolean(initial.guest_list_after_rsvp));
+  const [feedRsvps, setFeedRsvps] = useState(initial.feed_rsvps !== false);
+  const [feedTimes, setFeedTimes] = useState(initial.feed_times !== false);
   const [design, setDesign] = useState<Omit<InvitationDesign, "color">>({
     pattern: initial.header_pattern ?? DEFAULT_EVENT_PATTERN,
     font: initial.title_font ?? DEFAULT_TITLE_FONT,
@@ -490,6 +506,10 @@ export function EventForm({
     data.set("videoUrl", videoUrl);
     data.set("showGuestList", String(showGuestList));
     data.set("allowComments", String(allowComments));
+    data.set("guestListShows", shows);
+    data.set("guestListAfterRsvp", String(afterRsvp));
+    data.set("feedRsvps", String(feedRsvps));
+    data.set("feedTimes", String(feedTimes));
     data.set("registryLinks", JSON.stringify(linked.map((r) => (r.link ? { link: r.link } : { id: r.id }))));
     data.set("exchangeEnabled", String(exchangeOn));
     data.set("exchangeKind", kind);
@@ -886,6 +906,9 @@ export function EventForm({
           }}
           showGuestList={showGuestList}
           allowComments={allowComments}
+          guestListShows={shows}
+          feedRsvps={feedRsvps}
+          feedTimes={feedTimes}
           today={today}
         />
       )}
@@ -999,11 +1022,43 @@ export function EventForm({
             label={<span className="font-normal">Guests see who&apos;s coming</span>}
             hint="Their names, to other guests on the list."
           />
+          {showGuestList && (
+            <div className="grid gap-4 pl-7 sm:grid-cols-2">
+              <SelectField
+                label="Show"
+                value={shows}
+                onChange={(value) => setShows(isGuestListShows(value) ? value : "going_maybe")}
+                options={GUEST_LIST_SHOWS}
+              />
+              <SelectField
+                label="When"
+                value={afterRsvp ? "after" : "before"}
+                onChange={(value) => setAfterRsvp(value === "after")}
+                options={GUEST_LIST_WHEN}
+              />
+            </div>
+          )}
           <Checkbox
             isSelected={allowComments}
             onChange={setAllowComments}
             label={<span className="font-normal">Guests can post comments on the invitation</span>}
           />
+          {allowComments && (
+            <div className="flex flex-col gap-3 pl-7">
+              {showGuestList && (
+                <Checkbox
+                  isSelected={feedRsvps}
+                  onChange={setFeedRsvps}
+                  label={<span className="font-normal">Show RSVPs in the comments</span>}
+                />
+              )}
+              <Checkbox
+                isSelected={feedTimes}
+                onChange={setFeedTimes}
+                label={<span className="font-normal">Show when comments were posted</span>}
+              />
+            </div>
+          )}
         </div>
       </fieldset>
       <fieldset>

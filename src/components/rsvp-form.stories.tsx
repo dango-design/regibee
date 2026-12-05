@@ -151,6 +151,23 @@ export const MailedExchange: Story = {
 };
 
 /** The host asked how many kids are coming, so Going shows a second count. */
+/**
+ * The host allows comments, so the RSVP can share a public message, which
+ * posts to the comments with the guest's answer. The private note to the
+ * host sits behind a link.
+ */
+export const PublicMessage: Story = {
+  args: { publicMessage: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: /Share a public message/ }), "Congrats! Can't wait.");
+    await expect(canvas.queryByRole("textbox", { name: /Private note to the host/ })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Add a private note to the host" }));
+    await expect(canvas.getByRole("textbox", { name: /Private note to the host/ })).toBeVisible();
+  },
+};
+
 export const AskingKids: Story = {
   args: { askKids: true },
   play: async ({ canvasElement }) => {
