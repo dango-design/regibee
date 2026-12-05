@@ -23,11 +23,9 @@ import type { ImagePickerAsset } from "expo-image-picker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
-  StyleSheet,
   Switch,
   View,
   type LayoutChangeEvent,
@@ -91,13 +89,15 @@ import {
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
-import { InvitationDesignField, InvitationTopPreview } from "@/components/event/invitation-design-field";
+import { InvitationTopPreview } from "@/components/event/invitation-design-field";
+import { InvitationDesigner } from "@/components/event/invitation-designer";
 import { InvitationStudio } from "@/components/event/invitation-studio";
 import { InvitationSectionsField } from "@/components/event/invitation-sections-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { Icon } from "@/components/icon";
 import { InvitationPreview } from "@/components/invitation/invitation-preview";
+import type { InvitationPart } from "@/components/invitation/part-outline";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { StepCard, StepFooter, useSteps } from "@/components/steps";
 import {
@@ -351,6 +351,8 @@ function EventForm({
   const [layout, setLayout] = useState<EventDesign>(() => eventDesign(data.event?.design));
   // The invitation designer, which fills the screen (InvitationStudio).
   const [studioOpen, setStudioOpen] = useState(false);
+  // The part of the invitation open in the designer, which its preview outlines.
+  const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -703,74 +705,6 @@ function EventForm({
     setTouched((t) => ({ ...t, questions: true }));
   };
 
-  const pictureField = (
-    <>
-      {shownImage ? (
-        <View style={{ gap: spacing.md }}>
-          <View>
-            <Image
-              source={{ uri: shownImage }}
-              style={{ width: "100%", height: 288, borderRadius: radius.md, backgroundColor: theme.surfaceAlt }}
-              contentFit="contain"
-              transition={150}
-              accessibilityLabel="Invitation preview"
-              accessibilityIgnoresInvertColors
-            />
-            {uploading ? (
-              <View
-                style={{
-                  ...StyleSheet.absoluteFill,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: radius.md,
-                  backgroundColor: "rgba(0,0,0,0.25)",
-                }}
-              >
-                <ActivityIndicator color="#FFFFFF" />
-              </View>
-            ) : null}
-          </View>
-          <View style={{ flexDirection: "row", gap: spacing.sm }}>
-            <Button title="Change" icon="image" variant="secondary" size="medium" onPress={choosePicture} disabled={uploading} style={{ flex: 1 }} />
-            <Button title="Remove" icon="trash" variant="secondary" size="medium" onPress={removePicture} disabled={uploading} style={{ flex: 1 }} />
-          </View>
-        </View>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Upload your invitation"
-          disabled={uploading}
-          onPress={() => {
-            haptic();
-            choosePicture();
-          }}
-          style={({ pressed }) => ({
-            alignItems: "center",
-            justifyContent: "center",
-            gap: spacing.sm,
-            paddingVertical: spacing.xxl,
-            paddingHorizontal: spacing.lg,
-            borderRadius: radius.lg,
-            borderWidth: 2,
-            borderStyle: "dashed",
-            borderColor: pressed ? theme.tint : theme.border,
-            backgroundColor: pressed ? theme.tintSoft : "transparent",
-          })}
-        >
-          {uploading ? <ActivityIndicator color={theme.tint} /> : <Icon name="image" size={30} color={theme.tint} />}
-          <Text variant="callout" style={{ fontWeight: "600" }}>
-            Upload your invitation
-          </Text>
-        </Pressable>
-      )}
-      {imageError ? (
-        <Text variant="footnote" tone="danger">
-          {imageError}
-        </Text>
-      ) : null}
-    </>
-  );
-
   /** The new event's steps leave out the longer explanations. */
   const registryFields = (brief: boolean) => (
     <>
@@ -884,23 +818,6 @@ function EventForm({
     </>
   );
 
-  const designField = (
-    <InvitationDesignField
-      eventType={eventType}
-      title={title}
-      hasPicture={Boolean(shownImage)}
-      value={{ color: themeColor, pattern: headerPattern, font: titleFont }}
-      onChange={(next) => {
-        setThemeColor(next.color);
-        setHeaderPattern(next.pattern);
-        setTitleFont(next.font);
-      }}
-      design={layout}
-      onDesignChange={setLayout}
-      hideLabel
-    />
-  );
-
   const sectionsField = (
     <InvitationSectionsField
       order={layout.sections}
@@ -915,39 +832,45 @@ function EventForm({
       onShowGuestListChange={setShowGuestList}
       allowComments={allowComments}
       onAllowCommentsChange={setAllowComments}
+      alwaysOpen
     />
-  );
-
-  /** A heading over each group of the designer's controls. */
-  const studioGroup = (heading: string, children: ReactNode) => (
-    <View style={{ gap: spacing.md }}>
-      <Text variant="headline" accessibilityRole="header">
-        {heading}
-      </Text>
-      {children}
-    </View>
   );
 
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview shows each change as it's made.
+  const trimmedHost = hostedBy.trim();
   const invitationControls = (
-    <>
-      {studioGroup("Look", designField)}
-      {studioGroup("Picture", pictureField)}
-      {studioGroup(
-        "Words",
+    <InvitationDesigner
+      eventType={eventType}
+      title={title}
+      value={look}
+      onChange={(next) => {
+        setThemeColor(next.color);
+        setHeaderPattern(next.pattern);
+        setTitleFont(next.font);
+      }}
+      design={layout}
+      onDesignChange={setLayout}
+      picture={shownImage}
+      uploading={uploading}
+      pictureError={imageError}
+      onAddPicture={() => void choosePicture()}
+      onRemovePicture={removePicture}
+      titleField={
+        <Field
+          label="Event name"
+          value={title}
+          onChangeText={(value) => {
+            setTitle(value);
+            if (value.trim()) setTitleError(false);
+          }}
+          maxLength={120}
+          placeholder={typeOption.titlePlaceholder}
+          autoCapitalize="words"
+        />
+      }
+      wordsFields={
         <>
-          <Field
-            label="Event name"
-            value={title}
-            onChangeText={(value) => {
-              setTitle(value);
-              if (value.trim()) setTitleError(false);
-            }}
-            maxLength={120}
-            placeholder={typeOption.titlePlaceholder}
-            autoCapitalize="words"
-          />
           <Field
             label="Hosted by (optional)"
             value={hostedBy}
@@ -964,10 +887,12 @@ function EventForm({
             multiline
             placeholder="Parking, dress code, what to bring: anything guests should know."
           />
-        </>,
-      )}
-      {studioGroup("Sections", sectionsField)}
-    </>
+        </>
+      }
+      wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
+      sectionsField={sectionsField}
+      onPartChange={setDesignPart}
+    />
   );
 
   const hidesAddress = hidesAddressUntilSignup(eventType);
@@ -1027,6 +952,7 @@ function EventForm({
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
+          highlight={designPart}
         />
       )}
     />

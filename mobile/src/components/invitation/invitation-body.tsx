@@ -20,6 +20,7 @@ import { DetailsCard, HostMessage, HostUpdates, InvitationHero, InvitationTitle,
 import { GuestListSection } from "@/components/invitation/guest-list";
 import { RsvpForm, SaveTheDateCard } from "@/components/invitation/rsvp-form";
 import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
+import { PartOutline } from "@/components/invitation/part-outline";
 import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -115,12 +116,14 @@ export function InvitationBody({
       {/* The sections in the host's order. Each shows only when it has something.
           On a background, the sections take the host's layout, opacity and
           border (section-surface.tsx). */}
-      <SectionSurfaceProvider design={design} gap={spacing.xl} onLayout={onSectionsLayout}>
-        {design.sections.map((id) => (
-          <Fragment key={id}>{sections[id]}</Fragment>
-        ))}
-        <GroupGiftsSection gifts={page.groupGifts} />
-      </SectionSurfaceProvider>
+      <PartOutline part="sections" offset={8}>
+        <SectionSurfaceProvider design={design} gap={spacing.xl} onLayout={onSectionsLayout}>
+          {design.sections.map((id) => (
+            <Fragment key={id}>{sections[id]}</Fragment>
+          ))}
+          <GroupGiftsSection gifts={page.groupGifts} />
+        </SectionSurfaceProvider>
+      </PartOutline>
     </>
   );
 }

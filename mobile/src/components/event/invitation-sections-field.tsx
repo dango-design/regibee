@@ -1,7 +1,8 @@
 // The order of the sections under the invitation's band, in the event form:
 // each row moves up or down with its arrows. Who's coming and the comments
 // can be hidden here too. They're the same settings as the switches under
-// RSVPs, so both places always agree. Opens from "Arrange sections".
+// RSVPs, so both places always agree. Opens from "Arrange sections", or
+// shows open under "Order" in the invitation designer's Sections.
 // The website's InvitationSectionsField (src/components/invitation-sections-field.tsx),
 // with the same rules (@shared/event-design) and words.
 
@@ -52,6 +53,7 @@ export function InvitationSectionsField({
   onShowGuestListChange,
   allowComments,
   onAllowCommentsChange,
+  alwaysOpen = false,
 }: {
   /** Every section id, in the order saved (sectionOrder in src/lib/event-design.ts). */
   order: InvitationSectionId[];
@@ -62,9 +64,12 @@ export function InvitationSectionsField({
   onShowGuestListChange: (on: boolean) => void;
   allowComments: boolean;
   onAllowCommentsChange: (on: boolean) => void;
+  /** Show the list with an "Order" label, without the "Arrange sections" button that opens it. */
+  alwaysOpen?: boolean;
 }) {
   const theme = useTheme();
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = alwaysOpen || opened;
   const listed = listedSections(order, context);
   // Who's coming and the comments are the host's choice. The rest show
   // whenever they have something.
@@ -77,20 +82,26 @@ export function InvitationSectionsField({
 
   return (
     <View style={{ gap: spacing.sm }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          haptic();
-          setOpen((was) => !was);
-        }}
-        style={styles.toggle}
-      >
-        <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
-          Arrange sections
+      {alwaysOpen ? (
+        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+          Order
         </Text>
-        <Icon name={open ? "chevronUp" : "chevronDown"} size={14} color={theme.tint} />
-      </Pressable>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            haptic();
+            setOpen((was) => !was);
+          }}
+          style={styles.toggle}
+        >
+          <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
+            Arrange sections
+          </Text>
+          <Icon name={open ? "chevronUp" : "chevronDown"} size={14} color={theme.tint} />
+        </Pressable>
+      )}
 
       {open ? (
         <View accessibilityLabel="Order of the invitation's sections" style={{ gap: spacing.sm }}>

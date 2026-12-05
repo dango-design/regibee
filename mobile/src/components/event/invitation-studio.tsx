@@ -8,8 +8,8 @@
 // It's a Modal inside the event form, not a screen of its own, so its
 // controls are the form's own fields and change the form's values directly.
 
-import { useState, type ReactNode } from "react";
-import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -25,6 +25,13 @@ const CONTROLS_WIDTH = 420;
 const PREVIEW_WIDTH = 430;
 
 const PREVIEW_NOTE = "What guests see. The guest and their names are examples.";
+
+const ScrollToTopContext = createContext<() => void>(() => {});
+
+/** Scrolls the designer's controls back to the top, for a control that swaps them for others. */
+export function useStudioScrollToTop() {
+  return useContext(ScrollToTopContext);
+}
 
 export function InvitationStudio({
   visible,
@@ -44,6 +51,8 @@ export function InvitationStudio({
   const { width } = useWindowDimensions();
   const sideBySide = width >= SIDE_BY_SIDE_WIDTH;
   const [view, setView] = useState<"edit" | "preview">("edit");
+  const controlsScroll = useRef<ScrollViewInstance>(null);
+  const scrollToTop = useRef(() => controlsScroll.current?.scrollTo({ y: 0, animated: false })).current;
   const showControls = sideBySide || view === "edit";
   const showPreview = sideBySide || view === "preview";
 
@@ -93,9 +102,10 @@ export function InvitationStudio({
             ]}
           >
             <KeyboardScrollView
+              ref={controlsScroll}
               contentContainerStyle={{ padding: spacing.lg, gap: spacing.xxl, paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl }}
             >
-              {controls}
+              <ScrollToTopContext.Provider value={scrollToTop}>{controls}</ScrollToTopContext.Provider>
             </KeyboardScrollView>
           </View>
 
