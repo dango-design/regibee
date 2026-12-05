@@ -104,7 +104,7 @@ export function eventPatternsFor(eventType: string): HeaderPattern[] {
 //   photo_placement  a PHOTO_PLACEMENTS id: where the host's photo goes.
 //              Only changes anything with a photo. Older app builds don't
 //              know it and draw the photo on top.
-//   accent     a "#rrggbb" color for the RSVP button, the countdown's icon
+//   accent     a "#rrggbb" color for the RSVP buttons, the countdown pill
 //              and the everyone's-wishlists box. Missing means Regibee's
 //              own teal for the button (accentColor).
 //   sections   the INVITATION_SECTIONS ids, in the host's order

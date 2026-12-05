@@ -49,15 +49,22 @@ export interface InvitationTop {
   replyCta: string | null;
   /** Scrolls to the RSVP form. */
   onReply: () => void;
-  /** The host's accent color for the button and the countdown's icon, or null for the app's own (accentColor). */
+  /** The host's accent color for the button and the countdown pill, or null for the app's own (accentColor). */
   accent?: string | null;
 }
 
-/** How long until the event, as a small pill. */
+/** How long until the event, as a small pill. In a pale shade of the host's accent, when they picked one. */
 function Countdown({ label, accent }: { label: string; accent: AccentColors | null }) {
   const theme = useTheme();
   return (
-    <View style={[styles.pill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View
+      style={[
+        styles.pill,
+        accent
+          ? { backgroundColor: theme.dark ? accent.darkSoft : accent.soft, borderColor: `${theme.dark ? accent.darkInk : accent.ink}4D` }
+          : { backgroundColor: theme.surface, borderColor: theme.border },
+      ]}
+    >
       <Icon name="hourglass" size={14} color={accent ? (theme.dark ? accent.darkInk : accent.ink) : theme.tint} />
       <Text variant="footnote" style={{ fontWeight: "600" }}>
         {label}

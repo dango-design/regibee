@@ -106,12 +106,16 @@ export interface AccentColors {
   /** For a small icon on white, and on the dark page (themeColors' inks). */
   ink: string;
   darkInk: string;
+  /** A pale fill for the countdown pill, under dark text, and in dark mode under light text. */
+  soft: string;
+  darkSoft: string;
 }
 
 /** The colors for an invitation's accent (the RSVP button, the countdown's icon). */
 export function accentColors(color: string): AccentColors {
-  const { ink, darkInk } = themeColors(color);
-  return { solid: color, onSolid: markOn(color), ink, darkInk };
+  const { fill, ink, darkInk, darkFill } = themeColors(color);
+  // Half way from the fill to white: paler than the RSVP button beside it.
+  return { solid: color, onSolid: markOn(color), ink, darkInk, soft: mix(fill, "#ffffff", 0.5), darkSoft: darkFill };
 }
 
 /** The fill and ink for a host's color. */

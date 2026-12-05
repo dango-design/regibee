@@ -147,14 +147,30 @@ function DetailRow({ icon: Icon, children }: { icon: typeof CalendarDays; childr
   );
 }
 
-/** How long until the event, as a small pill under its name. */
+/** How long until the event, as a small pill under its name. In a pale shade of the host's accent, when they picked one. */
 function Countdown({ label, accent }: { label: string; accent: AccentColors | null }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary shadow-xs ring-1 ring-secondary [text-shadow:none]">
+    <span
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-primary shadow-xs ring-1 [text-shadow:none]",
+        accent
+          ? "bg-(--accent-soft) ring-(--accent-ink)/25 dark:bg-(--accent-soft-dark) dark:ring-(--accent-ink-dark)/30"
+          : "bg-primary ring-secondary",
+      )}
+      style={
+        accent
+          ? ({
+              "--accent-ink": accent.ink,
+              "--accent-ink-dark": accent.darkInk,
+              "--accent-soft": accent.soft,
+              "--accent-soft-dark": accent.darkSoft,
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
       <Hourglass
         aria-hidden="true"
         className={cx("size-4", accent ? "text-(--accent-ink) dark:text-(--accent-ink-dark)" : "text-brand-tertiary")}
-        style={accent ? ({ "--accent-ink": accent.ink, "--accent-ink-dark": accent.darkInk } as React.CSSProperties) : undefined}
       />
       {label}
     </span>
@@ -306,7 +322,7 @@ export function EventInvitation({
   // Where the host's photo goes: on top in place of the cover, behind it all,
   // or in a frame on the cover. Null without a photo.
   const placement = photoPlacement(design, event.image_url);
-  // The host's accent: the RSVP button and the countdown's icon. Null for Regibee's own.
+  // The host's accent: the RSVP buttons and the countdown pill. Null for Regibee's own.
   const accentHex = accentColor(design);
   const accent = accentHex ? accentColors(accentHex) : null;
   const BandIcon = iconId ? eventIconComponent(iconId) : null;
