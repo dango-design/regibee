@@ -108,6 +108,7 @@ export default async function PublicEventPage({
                 guest={rsvp.guest}
                 openRsvp={rsvp.openRsvp}
                 askToJoin={rsvp.askToJoin}
+                publicMessage={rsvp.publicMessage}
                 maxPartySize={rsvp.maxPartySize}
                 askKids={rsvp.askKids}
                 exchange={rsvp.exchange}

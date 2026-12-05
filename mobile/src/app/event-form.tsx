@@ -38,6 +38,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, matchingStyle, type EventDesign } from "@shared/event-design";
 import { JOIN_MODES, MAX_CAPACITY, joinMode, type JoinMode } from "@shared/event-rsvp-rules";
+import { GUEST_LIST_SHOWS, GUEST_LIST_WHEN, guestListShows, type GuestListShows } from "@shared/event-guest-list";
 import {
   CHANGE_AUDIENCES,
   CHANGE_AUDIENCE_ORDER,
@@ -307,7 +308,7 @@ function EventForm({
   const savedPartySize = data.event?.max_party_size ?? 2;
   const [maxPartySize, setMaxPartySize] = useState(savedPartySize);
   // Which sheet of choices is open, for the rows that show a setting's value.
-  const [sheet, setSheet] = useState<"occasion" | "zone" | "party" | "join" | null>(null);
+  const [sheet, setSheet] = useState<"occasion" | "zone" | "party" | "join" | "shows" | "when" | null>(null);
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(
     joinMode({ open_rsvp: data.event?.open_rsvp ?? true, ask_to_join: data.event?.ask_to_join }),
@@ -339,6 +340,11 @@ function EventForm({
   // before these existed keep them off until the host turns them on.
   const [showGuestList, setShowGuestList] = useState(data.event ? Boolean(data.event.show_guest_list) : true);
   const [allowComments, setAllowComments] = useState(data.event ? Boolean(data.event.allow_comments) : true);
+  // Who the guest list shows, and what the comments show (src/lib/event-guest-list.ts).
+  const [shows, setShows] = useState<GuestListShows>(guestListShows(data.event ?? {}));
+  const [afterRsvp, setAfterRsvp] = useState(Boolean(data.event?.guest_list_after_rsvp));
+  const [feedRsvps, setFeedRsvps] = useState(data.event?.feed_rsvps !== false);
+  const [feedTimes, setFeedTimes] = useState(data.event?.feed_times !== false);
   const [headerPattern, setHeaderPattern] = useState(data.event?.header_pattern ?? DEFAULT_EVENT_PATTERN);
   const [titleFont, setTitleFont] = useState(data.event?.title_font ?? DEFAULT_TITLE_FONT);
   // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
@@ -590,6 +596,10 @@ function EventForm({
     videoUrl,
     showGuestList: String(showGuestList),
     allowComments: String(allowComments),
+    guestListShows: shows,
+    guestListAfterRsvp: String(afterRsvp),
+    feedRsvps: String(feedRsvps),
+    feedTimes: String(feedTimes),
     registryLinks: JSON.stringify(linked.map((r) => (r.link ? { link: r.link } : { id: r.id }))),
     exchangeEnabled: String(exchangeOn),
     exchangeKind: kind,
@@ -1013,6 +1023,9 @@ function EventForm({
           }}
           showGuestList={showGuestList}
           allowComments={allowComments}
+          guestListShows={shows}
+          feedRsvps={feedRsvps}
+          feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
         />
       )}
@@ -1141,8 +1154,35 @@ function EventForm({
             value={showGuestList}
             onValueChange={setShowGuestList}
           />
-          <Divider inset={spacing.lg} />
+        </Section>
+        {showGuestList ? (
+          <View style={{ gap: 6 }}>
+            <ValueRow
+              label="Show"
+              value={GUEST_LIST_SHOWS.find((choice) => choice.value === shows)?.label ?? ""}
+              onPress={() => setSheet("shows")}
+            />
+            <ValueRow
+              label="When"
+              value={GUEST_LIST_WHEN.find((choice) => choice.value === (afterRsvp ? "after" : "before"))?.label ?? ""}
+              onPress={() => setSheet("when")}
+            />
+          </View>
+        ) : null}
+        <Section>
           <SwitchRow label="Guests can post comments on the invitation" value={allowComments} onValueChange={setAllowComments} />
+          {allowComments && showGuestList ? (
+            <>
+              <Divider inset={spacing.lg} />
+              <SwitchRow label="Show RSVPs in the comments" value={feedRsvps} onValueChange={setFeedRsvps} />
+            </>
+          ) : null}
+          {allowComments ? (
+            <>
+              <Divider inset={spacing.lg} />
+              <SwitchRow label="Show when comments were posted" value={feedTimes} onValueChange={setFeedTimes} />
+            </>
+          ) : null}
         </Section>
       </View>
       <View style={{ gap: spacing.sm }}>
@@ -1211,6 +1251,28 @@ function EventForm({
           label: mode.label,
           selected: mode.value === join,
           onPress: () => setJoin(mode.value),
+        }))}
+      />
+      <ChoiceSheet
+        visible={sheet === "shows"}
+        onClose={() => setSheet(null)}
+        title="Who the guest list shows"
+        choices={GUEST_LIST_SHOWS.map((choice) => ({
+          key: choice.value,
+          label: choice.label,
+          selected: choice.value === shows,
+          onPress: () => setShows(choice.value),
+        }))}
+      />
+      <ChoiceSheet
+        visible={sheet === "when"}
+        onClose={() => setSheet(null)}
+        title="When guests see who's coming"
+        choices={GUEST_LIST_WHEN.map((choice) => ({
+          key: choice.value,
+          label: choice.label,
+          selected: choice.value === (afterRsvp ? "after" : "before"),
+          onPress: () => setAfterRsvp(choice.value === "after"),
         }))}
       />
     </>

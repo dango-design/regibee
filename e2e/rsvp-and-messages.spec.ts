@@ -15,7 +15,7 @@ const WEDDING_QUESTIONS = [
   { id: "diet", kind: "diet", label: "Allergies or dietary needs", required: false, options: [] },
 ];
 
-type GuestRow = { name: string; email: string | null; rsvp_status?: string; invited_at?: string | null };
+type GuestRow = { name: string; email: string | null; rsvp_status?: string; invited_at?: string | null; responded_at?: string };
 
 /** An event hosted by the given account, with these guests. Each comes back with their RSVP link. */
 async function createEvent(hostId: string, fields: Record<string, unknown>, guests: GuestRow[]) {
@@ -36,7 +36,7 @@ async function createEvent(hostId: string, fields: Record<string, unknown>, gues
         email: g.email,
         token: randomUUID().replace(/-/g, ""),
         rsvp_status: g.rsvp_status ?? "pending",
-        responded_at: (g.rsvp_status ?? "pending") === "pending" ? null : now,
+        responded_at: (g.rsvp_status ?? "pending") === "pending" ? null : (g.responded_at ?? now),
         party_size: g.rsvp_status === "no" ? 0 : 1,
         invited_at: g.invited_at ?? null,
       })),
@@ -178,7 +178,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   const host = await createAccount("Hal Host");
   const emails = { yes: uniqueEmail("yes"), maybe: uniqueEmail("maybe"), invited: uniqueEmail("invited"), no: uniqueEmail("no"), notSent: uniqueEmail("notsent") };
   const invitedAt = new Date().toISOString();
-  const { event } = await createEvent(
+  const { event, guests } = await createEvent(
     host.id,
     {
       event_type: "birthday",
@@ -226,10 +226,14 @@ test("after a new time or place, the host chooses whether to email guests, and w
   // The Messages tab lists it with the messages sent.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
   await expect(page.getByText("New details ·")).toBeVisible();
-  // And the invitation says what changed, for guests without email (#129).
-  await page.goto(`/e/${event.slug}`);
+  // And the invitation says what changed to a guest who answered before it,
+  // for guests without email (#129). The plain link just shows the new time.
+  await page.goto(guests[0].rsvpPath);
   const updates = page.getByRole("region", { name: "Updates from the host" });
   await expect(updates.getByText(/^New time\. It's now Sunday, March 14, 2027, 3:30/)).toBeVisible();
+  await page.goto(`/e/${event.slug}`);
+  await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
+  await expect(updates).toBeHidden();
 
   // Everyone invited includes the guest who said no, but not one never sent the invitation.
   await page.goto(`/dashboard/events/${event.id}/edit`);
@@ -375,12 +379,14 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
   expect(rows![0].removed_at).not.toBeNull();
 });
 
-test("a guest invited after a new time doesn't see it as an update", async ({ page }) => {
+test("only a guest who answered before a new time sees it as an update", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const hour = 60 * 60 * 1000;
+  const ago = (hours: number) => new Date(Date.now() - hours * hour).toISOString();
   const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
-    { name: "Early", email: uniqueEmail("early"), invited_at: new Date(Date.now() - 48 * hour).toISOString() },
-    { name: "Late", email: uniqueEmail("late"), invited_at: new Date(Date.now() - hour).toISOString() },
+    { name: "Early", email: uniqueEmail("early"), invited_at: ago(48), rsvp_status: "yes", responded_at: ago(40) },
+    { name: "Late", email: uniqueEmail("late"), invited_at: ago(1), rsvp_status: "yes", responded_at: ago(1) },
+    { name: "Waiting", email: uniqueEmail("waiting"), invited_at: ago(48) },
   ]);
   const posted = new Date(Date.now() - 24 * hour).toISOString();
   const { error } = await db.from("event_messages").insert([
@@ -412,14 +418,24 @@ test("a guest invited after a new time doesn't see it as an update", async ({ pa
   await expect(updates.getByText("New time. It's now 3:30 PM.")).toBeVisible();
   await expect(updates.getByText("Parking is behind the building.")).toBeVisible();
 
-  // The later guest only ever saw the new time. The host's message still shows.
-  await page.goto(guests[1].rsvpPath);
+  // The later guest answered after the new time, and the guest who hasn't
+  // answered only needs the details as they are. The host's message still shows.
+  for (const guest of [guests[1], guests[2]]) {
+    await page.goto(guest.rsvpPath);
+    await expect(updates.getByText("Parking is behind the building.")).toBeVisible();
+    await expect(updates.getByText("New time. It's now 3:30 PM.")).toBeHidden();
+  }
+
+  // The plain link shows the host's message, not the change.
+  await page.goto(`/e/${event.slug}`);
   await expect(updates.getByText("Parking is behind the building.")).toBeVisible();
   await expect(updates.getByText("New time. It's now 3:30 PM.")).toBeHidden();
 
-  // The plain link has no guest to compare, so it shows both.
-  await page.goto(`/e/${event.slug}`);
-  await expect(updates.getByText("New time. It's now 3:30 PM.")).toBeVisible();
+  // Back on their link, the early guest has seen both: they fold away.
+  await page.goto(guests[0].rsvpPath);
+  await expect(updates.getByText("Parking is behind the building.")).toBeHidden();
+  await updates.getByText("2 earlier updates").click();
+  await expect(updates.getByText("Parking is behind the building.")).toBeVisible();
 });
 
 test("the day before, everyone going gets one reminder", async ({ page }) => {

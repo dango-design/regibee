@@ -6,6 +6,7 @@
 // as a phone screen.
 
 import { Image } from "expo-image";
+import { useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { bandIcon, eventDesign, eventPattern } from "@shared/event-design";
@@ -380,51 +381,86 @@ function GiftsRow({ page }: { page: InvitationPageData }) {
  * What the host told guests after the invitation went out: their messages,
  * and a line for each new date, time or place.
  */
+function UpdateItem({ update, timeZone, first }: { update: InvitationPageData["updates"][number]; timeZone: string | null; first: boolean }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        gap: 2,
+        paddingVertical: spacing.sm,
+        borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,
+        borderTopColor: theme.border,
+      }}
+    >
+      {update.kind === "message" ? (
+        <>
+          <Text variant="footnote" style={{ fontWeight: "600" }}>
+            {update.subject}
+          </Text>
+          <Text variant="footnote" tone="secondary">
+            {update.body}
+          </Text>
+        </>
+      ) : (
+        <Text variant="footnote" style={{ fontWeight: "600" }}>
+          {update.body}
+        </Text>
+      )}
+      <Text variant="caption" tone="tertiary">
+        {formatPosted(update.created_at, timeZone)}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * What the host told guests after the invitation went out: the website's
+ * HostUpdates (src/components/event-invitation.tsx). Kept small, since most
+ * are read once. Updates the guest saw on an earlier visit fold away behind
+ * one line.
+ */
 export function HostUpdates({ page }: { page: InvitationPageData }) {
   const theme = useTheme();
   const box = useSectionBox();
+  const [showEarlier, setShowEarlier] = useState(false);
   if (page.updates.length === 0) return null;
+  const fresh = page.updates.filter((u) => !u.earlier);
+  const earlier = page.updates.filter((u) => u.earlier);
+  const timeZone = page.event.time_zone;
   return (
-    <View style={[styles.panel, { backgroundColor: theme.surfaceAlt }, box]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-        <View style={[styles.circle, { backgroundColor: theme.surface }]}>
-          <Icon name="bell" size={17} color={theme.tint} />
-        </View>
-        <Text variant="headline" accessibilityRole="header">
+    <View style={[styles.updates, { borderColor: theme.border }, box]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
+        <Icon name="bell" size={14} color={theme.tint} />
+        <Text variant="footnote" tone="tertiary" accessibilityRole="header" style={{ fontWeight: "600" }}>
           Updates from the host
         </Text>
       </View>
-      <View style={{ backgroundColor: theme.surface, borderRadius: radius.md, paddingHorizontal: spacing.md }}>
-        {page.updates.map((update, index) => (
-          <View
-            key={update.id}
-            style={{
-              gap: 4,
-              paddingVertical: spacing.md,
-              borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
-              borderTopColor: theme.border,
+      {fresh.map((update, index) => (
+        <UpdateItem key={update.id} update={update} timeZone={timeZone} first={index === 0} />
+      ))}
+      {earlier.length > 0 ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showEarlier }}
+            onPress={() => {
+              haptic();
+              setShowEarlier((open) => !open);
             }}
+            style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 2, opacity: pressed ? 0.6 : 1 })}
           >
-            {update.kind === "message" ? (
-              <>
-                <Text variant="callout" style={{ fontWeight: "600" }}>
-                  {update.subject}
-                </Text>
-                <Text variant="callout" tone="secondary">
-                  {update.body}
-                </Text>
-              </>
-            ) : (
-              <Text variant="callout" style={{ fontWeight: "600" }}>
-                {update.body}
-              </Text>
-            )}
-            <Text variant="footnote" tone="tertiary">
-              {formatPosted(update.created_at, page.event.time_zone)}
+            <Text variant="footnote" tone="tertiary" style={{ fontWeight: "600" }}>
+              {earlier.length === 1 ? "1 earlier update" : `${earlier.length} earlier updates`}
             </Text>
-          </View>
-        ))}
-      </View>
+            <Icon name={showEarlier ? "chevronDown" : "chevronRight"} size={14} color={theme.textTertiary} />
+          </Pressable>
+          {showEarlier
+            ? earlier.map((update, index) => (
+                <UpdateItem key={update.id} update={update} timeZone={timeZone} first={index === 0} />
+              ))
+            : null}
+        </>
+      ) : null}
     </View>
   );
 }
@@ -446,6 +482,13 @@ export const styles = StyleSheet.create({
   },
   bandIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   panel: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },
+  updates: {
+    gap: spacing.xs,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
   card: { gap: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
   pill: {
     flexDirection: "row",

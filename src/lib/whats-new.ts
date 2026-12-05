@@ -55,6 +55,18 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-05",
+    size: "big",
+    icon: "event",
+    title: "Comments that feel like a conversation",
+    body: "Guests can share a message with their RSVP, and it shows in the comments. You choose who the guest list shows, whether guests see it before they reply, and whether comments show when they were posted.",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Updates from the host take less room, and a new time or place shows only to guests who already replied",
+  },
+  {
     date: "2026-12-04",
     size: "small",
     title: "In a family invitation, give anyone their own email, and they get a copy of every email to the family",

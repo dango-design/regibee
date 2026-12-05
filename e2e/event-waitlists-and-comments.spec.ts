@@ -181,6 +181,60 @@ test("guests on their own link see who's coming and post comments; the host dele
   await hostPage.context().close();
 });
 
+test("the host shows names only after an RSVP, a guest's public message posts with their answer, and times stay hidden", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { guests } = await createEvent(
+    host.id,
+    {
+      show_guest_list: true,
+      allow_comments: true,
+      guest_list_shows: "all",
+      guest_list_after_rsvp: true,
+      feed_times: false,
+    },
+    [
+      { name: "Ann", email: uniqueEmail("ann"), rsvp_status: "yes" },
+      { name: "Ben", email: uniqueEmail("ben"), rsvp_status: "no" },
+      { name: "Cy", email: uniqueEmail("cy") },
+    ],
+  );
+
+  // Cy hasn't answered, so the guest list shows only counts.
+  await page.goto(guests[2].rsvpPath);
+  const whoIsComing = page.getByRole("region", { name: "Who's coming" });
+  await expect(whoIsComing.getByText("1 going · 1 can't go")).toBeVisible();
+  await expect(whoIsComing.getByText("RSVP to see who's coming.")).toBeVisible();
+  await expect(whoIsComing.getByText("Ann")).toHaveCount(0);
+  const comments = page.getByRole("region", { name: "Comments" });
+  await expect(comments.getByText(/Ann is going/)).toHaveCount(0);
+
+  // Cy RSVPs with a public message and a private note.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Going" }).click();
+    await expect(page.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass();
+  await page.getByLabel("Share a public message (optional)").fill("Congrats! Can't wait.");
+  await page.getByRole("button", { name: "Add a private note to the host" }).click();
+  await page.getByLabel("Private note to the host (optional)").fill("I'll be a little late.");
+  await page.getByRole("button", { name: "Send RSVP" }).click();
+  await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
+
+  // Now the names show, Ben's "can't go" among them. The message is in the
+  // comments with Cy's answer, and Ann's answer is a line of its own.
+  await page.reload();
+  await expect(whoIsComing.getByText("Ann")).toBeVisible();
+  await expect(whoIsComing.getByText("Ben")).toBeVisible();
+  await expect(comments.getByText("Congrats! Can't wait.")).toBeVisible();
+  await expect(comments.getByText("Going", { exact: true })).toBeVisible();
+  await expect(comments.getByText(/Ann is going/)).toBeVisible();
+  await expect(comments.locator("time")).toHaveCount(0);
+
+  const { data: saved } = await db.from("event_comments").select("body, rsvp_status").eq("guest_id", guests[2].id);
+  expect(saved).toEqual([{ body: "Congrats! Can't wait.", rsvp_status: "yes" }]);
+  const { data: cy } = await db.from("event_guests").select("rsvp_note").eq("id", guests[2].id).single();
+  expect(cy?.rsvp_note).toBe("I'll be a little late.");
+});
+
 test("Text invitations walks through guests with a number and marks only the ones the host sent", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const { event, guests } = await createEvent(host.id, {}, [

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { formatEventDate } from "@shared/events";
+import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import type { InvitationPageData } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
 import {
@@ -181,6 +182,12 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   const goingPeople = members.filter((m) => going.includes(m.id));
   const named = goingPeople.map((m) => m.name);
   const [note, setNote] = useState(guest?.note ?? "");
+  // The private note sits behind a link, since most people only want to say
+  // something to everyone. It starts open when there's one already.
+  const [noteOpen, setNoteOpen] = useState(Boolean(guest?.note));
+  const [message, setMessage] = useState("");
+  // The guest can post a public message to the comments with the RSVP.
+  const canPostPublic = Boolean(rsvp.publicMessage) && !asking;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   // New guests join the exchange unless they say otherwise.
@@ -315,7 +322,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         ) : null}
         {current.note ? (
           <Text variant="footnote" tone="secondary">
-            Your note: {current.note}
+            Your private note: {current.note}
           </Text>
         ) : null}
         {/* The wishlist comes after the RSVP, as its own quieter part. */}
@@ -425,6 +432,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         kidsCount,
         ...(household ? { going: answer === "no" ? [] : going } : {}),
         note,
+        ...(canPostPublic && message.trim() ? { publicMessage: message } : {}),
         // When everyone gives everyone, the wishlist comes after, in its own step.
         exchange: exchange && !asking
           ? everyone
@@ -446,6 +454,8 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         answers: checked.answers,
       });
       if (answer === "no") setPicks(new Map());
+      // The message is in the comments now. Another RSVP starts a new one.
+      setMessage("");
       setEditing(false);
       // Someone on the plain link now has their own: switch to it, so the
       // screen shows their answer and they can change it later.
@@ -754,14 +764,40 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         </View>
       ) : null}
 
-      <Field
-        label="Note to the host (optional)"
-        value={note}
-        onChangeText={setNote}
-        multiline
-        maxLength={1000}
-        placeholder={answer === "no" ? "Sorry to miss it!" : mealTrain ? "Happy to help!" : "Can't wait!"}
-      />
+      {canPostPublic ? (
+        <Field
+          label="Share a public message (optional)"
+          value={message}
+          onChangeText={setMessage}
+          multiline
+          maxLength={MAX_COMMENT_LENGTH}
+          placeholder={answer === "no" ? "Sorry to miss it! Have a great time." : mealTrain ? "Happy to help!" : "Congrats! Can't wait."}
+          hint="Guests and hosts see it in the comments."
+        />
+      ) : null}
+      {noteOpen || !canPostPublic ? (
+        <Field
+          label="Private note to the host (optional)"
+          value={note}
+          onChangeText={setNote}
+          multiline
+          maxLength={1000}
+          placeholder={canPostPublic ? "Only the hosts see this." : answer === "no" ? "Sorry to miss it!" : "Can't wait!"}
+        />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            haptic();
+            setNoteOpen(true);
+          }}
+          style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text variant="footnote" tone="tertiary" style={{ fontWeight: "600" }}>
+            Add a private note to the host
+          </Text>
+        </Pressable>
+      )}
 
       {error ? (
         <Text variant="footnote" tone="danger" accessibilityRole="alert">

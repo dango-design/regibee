@@ -136,6 +136,11 @@ export interface InvitationRsvp {
    * host approves (src/lib/event-rsvp-rules.ts). Missing from older servers.
    */
   askToJoin?: boolean;
+  /**
+   * The form can post a public message to the comments with the RSVP
+   * (`publicMessage` on submitRsvp). Missing from older servers.
+   */
+  publicMessage?: boolean;
   maxPartySize: number;
   /** Ask how many of the party are kids. */
   askKids: boolean;

@@ -235,6 +235,8 @@ export interface EventMessage {
  */
 export type InvitationUpdate = Pick<EventMessage, "id" | "subject" | "body" | "created_at"> & {
   kind: "message" | "change";
+  /** The guest saw it on an earlier visit, so the invitation folds it away (updatesForGuest). */
+  earlier?: boolean;
 };
 
 /**
@@ -264,25 +266,45 @@ export function invitationUpdates(
 }
 
 /**
- * The updates a guest sees on their own link. A line about a new date, time
- * or place from before the guest had the invitation is left out: they only
- * ever saw the new details, so it isn't news to them. The host's own messages
- * all stay, since "Parking is behind the building" still helps a late guest.
+ * The updates a viewer sees on the invitation.
  *
- * A guest has had the invitation since it was sent to them or they answered
- * it, whichever came first, or else since they were put on the list (the host
- * may have handed them the link then). With no guest, on the plain event
- * link, every update shows.
+ * A line about a new date, time or place only matters to someone who answered
+ * before it: they may have planned around the old details. Anyone else just
+ * needs the details as they are now, which the invitation shows above, so the
+ * line would only confuse them. So a change shows only on the link of a guest
+ * who answered before it was made, and never on the plain event link. A guest
+ * who answers again after a change has seen the new details, so its line goes.
+ *
+ * The host's own messages all stay, since "Parking is behind the building"
+ * still helps a late guest.
+ *
+ * On a guest's own link, an update from before their last visit is marked
+ * `earlier`: they've seen it, so the invitation folds it away.
+ * `last_opened_at` is read before this visit is recorded.
  */
 export function updatesForGuest<U extends Pick<InvitationUpdate, "kind" | "created_at">>(
   updates: U[],
-  guest: { invited_at: string | null; responded_at: string | null; created_at: string } | null,
-): U[] {
-  if (!guest) return updates;
-  const known = [guest.invited_at, guest.responded_at].filter((t): t is string => Boolean(t)).map((t) => Date.parse(t));
-  const since = known.length > 0 ? Math.min(...known) : Date.parse(guest.created_at);
-  if (Number.isNaN(since)) return updates;
-  return updates.filter((u) => u.kind !== "change" || Date.parse(u.created_at) >= since);
+  guest: {
+    rsvp_status: string;
+    responded_at: string | null;
+    invited_at: string | null;
+    created_at: string;
+    last_opened_at?: string | null;
+  } | null,
+): (U & { earlier?: boolean })[] {
+  if (!guest) return updates.filter((u) => u.kind !== "change");
+  const answered = guest.rsvp_status !== "pending" && guest.rsvp_status !== "requested" && guest.rsvp_status !== "declined";
+  // A host can set an answer by hand without a reply time: then the guest
+  // counts from when they had the invitation.
+  const answeredAt = Date.parse(guest.responded_at ?? guest.invited_at ?? guest.created_at);
+  const lastVisit = guest.last_opened_at ? Date.parse(guest.last_opened_at) : NaN;
+  return updates
+    .filter((u) => {
+      if (u.kind !== "change") return true;
+      if (!answered) return false;
+      return Number.isNaN(answeredAt) || Date.parse(u.created_at) > answeredAt;
+    })
+    .map((u) => (!Number.isNaN(lastVisit) && Date.parse(u.created_at) <= lastVisit ? { ...u, earlier: true } : u));
 }
 
 /**

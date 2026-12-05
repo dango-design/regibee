@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { eventTypeLabel, exchangeKind, formatEventDate, type EventDetails, type GiftExchange } from "@/lib/events";
 import { joinMode, videoHost, type JoinMode } from "@/lib/event-rsvp-rules";
+import { commentsSummary, guestListSummary } from "@/lib/event-guest-list";
 import { partyLimitText } from "@/lib/party-limits";
 import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
 
@@ -33,7 +34,11 @@ type SettingsEvent = Pick<
   | "close_at_rsvp_by"
   | "video_url"
   | "show_guest_list"
+  | "guest_list_shows"
+  | "guest_list_after_rsvp"
   | "allow_comments"
+  | "feed_rsvps"
+  | "feed_times"
   | "retry_bounced_emails"
 >;
 
@@ -135,8 +140,8 @@ export function EventSettingsPanel({
           value: questionCount === 0 ? "None" : questionCount === 1 ? "1 question" : `${questionCount} questions`,
           section: "rsvps",
         },
-        { label: "Guests see who's coming", value: onOff(event.show_guest_list), section: "rsvps" },
-        { label: "Comments", value: onOff(event.allow_comments), section: "rsvps" },
+        { label: "Guests see who's coming", value: guestListSummary(event), section: "rsvps" },
+        { label: "Comments", value: commentsSummary(event), section: "rsvps" },
         { label: "Email me each RSVP", value: onOff(event.email_host_on_rsvp), section: "rsvps" },
         { label: "Reminder the day before", value: onOff(event.remind_day_before ?? true), section: "rsvps" },
         { label: "Keep emailing addresses that bounce", value: onOff(event.retry_bounced_emails), section: "rsvps" },

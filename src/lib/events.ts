@@ -104,8 +104,16 @@ export interface EventDetails {
   video_url?: string | null;
   /** Guests on their own link see who's coming (src/lib/event-guest-list.ts). */
   show_guest_list?: boolean;
+  /** Which answers the guest list shows: "going", "going_maybe" or "all" (src/lib/event-guest-list.ts). */
+  guest_list_shows?: string | null;
+  /** Guests see the names only once they've answered. */
+  guest_list_after_rsvp?: boolean;
   /** Guests on their own link can post comments on the invitation. */
   allow_comments?: boolean;
+  /** The comments show a line when guests answer. */
+  feed_rsvps?: boolean;
+  /** The comments show when each one was posted. */
+  feed_times?: boolean;
   /** The pattern on the invitation's band, or null for dots (src/lib/event-design.ts). */
   header_pattern?: string | null;
   /** The font of the invitation's name, or null for the site's own. */

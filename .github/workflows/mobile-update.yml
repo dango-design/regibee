@@ -35,6 +35,7 @@ on:
       - src/lib/event-colors.ts
       - src/lib/event-design.ts
       - src/lib/event-guest-list.ts
+      - src/lib/invitation-samples.ts
       - src/lib/event-host-roles.ts
       - src/lib/event-images.ts
       - src/lib/event-rsvp-rules.ts

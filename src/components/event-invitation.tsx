@@ -86,7 +86,10 @@ export interface EventInvitationProps {
    * guests, and this viewer isn't one yet. The event passed in has neither.
    */
   detailsHidden?: boolean;
-  /** The host's messages and changes to the date, time or place, newest first. */
+  /**
+   * The host's messages, and changes to the date, time or place for a guest
+   * who answered before them, newest first. Ones marked `earlier` fold away.
+   */
   updates?: InvitationUpdate[];
   /**
    * The guest's reply: the RSVP form, and the Secret Santa card once names are
@@ -166,39 +169,63 @@ function formatPosted(iso: string, timeZone: string | null) {
   }
 }
 
+function UpdateItem({ update, timeZone }: { update: InvitationUpdate; timeZone: string | null }) {
+  return (
+    <li className="flex flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0">
+      {update.kind === "message" ? (
+        <>
+          <p className="text-sm font-medium text-primary">{update.subject}</p>
+          <p className="text-sm whitespace-pre-line text-secondary">{update.body}</p>
+        </>
+      ) : (
+        <p className="text-sm font-medium text-primary">{update.body}</p>
+      )}
+      <p className="text-xs text-tertiary">
+        <time dateTime={update.created_at}>{formatPosted(update.created_at, timeZone)}</time>
+      </p>
+    </li>
+  );
+}
+
 /**
  * What the host told guests after the invitation went out: their messages,
- * and a line for each new date, time or place. Guests without email, and
- * guests whose email bounced, see them here.
+ * and a line for each new date, time or place for guests who answered before
+ * it. Kept small, since most are read once. Updates the guest saw on an
+ * earlier visit fold away behind one line (updatesForGuest).
  */
 function HostUpdates({ updates, timeZone }: { updates: InvitationUpdate[]; timeZone: string | null }) {
-  return (
-    <section aria-labelledby="updates-heading" className={cx("flex flex-col gap-3 rounded-2xl bg-secondary p-4", SECTION_CARD)}>
-      <div className="flex items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
-          <Megaphone aria-hidden="true" className="size-4.5 text-brand-tertiary" />
-        </span>
-        <h2 id="updates-heading" className="font-medium text-primary">
-          Updates from the host
-        </h2>
-      </div>
-      <ol className="flex flex-col divide-y divide-secondary rounded-xl bg-primary px-3">
-        {updates.map((update) => (
-          <li key={update.id} className="flex flex-col gap-1 py-3">
-            {update.kind === "message" ? (
-              <>
-                <p className="font-medium text-primary">{update.subject}</p>
-                <p className="whitespace-pre-line text-secondary">{update.body}</p>
-              </>
-            ) : (
-              <p className="font-medium text-primary">{update.body}</p>
-            )}
-            <p className="text-sm text-tertiary">
-              <time dateTime={update.created_at}>{formatPosted(update.created_at, timeZone)}</time>
-            </p>
-          </li>
+  const fresh = updates.filter((u) => !u.earlier);
+  const earlier = updates.filter((u) => u.earlier);
+  const earlierList = earlier.length > 0 && (
+    <details className="group">
+      <summary className="cursor-pointer list-none text-sm font-medium text-tertiary hover:text-secondary max-sm:flex max-sm:min-h-11 max-sm:items-center [&::-webkit-details-marker]:hidden">
+        {earlier.length === 1 ? "1 earlier update" : `${earlier.length} earlier updates`}
+        <ChevronRight aria-hidden="true" className="ml-0.5 inline size-4 transition group-open:rotate-90" />
+      </summary>
+      <ol className="mt-2 flex flex-col divide-y divide-secondary">
+        {earlier.map((update) => (
+          <UpdateItem key={update.id} update={update} timeZone={timeZone} />
         ))}
       </ol>
+    </details>
+  );
+  return (
+    <section
+      aria-labelledby="updates-heading"
+      className={cx("flex flex-col gap-2 rounded-2xl border border-secondary px-4 py-3", SECTION_CARD)}
+    >
+      <h2 id="updates-heading" className="flex items-center gap-1.5 text-sm font-medium text-tertiary">
+        <Megaphone aria-hidden="true" className="size-4 text-brand-tertiary" />
+        Updates from the host
+      </h2>
+      {fresh.length > 0 && (
+        <ol className="flex flex-col divide-y divide-secondary">
+          {fresh.map((update) => (
+            <UpdateItem key={update.id} update={update} timeZone={timeZone} />
+          ))}
+        </ol>
+      )}
+      {earlierList}
     </section>
   );
 }

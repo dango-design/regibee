@@ -230,7 +230,7 @@ test("baby shower guest flow", async ({ page, browser }) => {
   });
 
   await answer(ann, "Going");
-  await ann.getByLabel("Note to the host (optional)").fill("So excited for them! I'll bring a book for the baby.");
+  await ann.getByLabel("Private note to the host (optional)").fill("So excited for them! I'll bring a book for the baby.");
   await flow.page(ann, {
     id: "rsvp-form",
     via: "Going",
