@@ -1,8 +1,10 @@
 // The invitation designer: the whole screen, with the invitation's controls
 // and the invitation as guests see it, changing as the host picks. A phone
 // has room for one at a time, so Edit and Preview switch between them; an
-// iPad or a tablet held wide shows both side by side. Done closes it; the
-// event form saves. The website's InvitationStudio
+// iPad or a tablet held wide shows both side by side. Done, and Android's
+// back gesture, close it and keep the changes; the event form saves. The X
+// closes it and puts back the invitation as it was when the designer opened,
+// asking first if anything changed. The website's InvitationStudio
 // (src/components/invitation-studio.tsx) works the same way.
 //
 // It's a Modal inside the event form, not a screen of its own, so its
@@ -12,9 +14,10 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { SegmentedControl } from "@/components/segmented-control";
-import { Button, Text } from "@/components/ui";
+import { Button, IconButton, Text } from "@/components/ui";
 import { spacing, useTheme } from "@/lib/theme";
 
 /** Wide enough to show the controls and the preview side by side. */
@@ -36,11 +39,20 @@ export function useStudioScrollToTop() {
 export function InvitationStudio({
   visible,
   onClose,
+  onDiscard,
+  hasChanges = false,
   controls,
   preview,
 }: {
   visible: boolean;
   onClose: () => void;
+  /**
+   * Closes the designer and puts back what was there when it opened. Without
+   * it, as on a view that can't change anything, there's no X.
+   */
+  onDiscard?: () => void;
+  /** Something changed since the designer opened, so the X asks first. */
+  hasChanges?: boolean;
   /** The invitation's fields. */
   controls: ReactNode;
   /** The invitation as guests see it. Drawn only while it shows. */
@@ -55,6 +67,13 @@ export function InvitationStudio({
   const scrollToTop = useCallback(() => controlsScroll.current?.scrollTo({ y: 0, animated: false }), []);
   const showControls = sideBySide || view === "edit";
   const showPreview = sideBySide || view === "preview";
+  const [asking, setAsking] = useState(false);
+
+  const exit = () => {
+    if (!onDiscard) return;
+    if (hasChanges) setAsking(true);
+    else onDiscard();
+  };
 
   return (
     <Modal
@@ -72,6 +91,7 @@ export function InvitationStudio({
             { paddingTop: insets.top + spacing.sm, borderBottomColor: theme.border, backgroundColor: theme.surface },
           ]}
         >
+          {onDiscard ? <IconButton icon="close" accessibilityLabel="Close without saving" onPress={exit} /> : null}
           <Text variant="headline" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
             Invitation
           </Text>
@@ -128,6 +148,16 @@ export function InvitationStudio({
           ) : null}
         </View>
       </View>
+
+      {/* The website's words (UnsavedChangesDialog in src/components/unsaved-changes-warning.tsx). */}
+      <ChoiceSheet
+        visible={asking}
+        onClose={() => setAsking(false)}
+        title="Leave without saving?"
+        message="Your changes will be lost."
+        cancelLabel="Keep editing"
+        choices={[{ label: "Leave", destructive: true, onPress: () => onDiscard?.() }]}
+      />
     </Modal>
   );
 }
