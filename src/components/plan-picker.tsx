@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Baby, Check, ClipboardList, Gift, Heart, Link2, Loader2, Mail, Shuffle, Users, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { SelectField } from "@/components/base/select/select-field";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { startPlan, type PlanInput } from "@/lib/actions/events";
 import { themeForTint } from "@/lib/occasion-theme";
 import {
@@ -179,7 +179,6 @@ export function PlanPicker({
   /** Makes the plan. Stories pass a stand-in. */
   startAction?: (input: PlanInput) => Promise<{ error: string | null; href?: string }>;
 }) {
-  const router = useRouter();
   const [state, setState] = useState<PlanPickerState>({ ...EMPTY, ...initial });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -288,6 +287,17 @@ export function PlanPicker({
     goTo(order[Math.max(index, 0)]);
   };
 
+  // Leaving after typing something asks first: a link, Back, a reload or
+  // closing the tab. Choices, like the occasion, are quick to make again, so
+  // they don't count, and neither does what the picker filled in itself.
+  const typed =
+    (Boolean(state.name.trim()) && state.name !== myName) ||
+    Boolean(state.linkUrl.trim()) ||
+    Boolean(state.askEmail.trim()) ||
+    Boolean(state.date) ||
+    (Boolean(state.title.trim()) && state.title !== suggestedTitle(state));
+  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(typed && !saving);
+
   const make = async () => {
     if (!state.occasion || !state.audience || !state.gifts) return;
     setSaving(true);
@@ -309,7 +319,7 @@ export function PlanPicker({
       setError(result.error ?? "That didn't work. Try again.");
       return;
     }
-    router.push(result.href);
+    leave(result.href);
   };
 
   const stepIndex = steps.findIndex((s) => s.id === state.step);
@@ -653,6 +663,7 @@ export function PlanPicker({
         </Link>
         .
       </p>
+      {leaveWarning}
     </div>
   );
 }

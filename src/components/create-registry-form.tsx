@@ -7,6 +7,7 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { ProfileListingField } from "@/components/profile-listing-field";
 import { arriveAtTop, cancelArriveAtTop } from "@/components/arrive-at-top";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import {
   ChoiceCard,
   ChoiceChip,
@@ -101,6 +102,13 @@ export function CreateRegistryForm({
   const [loading, setLoading] = useState(false);
 
   const titleRef = useRef<HTMLInputElement>(null);
+
+  // Leaving after typing something asks first: a link, Back, a reload or
+  // closing the tab. Choices, like the occasion or who can see it, are quick
+  // to make again, so they don't count. createRegistry moves on to the new
+  // list by replacing the hook's extra history entry (see the hook).
+  const typed = [title, eventDate, description, zipCode, venmo, paypal, zelle].some((value) => value.trim());
+  const { warning: leaveWarning } = useUnsavedChangesWarning(typed && !loading);
 
   // Personal registries are shown on the profile by default. Baby registries
   // aren't, because showing one could announce a pregnancy.
@@ -433,6 +441,7 @@ export function CreateRegistryForm({
           </Button>
         </div>
       </form>
+      {leaveWarning}
     </div>
   );
 }
