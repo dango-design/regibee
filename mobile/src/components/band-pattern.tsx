@@ -15,7 +15,16 @@ import { patternTile, patternTileSvg } from "@shared/list-headers";
 /** The gap between the dots of the Dots pattern, as on the website. */
 const DOT_GAP = 20;
 
-export function BandPattern({ patternId, color }: { patternId: string; color: string }) {
+export function BandPattern({
+  patternId,
+  color,
+  scale = 1,
+}: {
+  patternId: string;
+  color: string;
+  /** Draws the pattern smaller, for a small copy of the band such as a list's swatch. */
+  scale?: number;
+}) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const tile = useMemo(() => {
     if (patternId === "dots") return null;
@@ -23,7 +32,7 @@ export function BandPattern({ patternId, color }: { patternId: string; color: st
     return t ? { size: t.size, uri: `data:image/svg+xml;base64,${btoa(patternTileSvg(t))}` } : null;
   }, [patternId, color]);
 
-  const step = patternId === "dots" ? DOT_GAP : tile?.size ?? 0;
+  const step = (patternId === "dots" ? DOT_GAP : tile?.size ?? 0) * scale;
   const cols = step ? Math.ceil(size.width / step) : 0;
   const rows = step ? Math.ceil(size.height / step) : 0;
 
@@ -52,7 +61,7 @@ export function BandPattern({ patternId, color }: { patternId: string; color: st
                 accessible={false}
               />
             ) : (
-              // The website's dots: a 1.4px dot in the middle of every 20px square.
+              // The website's dots: a 1.4px dot in the middle of every 20px square, or a smaller square when scaled.
               <View key={col} style={{ width: step, height: step, alignItems: "center", justifyContent: "center" }}>
                 <View style={{ width: 2.8, height: 2.8, borderRadius: 1.4, backgroundColor: color }} />
               </View>
