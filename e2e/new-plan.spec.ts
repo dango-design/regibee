@@ -81,7 +81,7 @@ test("a Christmas party for no one in particular links one of your own wishlists
   await page.getByRole("button", { name: "Next", exact: true }).click();
   // Wishlists come first, even with no one in particular getting gifts.
   await page.getByRole("button", { name: /Link a wishlist/ }).click();
-  await chooseOption(page, "Your lists", registry.title);
+  await page.getByRole("radiogroup", { name: "Your lists" }).getByRole("radio", { name: registry.title }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText(`Your list “${registry.title}”, linked to the invitation`)).toBeVisible();
   await page.getByRole("button", { name: "Make the event" }).click();

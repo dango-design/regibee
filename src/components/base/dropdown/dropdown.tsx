@@ -1,6 +1,6 @@
 "use client";
 
-import type { FC, RefAttributes } from "react";
+import type { FC, ReactNode, RefAttributes } from "react";
 import { Check, ChevronRight, DotsVertical } from "@untitledui/icons";
 import type {
     ButtonProps as AriaButtonProps,
@@ -32,9 +32,13 @@ interface DropdownItemProps extends AriaMenuItemProps {
     icon?: FC<{ className?: string }>;
     /** Shows the item in red, for an action that deletes something. */
     destructive?: boolean;
+    /** Drawn on the left in place of an icon, such as a list's swatch. */
+    leading?: ReactNode;
+    /** A second line under the label. */
+    description?: string;
 }
 
-const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructive, ...props }: DropdownItemProps) => {
+const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructive, leading, description, ...props }: DropdownItemProps) => {
     if (unstyled) {
         return <AriaMenuItem id={label} textValue={label} {...props} />;
     }
@@ -69,15 +73,30 @@ const DropdownItem = ({ label, children, addon, icon: Icon, unstyled, destructiv
                         />
                     )}
 
-                    <span
-                        className={cx(
-                            "grow truncate text-sm font-semibold",
-                            state.isDisabled ? "text-disabled" : destructive ? "text-error-primary" : "text-secondary",
-                            state.isFocused && !destructive && "text-secondary_hover",
-                        )}
-                    >
-                        {label || (typeof children === "function" ? children(state) : children)}
-                    </span>
+                    {leading && <span className="mr-2.5 flex shrink-0">{leading}</span>}
+
+                    {/* Wrapped only with a second line, so every other menu keeps its markup. */}
+                    {(() => {
+                        const text = (
+                            <span
+                                className={cx(
+                                    description ? "truncate" : "grow truncate",
+                                    "text-sm font-semibold",
+                                    state.isDisabled ? "text-disabled" : destructive ? "text-error-primary" : "text-secondary",
+                                    state.isFocused && !destructive && "text-secondary_hover",
+                                )}
+                            >
+                                {label || (typeof children === "function" ? children(state) : children)}
+                            </span>
+                        );
+                        if (!description) return text;
+                        return (
+                            <span className="flex min-w-0 grow flex-col">
+                                {text}
+                                <span className={cx("truncate text-xs", state.isDisabled ? "text-disabled" : "text-tertiary")}>{description}</span>
+                            </span>
+                        );
+                    })()}
 
                     {/* The chosen item in a menu with selectionMode "single". */}
                     {state.isSelected && <Check aria-hidden="true" className="ml-2 size-4 shrink-0 text-fg-brand-primary" />}

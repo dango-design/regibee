@@ -57,6 +57,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
     size: "small",
+    title: "When you pick one of your lists, each one shows its header's color and pattern",
+    app: false,
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
     title: "Leaving a new event or gift list after you've started typing asks first, so nothing gets lost",
     app: false,
   },
