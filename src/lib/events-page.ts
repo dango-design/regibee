@@ -6,8 +6,9 @@
 // asking, the same way the pages always have.
 
 import { emailStopped, withStopped } from "@/lib/email-bounces";
-import { familyProgress, membersForHost } from "@/lib/family-emails";
-import { getFamilyEmailRows, rowsByGuest } from "@/lib/family-emails-server";
+import { familyProgress, membersForHost, membersWithEmails } from "@/lib/family-emails";
+import { isHousehold } from "@/lib/households";
+import { getFamilyEmailRows, getGroupEmailRows, rowsByGroupMember, rowsByGuest } from "@/lib/family-emails-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -440,10 +441,11 @@ export async function loadGroupPageForSupport(
 /** A group's page for its owner, once the caller has checked access. */
 async function buildGroupPage(group: { id: string; name: string }, ownerId: string): Promise<GroupPageData> {
   const viewer = { id: ownerId };
-  const [members, groupEvents, sharedLists] = await Promise.all([
+  const [members, groupEvents, sharedLists, familyRows] = await Promise.all([
     getGroupMembers(group.id),
     listGroupEvents(group.id),
     listGroupRegistries(group.id),
+    getGroupEmailRows(group.id).then(rowsByGroupMember),
   ]);
   const mutualIds = await mutualFollowIds(
     viewer.id,
@@ -454,7 +456,13 @@ async function buildGroupPage(group: { id: string; name: string }, ownerId: stri
   const hosted = await Promise.all(groupEvents.map((e) => getEventForManager(e.id, viewer.id)));
   return {
     group: { id: group.id, name: group.name },
-    members: members.map((m) => showEmailTo({ id: m.id, name: m.name, email: m.email, profile_id: m.profile_id }, viewer.id, mutualIds)),
+    members: members.map((m) => {
+      const shown = showEmailTo({ id: m.id, name: m.name, email: m.email, profile_id: m.profile_id }, viewer.id, mutualIds);
+      // A family's people, with each one's own address: only the group's
+      // owner (and the support team) gets this page.
+      const people = membersWithEmails(m.members, familyRows.get(m.id) ?? []);
+      return isHousehold(people) ? { ...shown, members: people } : shown;
+    }),
     events: groupEvents.filter((_, index) => hosted[index] !== null),
     sharedLists,
   };

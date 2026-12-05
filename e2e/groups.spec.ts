@@ -218,3 +218,75 @@ test("a private wishlist shared with a group shows to its members only", async (
   await expect(zedPage.getByText(registry.title)).toHaveCount(0);
   await zedContext.close();
 });
+
+test("a family saved as a group keeps each person's own email for the next event", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const id = uniqueId();
+  const garcias = uniqueEmail("garcias");
+  const luis = uniqueEmail("luis");
+  const { data: supper } = await db
+    .from("events")
+    .insert({ owner_id: host.id, slug: `e2e-family-group-${id}`, event_type: "other", title: `Supper ${id}` })
+    .select("id")
+    .single();
+  const { data: family, error } = await db
+    .from("event_guests")
+    .insert({
+      event_id: supper!.id,
+      name: "Maria & Luis Garcia",
+      email: garcias,
+      token: `t-${uniqueId()}`,
+      members: [
+        { id: "m1", name: "Maria Garcia" },
+        { id: "m2", name: "Luis Garcia" },
+        { id: "m3", name: "Sofia Garcia", kid: true },
+      ],
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  // Luis has his own email (src/lib/family-emails.ts).
+  await db.from("event_guest_emails").insert({ event_id: supper!.id, guest_id: family!.id, member_id: "m2", email: luis });
+
+  // The host saves the guest list as a group.
+  await signIn(page, host);
+  await page.request.get("/dashboard/groups/00000000-0000-4000-8000-000000000000");
+  await openEvent(page, supper!.id);
+  const guestListMenu = page.getByRole("button", { name: "More guest list actions" });
+  await waitForReact(guestListMenu);
+  await guestListMenu.click();
+  await page.getByRole("menuitem", { name: "Save as a group" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Group name").fill(`The Garcias ${id}`);
+  await dialog.getByRole("button", { name: "Save group" }).click();
+  await page.waitForURL(/\/dashboard\/groups\//);
+  const groupId = page.url().split("/dashboard/groups/")[1];
+
+  // The group's page shows the family's people and Luis's own email.
+  await expect(page.getByText("Maria, Luis, Sofia (kid)")).toBeVisible();
+  await expect(page.getByText(`Luis: ${luis}`)).toBeVisible();
+  // His address is kept apart from the family's people.
+  const { data: saved } = await db.from("group_members").select("id, members").eq("group_id", groupId).single();
+  expect(saved?.members).toEqual([
+    { id: "m1", name: "Maria Garcia" },
+    { id: "m2", name: "Luis Garcia" },
+    { id: "m3", name: "Sofia Garcia", kid: true },
+  ]);
+  const { data: kept } = await db.from("group_member_emails").select("group_member_id, member_id, email").eq("group_id", groupId);
+  expect(kept).toEqual([{ group_member_id: saved!.id, member_id: "m2", email: luis }]);
+
+  // Next year's supper invites the group, and Luis's email comes back.
+  const { data: nextSupper } = await db
+    .from("events")
+    .insert({ owner_id: host.id, slug: `e2e-family-group-next-${id}`, event_type: "other", title: `Supper again ${id}` })
+    .select("id")
+    .single();
+  await openEvent(page, nextSupper!.id);
+  await chooseOption(page, "Invite a group", `The Garcias ${id} (1 person)`);
+  await expect(page.getByText("Added 1 guest", { exact: true })).toBeVisible();
+  const { data: invited } = await db.from("event_guests").select("id, members").eq("event_id", nextSupper!.id).single();
+  expect(invited?.members).toEqual(saved?.members);
+  const { data: copies } = await db.from("event_guest_emails").select("member_id, email").eq("guest_id", invited!.id);
+  expect(copies).toEqual([{ member_id: "m2", email: luis }]);
+  await expect(page.getByText(`${garcias} +1 email`)).toBeVisible();
+});

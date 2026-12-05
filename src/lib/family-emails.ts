@@ -33,7 +33,7 @@
 
 import { emailStopped } from "./email-bounces.ts";
 import { isEmail } from "./guest-input.ts";
-import { storedMembers, type HouseholdMember } from "./households.ts";
+import { firstName, storedMembers, type HouseholdMember } from "./households.ts";
 
 /** A copy of the family's emails to one person's own address. */
 export interface GuestCopy {
@@ -219,9 +219,87 @@ export function memberEmailsCell(members: HouseholdMember[]): string {
     .join("; ");
 }
 
+/** The people's own addresses as one line: "Luis: luis@example.com · Sofia: sofia@example.com", or "". */
+export function memberEmailsLine(members: HouseholdMember[]): string {
+  return membersWithEmail(members)
+    .map((m) => `${firstName(m.name)}: ${m.email}`)
+    .join(" · ");
+}
+
 /** "+2 emails", after the family's address on its row, or "". */
 export function moreEmailsLabel(members: HouseholdMember[]): string {
   const count = membersWithEmail(members).length;
   if (count === 0) return "";
   return `+${count} ${count === 1 ? "email" : "emails"}`;
+}
+
+// ── Copying addresses and keeping them in groups ─────────────
+
+/** A person's address to save on a guest of another event. */
+export interface CopyRow {
+  guest_id: string;
+  member_id: string;
+  email: string;
+}
+
+/**
+ * The addresses that can go on another event, in order: one per person on a
+ * guest, and none that someone on that event already has. `taken` holds the
+ * event's addresses in lower case and `filled` its "guestId:memberId" pairs
+ * that already have one. Both grow as rows are picked, so the first
+ * candidate for a person or an address wins.
+ */
+export function freshCopies(candidates: CopyRow[], taken: Set<string>, filled: Set<string>): CopyRow[] {
+  const fresh: CopyRow[] = [];
+  for (const row of candidates) {
+    const slot = `${row.guest_id}:${row.member_id}`;
+    if (taken.has(row.email) || filled.has(slot)) continue;
+    taken.add(row.email);
+    filled.add(slot);
+    fresh.push(row);
+  }
+  return fresh;
+}
+
+/**
+ * A row of group_member_emails: a person's own address in a family saved in
+ * a group (20261205054254_group_family_emails.sql). Only the group's owner
+ * and the support team see these.
+ */
+export interface GroupEmailRow {
+  group_member_id: string;
+  member_id: string;
+  email: string;
+}
+
+/**
+ * The addresses to keep when families go into a group. Each entry is a
+ * family as it's saved, with its people as the host's page has them (with
+ * `email`). A person's address is left out when it's their family's, one
+ * `taken` already has (the group's other addresses, in lower case), or one an
+ * earlier person here has. `taken` grows as rows are picked.
+ */
+export function groupEmailRows(
+  entries: { groupMemberId: string; familyEmail: string | null; members: unknown }[],
+  taken: Set<string>,
+): GroupEmailRow[] {
+  const rows: GroupEmailRow[] = [];
+  for (const entry of entries) {
+    const people = membersWithEmail(withoutFamilyEmail(hostMembers(entry.members), entry.familyEmail));
+    for (const person of people) {
+      if (taken.has(person.email)) continue;
+      taken.add(person.email);
+      rows.push({ group_member_id: entry.groupMemberId, member_id: person.id, email: person.email });
+    }
+  }
+  return rows;
+}
+
+/** A family's people with their own addresses from `rows`, for its group's owner. */
+export function membersWithEmails(raw: unknown, rows: Pick<GroupEmailRow, "member_id" | "email">[]): HouseholdMember[] {
+  const byMember = new Map(rows.map((row) => [row.member_id, row.email]));
+  return storedMembers(raw).map(({ going: _going, ...m }) => {
+    const email = byMember.get(m.id);
+    return email ? { ...m, email } : m;
+  });
 }

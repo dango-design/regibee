@@ -7,7 +7,16 @@
 // guest, PostHog or GitHub.
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { membersWithEmail, copyStillEmailed, type FamilyEmailRow, type GuestCopy } from "@/lib/family-emails";
+import {
+  copyStillEmailed,
+  freshCopies,
+  groupEmailRows,
+  membersWithEmail,
+  type CopyRow,
+  type FamilyEmailRow,
+  type GroupEmailRow,
+  type GuestCopy,
+} from "@/lib/family-emails";
 import type { HouseholdMember } from "@/lib/households";
 
 const COLUMNS = "id, guest_id, member_id, email, email_delivered_at, email_bounced_at, email_opened_at, email_bounces";
@@ -130,21 +139,108 @@ export async function saveFamilyEmails(
 }
 
 /**
+ * Saves copied addresses on an event's new guests. A person who already has
+ * one there, or an address someone on the event already has, is left out
+ * (freshCopies), so the first candidate wins. A failure only logs: the guests
+ * and the family's own address are already saved.
+ */
+async function insertCopies(toEventId: string, candidates: CopyRow[]): Promise<void> {
+  if (candidates.length === 0) return;
+  const [taken, rows] = await Promise.all([takenAddresses(toEventId, null), getFamilyEmailRows(toEventId)]);
+  const fresh = freshCopies(
+    candidates,
+    taken,
+    new Set(rows.map((row) => `${row.guest_id}:${row.member_id}`)),
+  );
+  if (fresh.length === 0) return;
+  const { error } = await supabaseAdmin
+    .from("event_guest_emails")
+    .insert(fresh.map((row) => ({ event_id: toEventId, ...row })));
+  if (error) console.error("[family-emails] Failed to copy family members' emails:", error.message);
+}
+
+/**
  * Copies the people's own addresses from one event's guests to their copies
  * on another event, when a host copies guests or plans an event again.
- * `newIds` maps each old guest's id to the new one. An address someone on the
- * new event already has is left behind. A failure only logs: the guests and
- * the family's own address are already copied.
+ * `newIds` maps each old guest's id to the new one.
  */
 export async function copyFamilyEmails(fromEventId: string, toEventId: string, newIds: Map<string, string>): Promise<void> {
   if (newIds.size === 0) return;
   const rows = await getFamilyEmailRows(fromEventId, [...newIds.keys()]);
-  if (rows.length === 0) return;
-  const taken = await takenAddresses(toEventId, null);
-  const fresh = rows.filter((row) => newIds.has(row.guest_id) && !taken.has(row.email) && taken.add(row.email));
-  if (fresh.length === 0) return;
-  const { error } = await supabaseAdmin.from("event_guest_emails").insert(
-    fresh.map((row) => ({ event_id: toEventId, guest_id: newIds.get(row.guest_id)!, member_id: row.member_id, email: row.email })),
+  await insertCopies(
+    toEventId,
+    rows
+      .filter((row) => newIds.has(row.guest_id))
+      .map((row) => ({ guest_id: newIds.get(row.guest_id)!, member_id: row.member_id, email: row.email })),
   );
-  if (error) console.error("[family-emails] Failed to copy family members' emails:", error.message);
+}
+
+// ── Families in groups ───────────────────────────────────────
+// A family saved in a group keeps each person's own address in
+// group_member_emails (20261205054254_group_family_emails.sql). Only the
+// group's owner and the support team see them. Like the rest of this file,
+// these check nothing: call them after checking the caller owns the group.
+
+/** The people's own addresses in a group. If the read fails, there are none. */
+export async function getGroupEmailRows(groupId: string): Promise<GroupEmailRow[]> {
+  const { data, error } = await supabaseAdmin
+    .from("group_member_emails")
+    .select("group_member_id, member_id, email")
+    .eq("group_id", groupId)
+    .order("created_at");
+  if (error) {
+    console.error("[family-emails] Failed to read a group's family emails:", error.message);
+    return [];
+  }
+  return (data || []) as GroupEmailRow[];
+}
+
+/** The rows by group member id. */
+export function rowsByGroupMember(rows: GroupEmailRow[]): Map<string, GroupEmailRow[]> {
+  const byMember = new Map<string, GroupEmailRow[]>();
+  for (const row of rows) byMember.set(row.group_member_id, [...(byMember.get(row.group_member_id) ?? []), row]);
+  return byMember;
+}
+
+/**
+ * Keeps the people's own addresses for families just added to a group. Each
+ * entry's `members` are the people as the host's page has them, with
+ * `email`. An address the group already has is left out (groupEmailRows). A
+ * failure only logs: the group and its families are already saved.
+ */
+export async function saveGroupFamilyEmails(
+  groupId: string,
+  entries: { groupMemberId: string; familyEmail: string | null; members: unknown }[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  const [{ data: members }, saved] = await Promise.all([
+    supabaseAdmin.from("group_members").select("email").eq("group_id", groupId).not("email", "is", null),
+    getGroupEmailRows(groupId),
+  ]);
+  const taken = new Set<string>([
+    ...((members || []) as { email: string }[]).map((m) => m.email.trim().toLowerCase()),
+    ...saved.map((row) => row.email),
+  ]);
+  const rows = groupEmailRows(entries, taken);
+  if (rows.length === 0) return;
+  const { error } = await supabaseAdmin
+    .from("group_member_emails")
+    .insert(rows.map((row) => ({ group_id: groupId, ...row })));
+  if (error) console.error("[family-emails] Failed to save a group's family emails:", error.message);
+}
+
+/**
+ * Copies the people's own addresses from a group's families to the guests
+ * they became on an event, when the group is invited or starts a gift
+ * exchange. `newIds` maps each group member's id to the new guest's id.
+ */
+export async function copyGroupFamilyEmails(groupId: string, toEventId: string, newIds: Map<string, string>): Promise<void> {
+  if (newIds.size === 0) return;
+  const rows = await getGroupEmailRows(groupId);
+  await insertCopies(
+    toEventId,
+    rows
+      .filter((row) => newIds.has(row.group_member_id))
+      .map((row) => ({ guest_id: newIds.get(row.group_member_id)!, member_id: row.member_id, email: row.email })),
+  );
 }

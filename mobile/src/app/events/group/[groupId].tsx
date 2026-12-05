@@ -8,8 +8,10 @@ import { Pressable, View } from "react-native";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@shared/events";
+import { memberEmailsLine } from "@shared/family-emails";
 import { emailLabel } from "@shared/guest-emails";
 import { groupExchanges, memberCountLabel } from "@shared/groups";
+import { membersLine } from "@shared/households";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
@@ -247,9 +249,19 @@ export default function GroupScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="subhead">{member.name}</Text>
+                  {member.members ? (
+                    <Text variant="caption" tone="secondary">
+                      {membersLine(member.members, "pending")}
+                    </Text>
+                  ) : null}
                   {member.email || member.email_hidden ? (
                     <Text variant="caption" tone="tertiary">
                       {emailLabel(member)}
+                    </Text>
+                  ) : null}
+                  {member.members && memberEmailsLine(member.members) ? (
+                    <Text variant="caption" tone="tertiary">
+                      {memberEmailsLine(member.members)}
                     </Text>
                   ) : null}
                 </View>

@@ -21,6 +21,8 @@ import { startGroupExchange } from "@/lib/actions/events";
 import { deletePhrase } from "@/lib/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@/lib/events";
 import { emailLabel } from "@/lib/guest-emails";
+import { memberEmailsLine } from "@/lib/family-emails";
+import { membersLine, type HouseholdMember } from "@/lib/households";
 import { groupExchanges, memberCountLabel, type GroupEvent, type GroupMember, type Person } from "@/lib/groups";
 import { initialsFor } from "@/lib/initials";
 import { cx } from "@/lib/utils/cx";
@@ -45,8 +47,12 @@ const DEFAULT_ACTIONS: GroupManagerActions = {
 
 export interface GroupManagerProps {
   group: { id: string; name: string };
-  /** email_hidden: someone added from a follow whose email the owner isn't shown (src/lib/guest-emails.ts). */
-  members: (Pick<GroupMember, "id" | "name" | "email"> & { email_hidden?: boolean })[];
+  /**
+   * email_hidden: someone added from a follow whose email the owner isn't
+   * shown (src/lib/guest-emails.ts). members: a family's people, each with
+   * their own email when they have one (src/lib/family-emails.ts).
+   */
+  members: (Pick<GroupMember, "id" | "name" | "email"> & { email_hidden?: boolean; members?: HouseholdMember[] })[];
   events: GroupEvent[];
   /** The owner's lists shared with this group. */
   sharedLists: { id: string; slug: string; title: string }[];
@@ -278,7 +284,13 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-primary">{member.name}</span>
+                      {member.members && (
+                        <span className="block truncate text-xs text-secondary">{membersLine(member.members, "pending")}</span>
+                      )}
                       <span className="block truncate text-xs text-tertiary">{emailLabel(member)}</span>
+                      {member.members && memberEmailsLine(member.members) && (
+                        <span className="block text-xs break-words text-tertiary">{memberEmailsLine(member.members)}</span>
+                      )}
                     </span>
                     {/* In a menu, not a button on every row, so nobody is
                         removed by a stray click. It doesn't ask first: nobody
