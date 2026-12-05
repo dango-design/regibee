@@ -2,8 +2,9 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { Monitor, Smartphone } from "lucide-react";
+import { Monitor, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-warning";
 import { cx } from "@/lib/utils/cx";
 
 type Device = "phone" | "computer";
@@ -67,17 +68,25 @@ function Segmented<T extends string>({
  * The invitation designer: the whole screen, with the invitation's controls
  * on one side and the invitation as guests see it on the other, changing as
  * the host picks. On a phone there's room for one at a time, so Edit and
- * Preview switch between them. Done closes it; the event form saves.
+ * Preview switch between them. Done closes it and keeps the changes; the
+ * event form saves. The X closes it and puts back the invitation as it was
+ * when the designer opened, asking first if anything changed.
  */
 export function InvitationStudio({
   isOpen,
   onClose,
+  onDiscard,
+  hasChanges = false,
   controls,
   preview,
   readOnly = false,
 }: {
   isOpen: boolean;
   onClose: () => void;
+  /** Closes the designer and puts back what was there when it opened. */
+  onDiscard: () => void;
+  /** Something changed since the designer opened, so the X asks first. */
+  hasChanges?: boolean;
   /** The invitation's fields. */
   controls: React.ReactNode;
   /** The invitation as guests see it, at a phone's width or a computer's. */
@@ -90,12 +99,19 @@ export function InvitationStudio({
   // Most guests open their invitation on a phone, so the preview starts there.
   const [device, setDevice] = useState<Device>("phone");
   const wide = useWide();
+  const [asking, setAsking] = useState(false);
+
+  const exit = () => {
+    if (hasChanges) setAsking(true);
+    else onDiscard();
+  };
 
   return (
     <ModalOverlay
       isOpen={isOpen}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        // Escape keeps the changes, like Done. It's ignored while the dialog asks.
+        if (!open && !asking) onClose();
       }}
       isDismissable={false}
       className="fixed inset-0 z-50 bg-primary"
@@ -103,6 +119,11 @@ export function InvitationStudio({
       <Modal className="h-dvh w-full outline-hidden">
         <Dialog aria-labelledby="invitation-studio-title" className="flex h-full flex-col outline-hidden">
           <header className="flex shrink-0 items-center gap-3 border-b border-secondary px-4 py-3 sm:px-6">
+            {!readOnly && (
+              <Button type="button" variant="ghost" size="icon" onClick={exit} aria-label="Close without saving" className="-ml-2">
+                <X aria-hidden="true" className="size-5" />
+              </Button>
+            )}
             <Heading slot="title" id="invitation-studio-title" className="min-w-0 flex-1 truncate text-lg font-semibold text-primary">
               Invitation
             </Heading>
@@ -156,6 +177,14 @@ export function InvitationStudio({
             </div>
           </div>
         </Dialog>
+        <UnsavedChangesDialog
+          open={asking}
+          onKeepEditing={() => setAsking(false)}
+          onLeave={() => {
+            setAsking(false);
+            onDiscard();
+          }}
+        />
       </Modal>
     </ModalOverlay>
   );

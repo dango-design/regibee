@@ -829,10 +829,52 @@ export function EventForm({
     design: designToSend(initial.design, layout),
   };
 
+  // Everything the designer can change, as it was when the designer opened,
+  // so its X can put it back.
+  const designerFields = () => ({
+    themeColor,
+    design,
+    layout,
+    imageUrl,
+    imageFile,
+    title,
+    hostedBy,
+    message,
+    showGuestList,
+    allowComments,
+  });
+  const [designerStart, setDesignerStart] = useState(() => (openDesigner ? designerFields() : null));
+  const designerKey = (fields: ReturnType<typeof designerFields>) =>
+    JSON.stringify({ ...fields, imageFile: fields.imageFile && [fields.imageFile.name, fields.imageFile.size, fields.imageFile.lastModified] });
+  const designerChanged = designerStart !== null && designerKey(designerStart) !== designerKey(designerFields());
+
+  const openStudio = () => {
+    setDesignerStart(designerFields());
+    setStudioOpen(true);
+  };
+
+  const discardDesign = () => {
+    if (designerStart) {
+      setThemeColor(designerStart.themeColor);
+      setDesign(designerStart.design);
+      setLayout(designerStart.layout);
+      setImageUrl(designerStart.imageUrl);
+      setImageFile(designerStart.imageFile);
+      setTitle(designerStart.title);
+      setHostedBy(designerStart.hostedBy);
+      setMessage(designerStart.message);
+      setShowGuestList(designerStart.showGuestList);
+      setAllowComments(designerStart.allowComments);
+    }
+    setStudioOpen(false);
+  };
+
   const studio = (
     <InvitationStudio
       isOpen={studioOpen}
       onClose={() => setStudioOpen(false)}
+      onDiscard={discardDesign}
+      hasChanges={designerChanged}
       readOnly={readOnly}
       controls={invitationControls}
       preview={(device) => (
@@ -892,7 +934,7 @@ export function EventForm({
       </div>
       <div className="flex min-w-0 flex-col items-start gap-3">
         {lookLabel && !shownImage && <p className="text-sm text-secondary">{lookLabel}</p>}
-        <Button type="button" variant={editing ? "outline" : "default"} onClick={() => setStudioOpen(true)}>
+        <Button type="button" variant={editing ? "outline" : "default"} onClick={openStudio}>
           <span className="inline-flex items-center gap-1.5">
             {readOnly ? <Eye aria-hidden="true" className="size-4 shrink-0" /> : <Palette aria-hidden="true" className="size-4 shrink-0" />}
             {readOnly ? "View invitation" : "Design invitation"}

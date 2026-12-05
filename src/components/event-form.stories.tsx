@@ -404,6 +404,26 @@ export const DesigningOnPhone: Story = {
 };
 
 /**
+ * The designer's X closes it and puts back the invitation as it was when it
+ * opened. After a change, it asks first.
+ */
+export const LeavingTheDesigner: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await userEvent.click(designer.getByRole("button", { name: "Starry night" }));
+    await userEvent.click(designer.getByRole("button", { name: "Close without saving" }));
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
+    await expect(ask.getByRole("button", { name: "Keep editing" })).toBeVisible();
+    await expect(ask.getByRole("button", { name: "Leave" })).toBeVisible();
+    await settle();
+  },
+};
+
+/**
  * The occasion is rarely changed, so the edit page shows it as text. A click
  * opens the occasions in their groups, and picking one closes the list.
  */
