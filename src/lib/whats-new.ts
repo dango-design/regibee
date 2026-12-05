@@ -56,6 +56,12 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
+    size: "small",
+    title: "Leaving a list's settings, your account or a group with changes you haven't saved asks first, even with the Back button",
+    app: false,
+  },
+  {
+    date: "2026-12-05",
     size: "big",
     icon: "event",
     title: "Comments that feel like a conversation",
