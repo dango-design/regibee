@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { bandIcon, eventDesign, eventPattern, photoPlacement } from "@shared/event-design";
+import { accentColors, type AccentColors } from "@shared/event-colors";
 import { videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
@@ -48,14 +49,16 @@ export interface InvitationTop {
   replyCta: string | null;
   /** Scrolls to the RSVP form. */
   onReply: () => void;
+  /** The host's accent color for the button and the countdown's icon, or null for the app's own (accentColor). */
+  accent?: string | null;
 }
 
 /** How long until the event, as a small pill. */
-function Countdown({ label }: { label: string }) {
+function Countdown({ label, accent }: { label: string; accent: AccentColors | null }) {
   const theme = useTheme();
   return (
     <View style={[styles.pill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <Icon name="hourglass" size={14} color={theme.tint} />
+      <Icon name="hourglass" size={14} color={accent ? (theme.dark ? accent.darkInk : accent.ink) : theme.tint} />
       <Text variant="footnote" style={{ fontWeight: "600" }}>
         {label}
       </Text>
@@ -66,10 +69,18 @@ function Countdown({ label }: { label: string }) {
 /** The countdown and the RSVP button, in a row that wraps. Nothing when there's neither. */
 function TopActions({ top, centered }: { top: InvitationTop; centered: boolean }) {
   if (!top.countdown && !top.replyCta) return null;
+  const accent = top.accent ? accentColors(top.accent) : null;
   return (
     <View style={[styles.actions, { justifyContent: centered ? "center" : "flex-start" }]}>
-      {top.countdown ? <Countdown label={top.countdown} /> : null}
-      {top.replyCta ? <Button title={top.replyCta} size="small" onPress={top.onReply} /> : null}
+      {top.countdown ? <Countdown label={top.countdown} accent={accent} /> : null}
+      {top.replyCta ? (
+        <Button
+          title={top.replyCta}
+          size="small"
+          onPress={top.onReply}
+          colors={accent ? { bg: accent.solid, fg: accent.onSolid, border: accent.solid } : undefined}
+        />
+      ) : null}
     </View>
   );
 }

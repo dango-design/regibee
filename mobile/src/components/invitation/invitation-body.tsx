@@ -7,7 +7,7 @@ import { Image } from "expo-image";
 import { Fragment, type ReactNode } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
-import { eventBackdrop, eventDesign, photoPlacement, type InvitationSectionId } from "@shared/event-design";
+import { accentColor, eventBackdrop, eventDesign, giftListsColor, photoPlacement, type InvitationSectionId } from "@shared/event-design";
 import { dateIn } from "@shared/event-updates";
 import { invitationReplyCta } from "@shared/events";
 import type { InvitationPageData } from "@shared/invitation-page-types";
@@ -36,7 +36,7 @@ export function useInvitationBackdrop(page: InvitationPageData | undefined): str
   if (!page) return null;
   const design = eventDesign(page.event.design);
   if (photoPlacement(design, page.event.image_url) === "behind") return "transparent";
-  return backdropFor(eventBackdrop(design, page.event.theme_color, page.event.event_type), theme.dark);
+  return backdropFor(eventBackdrop(design, page.event.theme_color, page.event.event_type, page.event.image_url), theme.dark);
 }
 
 /**
@@ -87,11 +87,17 @@ export function InvitationBody({
   // The host's design: the countdown and the order of the sections under the
   // band (src/lib/event-design.ts).
   const design = eventDesign(page.event.design);
+  // The everyone's-wishlists box: the accent, or the cover's color while there's a colored cover.
+  const giftColors = useInvitationColors(
+    giftListsColor(design, page.event.theme_color, page.event.image_url),
+    page.event.event_type ?? "other",
+  );
   const top: InvitationTop = {
     // No countdown to an event that isn't happening, or when the host turned it off.
     countdown: cancelled || !design.countdown ? null : eventCountdown(page.event.event_date, today ?? dateIn(page.event.time_zone)),
     replyCta: invitationReplyCta(page.rsvp),
     onReply,
+    accent: accentColor(design),
   };
 
   // Each section under the band, by id.
@@ -125,7 +131,7 @@ export function InvitationBody({
       </SectionGroup>
     ),
     guests: page.guestList && !cancelled ? <GuestListSection guestList={page.guestList} /> : null,
-    wishlists: everyone ? <WishListsSection page={page} colors={colors} /> : null,
+    wishlists: everyone ? <WishListsSection page={page} colors={giftColors} /> : null,
     signup: <SignupSection page={page} />,
     exchange: <ExchangeSection page={page} />,
     comments: page.comments ? (

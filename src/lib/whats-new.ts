@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
     size: "small",
+    title: "Give your invitation's RSVP button an accent color, under Background and colors",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
     title: "Leaving a list's settings, your account or a group with changes you haven't saved asks first, even with the Back button",
     app: false,
   },

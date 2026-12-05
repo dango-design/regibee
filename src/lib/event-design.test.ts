@@ -26,7 +26,10 @@ import {
   withStyle,
   designToSend,
   INVITATION_SECTIONS,
+  accentColor,
   eventBackdrop,
+  giftListsColor,
+  hasColoredCover,
   eventDesign,
   listedSections,
   moveSection,
@@ -314,4 +317,40 @@ test("changing another choice keeps the photo's place", () => {
   const saved = { photo_placement: "behind", frame: "line" };
   assert.deepEqual(designToSend(saved, { ...eventDesign(saved), frame: "dashed" }), { photo_placement: "behind", frame: "dashed" });
   assert.deepEqual(designToSend(saved, { ...eventDesign(saved), photoPlacement: "top" }), { frame: "line" });
+});
+
+test("the accent is read, saved and sent only when it's a color", () => {
+  assert.equal(eventDesign({ accent: "#FF9F8A" }).accent, "#ff9f8a");
+  assert.equal(eventDesign({ accent: "red" }).accent, "");
+  assert.deepEqual(storedDesign({ ...DEFAULT_DESIGN, accent: "#ff9f8a" }), { accent: "#ff9f8a" });
+  assert.equal(storedDesign(DEFAULT_DESIGN), null);
+  assert.equal(accentColor(DEFAULT_DESIGN), null);
+  // An older form that doesn't know the accent keeps it.
+  assert.deepEqual(designToSend({ accent: "#ff9f8a" }, { ...DEFAULT_DESIGN, accent: "#ff9f8a", backdrop: "sage" }), {
+    accent: "#ff9f8a",
+    backdrop: "sage",
+  });
+  assert.deepEqual(designToSend({ accent: "#ff9f8a" }, DEFAULT_DESIGN), {});
+});
+
+test("a photo on top or behind takes the cover's place, so its color shows nowhere", () => {
+  assert.equal(hasColoredCover(DEFAULT_DESIGN, null), true);
+  assert.equal(hasColoredCover({ photoPlacement: "frame" }, "photo.jpg"), true);
+  assert.equal(hasColoredCover({ photoPlacement: "top" }, "photo.jpg"), false);
+  assert.equal(hasColoredCover({ photoPlacement: "behind" }, "photo.jpg"), false);
+  // The gift lists follow the accent, else the cover's color while there is a cover.
+  assert.equal(giftListsColor(DEFAULT_DESIGN, "#a0e4d4", null), "#a0e4d4");
+  assert.equal(giftListsColor(DEFAULT_DESIGN, "#a0e4d4", "photo.jpg"), null);
+  assert.equal(giftListsColor({ ...DEFAULT_DESIGN, accent: "#ff9f8a" }, "#a0e4d4", "photo.jpg"), "#ff9f8a");
+  assert.equal(giftListsColor({ ...DEFAULT_DESIGN, accent: "#ff9f8a" }, "#a0e4d4", null), "#ff9f8a");
+});
+
+test("a matching background follows the accent when a photo takes the cover's place", () => {
+  const accent = eventBackdrop({ backdrop: "match", accent: "#ff9f8a", photoPlacement: "top" }, "#a0e4d4", "birthday", "photo.jpg");
+  assert.deepEqual(accent, eventBackdrop({ backdrop: "match" }, "#ff9f8a", "birthday"));
+  const cover = eventBackdrop({ backdrop: "match", accent: "#ff9f8a", photoPlacement: "frame" }, "#a0e4d4", "birthday", "photo.jpg");
+  assert.deepEqual(cover, eventBackdrop({ backdrop: "match" }, "#a0e4d4", "birthday"));
+  // No accent: the occasion's tint, not a cover color the host can't see.
+  const tint = eventBackdrop({ backdrop: "match", accent: "", photoPlacement: "top" }, "#a0e4d4", "birthday", "photo.jpg");
+  assert.deepEqual(tint, eventBackdrop({ backdrop: "match" }, null, "birthday"));
 });

@@ -104,6 +104,9 @@ export function eventPatternsFor(eventType: string): HeaderPattern[] {
 //   photo_placement  a PHOTO_PLACEMENTS id: where the host's photo goes.
 //              Only changes anything with a photo. Older app builds don't
 //              know it and draw the photo on top.
+//   accent     a "#rrggbb" color for the RSVP button, the countdown's icon
+//              and the everyone's-wishlists box. Missing means Regibee's
+//              own teal for the button (accentColor).
 //   sections   the INVITATION_SECTIONS ids, in the host's order
 //
 // Read it with eventDesign, which fills in the defaults and skips anything
@@ -350,6 +353,8 @@ export interface EventDesign {
   sectionBorder: string;
   /** Where the photo goes, when there is one. */
   photoPlacement: PhotoPlacement;
+  /** The accent color, "#rrggbb", or "" for Regibee's own (accentColor). */
+  accent: string;
   /** Every section id, in the order to show them. */
   sections: InvitationSectionId[];
 }
@@ -365,6 +370,7 @@ export const DEFAULT_DESIGN: EventDesign = {
   sectionOpacity: 55,
   sectionBorder: "light",
   photoPlacement: "top",
+  accent: "",
   sections: SECTION_IDS,
 };
 
@@ -553,6 +559,7 @@ export function eventDesign(saved: unknown): EventDesign {
     sectionOpacity: readOpacity(raw.section_opacity) ?? DEFAULT_DESIGN.sectionOpacity,
     sectionBorder: choice(SECTION_BORDERS, raw.section_border, DEFAULT_DESIGN.sectionBorder),
     photoPlacement: choice(PHOTO_PLACEMENTS, raw.photo_placement, DEFAULT_DESIGN.photoPlacement) as PhotoPlacement,
+    accent: normalizeThemeColor(raw.accent) ?? DEFAULT_DESIGN.accent,
     sections: sectionOrder(raw.sections),
   };
 }
@@ -570,6 +577,8 @@ export function storedDesign(design: EventDesign): Record<string, unknown> | nul
   if (design.sectionOpacity !== DEFAULT_DESIGN.sectionOpacity) stored.section_opacity = design.sectionOpacity;
   if (design.sectionBorder !== DEFAULT_DESIGN.sectionBorder) stored.section_border = design.sectionBorder;
   if (design.photoPlacement !== DEFAULT_DESIGN.photoPlacement) stored.photo_placement = design.photoPlacement;
+  const accent = normalizeThemeColor(design.accent);
+  if (accent) stored.accent = accent;
   if (design.sections.some((id, index) => id !== SECTION_IDS[index])) stored.sections = design.sections;
   return Object.keys(stored).length > 0 ? stored : null;
 }
@@ -602,18 +611,51 @@ const TINT_COLORS: Record<OccasionTint, string> = {
 };
 
 /**
+ * Whether the invitation has a cover in its own color: no photo, or a photo
+ * in a frame. A photo on top or behind it all takes the cover's place, so
+ * the cover's color (events.theme_color) shows nowhere on the invitation.
+ */
+export function hasColoredCover(
+  design: Pick<EventDesign, "photoPlacement">,
+  imageUrl: string | null | undefined,
+): boolean {
+  const placement = photoPlacement(design, imageUrl);
+  return placement === null || placement === "frame";
+}
+
+/** The host's accent color, or null for Regibee's own. */
+export function accentColor(design: Pick<EventDesign, "accent">): string | null {
+  return normalizeThemeColor(design.accent);
+}
+
+/**
+ * The color of the everyone's-wishlists box: the accent, or else the cover's
+ * color while the invitation has a colored cover. Null for no fill.
+ */
+export function giftListsColor(
+  design: Pick<EventDesign, "accent" | "photoPlacement">,
+  themeColor: string | null | undefined,
+  imageUrl: string | null | undefined,
+): string | null {
+  return accentColor(design) ?? (hasColoredCover(design, imageUrl) ? normalizeThemeColor(themeColor) : null);
+}
+
+/**
  * The page behind the invitation, in light and dark mode, or null for the
- * page's own color. "match" follows the band: the host's color, or the
- * occasion's.
+ * page's own color. "match" follows the cover: the host's color, or the
+ * occasion's. With a photo in the cover's place, it follows the accent.
  */
 export function eventBackdrop(
-  design: Pick<EventDesign, "backdrop">,
+  design: Pick<EventDesign, "backdrop"> & Partial<Pick<EventDesign, "accent" | "photoPlacement">>,
   themeColor: string | null | undefined,
   eventType: string,
+  imageUrl?: string | null,
 ): BackdropColors | null {
   const option = BACKDROPS.find((b) => b.id === design.backdrop);
   if (!option || option.id === "none") return null;
-  const color = option.color ?? normalizeThemeColor(themeColor) ?? TINT_COLORS[occasionFor(eventType as OccasionId).tint];
+  const covered = hasColoredCover({ photoPlacement: design.photoPlacement ?? DEFAULT_DESIGN.photoPlacement }, imageUrl);
+  const match = covered ? normalizeThemeColor(themeColor) : normalizeThemeColor(design.accent);
+  const color = option.color ?? match ?? TINT_COLORS[occasionFor(eventType as OccasionId).tint];
   return backdropColors(color);
 }
 
@@ -700,6 +742,7 @@ export function designToSend(saved: unknown, edited: EventDesign): Record<string
     ["sectionOpacity", "section_opacity"],
     ["sectionBorder", "section_border"],
     ["photoPlacement", "photo_placement"],
+    ["accent", "accent"],
     ["sections", "sections"],
   ];
   for (const [field, key] of keys) {
