@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { bandIcon, eventDesign } from "@/lib/event-design";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
@@ -346,6 +347,12 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
 }
 
 export type RegistryEventEntry = Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & {
+  /** The invitation's color, or null for the occasion's (events.theme_color). */
+  theme_color: string | null;
+  /** The pattern on the invitation's band, or null for dots (events.header_pattern). */
+  header_pattern: string | null;
+  /** The icon on the invitation's band (bandIcon), or null when the host chose none. */
+  icon: string | null;
   /** Whether the viewer hosts it. Hosts open the event's dashboard; others see the guest page. */
   canManage: boolean;
   /**
@@ -366,17 +373,26 @@ export async function listEventsForRegistry(registryId: string, viewerId: string
   if (ids.length === 0) return [];
 
   const [{ data }, { data: hosted }] = await Promise.all([
-    supabaseAdmin.from("events").select("id, slug, title, event_date, event_type, owner_id").in("id", ids),
+    supabaseAdmin
+      .from("events")
+      .select("id, slug, title, event_date, event_type, owner_id, theme_color, header_pattern, design")
+      .in("id", ids),
     supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewerId).in("event_id", ids),
   ]);
   const events = (data || []) as (Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & {
     owner_id: string;
+    theme_color: string | null;
+    header_pattern: string | null;
+    design: unknown;
   })[];
   const hostedIds = new Set((hosted || []).map((h) => h.event_id as string));
 
+  // The list's page draws each event in its invitation's color, pattern and
+  // icon, so it reads as the event's and not as one more fact about the list.
   return events
-    .map(({ owner_id, ...event }) => ({
+    .map(({ owner_id, design, ...event }) => ({
       ...event,
+      icon: bandIcon(eventDesign(design), event.event_type),
       canManage: owner_id === viewerId || hostedIds.has(event.id),
       guestList: guestLists.has(event.id),
     }))
