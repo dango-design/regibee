@@ -34,6 +34,7 @@ import {
 import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsLabel, type GuestSignupRow } from "@shared/signups";
 
 import { Icon, type IconName } from "@/components/icon";
+import { useAccentButton } from "@/components/invitation/accent";
 import { Button, Chip, Field, haptic, IconButton, Stepper, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -213,6 +214,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   const [replies, setReplies] = useState<RsvpAnswers>(guest?.answers ?? {});
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const accentButton = useAccentButton();
   const allAnswers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
   const answers = asking ? allAnswers.filter((a) => a.value !== "no") : allAnswers;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
@@ -821,7 +823,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       ) : null}
 
       <View style={{ gap: spacing.sm }}>
-        <Button title={asking ? "Ask to join" : noParty ? "Send" : "Send RSVP"} loading={sending} onPress={send} />
+        <Button title={asking ? "Ask to join" : noParty ? "Send" : "Send RSVP"} loading={sending} onPress={send} colors={accentButton} />
         {responded ? <Button title="Cancel" variant="ghost" disabled={sending} onPress={() => setEditing(false)} /> : null}
       </View>
     </RsvpBox>
@@ -858,6 +860,7 @@ function YourAnswers({
   const [replies, setReplies] = useState<RsvpAnswers>(answers);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const accentButton = useAccentButton();
   const rows = answerRows(questions, answers, partySize, "You", named);
   // Read-only, an unanswered question has nothing to show.
   const shown = token ? rows : rows.filter((row) => row.value);
@@ -904,7 +907,7 @@ function YourAnswers({
           </Text>
         ) : null}
         <View style={{ gap: spacing.sm }}>
-          <Button title="Save answers" loading={sending} onPress={save} />
+          <Button title="Save answers" loading={sending} onPress={save} colors={accentButton} />
           <Button
             title="Cancel"
             variant="ghost"

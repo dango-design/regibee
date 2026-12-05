@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
     size: "small",
+    title: "Give your invitation's RSVP buttons an accent color, under Background and colors",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
     title: "Leaving a new event or gift list after you've started typing asks first, so nothing gets lost",
     app: false,
   },

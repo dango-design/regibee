@@ -53,6 +53,27 @@ export function bandFrameLines(frame: string, shape: string): string[] {
 // on its outer box.
 
 export const SECTION_CARD = "invitation-card";
+
+// The host's accent color (design.accent). EventInvitation puts
+// accentScope's class and colors on its outer box when the host picked an
+// accent. A button inside it, such as the RSVP form's Send RSVP, adds
+// ACCENT_BUTTON to take the accent; outside an invitation with one, it keeps
+// its own look. So the RSVP form needs no prop for it.
+const ACCENT_SCOPE = "invitation-accent";
+
+export function accentScope(accent: { solid: string; onSolid: string } | null): {
+  className?: string;
+  style?: CSSProperties;
+} {
+  if (!accent) return {};
+  return {
+    className: ACCENT_SCOPE,
+    style: { "--invitation-accent": accent.solid, "--invitation-on-accent": accent.onSolid } as CSSProperties,
+  };
+}
+
+export const ACCENT_BUTTON =
+  "in-[.invitation-accent]:!bg-(--invitation-accent) in-[.invitation-accent]:!text-(--invitation-on-accent) in-[.invitation-accent]:hover:brightness-95";
 export const SECTION_GROUP = "invitation-group";
 
 const CARDS =

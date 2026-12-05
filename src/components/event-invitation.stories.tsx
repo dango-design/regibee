@@ -960,6 +960,24 @@ export const PhotoOnTop: Story = {
 };
 
 /**
+ * The photo on top with the host's accent: coral RSVP buttons and countdown
+ * icon, on a background that matches the accent. The cover's mint, saved
+ * before the photo, shows nowhere, since the photo takes the cover's place.
+ */
+export const PhotoOnTopWithAccent: Story = {
+  parameters: { layout: "fullscreen" },
+  args: {
+    event: { ...photoEvent, theme_color: "#a0e4d4", design: { photo_placement: "top", accent: "#ff9f8a", backdrop: "match" } },
+    replyCta: "RSVP",
+  },
+  render: (args) => (
+    <InvitationBackdrop event={args.event} className="min-h-screen px-4 py-8">
+      <EventInvitation {...args} reply={photoReply} />
+    </InvitationBackdrop>
+  ),
+};
+
+/**
  * The photo behind it all: it fills the page, the name and date sit on it in
  * white, and the sections get a nearly solid fill. On a wide screen the words
  * stay on the left.

@@ -32,6 +32,8 @@ import {
   PHOTO_BEHIND_OPACITY,
   PHOTO_PLACEMENTS,
   photoPlacement,
+  accentColor,
+  hasColoredCover,
   sectionOpacity,
   SECTION_BORDERS,
   SECTION_LAYOUTS,
@@ -66,7 +68,7 @@ const PARTS: { id: InvitationPart; label: string }[] = [
   { id: "cover", label: "Cover" },
   { id: "title", label: "Title" },
   { id: "words", label: "Words" },
-  { id: "background", label: "Background" },
+  { id: "background", label: "Background and colors" },
   { id: "sections", label: "Sections" },
 ];
 
@@ -316,6 +318,7 @@ function LookTile({
   title,
   picture,
   placement,
+  accent,
   selected,
   onPick,
 }: {
@@ -325,13 +328,18 @@ function LookTile({
   picture: string | null;
   /** Where the photo goes (photoPlacement), or null without one. */
   placement: PhotoPlacement | null;
+  /** The host's accent color, which a "Match" background follows when a photo takes the cover's place. */
+  accent: string;
   selected: boolean;
   onPick: () => void;
 }) {
   const theme = useTheme();
   const look = styleLook(style);
   const colors = useInvitationColors(style.color, eventType);
-  const backdrop = backdropFor(eventBackdrop({ backdrop: look.backdrop }, style.color, eventType), theme.dark);
+  const backdrop = backdropFor(
+    eventBackdrop({ backdrop: look.backdrop, accent, photoPlacement: placement ?? "top" }, style.color, eventType, picture),
+    theme.dark,
+  );
   const name = title.trim() || "Your event";
   return (
     <Pressable
@@ -584,12 +592,16 @@ export function InvitationDesigner({
   const color = normalizeThemeColor(value.color);
   const colorName = color ? (THEME_COLOR_PRESETS.find((p) => p.color === color)?.label ?? "Your color") : "Default color";
   const patternName = eventPattern(value.pattern || DEFAULT_EVENT_PATTERN).label;
-  const backdropLabel = (id: string, label: string) => (id === "match" ? (picture ? "Match color" : "Match cover") : label);
   const backdrop = BACKDROPS.find((b) => b.id === design.backdrop) ?? BACKDROPS[0];
   // Where the photo goes, or null without one. Behind it all there's no
   // designed cover, and the photo is the background. In a frame, the cover stays.
+  // Without a designed cover there's nothing in the cover's color, so the Cover
+  // has no Color, and a "Match" background follows the accent instead.
   const placement = photoPlacement(design, picture);
-  const designedTop = !picture || placement === "frame";
+  const designedTop = hasColoredCover(design, picture);
+  const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match cover" : "Match accent") : label);
+  const accent = accentColor(design);
+  const accentName = accent ? (THEME_COLOR_PRESETS.find((p) => p.color === accent)?.label ?? "Your color") : null;
   const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
   const onBackground = hasSectionSurface(design, picture);
   const fillPercent = sectionOpacity(design, picture);
@@ -597,8 +609,12 @@ export function InvitationDesigner({
     cover: picture ? `Your photo · ${placementLabel}` : `${colorName} · ${patternName}`,
     title: `${title.trim() || "Your event"} · ${titleFont(value.font).label}`,
     words: wordsSummary,
-    background:
-      placement === "behind" ? "Your photo" : backdrop.id === "none" ? "None" : backdropLabel(backdrop.id, backdrop.label),
+    background: [
+      placement === "behind" ? "Your photo" : backdrop.id === "none" ? "No background" : backdropLabel(backdrop.id, backdrop.label),
+      accentName ? `${accentName} accent` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     sections: onBackground ? `${boxesLabel(design.sectionLayout)} · ${fillPercent}% fill` : "Order and what shows",
   };
 
@@ -631,6 +647,7 @@ export function InvitationDesigner({
                     title={title}
                     picture={picture}
                     placement={placement}
+                    accent={design.accent}
                     selected={chosenStyle?.id === style.id}
                     onPick={() => pick(style)}
                   />
@@ -656,7 +673,7 @@ export function InvitationDesigner({
               Change anything
             </Text>
             <Text variant="footnote" tone="tertiary">
-              Cover, title, words, background, sections
+              Cover, title, words, background and colors, sections
             </Text>
           </View>
           <Icon name="chevronRight" size={16} color={theme.textTertiary} />
@@ -675,13 +692,9 @@ export function InvitationDesigner({
             <PhotoPlacementField value={design.photoPlacement} onChange={(next) => set({ photoPlacement: next })} picture={picture} />
           </ChoiceGroup>
         ) : null}
-        <ThemeColorField
-          value={value.color}
-          onChange={(next) => onChange({ ...value, color: next })}
-          hint={designedTop ? null : "For the gift lists, and a background that matches."}
-        />
         {!designedTop ? null : (
           <>
+            <ThemeColorField value={value.color} onChange={(next) => onChange({ ...value, color: next })} />
             <ChoiceGroup label="Pattern">
               <TileGrid
                 items={patterns}
@@ -796,7 +809,9 @@ export function InvitationDesigner({
         </ChoiceGroup>
       </>
     ),
-    background: placement === "behind" ? (
+    background: (
+      <>
+      {placement === "behind" ? (
       <Text variant="footnote" tone="tertiary">
         Your photo fills the background.
       </Text>
@@ -805,7 +820,9 @@ export function InvitationDesigner({
         <TileGrid
           items={BACKDROPS}
           renderItem={(option) => {
-            const swatch = backdropFor(eventBackdrop({ backdrop: option.id }, value.color, eventType), theme.dark) ?? theme.background;
+            const swatch =
+              backdropFor(eventBackdrop({ ...design, backdrop: option.id }, value.color, eventType, picture), theme.dark) ??
+              theme.background;
             return (
               <Tile
                 key={option.id}
@@ -821,6 +838,15 @@ export function InvitationDesigner({
           }}
         />
       </ChoiceGroup>
+      )}
+      <ThemeColorField
+        label="Accent"
+        noneLabel="Default"
+        hint="The RSVP buttons and countdown."
+        value={design.accent}
+        onChange={(next) => set({ accent: next })}
+      />
+      </>
     ),
     sections: (
       <>
