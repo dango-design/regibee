@@ -10,6 +10,7 @@ import type { RsvpQuestion } from "@/lib/rsvp-questions";
 import type { GuestListShows } from "@/lib/event-guest-list";
 import { sampleComments, sampleGuestList } from "@/lib/invitation-samples";
 import { cx } from "@/lib/utils/cx";
+import type { InvitationPart } from "@/components/invitation-designer";
 
 /** What the RSVP form on the preview asks, from the form's RSVP settings. */
 export interface PreviewRsvp {
@@ -40,7 +41,23 @@ export interface InvitationPreviewProps {
   device: "phone" | "computer";
   /** Today's date (YYYY-MM-DD), for the countdown. Stories pass one; otherwise it's today where the event is. */
   today?: string;
+  /** The part the host is changing in the designer, drawn with a dashed outline. */
+  highlight?: InvitationPart | null;
 }
+
+// The outline on the part the host is changing. EventInvitation marks each
+// part with data-invitation-part. Written out in full so Tailwind finds them.
+const PART_OUTLINE: Record<Exclude<InvitationPart, "background">, string> = {
+  cover:
+    "[&_[data-invitation-part=cover]]:outline-2 [&_[data-invitation-part=cover]]:outline-offset-4 [&_[data-invitation-part=cover]]:outline-dashed [&_[data-invitation-part=cover]]:outline-brand-500",
+  title:
+    "[&_[data-invitation-part=title]]:outline-2 [&_[data-invitation-part=title]]:outline-offset-4 [&_[data-invitation-part=title]]:outline-dashed [&_[data-invitation-part=title]]:outline-brand-500 [&_[data-invitation-part=title]]:rounded-md",
+  words:
+    "[&_[data-invitation-part=words]]:outline-2 [&_[data-invitation-part=words]]:outline-offset-4 [&_[data-invitation-part=words]]:outline-dashed [&_[data-invitation-part=words]]:outline-brand-500 [&_[data-invitation-part=words]]:rounded-md",
+  sections:
+    "[&_[data-invitation-part=sections]]:outline-2 [&_[data-invitation-part=sections]]:outline-offset-8 [&_[data-invitation-part=sections]]:outline-dashed [&_[data-invitation-part=sections]]:outline-brand-500 [&_[data-invitation-part=sections]]:rounded-lg",
+};
+const BACKGROUND_OUTLINE = "outline-2 -outline-offset-8 outline-dashed outline-brand-500";
 
 // A guest who hasn't answered yet, so the preview shows the RSVP form as
 // most guests first see it.
@@ -99,6 +116,7 @@ export function InvitationPreview({
   feedTimes = true,
   device,
   today: fixedToday,
+  highlight = null,
 }: InvitationPreviewProps) {
   // Worked out in the browser, so the server's HTML and the browser's agree.
   const [today, setToday] = useState<string | null>(fixedToday ?? null);
@@ -112,7 +130,10 @@ export function InvitationPreview({
 
   return (
     // inert: links and buttons in the preview do nothing, and Tab skips them.
-    <div inert className={cx("mx-auto w-full", phone && "max-w-[390px]")}>
+    <div
+      inert
+      className={cx("mx-auto w-full", phone && "max-w-[390px]", highlight && highlight !== "background" && PART_OUTLINE[highlight])}
+    >
       <Frame>
         <InvitationBackdrop
           event={event}
@@ -122,6 +143,7 @@ export function InvitationPreview({
               ? // A phone's outline around it, except on a phone, which is one already.
                 "rounded-2xl px-4 py-6 ring-1 ring-secondary lg:rounded-[2rem] lg:shadow-lg lg:ring-8 lg:ring-gray-900 dark:lg:ring-gray-700"
               : "rounded-2xl border border-secondary p-12",
+            highlight === "background" && BACKGROUND_OUTLINE,
           )}
         >
           <EventInvitation

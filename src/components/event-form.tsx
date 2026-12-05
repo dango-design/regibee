@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Eye, Gift, ImagePlus, Loader2, Palette, Trash2, X } from "lucide-react";
+import { Eye, Gift, Loader2, Palette, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -47,7 +47,8 @@ import type { PendingChange } from "@/lib/event-updates";
 import { ChangeNoticeDialog } from "@/components/change-notice-dialog";
 import { cx } from "@/lib/utils/cx";
 import { OccasionChoices, OccasionField } from "@/components/occasion-field";
-import { InvitationDesignField, InvitationTopPreview, type InvitationDesign } from "@/components/invitation-design-field";
+import { InvitationTopPreview, type InvitationDesign } from "@/components/invitation-design-field";
+import { InvitationDesigner, type InvitationPart } from "@/components/invitation-designer";
 import {
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
@@ -282,6 +283,8 @@ export function EventForm({
   const [layout, setLayout] = useState<EventDesign>(() => eventDesign(initial.design));
   // The invitation designer, which fills the screen (InvitationStudio).
   const [studioOpen, setStudioOpen] = useState(openDesigner);
+  // The part of the invitation open in the designer, which its preview outlines.
+  const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -616,67 +619,20 @@ export function EventForm({
     setTouched((t) => ({ ...t, questions: true }));
   };
 
-  const pictureField = (
-    <>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        className="hidden"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          pickImage(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
-      {shownImage ? (
-        <div className="flex flex-col items-start gap-3 sm:flex-row">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture */}
-          <img
-            src={shownImage}
-            alt="Invitation preview"
-            className="max-h-72 w-auto max-w-full rounded-lg shadow-sm ring-1 ring-black/5 dark:ring-white/10"
-          />
-          <div className="flex gap-2 sm:flex-col">
-            <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-              <span className="inline-flex items-center gap-1.5">
-                <ImagePlus className="size-4 shrink-0" />
-                Change
-              </span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setImageFile(null);
-                setImageUrl(null);
-              }}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Trash2 className="size-4 shrink-0" />
-                Remove
-              </span>
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            pickImage(e.dataTransfer.files?.[0]);
-          }}
-          className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-secondary px-4 py-10 text-center transition outline-none hover:border-brand-solid hover:bg-brand-primary focus-visible:ring-2 focus-visible:ring-brand-solid"
-        >
-          <ImagePlus aria-hidden="true" className="size-8 text-brand-tertiary" />
-          <span className="font-medium text-primary">Upload your invitation</span>
-          <span className="text-sm text-tertiary">JPEG, PNG, WebP or GIF.</span>
-        </button>
-      )}
-    </>
+  // The designer's photo slot opens this.
+  const pictureInput = (
+    <input
+      ref={fileRef}
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/gif"
+      className="hidden"
+      tabIndex={-1}
+      aria-hidden="true"
+      onChange={(e) => {
+        pickImage(e.target.files?.[0]);
+        e.target.value = "";
+      }}
+    />
   );
 
   /** The new event's steps leave out the longer explanations. */
@@ -766,24 +722,6 @@ export function EventForm({
     </>
   );
 
-  const designField = (
-    <InvitationDesignField
-      eventType={eventType}
-      title={title}
-      hasPicture={Boolean(shownImage)}
-      value={{ color: themeColor, ...design }}
-      onChange={(next) => {
-        setThemeColor(next.color);
-        setDesign({ pattern: next.pattern, font: next.font });
-      }}
-      design={layout}
-      onDesignChange={setLayout}
-      // The designer shows the whole invitation beside the controls on a wide screen.
-      previewClassName="lg:hidden"
-      hideLabel
-    />
-  );
-
   const sectionsField = (
     <InvitationSectionsField
       order={layout.sections}
@@ -798,26 +736,34 @@ export function EventForm({
       onShowGuestListChange={setShowGuestList}
       allowComments={allowComments}
       onAllowCommentsChange={setAllowComments}
+      alwaysOpen
     />
-  );
-
-  /** A heading over each group of the designer's controls. */
-  const studioGroup = (title: string, children: React.ReactNode) => (
-    <section aria-label={title} className="flex flex-col gap-4">
-      <h3 className="text-md font-semibold text-primary">{title}</h3>
-      {children}
-    </section>
   );
 
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview beside them shows each change as it's made.
+  const trimmedHost = hostedBy.trim();
   const invitationControls = (
     <>
-      {studioGroup("Look", designField)}
-      {studioGroup("Picture", pictureField)}
-      {studioGroup(
-        "Words",
-        <>
+      {pictureInput}
+      <InvitationDesigner
+        eventType={eventType}
+        title={title}
+        value={look}
+        onChange={(next) => {
+          setThemeColor(next.color);
+          setDesign({ pattern: next.pattern, font: next.font });
+        }}
+        design={layout}
+        onDesignChange={setLayout}
+        picture={shownImage}
+        onAddPicture={() => fileRef.current?.click()}
+        onDropPicture={pickImage}
+        onRemovePicture={() => {
+          setImageFile(null);
+          setImageUrl(null);
+        }}
+        titleField={
           <Input
             label="Event name"
             value={title}
@@ -829,24 +775,31 @@ export function EventForm({
             maxLength={120}
             placeholder={typeOption.titlePlaceholder}
           />
-          <Input
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChange={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-          />
-          <TextArea
-            label="Message to guests (optional)"
-            value={message}
-            onChange={setMessage}
-            maxLength={2000}
-            rows={4}
-            placeholder="Parking, dress code, what to bring: anything guests should know."
-          />
-        </>,
-      )}
-      {studioGroup("Sections", sectionsField)}
+        }
+        wordsFields={
+          <>
+            <Input
+              label="Hosted by (optional)"
+              value={hostedBy}
+              onChange={setHostedBy}
+              maxLength={120}
+              placeholder='e.g., "Aunt Linda & Grandma Jo"'
+            />
+            <TextArea
+              label="Message to guests (optional)"
+              value={message}
+              onChange={setMessage}
+              maxLength={2000}
+              rows={4}
+              placeholder="Parking, dress code, what to bring: anything guests should know."
+            />
+          </>
+        }
+        wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
+        sectionsField={sectionsField}
+        onPartChange={setDesignPart}
+        readOnly={readOnly}
+      />
     </>
   );
 
@@ -910,6 +863,7 @@ export function EventForm({
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={today}
+          highlight={designPart}
         />
       )}
     />

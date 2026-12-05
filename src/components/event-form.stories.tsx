@@ -346,7 +346,8 @@ const openDesigner = async (canvasElement: HTMLElement) => {
 /**
  * The invitation designer fills the screen: the controls on the left, and on
  * the right the invitation as guests see it on a phone, with a sample guest.
- * Picking a style changes the preview at once.
+ * It opens on the looks, with the photo first. "Change anything" lists the
+ * invitation's parts, and the preview outlines the one that's open.
  */
 export const DesigningTheInvitation: Story = {
   parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
@@ -357,9 +358,15 @@ export const DesigningTheInvitation: Story = {
     const designer = await openDesigner(canvasElement);
     await expect(designer.getByRole("heading", { level: 1, name: sampleEvent.title })).toBeVisible();
     await expect(designer.getByRole("heading", { name: /can you make it/ })).toBeVisible();
+    await expect(designer.getByRole("button", { name: /Add a photo/ })).toBeVisible();
+    await userEvent.click(designer.getByRole("button", { name: "Starry night" }));
+    await expect(designer.getByRole("button", { name: "Starry night" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(designer.getByRole("button", { name: /Change anything/ }));
+    await userEvent.click(designer.getByRole("button", { name: /^Title/ }));
     const name = designer.getByRole("textbox", { name: /Event name/ });
     fill(name, "Remi's Sprinkle");
     await waitFor(() => expect(designer.getByRole("heading", { level: 1, name: "Remi's Sprinkle" })).toBeVisible());
+    await settle();
   },
 };
 

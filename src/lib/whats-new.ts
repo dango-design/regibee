@@ -57,6 +57,14 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
     size: "big",
+    icon: "palette",
+    title: "An easier invitation designer",
+    body: "Add a photo and pick a look, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
+    app: false,
+  },
+  {
+    date: "2026-12-05",
+    size: "big",
     icon: "event",
     title: "Comments that feel like a conversation",
     body: "Guests can share a message with their RSVP, and it shows in the comments. You choose who the guest list shows, whether guests see it before they reply, and whether comments show when they were posted.",
