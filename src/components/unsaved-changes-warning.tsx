@@ -5,6 +5,34 @@ import { useRouter } from "next/navigation";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { pageLinkFor } from "@/components/navigation-progress";
 
+/**
+ * The dialog that asks before changes are thrown away. Every place that can
+ * lose unsaved changes uses it, so it always says the same thing.
+ */
+export function UnsavedChangesDialog({
+  open,
+  onKeepEditing,
+  onLeave,
+}: {
+  open: boolean;
+  onKeepEditing: () => void;
+  onLeave: () => void;
+}) {
+  return (
+    <ConfirmActionDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onKeepEditing();
+      }}
+      title="Leave without saving?"
+      description="Your changes will be lost."
+      confirmLabel="Leave"
+      cancelLabel="Keep editing"
+      onConfirm={onLeave}
+    />
+  );
+}
+
 // Marks the extra history entry this page adds (see useUnsavedChangesWarning).
 const EXTRA_ENTRY = "__regibeeUnsaved";
 
@@ -125,16 +153,10 @@ export function useUnsavedChangesWarning(when: boolean) {
   };
 
   const warning = (
-    <ConfirmActionDialog
+    <UnsavedChangesDialog
       open={ask !== null}
-      onOpenChange={(open) => {
-        if (!open) stay();
-      }}
-      title="Leave without saving?"
-      description="Your changes will be lost."
-      confirmLabel="Leave"
-      cancelLabel="Keep editing"
-      onConfirm={() => {
+      onKeepEditing={stay}
+      onLeave={() => {
         const leaving = ask;
         setAsk(null);
         if (!leaving) return;
