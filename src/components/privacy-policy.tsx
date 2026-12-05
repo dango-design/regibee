@@ -330,7 +330,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               A group is a list of people you keep, like a family or a book club, with their names and, if you add
               them, email addresses. Only you see who&apos;s in it, and we don&apos;t email people when you add them.
-              We match members to Regibee accounts by email address. When you share a registry with a group,
+              A family saved from a guest list keeps each person&apos;s name and any email address you added for
+              them, so inviting the group brings them back. We match members to Regibee accounts by email address. When you share a registry with a group,
               members who have an account see it, with the group&apos;s name, on their Following page and your
               profile, even if the registry is private.
             </P>

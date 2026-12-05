@@ -12,6 +12,7 @@ import {
   listRegistryGroupIds,
   memberRow,
 } from "@/lib/groups-server";
+import { getGroupEmailRows } from "@/lib/family-emails-server";
 import { MAX_GROUP_MEMBERS, newPeople, readGroupName, type GroupSummary, type Person } from "@/lib/groups";
 
 // Changes to groups (see src/lib/groups.ts). Only a group's owner can change
@@ -87,8 +88,9 @@ export async function addGroupMembers(
   const problem = checkPeople(people);
   if (problem) return { error: problem };
 
-  const existing = await getGroupMembers(groupId);
-  const toAdd = newPeople(existing, people);
+  const [existing, familyRows] = await Promise.all([getGroupMembers(groupId), getGroupEmailRows(groupId)]);
+  // A family person's own address counts as in the group (src/lib/family-emails.ts).
+  const toAdd = newPeople([...existing, ...familyRows.map((row) => ({ name: "", email: row.email }))], people);
   if (existing.length + toAdd.length > MAX_GROUP_MEMBERS) {
     return { error: `A group can have up to ${MAX_GROUP_MEMBERS} people.` };
   }

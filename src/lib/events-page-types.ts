@@ -7,6 +7,7 @@ import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
 import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
+import type { HouseholdMember } from "./households";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
 import type { CoHostRole, EventHostRole } from "./event-host-roles";
@@ -204,13 +205,28 @@ export interface PlanPickerData {
   myLists: { id: string; title: string }[];
 }
 
+/** Someone in a group, on its page. */
+export interface GroupPageMember {
+  id: string;
+  name: string;
+  email: string | null;
+  email_hidden?: boolean;
+  from_account?: boolean;
+  /**
+   * A family's people (src/lib/households.ts), each with their own email
+   * address when they have one (src/lib/family-emails.ts). Missing for
+   * someone on their own. Only the group's owner gets this page.
+   */
+  members?: HouseholdMember[];
+}
+
 export interface GroupPageData {
   group: { id: string; name: string };
   /**
    * email is null and email_hidden is set for someone added from a follow
    * whom the owner doesn't follow both ways (src/lib/guest-emails.ts).
    */
-  members: { id: string; name: string; email: string | null; email_hidden?: boolean; from_account?: boolean }[];
+  members: GroupPageMember[];
   events: GroupEvent[];
   sharedLists: { id: string; slug: string; title: string }[];
 }

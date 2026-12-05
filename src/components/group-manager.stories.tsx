@@ -132,3 +132,31 @@ export const PrivateEmail: Story = {
     members: [...members, { id: "m5", name: "Uncle Oz", email: null, email_hidden: true }],
   },
 };
+
+/**
+ * Saved from a guest list with a family on one invitation. Two of its people
+ * have their own email, which their invitations copy (src/lib/family-emails.ts).
+ * Only the group's owner sees them.
+ */
+export const WithFamily: Story = {
+  args: {
+    members: [
+      ...members.slice(0, 2),
+      {
+        id: "m5",
+        name: "Maria & Luis Garcia",
+        email: "garcias@example.com",
+        members: [
+          { id: "m1", name: "Maria Garcia", email: "maria@example.com" },
+          { id: "m2", name: "Luis Garcia", email: "luis@example.com" },
+          { id: "m3", name: "Sofia Garcia", kid: true },
+        ],
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Maria, Luis, Sofia (kid)")).toBeVisible();
+    await expect(canvas.getByText("Maria: maria@example.com · Luis: luis@example.com")).toBeVisible();
+  },
+};

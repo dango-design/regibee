@@ -82,7 +82,7 @@ import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
-import { newPeople, personKey, type Person } from "@/lib/groups";
+import { newGuestIds, newPeople, personKey, type GroupMember, type Person } from "@/lib/groups";
 import {
   cleanMembers,
   membersToStore,
@@ -160,13 +160,14 @@ import {
 import { insertRegistry } from "@/lib/registry-create";
 import {
   copyFamilyEmails,
+  copyGroupFamilyEmails,
   getFamilyEmailRows,
   rowsByGuest,
   saveFamilyEmails,
   takenAddresses,
   withCopies,
 } from "@/lib/family-emails-server";
-import { addressCount, fitAddresses, memberEmailProblem, withoutFamilyEmail } from "@/lib/family-emails";
+import { addressCount, fitAddresses, memberEmailProblem, membersForHost, withoutFamilyEmail } from "@/lib/family-emails";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
@@ -2851,7 +2852,7 @@ function nextYear(date: string | null): string | null {
 async function copyEventForNextYear(
   old: EventDetails,
   ownerId: string,
-  opts: { guests?: Person[]; groupId?: string | null } = {},
+  opts: { guests?: GroupMember[]; groupId?: string | null } = {},
 ): Promise<Result<{ id: string }>> {
   // The copy keeps its group only when its new owner owns that group.
   const groupId =
@@ -2932,6 +2933,9 @@ async function copyEventForNextYear(
       .select("id, name, email");
     const rows = (inserted || []) as { id: string; name: string; email: string | null }[];
     if (opts.guests) {
+      // A group's families keep the addresses saved with the group first
+      // (src/lib/family-emails.ts). Last time's fill in for groups saved before.
+      if (opts.groupId) await copyGroupFamilyEmails(opts.groupId, copy.id, newGuestIds(opts.guests, rows));
       const byKey = new Map(rows.map((row) => [personKey(row), row.id]));
       for (const guest of oldGuests) {
         const id = byKey.get(personKey(guest));
@@ -3025,12 +3029,24 @@ export async function saveGuestListAsGroup(
     if (guests.length === 0) return { error: "Nobody has that tag." };
   }
   if (guests.length === 0) return { error: "Add guests first." };
+  // A family keeps each person's own address (src/lib/family-emails.ts).
+  const familyRows = rowsByGuest(
+    await getFamilyEmailRows(
+      eventId,
+      guests.filter((g) => isHousehold(storedMembers(g.members))).map((g) => g.id),
+    ),
+  );
   // The group keeps each guest's account link, so an email the host can't
   // see on the guest list stays private on the group's page too.
   const created = await createGroupFor(
     access.user.id,
     name,
-    guests.map((g) => ({ name: g.name, email: g.email, profile_id: g.profile_id, members: g.members })),
+    guests.map((g) => ({
+      name: g.name,
+      email: g.email,
+      profile_id: g.profile_id,
+      members: membersForHost(g.members, familyRows.get(g.id) ?? [], access.event),
+    })),
   );
   if (created.error !== null) return { error: created.error };
   revalidatePath(`/dashboard/groups/${created.id}`);
@@ -3064,8 +3080,13 @@ export async function inviteGroupToEvent(
     return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
   }
   if (toAdd.length > 0) {
-    const { error } = await supabaseAdmin.from("event_guests").insert(toAdd.map((g) => guestRow(eventId, g)));
+    const { data: inserted, error } = await supabaseAdmin
+      .from("event_guests")
+      .insert(toAdd.map((g) => guestRow(eventId, g)))
+      .select("id, name, email");
     if (error) return { error: "The guests weren't added. Try again." };
+    // A family's people keep their own addresses (src/lib/family-emails.ts).
+    await copyGroupFamilyEmails(groupId, eventId, newGuestIds(members, inserted || []));
   }
   if (!access.event.group_id && access.event.owner_id === access.user.id) {
     await supabaseAdmin.from("events").update({ group_id: groupId }).eq("id", eventId);
@@ -3132,9 +3153,12 @@ export async function startGroupExchange(groupId: string, kind?: unknown): Promi
   await supabaseAdmin
     .from("gift_exchanges")
     .insert({ event_id: event.id, ...(kind === "everyone" ? { kind: "everyone" } : {}) });
-  await supabaseAdmin.from("event_guests").insert(
-    newPeople([], members).map((m) => guestRow(event.id, m)),
-  );
+  const { data: inserted } = await supabaseAdmin
+    .from("event_guests")
+    .insert(newPeople([], members).map((m) => guestRow(event.id, m)))
+    .select("id, name, email");
+  // A family's people keep their own addresses (src/lib/family-emails.ts).
+  await copyGroupFamilyEmails(groupId, event.id, newGuestIds(members, inserted || []));
   revalidatePath("/dashboard/events");
   revalidatePath(`/dashboard/groups/${groupId}`);
   return { error: null, id: event.id };
