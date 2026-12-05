@@ -4,11 +4,10 @@
 // - A control that sets one value (a row that opens a picker, a switch, a
 //   radio row) saves as soon as it changes and says "Saved".
 // - A group of text fields has one Save button.
-// - Leaving with text that isn't saved asks first.
+// - Leaving with text that isn't saved asks first (useUnsavedChangesWarning).
 
-import { Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert } from "react-native";
 
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ErrorState, LoadingState, Text } from "@/components/ui";
@@ -104,17 +103,6 @@ export function useSavedLabel(label = "Save") {
     return () => clearTimeout(timer);
   }, [saved]);
   return [saved ? "Saved" : label, () => setSaved(true)] as const;
-}
-
-/** Asks before leaving a screen whose text fields aren't saved. */
-export function useLeaveGuard(unsaved: boolean) {
-  const navigation = useNavigation();
-  usePreventRemove(unsaved, ({ data }) => {
-    Alert.alert("Leave without saving?", "What you changed here isn't saved.", [
-      { text: "Stay", style: "cancel" },
-      { text: "Leave", style: "destructive", onPress: () => navigation.dispatch(data.action) },
-    ]);
-  });
 }
 
 /** An error under a group of fields. */

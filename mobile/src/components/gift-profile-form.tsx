@@ -12,9 +12,8 @@
 // The website drags tags into order. Here, a tap on a tag opens a sheet that
 // moves it earlier or later, to the other list, or removes it.
 
-import { usePreventRemove } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 
 import {
   giftProfileAudienceButtonLabel,
@@ -42,6 +41,7 @@ import { AudienceButton, SavedNote, useSavedFlash } from "@/components/audience-
 import { BirthdayRow } from "@/components/birthday-sheet";
 import { ChoiceSheet, type SheetChoice } from "@/components/choice-sheet";
 import { Button, Card, Chip, Field, haptic, Text } from "@/components/ui";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { errorMessage } from "@/lib/data";
 import { spacing } from "@/lib/theme";
 
@@ -256,12 +256,7 @@ export function GiftProfileForm({
   const dirty = !sameText(text, savedText);
 
   // Leaving the screen with unsaved text asks first.
-  usePreventRemove(dirty, ({ repeat }) => {
-    Alert.alert("Leave without saving?", "Your changes to the gift profile aren't saved.", [
-      { text: "Keep editing", style: "cancel" },
-      { text: "Leave", style: "destructive", onPress: repeat },
-    ]);
-  });
+  useUnsavedChangesWarning(dirty);
 
   /**
    * Saves the saved profile with these changes. It counts as saved straight

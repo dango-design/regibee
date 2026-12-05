@@ -8,7 +8,7 @@
 // "Invited" choice (in person or by mail, @shared/event-sends) act at once.
 
 import * as Clipboard from "expo-clipboard";
-import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, Platform, Share, View } from "react-native";
 
@@ -55,6 +55,7 @@ import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button, Divider, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Section, Stepper, Text } from "@/components/ui";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { ValueRow } from "@/components/value-row";
 import { errorMessage } from "@/lib/data";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
@@ -187,28 +188,13 @@ function GuestForm({
         : party !== guest.party_size));
   const unsaved = detailsChanged || rsvpChanged || (writing && messageBody.trim() !== "");
 
-  // Leaving with changes asks first. Once the host chose to leave, or saved,
-  // the screen goes back with nothing in the way.
-  const [leaving, setLeaving] = useState(false);
-  const repeatLeave = useRef<(() => void) | null>(null);
-  usePreventRemove(unsaved && !leaving, ({ repeat }) => {
-    Alert.alert("Discard your changes?", "What you changed for this guest isn't saved.", [
-      { text: "Keep editing", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: () => {
-          repeatLeave.current = repeat;
-          setLeaving(true);
-        },
-      },
-    ]);
-  });
-  useEffect(() => {
-    if (!leaving) return;
-    if (repeatLeave.current) repeatLeave.current();
-    else router.back();
-  }, [leaving]);
+  // Leaving with changes asks first. After a save or a removal, `leave`
+  // lets the screen go back with nothing in the way.
+  const leave = useUnsavedChangesWarning(unsaved);
+  const close = () => {
+    leave();
+    router.back();
+  };
 
   async function attempt(key: string, work: () => Promise<unknown>, after?: () => void) {
     setBusy(key);
@@ -259,7 +245,7 @@ function GuestForm({
           else await run("events.setGuestRsvp", data.event.id, guest.id, rsvp, party);
         }
       },
-      () => setLeaving(true),
+      close,
     );
   }
 
@@ -326,7 +312,7 @@ function GuestForm({
             () => run("events.removeEventGuest", data.event.id, guest.id),
             () => {
               onRemoved();
-              setLeaving(true);
+              close();
             },
           ),
       },

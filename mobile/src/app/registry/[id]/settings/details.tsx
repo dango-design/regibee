@@ -14,10 +14,10 @@ import {
   ErrorText,
   ListSettingsScreen,
   SaveNote,
-  useLeaveGuard,
   useSaveStatus,
   useSavedLabel,
 } from "@/components/list-settings";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { Button, Field, haptic, Section, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { initials } from "@/lib/format";
@@ -48,7 +48,7 @@ function Details({ detail }: { detail: RegistryDetail }) {
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   const unsaved = title !== saved.title || honorees !== saved.honorees || description !== saved.description;
-  useLeaveGuard(unsaved && !save.isPending);
+  useUnsavedChangesWarning(unsaved && !save.isPending);
 
   async function changePhoto() {
     const asset = await pickPhoto();

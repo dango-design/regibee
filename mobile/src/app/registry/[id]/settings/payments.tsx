@@ -11,10 +11,10 @@ import {
   ErrorText,
   ListSettingsScreen,
   SaveNote,
-  useLeaveGuard,
   useSaveStatus,
   useSavedLabel,
 } from "@/components/list-settings";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { NavRow } from "@/components/nav-row";
 import { Button, Divider, Field, Section, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -49,7 +49,7 @@ function PaymentMethods({ detail }: { detail: RegistryDetail }) {
     venmo.trim() !== (saved.venmo ?? "").trim() ||
     paypal.trim() !== (saved.paypal ?? "").trim() ||
     zelle.trim() !== (saved.zelle ?? "").trim();
-  useLeaveGuard(unsaved && !save.isPending);
+  useUnsavedChangesWarning(unsaved && !save.isPending);
   const plain = { autoCapitalize: "none" as const, autoCorrect: false };
 
   return (
