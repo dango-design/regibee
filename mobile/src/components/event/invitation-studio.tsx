@@ -8,7 +8,7 @@
 // It's a Modal inside the event form, not a screen of its own, so its
 // controls are the form's own fields and change the form's values directly.
 
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -52,7 +52,7 @@ export function InvitationStudio({
   const sideBySide = width >= SIDE_BY_SIDE_WIDTH;
   const [view, setView] = useState<"edit" | "preview">("edit");
   const controlsScroll = useRef<ScrollViewInstance>(null);
-  const scrollToTop = useRef(() => controlsScroll.current?.scrollTo({ y: 0, animated: false })).current;
+  const scrollToTop = useCallback(() => controlsScroll.current?.scrollTo({ y: 0, animated: false }), []);
   const showControls = sideBySide || view === "edit";
   const showPreview = sideBySide || view === "preview";
 
