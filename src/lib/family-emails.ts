@@ -149,12 +149,14 @@ export function withoutFamilyEmail<M extends HouseholdMember>(members: M[], fami
 /**
  * What's wrong with the addresses a host gave a family's people, or null.
  * `taken` holds every other address on the event, in lower case: other
- * guests' and their people's.
+ * guests' and their people's. For a family in a group, it's the group's
+ * other addresses, and `place` says so.
  */
 export function memberEmailProblem(
   members: HouseholdMember[],
   familyEmail: string | null,
   taken: ReadonlySet<string> = new Set(),
+  place: "on the guest list" | "in this group" = "on the guest list",
 ): string | null {
   const withEmail = membersWithEmail(members);
   if (withEmail.length === 0) return null;
@@ -167,7 +169,7 @@ export function memberEmailProblem(
     const other = seen.get(m.email);
     if (other) return `${other} and ${m.name} have the same email. Each address can go to one person.`;
     seen.set(m.email, m.name);
-    if (taken.has(m.email)) return `${m.name}'s email is already on the guest list.`;
+    if (taken.has(m.email)) return `${m.name}'s email is already ${place}.`;
   }
   return null;
 }

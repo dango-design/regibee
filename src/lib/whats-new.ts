@@ -56,6 +56,18 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
+    size: "big",
+    icon: "event",
+    title: "Keep families together in your groups",
+    body: "Select guests on any guest list and choose Add to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Add a family on Add guests: one invitation and one RSVP for everyone in it",
+  },
+  {
+    date: "2026-12-05",
     size: "small",
     title: "Leaving a new event or gift list after you've started typing asks first, so nothing gets lost",
     app: false,

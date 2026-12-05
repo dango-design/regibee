@@ -3,7 +3,7 @@ import { isUuid } from "@/lib/extension";
 import { LISTED_REGISTRY_COLUMNS, type ListedRegistry } from "@/lib/registry-listing";
 import type { PersonSummary } from "@/lib/follows";
 import { isEmail } from "@/lib/events";
-import { saveGroupFamilyEmails } from "@/lib/family-emails-server";
+import { getGroupEmailRows, saveGroupFamilyEmails } from "@/lib/family-emails-server";
 import { isHousehold, storedMembers } from "@/lib/households";
 import {
   exchangeFinished,
@@ -286,4 +286,40 @@ export async function createGroupFor(
     );
   }
   return { error: null, id: group.id };
+}
+
+/**
+ * Adds people to a group, skipping anyone already in it: by email, or by name
+ * for someone with no email. A family person's own address counts as in the
+ * group. Families keep their people and each one's own address, sent as
+ * `email` on each person in `members` (src/lib/family-emails.ts). Account
+ * links are kept too, so only pass ones the server set. Check the caller owns
+ * the group first.
+ */
+export async function addPeopleToGroup(
+  groupId: string,
+  people: Person[],
+): Promise<{ error: null; added: number; alreadyListed: number } | { error: string }> {
+  const problem = checkPeople(people);
+  if (problem) return { error: problem };
+  const [existing, familyRows] = await Promise.all([getGroupMembers(groupId), getGroupEmailRows(groupId)]);
+  const toAdd = newPeople([...existing, ...familyRows.map((row) => ({ name: "", email: row.email }))], people);
+  if (existing.length + toAdd.length > MAX_GROUP_MEMBERS) {
+    return { error: `A group can have up to ${MAX_GROUP_MEMBERS} people.` };
+  }
+  if (toAdd.length > 0) {
+    const { data: rows, error } = await supabaseAdmin
+      .from("group_members")
+      .insert(toAdd.map((m) => memberRow(groupId, m)))
+      .select("id");
+    if (error) return { error: "Those people weren't added. Try again." };
+    // Rows come back in insert order.
+    await saveGroupFamilyEmails(
+      groupId,
+      ((rows || []) as { id: string }[]).flatMap((row, index) =>
+        toAdd[index] ? [{ groupMemberId: row.id, familyEmail: toAdd[index].email, members: toAdd[index].members }] : [],
+      ),
+    );
+  }
+  return { error: null, added: toAdd.length, alreadyListed: people.length - toAdd.length };
 }
