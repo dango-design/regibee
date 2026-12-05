@@ -22,6 +22,7 @@ import { bodyFontStyle, titleFontStyle } from "@/lib/title-fonts";
 
 import { BandCard, BandPhoto } from "./band-card";
 import { eventIconName } from "./event-icon";
+import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
 import { openInvitationLink } from "./sections";
 import { useSectionBox } from "./section-surface";
@@ -133,72 +134,86 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   if (placement === "behind") {
     const time = formatEventTime(event);
     return (
-      <View style={[styles.band, { paddingHorizontal: spacing.sm }]}>
-        {/* A soft dark glow behind the words, so they read on a bright photo and the rest of it stays bright. */}
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            top: 32,
-            bottom: 32,
-            left: 24,
-            right: 24,
-            borderRadius: 999,
-            backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)",
-            boxShadow: `0 0 48px 32px ${theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)"}`,
-          }}
-        />
-        <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, ON_PHOTO, fontStyle]}>
-          {event.title}
-        </Text>
-        {event.event_date ? (
-          <View>
-            <Text variant="headline" style={[{ textAlign: "center" }, ON_PHOTO]}>
-              {formatEventDate(event.event_date)}
+      <PartOutline part="cover">
+        <View style={[styles.band, { paddingHorizontal: spacing.sm }]}>
+          {/* A soft dark glow behind the words, so they read on a bright photo and the rest of it stays bright. */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 32,
+              bottom: 32,
+              left: 24,
+              right: 24,
+              borderRadius: 999,
+              backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)",
+              boxShadow: `0 0 48px 32px ${theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)"}`,
+            }}
+          />
+          <PartOutline part="title">
+            <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, ON_PHOTO, fontStyle]}>
+              {event.title}
             </Text>
-            {time ? <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO]}>{time}</Text> : null}
-          </View>
-        ) : null}
-        {event.hosted_by ? (
-          <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO, bodyStyle]}>
-            Hosted by {event.hosted_by}
-          </Text>
-        ) : null}
-        <View style={{ height: spacing.xs }} />
-        <TopActions top={top} centered />
-      </View>
+          </PartOutline>
+          {event.event_date ? (
+            <View>
+              <Text variant="headline" style={[{ textAlign: "center" }, ON_PHOTO]}>
+                {formatEventDate(event.event_date)}
+              </Text>
+              {time ? <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO]}>{time}</Text> : null}
+            </View>
+          ) : null}
+          {event.hosted_by ? (
+            <PartOutline part="words">
+              <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO, bodyStyle]}>
+                Hosted by {event.hosted_by}
+              </Text>
+            </PartOutline>
+          ) : null}
+          <View style={{ height: spacing.xs }} />
+          <TopActions top={top} centered />
+        </View>
+      </PartOutline>
     );
   }
   if (placement === "top") {
     return (
-      <Image
-        source={{ uri: event.image_url! }}
-        style={{ width: "100%", aspectRatio: 4 / 5, borderRadius: radius.lg }}
-        contentFit="contain"
-        accessibilityLabel={`${event.title} invitation`}
-      />
+      <PartOutline part="cover">
+        <Image
+          source={{ uri: event.image_url! }}
+          style={{ width: "100%", aspectRatio: 4 / 5, borderRadius: radius.lg }}
+          contentFit="contain"
+          accessibilityLabel={`${event.title} invitation`}
+        />
+      </PartOutline>
     );
   }
   return (
-    <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
-      {placement === "frame" ? (
-        <BandPhoto uri={event.image_url!} label={`${event.title} photo`} />
-      ) : iconId ? (
-        <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
-          <Icon name={eventIconName(iconId)} size={28} color={colors.ink} />
-        </View>
-      ) : null}
-      <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
-        {event.title}
-      </Text>
-      {event.hosted_by ? (
-        <Text variant="body" tone="secondary" style={[{ textAlign: "center" }, bodyStyle]}>
-          Hosted by {event.hosted_by}
-        </Text>
-      ) : null}
-      <View style={{ height: spacing.xs }} />
-      <TopActions top={top} centered />
-    </BandCard>
+    <PartOutline part="cover">
+      <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
+        {placement === "frame" ? (
+          <BandPhoto uri={event.image_url!} label={`${event.title} photo`} />
+        ) : iconId ? (
+          <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
+            <Icon name={eventIconName(iconId)} size={28} color={colors.ink} />
+          </View>
+        ) : null}
+        <PartOutline part="title">
+          <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
+            {event.title}
+          </Text>
+        </PartOutline>
+        {event.hosted_by ? (
+          <PartOutline part="words">
+            <Text variant="body" tone="secondary" style={[{ textAlign: "center" }, bodyStyle]}>
+              Hosted by {event.hosted_by}
+            </Text>
+          </PartOutline>
+        ) : null}
+        <View style={{ height: spacing.xs }} />
+        <TopActions top={top} centered />
+      </BandCard>
+    </PartOutline>
   );
 }
 
@@ -221,13 +236,17 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
       {cancelled ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
       {photoOnTop ? (
         <View style={{ gap: spacing.xs }}>
-          <Text variant="display" accessibilityRole="header" style={fontStyle}>
-            {event.title}
-          </Text>
-          {event.hosted_by ? (
-            <Text variant="body" tone="secondary" style={bodyStyle}>
-              Hosted by {event.hosted_by}
+          <PartOutline part="title">
+            <Text variant="display" accessibilityRole="header" style={fontStyle}>
+              {event.title}
             </Text>
+          </PartOutline>
+          {event.hosted_by ? (
+            <PartOutline part="words">
+              <Text variant="body" tone="secondary" style={bodyStyle}>
+                Hosted by {event.hosted_by}
+              </Text>
+            </PartOutline>
           ) : null}
           <View style={{ height: spacing.sm }} />
           <TopActions top={top} centered={false} />
@@ -244,11 +263,13 @@ export function HostMessage({ page }: { page: InvitationPageData }) {
   if (!event.message) return null;
   return (
     // A card only on a background (useSectionBox adds nothing otherwise).
-    <View style={box}>
-      <Text variant="body" tone="secondary" style={[{ lineHeight: 26 }, bodyFontStyle(eventDesign(event.design).bodyFont)]}>
-        {event.message}
-      </Text>
-    </View>
+    <PartOutline part="words">
+      <View style={box}>
+        <Text variant="body" tone="secondary" style={[{ lineHeight: 26 }, bodyFontStyle(eventDesign(event.design).bodyFont)]}>
+          {event.message}
+        </Text>
+      </View>
+    </PartOutline>
   );
 }
 

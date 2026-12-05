@@ -1,5 +1,5 @@
-// The invitation's color, in the event form's Look (invitation-design-field.tsx):
-// none, a few to start from, or any color typed as a hex code. The Look's
+// The invitation's color, in the invitation designer's Cover (invitation-designer.tsx):
+// none, a few to start from, or any color typed as a hex code. The designer's
 // preview shows it. The website's ThemeColorField (src/components/theme-color-field.tsx),
 // with the same presets and rules (@shared/event-colors).
 //
@@ -22,7 +22,16 @@ function readHex(text: string): string | null {
 }
 
 /** The value is "" for none, or "#rrggbb". */
-export function ThemeColorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function ThemeColorField({
+  value,
+  onChange,
+  hint = "For the invitation's gift lists, and its top when there's no picture.",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** A line under the label, or null for none. */
+  hint?: string | null;
+}) {
   const theme = useTheme();
   const color = normalizeThemeColor(value);
   const custom = color !== null && !THEME_COLOR_PRESETS.some((p) => p.color === color);
@@ -41,9 +50,11 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
         <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
           Color
         </Text>
-        <Text variant="footnote" tone="tertiary">
-          For the invitation's gift lists, and its top when there's no picture.
-        </Text>
+        {hint ? (
+          <Text variant="footnote" tone="tertiary">
+            {hint}
+          </Text>
+        ) : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
         <Chip label="None" selected={color === null} onPress={() => choose("")} />
