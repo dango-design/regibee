@@ -12,7 +12,9 @@
 // a row with its value that opens a sheet of choices, and the invitation
 // picture comes from the photo library.
 // On an existing event the picture uploads and saves as soon as it's picked,
-// instead of when the form is saved.
+// instead of when the form is saved. So the designer's X, which puts the
+// invitation back as it was when the designer opened, saves the old picture
+// again.
 //
 // Editing takes a `section` param, one of the website's edit page sections
 // (@shared/edit-event-sections). The form opens scrolled to it, like the
@@ -895,11 +897,66 @@ function EventForm({
     />
   );
 
+  // Everything the designer can change, as it was when the designer opened,
+  // so its X can put it back. The website's event form does the same.
+  const designerFields = () => ({
+    themeColor,
+    headerPattern,
+    titleFont,
+    layout,
+    imageUrl,
+    picked,
+    title,
+    hostedBy,
+    message,
+    showGuestList,
+    allowComments,
+  });
+  const [designerStart, setDesignerStart] = useState<ReturnType<typeof designerFields> | null>(null);
+  const designerKey = (fields: ReturnType<typeof designerFields>) => JSON.stringify({ ...fields, picked: fields.picked?.uri ?? null });
+  const designerChanged = designerStart !== null && designerKey(designerStart) !== designerKey(designerFields());
+
+  const openStudio = () => {
+    setDesignerStart(designerFields());
+    setStudioOpen(true);
+  };
+
+  const discardDesign = () => {
+    setStudioOpen(false);
+    const start = designerStart;
+    if (!start) return;
+    setThemeColor(start.themeColor);
+    setHeaderPattern(start.headerPattern);
+    setTitleFont(start.titleFont);
+    setLayout(start.layout);
+    setPicked(start.picked);
+    setTitle(start.title);
+    if (start.title.trim()) setTitleError(false);
+    setHostedBy(start.hostedBy);
+    setMessage(start.message);
+    setShowGuestList(start.showGuestList);
+    setAllowComments(start.allowComments);
+    setImageError("");
+    if (!eventId || start.imageUrl === imageUrl) {
+      setImageUrl(start.imageUrl);
+      return;
+    }
+    // An existing event saved its new or removed picture straight away, so
+    // putting the old one back saves too.
+    setUploading(true);
+    run("events.setEventImage", eventId, start.imageUrl)
+      .then(() => setImageUrl(start.imageUrl))
+      .catch((e) => Alert.alert("The picture wasn't put back", errorMessage(e)))
+      .finally(() => setUploading(false));
+  };
+
   const hidesAddress = hidesAddressUntilSignup(eventType);
   const studio = (
     <InvitationStudio
       visible={studioOpen}
       onClose={() => setStudioOpen(false)}
+      onDiscard={discardDesign}
+      hasChanges={designerChanged}
       controls={invitationControls}
       preview={() => (
         <InvitationPreview
@@ -983,7 +1040,7 @@ function EventForm({
         icon="palette"
         variant={editing ? "secondary" : "primary"}
         size="medium"
-        onPress={() => setStudioOpen(true)}
+        onPress={openStudio}
       />
     </View>
   );
