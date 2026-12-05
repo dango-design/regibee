@@ -202,3 +202,26 @@ export const SecretSanta: Story = {
     ).toBeVisible();
   },
 };
+
+/**
+ * "Plan an event" on a list's page. Only events show, and the gifts question
+ * is skipped: the event links the list it came from.
+ */
+export const FromAList: Story = {
+  args: { fromList: { id: "list-1", title: "Maya's Birthday Wishlist" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    await expect(headings).toEqual(["What's the occasion?"]);
+    await expect(canvas.getByRole("link", { name: "use the full event form" })).toHaveAttribute(
+      "href",
+      "/dashboard/events/new?registry=list-1",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Birthday" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Next" }));
+    await expect(canvas.getByRole("heading", { name: "Name your event" })).toBeVisible();
+    const steps = within(canvas.getByRole("list", { name: "Steps" }));
+    await expect(steps.queryByText("Gifts")).toBeNull();
+    await expect(canvas.getByText("Your list “Maya's Birthday Wishlist”, linked to the invitation")).toBeVisible();
+  },
+};

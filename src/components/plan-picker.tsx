@@ -153,11 +153,15 @@ const PLAN_ICONS: Partial<Record<GiftPlan, LucideIcon>> = {
  *   name, then startPlan makes the event, with a gift list if the host wants
  *   one. Occasions where guests usually bring no gifts, like a potluck, skip
  *   the gifts question (usuallyHasGifts).
+ *
+ * "Plan an event" on a list's page opens it with that list (`fromList`). It
+ * then shows only events, skips the gifts question and links the list.
  */
 export function PlanPicker({
   myName = "",
   myLists = [],
   eventsFirst = false,
+  fromList = null,
   initial,
   startAction = startPlan,
 }: {
@@ -167,6 +171,8 @@ export function PlanPicker({
   myLists?: PickableList[];
   /** Put events before gift lists. The Events tab's New button asks for this. */
   eventsFirst?: boolean;
+  /** The list "Plan an event" was clicked on. The event links it. */
+  fromList?: { id: string; title: string } | null;
   /** Stories start partway through. */
   initial?: Partial<PlanPickerState>;
   /** Makes the plan. Stories pass a stand-in. */
@@ -189,7 +195,8 @@ export function PlanPicker({
   const giftsPicked = Boolean(state.gifts && state.gifts !== "later");
   // A potluck or a game night usually has no gifts, so the picker doesn't ask.
   // The host can add them from the event later.
-  const asksGifts = !state.occasion || usuallyHasGifts(state.occasion);
+  // From a list, the list is how gifts work.
+  const asksGifts = !fromList && (!state.occasion || usuallyHasGifts(state.occasion));
   const steps = asksGifts ? STEPS : STEPS.filter((s) => s.id !== "gifts");
 
   const update = (changes: Partial<PlanPickerState>) => {
@@ -224,8 +231,8 @@ export function PlanPicker({
     if (only === "everyone") {
       // A gift exchange occasion is a Secret Santa: names are drawn.
       goTo("name", { ...changes, gifts: "exchange" });
-    } else if (only && !chosen.gifts) {
-      goTo("name", { ...changes, gifts: "later" });
+    } else if (only && (!chosen.gifts || fromList)) {
+      goTo("name", { ...changes, gifts: changes.gifts ?? "later" });
     } else if (only) {
       goTo("gifts", changes);
     } else {
@@ -243,7 +250,7 @@ export function PlanPicker({
       return;
     }
     if (!asksGifts) {
-      goTo("name", { gifts: "later" });
+      goTo("name", { gifts: state.gifts ?? "later" });
       return;
     }
     goTo("gifts");
@@ -300,6 +307,7 @@ export function PlanPicker({
       linkUrl: pickedList ? "" : state.linkUrl,
       registryId: pickedList?.id ?? "",
       askEmail: state.askEmail,
+      ...(fromList ? { fromListId: fromList.id } : {}),
       title: state.title,
       date: state.date,
     });
@@ -312,11 +320,13 @@ export function PlanPicker({
   };
 
   const stepIndex = steps.findIndex((s) => s.id === state.step);
+  const fullFormHref = fromList ? `/dashboard/events/new?registry=${fromList.id}` : "/dashboard/events/new";
 
   // What the plan will make, for the last step.
   const summary: string[] = [];
   if (occasion && state.gifts) {
     summary.push(`An invitation with RSVPs: “${state.title || suggestedTitle(state)}”`);
+    if (fromList) summary.push(`Your list “${fromList.title}”, linked to the invitation`);
     if (state.gifts === "new_list") {
       const whose = state.audience === "child" ? "Their" : "Your";
       summary.push(`${whose} ${occasion.list.noun}, “${listTitleFor(occasion, state.name)}”, linked to the invitation`);
@@ -413,13 +423,13 @@ export function PlanPicker({
         </ol>
       )}
 
-      {state.step === "what" && !eventsFirst && listsSection}
+      {state.step === "what" && !eventsFirst && !fromList && listsSection}
 
       {state.step === "what" && (
         <section aria-labelledby="plan-what" className="flex flex-col gap-4">
           <div>
             <h2 id="plan-what" className="text-xl font-semibold">
-              {eventsFirst ? "Plan an event" : "Or plan an event"}
+              {fromList ? "What's the occasion?" : eventsFirst ? "Plan an event" : "Or plan an event"}
             </h2>
           </div>
           <div className="flex flex-col gap-4">
@@ -455,7 +465,7 @@ export function PlanPicker({
         </section>
       )}
 
-      {state.step === "what" && eventsFirst && listsSection}
+      {state.step === "what" && eventsFirst && !fromList && listsSection}
 
       {state.step === "who" && occasion && (
         <section aria-labelledby="plan-who" className="flex flex-col gap-4">
@@ -648,7 +658,7 @@ export function PlanPicker({
 
       <p className="border-t border-secondary pt-4 text-sm text-tertiary">
         Or{" "}
-        <Link href="/dashboard/events/new" className="font-medium text-brand-tertiary hover:underline">
+        <Link href={fullFormHref} className="font-medium text-brand-tertiary hover:underline">
           use the full event form
         </Link>
         .
