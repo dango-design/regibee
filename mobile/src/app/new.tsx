@@ -54,6 +54,8 @@ interface PlanInput {
   linkUrl?: string;
   registryId?: string;
   askEmail?: string;
+  /** The list the picker was opened from. Linked whatever the gift plan. */
+  fromListId?: string;
   title: string;
   date?: string;
 }
@@ -118,7 +120,10 @@ export default function NewPlanScreen() {
   const { demo } = useSession();
   const query = usePlanPicker();
   // The Events tab's New button sends first=events, so events show before gift lists.
-  const { first } = useLocalSearchParams<{ first?: string }>();
+  const { first, registryId } = useLocalSearchParams<{ first?: string; registryId?: string }>();
+  // "Plan an event" on a list's screen sends its id. Only a list the person
+  // manages, and not a private one, as on the website.
+  const fromList = query.data?.myLists.find((l) => l.id === registryId) ?? null;
 
   let body;
   if (demo) {
@@ -132,7 +137,9 @@ export default function NewPlanScreen() {
       />
     );
   } else if (query.data) {
-    body = <PlanPicker myName={query.data.myName} myLists={query.data.myLists} eventsFirst={first === "events"} />;
+    body = (
+      <PlanPicker myName={query.data.myName} myLists={query.data.myLists} eventsFirst={first === "events"} fromList={fromList} />
+    );
   } else if (query.error) {
     body = <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />;
   } else {
@@ -143,7 +150,7 @@ export default function NewPlanScreen() {
     <>
       <Stack.Screen
         options={{
-          title: "Start something new",
+          title: registryId ? "Plan an event" : "Start something new",
           headerLeft:
             Platform.OS === "ios"
               ? () => <IconButton icon="close" accessibilityLabel="Cancel" onPress={() => router.back()} />
@@ -282,16 +289,22 @@ function OccasionButton({ id, selected, onPress }: { id: OccasionId; selected: b
  * - An event. Three questions (what, who it's for, how gifts work) and a
  *   name, then startPlan makes the event, with a new gift list if the host
  *   picks one.
+ *
+ * "Plan an event" on a list's screen opens it with that list (`fromList`). It
+ * then shows only events, skips the gifts question and links the list.
  */
 function PlanPicker({
   myName,
   myLists,
   eventsFirst,
+  fromList,
 }: {
   myName: string;
   myLists: { id: string; title: string }[];
   /** Put events before gift lists. */
   eventsFirst: boolean;
+  /** The list "Plan an event" was tapped on. The event links it. */
+  fromList: { id: string; title: string } | null;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -314,7 +327,8 @@ function PlanPicker({
   const giftsPicked = Boolean(state.gifts && state.gifts !== "later");
   // A potluck or a game night usually has no gifts, so the picker doesn't ask.
   // The host can add them from the event later.
-  const asksGifts = !state.occasion || usuallyHasGifts(state.occasion);
+  // From a list, the list is how gifts work.
+  const asksGifts = !fromList && (!state.occasion || usuallyHasGifts(state.occasion));
   const steps = asksGifts ? STEPS : STEPS.filter((s) => s.id !== "gifts");
 
   const update = (changes: Partial<PlanPickerState>) => {
@@ -349,8 +363,8 @@ function PlanPicker({
     if (only === "everyone") {
       // A gift exchange occasion is a Secret Santa: names are drawn.
       goTo("name", { ...changes, gifts: "exchange" });
-    } else if (only && !chosen.gifts) {
-      goTo("name", { ...changes, gifts: "later" });
+    } else if (only && (!chosen.gifts || fromList)) {
+      goTo("name", { ...changes, gifts: changes.gifts ?? "later" });
     } else if (only) {
       goTo("gifts", changes);
     } else {
@@ -368,7 +382,7 @@ function PlanPicker({
       return;
     }
     if (!asksGifts) {
-      goTo("name", { gifts: "later" });
+      goTo("name", { gifts: state.gifts ?? "later" });
       return;
     }
     goTo("gifts");
@@ -424,6 +438,7 @@ function PlanPicker({
       linkUrl: pickedList ? "" : state.linkUrl,
       registryId: pickedList?.id ?? "",
       askEmail: state.askEmail,
+      ...(fromList ? { fromListId: fromList.id } : {}),
       title: state.title,
       date: state.date,
     };
@@ -462,6 +477,7 @@ function PlanPicker({
   const summary: string[] = [];
   if (occasion && state.gifts) {
     summary.push(`An invitation with RSVPs: “${state.title || suggestedTitle(state)}”`);
+    if (fromList) summary.push(`Your list “${fromList.title}”, linked to the invitation`);
     if (state.gifts === "new_list") {
       const whose = state.audience === "child" ? "Their" : "Your";
       summary.push(`${whose} ${occasion.list.noun}, “${listTitleFor(occasion, state.name)}”, linked to the invitation`);
@@ -561,10 +577,10 @@ function PlanPicker({
 
         {state.step === "what" ? (
           <>
-            {eventsFirst ? null : listsSection}
+            {eventsFirst || fromList ? null : listsSection}
 
             <StepSection>
-              <Heading title={eventsFirst ? "Plan an event" : "Or plan an event"} />
+              <Heading title={fromList ? "What's the occasion?" : eventsFirst ? "Plan an event" : "Or plan an event"} />
               <View style={{ gap: spacing.lg }}>
                 {OCCASION_GROUPS.map((group) => (
                   <View key={group.label} style={{ gap: spacing.sm }}>
@@ -584,7 +600,7 @@ function PlanPicker({
                 ))}
               </View>
             </StepSection>
-            {eventsFirst ? listsSection : null}
+            {eventsFirst && !fromList ? listsSection : null}
           </>
         ) : null}
 
@@ -730,7 +746,8 @@ function PlanPicker({
         <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingTop: spacing.lg }}>
           <Text variant="footnote" tone="tertiary">
             Or{" "}
-            <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }} accessibilityRole="link" onPress={() => router.replace("/event-form")}>
+            <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }} accessibilityRole="link" onPress={() => router.replace(fromList ? { pathname: "/event-form", params: { registryId: fromList.id } } : "/event-form")}
+            >
               use the full event form
             </Text>
             .
