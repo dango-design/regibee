@@ -27,7 +27,12 @@ import {
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
+  hasSectionSurface,
   matchingStyle,
+  PHOTO_BEHIND_OPACITY,
+  PHOTO_PLACEMENTS,
+  photoPlacement,
+  sectionOpacity,
   SECTION_BORDERS,
   SECTION_LAYOUTS,
   SECTION_OPACITY_STEP,
@@ -39,12 +44,14 @@ import {
   type DesignChoice,
   type EventDesign,
   type InvitationStyle,
+  type PhotoPlacement,
 } from "@shared/event-design";
 import type { EventType } from "@shared/events";
 
 import { BandPattern } from "@/components/band-pattern";
 import { isDefaultDesign, type InvitationDesign } from "@/components/event/invitation-design-field";
 import { useStudioScrollToTop } from "@/components/event/invitation-studio";
+import { PhotoPlacementField } from "@/components/event/photo-placement-field";
 import { ThemeColorField } from "@/components/event/theme-color-field";
 import { Icon } from "@/components/icon";
 import { BandCard, backdropFor } from "@/components/invitation/band-card";
@@ -148,10 +155,10 @@ function Chosen() {
 }
 
 /** The fill in steps, with minus and plus buttons. React Native has no slider of its own. */
-function FillStepper({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+function FillStepper({ value, onChange, min = 0 }: { value: number; onChange: (value: number) => void; min?: number }) {
   const theme = useTheme();
   const step = (by: number) => {
-    const next = Math.min(100, Math.max(0, value + by));
+    const next = Math.min(100, Math.max(min, value + by));
     if (next === value) return;
     haptic();
     onChange(next);
@@ -180,12 +187,12 @@ function FillStepper({ value, onChange }: { value: number; onChange: (value: num
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Fill"
-        accessibilityValue={{ min: 0, max: 100, now: value, text: `${value}%` }}
+        accessibilityValue={{ min, max: 100, now: value, text: `${value}%` }}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(event) => step(event.nativeEvent.actionName === "increment" ? SECTION_OPACITY_STEP : -SECTION_OPACITY_STEP)}
         style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}
       >
-        {button("minus", "Less fill", -SECTION_OPACITY_STEP, value <= 0)}
+        {button("minus", "Less fill", -SECTION_OPACITY_STEP, value <= min)}
         <Text variant="headline" style={{ minWidth: 56, textAlign: "center", fontVariant: ["tabular-nums"] }}>
           {value}%
         </Text>
@@ -197,8 +204,8 @@ function FillStepper({ value, onChange }: { value: number; onChange: (value: num
 
 /**
  * The photo, first in the designer: a button to add one, or the photo with
- * Change and Remove. A photo is the top of the invitation, in place of the
- * designed cover.
+ * Change and Remove. Where it goes (on top, behind it all or in a frame) is
+ * picked under it, in the Cover row.
  */
 function PhotoSlot({
   picture,
@@ -251,7 +258,7 @@ function PhotoSlot({
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text variant="footnote" tone="secondary">
-              Your photo is the top of the invitation.
+              Your photo
             </Text>
             <View style={{ flexDirection: "row", gap: spacing.lg }}>
               {link("imageAdd", "Change", onAdd, "tint")}
@@ -263,7 +270,7 @@ function PhotoSlot({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Add a photo"
-          accessibilityHint="Optional. It goes at the top."
+          accessibilityHint="Optional"
           disabled={uploading}
           onPress={() => {
             haptic();
@@ -282,7 +289,7 @@ function PhotoSlot({
               Add a photo
             </Text>
             <Text variant="footnote" tone="tertiary">
-              Optional. It goes at the top.
+              Optional
             </Text>
           </View>
         </Pressable>
@@ -298,14 +305,17 @@ function PhotoSlot({
 
 /**
  * One ready-made look, drawn small: the cover in its color and pattern with
- * the event's name in its font, on its background. With a photo, the photo
- * on its background instead, since the photo takes the cover's place.
+ * the event's name in its font, on its background. With a photo, it follows
+ * where the photo goes: on top, the photo on its background in place of the
+ * cover; behind it all, the photo with the name on it; in a frame, the cover
+ * with the photo in a circle.
  */
 function LookTile({
   style,
   eventType,
   title,
   picture,
+  placement,
   selected,
   onPick,
 }: {
@@ -313,6 +323,8 @@ function LookTile({
   eventType: EventType;
   title: string;
   picture: string | null;
+  /** Where the photo goes (photoPlacement), or null without one. */
+  placement: PhotoPlacement | null;
   selected: boolean;
   onPick: () => void;
 }) {
@@ -338,14 +350,29 @@ function LookTile({
           {
             borderWidth: selected ? 2 : 1,
             borderColor: selected ? theme.tint : theme.border,
-            backgroundColor: backdrop ?? (picture ? theme.surfaceAlt : theme.background),
-            padding: backdrop || picture ? 6 : 0,
+            backgroundColor: placement === "behind" ? "#111827" : (backdrop ?? (placement === "top" ? theme.surfaceAlt : theme.background)),
+            padding: placement === "behind" ? 0 : backdrop || placement === "top" ? 6 : 0,
           },
         ]}
       >
-        {picture ? (
+        {placement === "behind" ? (
           <View style={styles.lookInner}>
-            <Image source={{ uri: picture }} style={styles.lookPhoto} contentFit="cover" accessibilityIgnoresInvertColors />
+            <Image source={{ uri: picture! }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityIgnoresInvertColors />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0, 0, 0, 0.4)" }]} />
+            <Text
+              variant="headline"
+              numberOfLines={2}
+              style={[
+                { textAlign: "center", fontSize: 17, color: "#FFFFFF", textShadowColor: "rgba(0, 0, 0, 0.5)", textShadowRadius: 4 },
+                titleFontPreviewStyle(style.font),
+              ]}
+            >
+              {name}
+            </Text>
+          </View>
+        ) : placement === "top" ? (
+          <View style={styles.lookInner}>
+            <Image source={{ uri: picture! }} style={styles.lookPhoto} contentFit="cover" accessibilityIgnoresInvertColors />
             <Text variant="callout" numberOfLines={1} style={[{ fontWeight: "600" }, titleFontStyle(style.font)]}>
               {name}
             </Text>
@@ -360,7 +387,19 @@ function LookTile({
             cornerRadius={backdrop ? radius.sm : 0}
             style={styles.lookInner}
           >
-            <Text variant="headline" numberOfLines={2} style={[{ textAlign: "center", fontSize: 17 }, titleFontPreviewStyle(style.font)]}>
+            {placement === "frame" ? (
+              <Image
+                source={{ uri: picture! }}
+                style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: theme.surface }}
+                contentFit="cover"
+                accessibilityIgnoresInvertColors
+              />
+            ) : null}
+            <Text
+              variant="headline"
+              numberOfLines={placement === "frame" ? 1 : 2}
+              style={[{ textAlign: "center", fontSize: placement === "frame" ? 15 : 17 }, titleFontPreviewStyle(style.font)]}
+            >
               {name}
             </Text>
           </BandCard>
@@ -547,13 +586,20 @@ export function InvitationDesigner({
   const patternName = eventPattern(value.pattern || DEFAULT_EVENT_PATTERN).label;
   const backdropLabel = (id: string, label: string) => (id === "match" ? (picture ? "Match color" : "Match cover") : label);
   const backdrop = BACKDROPS.find((b) => b.id === design.backdrop) ?? BACKDROPS[0];
-  const onBackground = design.backdrop !== "none";
+  // Where the photo goes, or null without one. Behind it all there's no
+  // designed cover, and the photo is the background. In a frame, the cover stays.
+  const placement = photoPlacement(design, picture);
+  const designedTop = !picture || placement === "frame";
+  const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
+  const onBackground = hasSectionSurface(design, picture);
+  const fillPercent = sectionOpacity(design, picture);
   const summaries: Record<InvitationPart, string> = {
-    cover: picture ? "Your photo" : `${colorName} · ${patternName}`,
+    cover: picture ? `Your photo · ${placementLabel}` : `${colorName} · ${patternName}`,
     title: `${title.trim() || "Your event"} · ${titleFont(value.font).label}`,
     words: wordsSummary,
-    background: backdrop.id === "none" ? "None" : backdropLabel(backdrop.id, backdrop.label),
-    sections: onBackground ? `${boxesLabel(design.sectionLayout)} · ${design.sectionOpacity}% fill` : "Order and what shows",
+    background:
+      placement === "behind" ? "Your photo" : backdrop.id === "none" ? "None" : backdropLabel(backdrop.id, backdrop.label),
+    sections: onBackground ? `${boxesLabel(design.sectionLayout)} · ${fillPercent}% fill` : "Order and what shows",
   };
 
   const photo = (
@@ -584,6 +630,7 @@ export function InvitationDesigner({
                     eventType={eventType}
                     title={title}
                     picture={picture}
+                    placement={placement}
                     selected={chosenStyle?.id === style.id}
                     onPick={() => pick(style)}
                   />
@@ -623,12 +670,17 @@ export function InvitationDesigner({
     cover: (
       <>
         {photo}
+        {picture ? (
+          <ChoiceGroup label="Where it goes">
+            <PhotoPlacementField value={design.photoPlacement} onChange={(next) => set({ photoPlacement: next })} picture={picture} />
+          </ChoiceGroup>
+        ) : null}
         <ThemeColorField
           value={value.color}
           onChange={(next) => onChange({ ...value, color: next })}
-          hint={picture ? "For the gift lists, and a background that matches." : null}
+          hint={designedTop ? null : "For the gift lists, and a background that matches."}
         />
-        {picture ? null : (
+        {!designedTop ? null : (
           <>
             <ChoiceGroup label="Pattern">
               <TileGrid
@@ -649,7 +701,8 @@ export function InvitationDesigner({
                 )}
               />
             </ChoiceGroup>
-            <ChoiceGroup label="Icon">
+            {/* In a frame, the photo takes the icon's place. */}
+            {picture ? null : <ChoiceGroup label="Icon">
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
                 {[{ id: "none", label: "None" }, ...EVENT_ICONS].map((option) => {
                   const selected = (iconId ?? "none") === option.id;
@@ -682,7 +735,7 @@ export function InvitationDesigner({
                   );
                 })}
               </View>
-            </ChoiceGroup>
+            </ChoiceGroup>}
             <ChoiceGroup label="Shape">
               <ChoiceChips choices={CARD_SHAPES} selected={design.shape} onSelect={(id) => set({ shape: id })} />
             </ChoiceGroup>
@@ -743,7 +796,11 @@ export function InvitationDesigner({
         </ChoiceGroup>
       </>
     ),
-    background: (
+    background: placement === "behind" ? (
+      <Text variant="footnote" tone="tertiary">
+        Your photo fills the background.
+      </Text>
+    ) : (
       <ChoiceGroup label="Background">
         <TileGrid
           items={BACKDROPS}
@@ -786,7 +843,12 @@ export function InvitationDesigner({
                 label={edgeLabel}
               />
             </ChoiceGroup>
-            <FillStepper value={design.sectionOpacity} onChange={(next) => set({ sectionOpacity: next })} />
+            {/* On a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
+            <FillStepper
+              value={fillPercent}
+              min={placement === "behind" ? PHOTO_BEHIND_OPACITY : 0}
+              onChange={(next) => set({ sectionOpacity: next })}
+            />
           </>
         ) : (
           <Text variant="footnote" tone="tertiary">

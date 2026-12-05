@@ -31,7 +31,14 @@ import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { cx } from "@/lib/utils/cx";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { bandIcon, eventBackdrop, eventDesign, eventPattern, type InvitationSectionId } from "@/lib/event-design";
+import {
+  bandIcon,
+  eventBackdrop,
+  eventDesign,
+  eventPattern,
+  photoPlacement,
+  type InvitationSectionId,
+} from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
 import {
   BACKDROP_FILL,
@@ -140,7 +147,7 @@ function DetailRow({ icon: Icon, children }: { icon: typeof CalendarDays; childr
 /** How long until the event, as a small pill under its name. */
 function Countdown({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary shadow-xs ring-1 ring-secondary">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary shadow-xs ring-1 ring-secondary [text-shadow:none]">
       <Hourglass aria-hidden="true" className="size-4 text-brand-tertiary" />
       {label}
     </span>
@@ -152,7 +159,7 @@ function ReplyButton({ label }: { label: string }) {
   return (
     <a
       href="#reply"
-      className="inline-flex items-center justify-center rounded-lg bg-brand-solid px-4 py-2 text-sm font-semibold text-primary_on-brand shadow-xs transition hover:bg-brand-solid_hover focus-visible:ring-2 focus-visible:ring-brand-solid focus-visible:ring-offset-2 focus-visible:outline-none max-sm:min-h-11"
+      className="inline-flex items-center justify-center rounded-lg bg-brand-solid px-4 py-2 [text-shadow:none] text-sm font-semibold text-primary_on-brand shadow-xs transition hover:bg-brand-solid_hover focus-visible:ring-2 focus-visible:ring-brand-solid focus-visible:ring-offset-2 focus-visible:outline-none max-sm:min-h-11"
     >
       {label}
     </a>
@@ -269,7 +276,6 @@ export function EventInvitation({
   const colors = hostColor ? themeColors(hostColor) : null;
   const time = formatEventTime(event);
   const map = mapsUrl(event);
-  const hasImage = Boolean(event.image_url);
   // Everyone gives everyone: the host's lists and the guests' lists are all
   // the same kind of thing, so they share one section instead of Gifts.
   const everyone = exchange?.kind === "everyone";
@@ -286,6 +292,9 @@ export function EventInvitation({
   const bodyStyle = bodyFontStyle(design.bodyFont);
   const frameLines = bandFrameLines(design.frame, design.shape);
   const iconId = bandIcon(design, event.event_type);
+  // Where the host's photo goes: on top in place of the cover, behind it all,
+  // or in a frame on the cover. Null without a photo.
+  const placement = photoPlacement(design, event.image_url);
   const BandIcon = iconId ? eventIconComponent(iconId) : null;
   // Gifts are a detail row when the host gave a note or linked a list
   // (everyone's wishlists show below instead).
@@ -476,13 +485,13 @@ export function EventInvitation({
   };
 
   const ordered = design.sections.map((id) => (sections[id] ? <Fragment key={id}>{sections[id]}</Fragment> : null));
-  const surface = sectionSurface(design);
+  const surface = sectionSurface(design, event.image_url);
 
   return (
     // The picture or the band is the card: on a wide screen it stays on the
     // left while the rest scrolls by on the right.
     <div className={cx("mx-auto w-full max-w-xl", !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12")}>
-      {hasImage ? (
+      {placement === "top" ? (
         <div data-invitation-part="cover" className={cx(!stacked && "lg:sticky lg:top-6")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
           <img
@@ -491,10 +500,58 @@ export function EventInvitation({
             className="mx-auto block h-auto max-h-[80vh] w-auto max-w-full rounded-2xl shadow-lg ring-1 ring-black/5 dark:ring-white/10"
           />
         </div>
+      ) : placement === "behind" ? (
+        // The photo is behind it all (InvitationBackdrop draws it), so the
+        // top is the words alone, in white on it. A soft dark glow behind
+        // them and their shadow keep them readable on a bright, busy photo,
+        // and leave the rest of the photo bright.
+        <div
+          data-invitation-part="cover"
+          className={cx(
+            "relative isolate px-2 py-8 text-center text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5),0_2px_16px_rgb(0_0_0/0.4)]",
+            !stacked && "sm:py-12 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
+          )}
+        >
+          <div className="relative flex flex-col items-center gap-3">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-4 -inset-y-6 -z-10 rounded-[50%] bg-black/40 blur-2xl dark:bg-black/50"
+            />
+            <h1
+              data-invitation-part="title"
+              className={cx(
+                "font-display text-4xl leading-tight font-bold text-balance",
+                !stacked && "sm:text-5xl",
+                !fontStyle && "tracking-tight",
+              )}
+              style={fontStyle}
+            >
+              {event.title}
+            </h1>
+            {event.event_date && (
+              <p className="text-lg font-semibold">
+                {formatEventDate(event.event_date)}
+                {time && <span className="block font-normal">{time}</span>}
+              </p>
+            )}
+            {event.hosted_by && (
+              <p data-invitation-part="words" className="text-lg" style={bodyStyle}>
+                Hosted by {event.hosted_by}
+              </p>
+            )}
+            {(countdown || replyCta) && (
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+                {countdown && <Countdown label={countdown} />}
+                {replyCta && <ReplyButton label={replyCta} />}
+              </div>
+            )}
+          </div>
+        </div>
       ) : (
         // Without a picture, the band in the event's color is the invitation:
         // its icon, the name, who's hosting and how long until it. The
-        // occasion isn't shown: it's for the host, and the name says it.
+        // occasion isn't shown: it's for the host, and the name says it. A
+        // photo in a frame takes the icon's place.
         <div
           data-invitation-part="cover"
           className={cx(
@@ -519,7 +576,16 @@ export function EventInvitation({
             />
           ))}
           <div className="relative flex flex-col items-center gap-3">
-            {BandIcon && (
+            {placement === "frame" ? (
+              <span className="mb-1 rounded-full bg-primary p-1.5 shadow-md">
+                {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
+                <img
+                  src={event.image_url!}
+                  alt={`${event.title} photo`}
+                  className={cx("block size-28 rounded-full object-cover", !stacked && "sm:size-36")}
+                />
+              </span>
+            ) : BandIcon && (
               <span className="flex size-14 items-center justify-center rounded-full bg-primary shadow-xs">
                 <BandIcon
                   aria-hidden="true"
@@ -556,7 +622,7 @@ export function EventInvitation({
 
       <div className={cx("mt-6 flex flex-col gap-6", !stacked && "lg:mt-0")}>
         {cancelled && <CancelledNotice note={event.cancel_note ?? null} />}
-        {hasImage && (
+        {placement === "top" && (
           <div>
             <h1
               data-invitation-part="title"
@@ -611,14 +677,45 @@ export function InvitationBackdrop({
   className,
   children,
 }: {
-  event: Pick<InvitationEvent, "design" | "theme_color" | "event_type">;
+  event: Pick<InvitationEvent, "design" | "theme_color" | "event_type"> & { image_url?: string | null };
   className?: string;
   children: React.ReactNode;
 }) {
-  const backdrop = eventBackdrop(eventDesign(event.design), event.theme_color, event.event_type);
+  const design = eventDesign(event.design);
+  if (photoPlacement(design, event.image_url) === "behind") {
+    return (
+      <div className={cx("relative isolate bg-gray-900", className)}>
+        <PhotoBehind src={event.image_url!} />
+        {children}
+      </div>
+    );
+  }
+  const backdrop = eventBackdrop(design, event.theme_color, event.event_type);
   return (
     <div className={cx(backdrop ? BACKDROP_FILL : "bg-primary", className)} style={backdrop ? backdropVars(backdrop) : undefined}>
       {children}
+    </div>
+  );
+}
+
+/**
+ * The host's photo behind the whole page. A sharp copy stays put in the
+ * window while the page scrolls over it (sticky, one window tall). Where it
+ * can't reach, such as in the designer's preview, a blurred copy fills the
+ * rest. A dark wash over both keeps the white words on it readable. The
+ * layer uses overflow-clip, not overflow-hidden, so the sticky copy follows
+ * the page's scroll.
+ */
+function PhotoBehind({ src }: { src: string }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip">
+      {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
+      <img src={src} alt="" className="absolute inset-0 size-full scale-110 object-cover blur-2xl" />
+      <div className="sticky top-0 h-svh max-h-full">
+        {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
+        <img src={src} alt="" className="size-full object-cover" />
+      </div>
+      <div className="absolute inset-0 bg-black/35 dark:bg-black/55" />
     </div>
   );
 }

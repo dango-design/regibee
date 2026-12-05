@@ -13,7 +13,7 @@ import { sampleComments, sampleGuestList } from "@shared/invitation-samples";
 import type { InvitationEvent, InvitationPageData, InvitationRegistry } from "@shared/invitation-page-types";
 import type { RsvpQuestion } from "@shared/rsvp-questions";
 
-import { InvitationBody, useInvitationBackdrop } from "@/components/invitation/invitation-body";
+import { InvitationBody, PhotoBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
 import { DashedOutline, PartHighlightProvider, type InvitationPart } from "@/components/invitation/part-outline";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -117,6 +117,7 @@ export function InvitationPreview({
         overflow: "hidden",
       }}
     >
+      <PhotoBehind page={page} />
       <PartHighlightProvider part={highlight}>
         <InvitationBody page={page} today={today} onReply={() => {}} onNewToken={() => {}} />
       </PartHighlightProvider>

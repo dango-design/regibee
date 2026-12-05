@@ -67,7 +67,7 @@ export const LooksWithPhoto: Story = {
   args: { picture: SAMPLE_INVITATION_URL, eventType: "baby_shower", title: "Remi's Baby Shower" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Your photo is the top of the invitation.")).toBeVisible();
+    await expect(canvas.getByText("Your photo")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Remove" })).toBeVisible();
   },
 };
@@ -101,16 +101,43 @@ export const Parts: Story = {
   },
 };
 
-/** With a photo, the Cover has the photo and the color, and no pattern, icon, shape or frame. */
+/**
+ * With a photo, the Cover picks where it goes. On top (the default) it has
+ * the photo and the color, and no pattern, icon, shape or frame. In a frame,
+ * the cover's pattern, shape and frame come back, without the icon, which
+ * the photo replaces.
+ */
 export const PartsWithPhoto: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
   args: { picture: SAMPLE_INVITATION_URL, eventType: "baby_shower", title: "Remi's Baby Shower" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
-    await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/Your photo/);
+    await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/Your photo · On top/);
     await expect(canvas.getByRole("group", { name: "Color" })).toBeVisible();
     await expect(canvas.queryByRole("group", { name: "Pattern" })).toBeNull();
+    const where = within(canvas.getByRole("group", { name: "Where it goes" }));
+    await userEvent.click(where.getByRole("button", { name: "In a frame" }));
+    await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/In a frame/);
+    await expect(canvas.getByRole("group", { name: "Pattern" })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Icon" })).toBeNull();
+  },
+};
+
+/**
+ * The photo behind it all: the looks show the name on the photo, the
+ * Background row says the photo fills it, and the sections' fill starts at 90%.
+ */
+export const PhotoBehind: Story = {
+  args: { picture: "/samples/party-photo.svg", title: "Max Turns 30" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Where it goes" })).getByRole("button", { name: "Behind it all" }));
+    await expect(canvas.getByRole("button", { name: /^Background/ })).toHaveAccessibleName(/Your photo/);
+    await expect(canvas.getByRole("button", { name: /^Sections/ })).toHaveAccessibleName(/90% fill/);
+    await userEvent.click(canvas.getByRole("button", { name: /Looks/ }));
+    await expect(canvas.getByRole("group", { name: "Looks" })).toBeVisible();
   },
 };
 
