@@ -4,6 +4,7 @@ import { guestForHost } from "@/lib/events";
 import { sampleEvent, sampleGuests, sampleJoinRequests } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { EventManageView } from "./event-manage-view";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 // An event's page for its hosts (/dashboard/events/<id>): the band in the
 // invitation's color, then tabs. A story opens a tab with the page's ?tab=
@@ -99,6 +100,9 @@ export const GiftsTab: Story = {
 
 /** A brand-new birthday with no guests or picture yet, in the host's own color. */
 export const NewEvent: Story = {
+  parameters: leadsTo(
+    { to: "components-eventguestmanager--no-guests", via: "Add your guests" },
+  ),
   args: {
     data: {
       ...ownerPage,

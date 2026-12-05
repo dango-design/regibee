@@ -9,6 +9,7 @@ import {
 } from "@/lib/event-sample-data";
 import { signupRowsForGuest } from "@/lib/signups";
 import { defaultQuestions } from "@/lib/rsvp-questions";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 // The RSVP box on its own, for the questions that only some events ask. The
 // Event Invitation stories show it inside the whole page.
@@ -43,6 +44,9 @@ type Story = StoryObj<typeof RsvpForm>;
  * Join already checked and the wishlist and gift ideas fields open.
  */
 export const PartyWithExchange: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-invitation-guest-view--with-gift-exchange", via: "Send RSVP" },
+  ),
   args: { exchange: { mailed: false, drawn: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

@@ -3,6 +3,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { PHONE_MODES } from "@/stories/viewports";
 import { DashboardHome, GiftListsPage, type DashboardHomeProps, type HomeList } from "./dashboard-home";
 import { DashboardTabs } from "./dashboard-tabs";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 // A fixed "today" and "now", so the countdowns and "2 hours ago" don't change
 // from day to day in Chromatic.
@@ -256,6 +257,9 @@ export const NothingNew: Story = {};
 
 // No lists yet, with an event coming up.
 export const NoListsYet: Story = {
+  parameters: leadsTo(
+    { to: "components-planpicker--lists-and-events", via: "New" },
+  ),
   args: {
     lists: [],
     showProfilePrompt: false,

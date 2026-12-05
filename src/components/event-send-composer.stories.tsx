@@ -3,6 +3,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventSendComposer } from "./event-send-composer";
 import { sampleEvent, sampleGuests, sampleSendSetup } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 // The composer opens with the guests the host picked on the guest list:
 // Fiyero (invited already), Madame Morrible (not sent anything yet) and
@@ -32,6 +33,9 @@ type Story = StoryObj<typeof EventSendComposer>;
 
 /** The invitation, with the uploaded picture on top, and why one guest is skipped. */
 export const Default: Story = {
+  parameters: leadsTo(
+    { to: "components-eventsendcomposer--sending", via: "Send invitation to 2 guests" },
+  ),
   play: async () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await waitFor(() => expect(dialog.getByText("1 has no email address. Text them their link instead.")).toBeVisible());
@@ -62,7 +66,12 @@ export const Later: Story = {
 
 /** Send saves it with the host's choices, then the page waits for Undo. */
 export const Sending: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo(
+      { to: "email-templates--event-invitation-from-composer", via: "When the 10 seconds to undo are up", kind: "email" },
+    ),
+  },
   play: async ({ args }) => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await userEvent.click(dialog.getByRole("checkbox", { name: /Please reply by/ }));

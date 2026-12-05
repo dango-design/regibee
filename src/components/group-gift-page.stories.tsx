@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { GroupGiftPage, type GroupGiftPageActions } from "./group-gift-page";
 import type { GroupGiftView, GroupGiftViewer } from "@/lib/group-gifts";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 // Server actions can't run in Storybook, so these pretend to succeed after a
 // moment. The page shows each change straight away.
@@ -103,23 +104,40 @@ type Story = StoryObj<typeof GroupGiftPage>;
 
 /** The organizer: the link to share, everyone's amounts, Paid ticks, and the buttons to finish. */
 export const Organizer: Story = {
+  parameters: leadsTo(
+    { to: "pages-groupgift--new-visitor-on-a-phone", via: "A friend opens the link you shared" },
+    { to: "pages-groupgift--bought", via: "I bought it" },
+  ),
   args: { view: balloonRide, viewer: organizer },
 };
 
 /** Someone who chipped in: the total, who's in, and their own share to change or take back. */
 export const Pledger: Story = {
+  parameters: leadsTo(
+    { to: "email-templates-group-gifts--new-pledge", via: "To the organizer", kind: "email" },
+  ),
   args: { view: asGlinda, viewer: glinda },
 };
 
 /** A first visit without an account, on a phone: name, email and an amount. */
 export const NewVisitorOnAPhone: Story = {
   args: { view: asVisitor, viewer: visitor },
-  parameters: { chromatic: { modes: PHONE_MODES } },
+  parameters: {
+    chromatic: { modes: PHONE_MODES },
+    ...leadsTo(
+      { to: "pages-groupgift--pledger", via: "Chip in" },
+      { to: "email-templates-group-gifts--pledged", via: "Chip in", kind: "email" },
+      { to: "email-templates-group-gifts--new-pledge", via: "To the organizer", kind: "email" },
+    ),
+  },
   globals: { viewport: { value: "mobile1" } },
 };
 
 /** The organizer bought it. People can still chip in and pay back. */
 export const Bought: Story = {
+  parameters: leadsTo(
+    { to: "email-templates-group-gifts--bought", via: "To everyone who chipped in", kind: "email" },
+  ),
   args: { view: { ...asGlinda, status: "bought" }, viewer: glinda },
 };
 

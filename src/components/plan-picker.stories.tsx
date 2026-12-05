@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { PlanPicker } from "./plan-picker";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const meta: Meta<typeof PlanPicker> = {
   title: "Components/PlanPicker",
@@ -20,6 +21,9 @@ type Story = StoryObj<typeof PlanPicker>;
  * registry form with no event questions.
  */
 export const ListsAndEvents: Story = {
+  parameters: leadsTo(
+    { to: "components-createregistryform--started-as-baby-registry", via: "Baby registry" },
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: /Baby registry/ })).toHaveAttribute(
@@ -33,6 +37,9 @@ export const ListsAndEvents: Story = {
 
 /** Opened from the Events tab: events come first, gift lists after. */
 export const EventsFirst: Story = {
+  parameters: leadsTo(
+    { to: "components-planpicker--gifts-for-my-child", via: "Kid's birthday" },
+  ),
   args: { eventsFirst: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -124,7 +131,12 @@ export const GiftsForSomeoneElse: Story = {
 
 /** A child's birthday: make their wishlist and an invitation together. */
 export const GiftsForMyChild: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo(
+      { to: "components-planpicker--name-it", via: "Next" },
+    ),
+  },
   args: {
     initial: { step: "gifts", occasion: "kids_birthday", audience: "child", name: "Jordan", gifts: "new_list", invitation: true },
   },
@@ -132,6 +144,9 @@ export const GiftsForMyChild: Story = {
 
 /** The last step says everything it will make. */
 export const NameIt: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-host-page--new-event", via: "Make the event" },
+  ),
   args: {
     initial: {
       step: "name",
@@ -164,6 +179,9 @@ export const PotluckSkipsGifts: Story = {
 
 /** A Secret Santa skips straight to its name: everyone draws names. */
 export const SecretSanta: Story = {
+  parameters: leadsTo(
+    { to: "components-eventform--new-event-gift-exchange", via: "use the full event form" },
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Gift exchange" }));

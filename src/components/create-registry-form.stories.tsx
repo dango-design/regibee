@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 import { CreateRegistryForm } from "./create-registry-form";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 // Sections open and close with a 200ms transition. Wait for it to end so the
 // snapshot shows the finished layout.
@@ -85,7 +86,12 @@ export const NameStep: Story = {
 // "Baby registry" on the New page opens the form with A baby already chosen,
 // on the name.
 export const StartedAsBabyRegistry: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo(
+      { to: "pages-registry-management--default", via: "Create registry" },
+    ),
+  },
   args: { startType: "baby" },
   play: async ({ canvasElement }) => {
     await isOpen(canvasElement, /Name and date/);

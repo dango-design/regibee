@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
 import { FollowLists } from "./follow-lists";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const mockAction = async () => {
   await new Promise((r) => setTimeout(r, 400));
@@ -25,6 +26,9 @@ export default meta;
 type Story = StoryObj<typeof FollowLists>;
 
 export const WithEverything: Story = {
+  parameters: leadsTo(
+    { to: "email-templates--follow-approved", via: "Approve", kind: "email" },
+  ),
   args: {
     requests: [
       { public_id: "r4d8w2nb6h", full_name: "Grandma Dorothy", status: "pending" },

@@ -3,6 +3,7 @@ import { DemoManageRegistry } from "./demo-manage-registry";
 import { expect, screen } from "storybook/test";
 import { demoPageParameters, withDemoToday } from "../story-today";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const meta: Meta<typeof DemoManageRegistry> = {
   title: "Pages/Registry Management",
@@ -14,7 +15,13 @@ export default meta;
 type Story = StoryObj<typeof DemoManageRegistry>;
 
 // The baby registry: store links, gift funds, a linked shower and store perks.
-export const Default: Story = { args: { registryId: "baby" } };
+export const Default: Story = {
+  args: { registryId: "baby" },
+  parameters: leadsTo(
+    { to: "components-additemdialog--default", via: "Add item" },
+    { to: "components-ownerlisttop--share-open", via: "Share" },
+  ),
+};
 
 // A personal registry: Max's birthday wishlist, linked to his birthday dinner.
 export const BirthdayWishlist: Story = { args: { registryId: "wishlist" } };

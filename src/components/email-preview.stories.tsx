@@ -228,7 +228,10 @@ export const BuyerCashFundContribution: Story = {
 
 // Sent when a guest says they bought an item, not when they reserve it.
 export const OwnerItemGiven: Story = {
-  parameters: leadsTo({ to: "pages-registry-management--default", via: "See your gifts", kind: "email" }),
+  parameters: leadsTo(
+    { to: "pages-registry-management--default", via: "See your gifts", kind: "email" },
+    { to: "email-templates--owner-thanks-reminder", via: "Three days after the list's date", kind: "later" },
+  ),
   args: {
     subject: '🎁 Auntie Glinda bought "Glass Baby Bottles, 4 Pack"',
     to: "max@example.com",
@@ -410,6 +413,9 @@ export const EventInvitation: Story = {
 // An invitation from the composer (src/lib/event-sends.ts): the invitation's
 // design on top, a greeting, the host's words for this send and the gift line.
 export const EventInvitationFromComposer: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-invitation-guest-view--choosing-going", via: "RSVP", kind: "email" },
+  ),
   args: {
     subject: "You're invited: Remi's Baby Shower",
     from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
@@ -564,6 +570,9 @@ export const ChristmasRsvpWithoutWishlist: Story = {
 };
 
 export const RsvpHostNotification: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-host-page--guests-tab", via: "See your guest list", kind: "email" },
+  ),
   args: {
     subject: "Glinda Upland is going to Remi's Baby Shower",
     to: "linda@example.com",
@@ -767,6 +776,9 @@ export const ListRequest: Story = {
 // Sent to each person in a gift exchange when the host draws names. This one
 // has a Regibee wishlist and gift ideas. A mailed exchange adds the address.
 export const ExchangeAssignment: Story = {
+  parameters: leadsTo(
+    { to: "components-secretsantacard--regibee-wishlist-and-ideas", via: "See your Secret Santa page", kind: "email" },
+  ),
   args: {
     subject: "Your Secret Santa name for Holiday Gift Swap",
     from: '"Aunt Linda via Regibee" <notifications@regibee.com>',
@@ -816,6 +828,10 @@ const sampleAuthLink =
   "https://example.supabase.co/auth/v1/verify?token=pkce_0a1b2c3d4e5f&type=signup&redirect_to=https://regibee.com/auth/callback";
 
 export const AuthConfirmSignup: Story = {
+  parameters: leadsTo(
+    { to: "components-dashboardhome--no-lists-yet", via: "Confirm email address", kind: "email" },
+    { to: "email-templates--welcome", via: "After confirming", kind: "email" },
+  ),
   args: {
     subject: AUTH_EMAILS.confirmation.subject,
     to: "max@example.com",
@@ -835,6 +851,9 @@ export const AuthResetPassword: Story = {
 // ── Follows ──────────────────────────────────────────────────
 
 export const FollowRequest: Story = {
+  parameters: leadsTo(
+    { to: "components-followlists--with-everything", via: "Review request", kind: "email" },
+  ),
   args: {
     subject: "Grandma Dorothy wants to follow you on Regibee",
     to: "max@example.com",
@@ -878,7 +897,12 @@ const sampleBirthdays = [
 
 // Ten days before a followed person's birthday.
 export const BirthdayReminder: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo(
+      { to: "pages-public-registry-gift-giver-view--birthday-wishlist", via: "See Glinda Upland's wishlist", kind: "email" },
+    ),
+  },
   args: {
     subject: birthdayReminderSubject(sampleBirthdays.slice(0, 1), 10),
     to: "max@example.com",
@@ -1055,7 +1079,12 @@ export const Welcome: Story = {
 
 // To the person who asked to follow, once it's approved.
 export const FollowApproved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo(
+      { to: "pages-profile--followed", via: "See Glinda Upland's profile", kind: "email" },
+    ),
+  },
   args: {
     subject: "Glinda Upland approved your follow request",
     to: "dorothy@example.com",

@@ -4,6 +4,7 @@ import { EventForm } from "./event-form";
 import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries } from "@/lib/event-sample-data";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const registries = [
   { id: SAMPLE_REGISTRY_ID, title: "Remi & Max's Baby Registry" },
@@ -125,6 +126,9 @@ export const NewEventGifts: Story = {
  * whose guests don't give each other gifts, like a baby shower, skip the step.
  */
 export const NewEventGiftExchange: Story = {
+  parameters: leadsTo(
+    { to: "components-eventguestmanager--kids-and-gift-exchange", via: "Create event" },
+  ),
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
