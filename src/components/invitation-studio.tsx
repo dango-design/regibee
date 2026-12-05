@@ -125,7 +125,8 @@ export function InvitationStudio({
               </Button>
             )}
             <Heading slot="title" id="invitation-studio-title" className="min-w-0 flex-1 truncate text-lg font-semibold text-primary">
-              Invitation
+              {/* A phone has no room for the word beside the X, Edit, Preview and Done. */}
+              <span className="max-sm:sr-only">Invitation</span>
             </Heading>
             <Segmented
               label="Show"
