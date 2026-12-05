@@ -4,35 +4,19 @@
     {
       "name": "regibee-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev"
-      ],
+      "runtimeArgs": ["run", "dev"],
       "port": 3000
     },
     {
       "name": "storybook",
       "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "storybook",
-        "--",
-        "--no-open"
-      ],
+      "runtimeArgs": ["run", "storybook", "--", "--no-open"],
       "port": 6006
     },
     {
       "name": "mobile-web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "--prefix",
-        "mobile",
-        "run",
-        "web",
-        "--",
-        "--port",
-        "8081"
-      ],
+      "runtimeArgs": ["--prefix", "mobile", "run", "web", "--", "--port", "8081"],
       "port": 8081
     }
   ]
