@@ -119,7 +119,6 @@ test("a kid's birthday makes the child's wishlist and the invitation together", 
   await page.getByLabel("Your child's name").fill("Jordan");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("button", { name: /Make their birthday wishlist/ }).click();
-  await expect(page.getByRole("checkbox", { name: "Also make an invitation" })).toBeChecked();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Date (optional)").fill("2027-03-14");
   await page.getByRole("button", { name: "Make the event" }).click();
