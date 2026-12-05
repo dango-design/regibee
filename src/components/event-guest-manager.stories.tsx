@@ -9,6 +9,8 @@ import {
   sampleGuests,
   sampleJoinRequests,
   samplePotluckSheet,
+  sampleSendSetup,
+  sampleSends,
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
@@ -129,7 +131,31 @@ export const AddingMoreGuests: Story = {
   },
 };
 
-/** Clicking Send invitations asks first, and says where replies go. */
+/** Send invitations opens the composer with the guests not sent anything yet (src/lib/event-sends.ts). */
+export const SendInvitationsOpensComposer: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { sendSetup: sampleSendSetup, sends: sampleSends },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Send invitations" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Send invitation to 1 guest" })).toBeVisible());
+  },
+};
+
+/** Select picks any guests, and Email opens the composer for them. */
+export const EmailSelectedGuests: Story = {
+  args: { sendSetup: sampleSendSetup, sends: sampleSends },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Fiyero Tigelaar" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Madame Morrible" }));
+    await expect(canvas.getByRole("button", { name: "Email 2" })).toBeEnabled();
+  },
+};
+
+/** Without the composer, as in the demo, Send invitations asks first, and says where replies go. */
 export const ConfirmingSend: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

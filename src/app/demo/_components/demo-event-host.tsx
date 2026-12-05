@@ -216,6 +216,14 @@ function guestActions(
       setGuests((current) => current.map((g) => (g.id === guestId && !g.invited_at ? { ...g, invited_at: now() } : g)));
       return ok;
     },
+    setInviteMethod: async (_eventId, guestId, method) => {
+      setGuests((current) =>
+        current.map((g) =>
+          g.id === guestId ? { ...g, invite_method: method, invited_at: method && !g.invited_at ? now() : g.invited_at } : g,
+        ),
+      );
+      return ok;
+    },
     removeGuest: async (_eventId, guestId) => {
       setGuests((current) => current.filter((g) => g.id !== guestId));
       return ok;

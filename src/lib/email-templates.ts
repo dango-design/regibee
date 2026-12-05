@@ -16,6 +16,7 @@ import { formatPrice } from "@/lib/money";
 import { formatBirthdayDate } from "@/lib/gift-profile";
 import { holdLength } from "@/lib/gifts";
 import { midSentence } from "@/lib/registry-copy";
+import { SAVE_THE_DATE_BUTTON, type EventEmailDetails, type SendContent, type SendKind } from "@/lib/event-sends";
 import {
   EMAIL_BOX_STYLE,
   EMAIL_MUTED,
@@ -587,28 +588,8 @@ export function birthdayReminderHtml(opts: {
 
 // ── Events ───────────────────────────────────────────────────
 
-/** What every event email says about the event. Built by eventEmailDetails in email.ts. */
-export interface EventEmailDetails {
-  title: string;
-  hostedBy?: string | null;
-  /** "Saturday, March 14, 2026" */
-  date?: string | null;
-  /** "2 – 5 PM PDT" */
-  time?: string | null;
-  locationName?: string | null;
-  locationAddress?: string | null;
-  mapUrl?: string | null;
-  /** A link for joining online, such as a video call. */
-  videoUrl?: string | null;
-  imageUrl?: string | null;
-  rsvpBy?: string | null;
-  exchange?: {
-    /** "everyone" for everyone gives everyone. Missing means names are drawn. */
-    kind?: "draw" | "everyone";
-  } | null;
-  /** The event's sign-up sheet. A meal train has no get-together: guests pick a day to help. */
-  signup?: { title: string; mealTrain: boolean } | null;
-}
+// EventEmailDetails lives in src/lib/event-sends.ts, so the phone app can share it.
+export type { EventEmailDetails };
 
 /** "Saturday, March 14 · 2 – 5 PM", for the inbox preview. */
 function whenLine(event: EventEmailDetails): string {
@@ -686,62 +667,134 @@ function guestListFooter(hostName: string, eventTitle: string): string {
 }
 
 /**
- * The invitation a host emails to a guest, and the reminder to guests who
- * haven't replied. The picture and the button both open the guest's own RSVP
- * link.
+ * What a send adds to the invitation email (src/lib/event-sends.ts): its kind,
+ * the host's choices, and what those choices need.
+ */
+export interface InvitationSend {
+  kind: SendKind;
+  content: SendContent;
+  /** The first names "Hi …," uses (greetingName), or null to leave it out. */
+  greeting?: string | null;
+  /** The invitation's design as a picture (src/app/api/event-card), for content.hero "design". */
+  designUrl?: string | null;
+  /** The event's gift lists and note, for the gifts line. */
+  gifts?: { titles: string[]; note: string | null } | null;
+}
+
+/**
+ * The invitation a host emails to a guest, the save the date, and the
+ * reminder to guests who haven't replied. The picture and the button both
+ * open the guest's own RSVP link. With `send`, the host's choices for that
+ * send decide the subject's words, the picture, the greeting and which lines
+ * show. Without it, it's the invitation or reminder as it was before sends.
  */
 export function eventInvitationHtml(opts: {
   guestName: string;
   /** Who's sending it: the host's name. */
   hostName: string;
   event: EventEmailDetails;
-  /** The host's own words, shown as they wrote them. */
+  /** The host's own words, shown as they wrote them. Ignored with `send`, which has its own. */
   message?: string | null;
   rsvpUrl: string;
   reminder?: boolean;
   /** For a reminder: the host's own note, which takes the place of the line about them. */
   note?: string | null;
+  send?: InvitationSend;
 }): string {
   const { event } = opts;
-  const image = event.imageUrl
-    ? `<p style="margin:0 0 20px;"><a href="${escapeHtml(opts.rsvpUrl)}"><img src="${escapeHtml(event.imageUrl)}" alt="${escapeHtml(event.title)} invitation" style="display:block;width:100%;max-width:510px;height:auto;border-radius:12px;" /></a></p>`
-    : "";
+  const send: InvitationSend = opts.send ?? {
+    kind: opts.reminder ? "reminder" : "invitation",
+    content: {
+      subject: "",
+      message: (opts.reminder ? opts.note : opts.message)?.trim() ?? "",
+      hero: event.imageUrl ? "picture" : "none",
+      greeting: false,
+      details: true,
+      replyBy: true,
+      gifts: false,
+      extras: true,
+      button: "RSVP",
+    },
+  };
+  const { kind, content } = send;
+  const reminder = kind === "reminder";
+  const saveTheDate = kind === "save_the_date";
   const mealTrain = Boolean(event.signup?.mealTrain);
-  const eyebrow = opts.reminder
-    ? `Reminder from ${opts.hostName}`
-    : mealTrain
-      ? `${opts.hostName} is asking for help`
-      : `${opts.hostName} invited you`;
-  const intro = opts.reminder
-    ? opts.note?.trim()
-      ? `<p>${multiline(opts.note.trim())}</p>`
-      : mealTrain
-      ? `<p>${escapeHtml(opts.hostName)} is still looking for help.</p>`
-      : `<p>${escapeHtml(opts.hostName)} would love to know if you can make it.</p>`
+
+  // The picture that leads the email: the design, or the host's own picture.
+  // The date, place and button stay as text under it, since many email apps
+  // hide pictures until the reader allows them.
+  const picture =
+    content.hero === "design" ? send.designUrl : content.hero === "picture" ? event.imageUrl : null;
+  const image = picture
+    ? `<p style="margin:0 0 20px;"><a href="${escapeHtml(opts.rsvpUrl)}"><img src="${escapeHtml(picture)}" alt="${escapeHtml(event.title)} invitation" style="display:block;width:100%;max-width:510px;height:auto;border-radius:12px;" /></a></p>`
     : "";
+
+  const eyebrow = reminder
+    ? `Reminder from ${opts.hostName}`
+    : saveTheDate
+      ? `${opts.hostName} asked you to save the date`
+      : mealTrain
+        ? `${opts.hostName} is asking for help`
+        : `${opts.hostName} invited you`;
+  const greeting = content.greeting && send.greeting ? `<p>Hi ${escapeHtml(send.greeting)},</p>` : "";
+  // A reminder without the host's words says why it came.
+  const message = content.message
+    ? `<p>${multiline(content.message)}</p>`
+    : reminder
+      ? mealTrain
+        ? `<p>${escapeHtml(opts.hostName)} is still looking for help.</p>`
+        : `<p>${escapeHtml(opts.hostName)} would love to know if you can make it.</p>`
+      : "";
   const hosted =
     event.hostedBy && event.hostedBy !== opts.hostName
       ? `<p style="color:${EMAIL_MUTED};">Hosted by ${escapeHtml(event.hostedBy)}</p>`
       : "";
-  const rsvpBy = event.rsvpBy ? `<p style="${EMAIL_SMALL_STYLE}">Please reply by ${escapeHtml(event.rsvpBy)}.</p>` : "";
+  const facts = content.details ? eventFactsBlock(event) : "";
+  const button = saveTheDate
+    ? SAVE_THE_DATE_BUTTON
+    : mealTrain && content.button === "RSVP"
+      ? "Pick a day"
+      : content.button;
+  const rsvpBy =
+    content.replyBy && !saveTheDate && event.rsvpBy
+      ? `<p style="${EMAIL_SMALL_STYLE}">Please reply by ${escapeHtml(event.rsvpBy)}.</p>`
+      : "";
+  const gifts = content.gifts && !saveTheDate && send.gifts ? giftsLine(send.gifts) : "";
+  const extras = content.extras && !saveTheDate ? `${signupLine(event)}${exchangeLine(event)}` : "";
+  // The reminder that follows the host's words used to sit on top; with a
+  // greeting it reads better under it, so the order is greeting, message.
+  const body = reminder && !opts.send
+    ? `${message}${hosted}${facts}`
+    : `${greeting}${hosted}${facts}${message}`;
 
   return emailLayout({
     top: image,
-    preheader: whenLine(event) || `From ${opts.hostName}.`,
+    preheader: saveTheDate
+      ? `Save the date${whenLine(event) ? `: ${whenLine(event)}` : ""}. The invitation will follow.`
+      : whenLine(event) || `From ${opts.hostName}.`,
     eyebrow,
     heading: event.title,
     body: `
-      ${intro}
-      ${hosted}
-      ${eventFactsBlock(event)}
-      ${opts.message ? `<p>${multiline(opts.message)}</p>` : ""}
-      ${emailButton(opts.rsvpUrl, mealTrain ? "Pick a day" : "RSVP")}
+      ${body}
+      ${emailButton(opts.rsvpUrl, button)}
       ${rsvpBy}
-      ${signupLine(event)}
-      ${exchangeLine(event)}
-      <p style="${EMAIL_SMALL_STYLE}">This link is just for you, so you can change your answer later.</p>`,
+      ${gifts}
+      ${extras}
+      <p style="${EMAIL_SMALL_STYLE}">${saveTheDate ? "This link is just for you. It shows the details as they're settled." : "This link is just for you, so you can change your answer later."}</p>`,
     footer: `Reply to this email to reach ${escapeHtml(opts.hostName)}. You're getting this because ${escapeHtml(opts.hostName)} added you to the guest list for ${escapeHtml(event.title)} on Regibee.`,
   });
+}
+
+/** The event's gift lists and the host's note about gifts, in one line. */
+function giftsLine(gifts: { titles: string[]; note: string | null }): string {
+  const parts: string[] = [];
+  if (gifts.titles.length > 0) {
+    parts.push(`${gifts.titles.map((t) => `<em>${escapeHtml(t)}</em>`).join(", ")} ${gifts.titles.length === 1 ? "is" : "are"} on the invitation.`);
+  }
+  if (gifts.note?.trim()) parts.push(multiline(gifts.note.trim()));
+  if (parts.length === 0) return "";
+  return `<p><strong>Gifts:</strong> ${parts.join(" ")}</p>`;
 }
 
 const RSVP_PHRASES: Record<"yes" | "no" | "maybe" | "waitlist", string> = {

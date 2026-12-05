@@ -30,6 +30,7 @@ import {
   type BirthdayReminderEntry,
   completionDiscountOwnerHtml,
   eventInvitationHtml,
+  type InvitationSend,
   rsvpGuestConfirmationHtml,
   rsvpHostNotificationHtml,
   guestMessageHtml,
@@ -58,6 +59,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
+import { defaultSendSubject, greetingName, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 
 const FROM = "Regibee <notifications@regibee.com>";
@@ -1022,10 +1024,24 @@ export async function sendEventInvitations(opts: {
   signupTitle?: string | null;
   hostName: string;
   replyTo: string | null;
-  guests: { id: string; name: string; email: string; token: string; copies?: GuestCopy[] }[];
+  guests: {
+    id: string;
+    name: string;
+    email: string;
+    token: string;
+    copies?: GuestCopy[];
+    /** A family's people, for the greeting (greetingName in src/lib/event-sends.ts). */
+    members?: { name: string; kid?: boolean }[] | null;
+  }[];
   reminder?: boolean;
   /** For a reminder: the host's own note, shown first. */
   note?: string | null;
+  /**
+   * The send these emails come from (src/lib/event-sends.ts): its id, kind
+   * and the host's choices. Its kind and content take the place of
+   * `reminder` and `note`.
+   */
+  send?: Omit<InvitationSend, "greeting"> & { id: string };
 }): Promise<{ sentTokens: string[]; emails: number; error: string | null }> {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
   const details = eventEmailDetails(
@@ -1033,9 +1049,9 @@ export async function sendEventInvitations(opts: {
     opts.exchange,
     opts.signupTitle ?? null,
   );
-  const subject = opts.reminder
-    ? `Reminder: will you be at ${opts.event.title}?`
-    : `You're invited: ${opts.event.title}`;
+  const subject = opts.send
+    ? sendSubject(opts.send.kind, opts.send.content, opts.event.title)
+    : defaultSendSubject(opts.reminder ? "reminder" : "invitation", opts.event.title);
   const sentTokens = new Set<string>();
   let emails = 0;
   // An address that bounced too often is skipped, and its guest isn't
@@ -1069,10 +1085,11 @@ export async function sendEventInvitations(opts: {
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
               reminder: opts.reminder,
               note: opts.reminder ? opts.note : null,
+              send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.members) },
             }),
-            openPixelUrl(siteUrl(), trackId),
+            openPixelUrl(siteUrl(), trackId, opts.send?.id),
           ),
-          tags: invitationTags(guest.id, copyId),
+          tags: invitationTags(guest.id, copyId, opts.send?.id),
         })),
       );
       if (error) {

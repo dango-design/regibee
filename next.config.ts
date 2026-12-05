@@ -17,6 +17,11 @@ const nextConfig: NextConfig = {
   },
   // PostHog's API paths end in a slash, which Next.js would otherwise redirect.
   skipTrailingSlashRedirect: true,
+  // The invitation picture for emails reads its fonts from disk
+  // (src/app/api/event-card/[file]/route.tsx), so they go in its function.
+  outputFileTracingIncludes: {
+    "/api/event-card/[file]": ["./src/assets/fonts/card/**"],
+  },
 };
 
 export default nextConfig;

@@ -39,6 +39,7 @@ on:
       - src/lib/event-host-roles.ts
       - src/lib/event-images.ts
       - src/lib/event-rsvp-rules.ts
+      - src/lib/event-sends.ts
       - src/lib/event-steps.ts
       - src/lib/event-tabs.ts
       - src/lib/event-updates.ts

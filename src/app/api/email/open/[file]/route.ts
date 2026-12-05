@@ -1,6 +1,6 @@
 import { after } from "next/server";
-import { guestIdFromPixel } from "@/lib/email-tracking";
-import { recordEmailOpen } from "@/lib/email-tracking-server";
+import { guestIdFromPixel, sendIdFromPixel } from "@/lib/email-tracking";
+import { recordEmailOpen, recordSendOpen } from "@/lib/email-tracking-server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +12,16 @@ export const dynamic = "force-dynamic";
 // skips it and no session is read.
 const PIXEL_GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 
-export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ file: string }> }) {
   const id = guestIdFromPixel((await params).file);
-  if (id) after(() => recordEmailOpen(id));
+  // An email from a send names it too (src/lib/event-sends.ts), for its history.
+  const sendId = sendIdFromPixel(request.url);
+  if (id) {
+    after(async () => {
+      await recordEmailOpen(id);
+      if (sendId) await recordSendOpen(sendId, id);
+    });
+  }
   return new Response(PIXEL_GIF, {
     headers: {
       "Content-Type": "image/gif",

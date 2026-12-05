@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { DAILY_EMAILS } from "../src/lib/account-levels";
 
@@ -50,10 +50,8 @@ test("a basic account's invitations stop at the daily limit, and the rest wait",
     await signIn(page, host);
     await page.goto(`/dashboard/events/${event.id}?tab=guests`);
     // A click before React takes over the page opens nothing.
-    const sendInvitations = page.getByRole("button", { name: "Send invitations" });
-    await waitForReact(sendInvitations);
-    await sendInvitations.click();
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await openComposer(page, "Send invitations");
+    await sendFromComposer(page);
     await expect(
       page.getByText("Sent to 2 guests. You've reached today's limit for emails, so send to the other 1 tomorrow."),
     ).toBeVisible();
@@ -74,9 +72,8 @@ test("a basic account's invitations stop at the daily limit, and the rest wait",
 
     // With nothing left, the button sends nothing.
     await page.reload();
-    await waitForReact(sendInvitations);
-    await sendInvitations.click();
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await openComposer(page, "Send invitations");
+    await sendFromComposer(page);
     await expect(page.getByText("You've reached today's limit for emails. Try again tomorrow.")).toBeVisible();
     expect(await emailsTo(waiting)).toHaveLength(0);
   } finally {
@@ -93,10 +90,8 @@ test("a star account isn't held to the basic limit", async ({ page }) => {
     await signIn(page, host);
     await page.goto(`/dashboard/events/${event.id}?tab=guests`);
     // A click before React takes over the page opens nothing.
-    const sendInvitations = page.getByRole("button", { name: "Send invitations" });
-    await waitForReact(sendInvitations);
-    await sendInvitations.click();
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await openComposer(page, "Send invitations");
+    await sendFromComposer(page);
     for (const guest of guests) await waitForEmail(guest.email, `You're invited: ${event.title}`);
     expect(await sentToday(host.id)).toBe(DAILY_EMAILS.basic + 1);
   } finally {

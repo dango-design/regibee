@@ -112,6 +112,21 @@ function RsvpBox({ heading, action, children }: { heading: string; action?: Reac
 }
 
 /**
+ * In place of the RSVP form, for a guest on their own link who has only a
+ * save the date so far (waitingForInvitation in src/lib/event-sends.ts). The
+ * website's SaveTheDateNotice, in its words.
+ */
+export function SaveTheDateCard() {
+  return (
+    <RsvpBox heading="Save the date">
+      <Text variant="callout" tone="tertiary">
+        The invitation, with the RSVP, is on its way.
+      </Text>
+    </RsvpBox>
+  );
+}
+
+/**
  * `onNewToken` gets the guest's own token after someone on the plain event
  * link RSVPs, so the screen can switch to their own link.
  */

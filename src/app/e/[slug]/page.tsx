@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Nav } from "@/components/nav";
 import { EventInvitation, InvitationBackdrop } from "@/components/event-invitation";
+import { SaveTheDateNotice } from "@/components/save-the-date-notice";
 import { RsvpForm } from "@/components/rsvp-form";
 import { PoweredByFooter } from "@/components/site-footer";
 import { SecretSantaCard } from "@/components/secret-santa-card";
@@ -102,6 +103,9 @@ export default async function PublicEventPage({
                   This RSVP link no longer works. Ask the host for a new one.
                 </p>
               )}
+              {rsvp.waitingForInvitation ? (
+                <SaveTheDateNotice />
+              ) : (
               <RsvpForm
                 slug={page.slug}
                 token={guestToken}
@@ -121,6 +125,7 @@ export default async function PublicEventPage({
                 rsvpBy={page.event.rsvp_by}
                 spotsLeft={rsvp.spotsLeft}
               />
+              )}
             </>
           }
         >
