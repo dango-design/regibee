@@ -74,7 +74,7 @@ export const UPDATES: Update[] = [
     body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     app: {
       title: "Invite a family as one",
-      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming.",
+      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     },
   },
   {
