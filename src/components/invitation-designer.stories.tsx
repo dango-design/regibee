@@ -1,0 +1,126 @@
+import type { Meta, StoryObj } from "@storybook/react";
+import { useState } from "react";
+import { expect, userEvent, within } from "storybook/test";
+import { InvitationDesigner, type InvitationPart } from "./invitation-designer";
+import { type InvitationDesign } from "./invitation-design-field";
+import { Input } from "@/components/base/input/input";
+import { DEFAULT_DESIGN, type EventDesign } from "@/lib/event-design";
+import { SAMPLE_INVITATION_URL } from "@/lib/event-sample-data";
+
+// The invitation designer's controls: ready-made looks with the photo first,
+// and "Change anything", which lists the invitation's parts top to bottom.
+// The event form puts them beside the preview (InvitationStudio).
+
+const meta: Meta<typeof InvitationDesigner> = {
+  title: "Components/InvitationDesigner",
+  component: InvitationDesigner,
+  parameters: { layout: "padded" },
+  args: { eventType: "birthday", title: "Maya's 30th", picture: null },
+  render: function Render(args) {
+    const [value, setValue] = useState<InvitationDesign>({ color: "", pattern: "dots", font: "modern" });
+    const [design, setDesign] = useState<EventDesign>(DEFAULT_DESIGN);
+    const [title, setTitle] = useState(args.title);
+    const [part, setPart] = useState<InvitationPart | null>(null);
+    return (
+      <div className="flex max-w-xl flex-col gap-3">
+        <InvitationDesigner
+          {...args}
+          title={title}
+          value={value}
+          onChange={setValue}
+          design={design}
+          onDesignChange={setDesign}
+          onAddPicture={() => {}}
+          onDropPicture={() => {}}
+          onRemovePicture={() => {}}
+          titleField={<Input label="Event name" value={title} onChange={setTitle} />}
+          wordsFields={<Input label="Hosted by (optional)" />}
+          wordsSummary="Who's hosting, and a message"
+          sectionsField={<p className="text-sm text-tertiary">The section order goes here.</p>}
+          onPartChange={setPart}
+        />
+        <p className="text-sm text-tertiary" data-testid="part">
+          Outlined in the preview: {part ?? "nothing"}
+        </p>
+      </div>
+    );
+  },
+};
+export default meta;
+type Story = StoryObj<typeof InvitationDesigner>;
+
+/** It opens on the looks, with the photo first. Picking one sets the color, pattern and fonts. */
+export const Looks: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const looks = within(canvas.getByRole("group", { name: "Looks" }));
+    // A birthday's looks come first.
+    await expect(looks.getAllByRole("button")[0]).toHaveAccessibleName("Confetti");
+    await userEvent.click(looks.getByRole("button", { name: "Confetti" }));
+    await expect(looks.getByRole("button", { name: "Confetti" })).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.getByRole("button", { name: /Add a photo/ })).toBeVisible();
+  },
+};
+
+/** With a photo, it's at the top, and every look shows with it. */
+export const LooksWithPhoto: Story = {
+  args: { picture: SAMPLE_INVITATION_URL, eventType: "baby_shower", title: "Remi's Baby Shower" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Your photo is the top of the invitation.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Remove" })).toBeVisible();
+  },
+};
+
+/**
+ * "Change anything" lists the parts top to bottom, each with what it's set
+ * to. Opening one tells the preview to outline it. The section box choices
+ * show once there's a background.
+ */
+export const Parts: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(within(canvas.getByRole("group", { name: "Looks" })).getByRole("button", { name: "Garden party" }));
+    await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
+    // Cover is open first.
+    await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(canvas.getByTestId("part")).toHaveTextContent("cover");
+    await userEvent.click(within(canvas.getByRole("group", { name: "Pattern" })).getByRole("button", { name: "Dots" }));
+    // Changing a part leaves the look, and the Cover row says what it is now.
+    await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/Dots/);
+
+    await userEvent.click(canvas.getByRole("button", { name: /^Sections/ }));
+    await expect(canvas.getByTestId("part")).toHaveTextContent("sections");
+    await expect(canvas.getByText("Pick a background to change how the boxes look.")).toBeVisible();
+
+    await userEvent.click(canvas.getByRole("button", { name: /^Background/ }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Background" })).getByRole("button", { name: "Match cover" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Sections/ }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Boxes" })).getByRole("button", { name: /One sheet/ }));
+    await expect(canvas.getByRole("slider", { name: "Fill" })).toHaveValue("55");
+  },
+};
+
+/** With a photo, the Cover has the photo and the color, and no pattern, icon, shape or frame. */
+export const PartsWithPhoto: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { picture: SAMPLE_INVITATION_URL, eventType: "baby_shower", title: "Remi's Baby Shower" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
+    await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/Your photo/);
+    await expect(canvas.getByRole("group", { name: "Color" })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Pattern" })).toBeNull();
+  },
+};
+
+/** The support pages: every part open, to look at. */
+export const ReadOnly: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { readOnly: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: /^Sections/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(canvas.queryByRole("button", { name: "Looks" })).toBeNull();
+  },
+};

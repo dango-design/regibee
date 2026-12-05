@@ -4,7 +4,7 @@
 // only when the two follow each other (src/lib/guest-emails.ts).
 
 import { expect, test, type Page } from "@playwright/test";
-import { createAccount, db, signIn, uniqueId, waitForReact } from "./fixtures";
+import { createAccount, db, signIn, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 
 async function follow(followerId: string, followeeId: string) {
@@ -79,9 +79,9 @@ test("a host invites people they follow, and sees only the emails of people who 
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   // "Send invitations" reaches both, the private email included.
-  await page.getByRole("button", { name: "Send invitations" }).click();
-  await expect(page.getByText("Email the invitation to 2 guests now?")).toBeVisible();
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const composer = await openComposer(page, "Send invitations");
+  await expect(composer.getByRole("button", { name: "Send invitation to 2 guests" })).toBeVisible();
+  await sendFromComposer(page);
   await waitForEmail(glinda.email, new RegExp(title));
   await waitForEmail(oz.email, new RegExp(title));
 

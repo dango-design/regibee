@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as categories from "@/lib/actions/categories";
 import * as eventComments from "@/lib/actions/event-comments";
 import * as eventMessages from "@/lib/actions/event-messages";
+import * as eventSends from "@/lib/actions/event-sends";
 import * as events from "@/lib/actions/events";
 import * as followInvites from "@/lib/actions/follow-invites";
 import * as follows from "@/lib/actions/follows";
@@ -43,6 +44,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   categories,
   eventComments,
   eventMessages,
+  eventSends,
   events,
   followInvites,
   follows,

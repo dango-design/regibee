@@ -18,8 +18,9 @@ import { useInvitationColors } from "@/components/invitation/colors";
 import { CommentWall } from "@/components/invitation/comments";
 import { DetailsCard, HostMessage, HostUpdates, InvitationHero, InvitationTitle, type InvitationTop } from "@/components/invitation/details";
 import { GuestListSection } from "@/components/invitation/guest-list";
-import { RsvpForm } from "@/components/invitation/rsvp-form";
+import { RsvpForm, SaveTheDateCard } from "@/components/invitation/rsvp-form";
 import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
+import { PartOutline } from "@/components/invitation/part-outline";
 import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -85,12 +86,17 @@ export function InvitationBody({
             </Text>
           </View>
         ) : null}
-        <RsvpForm
-          // A new token is a different guest: start the form over.
-          key={page.guestToken ?? "event-link"}
-          page={page}
-          onNewToken={onNewToken}
-        />
+        {/* A guest who only got a save the date waits for the invitation to RSVP. Older servers don't say. */}
+        {page.rsvp.waitingForInvitation ? (
+          <SaveTheDateCard />
+        ) : (
+          <RsvpForm
+            // A new token is a different guest: start the form over.
+            key={page.guestToken ?? "event-link"}
+            page={page}
+            onNewToken={onNewToken}
+          />
+        )}
       </SectionGroup>
     ),
     guests: page.guestList && !cancelled ? <GuestListSection guestList={page.guestList} /> : null,
@@ -110,12 +116,14 @@ export function InvitationBody({
       {/* The sections in the host's order. Each shows only when it has something.
           On a background, the sections take the host's layout, opacity and
           border (section-surface.tsx). */}
-      <SectionSurfaceProvider design={design} gap={spacing.xl} onLayout={onSectionsLayout}>
-        {design.sections.map((id) => (
-          <Fragment key={id}>{sections[id]}</Fragment>
-        ))}
-        <GroupGiftsSection gifts={page.groupGifts} />
-      </SectionSurfaceProvider>
+      <PartOutline part="sections" offset={8}>
+        <SectionSurfaceProvider design={design} gap={spacing.xl} onLayout={onSectionsLayout}>
+          {design.sections.map((id) => (
+            <Fragment key={id}>{sections[id]}</Fragment>
+          ))}
+          <GroupGiftsSection gifts={page.groupGifts} />
+        </SectionSurfaceProvider>
+      </PartOutline>
     </>
   );
 }

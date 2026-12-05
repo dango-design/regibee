@@ -8,6 +8,7 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
+import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { groupGiftsForEvent, listsOfViewer } from "@/lib/group-gifts-server";
@@ -112,6 +113,7 @@ type InvitationGuest = Pick<
   | "giftee_id"
   | "answers"
   | "invited_at"
+  | "save_the_date_at"
   | "responded_at"
   | "created_at"
   | "last_opened_at"
@@ -131,7 +133,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at, last_opened_at",
+            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -456,6 +458,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
             ...(household.length > 0 ? { members: household } : {}),
           }
         : null,
+      waitingForInvitation: Boolean(guest) && waitingForInvitation(guest!),
       openRsvp: event.open_rsvp && !(exchange?.drawn_at && exchange.mailed),
       askToJoin: joinMode(event) === "ask",
       // The form can post a public message to the comments with the RSVP.

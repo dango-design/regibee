@@ -5,11 +5,20 @@ import { THEME_COLOR_PRESETS, markOn, normalizeThemeColor } from "@/lib/event-co
 import { cx } from "@/lib/utils/cx";
 
 /**
- * The invitation's color, in the event form's Look (InvitationDesignField):
+ * The invitation's color, in the invitation designer's Cover (InvitationDesigner):
  * none, a few to start from, or any color from the browser's picker. The
- * Look's preview shows it. The value is "" for none, or "#rrggbb".
+ * preview shows it. The value is "" for none, or "#rrggbb".
  */
-export function ThemeColorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function ThemeColorField({
+  value,
+  onChange,
+  hint = "For the invitation's gift lists, and its top when there's no picture.",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** A line under the label, or null for none. */
+  hint?: string | null;
+}) {
   const color = normalizeThemeColor(value);
   const custom = color !== null && !THEME_COLOR_PRESETS.some((p) => p.color === color);
   const swatch =
@@ -21,9 +30,7 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
         <p id="theme-color-label" className="text-sm font-medium text-secondary">
           Color
         </p>
-        <p className="text-sm text-tertiary">
-          For the invitation&apos;s gift lists, and its top when there&apos;s no picture.
-        </p>
+        {hint && <p className="text-sm text-tertiary">{hint}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
