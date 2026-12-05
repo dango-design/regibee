@@ -15,7 +15,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   if (error) throw error;
 
   // The host opens the invitation designer from "Change design" on the
-  // event's Overview and picks Lavender under its Look, behind Customize.
+  // event's Overview and picks Lavender under Cover, behind "Change anything".
   // Done closes the designer; Save changes saves.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
@@ -27,8 +27,8 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   const colors = designer.getByRole("group", { name: "Color" });
   await expect(async () => {
     if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();
-    const customize = designer.getByRole("button", { name: "Customize" });
-    if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+    const changeAnything = designer.getByRole("button", { name: /Change anything/ });
+    if (await changeAnything.isVisible()) await changeAnything.click();
     await colors.getByRole("button", { name: "Lavender" }).click({ timeout: 1000 });
     await expect(colors.getByRole("button", { name: "Lavender" })).toHaveAttribute("aria-pressed", "true", {
       timeout: 1000,
@@ -53,7 +53,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   await expect(top).toHaveCSS("background-color", "rgb(217, 200, 240)");
 
   // None takes it away, and the occasion's colors come back. A color of the
-  // host's own opens with Customize already open.
+  // host's own opens on the invitation's parts, with Cover open.
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await expect(async () => {
     if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();

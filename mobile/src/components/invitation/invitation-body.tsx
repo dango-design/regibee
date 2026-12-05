@@ -19,7 +19,7 @@ import { useInvitationColors } from "@/components/invitation/colors";
 import { CommentWall } from "@/components/invitation/comments";
 import { DetailsCard, HostMessage, HostUpdates, InvitationHero, InvitationTitle, type InvitationTop } from "@/components/invitation/details";
 import { GuestListSection } from "@/components/invitation/guest-list";
-import { RsvpForm } from "@/components/invitation/rsvp-form";
+import { RsvpForm, SaveTheDateCard } from "@/components/invitation/rsvp-form";
 import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
 import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
@@ -110,12 +110,17 @@ export function InvitationBody({
             </Text>
           </View>
         ) : null}
-        <RsvpForm
-          // A new token is a different guest: start the form over.
-          key={page.guestToken ?? "event-link"}
-          page={page}
-          onNewToken={onNewToken}
-        />
+        {/* A guest who only got a save the date waits for the invitation to RSVP. Older servers don't say. */}
+        {page.rsvp.waitingForInvitation ? (
+          <SaveTheDateCard />
+        ) : (
+          <RsvpForm
+            // A new token is a different guest: start the form over.
+            key={page.guestToken ?? "event-link"}
+            page={page}
+            onNewToken={onNewToken}
+          />
+        )}
       </SectionGroup>
     ),
     guests: page.guestList && !cancelled ? <GuestListSection guestList={page.guestList} /> : null,

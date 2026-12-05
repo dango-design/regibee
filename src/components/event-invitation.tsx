@@ -425,7 +425,7 @@ export function EventInvitation({
     ),
     message: event.message && (
       // A card only on a background (SECTION_CARD draws nothing on its own).
-      <div className={SECTION_CARD}>
+      <div className={SECTION_CARD} data-invitation-part="words">
         <p className="text-lg leading-relaxed whitespace-pre-line text-secondary" style={bodyStyle}>
           {event.message}
         </p>
@@ -492,7 +492,7 @@ export function EventInvitation({
     // left while the rest scrolls by on the right.
     <div className={cx("mx-auto w-full max-w-xl", !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12")}>
       {placement === "top" ? (
-        <div className={cx(!stacked && "lg:sticky lg:top-6")}>
+        <div data-invitation-part="cover" className={cx(!stacked && "lg:sticky lg:top-6")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
           <img
             src={event.image_url!}
@@ -553,6 +553,7 @@ export function EventInvitation({
         // occasion isn't shown: it's for the host, and the name says it. A
         // photo in a frame takes the icon's place.
         <div
+          data-invitation-part="cover"
           className={cx(
             // Stacked keeps a phone's sizes on a wider screen too.
             "relative overflow-hidden px-6 py-10 text-center",
@@ -594,6 +595,7 @@ export function EventInvitation({
               </span>
             )}
             <h1
+              data-invitation-part="title"
               className={cx(
                 "font-display text-4xl leading-tight font-bold text-balance text-primary",
                 !stacked && "sm:text-5xl",
@@ -604,7 +606,7 @@ export function EventInvitation({
               {event.title}
             </h1>
             {event.hosted_by && (
-              <p className="text-lg text-secondary" style={bodyStyle}>
+              <p data-invitation-part="words" className="text-lg text-secondary" style={bodyStyle}>
                 Hosted by {event.hosted_by}
               </p>
             )}
@@ -623,13 +625,14 @@ export function EventInvitation({
         {placement === "top" && (
           <div>
             <h1
+              data-invitation-part="title"
               className={cx("font-display text-4xl leading-tight font-bold text-primary", !fontStyle && "tracking-tight")}
               style={fontStyle}
             >
               {event.title}
             </h1>
             {event.hosted_by && (
-              <p className="mt-2 text-lg text-secondary" style={bodyStyle}>
+              <p data-invitation-part="words" className="mt-2 text-lg text-secondary" style={bodyStyle}>
                 Hosted by {event.hosted_by}
               </p>
             )}
@@ -644,18 +647,20 @@ export function EventInvitation({
 
         {/* On a background, the sections take the host's layout, opacity
             and border (sectionSurface in src/lib/invitation-style.ts). */}
+        {/* data-invitation-part: the invitation designer's preview outlines
+            the part the host is changing (InvitationPreview's highlight). */}
         {surface ? (
-          <div className={surface.outer} style={surface.style}>
+          <div data-invitation-part="sections" className={surface.outer} style={surface.style}>
             <div className={surface.inner || "contents"}>
               {ordered}
               {children}
             </div>
           </div>
         ) : (
-          <>
+          <div data-invitation-part="sections" className="flex flex-col gap-6">
             {ordered}
             {children}
-          </>
+          </div>
         )}
       </div>
     </div>

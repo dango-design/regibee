@@ -31,6 +31,7 @@ export function InvitationSectionsField({
   onShowGuestListChange,
   allowComments,
   onAllowCommentsChange,
+  alwaysOpen = false,
 }: {
   /** Every section id, in the order saved (sectionOrder in src/lib/event-design.ts). */
   order: InvitationSectionId[];
@@ -41,8 +42,11 @@ export function InvitationSectionsField({
   onShowGuestListChange: (on: boolean) => void;
   allowComments: boolean;
   onAllowCommentsChange: (on: boolean) => void;
+  /** Show the list with an "Order" label, without the "Arrange sections" button that opens it. */
+  alwaysOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = alwaysOpen || opened;
   const listed = listedSections(order, context);
   const shown = listed.map((id) => ({ id, label: sectionLabel(id) }));
 
@@ -70,16 +74,20 @@ export function InvitationSectionsField({
 
   return (
     <div className="flex flex-col gap-3">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="invitation-sections"
-        onClick={() => setOpen((was) => !was)}
-        className="inline-flex cursor-pointer items-center gap-1 self-start rounded-md text-sm font-semibold text-brand-tertiary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11"
-      >
-        Arrange sections
-        <ChevronDown aria-hidden="true" className={cx("size-4 transition-transform", open && "rotate-180")} />
-      </button>
+      {alwaysOpen ? (
+        <p className="text-sm font-medium text-secondary">Order</p>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="invitation-sections"
+          onClick={() => setOpen((was) => !was)}
+          className="inline-flex cursor-pointer items-center gap-1 self-start rounded-md text-sm font-semibold text-brand-tertiary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11"
+        >
+          Arrange sections
+          <ChevronDown aria-hidden="true" className={cx("size-4 transition-transform", open && "rotate-180")} />
+        </button>
+      )}
 
       {open && (
         <div id="invitation-sections">

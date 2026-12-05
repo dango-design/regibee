@@ -35,13 +35,15 @@ export function isGuestId(value: unknown): value is string {
 /**
  * The Resend tags for a guest's invitation. Tag values allow letters, digits,
  * _ and -. A copy to a family person's own address also names its row in
- * event_guest_emails (src/lib/family-emails.ts).
+ * event_guest_emails (src/lib/family-emails.ts). An email from a send names
+ * the send (event_sends, src/lib/event-sends.ts), so its history counts it.
  */
-export function invitationTags(guestId: string, copyId?: string): { name: string; value: string }[] {
+export function invitationTags(guestId: string, copyId?: string, sendId?: string): { name: string; value: string }[] {
   return [
     { name: "kind", value: INVITATION_KIND },
     { name: "guest_id", value: guestId },
     ...(copyId ? [{ name: "copy_id", value: copyId }] : []),
+    ...(sendId ? [{ name: "send_id", value: sendId }] : []),
   ];
 }
 
@@ -55,10 +57,17 @@ export function guestEmailTags(eventId: string): { name: string; value: string }
 
 /**
  * The address of the image that records an open. It names the guest's id, or
- * for a copy to a family person's own address, the copy's id.
+ * for a copy to a family person's own address, the copy's id, and the send
+ * the email came from, when it came from one.
  */
-export function openPixelUrl(siteUrl: string, guestId: string): string {
-  return `${siteUrl.replace(/\/+$/, "")}/api/email/open/${guestId}.gif`;
+export function openPixelUrl(siteUrl: string, guestId: string, sendId?: string): string {
+  return `${siteUrl.replace(/\/+$/, "")}/api/email/open/${guestId}.gif${sendId ? `?s=${sendId}` : ""}`;
+}
+
+/** The send's id from the image's address, or null. */
+export function sendIdFromPixel(url: string): string | null {
+  const value = new URL(url, "https://regibee.invalid").searchParams.get("s");
+  return isGuestId(value) ? value.toLowerCase() : null;
 }
 
 /** The guest's or copy's id in the image's file name, "<id>.gif", or null. */
@@ -91,6 +100,8 @@ export type DeliveryChange = {
       guestId: string;
       /** For a copy to a family person's own address: its row in event_guest_emails. */
       copyId?: string;
+      /** The send it came from (event_sends), when it came from one. */
+      sendId?: string;
     }
   /** Any other guest email: the guest is whoever on the event has the address. */
   | { kind: "guest"; eventId: string }
@@ -129,7 +140,17 @@ export function deliveryChange(event: unknown): DeliveryChange | null {
 
   if (tagList.kind === INVITATION_KIND && isGuestId(tagList.guest_id)) {
     const copyId = isGuestId(tagList.copy_id) ? tagList.copy_id.toLowerCase() : undefined;
-    return { kind: "invitation", guestId: tagList.guest_id.toLowerCase(), ...(copyId && { copyId }), to: addresses, status, at, emailId };
+    const sendId = isGuestId(tagList.send_id) ? tagList.send_id.toLowerCase() : undefined;
+    return {
+      kind: "invitation",
+      guestId: tagList.guest_id.toLowerCase(),
+      ...(copyId && { copyId }),
+      ...(sendId && { sendId }),
+      to: addresses,
+      status,
+      at,
+      emailId,
+    };
   }
   // Only invitations carry the image, so an open of any other email says nothing.
   if (tagList.kind === GUEST_KIND && isGuestId(tagList.event_id) && status !== "opened" && addresses.length > 0) {

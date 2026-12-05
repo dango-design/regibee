@@ -11,6 +11,7 @@ import type { HouseholdMember } from "./households";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
 import type { CoHostRole, EventHostRole } from "./event-host-roles";
+import type { EventEmailDetails, EventSendSummary, SendContext } from "./event-sends";
 
 /** An event's card on the Events tab. */
 export interface EventsTabCard {
@@ -186,6 +187,26 @@ export interface EventPageData {
   followedPeople?: InvitablePerson[];
   /** The invitation's comment wall, for the host to read, post on and tidy. Null with comments off. */
   comments?: InvitationComments | null;
+  /**
+   * The emails hosts sent to picked guests, newest first: drafts, scheduled
+   * and sent (src/lib/event-sends.ts). Missing from older servers.
+   */
+  sends?: EventSendSummary[];
+  /** What the composer needs to draw the email and offer its choices. Missing from older servers. */
+  sendSetup?: SendSetup;
+}
+
+/** What the composer needs about the event (src/lib/event-sends.ts). */
+export interface SendSetup {
+  context: SendContext;
+  /** What every email says about the event (eventEmailDetails in src/lib/email.ts). */
+  details: EventEmailDetails;
+  /** The name the emails come from. */
+  hostName: string;
+  /** The invitation's design as a picture (src/app/api/event-card). */
+  designUrl: string;
+  /** The event's gift lists and note, for the gifts line. */
+  gifts: { titles: string[]; note: string | null };
 }
 
 export interface EventFormData {

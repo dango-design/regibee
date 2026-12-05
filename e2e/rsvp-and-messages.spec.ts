@@ -5,7 +5,7 @@
 
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
@@ -674,14 +674,8 @@ test("the host reminds everyone who hasn't replied, with a note", async ({ page 
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
-  const dialog = page.getByRole("dialog", { name: "Remind everyone who hasn't replied" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Remind 1" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await dialog.getByRole("textbox", { name: "Note" }).fill("Food is ordered Friday. Can you come?");
-  await dialog.getByRole("button", { name: "Send 1 reminder" }).click();
-  await expect(dialog).toBeHidden();
+  await openComposer(page, "Remind 1");
+  await sendFromComposer(page, { message: "Food is ordered Friday. Can you come?" });
 
   const reminder = await waitForEmail(pending, `Reminder: will you be at ${event.title}?`);
   expect(reminder.html).toContain("Food is ordered Friday. Can you come?");
@@ -734,21 +728,24 @@ test("the image in an invitation email marks it opened, and a new address starts
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
-  const sendInvitations = page.getByRole("button", { name: "Send invitations" });
-  await waitForReact(sendInvitations);
-  await sendInvitations.click();
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await openComposer(page, "Send invitations");
+  await sendFromComposer(page);
 
   // The email ends with the image, named by the guest's id, not their RSVP token.
   const invitation = await waitForEmail(readerEmail, `You're invited: ${event.title}`);
-  const pixel = invitation.html.match(/<img src="([^"]+\/api\/email\/open\/[^"]+\.gif)"/)?.[1];
+  // It names the send too (src/lib/event-sends.ts), for the send's history.
+  const pixel = invitation.html.match(/<img src="([^"]+\/api\/email\/open\/[^"]+\.gif(?:\?s=[^"]+)?)"/)?.[1];
   expect(pixel).toContain(`/api/email/open/${reader.id}.gif`);
   expect(await emailOpenedAt()).toBeNull();
 
   // The guest's email app loads it.
-  const image = await page.request.get(new URL(pixel!).pathname);
+  const image = await page.request.get(new URL(pixel!).pathname + new URL(pixel!).search);
   expect(image.headers()["content-type"]).toBe("image/gif");
   await expect.poll(emailOpenedAt).toBeTruthy();
+  // The send's history counts the open too.
+  await expect
+    .poll(async () => (await db.from("event_send_guests").select("opened_at").eq("guest_id", reader.id).single()).data?.opened_at)
+    .toBeTruthy();
 
   await page.reload();
   const noReply = page.getByRole("button", { name: "No reply (1)" });
@@ -873,14 +870,9 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   await expect(page.getByText("Email stopped")).toBeVisible();
 
   // The reminder goes to Fine only, and says Bouncy won't get it.
-  const dialog = page.getByRole("dialog", { name: "Remind everyone who hasn't replied" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Remind 1" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await expect(dialog.getByText("1 more won't get it: their email bounced twice.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Send 1 reminder" }).click();
-  await expect(dialog).toBeHidden();
+  const dialog = await openComposer(page, "Remind 1");
+  await expect(dialog.getByText("1 address bounced twice, so Regibee stopped emailing it.")).toBeVisible();
+  await sendFromComposer(page);
   await waitForEmail(goodEmail, `Reminder: will you be at ${event.title}?`);
   expect(await emailsTo(badEmail)).toHaveLength(0);
 
@@ -905,12 +897,8 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   await db.from("events").update({ retry_bounced_emails: true }).eq("id", event.id);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   await expect(page.getByText("Email stopped")).toHaveCount(0);
-  await expect(async () => {
-    await page.getByRole("button", { name: "Remind 1" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await dialog.getByRole("button", { name: "Send 1 reminder" }).click();
-  await expect(dialog).toBeHidden();
+  await openComposer(page, "Remind 1");
+  await sendFromComposer(page);
   await waitForEmail(badEmail, `Reminder: will you be at ${event.title}?`);
 
   // A delivery sets the count back to 0, and so does a new address.

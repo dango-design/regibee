@@ -5,6 +5,8 @@
 // Server-only: these read with the service-role client after checking who's
 // asking, the same way the pages always have.
 
+import { designCardUrl, getEventSends, senderName, sendContextFor } from "@/lib/event-sends-server";
+import { eventEmailDetails } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { familyProgress, membersForHost, membersWithEmails } from "@/lib/family-emails";
 import { isHousehold } from "@/lib/households";
@@ -52,7 +54,7 @@ import { storedQuestions } from "@/lib/rsvp-questions";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
-import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost } from "@/lib/signups";
+import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
 import type {
   EventFormData,
@@ -277,6 +279,14 @@ async function buildEventPage(
   );
   // A message to one guest says who, by their name on the list now.
   const guestNames = new Map(allGuests.map((g) => [g.id, g.name]));
+  // The emails hosts sent to picked guests, and what the composer needs
+  // (src/lib/event-sends.ts).
+  const sendContext = sendContextFor(event, {
+    registries: registries.length,
+    signup: Boolean(signupSheet),
+    exchange,
+  });
+  const [sends, hostName] = await Promise.all([getEventSends(event.id, sendContext), senderName(event, viewer.id)]);
 
   return {
     event,
@@ -328,6 +338,15 @@ async function buildEventPage(
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
     comments,
+    sends,
+    sendSetup: {
+      context: sendContext,
+      // Nobody has signed up from an invitation yet, so a meal train's address stays out.
+      details: eventEmailDetails(withAddressFor(event, false), exchange, signupSheet?.sheet.title ?? null),
+      hostName,
+      designUrl: designCardUrl(event),
+      gifts: { titles: registries.map((r) => r.title), note: event.gift_note ?? null },
+    },
     followedPeople: (canEdit ? followed : []).map((person) => ({
       publicId: person.public_id,
       name: displayName(person),

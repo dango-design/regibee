@@ -4,8 +4,8 @@
 //
 // The name, email, phone, RSVP, people and "People per RSVP" save together
 // with Save in the header. Leaving with changes asks first. Tags save as
-// they're changed, as on the website. Sending, texting and messaging act at
-// once.
+// they're changed, as on the website. Sending, texting, messaging and the
+// "Invited" choice (in person or by mail, @shared/event-sends) act at once.
 
 import * as Clipboard from "expo-clipboard";
 import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
@@ -34,6 +34,7 @@ import {
   initialGoing,
   isHousehold,
 } from "@shared/households";
+import { INVITE_METHODS, readInviteMethod } from "@shared/event-sends";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
 import type { GuestTag } from "@shared/guest-tags";
 import { cleanPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage } from "@shared/text-invites";
@@ -142,6 +143,11 @@ function GuestForm({
     Math.min(Math.max(guest.party_size - goingMembers(saved).length, 0), extraSpots(limit, saved.length)),
   );
   const [choosingLimit, setChoosingLimit] = useState(false);
+  // How the host invites them: by email or text, or in person or by mail, so sends skip them
+  // (@shared/event-sends). Only with a website that has the composer.
+  const [choosingMethod, setChoosingMethod] = useState(false);
+  const inviteMethod = readInviteMethod(guest.invite_method);
+  const methodChoices = [{ id: null, label: "By email or text" }, ...INVITE_METHODS];
   const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -481,20 +487,24 @@ function GuestForm({
           <Section title="Their invitation">
             {canEmail(guest) ? (
               <>
-                <NavRow
-                  icon="send"
-                  label={guest.invited_at ? "Send invitation again" : "Send invitation"}
-                  detail={busy === "invite" ? "Sending…" : undefined}
-                  onPress={() => {
-                    if (busy) return;
-                    attempt(
-                      "invite",
-                      () => run("events.sendEventInvites", data.event.id, [guest.id]),
-                      () => setNotice(`Sent the invitation to ${guest.name}`),
-                    );
-                  }}
-                />
-                <Divider inset={52} />
+                {inviteMethod ? null : (
+                  <>
+                    <NavRow
+                      icon="send"
+                      label={guest.invited_at ? "Send invitation again" : "Send invitation"}
+                      detail={busy === "invite" ? "Sending…" : undefined}
+                      onPress={() => {
+                        if (busy) return;
+                        attempt(
+                          "invite",
+                          () => run("events.sendEventInvites", data.event.id, [guest.id]),
+                          () => setNotice(`Sent the invitation to ${guest.name}`),
+                        );
+                      }}
+                    />
+                    <Divider inset={52} />
+                  </>
+                )}
                 {/* Regibee stopped emailing an address that bounced too often (@shared/email-bounces). */}
                 {!guest.email_stopped ? (
                   <>
@@ -513,6 +523,14 @@ function GuestForm({
             ) : null}
             <NavRow icon="link" label="Share link…" detail={copied ? "Copied" : undefined} onPress={() => setSharing(true)} />
           </Section>
+          {data.sendSetup ? (
+            <ValueRow
+              label="Invited"
+              value={methodChoices.find((m) => m.id === inviteMethod)?.label ?? "By email or text"}
+              disabled={busy === "method"}
+              onPress={() => setChoosingMethod(true)}
+            />
+          ) : null}
           {notice ? (
             <Text variant="footnote" tone="success" accessibilityLiveRegion="polite">
               {notice}
@@ -578,6 +596,20 @@ function GuestForm({
           label: option.label,
           selected: option.limit === ownLimit,
           onPress: () => setOwnLimit(option.limit),
+        }))}
+      />
+      <ChoiceSheet
+        visible={choosingMethod}
+        onClose={() => setChoosingMethod(false)}
+        title="Invited"
+        choices={methodChoices.map((method) => ({
+          key: method.id ?? "email",
+          label: method.label,
+          selected: method.id === inviteMethod,
+          onPress: () => {
+            if (method.id === inviteMethod) return;
+            attempt("method", () => run("eventSends.setGuestInviteMethod", data.event.id, guest.id, method.id));
+          },
         }))}
       />
       <ChoiceSheet

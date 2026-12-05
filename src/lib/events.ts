@@ -155,6 +155,10 @@ export interface EventGuest {
   responded_at: string | null;
   invited_at: string | null;
   reminded_at: string | null;
+  /** When the guest was last sent a save the date (src/lib/event-sends.ts). Missing from older servers. */
+  save_the_date_at?: string | null;
+  /** 'in_person' or 'mail': the host invites them that way, so sends skip them (src/lib/event-sends.ts). */
+  invite_method?: string | null;
   /**
    * The first and the latest time the guest opened their own invitation link
    * (src/lib/guest-opens.ts). Only hosts see them.
@@ -735,8 +739,10 @@ export function invitationReplyCta(rsvp: {
   closed?: string | null;
   /** Someone on the plain link asks to join instead of RSVPing. */
   askToJoin?: boolean;
+  /** The guest only has a save the date so far (src/lib/event-sends.ts). */
+  waitingForInvitation?: boolean;
 }): string | null {
-  if (rsvp.passed || rsvp.closed) return null;
+  if (rsvp.passed || rsvp.closed || rsvp.waitingForInvitation) return null;
   if (rsvp.guest ? rsvp.guest.status !== "pending" : !rsvp.openRsvp) return null;
   if (!rsvp.guest && rsvp.askToJoin) return "Ask to join";
   return rsvp.mealTrain ? "Sign up to help" : "RSVP";

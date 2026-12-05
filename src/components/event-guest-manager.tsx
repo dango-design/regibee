@@ -93,6 +93,10 @@ import {
 } from "@/lib/event-updates";
 import { EMAIL_OPEN_HINT, SEEN_LABELS, SEEN_STATES, guestTimeline, seenCounts as countSeen, seenState, type SeenState } from "@/lib/guest-opens";
 import { deleteGuestTag, renameGuestTag, tagGuests, untagGuests } from "@/lib/actions/guest-tags";
+import { setGuestInviteMethod } from "@/lib/actions/event-sends";
+import { EventSendComposer, type ComposerStart, type SendActions } from "@/components/event-send-composer";
+import { INVITE_METHODS, guestSendState, readInviteMethod, type EventSendSummary, type SendContent, type SendKind } from "@/lib/event-sends";
+import type { SendSetup } from "@/lib/events-page-types";
 import {
   ALL_TAGS,
   guestsWithTag,
@@ -141,6 +145,8 @@ export interface GuestManagerActions {
   combineGuests: (eventId: string, guestIds: string[]) => Promise<ActionResult & { guestId?: string }>;
   /** The host texted the guest their link from their own phone, so they count as invited. */
   markTexted: (eventId: string, guestId: string) => Promise<ActionResult>;
+  /** The host invites the guest in person or by mail, so sends skip them, or null for email or text (src/lib/event-sends.ts). */
+  setInviteMethod: (eventId: string, guestId: string, method: string | null) => Promise<ActionResult>;
   removeGuest: (eventId: string, guestId: string) => Promise<ActionResult>;
   copyGuests: (
     eventId: string,
@@ -169,6 +175,7 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
   updateGuest: updateEventGuest,
   combineGuests,
   markTexted: markTextInvited,
+  setInviteMethod: setGuestInviteMethod,
   removeGuest: removeEventGuest,
   copyGuests: copyGuestsFromEvent,
   inviteGroup: inviteGroupToEvent,
@@ -233,6 +240,25 @@ export interface EventGuestManagerProps {
    * add, send, text or edit.
    */
   readOnly?: boolean;
+  /**
+   * What the composer needs (src/lib/event-sends.ts). With it, sending opens
+   * the composer for the guests picked. Without it, as in the demo, Send
+   * invitations and Remind send at once.
+   */
+  sendSetup?: SendSetup;
+  /** The event's sends, so a new one starts from the latest of its kind. */
+  sends?: EventSendSummary[];
+  /** Stand-ins for the composer's server actions, for stories. */
+  sendActions?: Partial<SendActions>;
+}
+
+/** The latest content the host sent of each kind, to start the next one from. */
+function latestContent(sends: EventSendSummary[]): Partial<Record<SendKind, SendContent>> {
+  const latest: Partial<Record<SendKind, SendContent>> = {};
+  for (const send of sends) {
+    if (send.status === "sent" && !send.automatic && !latest[send.kind]) latest[send.kind] = send.content;
+  }
+  return latest;
 }
 
 type Filter = "all" | RsvpStatus;
@@ -256,6 +282,14 @@ const SEEN_STYLES: Record<SeenState, string> = {
  * Everything that has happened with the guest's invitation, in one line:
  * "Invited Dec 1 · Delivered Dec 1 · Opened email Dec 2 · Viewed invite Dec 2".
  */
+/** What the guest was sent: "Not sent yet", "Save the date sent Oct 15", "Invited Nov 15, reminded Dec 1" or "Invited in person". */
+function sentLine(guest: EventGuest): string {
+  const state = guestSendState(guest);
+  const at = state.at ? ` ${formatShortDate(state.at)}` : "";
+  const reminded = guest.invited_at && guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : "";
+  return `${state.label}${at}${reminded}`;
+}
+
 function guestSteps(guest: EventGuest): string {
   const steps = guestTimeline(guest).map((step) => `${step.label} ${formatShortDate(step.at)}`);
   if (steps.length === 0) return guest.invited_at ? "No reply yet" : "Not invited yet";
@@ -389,6 +423,9 @@ export function EventGuestManager({
   hostedBy = null,
   tags = [],
   readOnly = false,
+  sendSetup,
+  sends = [],
+  sendActions,
 }: EventGuestManagerProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...actionOverrides };
@@ -426,6 +463,8 @@ export function EventGuestManager({
   const [copyOpen, setCopyOpen] = useState(false);
   // The guests "Text invitations" walks through, taken when it opened.
   const [texting, setTexting] = useState<TextableGuest[] | null>(null);
+  // The composer, with the guests it opened for (src/lib/event-sends.ts).
+  const [composing, setComposing] = useState<ComposerStart | null>(null);
 
   const now = Date.now();
   // Matches sendEventInvites: guests who already replied, including people
@@ -793,7 +832,19 @@ export function EventGuestManager({
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 {uninvited.length > 0 && (
-                  <Button onClick={() => setConfirming("invite")}>
+                  <Button
+                    onClick={() =>
+                      sendSetup
+                        ? // Stopped addresses go in too, so the composer says why they're skipped.
+                          setComposing({
+                            kind: "invitation",
+                            guestIds: guests
+                              .filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending")
+                              .map((g) => g.id),
+                          })
+                        : setConfirming("invite")
+                    }
+                  >
                     <span className="inline-flex items-center gap-1.5">
                       <Send className="size-4" />
                       Send invitations
@@ -814,7 +865,14 @@ export function EventGuestManager({
                   </Button>
                 )}
                 {remindable.length > 0 && (
-                  <Button variant="outline" onClick={() => setReminding(true)}>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      sendSetup
+                        ? setComposing({ kind: "reminder", guestIds: remindableGuests(guests, now, canEmail).map((g) => g.id) })
+                        : setReminding(true)
+                    }
+                  >
                     <span className="inline-flex items-center gap-1.5">
                       <Bell className="size-4" />
                       Remind {remindable.length}
@@ -955,6 +1013,16 @@ export function EventGuestManager({
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
+            onEmail={
+              sendSetup
+                ? () =>
+                    setComposing({
+                      // Guests not sent anything yet get the invitation; anyone else, too, unless the host picks another.
+                      kind: "invitation",
+                      guestIds: selectedGuests.map((g) => g.id),
+                    })
+                : undefined
+            }
             onTag={async (name) => {
               setTagging(true);
               const result = await actions.tagGuests(eventId, [...selected], name);
@@ -1064,6 +1132,25 @@ export function EventGuestManager({
           tags={tags}
           onClose={() => setEditingId(null)}
           onSaved={() => router.refresh()}
+        />
+      )}
+
+      {composing && sendSetup && (
+        <EventSendComposer
+          open
+          onOpenChange={(open) => {
+            if (open) return;
+            setComposing(null);
+            setSelecting(false);
+            setSelected(new Set());
+          }}
+          eventId={eventId}
+          guests={guests}
+          setup={sendSetup}
+          start={composing}
+          latest={latestContent(sends)}
+          replyToEmail={replyToEmail}
+          actions={sendActions}
         />
       )}
 
@@ -1249,11 +1336,7 @@ function GuestRow({
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
           {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}
-          {guest.added_by_guest
-            ? "RSVPed from the event link"
-            : guest.invited_at
-              ? `Invited ${formatShortDate(guest.invited_at)}${guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : ""}`
-              : "Not sent yet"}
+          {guest.added_by_guest ? "RSVPed from the event link" : sentLine(guest)}
         </p>
         {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
           answerLines(
@@ -1396,6 +1479,7 @@ function SelectionBar({
   onSelectAll,
   onClear,
   onCombine,
+  onEmail,
   onTag,
   onUntag,
 }: {
@@ -1407,6 +1491,8 @@ function SelectionBar({
   onClear: () => void;
   /** Opens the dialog that combines the selected guests into one family. */
   onCombine: () => void;
+  /** Opens the composer for the selected guests. Left out where sending opens no composer. */
+  onEmail?: () => void;
   onTag: (name: string) => Promise<void>;
   onUntag: (tag: GuestTag) => Promise<void>;
 }) {
@@ -1462,6 +1548,14 @@ function SelectionBar({
             Combine into one invitation
           </span>
         </Button>
+        {onEmail && (
+          <Button size="sm" onClick={onEmail} disabled={count === 0 || busy}>
+            <span className="inline-flex items-center gap-1.5">
+              <Send className="size-4" />
+              {count === 0 ? "Email" : `Email ${count}`}
+            </span>
+          </Button>
+        )}
         {busy && <Loader2 aria-label="Saving" className="size-4 animate-spin text-tertiary" />}
       </div>
     </div>
@@ -1909,7 +2003,7 @@ function GuestDialog({
                   Text it
                 </span>
               </a>
-              {canEmail(guest) && (
+              {canEmail(guest) && !readInviteMethod(guest.invite_method) && (
                 <Button variant="outline" size="sm" onClick={sendInvite} disabled={busy !== null}>
                   <span className="inline-flex items-center gap-1.5">
                     {busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
@@ -1918,6 +2012,18 @@ function GuestDialog({
                 </Button>
               )}
             </div>
+            <SelectField
+              label="Invited"
+              className="mt-3"
+              value={readInviteMethod(guest.invite_method) ?? ""}
+              onChange={async (value) => {
+                setError("");
+                const result = await actions.setInviteMethod(eventId, guest.id, value || null);
+                if (result.error) setError(result.error);
+                else onSaved();
+              }}
+              options={[{ value: "", label: "By email or text" }, ...INVITE_METHODS.map((m) => ({ value: m.id, label: m.label }))]}
+            />
             {askTexted && (
               <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
                 <p className="text-sm font-medium text-primary">Did you send it?</p>
