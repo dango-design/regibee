@@ -51,6 +51,7 @@ import {
   type ProfileAudience,
 } from "@/lib/list-access";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
+import { planEventHref } from "@/lib/plan-event-link";
 import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
 import { cx } from "@/lib/utils/cx";
 
@@ -177,7 +178,7 @@ export function OwnerListTop({
 }: OwnerListTopProps) {
   // Hide the prompt as soon as it's dismissed. The page then reloads its data.
   const [promptHidden, setPromptHidden] = useState(false);
-  const planHref = `${basePath}/dashboard/events/new?registry=${registryId}`;
+  const planLink = planEventHref(registryId, basePath);
 
   const parts: { key: string; node: ReactNode }[] = [];
 
@@ -280,7 +281,7 @@ export function OwnerListTop({
       node: (
         <Row
           icon={CalendarHeart}
-          href={planHref}
+          href={planLink}
           label="Planning a party?"
           detail="Plan an event"
           trailing={
