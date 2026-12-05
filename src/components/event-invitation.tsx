@@ -47,6 +47,7 @@ import {
   BAND_ARCH_PADDING,
   SECTION_CARD,
   SECTION_GROUP,
+  accentScope,
   backdropVars,
   bandFrameLines,
   bandShapeClass,
@@ -503,7 +504,15 @@ export function EventInvitation({
   return (
     // The picture or the band is the card: on a wide screen it stays on the
     // left while the rest scrolls by on the right.
-    <div className={cx("mx-auto w-full max-w-xl", !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12")}>
+    // accentScope lets buttons inside, like the RSVP form's, take the host's accent (ACCENT_BUTTON).
+    <div
+      className={cx(
+        "mx-auto w-full max-w-xl",
+        !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12",
+        accentScope(accent).className,
+      )}
+      style={accentScope(accent).style}
+    >
       {placement === "top" ? (
         <div data-invitation-part="cover" className={cx(!stacked && "lg:sticky lg:top-6")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}

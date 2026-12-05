@@ -842,7 +842,7 @@ export function InvitationDesigner({
       <ThemeColorField
         label="Accent"
         noneLabel="Default"
-        hint="The RSVP button and countdown."
+        hint="The RSVP buttons and countdown."
         value={design.accent}
         onChange={(next) => set({ accent: next })}
       />

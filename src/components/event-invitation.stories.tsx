@@ -960,7 +960,7 @@ export const PhotoOnTop: Story = {
 };
 
 /**
- * The photo on top with the host's accent: a coral RSVP button and countdown
+ * The photo on top with the host's accent: coral RSVP buttons and countdown
  * icon, on a background that matches the accent. The cover's mint, saved
  * before the photo, shows nowhere, since the photo takes the cover's place.
  */

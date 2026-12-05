@@ -22,6 +22,7 @@ import { GuestListSection } from "@/components/invitation/guest-list";
 import { RsvpForm, SaveTheDateCard } from "@/components/invitation/rsvp-form";
 import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
 import { PartOutline } from "@/components/invitation/part-outline";
+import { AccentProvider } from "@/components/invitation/accent";
 import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -140,7 +141,8 @@ export function InvitationBody({
   };
 
   return (
-    <>
+    // The accent reaches buttons inside the sections, like the RSVP form's (accent.tsx).
+    <AccentProvider value={accentColor(design)}>
       <InvitationHero page={page} colors={colors} top={top} />
       {notice}
       <InvitationTitle page={page} colors={colors} top={top} />
@@ -155,6 +157,6 @@ export function InvitationBody({
           <GroupGiftsSection gifts={page.groupGifts} />
         </SectionSurfaceProvider>
       </PartOutline>
-    </>
+    </AccentProvider>
   );
 }
