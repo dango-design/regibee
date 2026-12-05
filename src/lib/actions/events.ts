@@ -3327,7 +3327,11 @@ export interface PlanInput {
   /** Who it's for: "Remi", "Alex & Sam". Not asked for everyone or no one. */
   name?: string;
   gifts: GiftPlan;
-  /** With a new gift list: also make an invitation. Every other plan has one. */
+  /**
+   * With a new gift list: false makes only the list, with no event. The New
+   * pickers always make an event and no longer send it. Making a list from
+   * the Saved tab (src/lib/actions/saved.ts) and older app builds send false.
+   */
   invitation?: boolean;
   /** The share link to link, for "link". */
   linkUrl?: string;

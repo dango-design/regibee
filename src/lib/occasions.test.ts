@@ -20,7 +20,6 @@ import {
   occasionFor,
   offersGiftExchange,
   usuallyHasGifts,
-  planNeedsEvent,
   startingExchange,
   startingGiftPlan,
 } from "./occasions.ts";
@@ -95,8 +94,6 @@ test("gift plans fit who it's for", () => {
   assert.deepEqual(giftPlansFor("no_one", occasionFor("potluck")), ["signup", "link", "exchange", "no_gifts", "later"]);
   assert.equal(giftPlansFor("someone", occasionFor("meal_train"))[0], "signup");
   assert.ok(!giftPlansFor("someone", occasionFor("baby_shower")).includes("signup"));
-  assert.equal(planNeedsEvent("new_list"), false);
-  assert.equal(planNeedsEvent("ask"), true);
 });
 
 test("Christmas and a holiday party start with each guest linking their own wishlist", () => {

@@ -138,7 +138,7 @@ export const GiftsForMyChild: Story = {
     ),
   },
   args: {
-    initial: { step: "gifts", occasion: "kids_birthday", audience: "child", name: "Jordan", gifts: "new_list", invitation: true },
+    initial: { step: "gifts", occasion: "kids_birthday", audience: "child", name: "Jordan", gifts: "new_list" },
   },
 };
 
@@ -154,7 +154,6 @@ export const NameIt: Story = {
       audience: "child",
       name: "Jordan",
       gifts: "new_list",
-      invitation: true,
       title: "Jordan's Birthday Party",
       date: "2027-03-14",
     },
