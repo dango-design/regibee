@@ -41,6 +41,11 @@ export interface GiftProfileFormProps {
    * Without a name, the labels say "your child".
    */
   child?: { name?: string | null };
+  /**
+   * Hears whether the text has changes that aren't saved. The page uses it to
+   * ask before someone leaves (useUnsavedChangesWarning).
+   */
+  onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 const SIZE_FIELDS: { key: keyof GiftProfileSizes; placeholder: string }[] = [
@@ -177,10 +182,10 @@ function Section({
  * Birthday, sizes, colors, likes, things to skip and notes, for givers.
  *
  * The birthday and who sees each part save as soon as they change. The text
- * (sizes, colors, likes, things to skip and notes) has one Save, and leaving
- * the page with unsaved text asks first.
+ * (sizes, colors, likes, things to skip and notes) has one Save. The page
+ * asks before someone leaves with unsaved text (`onUnsavedChange`).
  */
-export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps) {
+export function GiftProfileForm({ initial, onSave, child, onUnsavedChange }: GiftProfileFormProps) {
   // What's saved now. Each save starts from it, so saving the birthday keeps
   // the saved text and leaves the text being typed alone.
   const [saved, setSaved] = useState<GiftProfile>(initial);
@@ -216,13 +221,10 @@ export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps
   };
   const dirty = !sameText(text, savedText);
 
-  // Leaving the page with unsaved text asks first.
+  // Tells the page, which asks before someone leaves with unsaved text.
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    onUnsavedChange?.(dirty);
+  }, [dirty, onUnsavedChange]);
 
   useEffect(() => {
     if (!birthdaySaved) return;

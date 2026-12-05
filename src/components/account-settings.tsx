@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -27,6 +27,7 @@ import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { AudienceButton } from "@/components/audience-button";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { ReadOnly } from "@/components/read-only";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { saveProfile, setProfilePhoto, setRegistryProfileAudience } from "@/lib/actions/profile";
 import { setProfileListOrder } from "@/lib/actions/list-order";
 import { ListOrderEditor, type SaveListOrder } from "@/components/list-order-editor";
@@ -313,13 +314,11 @@ export function AccountSettings({
     setSaving(false);
   };
 
-  // Leaving the page with an unsaved name or note asks first.
-  useEffect(() => {
-    if (!profileDirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [profileDirty]);
+  // The gift profile keeps its own text, and says when it has changes.
+  const [giftProfileUnsaved, setGiftProfileUnsaved] = useState(false);
+  // Leaving with an unsaved name, note or gift profile asks first: by a link,
+  // the Back button, a reload or closing the tab.
+  const { warning: leaveWarning } = useUnsavedChangesWarning(!readOnly && (profileDirty || giftProfileUnsaved));
 
   // One switch, saved on its own. saveProfile leaves out what isn't sent.
   const saveSwitch = (field: "discoverable" | "findableByEmail" | "emailFollowRequests", on: boolean) => {
@@ -478,7 +477,7 @@ export function AccountSettings({
                 <SectionTitle sectionId="gift-profile">Gift profile</SectionTitle>
               </CardHeader>
               <CardContent>
-                <GiftProfileForm initial={giftProfile} onSave={giftProfileAction} />
+                <GiftProfileForm initial={giftProfile} onSave={giftProfileAction} onUnsavedChange={setGiftProfileUnsaved} />
               </CardContent>
             </Card>
           )}
@@ -527,6 +526,7 @@ export function AccountSettings({
           <DeleteAccountCard {...deleteAccountActions} />
         </ReadOnly>
       </div>
+      {leaveWarning}
     </div>
   );
 }

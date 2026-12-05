@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -86,6 +87,14 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   const [kind, setKind] = useState<ExchangeKind>("draw");
 
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
+
+  // A new name, or a person typed or pasted but not added yet. Leaving with
+  // one asks first: by a link, the Back button, a reload or closing the tab.
+  // `leave` moves on to another page after an action (see the hook).
+  const unsaved =
+    !readOnly &&
+    ((renaming && name.trim() !== group.name) || Boolean(newName.trim() || newEmail.trim() || pasted.trim()));
+  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved);
   const { current, last: lastExchange } = groupExchanges(events);
 
   const run = async <T extends ActionResult>(key: string, action: () => Promise<T>): Promise<T | null> => {
@@ -149,13 +158,13 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
 
   const startExchange = async () => {
     const result = await run("exchange", () => actions.startExchange(group.id, lastExchange ? undefined : kind));
-    if (result?.id) router.push(`/dashboard/events/${result.id}`);
+    if (result?.id) leave(`/dashboard/events/${result.id}`);
   };
 
   const removeGroup = async () => {
     if (await run("delete", () => actions.remove(group.id))) {
       toast.success(`Deleted “${group.name}”`);
-      router.push("/dashboard/events");
+      leave("/dashboard/events");
     }
   };
 
@@ -449,6 +458,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
         error={confirmDelete ? error : ""}
         onConfirm={removeGroup}
       />
+      {leaveWarning}
     </div>
   );
 }

@@ -8,7 +8,7 @@
 // The save rule, the same on the website and in the app: a control that sets
 // one value saves as soon as it changes and says "Saved"; a group of text
 // fields has one Save; leaving with unsaved text asks first
-// (src/components/unsaved-changes.tsx).
+// (src/components/unsaved-changes-warning.tsx).
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, type LucideIcon } from "lucide-react";

@@ -14,7 +14,8 @@
 //   the gift hold, the boxes, the zip code. The ones people rarely change
 //   show their value with a Change button (src/components/setting-row.tsx).
 // - A group of text fields has one Save.
-// - Leaving with text that isn't saved asks first.
+// - Leaving with text that isn't saved asks first: by a link, the Back
+//   button, a reload or closing the tab (useUnsavedChangesWarning).
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
@@ -72,7 +73,7 @@ import { ReservationPrivacyCard } from "@/components/reservation-privacy-card";
 import { GiftHoldCard } from "@/components/gift-hold-card";
 import { RegistryGroupsCard } from "@/components/registry-groups-card";
 import { ChoiceList, SaveNote, SettingRow, useSaveStatus } from "@/components/setting-row";
-import { UnsavedChangesGuard } from "@/components/unsaved-changes";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { giftHoldHours, readReservationPrivacy } from "@/lib/gifts";
 import { GiftProfileForm } from "@/components/gift-profile-form";
 import { saveListGiftProfile } from "@/lib/actions/gift-profile";
@@ -260,7 +261,10 @@ export function RegistrySettingsView({
     payments.paypal.trim() !== (savedPayments?.paypal || "") ||
     payments.zelle.trim() !== (savedPayments?.zelle || "");
   const addressChanged = address.trim() !== (registry?.settings?.shipping_address || "").trim();
-  const unsaved = !readOnly && (detailsChanged || paymentsChanged || addressChanged);
+  // The child's gift profile keeps its own text, and says when it has changes.
+  const [giftProfileUnsaved, setGiftProfileUnsaved] = useState(false);
+  const unsaved = !readOnly && (detailsChanged || paymentsChanged || addressChanged || giftProfileUnsaved);
+  const { warning: leaveWarning } = useUnsavedChangesWarning(unsaved);
 
   const saveDetails = async () => {
     setDetailsError("");
@@ -804,6 +808,7 @@ export function RegistrySettingsView({
                       initial={parseGiftProfile(registry.settings.gift_profile)}
                       onSave={(profile) => saveListGiftProfile(registryId, profile)}
                       child={{ name: registry.honoree_names }}
+                      onUnsavedChange={setGiftProfileUnsaved}
                     />
                   </CardContent>
                 </Card>
@@ -1156,7 +1161,7 @@ export function RegistrySettingsView({
         error={askError}
         onConfirm={confirmAsked}
       />
-      <UnsavedChangesGuard unsaved={unsaved} />
+      {leaveWarning}
     </div>
   );
 }
