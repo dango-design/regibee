@@ -14,6 +14,7 @@ import type { InvitationEvent, InvitationPageData, InvitationRegistry } from "@s
 import type { RsvpQuestion } from "@shared/rsvp-questions";
 
 import { InvitationBody, useInvitationBackdrop } from "@/components/invitation/invitation-body";
+import { DashedOutline, PartHighlightProvider, type InvitationPart } from "@/components/invitation/part-outline";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 /** What the RSVP form on the preview asks, from the form's RSVP settings. */
@@ -42,6 +43,7 @@ export function InvitationPreview({
   feedRsvps = true,
   feedTimes = true,
   today,
+  highlight = null,
 }: {
   /** The event as the form has it now. */
   event: InvitationEvent;
@@ -58,6 +60,8 @@ export function InvitationPreview({
   feedTimes?: boolean;
   /** Today's date (YYYY-MM-DD) where the event is, for the countdown and the comment's date. */
   today: string;
+  /** The part the host is changing in the designer, drawn with a dashed outline (part-outline.tsx). */
+  highlight?: InvitationPart | null;
 }) {
   const theme = useTheme();
   const page: InvitationPageData = {
@@ -113,7 +117,11 @@ export function InvitationPreview({
         overflow: "hidden",
       }}
     >
-      <InvitationBody page={page} today={today} onReply={() => {}} onNewToken={() => {}} />
+      <PartHighlightProvider part={highlight}>
+        <InvitationBody page={page} today={today} onReply={() => {}} onNewToken={() => {}} />
+      </PartHighlightProvider>
+      {/* The background is the page behind the invitation: outlined just inside its edge. */}
+      {highlight === "background" ? <DashedOutline offset={-8} cornerRadius={radius.md} /> : null}
     </View>
   );
 }
