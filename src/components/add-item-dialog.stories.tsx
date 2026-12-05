@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { screen } from "storybook/test";
 import { AddItemDialog } from "./add-item-dialog";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const DEMO_CATEGORIES = [
   { id: "cat-1", name: "Nursery & Sleep" },
@@ -27,6 +28,9 @@ type Story = StoryObj<typeof AddItemDialog>;
 
 // The dialog starts closed. Open it so the snapshot shows the form.
 export const Default: Story = {
+  parameters: leadsTo(
+    { to: "components-listsetupcard--first-item-added", via: "Add item" },
+  ),
   args: {
     registryId: "demo",
     categories: DEMO_CATEGORIES,
@@ -41,8 +45,8 @@ export const Default: Story = {
 // the full width with Paste link and Fetch under it, and Cancel and Add item
 // stay in a bar at the bottom while the form scrolls.
 export const Phone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
   ...Default,
+  parameters: { chromatic: { disableSnapshot: true } },
   globals: { viewport: { value: "mobile1" } },
 };
 

@@ -6,6 +6,7 @@ import { listHeader } from "@/lib/list-headers";
 import { ListHeaderPicker } from "./list-header-picker";
 import { OwnerListTop } from "./owner-list-top";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 /**
  * The site's top bar above it and a few item rows under it, so a snapshot
@@ -155,7 +156,12 @@ async function choose(panel: ReturnType<typeof within>, field: RegExp, option: s
 /** Share copies the link, and says who can open the list and who sees it on the profile. */
 export const ShareOpen: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+    ...leadsTo(
+      { to: "email-templates--owner-item-given", via: "A guest gives a gift", kind: "later" },
+    ),
+  },
   play: async ({ canvasElement }) => {
     const panel = await openShare(canvasElement);
     await expect(panel.getByRole("button", { name: /Who can open it/ })).toHaveTextContent("Anyone with the link");

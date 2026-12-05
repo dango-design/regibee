@@ -346,6 +346,9 @@ export const WithRegistriesPhone: Story = {
  * replied, said how many kids are coming and joined the exchange.
  */
 export const WithGiftExchange: Story = {
+  parameters: leadsTo(
+    { to: "components-exchangemanager--before-the-draw", via: "The host opens Gift exchange", kind: "later" },
+  ),
   args: {
     event: sampleExchangeEvent,
     registry: null,

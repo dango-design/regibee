@@ -442,7 +442,10 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 ## Flow canvas (prototype)
 
 - The story "Flows/Canvas" (`src/stories/flows/`) draws a user flow from real stories: a saved path left to right, and, for any screen you click, the other ways out of it. You can follow a branch, drag screens around, and drag a story from the list into the flow. "Copy flow" gives the steps to paste into `flows.ts`, where the saved flows live.
-- A story says where it leads with `leadsTo` (`src/stories/flows/flow-edges.ts`) in its parameters: the other story's id, the button or link in the page's words, and whether it's a click, an email or something that happens later. List the likeliest way out first. Only the gift dialog's stories, the gift and RSVP emails, two invitation stories and the guest registry page have links so far.
+- A story says where it leads with `leadsTo` (`src/stories/flows/flow-edges.ts`) in its parameters: the other story's id, the button or link in the page's words, and whether it's a click, an email or something that happens later. List the likeliest way out first.
+- The saved flows are the most common paths through Regibee, so someone new can see how it works: making a baby registry, a guest buying a gift, a guest who reserves and never confirms, hosting a party and sending invitations, a group gift, a Secret Santa draw, and following a friend through to a birthday gift. Only the stories on those paths, and a few branches off them, have links so far.
+- The canvas only knows the story files that `flows.stories.tsx` imports. A flow that uses a story from another file needs that file added there.
+- Adding a link changes a story file, so Chromatic captures every snapshotted story in that file again. Add links to a file in one PR, not one story at a time.
 - The canvas shows each story's picture from Story screenshots as accepted on `main`, read from GitHub. A story with no picture loads live, one at a time. Live stories are slow under `npm run storybook` and fast in a built Storybook.
 - It's a tool, not a state of the app, so it's the one story file with no snapshot.
 

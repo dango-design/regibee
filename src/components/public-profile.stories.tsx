@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { FollowButton } from "./follow-button";
 import { PublicProfile } from "./public-profile";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const mockFollow = async () => ({ success: true });
 
@@ -118,6 +119,9 @@ export const WithPhoto: Story = {
 
 // A visitor who doesn't follow yet, and nothing they can see: the empty state.
 export const VisitorNotFollowing: Story = {
+  parameters: leadsTo(
+    { to: "email-templates--follow-request", via: "Follow", kind: "email" },
+  ),
   args: {
     registries: [],
     followAction: (

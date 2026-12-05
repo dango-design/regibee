@@ -15,6 +15,7 @@ import {
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
 import { defaultQuestions } from "@/lib/rsvp-questions";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const ok = fn(async () => ({ error: null }));
 
@@ -107,6 +108,9 @@ export const WithGuests: Story = {
  * to add people, copying another event's guests included.
  */
 export const NoGuests: Story = {
+  parameters: leadsTo(
+    { to: "components-eventguestmanager--adding-several-guests", via: "Add another guest" },
+  ),
   args: { guests: [], copySources },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -293,6 +297,9 @@ export const GuestPartyLimit: Story = {
  * also copy guests from their other events.
  */
 export const KidsAndGiftExchange: Story = {
+  parameters: leadsTo(
+    { to: "components-rsvpform--party-with-exchange", via: "A guest opens their invitation", kind: "email" },
+  ),
   args: {
     eventId: sampleExchangeEvent.id,
     eventSlug: sampleExchangeEvent.slug,
@@ -440,6 +447,9 @@ export const PrivateEmail: Story = {
  * and the form goes back to one row once they're added.
  */
 export const AddingSeveralGuests: Story = {
+  parameters: leadsTo(
+    { to: "components-eventsendcomposer--default", via: "Send invitations" },
+  ),
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await openAdd(canvas);

@@ -61,6 +61,23 @@ const PICTURES = "https://raw.githubusercontent.com/dango-design/regibee/main/st
 // Live stories load one after another, so the first ones show sooner.
 let queue: Promise<void> = Promise.resolve();
 
+/**
+ * Stops a live story from taking the keyboard focus. A story's play function
+ * can focus a field inside its iframe, and that moves this page's focus into
+ * the iframe. When the canvas then removes the iframe, such as on switching
+ * flows, React tries to give focus back to that field. The field no longer has
+ * a window, Storybook's test tools throw, and the canvas stops responding.
+ * A live story is only a picture here, so nothing in it needs focus.
+ */
+function keepFocusOut(frame: HTMLIFrameElement) {
+  const win = frame.contentWindow as (Window & typeof globalThis) | null;
+  if (!win) return;
+  win.HTMLElement.prototype.focus = () => {};
+  win.SVGElement.prototype.focus = () => {};
+  // The play function may have run before the iframe finished loading.
+  if (document.activeElement === frame) frame.blur();
+}
+
 /** The story's picture, or the story itself, loaded live, when it has none. */
 function Thumbnail({ id, name }: { id: string; name: string }) {
   const [live, setLive] = useState(false);
@@ -107,7 +124,10 @@ function Thumbnail({ id, name }: { id: string; name: string }) {
           title={name}
           src={src}
           tabIndex={-1}
-          onLoad={() => done.current()}
+          onLoad={(e) => {
+            keepFocusOut(e.currentTarget);
+            done.current();
+          }}
           className="pointer-events-none origin-top-left border-0"
           style={{ width: FRAME_W, height: FRAME_H, transform: `scale(${W / FRAME_W})` }}
         />
@@ -332,7 +352,7 @@ export function FlowCanvas({ graph, flows }: { graph: FlowGraph; flows: SavedFlo
           </p>
         </div>
         {flows.length > 1 && (
-          <div className="flex gap-1" role="group" aria-label="Saved flows">
+          <div className="order-last flex basis-full flex-wrap gap-1" role="group" aria-label="Saved flows">
             {flows.map((f) => (
               <button
                 key={f.id}

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { ListSetupCard } from "./list-setup-card";
 import { setupSteps } from "@/lib/list-setup";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const meta: Meta<typeof ListSetupCard> = {
   title: "Components/ListSetupCard",
@@ -33,6 +34,9 @@ const facts = {
 
 // A baby registry with its first item: one step done, a button on each of the rest.
 export const FirstItemAdded: Story = {
+  parameters: leadsTo(
+    { to: "components-ownerlisttop--share-open", via: "Share" },
+  ),
   args: { steps: setupSteps(facts) },
 };
 
