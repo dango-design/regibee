@@ -73,6 +73,7 @@ export function Button({
   size = "large",
   style,
   accessibilityLabel,
+  colors: custom,
 }: {
   title: string;
   onPress?: () => void;
@@ -83,9 +84,11 @@ export function Button({
   size?: "large" | "medium" | "small";
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  /** Colors of its own, in place of the variant's, such as an invitation's accent. */
+  colors?: { bg: string; fg: string; border: string };
 }) {
   const theme = useTheme();
-  const colors = {
+  const colors = custom ?? {
     primary: { bg: theme.tint, fg: theme.onTint, border: theme.tint },
     secondary: { bg: theme.surface, fg: theme.text, border: theme.border },
     ghost: { bg: "transparent", fg: theme.tint, border: "transparent" },

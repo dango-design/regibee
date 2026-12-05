@@ -8,6 +8,7 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
+import { eventDesign, giftListsColor } from "@/lib/event-design";
 import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -386,7 +387,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         giftIdeas: guest?.gift_ideas ?? null,
         more: ownMore.flatMap(({ id, title, ownListId }) => (id ? [{ id, title, ownListId }] : [])),
         account: viewer ? { lists: myLists.map(({ id, title }) => ({ id, title })) } : null,
-        themeColor: event.theme_color ?? null,
+        // The accent, or the cover's color while the invitation has a colored cover.
+        themeColor: giftListsColor(eventDesign(event.design), event.theme_color, event.image_url),
       }
     : null;
   // The event's own time zone could be a day behind UTC, so it counts as over
