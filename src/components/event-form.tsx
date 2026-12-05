@@ -667,7 +667,7 @@ export function EventForm({
               key={registry.id}
               className="flex items-center justify-between gap-3 rounded-lg border border-secondary px-3 py-2"
             >
-              <span className="flex min-w-0 items-center gap-3">
+              <span className={cx("flex min-w-0 items-center", look ? "gap-3" : "gap-2")}>
                 {look ? (
                   <ListSwatch look={look} size="sm" />
                 ) : (
