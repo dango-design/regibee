@@ -930,6 +930,93 @@ export const SheetOnBackdrop: Story = {
   play: undefined,
 };
 
+// A busy, bright stand-in for a host's photo, the hardest kind for white words.
+const PARTY_PHOTO = "/samples/party-photo.svg";
+
+const photoEvent = {
+  ...sampleEvent,
+  event_type: "birthday" as const,
+  title: "Max Turns 30",
+  hosted_by: "Remi & Max",
+  message: "Come celebrate with cake, games and far too many balloons.",
+  image_url: PARTY_PHOTO,
+};
+
+const photoReply = (
+  <RsvpForm slug={sampleEvent.slug} guest={null} token={null} openRsvp maxPartySize={2} passed={false} submitAction={submitAction} />
+);
+
+/**
+ * The photo on top, in place of the cover: where a photo has always gone.
+ * The name and the rest sit under it.
+ */
+export const PhotoOnTop: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { event: { ...photoEvent, design: { photo_placement: "top" } }, replyCta: "RSVP" },
+  render: (args) => <EventInvitation {...args} reply={photoReply} />,
+};
+
+/**
+ * The photo behind it all: it fills the page, the name and date sit on it in
+ * white, and the sections get a nearly solid fill. On a wide screen the words
+ * stay on the left.
+ */
+export const PhotoBehind: Story = {
+  parameters: { layout: "fullscreen" },
+  args: { event: { ...photoEvent, design: { photo_placement: "behind" } }, replyCta: "RSVP" },
+  render: (args) => (
+    <InvitationBackdrop event={args.event} className="min-h-screen px-4 py-8">
+      <EventInvitation {...args} reply={photoReply} />
+    </InvitationBackdrop>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // The date is with the name on the photo, as well as in the details.
+    await expect(canvas.getAllByText(/March 14, 2026/).length).toBeGreaterThan(1);
+    await expect(canvas.getByRole("heading", { level: 1, name: "Max Turns 30" })).toBeVisible();
+  },
+};
+
+/** The same on a phone: the words on top of the photo, then the sections. */
+export const PhotoBehindPhone: Story = {
+  ...PhotoBehind,
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { layout: "fullscreen", chromatic: { modes: PHONE_MODES } },
+};
+
+/** In dark mode, the photo's wash is darker and the sections take the dark fill. */
+export const PhotoBehindDark: Story = {
+  ...PhotoBehind,
+  parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
+};
+
+/**
+ * The photo in a frame: the designed cover stays, with its color, pattern
+ * and shape, and the photo sits in a circle in place of the icon.
+ */
+export const PhotoInFrame: Story = {
+  args: {
+    event: {
+      ...photoEvent,
+      theme_color: "#f9eb80",
+      header_pattern: "confetti",
+      title_font: "playful",
+      design: { photo_placement: "frame", shape: "arch", frame: "line" },
+    },
+    replyCta: "RSVP",
+  },
+  render: (args) => <EventInvitation {...args} reply={photoReply} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("img", { name: "Max Turns 30 photo" })).toBeVisible();
+  },
+};
+
+/** The photo in a frame in dark mode. */
+export const PhotoInFrameDark: Story = {
+  ...PhotoInFrame,
+  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+};
+
 /** The host turned off the countdown. */
 export const NoCountdown: Story = {
   parameters: { chromatic: { disableSnapshot: true } },

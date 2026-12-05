@@ -771,6 +771,7 @@ export function EventForm({
       eventType={eventType}
       title={title}
       hasPicture={Boolean(shownImage)}
+      picture={shownImage}
       value={{ color: themeColor, ...design }}
       onChange={(next) => {
         setThemeColor(next.color);

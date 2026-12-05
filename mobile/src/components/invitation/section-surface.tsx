@@ -11,7 +11,7 @@
 import { createContext, useContext } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 
-import { hasSectionSurface, type EventDesign } from "@shared/event-design";
+import { hasSectionSurface, sectionOpacity, type EventDesign } from "@shared/event-design";
 
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -33,9 +33,10 @@ function withOpacity(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity / 100})`;
 }
 
-function useSurface(design: EventDesign): Surface | null {
+function useSurface(design: EventDesign, imageUrl: string | null | undefined): Surface | null {
   const theme = useTheme();
-  if (!hasSectionSurface(design)) return null;
+  // On a background, or on a photo behind the invitation, where the fill is more solid.
+  if (!hasSectionSurface(design, imageUrl)) return null;
   const line =
     design.sectionBorder === "light"
       ? theme.dark
@@ -46,7 +47,7 @@ function useSurface(design: EventDesign): Surface | null {
         : "transparent";
   return {
     layout: design.sectionLayout === "sheet" ? "sheet" : "cards",
-    fill: withOpacity(theme.surface, design.sectionOpacity),
+    fill: withOpacity(theme.surface, sectionOpacity(design, imageUrl)),
     line,
     shadow: design.sectionBorder === "shadow" ? SHADOW : undefined,
   };
@@ -59,17 +60,20 @@ function useSurface(design: EventDesign): Surface | null {
  */
 export function SectionSurfaceProvider({
   design,
+  imageUrl,
   gap,
   onLayout,
   children,
 }: {
   design: EventDesign;
+  /** The host's photo, which behind the invitation gives the sections a surface too. */
+  imageUrl?: string | null;
   gap: number;
   /** Where the sections start, so the screen can scroll to one of them. */
   onLayout?: React.ComponentProps<typeof View>["onLayout"];
   children: React.ReactNode;
 }) {
-  const surface = useSurface(design);
+  const surface = useSurface(design, imageUrl);
   if (surface?.layout === "sheet") {
     return (
       <SurfaceContext.Provider value={surface}>

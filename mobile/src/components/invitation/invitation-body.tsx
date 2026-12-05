@@ -3,10 +3,11 @@
 // (src/app/e/[slug].tsx) draws it from the loaded page, and the invitation
 // designer's preview (./invitation-preview.tsx) from the event form's values.
 
+import { Image } from "expo-image";
 import { Fragment, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
-import { eventBackdrop, eventDesign, type InvitationSectionId } from "@shared/event-design";
+import { eventBackdrop, eventDesign, photoPlacement, type InvitationSectionId } from "@shared/event-design";
 import { dateIn } from "@shared/event-updates";
 import { invitationReplyCta } from "@shared/events";
 import type { InvitationPageData } from "@shared/invitation-page-types";
@@ -24,11 +25,35 @@ import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/se
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
-/** The color behind the invitation, from the host's background, or null for the screen's own. */
+/**
+ * The color behind the invitation, from the host's background, or null for
+ * the screen's own. Transparent when the host's photo is behind it all, so
+ * PhotoBehind shows through.
+ */
 export function useInvitationBackdrop(page: InvitationPageData | undefined): string | null {
   const theme = useTheme();
   if (!page) return null;
-  return backdropFor(eventBackdrop(eventDesign(page.event.design), page.event.theme_color, page.event.event_type), theme.dark);
+  const design = eventDesign(page.event.design);
+  if (photoPlacement(design, page.event.image_url) === "behind") return "transparent";
+  return backdropFor(eventBackdrop(design, page.event.theme_color, page.event.event_type), theme.dark);
+}
+
+/**
+ * The host's photo behind the whole invitation, when they put it there. The
+ * screen puts it behind its scroll view, which is transparent then
+ * (useInvitationBackdrop), so the photo stays put while the invitation
+ * scrolls over it. A dark wash keeps the white words on it readable.
+ * Nothing for any other placement.
+ */
+export function PhotoBehind({ page }: { page: InvitationPageData | undefined }) {
+  const theme = useTheme();
+  if (!page || photoPlacement(eventDesign(page.event.design), page.event.image_url) !== "behind") return null;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#111827" }]}>
+      <Image source={{ uri: page.event.image_url! }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.55)" : "rgba(0, 0, 0, 0.35)" }]} />
+    </View>
+  );
 }
 
 export function InvitationBody({
@@ -110,7 +135,7 @@ export function InvitationBody({
       {/* The sections in the host's order. Each shows only when it has something.
           On a background, the sections take the host's layout, opacity and
           border (section-surface.tsx). */}
-      <SectionSurfaceProvider design={design} gap={spacing.xl} onLayout={onSectionsLayout}>
+      <SectionSurfaceProvider design={design} imageUrl={page.event.image_url} gap={spacing.xl} onLayout={onSectionsLayout}>
         {design.sections.map((id) => (
           <Fragment key={id}>{sections[id]}</Fragment>
         ))}

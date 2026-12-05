@@ -7,6 +7,7 @@
 // React Native's corner radius is a number, so an arch's top corners are
 // half the band's width, measured once it's laid out, like the website's.
 
+import { Image } from "expo-image";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -85,6 +86,19 @@ export function BandCard({
         />
       ))}
       {children}
+    </View>
+  );
+}
+
+/**
+ * The host's photo in a circle on the band, in place of the icon, when the
+ * host puts it in a frame (photo_placement in src/lib/event-design.ts).
+ */
+export function BandPhoto({ uri, label }: { uri: string; label: string }) {
+  const theme = useTheme();
+  return (
+    <View style={{ padding: 6, borderRadius: 999, backgroundColor: theme.surface, boxShadow: "0 2px 6px rgba(16, 24, 40, 0.15)" }}>
+      <Image source={{ uri }} style={{ width: 120, height: 120, borderRadius: 60 }} contentFit="cover" accessibilityLabel={label} />
     </View>
   );
 }

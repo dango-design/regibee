@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { BackdropColors } from "./event-colors";
+import { hasSectionSurface, sectionOpacity, type EventDesign } from "./event-design";
 
 // The parts of an invitation's design (src/lib/event-design.ts) that the
 // website draws with classes: the page behind it, and the band's shape and
@@ -79,20 +80,20 @@ export interface SectionSurface {
 
 /**
  * The classes that draw the sections in the host's layout, opacity and
- * border. Null without a background: the sections keep their own look.
+ * border. Null without a background or a photo behind the invitation: the
+ * sections keep their own look. On a photo behind, the fill is more solid
+ * (sectionOpacity in src/lib/event-design.ts).
  */
-export function sectionSurface(design: {
-  backdrop: string;
-  sectionLayout: string;
-  sectionOpacity: number;
-  sectionBorder: string;
-}): SectionSurface | null {
-  if (design.backdrop === "none") return null;
+export function sectionSurface(
+  design: Pick<EventDesign, "backdrop" | "photoPlacement" | "sectionLayout" | "sectionOpacity" | "sectionBorder">,
+  imageUrl?: string | null,
+): SectionSurface | null {
+  if (!hasSectionSurface(design, imageUrl)) return null;
   const line = LINES[design.sectionBorder] ?? "[--section-line:transparent]";
   const shadow = design.sectionBorder === "shadow" ? SHADOW : "[--section-shadow:0_0_#0000]";
   const vars = `${line} ${shadow}`;
   const style = {
-    "--section-fill": `color-mix(in srgb, var(--color-bg-primary) ${design.sectionOpacity}%, transparent)`,
+    "--section-fill": `color-mix(in srgb, var(--color-bg-primary) ${sectionOpacity(design, imageUrl)}%, transparent)`,
   } as CSSProperties;
   return design.sectionLayout === "sheet"
     ? { outer: `${SHEET_OUTER} ${vars}`, inner: SHEET_INNER, style }

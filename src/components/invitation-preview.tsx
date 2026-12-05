@@ -117,7 +117,8 @@ export function InvitationPreview({
         <InvitationBackdrop
           event={event}
           className={cx(
-            "overflow-hidden",
+            // Clip, not hidden, so a photo behind the invitation stays put as the pane scrolls.
+            "overflow-clip",
             phone
               ? // A phone's outline around it, except on a phone, which is one already.
                 "rounded-2xl px-4 py-6 ring-1 ring-secondary lg:rounded-[2rem] lg:shadow-lg lg:ring-8 lg:ring-gray-900 dark:lg:ring-gray-700"

@@ -108,8 +108,8 @@ export const PotluckStyles: Story = {
   },
 };
 
-/** With a picture uploaded, the preview says guests see the picture instead. */
+/** With a picture uploaded, the host picks where it goes: on top, behind it all, or in a frame. */
 export const WithPicture: Story = {
   parameters: { chromatic: { disableSnapshot: true } },
-  args: { hasPicture: true, eventType: "baby_shower" },
+  args: { hasPicture: true, picture: "/samples/party-photo.svg", eventType: "baby_shower" },
 };

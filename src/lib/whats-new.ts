@@ -56,6 +56,11 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
+    size: "small",
+    title: "Put your invitation's photo on top, behind the whole invitation, or in a circle on its cover",
+  },
+  {
+    date: "2026-12-05",
     size: "big",
     icon: "event",
     title: "Comments that feel like a conversation",

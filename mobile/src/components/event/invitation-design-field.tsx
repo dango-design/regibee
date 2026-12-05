@@ -40,6 +40,7 @@ import {
 import type { EventType } from "@shared/events";
 
 import { BandPattern } from "@/components/band-pattern";
+import { PhotoPlacementField } from "@/components/event/photo-placement-field";
 import { ThemeColorField } from "@/components/event/theme-color-field";
 import { Icon } from "@/components/icon";
 import { BandCard, backdropFor } from "@/components/invitation/band-card";
@@ -272,6 +273,7 @@ export function InvitationDesignField({
   design,
   onDesignChange,
   hasPicture,
+  picture = null,
   hideLabel = false,
 }: {
   eventType: EventType;
@@ -282,8 +284,10 @@ export function InvitationDesignField({
   /** The rest of the design: the background, the band's shape and frame, the font of its other words and the countdown. */
   design: EventDesign;
   onDesignChange: (design: EventDesign) => void;
-  /** The host uploaded a picture, which shows instead of the band. */
+  /** The host uploaded a picture. */
   hasPicture: boolean;
+  /** The picture itself, for the small pictures of where it goes. */
+  picture?: string | null;
   /** The invitation designer heads the field "Look" itself. */
   hideLabel?: boolean;
 }) {
@@ -305,15 +309,15 @@ export function InvitationDesignField({
 
   return (
     <View style={{ gap: spacing.md }}>
-      {hideLabel ? (
-        hasPicture ? (
-          <Text variant="footnote" tone="tertiary">
-            Guests see your picture instead of this top, on your background.
-          </Text>
-        ) : null
-      ) : (
-        <Label hint={hasPicture ? "Guests see your picture instead of this top, on your background." : undefined}>Look</Label>
-      )}
+      {hideLabel ? null : <Label>Look</Label>}
+
+      {/* With a photo: on top in place of this top, behind it all, or in a frame on it. */}
+      {hasPicture && picture ? (
+        <View style={{ gap: spacing.sm }}>
+          <Label>Photo</Label>
+          <PhotoPlacementField value={design.photoPlacement} onChange={(photoPlacement) => set({ photoPlacement })} picture={picture} />
+        </View>
+      ) : null}
 
       <InvitationTopPreview eventType={eventType} title={title} value={value} design={design} />
 

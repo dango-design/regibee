@@ -13,7 +13,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Platform, RefreshControl, Share, View, type ScrollViewInstance } from "react-native";
 
-import { InvitationBody, useInvitationBackdrop } from "@/components/invitation/invitation-body";
+import { InvitationBody, PhotoBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Button, EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -73,6 +73,8 @@ export default function InvitationScreen() {
           headerRight: () => <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />,
         }}
       />
+      {/* The host's photo, when it's behind it all. The scroll view is transparent then. */}
+      <PhotoBehind page={data} />
       <KeyboardScrollView
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"

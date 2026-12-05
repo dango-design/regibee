@@ -101,6 +101,9 @@ export function eventPatternsFor(eventType: string): HeaderPattern[] {
 //              occasion's icon (defaultEventIcon), so it follows the occasion
 //              until the host picks one.
 //   countdown  false to hide the countdown on the band
+//   photo_placement  a PHOTO_PLACEMENTS id: where the host's photo goes.
+//              Only changes anything with a photo. Older app builds don't
+//              know it and draw the photo on top.
 //   sections   the INVITATION_SECTIONS ids, in the host's order
 //
 // Read it with eventDesign, which fills in the defaults and skips anything
@@ -178,9 +181,54 @@ function readOpacity(value: unknown): number | null {
   return Math.round(clamped / SECTION_OPACITY_STEP) * SECTION_OPACITY_STEP;
 }
 
-/** Whether the sections take the host's layout, opacity and border: only on a background. */
-export function hasSectionSurface(design: Pick<EventDesign, "backdrop">): boolean {
-  return design.backdrop !== "none";
+/**
+ * Where the host's photo goes. "top" puts it in place of the designed cover,
+ * as photos always were. "behind" fills the page behind the invitation with
+ * it, with the name and date in white on it. "frame" keeps the designed
+ * cover and puts the photo in a circle in place of the icon.
+ */
+export type PhotoPlacement = "top" | "behind" | "frame";
+
+export const PHOTO_PLACEMENTS: (DesignChoice & { id: PhotoPlacement })[] = [
+  { id: "top", label: "On top" },
+  { id: "behind", label: "Behind it all" },
+  { id: "frame", label: "In a frame" },
+];
+
+/** Where the photo goes, or null without a photo. */
+export function photoPlacement(
+  design: Pick<EventDesign, "photoPlacement">,
+  imageUrl: string | null | undefined,
+): PhotoPlacement | null {
+  if (!imageUrl) return null;
+  return design.photoPlacement;
+}
+
+/**
+ * How solid the sections' fill is at least on a photo behind the invitation,
+ * so their text stays readable on any photo.
+ */
+export const PHOTO_BEHIND_OPACITY = 90;
+
+/**
+ * Whether the sections take the host's layout, opacity and border: on a
+ * background, or on a photo behind the invitation.
+ */
+export function hasSectionSurface(
+  design: Pick<EventDesign, "backdrop" | "photoPlacement">,
+  imageUrl?: string | null,
+): boolean {
+  return design.backdrop !== "none" || photoPlacement(design, imageUrl) === "behind";
+}
+
+/** How solid the sections' fill is: the host's, and at least PHOTO_BEHIND_OPACITY on a photo behind. */
+export function sectionOpacity(
+  design: Pick<EventDesign, "sectionOpacity" | "photoPlacement">,
+  imageUrl?: string | null,
+): number {
+  return photoPlacement(design, imageUrl) === "behind"
+    ? Math.max(design.sectionOpacity, PHOTO_BEHIND_OPACITY)
+    : design.sectionOpacity;
 }
 
 /**
@@ -300,6 +348,8 @@ export interface EventDesign {
   sectionOpacity: number;
   /** A SECTION_BORDERS id. */
   sectionBorder: string;
+  /** Where the photo goes, when there is one. */
+  photoPlacement: PhotoPlacement;
   /** Every section id, in the order to show them. */
   sections: InvitationSectionId[];
 }
@@ -314,6 +364,7 @@ export const DEFAULT_DESIGN: EventDesign = {
   sectionLayout: "cards",
   sectionOpacity: 55,
   sectionBorder: "light",
+  photoPlacement: "top",
   sections: SECTION_IDS,
 };
 
@@ -501,6 +552,7 @@ export function eventDesign(saved: unknown): EventDesign {
     sectionLayout: choice(SECTION_LAYOUTS, raw.section_layout, DEFAULT_DESIGN.sectionLayout),
     sectionOpacity: readOpacity(raw.section_opacity) ?? DEFAULT_DESIGN.sectionOpacity,
     sectionBorder: choice(SECTION_BORDERS, raw.section_border, DEFAULT_DESIGN.sectionBorder),
+    photoPlacement: choice(PHOTO_PLACEMENTS, raw.photo_placement, DEFAULT_DESIGN.photoPlacement) as PhotoPlacement,
     sections: sectionOrder(raw.sections),
   };
 }
@@ -517,6 +569,7 @@ export function storedDesign(design: EventDesign): Record<string, unknown> | nul
   if (design.sectionLayout !== DEFAULT_DESIGN.sectionLayout) stored.section_layout = design.sectionLayout;
   if (design.sectionOpacity !== DEFAULT_DESIGN.sectionOpacity) stored.section_opacity = design.sectionOpacity;
   if (design.sectionBorder !== DEFAULT_DESIGN.sectionBorder) stored.section_border = design.sectionBorder;
+  if (design.photoPlacement !== DEFAULT_DESIGN.photoPlacement) stored.photo_placement = design.photoPlacement;
   if (design.sections.some((id, index) => id !== SECTION_IDS[index])) stored.sections = design.sections;
   return Object.keys(stored).length > 0 ? stored : null;
 }
@@ -646,6 +699,7 @@ export function designToSend(saved: unknown, edited: EventDesign): Record<string
     ["sectionLayout", "section_layout"],
     ["sectionOpacity", "section_opacity"],
     ["sectionBorder", "section_border"],
+    ["photoPlacement", "photo_placement"],
     ["sections", "sections"],
   ];
   for (const [field, key] of keys) {

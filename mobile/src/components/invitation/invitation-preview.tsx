@@ -13,7 +13,7 @@ import { sampleComments, sampleGuestList } from "@shared/invitation-samples";
 import type { InvitationEvent, InvitationPageData, InvitationRegistry } from "@shared/invitation-page-types";
 import type { RsvpQuestion } from "@shared/rsvp-questions";
 
-import { InvitationBody, useInvitationBackdrop } from "@/components/invitation/invitation-body";
+import { InvitationBody, PhotoBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 /** What the RSVP form on the preview asks, from the form's RSVP settings. */
@@ -113,6 +113,7 @@ export function InvitationPreview({
         overflow: "hidden",
       }}
     >
+      <PhotoBehind page={page} />
       <InvitationBody page={page} today={today} onReply={() => {}} onNewToken={() => {}} />
     </View>
   );
