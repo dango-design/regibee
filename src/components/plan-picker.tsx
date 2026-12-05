@@ -5,9 +5,10 @@ import Link from "next/link";
 import { ArrowLeft, Baby, Check, ClipboardList, Gift, Heart, Link2, Loader2, Mail, Shuffle, Users, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { SelectField } from "@/components/base/select/select-field";
+import { ListPickCard } from "@/components/list-swatch";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { startPlan, type PlanInput } from "@/lib/actions/events";
+import type { PickableList } from "@/lib/list-look";
 import { themeForTint } from "@/lib/occasion-theme";
 import {
   AUDIENCE_LABELS,
@@ -163,7 +164,7 @@ export function PlanPicker({
   /** The signed-in person's first name, for plans that are for them. */
   myName?: string;
   /** The lists the signed-in person owns or manages, to link one without its link. */
-  myLists?: { id: string; title: string }[];
+  myLists?: PickableList[];
   /** Put events before gift lists. The Events tab's New button asks for this. */
   eventsFirst?: boolean;
   /** Stories start partway through. */
@@ -508,14 +509,26 @@ export function PlanPicker({
             })}
           </div>
           {state.gifts === "link" && pickableLists.length > 0 && (
-            <div className="flex flex-col gap-3 sm:max-w-lg">
-              <SelectField
-                label="Your lists"
-                value={state.registryId}
-                onChange={(value) => update({ registryId: value, linkUrl: "" })}
-                options={[{ value: "", label: "Choose a list…" }, ...pickableLists.map((l) => ({ value: l.id, label: l.title }))]}
-              />
+            <div className="flex flex-col gap-4">
+              {/* Each list as a small copy of its page, so it's easy to tell apart. */}
+              <div className="flex flex-col gap-1.5">
+                <p id="plan-your-lists" className="text-sm font-medium text-secondary">
+                  Your lists
+                </p>
+                <div role="radiogroup" aria-labelledby="plan-your-lists" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {pickableLists.map((list) => (
+                    <ListPickCard
+                      key={list.id}
+                      title={list.title}
+                      look={list.look}
+                      selected={state.registryId === list.id}
+                      onSelect={() => update({ registryId: list.id, linkUrl: "" })}
+                    />
+                  ))}
+                </div>
+              </div>
               <Input
+                className="sm:max-w-lg"
                 label="Or paste a link to anyone's list"
                 value={state.linkUrl}
                 onChange={(linkUrl) => update({ linkUrl, registryId: "" })}

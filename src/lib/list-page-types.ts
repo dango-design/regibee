@@ -6,6 +6,7 @@
 import type { EventType } from "./events";
 import type { GiftProfile } from "./gift-profile";
 import type { DetailField, ShownSide } from "./item-details";
+import type { PickableList } from "./list-look";
 import type { SetupStep } from "./list-setup";
 import type { RetailerRegistry, StoreId } from "./retailers";
 import type { StorePerksRow } from "./store-perks";
@@ -171,7 +172,7 @@ export interface ListPageData {
    * They can add an item to one of them or move it there. Undefined for
    * co-managers.
    */
-  ownerLists?: { id: string; title: string }[];
+  ownerLists?: PickableList[];
   categories: ListPageCategory[];
   items: ListPageItem[];
   funds: ListPageFund[];

@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { hidesReservations, itemAsUnreserved, readReservationPrivacy } from "@/lib/gifts";
 import { occasionLabel } from "@/lib/registry-copy";
+import { listLook } from "@/lib/list-look";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 import type { SavedItem, SavedItemsData, SavedList } from "@/lib/saved-items-types";
 
@@ -18,6 +19,7 @@ interface ListRow {
   event_type: PersonalEventType | null;
   honoree_names: string | null;
   settings: unknown;
+  photo_url: string | null;
   created_at: string;
 }
 
@@ -60,6 +62,7 @@ function toSavedList(row: ListRow, categories: { id: string; name: string }[]): 
     isOwnWishlist: isOwnWishlist(row),
     hidesReservations: hidesReservations(row.settings),
     categories,
+    look: listLook(row),
   };
 }
 
@@ -84,7 +87,7 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
   const [{ data: registries, error }, wishlistPromptClosed] = await Promise.all([
     supabaseAdmin
       .from("registries")
-      .select("id, title, registry_type, event_type, honoree_names, settings, created_at")
+      .select("id, title, registry_type, event_type, honoree_names, settings, photo_url, created_at")
       .eq("owner_id", userId)
       .order("created_at", { ascending: false }),
     closedWishlistPrompt(userId),
