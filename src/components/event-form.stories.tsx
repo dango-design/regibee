@@ -7,8 +7,16 @@ import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
 const registries = [
-  { id: SAMPLE_REGISTRY_ID, title: "Remi & Max's Baby Registry" },
-  { id: "00000000-0000-4000-8000-000000000003", title: "Max's Birthday Wishlist" },
+  {
+    id: SAMPLE_REGISTRY_ID,
+    title: "Remi & Max's Baby Registry",
+    look: { header: { color: "mint", pattern: "feet" }, kind: "Baby registry", icon: "baby", photoUrl: null },
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000003",
+    title: "Max's Birthday Wishlist",
+    look: { header: { color: "peach", pattern: "balloons" }, kind: "Birthday", icon: "cake", photoUrl: null },
+  },
 ];
 
 /**

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { LIST_LOOK_COLUMNS, listLook, type PickableList } from "@/lib/list-look";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
@@ -25,7 +26,7 @@ import { canEditEvent, readCoHostRole, type CoHostRole, type EventHostRole } fro
 // checked, or by the signed-in user's own id.
 
 /** Registries the user owns or helps manage, for the event form's registry list. */
-export async function getManageableRegistries(userId: string): Promise<{ id: string; title: string }[]> {
+export async function getManageableRegistries(userId: string): Promise<PickableList[]> {
   const { data: managed } = await supabaseAdmin
     .from("registry_managers")
     .select("registry_id")
@@ -35,13 +36,17 @@ export async function getManageableRegistries(userId: string): Promise<{ id: str
   // Private lists can't be added to an event.
   const query = supabaseAdmin
     .from("registries")
-    .select("id, title")
+    .select(`id, title, ${LIST_LOOK_COLUMNS}`)
     .eq("is_private", false)
     .order("created_at", { ascending: false });
   const { data } = ids.length > 0
     ? await query.or(`owner_id.eq.${userId},id.in.(${ids.join(",")})`)
     : await query.eq("owner_id", userId);
-  return (data || []) as { id: string; title: string }[];
+  return ((data || []) as Array<{ id: string; title: string } & Parameters<typeof listLook>[0]>).map((row) => ({
+    id: row.id,
+    title: row.title,
+    look: listLook(row),
+  }));
 }
 
 /** Whether the user owns the registry or is one of its managers. */
