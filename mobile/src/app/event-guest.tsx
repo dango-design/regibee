@@ -33,7 +33,6 @@ import {
   householdLimitOptions,
   initialGoing,
   isHousehold,
-  storedMembers,
 } from "@shared/households";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
 import type { GuestTag } from "@shared/guest-tags";
@@ -41,7 +40,15 @@ import { cleanPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage } from "@share
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { GuestFollow } from "@/components/event/guest-follow";
-import { FamilyMembersEditor, FamilyPicker, memberDraft, type MemberDraft } from "@/components/event/family-members";
+import {
+  FamilyMembersEditor,
+  FamilyPicker,
+  draftFromMember,
+  memberDraft,
+  membersToSend,
+  type MemberDraft,
+} from "@/components/event/family-members";
+import { hostMembers } from "@shared/family-emails";
 import { GuestTagsEditor } from "@/components/event/guest-tags";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
@@ -117,15 +124,14 @@ function GuestForm({
   const [ownLimit, setOwnLimit] = useState<number | null>(guest.max_party_size ?? null);
   const eventLimit = data.event.max_party_size || 1;
   // A family's people (src/lib/households.ts): as saved, and as the host edits them.
-  const saved = storedMembers(guest.members);
+  // Each person's own address comes from the host's loader (src/lib/family-emails.ts).
+  const saved = hostMembers(guest.members);
   const family = isHousehold(saved);
-  const [drafts, setDrafts] = useState<MemberDraft[]>(() =>
-    family ? saved.map((m) => memberDraft(m.name, Boolean(m.kid), m.id)) : [],
-  );
-  const typedMembers = drafts.filter((d) => d.name.trim());
+  const [drafts, setDrafts] = useState<MemberDraft[]>(() => (family ? saved.map(draftFromMember) : []));
+  const typedMembers = membersToSend(drafts);
   const membersChanged =
-    JSON.stringify(typedMembers.map((d) => [d.id ?? null, d.name.trim(), d.kid])) !==
-    JSON.stringify(saved.map((m) => [m.id, m.name, Boolean(m.kid)]));
+    JSON.stringify(typedMembers.map((d) => [d.id ?? null, d.name, d.kid, d.email])) !==
+    JSON.stringify(saved.map((m) => [m.id, m.name, Boolean(m.kid), m.email ?? null]));
   const limit = family ? householdLimit(eventLimit, ownLimit, saved.length) : partyLimitFor(eventLimit, ownLimit);
   const limitOptions = family
     ? householdLimitOptions(saved.length, guest.max_party_size, MAX_PARTY_SIZE_LIMIT)
@@ -239,9 +245,7 @@ function GuestForm({
             email: email.trim() || null,
             phone: phone.trim() || null,
             maxPartySize: ownLimit,
-            ...(membersChanged && {
-              members: typedMembers.length >= 2 ? typedMembers.map((d) => ({ id: d.id, name: d.name.trim(), kid: d.kid })) : null,
-            }),
+            ...(membersChanged && { members: typedMembers.length >= 2 ? typedMembers : null }),
           });
         }
         if (rsvpChanged) {

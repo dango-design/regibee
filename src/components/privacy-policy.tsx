@@ -253,7 +253,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               joining online, a message, a gift note, an invitation picture and design, a limit on how many can come,
               questions to ask when guests RSVP, a sign-up sheet, and a guest list with names, email addresses and
               phone numbers. When you invite a family as one, the list names each person in it and which of them are
-              kids, and the family sees those names when they RSVP. We keep a copy of the messages you send guests, so you can see what
+              kids, and the family sees those names when they RSVP. You can also add an email address for any person
+              in the family, so they get their own copy of every email the family gets. Only you, your co-hosts and
+              our support team see those addresses: the family&apos;s invitation page and other guests don&apos;t,
+              and each copy goes on its own, so nobody in the family sees another&apos;s address. We keep a copy of the messages you send guests, so you can see what
               you sent, and show them on the event&apos;s page, with a line when its date, time or place changes, so
               guests without email see them too. You can link
               registries to it, yours or anyone else&apos;s you have the link to, and we email a registry&apos;s
@@ -281,7 +284,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 we record the first time a guest&apos;s email app loads it. Some email apps load it on their own, so
                 it can show as opened before the guest reads it. Our email provider tells us whether each one was
                 delivered or bounced. For every email we send your guests, we count bounces, and after an
-                address bounces twice in a row we stop emailing it, unless you choose to keep trying.
+                address bounces twice in a row we stop emailing it, unless you choose to keep trying. We do the same
+                for each address you add for a person in a family.
               </li>
               <li>
                 You can tag guests, such as &ldquo;Family&rdquo; or &ldquo;Kids table&rdquo;, to sort the guest list
@@ -380,7 +384,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 app loads it, we record the first time, and the host and co-hosts see that you opened the email. Our
                 email provider tells us whether the email was delivered or bounced, and they see that too. If the
                 host&apos;s emails to your address bounce twice in a row, we stop sending them there, unless the host
-                chooses to keep trying. Nobody else sees this. Turning off images in your email app stops the image
+                chooses to keep trying. Nobody else sees this. If the host invites your family as one and adds your
+                own email address, you get a copy of each email to your family, with the family&apos;s one RSVP link,
+                and all of this applies to your address too. The rest of your family doesn&apos;t see it. Turning off images in your email app stops the image
                 from loading.
               </li>
               <li>

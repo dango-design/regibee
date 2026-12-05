@@ -15,6 +15,7 @@ import {
   isHousehold,
   membersFromNames,
   membersLine,
+  membersToStore,
   parseHouseholdName,
   planCombine,
   type CombinableGuest,
@@ -214,4 +215,74 @@ test("offers how many others a family can bring", () => {
   );
   assert.deepEqual(householdLimitOptions(3, 10, 20).find((o) => o.limit === 10), { limit: 10, label: "7 more people" });
   assert.equal(householdLimitOptions(18, null, 20).length, 3);
+});
+
+test("keeps each person's own email, unless the host sends a new one", () => {
+  const saved: HouseholdMember[] = [
+    { id: "m1", name: "Maria", email: "maria@example.com" },
+    { id: "m2", name: "Luis", going: true, email: "luis@example.com" },
+  ];
+  // An older phone app sends no email: the saved ones stay.
+  assert.deepEqual(cleanMembers([{ id: "m1", name: "Maria" }, { id: "m2", name: "Luis" }], saved), {
+    members: saved,
+  });
+  // A new address, typed with capitals, and an emptied one.
+  assert.deepEqual(
+    cleanMembers(
+      [
+        { id: "m1", name: "Maria", email: " Maria.G@Example.com " },
+        { id: "m2", name: "Luis", email: "" },
+        { name: "Sofia", email: null },
+      ],
+      saved,
+    ),
+    {
+      members: [
+        { id: "m1", name: "Maria", email: "maria.g@example.com" },
+        { id: "m2", name: "Luis", going: true },
+        { id: "m3", name: "Sofia" },
+      ],
+    },
+  );
+  // Nobody's email is stored on the guest row, or read back from it.
+  assert.deepEqual(membersToStore(saved), [
+    { id: "m1", name: "Maria" },
+    { id: "m2", name: "Luis", going: true },
+  ]);
+  assert.deepEqual(storedMembers(saved), membersToStore(saved));
+});
+
+test("combining keeps everyone's address", () => {
+  const plan = planCombine([
+    guest("a", "Maria Garcia", { email: "maria@example.com", invited_at: "2026-12-01" }),
+    guest("b", "Luis Garcia", { email: "luis@example.com" }),
+    guest("c", "Sofia Garcia"),
+  ]);
+  assert.equal(plan.error, null);
+  if (plan.error !== null) return;
+  assert.equal(plan.email, "maria@example.com");
+  assert.deepEqual(plan.members, [
+    { id: "m1", name: "Maria Garcia" },
+    { id: "m2", name: "Luis Garcia", email: "luis@example.com" },
+    { id: "m3", name: "Sofia Garcia" },
+  ]);
+
+  // A family that isn't kept hands its address to its first person without one.
+  const family = guest("f", "Ana & Tom Lee", {
+    email: "lees@example.com",
+    members: [
+      { id: "m1", name: "Ana Lee" },
+      { id: "m2", name: "Tom Lee" },
+    ],
+    memberEmails: { m1: "ana@example.com" },
+  });
+  const merged = planCombine([guest("k", "Sam Lee", { email: "sam@example.com", rsvp_status: "yes" }), family]);
+  assert.equal(merged.error, null);
+  if (merged.error !== null) return;
+  assert.equal(merged.email, "sam@example.com");
+  assert.deepEqual(merged.members, [
+    { id: "m1", name: "Sam Lee" },
+    { id: "m2", name: "Ana Lee", email: "ana@example.com" },
+    { id: "m3", name: "Tom Lee", email: "lees@example.com" },
+  ]);
 });

@@ -6,6 +6,8 @@
 // asking, the same way the pages always have.
 
 import { emailStopped, withStopped } from "@/lib/email-bounces";
+import { familyProgress, membersForHost } from "@/lib/family-emails";
+import { getFamilyEmailRows, rowsByGuest } from "@/lib/family-emails-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -206,7 +208,7 @@ async function buildEventPage(
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, familyRows] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -225,6 +227,8 @@ async function buildEventPage(
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),
       getEventRequests(event.id),
+      // Each family person's own address, for hosts only (src/lib/family-emails.ts).
+      getFamilyEmailRows(event.id).then(rowsByGuest),
     ]);
   const allGuests = withTagIds(untaggedGuests, guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
@@ -281,12 +285,19 @@ async function buildEventPage(
     replyToEmail: viewer.email,
     // The host never sees who drew whom, or the wishlists and addresses guests
     // were told only their Secret Santa sees.
-    guests: allGuests.map((g) => ({
-      ...(canEdit ? showEmailTo(guestForHost(g), viewer.id, mutualIds) : guestForViewer(showEmailTo(guestForHost(g), viewer.id, mutualIds))),
-      follow: follows.get(g.id) ?? null,
-      // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
-      email_stopped: emailStopped(g, event),
-    })),
+    guests: allGuests.map((g) => {
+      // A family's people with their own address, and the row as far as any
+      // of its addresses got (src/lib/family-emails.ts).
+      const rows = familyRows.get(g.id) ?? [];
+      const host = familyProgress(showEmailTo(guestForHost(g), viewer.id, mutualIds), rows);
+      return {
+        ...(canEdit ? host : guestForViewer(host)),
+        ...(rows.length > 0 && { members: membersForHost(g.members, rows, event) }),
+        follow: follows.get(g.id) ?? null,
+        // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
+        email_stopped: emailStopped(g, event),
+      };
+    }),
     // Kept apart from `guests`, so older app builds never see a request.
     requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),
     registries: registries.map((r) => ({ id: r.id, slug: r.slug, title: r.title, honoree: r.honoree })),

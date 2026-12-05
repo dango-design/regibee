@@ -11,6 +11,8 @@ import { notEnoughLeftMessage } from "@/lib/account-levels";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsForMessage } from "@/lib/guest-tags";
 import { withStopped } from "@/lib/email-bounces";
+import { addressCount } from "@/lib/family-emails";
+import { withCopies } from "@/lib/family-emails-server";
 import {
   MAX_MESSAGES_PER_DAY,
   MAX_MESSAGE_BODY_LENGTH,
@@ -107,26 +109,31 @@ export async function sendEventMessage(
   let sent = 0;
   let error: string | null = null;
   if (recipients.length > 0) {
+    // A family's people with their own address get it too, and each address
+    // counts (src/lib/family-emails.ts).
+    const addressed = await withCopies(event, recipients);
+    const emailCount = addressCount(addressed);
     // Everyone chosen gets it, or nobody does, within today's email limit.
-    const reservation = await reserveEmails(user.id, "message", recipients.length, { allOrNothing: true });
+    const reservation = await reserveEmails(user.id, "message", emailCount, { allOrNothing: true });
     if (reservation.granted === 0) {
       return {
         error: reservation.failed
           ? noEmailsMessage(reservation)
-          : notEnoughLeftMessage(recipients.length, reservation.left, "message"),
+          : notEnoughLeftMessage(emailCount, reservation.left, "message"),
       };
     }
     const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).single();
     const hostName = event.hosted_by || profile?.full_name?.trim() || "Your host";
-    ({ sent, error } = await sendGuestMessage({
+    let emails = 0;
+    ({ sent, emails, error } = await sendGuestMessage({
       event,
       hostName,
       replyTo: user.email ?? null,
       subject,
       body,
-      guests: recipients,
+      guests: addressed,
     }));
-    await settleEmails(reservation, sent);
+    await settleEmails(reservation, emails);
     // Nothing went out, so the host tries again rather than posting it twice.
     if (sent === 0) return { error: error ?? "Your message wasn't sent. Try again." };
     // A message to guests who haven't replied nudges them like a reminder,
