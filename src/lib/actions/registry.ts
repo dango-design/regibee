@@ -2,7 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { RedirectType, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import {
@@ -317,7 +317,10 @@ export async function createRegistry(formData: FormData) {
   }
 
   track("list_created", { userId: user.id }, { occasion: eventType ?? registryType, access: visibility });
-  redirect(`/dashboard/registry/${registry.id}`);
+  // Replace, not push: the form asks before someone leaves it, which adds an
+  // extra history entry for the page (useUnsavedChangesWarning). Replacing it
+  // keeps Back from the new list going to the form once, not twice.
+  redirect(`/dashboard/registry/${registry.id}`, RedirectType.replace);
 }
 
 export async function updateRegistry(registryId: string, formData: FormData) {

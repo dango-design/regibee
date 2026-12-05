@@ -475,14 +475,6 @@ export function giftPlanRows(
 }
 
 /**
- * Whether a plan needs an event. A gift list for yourself can stand alone;
- * everything else hangs on an invitation.
- */
-export function planNeedsEvent(gifts: GiftPlan): boolean {
-  return gifts !== "new_list";
-}
-
-/**
  * The gift plan the picker starts with, already picked, for who it's for.
  * Christmas and a holiday party for everyone taking part start with everyone
  * giving everyone, so each guest links their own wishlist. Null when nothing
