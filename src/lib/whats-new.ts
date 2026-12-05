@@ -66,6 +66,18 @@ export const UPDATES: Update[] = [
     date: "2026-12-05",
     size: "big",
     icon: "event",
+    title: "Choose who gets your invitation, and when",
+    body: "Pick guests on the guest list and email them an invitation, a save the date or a reminder, now or at a time you set. Change the subject and the message, choose which lines show, and lead with your invitation's design. Messages lists every email, drafts included.",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Mark a guest as invited in person or by mail, and Regibee won't email them the invitation",
+  },
+  {
+    date: "2026-12-05",
+    size: "big",
+    icon: "event",
     title: "Comments that feel like a conversation",
     body: "Guests can share a message with their RSVP, and it shows in the comments. You choose who the guest list shows, whether guests see it before they reply, and whether comments show when they were posted.",
   },

@@ -171,16 +171,24 @@ export function cleanReminderNote(note: unknown): string | null {
 
 /**
  * The guests the Remind button emails: invited, with an email address, not
- * replied, and not reminded in the last day. The same rule on the server, the
+ * replied, not invited in person or by mail, and not reminded in the last day. The same rule on the server, the
  * website and the phone app. `canEmail` says whether the host's copy of a
  * guest can be emailed, since a private email shows as null there.
  */
 export function remindableGuests<
-  T extends { email: string | null; invited_at: string | null; rsvp_status: string; reminded_at: string | null },
+  T extends {
+    email: string | null;
+    invited_at: string | null;
+    rsvp_status: string;
+    reminded_at: string | null;
+    /** 'in_person' or 'mail': the host invited them another way, so no reminder emails (src/lib/event-sends.ts). */
+    invite_method?: string | null;
+  },
 >(guests: T[], now: number = Date.now(), canEmail: (guest: T) => boolean = (g) => Boolean(g.email)): T[] {
   return guests.filter(
     (g) =>
       canEmail(g) &&
+      !g.invite_method &&
       Boolean(g.invited_at) &&
       g.rsvp_status === "pending" &&
       (!g.reminded_at || now - Date.parse(g.reminded_at) >= REMINDER_GAP_MS),

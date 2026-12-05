@@ -1,0 +1,289 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAccount } from "@/lib/require-account";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { getEventForManager, getEventGuests } from "@/lib/events-server";
+import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
+import { withStopped } from "@/lib/email-bounces";
+import { addressCount } from "@/lib/family-emails";
+import { withCopies } from "@/lib/family-emails-server";
+import { eventEmailDetails } from "@/lib/email";
+import { eventInvitationHtml } from "@/lib/email-templates";
+import { withAddressFor } from "@/lib/signups";
+import { storedMembers } from "@/lib/households";
+import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
+import {
+  cleanSendContent,
+  greetingName,
+  isSendKind,
+  readInviteMethod,
+  sendAudience,
+  sendSubject,
+  sendTimeProblem,
+  type SendKind,
+} from "@/lib/event-sends";
+import { deliverSend, designCardUrl, getSend, loadSendContext, senderName } from "@/lib/event-sends-server";
+import type { EventDetails } from "@/lib/events";
+
+// Sends (src/lib/event-sends.ts): a host emails an invitation, a save the
+// date or a reminder to guests they picked, now or later, and keeps drafts.
+// The website's composer and the phone app call these. A send to go now
+// waits SEND_UNDO_SECONDS so the host can undo it; the page then calls
+// deliverEventSend, and the hourly job sends anything left waiting.
+
+type Result<T = object> = ({ error: null } & T) | { error: string };
+
+const CANCELLED = "This event is cancelled. Un-cancel it to send anything.";
+
+async function requireEditor(eventId: string) {
+  const { user, error } = await requireAccount();
+  if (error || !user) return { error: error ?? "You need an account to do this." } as const;
+  const found = await getEventForManager(eventId, user.id);
+  if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
+  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
+  return { error: null, user, event: found.event } as const;
+}
+
+function revalidateEvent(event: Pick<EventDetails, "id" | "slug">) {
+  revalidatePath("/dashboard/events");
+  revalidatePath(`/dashboard/events/${event.id}`);
+  revalidatePath(`/e/${event.slug}`);
+}
+
+/** The ids, of those given, that are guests on the event. */
+async function guestsOnEvent(eventId: string, ids: unknown) {
+  const wanted = new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+  return (await getEventGuests(eventId)).filter((g) => wanted.has(g.id));
+}
+
+export interface SendInput {
+  kind: SendKind;
+  /** The host's choices (SendContent). Anything missing takes the default. */
+  content: unknown;
+  guestIds: string[];
+  /** When to send it, as an ISO time. Leave it out to send now, after the undo wait. */
+  sendAt?: string | null;
+  /** A draft this send comes from. It becomes the send. */
+  draftId?: string | null;
+}
+
+/**
+ * Saves a send to go now (after SEND_UNDO_SECONDS) or at `sendAt`. It says how
+ * many guests and emails it'll reach, as of now, and when it goes. Nothing
+ * is emailed here: deliverEventSend does it once the wait is over.
+ */
+export async function sendEventEmail(
+  eventId: string,
+  input: SendInput,
+): Promise<Result<{ sendId: string; sendAt: string; guests: number; emails: number }>> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const { event, user } = access;
+  if (event.cancelled_at) return { error: CANCELLED };
+  if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
+
+  const later = typeof input.sendAt === "string" && input.sendAt ? input.sendAt : null;
+  if (later) {
+    const problem = sendTimeProblem(later);
+    if (problem) return { error: problem };
+  }
+
+  const picked = withStopped(await guestsOnEvent(eventId, input.guestIds), event);
+  const audience = sendAudience(input.kind, picked).send.filter((g): g is typeof g & { email: string } => Boolean(g.email));
+  if (audience.length === 0) return { error: "No one you picked can get this email." };
+
+  const { context } = await loadSendContext(event);
+  const content = cleanSendContent(input.content, input.kind, context);
+  const sendAt = later ? new Date(later).toISOString() : new Date(Date.now() + SEND_UNDO_SECONDS * 1000).toISOString();
+  const row = {
+    event_id: eventId,
+    kind: input.kind,
+    status: "scheduled",
+    content,
+    guest_ids: picked.map((g) => g.id),
+    send_at: sendAt,
+    created_by: user.id,
+    updated_at: new Date().toISOString(),
+  };
+
+  let sendId: string | null = null;
+  if (input.draftId) {
+    const { data } = await supabaseAdmin
+      .from("event_sends")
+      .update(row)
+      .eq("id", input.draftId)
+      .eq("event_id", eventId)
+      .eq("status", "draft")
+      .select("id")
+      .maybeSingle();
+    sendId = (data?.id as string | undefined) ?? null;
+  }
+  if (!sendId) {
+    const { data, error } = await supabaseAdmin.from("event_sends").insert(row).select("id").single();
+    if (error || !data) {
+      console.error("[sends] Failed to save a send:", error?.message);
+      return { error: "Something went wrong. Try again." };
+    }
+    sendId = data.id as string;
+  }
+
+  const emails = addressCount(await withCopies(event, audience));
+  revalidateEvent(event);
+  return { error: null, sendId, sendAt, guests: audience.length, emails };
+}
+
+/**
+ * Sends a waiting send now that its undo wait is over. Says how it went, or
+ * `waiting` when it isn't due yet, and the counts of a send that already went.
+ */
+export async function deliverEventSend(
+  eventId: string,
+  sendId: string,
+): Promise<Result<{ sent: number; emails: number; waiting?: boolean; problem?: string | null }>> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const send = await getSend(eventId, sendId);
+  if (!send) return { error: "That email was undone or deleted." };
+
+  // The page waits UNDO_SECONDS on its own clock; allow it to run a little ahead.
+  const result = await deliverSend(sendId, new Date(Date.now() + 2000));
+  revalidateEvent(access.event);
+  if (result) {
+    if (result.sent === 0 && result.error) return { error: result.error };
+    return { error: null, sent: result.sent, emails: result.emails, problem: result.error };
+  }
+  const now = await getSend(eventId, sendId);
+  if (now?.status === "sent") return { error: null, sent: now.sent_count, emails: now.email_count, problem: now.error };
+  return { error: null, sent: 0, emails: 0, waiting: true };
+}
+
+/**
+ * Stops a send that hasn't gone yet. With `undo`, it's gone, as if it was
+ * never sent. Otherwise a scheduled send goes back to being a draft, to
+ * change and send again.
+ */
+export async function cancelEventSend(eventId: string, sendId: string, opts?: { undo?: boolean }): Promise<Result> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const query = opts?.undo
+    ? supabaseAdmin.from("event_sends").delete()
+    : supabaseAdmin.from("event_sends").update({ status: "draft", send_at: null, updated_at: new Date().toISOString() });
+  const { data } = await query.eq("id", sendId).eq("event_id", eventId).eq("status", "scheduled").select("id");
+  revalidateEvent(access.event);
+  if (!data || data.length === 0) {
+    const send = await getSend(eventId, sendId);
+    if (send && (send.status === "sending" || send.status === "sent")) return { error: "It already went." };
+  }
+  return { error: null };
+}
+
+/** Saves the composer as a draft, new or over an earlier draft. */
+export async function saveSendDraft(
+  eventId: string,
+  input: { draftId?: string | null; kind: SendKind; content: unknown; guestIds: string[] },
+): Promise<Result<{ sendId: string }>> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
+  const { context } = await loadSendContext(access.event);
+  const row = {
+    event_id: eventId,
+    kind: input.kind,
+    status: "draft",
+    content: cleanSendContent(input.content, input.kind, context),
+    guest_ids: (await guestsOnEvent(eventId, input.guestIds)).map((g) => g.id),
+    send_at: null,
+    created_by: access.user.id,
+    updated_at: new Date().toISOString(),
+  };
+  if (input.draftId) {
+    const { data } = await supabaseAdmin
+      .from("event_sends")
+      .update(row)
+      .eq("id", input.draftId)
+      .eq("event_id", eventId)
+      .eq("status", "draft")
+      .select("id")
+      .maybeSingle();
+    if (data) {
+      revalidateEvent(access.event);
+      return { error: null, sendId: data.id as string };
+    }
+  }
+  const { data, error } = await supabaseAdmin.from("event_sends").insert(row).select("id").single();
+  if (error || !data) return { error: "Something went wrong. Try again." };
+  revalidateEvent(access.event);
+  return { error: null, sendId: data.id as string };
+}
+
+export async function deleteSendDraft(eventId: string, sendId: string): Promise<Result> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  await supabaseAdmin.from("event_sends").delete().eq("id", sendId).eq("event_id", eventId).eq("status", "draft");
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/**
+ * Marks a guest as invited in person or by mail, or back to email or text
+ * with null. Marking them counts them as invited, and sends skip them.
+ * Going back keeps when they were invited.
+ */
+export async function setGuestInviteMethod(eventId: string, guestId: string, method: string | null): Promise<Result> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const invite = readInviteMethod(method);
+  if (method !== null && !invite) return { error: "Pick how they're invited." };
+  const { data: guest } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, invited_at")
+    .eq("id", guestId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!guest) return { error: "That guest isn't on the list anymore." };
+  const { error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ invite_method: invite, ...(invite && !guest.invited_at && { invited_at: new Date().toISOString() }) })
+    .eq("id", guestId);
+  if (error) return { error: "Something went wrong. Try again." };
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/**
+ * The email a send would be, as one guest would get it, for the phone app's
+ * preview. The website draws its own from the page's data.
+ */
+export async function previewEventSend(
+  eventId: string,
+  input: { kind: SendKind; content: unknown; guestId?: string | null },
+): Promise<Result<{ subject: string; html: string }>> {
+  const { user, error } = await requireAccount();
+  if (error || !user) return { error: error ?? "You need an account to do this." };
+  const found = await getEventForManager(eventId, user.id);
+  if (!found) return { error: "That event wasn't found, or you can't manage it." };
+  if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
+  const { event } = found;
+  const [{ context, gifts, exchange, signupTitle }, hostName, guests] = await Promise.all([
+    loadSendContext(event),
+    senderName(event, user.id),
+    getEventGuests(eventId),
+  ]);
+  const guest = guests.find((g) => g.id === input.guestId) ?? null;
+  const content = cleanSendContent(input.content, input.kind, context);
+  const html = eventInvitationHtml({
+    guestName: guest?.name ?? "Guest",
+    hostName,
+    event: eventEmailDetails(withAddressFor(event, false), exchange, signupTitle),
+    rsvpUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/e/${event.slug}`,
+    send: {
+      kind: input.kind,
+      content,
+      greeting: guest ? greetingName(guest.name, storedMembers(guest.members)) : "Alex",
+      designUrl: designCardUrl(event),
+      gifts,
+    },
+  });
+  return { error: null, subject: sendSubject(input.kind, content, event.title), html };
+}

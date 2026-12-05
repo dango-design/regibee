@@ -1,5 +1,7 @@
 // An event's guest list for its hosts: RSVP counts, adding guests, sending
-// invitations and reminders, and each guest's details. The website's
+// invitations and reminders, and each guest's details. With the website's
+// composer (data.sendSetup), Send invitations, Remind and Select's "Email N"
+// open the composer screen (src/app/event-send.tsx) for those guests. The website's
 // EventGuestManager (src/components/event-guest-manager.tsx), in its words,
 // running the same server actions.
 
@@ -33,6 +35,7 @@ import {
   remindableGuests,
   unremindableGuests,
 } from "@shared/event-updates";
+import { guestSendState } from "@shared/event-sends";
 import { SEEN_LABELS, SEEN_STATES, seenCounts as countSeen, seenState, type SeenState } from "@shared/guest-opens";
 import {
   ALL_TAGS,
@@ -57,6 +60,7 @@ import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { Button, Card, Chip, Divider, Field, haptic, IconButton, Pill, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
+import { openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { initials } from "@/lib/format";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -65,6 +69,17 @@ type Filter = "all" | RsvpStatus;
 
 function formatShortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/**
+ * What the guest was sent: "Not sent yet", "Save the date sent Oct 15",
+ * "Invited Nov 15, reminded Dec 1" or "Invited in person". The website's sentLine.
+ */
+function sentLine(guest: EventGuest): string {
+  const state = guestSendState(guest);
+  const at = state.at ? ` ${formatShortDate(state.at)}` : "";
+  const reminded = guest.invited_at && guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : "";
+  return `${state.label}${at}${reminded}`;
 }
 
 // The actions that add guests, whose notices show by the add card.
@@ -200,6 +215,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [copyOpen, setCopyOpen] = useState(false);
   // Builds of the website before it sent these get none.
   const followedPeople = data.followedPeople ?? [];
+  // With it, sending opens the composer for the guests picked (@shared/event-sends).
+  // Older websites don't send it: then Send invitations and Remind send as before.
+  const sendSetup = data.sendSetup;
 
   // When the panel opened, for "at most one reminder a day".
   const [now] = useState(() => Date.now());
@@ -695,7 +713,17 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           ) : null}
           <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
             {uninvited.length > 0 ? (
-              <Button title="Send invitations" icon="send" size="small" loading={busy === "invite"} onPress={sendInvites} />
+              <Button
+                title="Send invitations"
+                icon="send"
+                size="small"
+                loading={busy === "invite"}
+                onPress={() =>
+                  sendSetup
+                    ? openComposer(event.id, "invitation", uninvited.map((g) => g.id))
+                    : sendInvites()
+                }
+              />
             ) : null}
             {textable.length > 0 ? (
               <Button
@@ -717,7 +745,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 variant={uninvited.length > 0 || textable.length > 0 ? "secondary" : "primary"}
                 onPress={() => {
                   setMessage(null);
-                  setReminderNote(DEFAULT_REMINDER_NOTE);
+                  if (sendSetup) openComposer(event.id, "reminder", remindable.map((g) => g.id));
+                  else setReminderNote(DEFAULT_REMINDER_NOTE);
                 }}
               />
             ) : null}
@@ -881,6 +910,16 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
+            onEmail={
+              sendSetup
+                ? () => {
+                    // Opens as an invitation. The host can pick another kind in the composer.
+                    openComposer(event.id, "invitation", selectedGuests.map((g) => g.id));
+                    setSelecting(false);
+                    setSelected(new Set());
+                  }
+                : undefined
+            }
             onTag={(name) =>
               attempt(
                 "tag",
@@ -1001,6 +1040,7 @@ function SelectionCard({
   onSelectAll,
   onClear,
   onCombine,
+  onEmail,
   onTag,
   onUntag,
 }: {
@@ -1012,6 +1052,8 @@ function SelectionCard({
   onClear: () => void;
   /** Opens the sheet that combines the chosen guests into one family. */
   onCombine: () => void;
+  /** Opens the composer for the chosen guests. Left out when the website has no composer. */
+  onEmail?: () => void;
   onTag: (name: string) => void;
   onUntag: (tag: GuestTag) => void;
 }) {
@@ -1057,6 +1099,15 @@ function SelectionCard({
         disabled={count < 2 || busy}
         onPress={onCombine}
       />
+      {onEmail ? (
+        <Button
+          title={count === 0 ? "Email" : `Email ${count}`}
+          icon="send"
+          size="small"
+          disabled={count === 0 || busy}
+          onPress={onEmail}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -1180,11 +1231,7 @@ function GuestRow({
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
           {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}
-          {guest.added_by_guest
-            ? "RSVPed from the event link"
-            : guest.invited_at
-              ? `Invited ${formatShortDate(guest.invited_at)}${guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : ""}`
-              : "Not sent yet"}
+          {guest.added_by_guest ? "RSVPed from the event link" : sentLine(guest)}
         </Text>
         {lines.map((line) => (
           <Text key={line.label} variant="footnote" tone="secondary">

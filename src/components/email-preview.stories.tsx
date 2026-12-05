@@ -38,6 +38,7 @@ import {
   thanksReminderHtml,
 } from "@/lib/email-templates";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "@/lib/auth-email-templates";
+import { SAMPLE_DESIGN_CARD_URL } from "@/lib/event-sample-data";
 import { coHostInviteHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
 
 const meta: Meta<typeof EmailPreview> = {
@@ -402,6 +403,68 @@ export const EventInvitation: Story = {
       message:
         "Join us for tea, cake and games as we celebrate Remi and the baby on the way! Bring a favorite children's book instead of a card.",
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// An invitation from the composer (src/lib/event-sends.ts): the invitation's
+// design on top, a greeting, the host's words for this send and the gift line.
+export const EventInvitationFromComposer: Story = {
+  args: {
+    subject: "You're invited: Remi's Baby Shower",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda Upland",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: sampleEventEmail,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      send: {
+        kind: "invitation",
+        content: {
+          subject: "",
+          message: "Join us for tea, cake and games as we celebrate Remi and the baby on the way!",
+          hero: "design",
+          greeting: true,
+          details: true,
+          replyBy: true,
+          gifts: true,
+          extras: false,
+          button: "RSVP",
+        },
+        greeting: "Glinda",
+        designUrl: SAMPLE_DESIGN_CARD_URL,
+        gifts: { titles: ["Remi & Max's Baby Registry"], note: null },
+      },
+    }),
+  },
+};
+
+// A save the date: the date, no RSVP, no reply-by or gift lines.
+export const EventSaveTheDate: Story = {
+  args: {
+    subject: "Save the date: Remi's Baby Shower",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda Upland",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: sampleEventEmail,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      send: {
+        kind: "save_the_date",
+        content: {
+          subject: "",
+          message: "Save the date! The invitation with all the details will follow.",
+          hero: "design",
+          greeting: true,
+          details: true,
+          replyBy: false,
+          gifts: false,
+          extras: false,
+          button: "See the details",
+        },
+        greeting: "Glinda",
+        designUrl: SAMPLE_DESIGN_CARD_URL,
+      },
     }),
   },
 };

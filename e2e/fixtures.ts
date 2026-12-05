@@ -135,6 +135,32 @@ export async function waitForReact(locator: Locator) {
 }
 
 /**
+ * Opens the composer from a button on the guest list, such as "Send
+ * invitations", "Remind 1" or "Email 2" (src/components/event-send-composer.tsx).
+ * A click before React takes over the page opens nothing, so it tries again.
+ */
+export async function openComposer(page: Page, button: string | RegExp) {
+  const dialog = page.getByRole("dialog", { name: "Email guests" });
+  await expect(async () => {
+    await page.getByRole("button", { name: button }).first().click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  return dialog;
+}
+
+/**
+ * Sends what the composer holds, now. The page waits for Undo first
+ * (NEXT_PUBLIC_SEND_UNDO_SECONDS, 1 second in these tests), then sends.
+ * With `message`, it replaces the email's message first.
+ */
+export async function sendFromComposer(page: Page, opts: { message?: string } = {}) {
+  const dialog = page.getByRole("dialog", { name: "Email guests" });
+  if (opts.message !== undefined) await dialog.getByRole("textbox", { name: "Message" }).fill(opts.message);
+  await dialog.getByRole("button", { name: /^Send (invitation|save the date|reminder) to/ }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/**
  * Saves the edit event page with the Save button that shows on the left once
  * something changed. The tests' browser is wide enough to show it. The form's
  * own Save changes button, at its end, has the same name.

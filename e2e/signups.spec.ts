@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 
 const DROP_OFF = "77 Linden Way\nOakland, CA 94610";
@@ -219,10 +219,8 @@ test("a meal train shows the drop-off address only to people who signed up", asy
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
   // A click before React takes over the page does nothing.
-  const sendInvitations = hostPage.getByRole("button", { name: "Send invitations" });
-  await waitForReact(sendInvitations);
-  await sendInvitations.click();
-  await hostPage.getByRole("button", { name: "Send", exact: true }).click();
+  await openComposer(hostPage, "Send invitations");
+  await sendFromComposer(hostPage);
   const invitation = await waitForEmail(annEmail, `You're invited: ${event.title}`);
   expect(invitation.html).toContain("Pick a day");
   expect(invitation.html).not.toContain("Linden Way");
