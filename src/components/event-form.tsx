@@ -69,7 +69,7 @@ import {
   type EventStepValues,
 } from "@/lib/event-steps";
 import { isFinishedDate } from "@/lib/step-nav";
-import { UnsavedChangesWarning } from "@/components/unsaved-changes-warning";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import type { EditEventSection } from "@/lib/edit-event-sections";
 import {
   SECTION_NAV_GRID,
@@ -535,6 +535,9 @@ export function EventForm({
   // such as in an effect, could take in the host's first change.
   const [baseline, setBaseline] = useState(current);
   const unsaved = editing && !readOnly && current !== baseline;
+  // Leaving with unsaved changes, by a link, Back, a reload or closing the
+  // tab, asks first. `leave` moves on after saving (see the hook).
+  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved && !saving);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -581,7 +584,7 @@ export function EventForm({
         return;
       }
       // Back to the Settings tab, where the edit started.
-      router.push(`/dashboard/events/${eventId}?tab=settings`);
+      leave(`/dashboard/events/${eventId}?tab=settings`);
       return;
     }
 
@@ -1550,8 +1553,7 @@ export function EventForm({
         </div>
       </form>
 
-      {/* Leaving with unsaved changes, by a link, a reload or closing the tab, asks first. */}
-      <UnsavedChangesWarning when={unsaved && !saving} />
+      {leaveWarning}
 
       {eventId && (
         <ChangeNoticeDialog
@@ -1560,7 +1562,7 @@ export function EventForm({
           sendAction={sendChangeAction}
           onDone={(sent) => {
             if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
-            router.push(`/dashboard/events/${eventId}?tab=settings`);
+            leave(`/dashboard/events/${eventId}?tab=settings`);
           }}
         />
       )}
