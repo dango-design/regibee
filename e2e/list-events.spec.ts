@@ -103,11 +103,11 @@ test("a list shows its events to its owner, and to guests invited with the owner
   const olivePage = await (await browser.newContext()).newPage();
   await signIn(olivePage, olive);
   await olivePage.goto(`/dashboard/registry/${registry.id}`);
-  // Each event is one part of the card under the list's title.
-  const ownerRows = olivePage.getByRole("list", { name: "About this list" }).locator("li", { hasText: id });
+  // Each event is a bar across the top of the card under the list's title.
+  const ownerRows = olivePage.getByRole("list", { name: "Events" }).locator("li", { hasText: id });
   await expect(ownerRows).toHaveCount(6);
   const swapRow = ownerRows.filter({ hasText: `Gift Swap ${id}` });
-  // Olive added her list to the swap as a guest, and the part says so.
+  // Olive added her list to the swap as a guest, and the bar says so.
   await expect(swapRow).toContainText("Your wishlist for");
   await expect(swapRow.getByRole("button", { name: /Unlink/ })).toHaveCount(0);
   await expect(ownerRows.filter({ hasText: `Pool Party ${id}` }).getByRole("button", { name: /Unlink/ })).toHaveCount(1);

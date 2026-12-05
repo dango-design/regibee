@@ -36,7 +36,12 @@ import { GiftProfileAbout, ListNote, SizeList, giftProfileSummary } from "@/comp
 import type { BannerEvent } from "@/components/registry-events-banner";
 import { dismissEventPrompt, updateListSharing } from "@/lib/actions/registry";
 import { trackClick } from "@/lib/analytics-client";
-import { eventTypeLabel, formatShortEventDate } from "@/lib/events";
+import { eventTheme, eventTypeLabel, formatShortEventDate } from "@/lib/events";
+import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
+import { defaultEventIcon, eventPattern } from "@/lib/event-design";
+import { eventPatternStyle } from "@/lib/event-band-style";
+import { eventIconComponent } from "@/lib/event-icons";
+import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import type { GiftProfile } from "@/lib/gift-profile";
 import { reservationsHiddenText, type ListProgress } from "@/lib/gifts";
 import {
@@ -144,7 +149,8 @@ export interface OwnerListTopProps {
  *
  * The card starts with what guests see in theirs: the owner's note, how much
  * has been gifted, and the person's sizes and likes. Then one part for each
- * thing that needs the owner: linked events, the checklist. A part shows only
+ * other thing that needs the owner, such as the checklist. Each event the list
+ * is on gets a bar across the top of the card, in the invitation's look. A part shows only
  * when it has something to say, so the items start soon after. The card is only as
  * wide as its parts need. The phone app's list screen has the same layout
  * (mobile/src/app/registry/[id]/index.tsx).
@@ -249,32 +255,6 @@ export function OwnerListTop({
     });
   }
 
-  for (const event of events) {
-    const hosted = event.canManage ?? true;
-    const href = hosted || !event.slug ? `${basePath}/dashboard/events/${event.id}` : `${basePath}/e/${event.slug}`;
-    const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
-    const who = hosted || event.guestList ? null : "hosted by someone else";
-    parts.push({
-      key: `event-${event.id}`,
-      node: (
-        <Row
-          icon={CalendarHeart}
-          href={href}
-          // Says how the list and the event are linked: the list shows on
-          // the event's invitation, or it's the owner's wishlist as a guest.
-          caption={event.guestList ? "Your wishlist for" : "On the invitation for"}
-          label={event.title}
-          detail={[when, who].filter(Boolean).join(" · ")}
-          trailing={
-            !hosted && !event.guestList ? (
-              <UnlinkEventButton eventId={event.id} registryId={registryId} {...(unlinkAction ? { unlinkAction } : {})} />
-            ) : undefined
-          }
-        />
-      ),
-    });
-  }
-
   if (events.length === 0 && planPrompt && !promptHidden) {
     parts.push({
       key: "plan",
@@ -330,6 +310,9 @@ export function OwnerListTop({
   const lgCols = Math.min(n, 4);
   const smCols = Math.min(n, 2);
   const span = (cols: number) => (n % cols === 0 ? 1 : cols - (n % cols) + 1);
+  // An event's bar needs room for its name and button, so a card with one
+  // is at least two parts wide.
+  const width = events.length > 0 ? Math.max(lgCols, 2) : lgCols;
 
   return (
     <>
@@ -376,36 +359,56 @@ export function OwnerListTop({
         </div>
       </section>
 
-      {n > 0 && (
+      {(n > 0 || events.length > 0) && (
         <div className="container mx-auto px-4">
-          {/* The 1px gaps show the card's background through as dividers, in
-              any arrangement of parts, as in WishListHero. Each part gets
-              about 24rem at most, so one event isn't a bar across a wide
-              screen. */}
-          <ul
-            aria-label="About this list"
+          <div
             className={cx(
-              "relative mx-auto -mt-14 grid grid-cols-1 gap-px overflow-hidden rounded-[20px] border border-secondary bg-[var(--color-border-secondary)] shadow-[0_8px_24px_rgba(35,27,24,0.06)] sm:-mt-16",
-              SM_COLS[smCols],
-              LG_COLS[lgCols],
-              MAX_WIDTH[lgCols],
+              "relative mx-auto -mt-14 overflow-hidden rounded-[20px] border border-secondary bg-primary shadow-[0_8px_24px_rgba(35,27,24,0.06)] sm:-mt-16",
+              MAX_WIDTH[width],
             )}
           >
-            {parts.map((part, index) => (
-              <li
-                key={part.key}
-                className="min-w-0 bg-primary sm:col-span-(--span-sm) lg:col-span-(--span-lg)"
-                style={
-                  {
-                    "--span-sm": index === n - 1 ? span(smCols) : 1,
-                    "--span-lg": index === n - 1 ? span(lgCols) : 1,
-                  } as React.CSSProperties
-                }
+            {/* Each event the list is on gets a bar across the top, in the
+                invitation's color and pattern, so it reads as the event's
+                and not as one more fact about the list. */}
+            {events.length > 0 && (
+              <ul aria-label="Events" className="divide-y divide-[var(--color-border-secondary)]">
+                {events.map((event) => (
+                  <li key={event.id}>
+                    <EventBar event={event} registryId={registryId} basePath={basePath} unlinkAction={unlinkAction} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* The 1px gaps show the card's background through as dividers, in
+                any arrangement of parts, as in WishListHero. Each part gets
+                about 24rem at most. */}
+            {n > 0 && (
+              <ul
+                aria-label="About this list"
+                className={cx(
+                  "grid grid-cols-1 gap-px bg-[var(--color-border-secondary)]",
+                  events.length > 0 && "border-t border-secondary",
+                  SM_COLS[smCols],
+                  LG_COLS[lgCols],
+                )}
               >
-                {part.node}
-              </li>
-            ))}
-          </ul>
+                {parts.map((part, index) => (
+                  <li
+                    key={part.key}
+                    className="min-w-0 bg-primary sm:col-span-(--span-sm) lg:col-span-(--span-lg)"
+                    style={
+                      {
+                        "--span-sm": index === n - 1 ? span(smCols) : 1,
+                        "--span-lg": index === n - 1 ? span(lgCols) : 1,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {part.node}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
     </>
@@ -814,6 +817,81 @@ function MoreMenu({ links }: { links: OwnerListTopProps["links"] }) {
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown.Root>
+  );
+}
+
+/**
+ * An event the list is on, as a bar across the top of the card in the
+ * invitation's color, pattern and icon, the way the event's own host page
+ * draws its band (EventHostBand). The whole bar opens the event.
+ */
+function EventBar({
+  event,
+  registryId,
+  basePath,
+  unlinkAction,
+}: {
+  event: BannerEvent;
+  registryId: string;
+  basePath: string;
+  unlinkAction?: OwnerListTopProps["unlinkAction"];
+}) {
+  const hosted = event.canManage ?? true;
+  const href = hosted || !event.slug ? `${basePath}/dashboard/events/${event.id}` : `${basePath}/e/${event.slug}`;
+  const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
+  const who = hosted || event.guestList ? null : "hosted by someone else";
+  const theme = eventTheme(event.event_type);
+  const hostColor = normalizeThemeColor(event.theme_color);
+  const colors = hostColor ? themeColors(hostColor) : null;
+  const vars = colors ? hostColorVars(colors) : undefined;
+  const pattern = eventPatternStyle(eventPattern(event.header_pattern).id);
+  // Older servers send no icon, so those get the occasion's. A host who
+  // chose none gets the plain calendar.
+  const iconId = event.icon === undefined ? defaultEventIcon(event.event_type) : event.icon;
+  const Icon = iconId ? eventIconComponent(iconId) : CalendarHeart;
+  const unlink = !hosted && !event.guestList;
+
+  return (
+    <div
+      className={cx(
+        "group relative flex items-center gap-3 overflow-hidden py-3 pr-3 pl-4 has-[.card-link:focus-visible]:ring-2 has-[.card-link:focus-visible]:ring-focus-ring has-[.card-link:focus-visible]:ring-inset",
+        colors ? HOST_FILL : theme.bg,
+      )}
+      style={vars}
+    >
+      {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
+      <span
+        className={cx(
+          "relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary shadow-xs",
+          colors ? HOST_INK : theme.text,
+        )}
+        style={vars}
+      >
+        <Icon aria-hidden="true" className="size-5" />
+      </span>
+      <Link href={href} className="card-link relative flex min-w-0 flex-1 flex-col">
+        {/* Says how the list and the event are linked: the list shows on
+            the event's invitation, or it's the owner's wishlist as a guest. */}
+        <span className="text-xs font-medium text-secondary">
+          {event.guestList ? "Your wishlist for" : "On the invitation for"}
+        </span>
+        <span className="line-clamp-2 text-base font-semibold break-words text-primary">{event.title}</span>
+        <span className="text-xs text-secondary">{[when, who].filter(Boolean).join(" · ")}</span>
+      </Link>
+      {unlink && (
+        <span className="card-action relative shrink-0">
+          <UnlinkEventButton eventId={event.id} registryId={registryId} {...(unlinkAction ? { unlinkAction } : {})} />
+        </span>
+      )}
+      {/* Part of the link's click area, not a button of its own. */}
+      <span
+        aria-hidden="true"
+        className="relative inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/85 pr-2 pl-3 text-sm font-semibold text-primary transition group-hover:bg-primary max-sm:pl-2"
+      >
+        <span className="max-sm:hidden">{hosted ? "Open event" : "See invitation"}</span>
+        <ChevronRight className="size-4" />
+      </span>
+    </div>
   );
 }
 

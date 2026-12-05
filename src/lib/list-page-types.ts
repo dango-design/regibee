@@ -19,6 +19,15 @@ export interface ListPageEvent {
   title: string;
   event_date: string | null;
   event_type: EventType;
+  /**
+   * The invitation's color, pattern and band icon, so the list's page can
+   * draw the event in its own look. Missing from older servers' answers.
+   * theme_color and header_pattern null mean the defaults; icon null means
+   * the host chose none.
+   */
+  theme_color?: string | null;
+  header_pattern?: string | null;
+  icon?: string | null;
   /** Whether the viewer hosts it. Hosts open the event's dashboard; others see the guest page. */
   canManage: boolean;
   /**

@@ -11,6 +11,7 @@
 import type { CoHostRole } from "@/lib/event-host-roles";
 import { addDays, DEMO_REGISTRY, demoDueDate } from "@/lib/demo-data";
 import { demoChristmas } from "@/lib/demo-registries";
+import { bandIcon, eventDesign } from "@/lib/event-design";
 import type { EventDetails, EventGuest, GiftExchange, RsvpStatus } from "@/lib/events";
 import type { EventMessage, MessageAudience } from "@/lib/event-updates";
 import type { RsvpAnswers, RsvpQuestion } from "@/lib/rsvp-questions";
@@ -740,6 +741,9 @@ export function demoEventsForRegistry(today: string, registryId: string) {
       title: e.title,
       event_date: e.event_date,
       event_type: e.event_type,
+      theme_color: e.theme_color ?? null,
+      header_pattern: e.header_pattern ?? null,
+      icon: bandIcon(eventDesign(e.design), e.event_type),
       canManage: isDemoHost(e),
     }));
 }
