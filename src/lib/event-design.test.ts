@@ -14,6 +14,9 @@ import {
   EVENT_ICONS,
   eventPatternsFor,
   hasSectionSurface,
+  PHOTO_BEHIND_OPACITY,
+  photoPlacement,
+  sectionOpacity,
   INVITATION_STYLES,
   matchingStyle,
   readTitleFont,
@@ -276,4 +279,39 @@ test("the sections' layout and border are saved only when they differ", () => {
 test("sections take the host's look only on a background", () => {
   assert.equal(hasSectionSurface(eventDesign(null)), false);
   assert.equal(hasSectionSurface(eventDesign({ backdrop: "sage" })), true);
+});
+
+test("the photo goes on top unless the host picks another place", () => {
+  assert.equal(eventDesign(null).photoPlacement, "top");
+  assert.equal(eventDesign({ photo_placement: "behind" }).photoPlacement, "behind");
+  assert.equal(eventDesign({ photo_placement: "frame" }).photoPlacement, "frame");
+  // A place a newer version saved falls back to the top.
+  assert.equal(eventDesign({ photo_placement: "corner" }).photoPlacement, "top");
+  assert.equal(storedDesign({ ...DEFAULT_DESIGN, photoPlacement: "top" }), null);
+  assert.deepEqual(storedDesign({ ...DEFAULT_DESIGN, photoPlacement: "frame" }), { photo_placement: "frame" });
+  assert.deepEqual(readEventDesign(JSON.stringify({ photo_placement: "behind" })), { photo_placement: "behind" });
+});
+
+test("the photo's place only counts with a photo", () => {
+  const behind = eventDesign({ photo_placement: "behind" });
+  assert.equal(photoPlacement(behind, null), null);
+  assert.equal(photoPlacement(behind, "https://example.com/a.jpg"), "behind");
+  assert.equal(photoPlacement(eventDesign(null), "https://example.com/a.jpg"), "top");
+});
+
+test("a photo behind the invitation gives the sections a solid fill", () => {
+  const photo = "https://example.com/a.jpg";
+  const behind = eventDesign({ photo_placement: "behind" });
+  assert.equal(hasSectionSurface(behind, photo), true);
+  assert.equal(hasSectionSurface(behind, null), false);
+  assert.equal(hasSectionSurface(eventDesign({ photo_placement: "frame" }), photo), false);
+  assert.equal(sectionOpacity(behind, photo), PHOTO_BEHIND_OPACITY);
+  assert.equal(sectionOpacity({ ...behind, sectionOpacity: 100 }, photo), 100);
+  assert.equal(sectionOpacity(behind, null), behind.sectionOpacity);
+});
+
+test("changing another choice keeps the photo's place", () => {
+  const saved = { photo_placement: "behind", frame: "line" };
+  assert.deepEqual(designToSend(saved, { ...eventDesign(saved), frame: "dashed" }), { photo_placement: "behind", frame: "dashed" });
+  assert.deepEqual(designToSend(saved, { ...eventDesign(saved), photoPlacement: "top" }), { frame: "line" });
 });

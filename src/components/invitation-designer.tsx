@@ -10,6 +10,8 @@ import {
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
   EVENT_ICONS,
+  PHOTO_BEHIND_OPACITY,
+  PHOTO_PLACEMENTS,
   SECTION_BORDERS,
   SECTION_LAYOUTS,
   SECTION_OPACITY_STEP,
@@ -18,13 +20,17 @@ import {
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
+  hasSectionSurface,
   matchingStyle,
+  photoPlacement,
+  sectionOpacity,
   stylesFor,
   styleLook,
   titleFont,
   withStyle,
   type EventDesign,
   type InvitationStyle,
+  type PhotoPlacement,
 } from "@/lib/event-design";
 import { BACKDROP_FILL, backdropVars } from "@/lib/invitation-style";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
@@ -36,6 +42,7 @@ import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { eventTheme, type EventType } from "@/lib/events";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ThemeColorField } from "@/components/theme-color-field";
+import { PhotoPlacementField } from "@/components/photo-placement-field";
 import { cx } from "@/lib/utils/cx";
 
 /**
@@ -107,8 +114,8 @@ function WordChoice({
 
 /**
  * The photo, first in the designer: a button to add one, or the photo with
- * Change and Remove. A photo is the top of the invitation, in place of the
- * designed cover.
+ * Change and Remove. Where it goes (on top, behind it all or in a frame) is
+ * picked under it, in the Cover row.
  */
 function PhotoSlot({
   picture,
@@ -138,7 +145,7 @@ function PhotoSlot({
         </span>
         <span className="flex flex-col">
           <span className="font-semibold text-primary">Add a photo</span>
-          <span className="text-sm text-tertiary">Optional. It goes at the top.</span>
+          <span className="text-sm text-tertiary">Optional</span>
         </span>
       </button>
     );
@@ -148,7 +155,7 @@ function PhotoSlot({
       {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture */}
       <img src={picture} alt="Your photo" className="h-16 w-auto max-w-24 shrink-0 rounded-lg object-cover ring-1 ring-black/5" />
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-sm text-secondary">Your photo is the top of the invitation.</p>
+        <p className="text-sm text-secondary">Your photo</p>
         <div className="flex gap-3">
           <button type="button" onClick={onAdd} className={link}>
             <ImagePlus aria-hidden="true" className="size-4" />
@@ -166,14 +173,17 @@ function PhotoSlot({
 
 /**
  * One ready-made look, drawn small: the top in its color and pattern with the
- * event's name in its font, on its background. With a photo, the photo on
- * its background instead, since the photo takes the top's place.
+ * event's name in its font, on its background. With a photo, it follows
+ * where the photo goes: on top, the photo on its background in place of the
+ * top; behind it all, the photo with the name on it; in a frame, the top
+ * with the photo in a circle.
  */
 function LookTile({
   style,
   eventType,
   title,
   picture,
+  placement,
   selected,
   onPick,
 }: {
@@ -181,6 +191,8 @@ function LookTile({
   eventType: EventType;
   title: string;
   picture: string | null;
+  /** Where the photo goes (photoPlacement), or null without one. */
+  placement: PhotoPlacement | null;
   selected: boolean;
   onPick: () => void;
 }) {
@@ -200,14 +212,26 @@ function LookTile({
         className={cx(
           "relative block w-full overflow-hidden rounded-xl ring-1 transition group-focus-visible:ring-2 group-focus-visible:ring-brand-solid",
           selected ? "ring-2 ring-brand-solid" : "ring-secondary group-hover:ring-primary",
-          backdrop ? cx(BACKDROP_FILL, "p-1.5") : picture ? "bg-secondary p-1.5" : "",
+          placement === "behind" ? "" : backdrop ? cx(BACKDROP_FILL, "p-1.5") : placement === "top" ? "bg-secondary p-1.5" : "",
         )}
-        style={backdrop ? backdropVars(backdrop) : undefined}
+        style={backdrop && placement !== "behind" ? backdropVars(backdrop) : undefined}
       >
-        {picture ? (
+        {placement === "behind" ? (
+          <span className="relative flex h-20 items-center justify-center overflow-hidden px-2">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture */}
+            <img src={picture!} alt="" className="absolute inset-0 size-full object-cover" />
+            <span aria-hidden="true" className="absolute inset-0 bg-black/40" />
+            <span
+              className="relative line-clamp-2 transform-gpu text-center text-base leading-tight font-semibold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]"
+              style={titleFontStyle(style.font)}
+            >
+              {name}
+            </span>
+          </span>
+        ) : placement === "top" ? (
           <span className="flex h-20 flex-col items-center justify-center gap-1">
             {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture */}
-            <img src={picture} alt="" className="h-11 w-auto max-w-full rounded-md object-cover" />
+            <img src={picture!} alt="" className="h-11 w-auto max-w-full rounded-md object-cover" />
             <span className="max-w-full truncate px-1 text-sm font-semibold text-primary" style={titleFontStyle(style.font)}>
               {name}
             </span>
@@ -218,11 +242,20 @@ function LookTile({
             style={hostColorVars(themeColors(style.color))}
           >
             {pattern && <span aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
-            <span
-              className="relative line-clamp-2 transform-gpu text-center text-base leading-tight font-semibold text-primary"
-              style={titleFontStyle(style.font)}
-            >
-              {name}
+            <span className="relative flex min-w-0 flex-col items-center gap-1">
+              {placement === "frame" && (
+                // eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture
+                <img src={picture!} alt="" className="size-8 rounded-full object-cover ring-2 ring-white dark:ring-gray-900" />
+              )}
+              <span
+                className={cx(
+                  "transform-gpu text-center leading-tight font-semibold text-primary",
+                  placement === "frame" ? "line-clamp-1 text-sm" : "line-clamp-2 text-base",
+                )}
+                style={titleFontStyle(style.font)}
+              >
+                {name}
+              </span>
             </span>
           </span>
         )}
@@ -368,14 +401,21 @@ export function InvitationDesigner({
   const patternName = eventPattern(value.pattern || DEFAULT_EVENT_PATTERN).label;
   const backdropLabel = (id: string, label: string) => (id === "match" ? (picture ? "Match color" : "Match cover") : label);
   const backdrop = BACKDROPS.find((b) => b.id === design.backdrop) ?? BACKDROPS[0];
-  const onBackground = design.backdrop !== "none";
+  // Where the photo goes, or null without one. Behind it all there's no
+  // designed top, and the photo is the background. In a frame, the top stays.
+  const placement = photoPlacement(design, picture);
+  const designedTop = !picture || placement === "frame";
+  const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
+  const onBackground = hasSectionSurface(design, picture);
+  const fillPercent = sectionOpacity(design, picture);
   const summaries: Record<InvitationPart, string> = {
-    cover: picture ? "Your photo" : `${colorName} · ${patternName}`,
+    cover: picture ? `Your photo · ${placementLabel}` : `${colorName} · ${patternName}`,
     title: `${title.trim() || "Your event"} · ${titleFont(value.font).label}`,
     words: wordsSummary,
-    background: backdrop.id === "none" ? "None" : backdropLabel(backdrop.id, backdrop.label),
+    background:
+      placement === "behind" ? "Your photo" : backdrop.id === "none" ? "None" : backdropLabel(backdrop.id, backdrop.label),
     sections: onBackground
-      ? `${boxesLabel(design.sectionLayout)} · ${design.sectionOpacity}% fill`
+      ? `${boxesLabel(design.sectionLayout)} · ${fillPercent}% fill`
       : "Order and what shows",
   };
 
@@ -401,6 +441,7 @@ export function InvitationDesigner({
                 eventType={eventType}
                 title={title}
                 picture={picture}
+                placement={placement}
                 selected={chosenStyle?.id === style.id}
                 onPick={() => pick(style)}
               />
@@ -430,12 +471,20 @@ export function InvitationDesigner({
     cover: (
       <>
         {photo}
+        {picture && (
+          <PhotoPlacementField
+            label="Where it goes"
+            value={design.photoPlacement}
+            onChange={(photoPlacement) => set({ photoPlacement })}
+            picture={picture}
+          />
+        )}
         <ThemeColorField
           value={value.color}
           onChange={(next) => onChange({ ...value, color: next })}
-          hint={picture ? "For the gift lists, and a background that matches." : null}
+          hint={designedTop ? null : "For the gift lists, and a background that matches."}
         />
-        {!picture && (
+        {designedTop && (
           <>
             <ChoiceGroup label="Pattern" className="grid grid-cols-4 sm:grid-cols-6">
               {patterns.map((option) => {
@@ -457,7 +506,8 @@ export function InvitationDesigner({
                 );
               })}
             </ChoiceGroup>
-            <ChoiceGroup label="Icon">
+            {/* In a frame, the photo takes the icon's place. */}
+            {!picture && <ChoiceGroup label="Icon">
               {[{ id: "none", label: "None" }, ...EVENT_ICONS].map((option) => {
                 const selected = (iconId ?? "none") === option.id;
                 const OptionIcon = option.id === "none" ? Ban : eventIconComponent(option.id);
@@ -479,7 +529,7 @@ export function InvitationDesigner({
                   </button>
                 );
               })}
-            </ChoiceGroup>
+            </ChoiceGroup>}
             <ChoiceGroup label="Shape">
               {CARD_SHAPES.map((shape) => (
                 <WordChoice key={shape.id} selected={design.shape === shape.id} onPress={() => set({ shape: shape.id })}>
@@ -545,7 +595,9 @@ export function InvitationDesigner({
         </ChoiceGroup>
       </>
     ),
-    background: (
+    background: placement === "behind" ? (
+      <p className="text-sm text-tertiary">Your photo fills the background.</p>
+    ) : (
       <ChoiceGroup label="Background" className="grid grid-cols-4 sm:grid-cols-6">
         {BACKDROPS.map((option) => {
           const selected = design.backdrop === option.id;
@@ -602,15 +654,16 @@ export function InvitationDesigner({
                 <label htmlFor="invitation-opacity" className="text-sm font-medium text-secondary">
                   Fill
                 </label>
-                <span className="text-sm text-tertiary tabular-nums">{design.sectionOpacity}%</span>
+                <span className="text-sm text-tertiary tabular-nums">{fillPercent}%</span>
               </div>
+              {/* On a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
               <input
                 id="invitation-opacity"
                 type="range"
-                min={0}
+                min={placement === "behind" ? PHOTO_BEHIND_OPACITY : 0}
                 max={100}
                 step={SECTION_OPACITY_STEP}
-                value={design.sectionOpacity}
+                value={fillPercent}
                 onChange={(event) => set({ sectionOpacity: Number(event.target.value) })}
                 className="h-11 w-full cursor-pointer accent-brand-600 dark:accent-brand-300"
               />

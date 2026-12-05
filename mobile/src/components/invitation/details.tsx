@@ -9,7 +9,7 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
-import { bandIcon, eventDesign, eventPattern } from "@shared/event-design";
+import { bandIcon, eventDesign, eventPattern, photoPlacement } from "@shared/event-design";
 import { videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
@@ -20,7 +20,7 @@ import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { bodyFontStyle, titleFontStyle } from "@/lib/title-fonts";
 
-import { BandCard } from "./band-card";
+import { BandCard, BandPhoto } from "./band-card";
 import { eventIconName } from "./event-icon";
 import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
@@ -106,10 +106,21 @@ function formatPosted(iso: string, timeZone: string | null) {
   }
 }
 
+// White words on a photo behind the invitation get a shadow, so they read on a busy photo.
+const ON_PHOTO = {
+  color: "#FFFFFF",
+  textShadowColor: "rgba(0, 0, 0, 0.5)",
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 8,
+} as const;
+
 /**
  * The picture, or a band in the event's color. Without a picture the band is
  * the invitation: its icon, its name, who's hosting, the countdown
- * and the RSVP button.
+ * and the RSVP button. Where the host's photo goes (photo_placement in
+ * src/lib/event-design.ts): on top, in place of the band; behind it all,
+ * with the name and date in white on it (PhotoBehind in ./invitation-body.tsx
+ * draws the photo); or in a frame, in a circle on the band in place of the icon.
  */
 export function InvitationHero({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const theme = useTheme();
@@ -119,11 +130,57 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   const design = eventDesign(event.design);
   const bodyStyle = bodyFontStyle(design.bodyFont);
   const iconId = bandIcon(design, event.event_type);
-  if (event.image_url) {
+  const placement = photoPlacement(design, event.image_url);
+  if (placement === "behind") {
+    const time = formatEventTime(event);
+    return (
+      <PartOutline part="cover">
+        <View style={[styles.band, { paddingHorizontal: spacing.sm }]}>
+          {/* A soft dark glow behind the words, so they read on a bright photo and the rest of it stays bright. */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 32,
+              bottom: 32,
+              left: 24,
+              right: 24,
+              borderRadius: 999,
+              backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)",
+              boxShadow: `0 0 48px 32px ${theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)"}`,
+            }}
+          />
+          <PartOutline part="title">
+            <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, ON_PHOTO, fontStyle]}>
+              {event.title}
+            </Text>
+          </PartOutline>
+          {event.event_date ? (
+            <View>
+              <Text variant="headline" style={[{ textAlign: "center" }, ON_PHOTO]}>
+                {formatEventDate(event.event_date)}
+              </Text>
+              {time ? <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO]}>{time}</Text> : null}
+            </View>
+          ) : null}
+          {event.hosted_by ? (
+            <PartOutline part="words">
+              <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO, bodyStyle]}>
+                Hosted by {event.hosted_by}
+              </Text>
+            </PartOutline>
+          ) : null}
+          <View style={{ height: spacing.xs }} />
+          <TopActions top={top} centered />
+        </View>
+      </PartOutline>
+    );
+  }
+  if (placement === "top") {
     return (
       <PartOutline part="cover">
         <Image
-          source={{ uri: event.image_url }}
+          source={{ uri: event.image_url! }}
           style={{ width: "100%", aspectRatio: 4 / 5, borderRadius: radius.lg }}
           contentFit="contain"
           accessibilityLabel={`${event.title} invitation`}
@@ -134,7 +191,9 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   return (
     <PartOutline part="cover">
       <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
-        {iconId ? (
+        {placement === "frame" ? (
+          <BandPhoto uri={event.image_url!} label={`${event.title} photo`} />
+        ) : iconId ? (
           <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
             <Icon name={eventIconName(iconId)} size={28} color={colors.ink} />
           </View>
@@ -167,12 +226,15 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
   const { event } = page;
   const cancelled = Boolean(event.cancelled_at);
   const fontStyle = titleFontStyle(event.title_font);
-  const bodyStyle = bodyFontStyle(eventDesign(event.design).bodyFont);
-  if (!cancelled && !event.image_url) return null;
+  const design = eventDesign(event.design);
+  const bodyStyle = bodyFontStyle(design.bodyFont);
+  // Only a photo on top leaves the title for under it. The band, or the words on a photo behind, show it otherwise.
+  const photoOnTop = photoPlacement(design, event.image_url) === "top";
+  if (!cancelled && !photoOnTop) return null;
   return (
     <View style={{ gap: spacing.xl }}>
       {cancelled ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
-      {event.image_url ? (
+      {photoOnTop ? (
         <View style={{ gap: spacing.xs }}>
           <PartOutline part="title">
             <Text variant="display" accessibilityRole="header" style={fontStyle}>
