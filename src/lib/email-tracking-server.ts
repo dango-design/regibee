@@ -82,6 +82,10 @@ async function addressesFor(change: DeliveryChange): Promise<TrackedAddress[]> {
  */
 export async function recordDelivery(change: DeliveryChange): Promise<void> {
   const addresses = await addressesFor(change);
+  // The send's history counts the guest once, whichever of their addresses it was.
+  if (change.kind === "invitation" && change.sendId && addresses.length > 0) {
+    await recordSendDelivery(change.sendId, change.guestId, change.status, change.at);
+  }
   for (const address of addresses) {
     if (change.status === "opened") {
       await recordEmailOpen(address.id, change.at, address.table);
@@ -112,4 +116,49 @@ export async function recordDelivery(change: DeliveryChange): Promise<void> {
     const { error } = await query;
     if (error) console.error("[email] Failed to record a delivery event:", error.message);
   }
+}
+
+/**
+ * Records how a send's email to a guest went, in event_send_guests
+ * (src/lib/event-sends.ts). The first delivery and open count; a bounce
+ * clears the delivery and a delivery clears the bounce, as on the guest.
+ */
+export async function recordSendDelivery(
+  sendId: string,
+  guestId: string,
+  status: "delivered" | "bounced" | "opened",
+  at = new Date().toISOString(),
+): Promise<void> {
+  let query;
+  if (status === "opened") {
+    query = supabaseAdmin
+      .from("event_send_guests")
+      .update({ opened_at: at })
+      .eq("send_id", sendId)
+      .eq("guest_id", guestId)
+      .is("opened_at", null);
+  } else if (status === "delivered") {
+    query = supabaseAdmin
+      .from("event_send_guests")
+      .update({ delivered_at: at, bounced_at: null })
+      .eq("send_id", sendId)
+      .eq("guest_id", guestId);
+  } else {
+    query = supabaseAdmin
+      .from("event_send_guests")
+      .update({ bounced_at: at, delivered_at: null })
+      .eq("send_id", sendId)
+      .eq("guest_id", guestId);
+  }
+  const { error } = await query;
+  if (error) console.error("[email] Failed to record a send's delivery:", error.message);
+}
+
+/**
+ * Records an open from the image in a send's email. The id is the guest's,
+ * or a copy's to a family person's own address, which counts for its family.
+ */
+export async function recordSendOpen(sendId: string, id: string, at = new Date().toISOString()): Promise<void> {
+  const { data: copy } = await supabaseAdmin.from("event_guest_emails").select("guest_id").eq("id", id).maybeSingle();
+  await recordSendDelivery(sendId, (copy?.guest_id as string | undefined) ?? id, "opened", at);
 }

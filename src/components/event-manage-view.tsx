@@ -32,6 +32,7 @@ import { ExchangeManager } from "@/components/exchange-manager";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { SignupSheetManager, SignupSheetStarter } from "@/components/signup-sheet-manager";
 import { GuestMessages } from "@/components/guest-messages";
+import { EventOutbox } from "@/components/event-outbox";
 import { EventComments } from "@/components/event-comments";
 import { EventCancelledBanner } from "@/components/event-cancelled-banner";
 import { EventHostBand } from "@/components/event-host-band";
@@ -142,10 +143,22 @@ export function EventManageView({
         hostedBy={event.hosted_by}
         tags={data.tags ?? []}
         readOnly={viewOnly}
+        sendSetup={readOnly ? undefined : data.sendSetup}
+        sends={data.sends}
       />
     ),
     messages: (
-      <div className="max-w-2xl">
+      <div className="flex max-w-2xl flex-col gap-4">
+        {data.sendSetup && (
+          <EventOutbox
+            eventId={event.id}
+            sends={data.sends ?? []}
+            guests={guests}
+            setup={data.sendSetup}
+            replyToEmail={data.replyToEmail}
+            readOnly={viewOnly || readOnly}
+          />
+        )}
         <ReadOnly on={viewOnly}>
           <GuestMessages
             eventId={event.id}

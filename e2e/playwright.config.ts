@@ -46,6 +46,8 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_ANON_KEY: supabase.anonKey,
       SUPABASE_SERVICE_ROLE_KEY: supabase.serviceRoleKey,
       EMAIL_TRANSPORT: "mailpit",
+      // A send to go now waits this long for Undo (src/lib/send-undo.ts).
+      NEXT_PUBLIC_SEND_UNDO_SECONDS: "1",
       MAILPIT_URL: supabase.mailpitUrl,
       CRON_SECRET,
       // Lets tests call Resend's webhook route, signed (src/app/api/webhooks/resend/route.ts).

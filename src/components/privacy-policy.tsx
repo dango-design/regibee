@@ -285,7 +285,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 it can show as opened before the guest reads it. Our email provider tells us whether each one was
                 delivered or bounced. For every email we send your guests, we count bounces, and after an
                 address bounces twice in a row we stop emailing it, unless you choose to keep trying. We do the same
-                for each address you add for a person in a family.
+                for each address you add for a person in a family. We keep each invitation, save the date and
+                reminder you send, with its words, who it went to and whether each email was delivered or opened,
+                so you and your co-hosts can see them on the event&apos;s page.
               </li>
               <li>
                 You can tag guests, such as &ldquo;Family&rdquo; or &ldquo;Kids table&rdquo;, to sort the guest list

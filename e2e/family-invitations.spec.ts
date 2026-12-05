@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { linkIn, waitForEmail } from "./mailbox";
 
 test("a host invites a family as one, and the family picks who's coming", async ({ page, browser }) => {
@@ -154,9 +154,9 @@ test("a person in a family with their own email gets their own copy of the invit
   expect(copies).toEqual([{ member_id: "m2", email: luis }]);
 
   // One send, two emails: the family's address and Luis's, each with the family's one link.
-  await page.getByRole("button", { name: "Send invitations" }).click();
-  await expect(page.getByText("Email the invitation to 1 guest now?")).toBeVisible();
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const composer = await openComposer(page, "Send invitations");
+  await expect(composer.getByText("1 guest gets this (2 emails with family copies).")).toBeVisible();
+  await sendFromComposer(page);
   const toFamily = await waitForEmail(garcias, `You're invited: ${title}`);
   const toLuis = await waitForEmail(luis, `You're invited: ${title}`);
   const rsvp = new RegExp(`/e/${event.slug}\\?g=${guest!.token}`);

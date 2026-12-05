@@ -1,0 +1,470 @@
+// Server-only: sending a host's emails to the guests they picked
+// (src/lib/event-sends.ts says what a send is).
+//
+// A send is saved first, in event_sends, and delivered by deliverSend. A send
+// to go now waits UNDO_SECONDS, so the host can undo it: the page calls
+// deliverEventSend once the wait is over, and the hourly cron job
+// (processDueSends) delivers anything still waiting, such as a send whose
+// page was closed, and every scheduled send. deliverSend claims the row
+// before it emails anyone, so two of them can't send it twice.
+
+import { createHash } from "node:crypto";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { getEventGuests, getEventRegistries, getGiftExchange, getSignupSheet } from "@/lib/events-server";
+import { sendEventInvitations } from "@/lib/email";
+import { withCopies } from "@/lib/family-emails-server";
+import { addressCount, fitAddresses } from "@/lib/family-emails";
+import { withStopped } from "@/lib/email-bounces";
+import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
+import { partlySentMessage } from "@/lib/account-levels";
+import { track } from "@/lib/analytics-server";
+import { usuallyHasGifts } from "@/lib/occasions";
+import { storedMembers } from "@/lib/households";
+import {
+  cleanSendContent,
+  isSendKind,
+  sendAudience,
+  type EventSendSummary,
+  type SendContent,
+  type SendContext,
+  type SendKind,
+  type SendStatus,
+} from "@/lib/event-sends";
+import { exchangeKind, type EventDetails, type GiftExchange } from "@/lib/events";
+
+function siteUrl() {
+  return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+}
+
+/** A row of event_sends. */
+export interface SendRow {
+  id: string;
+  event_id: string;
+  kind: SendKind;
+  status: SendStatus;
+  content: unknown;
+  guest_ids: string[];
+  send_at: string | null;
+  sent_at: string | null;
+  sent_count: number;
+  email_count: number;
+  error: string | null;
+  automatic: boolean;
+  created_by: string | null;
+  created_at: string;
+}
+
+const SEND_COLUMNS =
+  "id, event_id, kind, status, content, guest_ids, send_at, sent_at, sent_count, email_count, error, automatic, created_by, created_at";
+
+/** What the event has, for the composer's choices and defaults. */
+export function sendContextFor(
+  event: Pick<EventDetails, "message" | "image_url" | "rsvp_by" | "gift_note" | "event_type">,
+  extras: { registries: number; signup: boolean; exchange: Pick<GiftExchange, "kind"> | null },
+): SendContext {
+  return {
+    message: event.message ?? null,
+    hasPicture: Boolean(event.image_url),
+    hasReplyBy: Boolean(event.rsvp_by),
+    // When everyone gives everyone, the lists are everyone's wishlists, which
+    // the exchange line covers, as on the invitation (no gift row there either).
+    hasGifts: exchangeKind(extras.exchange) !== "everyone" && (extras.registries > 0 || Boolean(event.gift_note?.trim())),
+    giftsByDefault: usuallyHasGifts(event.event_type),
+    hasExtras: extras.signup || Boolean(extras.exchange),
+  };
+}
+
+/**
+ * The address of the invitation's design as a picture, for the email
+ * (src/app/api/event-card/[file]/route.tsx). It names the event's id, not
+ * its link, since image proxies log the addresses they load. `v` changes
+ * with the design, so email apps and the CDN never show an old one.
+ */
+export function designCardUrl(
+  event: Pick<EventDetails, "id" | "title" | "hosted_by" | "event_type" | "theme_color" | "header_pattern" | "title_font" | "design">,
+): string {
+  const version = createHash("sha1")
+    .update(
+      JSON.stringify([
+        event.title,
+        event.hosted_by,
+        event.event_type,
+        event.theme_color ?? null,
+        event.header_pattern ?? null,
+        event.title_font ?? null,
+        event.design ?? null,
+      ]),
+    )
+    .digest("hex")
+    .slice(0, 12);
+  return `${siteUrl()}/api/event-card/${event.id}.png?v=${version}`;
+}
+
+/** The host's name on the email: "Hosted by", or the sender's own name. */
+export async function senderName(event: Pick<EventDetails, "hosted_by" | "owner_id">, userId: string | null): Promise<string> {
+  if (event.hosted_by) return event.hosted_by;
+  const { data } = await supabaseAdmin
+    .from("profiles")
+    .select("full_name")
+    .eq("id", userId ?? event.owner_id)
+    .maybeSingle();
+  return (data?.full_name as string | undefined)?.trim() || "Your host";
+}
+
+async function emailOf(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
+  return data.user?.email ?? null;
+}
+
+/** The event's gift lists and note, for the email's gifts line. */
+async function giftsFor(event: EventDetails): Promise<{ titles: string[]; note: string | null }> {
+  const registries = await getEventRegistries(event.id);
+  return { titles: registries.map((r) => r.title), note: event.gift_note ?? null };
+}
+
+/** The latest content a host chose for this kind of send, so a late guest gets the same email. */
+export async function latestSendContent(eventId: string, kind: SendKind): Promise<unknown | null> {
+  const { data } = await supabaseAdmin
+    .from("event_sends")
+    .select("content")
+    .eq("event_id", eventId)
+    .eq("kind", kind)
+    .eq("status", "sent")
+    .eq("automatic", false)
+    .order("sent_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.content ?? null;
+}
+
+export interface SendResult {
+  /** Guests the send reached. */
+  sent: number;
+  emails: number;
+  error: string | null;
+}
+
+/**
+ * Emails one send to the guests it names, as it's saved, and records what
+ * happened: on the guests (invited_at, save_the_date_at or reminded_at), in
+ * event_send_guests, and on the send. `reserve` counts the emails against the
+ * sender's daily allowance; the automatic reminder doesn't (see "Account
+ * levels" in CLAUDE.md).
+ */
+async function runSend(
+  event: EventDetails,
+  send: Pick<SendRow, "id" | "kind" | "content" | "guest_ids" | "created_by">,
+  { reserve = true, replyTo }: { reserve?: boolean; replyTo?: string | null } = {},
+): Promise<SendResult> {
+  const now = new Date();
+  const picked = new Set(send.guest_ids);
+  const guests = withStopped(
+    (await getEventGuests(event.id)).filter((g) => picked.has(g.id)),
+    event,
+  );
+  const audience = sendAudience(send.kind, guests, now.getTime()).send.filter(
+    (g): g is typeof g & { email: string } => Boolean(g.email),
+  );
+  if (audience.length === 0) return { sent: 0, emails: 0, error: "There was no one to email." };
+
+  const recipients = await withCopies(event, audience);
+  const userId = send.created_by ?? event.owner_id;
+  const reservation = reserve
+    ? await reserveEmails(userId, send.kind === "reminder" ? "reminder" : "invitation", addressCount(recipients))
+    : null;
+  if (reservation && reservation.granted === 0) return { sent: 0, emails: 0, error: noEmailsMessage(reservation) };
+
+  const [exchange, signups, gifts, hostName, reply] = await Promise.all([
+    getGiftExchange(event.id),
+    getSignupSheet(event.id),
+    giftsFor(event),
+    senderName(event, send.created_by),
+    replyTo !== undefined ? Promise.resolve(replyTo) : emailOf(userId),
+  ]);
+  const context = sendContextFor(event, {
+    registries: gifts.titles.length,
+    signup: Boolean(signups),
+    exchange: exchange as GiftExchange | null,
+  });
+  const content = cleanSendContent(send.content, send.kind, context);
+  const { sentTokens, emails, error } = await sendEventInvitations({
+    event,
+    exchange: exchange as GiftExchange | null,
+    signupTitle: signups?.sheet.title ?? null,
+    hostName,
+    replyTo: reply,
+    guests: (reservation ? fitAddresses(recipients, reservation.granted) : recipients).map((g) => ({
+      ...g,
+      members: storedMembers(g.members),
+    })),
+    send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts },
+  });
+  if (reservation) await settleEmails(reservation, emails);
+
+  const sentTokenSet = new Set(sentTokens);
+  const reached = recipients.filter((g) => sentTokenSet.has(g.token));
+  if (reached.length > 0) {
+    const at = now.toISOString();
+    const column =
+      send.kind === "invitation" ? "invited_at" : send.kind === "save_the_date" ? "save_the_date_at" : "reminded_at";
+    // A new email clears an old bounce. Resend's webhook says how this one went.
+    await supabaseAdmin
+      .from("event_guests")
+      .update({ [column]: at, email_bounced_at: null })
+      .eq("event_id", event.id)
+      .in("id", reached.map((g) => g.id));
+    const { error: historyError } = await supabaseAdmin
+      .from("event_send_guests")
+      .upsert(reached.map((g) => ({ send_id: send.id, guest_id: g.id, event_id: event.id, sent_at: at })));
+    if (historyError) console.error("[sends] Failed to save who a send reached:", historyError.message);
+    if (send.kind !== "reminder" && send.created_by) {
+      track("event_invites_sent", { userId: send.created_by }, { count: reached.length });
+    }
+  }
+  return {
+    sent: reached.length,
+    emails,
+    error: error ?? partlySentMessage(reached.length, recipients.length),
+  };
+}
+
+/**
+ * Delivers a waiting send if it's due: claims it, emails it and saves what
+ * happened. Null when there's nothing to do: it isn't due yet, it was
+ * undone, or another run already has it.
+ */
+export async function deliverSend(sendId: string, now: Date = new Date()): Promise<SendResult | null> {
+  const { data: claimed } = await supabaseAdmin
+    .from("event_sends")
+    .update({ status: "sending", updated_at: now.toISOString() })
+    .eq("id", sendId)
+    .eq("status", "scheduled")
+    .lte("send_at", now.toISOString())
+    .select(SEND_COLUMNS)
+    .maybeSingle();
+  if (!claimed) return null;
+  const send = claimed as SendRow;
+
+  const { data: event } = await supabaseAdmin.from("events").select("*").eq("id", send.event_id).maybeSingle();
+  let result: SendResult;
+  if (!event) result = { sent: 0, emails: 0, error: "The event was deleted." };
+  else if ((event as EventDetails).cancelled_at) result = { sent: 0, emails: 0, error: "The event was cancelled." };
+  else {
+    try {
+      result = await runSend(event as EventDetails, send);
+    } catch (err) {
+      console.error("[sends] A send failed:", err);
+      result = { sent: 0, emails: 0, error: "Some emails didn't send. Try again in a few minutes." };
+    }
+  }
+  await supabaseAdmin
+    .from("event_sends")
+    .update({
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      sent_count: result.sent,
+      email_count: result.emails,
+      error: result.error,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", send.id);
+  return result;
+}
+
+/**
+ * Saves a send and delivers it at once, for the actions that send with no
+ * wait: older app builds' Send invitations and Remind, and a guest's own
+ * "Send invitation". It's in the Messages tab like any other.
+ */
+export async function sendRightAway(
+  event: EventDetails,
+  input: { kind: SendKind; content: unknown; guestIds: string[]; userId: string; replyTo: string | null },
+): Promise<SendResult> {
+  const now = new Date().toISOString();
+  const { data: row, error } = await supabaseAdmin
+    .from("event_sends")
+    .insert({
+      event_id: event.id,
+      kind: input.kind,
+      status: "sending",
+      content: input.content ?? {},
+      guest_ids: input.guestIds,
+      send_at: now,
+      created_by: input.userId,
+    })
+    .select(SEND_COLUMNS)
+    .single();
+  if (error || !row) {
+    console.error("[sends] Failed to save a send:", error?.message);
+    return { sent: 0, emails: 0, error: "Something went wrong. Try again." };
+  }
+  const send = row as SendRow;
+  let result: SendResult;
+  try {
+    result = await runSend(event, send, { replyTo: input.replyTo });
+  } catch (err) {
+    console.error("[sends] A send failed:", err);
+    result = { sent: 0, emails: 0, error: "Some emails didn't send. Try again in a few minutes." };
+  }
+  await supabaseAdmin
+    .from("event_sends")
+    .update({
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      sent_count: result.sent,
+      email_count: result.emails,
+      error: result.error,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", send.id);
+  return result;
+}
+
+/**
+ * The automatic reminder before the reply-by date, as a send: saved in the
+ * Messages tab as sent by Regibee, with the latest invitation's look. Its
+ * emails count against no allowance.
+ */
+export async function sendAutomaticReminder(
+  event: EventDetails,
+  guestIds: string[],
+  replyTo: string | null,
+): Promise<SendResult> {
+  const invitation = await latestSendContent(event.id, "invitation");
+  // The look carries over from the last invitation; the words are the reminder's.
+  const content =
+    invitation && typeof invitation === "object" ? { ...(invitation as Record<string, unknown>), subject: "", message: undefined } : {};
+  const now = new Date().toISOString();
+  const { data: row, error } = await supabaseAdmin
+    .from("event_sends")
+    .insert({
+      event_id: event.id,
+      kind: "reminder",
+      status: "sending",
+      content,
+      guest_ids: guestIds,
+      send_at: now,
+      automatic: true,
+      created_by: null,
+    })
+    .select(SEND_COLUMNS)
+    .single();
+  if (error || !row) {
+    console.error("[sends] Failed to save the automatic reminder:", error?.message);
+    return { sent: 0, emails: 0, error: "Couldn't save the send." };
+  }
+  const send = row as SendRow;
+  const result = await runSend(event, send, { reserve: false, replyTo });
+  await supabaseAdmin
+    .from("event_sends")
+    .update({
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      sent_count: result.sent,
+      email_count: result.emails,
+      error: result.sent > 0 ? result.error : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", send.id);
+  // A reminder that reached nobody isn't worth a line in the Messages tab.
+  if (result.sent === 0) await supabaseAdmin.from("event_sends").delete().eq("id", send.id);
+  return result;
+}
+
+/** Delivers every send that's due. The hourly cron job calls it. */
+export async function processDueSends(now: Date = new Date()): Promise<{ sends: number; emails: number }> {
+  const { data } = await supabaseAdmin
+    .from("event_sends")
+    .select("id")
+    .eq("status", "scheduled")
+    .lte("send_at", now.toISOString())
+    .order("send_at")
+    .limit(50);
+  const totals = { sends: 0, emails: 0 };
+  for (const { id } of (data || []) as { id: string }[]) {
+    const result = await deliverSend(id, now);
+    if (result) {
+      totals.sends += 1;
+      totals.emails += result.emails;
+    }
+  }
+  return totals;
+}
+
+/** The event's sends for the Messages tab, newest first, with how each one went. */
+export async function getEventSends(eventId: string, context: SendContext, limit = 30): Promise<EventSendSummary[]> {
+  const { data } = await supabaseAdmin
+    .from("event_sends")
+    .select(SEND_COLUMNS)
+    .eq("event_id", eventId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  const rows = ((data || []) as SendRow[]).filter((r) => isSendKind(r.kind));
+  const sentIds = rows.filter((r) => r.status === "sent").map((r) => r.id);
+  const counts = new Map<string, { delivered: number; opened: number; bounced: number }>();
+  if (sentIds.length > 0) {
+    const { data: history } = await supabaseAdmin
+      .from("event_send_guests")
+      .select("send_id, delivered_at, opened_at, bounced_at")
+      .in("send_id", sentIds);
+    for (const row of (history || []) as {
+      send_id: string;
+      delivered_at: string | null;
+      opened_at: string | null;
+      bounced_at: string | null;
+    }[]) {
+      const c = counts.get(row.send_id) ?? { delivered: 0, opened: 0, bounced: 0 };
+      if (row.delivered_at) c.delivered++;
+      if (row.opened_at) c.opened++;
+      if (row.bounced_at) c.bounced++;
+      counts.set(row.send_id, c);
+    }
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    status: r.status,
+    content: cleanSendContent(r.content, r.kind, context) as SendContent,
+    guestIds: r.guest_ids ?? [],
+    sendAt: r.send_at,
+    sentAt: r.sent_at,
+    createdAt: r.created_at,
+    sentCount: r.sent_count,
+    emailCount: r.email_count,
+    error: r.error,
+    automatic: r.automatic,
+    ...(counts.get(r.id) ?? { delivered: 0, opened: 0, bounced: 0 }),
+  }));
+}
+
+/** Reads one send of the event, or null. */
+export async function getSend(eventId: string, sendId: string): Promise<SendRow | null> {
+  const { data } = await supabaseAdmin
+    .from("event_sends")
+    .select(SEND_COLUMNS)
+    .eq("event_id", eventId)
+    .eq("id", sendId)
+    .maybeSingle();
+  return (data as SendRow | null) ?? null;
+}
+
+/** What the composer needs to know about the event: its choices, and what the email shows. */
+export async function loadSendContext(event: EventDetails): Promise<{
+  context: SendContext;
+  gifts: { titles: string[]; note: string | null };
+  exchange: GiftExchange | null;
+  signupTitle: string | null;
+}> {
+  const [exchange, signups, gifts] = await Promise.all([
+    getGiftExchange(event.id),
+    getSignupSheet(event.id),
+    giftsFor(event),
+  ]);
+  return {
+    context: sendContextFor(event, { registries: gifts.titles.length, signup: Boolean(signups), exchange: exchange as GiftExchange | null }),
+    gifts,
+    exchange: exchange as GiftExchange | null,
+    signupTitle: signups?.sheet.title ?? null,
+  };
+}

@@ -11,7 +11,7 @@ import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
 import { normalizeThemeColor } from "@/lib/event-colors";
 import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
-import { notEnoughLeftMessage, partlySentMessage } from "@/lib/account-levels";
+import { notEnoughLeftMessage } from "@/lib/account-levels";
 import {
   canManageRegistry,
   getEventForEditor,
@@ -27,6 +27,8 @@ import {
 } from "@/lib/events-server";
 import { copySignupSheet, insertSignupSheet } from "@/lib/signups-server";
 import { track } from "@/lib/analytics-server";
+import { sendAudience } from "@/lib/event-sends";
+import { latestSendContent, sendRightAway } from "@/lib/event-sends-server";
 import {
   MAX_CLAIM_NOTE_LENGTH,
   claimsByGuest,
@@ -112,7 +114,6 @@ import {
   rsvpHeadline,
   sendEventCancelledEmails,
   sendEventChangeEmails,
-  sendEventInvitations,
 } from "@/lib/email";
 import { sendPush } from "@/lib/push-server";
 import {
@@ -1711,78 +1712,55 @@ async function hostNameFor(event: EventDetails, userId: string): Promise<string>
 }
 
 /**
- * Emails invitations. With guest ids, to those guests (sending again to any
- * already invited). Without, to every guest with an email address who hasn't
- * been invited or replied yet. People who RSVPed from the event link have
- * replied, so they're left out.
+ * Emails invitations, right away. With guest ids, to those guests (sending
+ * again to any already invited). Without, to every guest with an email
+ * address who hasn't been invited or replied yet. People who RSVPed from the
+ * event link have replied, so they're left out, and so are guests invited in
+ * person or by mail. It's saved as a send (src/lib/event-sends.ts), with the
+ * look and words of the event's latest invitation, so a guest added late gets
+ * the same email. The website's composer uses sendEventEmail instead; a
+ * guest's own "Send invitation" and older app builds use this.
  */
 export async function sendEventInvites(eventId: string, guestIds?: string[]): Promise<Result<{ sent: number }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
 
-  const guests = await getEventGuests(eventId);
+  const guests = withStopped(await getEventGuests(eventId), access.event);
   const chosen = guestIds ? new Set(guestIds) : null;
-  const addressed = guests.filter(
-    (g) => g.email && (chosen ? chosen.has(g.id) : !g.invited_at && g.rsvp_status === "pending"),
-  ) as (typeof guests[number] & { email: string })[];
-  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
-  // A family's people with their own address get a copy (src/lib/family-emails.ts).
-  const recipients = await withCopies(
-    access.event,
-    addressed.filter((g) => !emailStopped(g, access.event)),
+  const picked = guests.filter((g) =>
+    chosen ? chosen.has(g.id) : !g.invited_at && !g.invite_method && g.rsvp_status === "pending",
   );
-  if (recipients.length === 0) {
+  const audience = sendAudience("invitation", picked);
+  if (audience.send.length === 0) {
+    const stopped = audience.skipped.stopped;
     return {
       error:
-        addressed.length > 0
-          ? addressed.length === 1
+        stopped > 0
+          ? stopped === 1
             ? "That email bounced twice, so Regibee stopped sending to it. Check the address."
             : "Those emails bounced twice, so Regibee stopped sending to them. Check the addresses."
           : "There's no one to send it to. Add guests with email addresses.",
     };
   }
 
-  // As many as today's email limit allows. The rest stay uninvited, so the
-  // same button sends to them another day.
-  const reservation = await reserveEmails(access.user.id, "invitation", addressCount(recipients));
-  if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
-
-  const [exchange, hostName, signups] = await Promise.all([
-    getGiftExchange(eventId),
-    hostNameFor(access.event, access.user.id),
-    getSignupSheet(eventId),
-  ]);
-  const { sentTokens, emails, error } = await sendEventInvitations({
-    event: access.event,
-    exchange,
-    signupTitle: signups?.sheet.title ?? null,
-    hostName,
+  const result = await sendRightAway(access.event, {
+    kind: "invitation",
+    content: (await latestSendContent(eventId, "invitation")) ?? {},
+    guestIds: audience.send.map((g) => g.id),
+    userId: access.user.id,
     replyTo: access.user.email ?? null,
-    guests: fitAddresses(recipients, reservation.granted),
   });
-  await settleEmails(reservation, emails);
-
-  if (sentTokens.length > 0) {
-    track("event_invites_sent", { userId: access.user.id }, { count: sentTokens.length });
-    // A new email clears an old bounce. Resend's webhook says how this one went.
-    await supabaseAdmin
-      .from("event_guests")
-      .update({ invited_at: new Date().toISOString(), email_bounced_at: null })
-      .eq("event_id", eventId)
-      .in("token", sentTokens);
-    revalidateEvent(access.event);
-  }
-  if (error) return { error };
-  const limited = partlySentMessage(sentTokens.length, recipients.length);
-  if (limited) return { error: limited };
-  return { error: null, sent: sentTokens.length };
+  if (result.sent > 0) revalidateEvent(access.event);
+  if (result.error) return { error: result.error };
+  return { error: null, sent: result.sent };
 }
 
 /**
  * Emails a reminder to invited guests who haven't replied, at most once a day
  * each: the invitation again, with the host's own note on top when they wrote
- * one. Older app builds send no note.
+ * one. Older app builds send no note. Saved as a send, with the look of the
+ * event's latest invitation.
  */
 export async function sendEventReminders(
   eventId: string,
@@ -1795,48 +1773,22 @@ export async function sendEventReminders(
   const note = cleanReminderNote(input?.note);
   const guests = await getEventGuests(eventId);
   // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
-  const recipients = await withCopies(
-    access.event,
-    remindableGuests(guests, Date.now(), (g) => Boolean(g.email) && !emailStopped(g, access.event)) as (typeof guests[number] & {
-      email: string;
-    })[],
-  );
+  const recipients = remindableGuests(guests, Date.now(), (g) => Boolean(g.email) && !emailStopped(g, access.event));
   if (recipients.length === 0) {
     return { error: "Everyone invited has replied or got a reminder in the last day." };
   }
 
-  const reservation = await reserveEmails(access.user.id, "reminder", addressCount(recipients));
-  if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
-
-  const [exchange, hostName, signups] = await Promise.all([
-    getGiftExchange(eventId),
-    hostNameFor(access.event, access.user.id),
-    getSignupSheet(eventId),
-  ]);
-  const { sentTokens, emails, error } = await sendEventInvitations({
-    event: access.event,
-    exchange,
-    signupTitle: signups?.sheet.title ?? null,
-    hostName,
+  const look = await latestSendContent(eventId, "invitation");
+  const result = await sendRightAway(access.event, {
+    kind: "reminder",
+    content: { ...(look && typeof look === "object" ? look : {}), subject: "", message: note ?? "" },
+    guestIds: recipients.map((g) => g.id),
+    userId: access.user.id,
     replyTo: access.user.email ?? null,
-    guests: fitAddresses(recipients, reservation.granted),
-    reminder: true,
-    note,
   });
-  await settleEmails(reservation, emails);
-
-  if (sentTokens.length > 0) {
-    await supabaseAdmin
-      .from("event_guests")
-      .update({ reminded_at: new Date().toISOString(), email_bounced_at: null })
-      .eq("event_id", eventId)
-      .in("token", sentTokens);
-    revalidateEvent(access.event);
-  }
-  if (error) return { error };
-  const limited = partlySentMessage(sentTokens.length, recipients.length);
-  if (limited) return { error: limited };
-  return { error: null, sent: sentTokens.length };
+  if (result.sent > 0) revalidateEvent(access.event);
+  if (result.error) return { error: result.error };
+  return { error: null, sent: result.sent };
 }
 
 // ── RSVPs from guests ────────────────────────────────────────

@@ -13,7 +13,8 @@
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
-import { sendDayBeforeReminders, sendEventInvitations } from "@/lib/email";
+import { sendDayBeforeReminders } from "@/lib/email";
+import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
 import { withCopies } from "@/lib/family-emails-server";
 import { addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
@@ -143,39 +144,28 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
 
     const { data: guestRows } = await supabaseAdmin
       .from("event_guests")
-      .select("id, name, email, token, reminded_at")
+      .select("id, reminded_at")
       .eq("event_id", event.id)
       .eq("rsvp_status", "pending")
+      .is("invite_method", null)
       .not("invited_at", "is", null)
       .not("email", "is", null);
-    const guests = ((guestRows || []) as { id: string; name: string; email: string; token: string; reminded_at: string | null }[]).filter(
+    const guests = ((guestRows || []) as { id: string; reminded_at: string | null }[]).filter(
       (g) => !g.reminded_at || now.getTime() - Date.parse(g.reminded_at) >= RECENT_REMINDER_MS,
     );
     if (guests.length === 0) continue;
 
-    const [exchange, sheet, hostName, owner] = await Promise.all([
-      getGiftExchange(event.id),
-      getSignupSheet(event.id),
-      hostNameOf(event),
-      supabaseAdmin.auth.admin.getUserById(event.owner_id),
-    ]);
-    const { sentTokens } = await sendEventInvitations({
+    // Sent as a send, so it's in the host's Messages tab with the rest
+    // (src/lib/event-sends-server.ts).
+    const owner = await supabaseAdmin.auth.admin.getUserById(event.owner_id);
+    const sent = await sendAutomaticReminder(
       event,
-      exchange,
-      signupTitle: sheet?.sheet.title ?? null,
-      hostName,
-      replyTo: owner.data.user?.email ?? null,
-      guests: await withCopies(event, guests),
-      reminder: true,
-    });
-    if (sentTokens.length > 0) {
-      await supabaseAdmin
-        .from("event_guests")
-        .update({ reminded_at: now.toISOString(), email_bounced_at: null })
-        .eq("event_id", event.id)
-        .in("token", sentTokens);
+      guests.map((g) => g.id),
+      owner.data.user?.email ?? null,
+    );
+    if (sent.sent > 0) {
       result.events += 1;
-      result.emails += sentTokens.length;
+      result.emails += sent.emails;
     }
   }
   return result;

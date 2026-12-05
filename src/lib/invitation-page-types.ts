@@ -166,6 +166,12 @@ export interface InvitationRsvp {
   closed?: RsvpClosedReason | null;
   /** Spots left under the event's limit, or null when it has none. A "yes" past it goes on the waitlist. */
   spotsLeft?: number | null;
+  /**
+   * The guest on their own link has only a save the date so far
+   * (waitingForInvitation in src/lib/event-sends.ts): the page says the
+   * invitation is coming instead of asking for an RSVP. Missing from older servers.
+   */
+  waitingForInvitation?: boolean;
 }
 
 export interface InvitationPageData {

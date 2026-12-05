@@ -8,6 +8,7 @@ import {
   invitationTags,
   isForCurrentAddress,
   openPixelUrl,
+  sendIdFromPixel,
   withOpenPixel,
 } from "./email-tracking.ts";
 
@@ -137,4 +138,23 @@ test("an open of another guest email changes nothing, since only invitations car
 test("bareAddress takes the address out of a named one", () => {
   assert.equal(bareAddress('"Glinda" <Glinda@Example.com>'), "glinda@example.com");
   assert.equal(bareAddress(" a@b.com "), "a@b.com");
+});
+
+test("an email from a send names the send, in its tags and its image", () => {
+  const sendId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+  assert.deepEqual(invitationTags(guestId, undefined, sendId), [
+    { name: "kind", value: "invitation" },
+    { name: "guest_id", value: guestId },
+    { name: "send_id", value: sendId },
+  ]);
+  const change = deliveryChange(event("email.opened", { kind: "invitation", guest_id: guestId, send_id: sendId }));
+  assert.equal(change?.kind === "invitation" && change.sendId, sendId);
+  const plain = deliveryChange(event("email.opened", { kind: "invitation", guest_id: guestId, send_id: "x" }));
+  assert.equal(plain?.kind === "invitation" && "sendId" in plain, false);
+
+  const url = openPixelUrl("https://www.regibee.com", guestId, sendId);
+  assert.equal(url, `https://www.regibee.com/api/email/open/${guestId}.gif?s=${sendId}`);
+  assert.equal(sendIdFromPixel(url), sendId);
+  assert.equal(sendIdFromPixel(openPixelUrl("https://www.regibee.com", guestId)), null);
+  assert.equal(sendIdFromPixel(`/api/email/open/${guestId}.gif?s=nope`), null);
 });
