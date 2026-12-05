@@ -1007,7 +1007,7 @@ export function useSetPriceChecks(registryId: string) {
   );
 }
 
-/** "Done" on the review: the items keep what they show now. */
+/** "Looks good" on the review: the items keep what they show now. */
 export function useFinishDetailReview(registryId: string) {
   return useListChange<string[]>(
     () => registryId,
