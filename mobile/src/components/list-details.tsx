@@ -9,7 +9,7 @@
 // through the same server action.
 
 import { useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { DETAIL_FIELD_NAMES, detailReviewHeading, type DetailField, type ShownSide } from "@shared/item-details";
 import type { ListPageDetailChange, ListPageDetailReview, ListPageMissingDetails } from "@shared/list-page-types";
@@ -136,6 +136,9 @@ export function MissingDetailsNotice({ registryId, items }: { registryId: string
  * replaced another lists the new and the old as a choice of two. A value that
  * filled an empty field has a button to take it out. A replaced price has
  * "Don't check this price again", as on the website.
+ *
+ * Each pick shows at once and saves in the background, one save at a time in
+ * the order tapped, so the last tap is the one that sticks.
  */
 export function DetailReview({ registryId, reviews }: { registryId: string; reviews: ListPageDetailReview[] }) {
   const theme = useTheme();
@@ -143,26 +146,54 @@ export function DetailReview({ registryId, reviews }: { registryId: string; revi
   const finish = useFinishDetailReview(registryId);
   const priceChecks = useSetPriceChecks(registryId);
   const [showFilled, setShowFilled] = useState(false);
-  // "itemId:field" while one choice saves.
-  const [saving, setSaving] = useState<string | null>(null);
+  // What was picked here, by "itemId:field", and "Don't check this price
+  // again" by item, until the list catches up.
+  const [picked, setPicked] = useState<Record<string, ShownSide>>({});
+  const [checksOff, setChecksOff] = useState<Record<string, boolean>>({});
+  // The saves still to run, one after another.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // A new set of items starts with nothing picked here.
+  const itemsKey = reviews.map((r) => r.itemId).join(",");
+  const [pickedFor, setPickedFor] = useState(itemsKey);
+  if (pickedFor !== itemsKey) {
+    setPickedFor(itemsKey);
+    setPicked({});
+    setChecksOff({});
+  }
 
   if (reviews.length === 0) return null;
+
+  function enqueue(save: () => Promise<unknown>) {
+    const run = queue.current.then(save, save);
+    queue.current = run.catch(() => undefined);
+    return run;
+  }
 
   // An item with any replaced value goes in the main list, with all its changes.
   const replaced = reviews.filter((r) => r.changes.some((c) => c.before !== null));
   const filled = reviews.filter((r) => r.changes.every((c) => c.before === null));
-  const busy = saving !== null || finish.isPending || priceChecks.isPending;
+  const busy = finish.isPending;
 
   function pick(review: ListPageDetailReview, change: ListPageDetailChange, side: ShownSide) {
     const key = `${review.itemId}:${change.field}`;
-    setSaving(key);
-    choose.mutate(
-      { itemId: review.itemId, field: change.field, side },
-      {
-        onError: (e) => Alert.alert("Couldn't save that", errorMessage(e)),
-        onSettled: () => setSaving(null),
-      }
-    );
+    setPicked((current) => ({ ...current, [key]: side }));
+    enqueue(() => choose.mutateAsync({ itemId: review.itemId, field: change.field, side })).catch((e) => {
+      Alert.alert("Couldn't save that", errorMessage(e));
+      // Put back what the list shows, unless a later tap already changed it.
+      setPicked((current) => {
+        if (current[key] !== side) return current;
+        const { [key]: _dropped, ...rest } = current;
+        return rest;
+      });
+    });
+  }
+
+  function setChecks(review: ListPageDetailReview, off: boolean) {
+    setChecksOff((current) => ({ ...current, [review.itemId]: off }));
+    enqueue(() => priceChecks.mutateAsync({ itemId: review.itemId, on: !off })).catch((e) => {
+      Alert.alert("Couldn't save that", errorMessage(e));
+      setChecksOff((current) => (current[review.itemId] === off ? { ...current, [review.itemId]: !off } : current));
+    });
   }
 
   const card = (review: ListPageDetailReview, showTitle: boolean) => (
@@ -177,21 +208,16 @@ export function DetailReview({ registryId, reviews }: { registryId: string; revi
           <ChangeRow
             review={review}
             change={change}
-            saving={saving === `${review.itemId}:${change.field}`}
+            shown={picked[`${review.itemId}:${change.field}`] ?? change.shown}
             disabled={busy}
             onChoose={(side) => pick(review, change, side)}
           />
           {change.field === "price" && change.before !== null ? (
             <PriceChecksBox
               title={review.title}
-              off={review.priceChecksOff ?? false}
+              off={checksOff[review.itemId] ?? review.priceChecksOff ?? false}
               disabled={busy}
-              onChange={(off) =>
-                priceChecks.mutate(
-                  { itemId: review.itemId, on: !off },
-                  { onError: (e) => Alert.alert("Couldn't save that", errorMessage(e)) }
-                )
-              }
+              onChange={(off) => setChecks(review, off)}
             />
           ) : null}
         </View>
@@ -237,16 +263,16 @@ export function DetailReview({ registryId, reviews }: { registryId: string; revi
         </View>
       ) : null}
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, flexWrap: "wrap" }}>
+      <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
         <Button
-          title="Done"
+          title="Looks good"
           size="small"
           loading={finish.isPending}
           disabled={busy}
+          // Waits for any pick still saving, since a finished review can't be changed.
           onPress={() =>
-            finish.mutate(
-              reviews.map((r) => r.itemId),
-              { onError: (e) => Alert.alert("Couldn't save that", errorMessage(e)) }
+            enqueue(() => finish.mutateAsync(reviews.map((r) => r.itemId))).catch((e) =>
+              Alert.alert("Couldn't save that", errorMessage(e))
             )
           }
         />
@@ -321,13 +347,14 @@ function ShownValue({ field, value, faded }: { field: DetailField; value: string
 function ChangeRow({
   review,
   change,
-  saving,
+  shown,
   disabled,
   onChoose,
 }: {
   review: ListPageDetailReview;
   change: ListPageDetailChange;
-  saving: boolean;
+  /** What the item shows, counting a pick that's still saving. */
+  shown: ShownSide;
   disabled: boolean;
   onChoose: (side: ShownSide) => void;
 }) {
@@ -337,7 +364,7 @@ function ChangeRow({
 
   // Filled an empty field: it can be taken out, and added back.
   if (change.before === null) {
-    const showing = change.shown === "after";
+    const showing = shown === "after";
     return (
       <View style={{ gap: 4 }}>
         <Text variant="caption" tone="tertiary">
@@ -350,7 +377,6 @@ function ChangeRow({
             accessibilityLabel={showing ? `Take out the ${lowerName} of ${review.title}` : `Add back the ${lowerName} of ${review.title}`}
             size="small"
             variant="ghost"
-            loading={saving}
             disabled={disabled}
             onPress={() => onChoose(showing ? "before" : "after")}
           />
@@ -371,7 +397,7 @@ function ChangeRow({
         {name}
       </Text>
       {options.map((option) => {
-        const picked = change.shown === option.side;
+        const picked = shown === option.side;
         return (
           <Pressable
             key={option.side}
@@ -411,7 +437,6 @@ function ChangeRow({
               {option.label}
             </Text>
             <ShownValue field={change.field} value={option.value} />
-            {saving && picked ? <ActivityIndicator size="small" color={theme.textTertiary} /> : null}
           </Pressable>
         );
       })}

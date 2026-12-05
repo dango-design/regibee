@@ -21,6 +21,8 @@ export type SelectItemType = {
     avatarUrl?: string;
     isDisabled?: boolean;
     supportingText?: string;
+    /** A second line under the label, such as the kind of list. */
+    description?: string;
     icon?: FC | ReactNode;
 };
 
@@ -86,7 +88,12 @@ const SelectValue = ({ isOpen, isFocused, isDisabled, size, placeholder, placeho
                                 Icon
                             ) : null}
 
-                            {state.selectedItem ? (
+                            {state.selectedItem?.description ? (
+                                <section className="flex w-full min-w-0 flex-col truncate">
+                                    <p className="truncate text-md font-medium text-primary">{state.selectedItem.label}</p>
+                                    <p className="truncate text-sm text-tertiary">{state.selectedItem.description}</p>
+                                </section>
+                            ) : state.selectedItem ? (
                                 <section className="flex w-full gap-2 truncate">
                                     <p className="truncate text-md font-medium text-primary">{state.selectedItem?.label}</p>
                                     {state.selectedItem?.supportingText && <p className="text-md text-tertiary">{state.selectedItem?.supportingText}</p>}

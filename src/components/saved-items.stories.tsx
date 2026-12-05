@@ -3,6 +3,7 @@ import { expect, screen } from "storybook/test";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SavedItem, SavedList } from "@/lib/saved-items";
+import { listLook } from "@/lib/list-look";
 import { SavedSkeleton } from "./page-skeletons";
 import { SavedItems } from "./saved-items";
 import { PHONE_MODES } from "@/stories/viewports";
@@ -15,8 +16,11 @@ const mockRemove = async (itemIds: string[]) => ({ success: true as const, chang
 const mockStart = async () => ({ registryId: "my-wishlist" });
 const mockDismissPrompt = async () => ({ error: null });
 
-function list(overrides: Partial<SavedList> & Pick<SavedList, "id" | "title">): SavedList {
-  return {
+function list(
+  overrides: Partial<SavedList> & Pick<SavedList, "id" | "title"> & { header?: { color: string; pattern: string } },
+): SavedList {
+  const { header = null, ...rest } = overrides;
+  const base: SavedList = {
     registryType: "personal",
     eventType: "other",
     kindLabel: "Wishlist",
@@ -24,19 +28,30 @@ function list(overrides: Partial<SavedList> & Pick<SavedList, "id" | "title">): 
     isOwnWishlist: false,
     hidesReservations: false,
     categories: [],
-    ...overrides,
+    ...rest,
+  };
+  return {
+    ...base,
+    look: { ...listLook({ registry_type: base.registryType, event_type: base.eventType }), header },
   };
 }
 
 const myWishlist = list({ id: "my-wishlist", title: "Sam's Wishlist", isOwnWishlist: true });
 const kidsList = list({ id: "kids-list", title: "Max's Wishlist", forChild: "Max" });
-const birthday = list({ id: "birthday", title: "Sam Turns 30", eventType: "birthday", kindLabel: "Birthday" });
+const birthday = list({
+  id: "birthday",
+  title: "Sam Turns 30",
+  eventType: "birthday",
+  kindLabel: "Birthday",
+  header: { color: "peach", pattern: "balloons" },
+});
 const babyRegistry = list({
   id: "baby-registry",
   title: "Sam & Alex's Baby Registry",
   registryType: "baby",
   eventType: null,
   kindLabel: "Baby registry",
+  header: { color: "mint", pattern: "feet" },
   categories: [
     { id: "nursery", name: "Nursery & Sleep" },
     { id: "gear", name: "Gear & Travel" },

@@ -62,6 +62,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-05",
     size: "small",
+    title: "When you pick one of your lists, each one shows its header's color and pattern",
+    app: false,
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
     title: "Give your invitation's RSVP buttons an accent color, under Background and colors",
   },
   {

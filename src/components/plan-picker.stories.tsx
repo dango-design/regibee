@@ -114,8 +114,21 @@ export const SkipGifts: Story = {
 export const UseAListYouHave: Story = {
   args: {
     myLists: [
-      { id: "list-1", title: "Maya's Birthday Wishlist" },
-      { id: "list-2", title: "Maya's Christmas List" },
+      {
+        id: "list-1",
+        title: "Maya's Birthday Wishlist",
+        look: { header: { color: "peach", pattern: "balloons" }, kind: "Birthday", icon: "cake", photoUrl: null },
+      },
+      {
+        id: "list-2",
+        title: "Maya's Christmas List",
+        look: { header: { color: "mint", pattern: "snowflakes" }, kind: "Christmas", icon: "tree", photoUrl: null },
+      },
+      {
+        id: "list-3",
+        title: "Maya's Wishlist",
+        look: { header: null, kind: "Wishlist", icon: "gift", photoUrl: null },
+      },
     ],
     initial: { step: "gifts", occasion: "birthday", audience: "me", name: "Maya", gifts: "link", registryId: "list-1" },
   },
@@ -187,5 +200,28 @@ export const SecretSanta: Story = {
     await expect(
       canvas.getByText("A Secret Santa draw. Set the budget and draw date next."),
     ).toBeVisible();
+  },
+};
+
+/**
+ * "Plan an event" on a list's page. Only events show, and the gifts question
+ * is skipped: the event links the list it came from.
+ */
+export const FromAList: Story = {
+  args: { fromList: { id: "list-1", title: "Maya's Birthday Wishlist" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    await expect(headings).toEqual(["What's the occasion?"]);
+    await expect(canvas.getByRole("link", { name: "use the full event form" })).toHaveAttribute(
+      "href",
+      "/dashboard/events/new?registry=list-1",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Birthday" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Next" }));
+    await expect(canvas.getByRole("heading", { name: "Name your event" })).toBeVisible();
+    const steps = within(canvas.getByRole("list", { name: "Steps" }));
+    await expect(steps.queryByText("Gifts")).toBeNull();
+    await expect(canvas.getByText("Your list “Maya's Birthday Wishlist”, linked to the invitation")).toBeVisible();
   },
 };

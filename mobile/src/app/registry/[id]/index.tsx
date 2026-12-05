@@ -286,7 +286,7 @@ export default function RegistryScreen() {
           {
             label: "Plan an event",
             icon: "calendar" as const,
-            onPress: () => router.push({ pathname: "/event-form", params: { registryId: r.id } }),
+            onPress: () => router.push({ pathname: "/new", params: { registryId: r.id } }),
           },
         ]
       : []),
@@ -804,7 +804,7 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
       icon: "party",
       label: "Planning a party?",
       detail: "Plan an event",
-      onPress: () => router.push({ pathname: "/event-form", params: { registryId: id } }),
+      onPress: () => router.push({ pathname: "/new", params: { registryId: id } }),
       onDismiss: () => dismiss.mutate(undefined, { onError: (e) => Alert.alert("Couldn't dismiss it", errorMessage(e)) }),
     });
   }

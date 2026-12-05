@@ -2,6 +2,7 @@
 // website and the phone app. Only types, and only a relative type import of a
 // shareable file, so the app can share it through @shared/*.
 
+import type { ListLook } from "./list-look";
 import type { PersonalEventType, RegistryType } from "./types";
 
 export interface SavedList {
@@ -21,6 +22,8 @@ export interface SavedList {
   /** Whether the list hides what's been reserved from its owner. */
   hidesReservations: boolean;
   categories: { id: string; name: string }[];
+  /** Its header and photo, for the "Add to list" menu. Missing from older servers. */
+  look?: ListLook;
 }
 
 /**
