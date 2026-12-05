@@ -882,6 +882,10 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   await expect(page.getByRole("button", { name: "Message Bouncy" })).toHaveCount(0);
   // Messages to a group of guests are on the Messages tab.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
+  // The composer refreshes the page once the reminder has gone, after its
+  // email arrives. A dialog opened before that refresh closes with it. The
+  // tab lists the reminder as sent only after the refresh.
+  await expect(page.getByText(/^Reminder · Sent/)).toBeVisible();
   const messageDialog = page.getByRole("dialog", { name: "Message guests" });
   await expect(async () => {
     await page.getByRole("button", { name: "Message guests" }).click();

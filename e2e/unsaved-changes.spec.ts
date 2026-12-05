@@ -74,6 +74,9 @@ test("a group's page asks before a link leaves a person typed but not added", as
     .single();
   if (error) throw error;
   await signIn(page, owner);
+  // The dev server builds a page the first time it's opened, which can take
+  // longer than the app's own move to it allows. Open Events once first.
+  await page.request.get("/dashboard/events");
   await page.goto(`/dashboard/groups/${group.id}`);
 
   const newName = page.getByRole("textbox", { name: "Name", exact: true });
