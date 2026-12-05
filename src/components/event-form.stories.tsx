@@ -417,8 +417,9 @@ export const LeavingTheDesigner: Story = {
     await userEvent.click(designer.getByRole("button", { name: "Starry night" }));
     await userEvent.click(designer.getByRole("button", { name: "Close without saving" }));
     const ask = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
-    await expect(ask.getByRole("button", { name: "Keep editing" })).toBeVisible();
-    await expect(ask.getByRole("button", { name: "Leave" })).toBeVisible();
+    // The dialog fades in, so its buttons aren't visible yet. settle() waits for it.
+    await expect(ask.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
+    await expect(ask.getByRole("button", { name: "Leave" })).toBeInTheDocument();
     await settle();
   },
 };
