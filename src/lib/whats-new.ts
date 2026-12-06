@@ -58,6 +58,13 @@ export const UPDATES: Update[] = [
     date: "2026-12-06",
     size: "big",
     icon: "event",
+    title: "Guests list everyone they're bringing",
+    body: "The RSVP form has a card for each person coming, with their name and their own answers. You see who's coming by name.",
+  },
+  {
+    date: "2026-12-06",
+    size: "big",
+    icon: "event",
     title: "More kinds of RSVP questions",
     body: "Ask guests for a short answer, one choice or any of several, once per RSVP or for each person coming. Choices can include an \"Other\" they fill in.",
   },

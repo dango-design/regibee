@@ -14,7 +14,7 @@ import {
   MAX_QUESTIONS,
   MAX_QUESTION_LABEL_LENGTH,
   QUESTION_PRESETS,
-  QUESTION_PRESET_IDS,
+  ADDABLE_PRESETS,
   isChoice,
   isNamesQuestion,
   legacyKind,
@@ -71,7 +71,7 @@ export function RsvpQuestionsEditor({
     setOpenId(question.id);
   };
   // Each ready-made question makes sense once.
-  const presets = QUESTION_PRESET_IDS.filter((preset) => !questions.some((q) => q.id === preset));
+  const presets = ADDABLE_PRESETS.filter((preset) => !questions.some((q) => q.id === preset));
 
   return (
     <div className="flex flex-col gap-3">

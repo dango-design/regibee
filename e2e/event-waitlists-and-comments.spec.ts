@@ -208,14 +208,13 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
   const comments = page.getByRole("region", { name: "Comments" });
   await expect(comments.getByText(/Ann is going/)).toHaveCount(0);
 
-  // Cy RSVPs with a public message and a private note.
+  // Cy RSVPs with a message for everyone.
   await expect(async () => {
     await page.getByRole("button", { name: "Going" }).click();
     await expect(page.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();
-  await page.getByLabel("Share a public message (optional)").fill("Congrats! Can't wait.");
-  await page.getByRole("button", { name: "Add a private note to the host" }).click();
-  await page.getByLabel("Private note to the host (optional)").fill("I'll be a little late.");
+  await page.getByRole("textbox", { name: "Message" }).fill("Congrats! Can't wait.");
+  await expect(page.getByRole("checkbox", { name: "Only the hosts can see this" })).not.toBeChecked();
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
 
@@ -232,7 +231,7 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
   const { data: saved } = await db.from("event_comments").select("body, rsvp_status").eq("guest_id", guests[2].id);
   expect(saved).toEqual([{ body: "Congrats! Can't wait.", rsvp_status: "yes" }]);
   const { data: cy } = await db.from("event_guests").select("rsvp_note").eq("id", guests[2].id).single();
-  expect(cy?.rsvp_note).toBe("I'll be a little late.");
+  expect(cy?.rsvp_note).toBeNull();
 });
 
 test("Text invitations walks through guests with a number and marks only the ones the host sent", async ({ page }) => {

@@ -78,6 +78,7 @@ import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
+import { partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
 import {
   answerLabel,
   answerLines,
@@ -339,6 +340,11 @@ function Stat({ label, value, detail }: { label: string; value: number; detail?:
   );
 }
 
+/** The people a guest brings, for the CSV: "Sam Ortiz; Leo (kid); Guest 4". */
+function partyCell(party: ReturnType<typeof storedParty>): string {
+  return party.map((p, i) => `${p.name.trim() || `Guest ${i + 2}`}${p.kid ? " (kid)" : ""}`).join("; ");
+}
+
 function csvCell(value: string | number | null) {
   const text = value == null ? "" : String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -365,6 +371,8 @@ function downloadCsv(
   // own addresses (src/lib/family-emails.ts).
   const families = guests.some((g) => isHousehold(storedMembers(g.members)));
   const memberEmails = guests.some((g) => memberEmailsCell(hostMembers(g.members)));
+  // The people guests bring, by name (src/lib/rsvp-party.ts).
+  const parties = guests.some((g) => coming(g) && storedParty(g.party).length > 0);
   const rows = [
     [
       "Name",
@@ -374,6 +382,7 @@ function downloadCsv(
       "RSVP",
       "People",
       ...(askKids ? ["Kids"] : []),
+      ...(parties ? ["Bringing"] : []),
       ...(hasExchange ? ["Gift exchange"] : []),
       ...(signups ? ["Signed up for"] : []),
       ...(tags.length > 0 ? ["Tags"] : []),
@@ -394,6 +403,7 @@ function downloadCsv(
       RSVP_LABELS[g.rsvp_status],
       coming(g) ? g.party_size : "",
       ...(askKids ? [coming(g) ? g.kids_count : ""] : []),
+      ...(parties ? [coming(g) ? partyCell(storedParty(g.party)) : ""] : []),
       ...(hasExchange ? [g.in_exchange ? "In" : ""] : []),
       ...(signups ? [(signups[g.id] ?? []).join("; ")] : []),
       ...(tags.length > 0 ? [tagsCsvCell(g, tags)] : []),
@@ -1373,6 +1383,9 @@ function GuestRow({
           ))}
         </div>
         {family && <p className="text-sm text-secondary">{membersLine(members, guest.rsvp_status)}</p>}
+        {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) && (
+          <p className="text-sm text-secondary">{partyLine(storedParty(guest.party))}</p>
+        )}
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
           {moreEmailsLabel(hostMembers(guest.members)) ? ` ${moreEmailsLabel(hostMembers(guest.members))}` : ""}
@@ -1387,6 +1400,7 @@ function GuestRow({
             storedAnswers(guest.answers),
             guest.name,
             goingMembers(members).map((m) => m.name),
+            Array.isArray(guest.party) ? partyNames(storedParty(guest.party)) : null,
           ).map((line) => (
             <p key={line.label} className="mt-1 text-sm text-secondary">
               <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}

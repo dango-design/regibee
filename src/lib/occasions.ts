@@ -179,7 +179,7 @@ export const OCCASIONS = [
     list: WEDDING_LIST,
     audiences: ["us", "someone"],
     gifts: true,
-    defaults: { questions: ["plus_ones", "meal", "diet"] },
+    defaults: { questions: ["meal", "diet"] },
   },
   {
     id: "engagement",

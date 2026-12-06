@@ -5,13 +5,22 @@
 // After the RSVP, events.saveRsvpAnswers changes only the answers to the
 // host's questions.
 
-import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 
 import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import type { InvitationPageData } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
+import {
+  MAX_PARTY_NAME_LENGTH,
+  initialParty,
+  partyKids,
+  partyLine,
+  partyNames,
+  partyPersonLabel,
+  type PartyPerson,
+} from "@shared/rsvp-party";
 import {
   MAX_ANSWER_LENGTH,
   MAX_NAME_LENGTH,
@@ -21,6 +30,7 @@ import {
   isChoice,
   isNamesQuestion,
   missingAnswers,
+  movePersonAnswers,
   personAnswer,
   personName,
   plusOneCount,
@@ -41,7 +51,7 @@ import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsL
 
 import { Icon, type IconName } from "@/components/icon";
 import { useAccentButton } from "@/components/invitation/accent";
-import { Button, Chip, Field, haptic, IconButton, Stepper, SwitchRow, Text } from "@/components/ui";
+import { Button, Chip, Field, haptic, IconButton, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -72,6 +82,9 @@ const MEAL_TRAIN_ANSWERS: { value: Answer; label: string; icon: IconName }[] = [
 
 type Shown = Answer | "waitlist" | "requested" | "declined";
 
+/** A person coming, as a card on the RSVP form, with a key that stays with them. */
+type PartyCard = PartyPerson & { key: string };
+
 const SUMMARY: Record<Shown, string> = {
   yes: "You're going",
   maybe: "You're maybe attending",
@@ -80,6 +93,11 @@ const SUMMARY: Record<Shown, string> = {
   requested: "Your request is with the host",
   declined: "The host couldn't add you this time",
 };
+
+/** A reply-by date for the pill beside the heading: "Dec 20". Noon, so no time zone moves the day. */
+function shortDate(date: string): string {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
   return row.slotDate ? `${formatSlotDate(row.slotDate)}: ${row.label}` : row.label;
@@ -96,25 +114,87 @@ interface Saved {
   answers: RsvpAnswers;
   /** A family's people going, by id. */
   going: string[];
+  /** The people brought, by name, or null for an RSVP from before names were saved. */
+  party: PartyPerson[] | null;
   /** Only the answers to the questions changed, so there's no thanks line. */
   answersOnly?: boolean;
 }
 
-/** A bordered box with the RSVP's heading. */
-/** `action` sits beside the heading, such as the pencil that changes an answer. */
-function RsvpBox({ heading, action, children }: { heading: string; action?: React.ReactNode; children?: React.ReactNode }) {
+/**
+ * A bordered box with the RSVP's heading. `action` sits beside the heading,
+ * such as the pencil that changes an answer, and `badge` is a small pill there,
+ * such as "Reply by Dec 20". With `highlight`, the border glows on and off in
+ * the invitation's accent until the guest replies: the website's light that
+ * circles the card, which React Native's borders can't draw.
+ */
+function RsvpBox({
+  heading,
+  action,
+  badge,
+  highlight = false,
+  children,
+}: {
+  heading: string;
+  action?: React.ReactNode;
+  badge?: string | null;
+  highlight?: boolean;
+  children?: React.ReactNode;
+}) {
   const theme = useTheme();
   const box = useSectionBox();
+  const accent = useAccentButton();
   return (
     <View style={[styles.box, { borderColor: theme.border, backgroundColor: theme.surface }, box]}>
+      {highlight ? <GlowingEdge color={accent?.bg ?? theme.tint} /> : null}
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
         <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>
           {heading}
         </Text>
+        {badge ? (
+          <View style={{ marginTop: 2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: theme.tintSoft }}>
+            <Text variant="caption" tone="tint" style={{ fontWeight: "600" }}>
+              {badge}
+            </Text>
+          </View>
+        ) : null}
         {action}
       </View>
       {children}
     </View>
+  );
+}
+
+/** The RSVP box's border in `color`, fading in and out. Still for people who ask for less motion. */
+function GlowingEdge({ color }: { color: string }) {
+  const [glow] = useState(() => new Animated.Value(0));
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    let loop: Animated.CompositeAnimation | null = null;
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (cancelled) return;
+      setStill(reduce);
+      if (reduce) return;
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(glow, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.timing(glow, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.delay(1400),
+        ]),
+      );
+      loop.start();
+    });
+    return () => {
+      cancelled = true;
+      loop?.stop();
+    };
+  }, [glow]);
+  if (still) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { margin: -1, borderRadius: radius.lg, borderWidth: 1.5, borderColor: color, opacity: glow }]}
+    />
   );
 }
 
@@ -176,6 +256,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           picks: minePicks(),
           answers: guest.answers ?? {},
           going: goingMembers(members).map((m) => m.id),
+          party: guest.party ?? null,
         }
       : null);
   const responded = current?.status ?? null;
@@ -187,29 +268,34 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   // "Ask to join": someone on the plain link sends a request, which a host
   // approves. They can't send a no: there's nothing to say no to yet.
   const asking = Boolean(rsvp.askToJoin) && !guest;
-  // A host may have lowered this guest's limit since they answered.
-  const [partySize, setPartySize] = useState(
-    Math.min(Math.max(guest?.partySize ?? 1, 1), Math.max(maxPartySize, 1)),
-  );
-  const [kids, setKids] = useState(guest?.kidsCount ?? 0);
-  // A family: who's going, and how many others they bring when the host allows it.
-  const extraLimit = extraSpots(maxPartySize, members.length);
+  // A family: who's going. Anyone else coming, a family or not, is one card
+  // each, with a name and whether they're a kid (@shared/rsvp-party).
   const [going, setGoing] = useState<string[]>(() => initialGoing(members));
-  const [extras, setExtras] = useState(() =>
-    Math.min(Math.max((guest?.partySize ?? 0) - goingMembers(members).length, 0), extraLimit),
+  // How many people the guest can bring besides themselves or the family's
+  // people. A host may have lowered it since they answered.
+  const room = household ? extraSpots(maxPartySize, members.length) : Math.max(maxPartySize - 1, 0);
+  const [party, setParty] = useState<PartyCard[]>(() =>
+    !guest || guest.status === "pending" || guest.status === "no"
+      ? []
+      : initialParty({
+          party: guest.party,
+          partySize: guest.partySize,
+          kidsCount: guest.kidsCount ?? 0,
+          base: household ? goingMembers(members).length : 1,
+          plusOneNames: legacyPlusOnes(questions, guest.answers ?? {}),
+        })
+          .slice(0, room)
+          .map((person, i) => ({ ...person, key: `p${i}` })),
   );
-  const [extraKids, setExtraKids] = useState(() =>
-    Math.max((guest?.kidsCount ?? 0) - goingMembers(members).filter((m) => m.kid).length, 0),
-  );
+  const nextKey = useRef(party.length);
   const goingPeople = members.filter((m) => going.includes(m.id));
   const named = goingPeople.map((m) => m.name);
-  const [note, setNote] = useState(guest?.note ?? "");
-  // The private note sits behind a link, since most people only want to say
-  // something to everyone. It starts open when there's one already.
-  const [noteOpen, setNoteOpen] = useState(Boolean(guest?.note));
-  const [message, setMessage] = useState("");
   // The guest can post a public message to the comments with the RSVP.
   const canPostPublic = Boolean(rsvp.publicMessage) && !asking;
+  // One message box. It goes to the comments, or with "Only the hosts can see
+  // this", to the hosts as a private note. A note already sent starts it private.
+  const [message, setMessage] = useState(guest?.note ?? "");
+  const [privateMessage, setPrivateMessage] = useState(Boolean(guest?.note) || !canPostPublic);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   // New guests join the exchange unless they say otherwise.
@@ -290,6 +376,11 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             {comingLine(members, current.going, current.partySize)}
           </Text>
         ) : null}
+        {!household && current.status !== "no" && current.party && partyLine(current.party) ? (
+          <Text variant="callout" tone="secondary">
+            {partyLine(current.party)}
+          </Text>
+        ) : null}
         {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
         {current.status === "waitlist" ? (
           <Text variant="callout" tone="tertiary">
@@ -321,6 +412,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             answers={current.answers}
             partySize={Math.max(current.partySize, 1)}
             named={members.filter((m) => current.going.includes(m.id)).map((m) => m.name)}
+            party={current.party}
             // A guest changes their answers on their own link. Once RSVPs
             // close, they only see them.
             token={locked ? null : token}
@@ -386,9 +478,49 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           : null;
 
   const attending = answer === "yes" || answer === "maybe";
-  // A family picks its people instead, and counts kids from them.
-  const showPartySize = !noParty && !household && maxPartySize > 1 && attending;
-  const showKids = askKids && attending && !noParty && !household;
+  // Everyone coming, in order: the guest or the family's people going, then the people they bring.
+  const base = household ? goingPeople.length : 1;
+  const size = noParty ? 1 : base + party.length;
+  const perPerson = questions.filter((q) => q.per === "person" && !isNamesQuestion(q));
+  const onceQuestions = questions.filter((q) => q.per === "party" && !isNamesQuestion(q));
+  // The cards show when there's someone to pick, someone to add, or something to ask each person.
+  const showPeople = !noParty && attending && (household || room > 0 || perPerson.length > 0);
+  const partyLabels = party.map((p, i) => partyPersonLabel(p, i, base));
+  // Who each answer is for: "you" or the family's people, then the others.
+  const who = (i: number) => (i < base ? (household ? (named[i] ?? `guest ${i + 1}`) : "you") : partyLabels[i - base]);
+  // Each person's key, in order, so their answers move with them when someone is added or taken off.
+  const keysFor = (goingIds: string[], cards: PartyCard[]) => [...(household ? goingIds : ["you"]), ...cards.map((c) => c.key)];
+  const changePeople = (goingIds: string[], cards: PartyCard[]) => {
+    setError("");
+    setReplies((now) => movePersonAnswers(questions, now, keysFor(going, party), keysFor(goingIds, cards)));
+    setGoing(goingIds);
+    setParty(cards);
+  };
+  const setAnswerFor = (q: RsvpQuestion, index: number, value: string | string[]) => {
+    setError("");
+    setReplies((now) => {
+      const next = Array.from({ length: size }, (_, i) => personAnswer(now, q.id, i));
+      next[index] = value;
+      return { ...now, [q.id]: next as string[] | string[][] };
+    });
+  };
+  /** The questions asked of the person at `index`, inside their card. */
+  const personQuestions = (index: number) =>
+    perPerson.length > 0 ? (
+      <View style={{ gap: spacing.md }}>
+        {perPerson.map((q) => (
+          <View key={q.id} style={{ gap: 6 }}>
+            <QuestionLabel question={q} small />
+            <AnswerField
+              question={q}
+              value={personAnswer(replies, q.id, index)}
+              onChange={(value) => setAnswerFor(q, index, value)}
+              label={`${q.label}, for ${who(index)}`}
+            />
+          </View>
+        ))}
+      </View>
+    ) : null;
   // A request picks sign-ups and joins the exchange once it's approved, from the guest's own link.
   const showSignup = Boolean(signup) && attending && !asking;
   // After the draw nobody joins or leaves here, but people in it can still
@@ -404,8 +536,6 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           ? answer === "yes"
           : attending && join
     : false;
-  const size = household ? goingPeople.length + extras : showPartySize ? partySize : 1;
-
   async function send() {
     if (!answer) {
       setError(
@@ -431,19 +561,21 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       setError("Pick who's coming, or choose Can't go.");
       return;
     }
-    // The same check the server makes, so a missing answer shows at once.
-    const checked = attending && questions.length > 0 ? readAnswers(questions, replies, size, named) : { answers: {} };
+    const sentParty: PartyPerson[] = attending && !noParty ? party.map(({ key: _key, ...person }) => person) : [];
+    const partySize = noParty ? 1 : base + sentParty.length;
+    // A family's own kids always count. The people added are kids only when the event asks.
+    const kidsCount = attending && !noParty ? goingPeople.filter((m) => m.kid).length + (askKids ? partyKids(sentParty) : 0) : 0;
+    // The same check the server makes, so a missing answer shows at once. An
+    // event that still asks for plus-ones' names gets them from the cards.
+    const namesQuestion = questions.find(isNamesQuestion);
+    const given = namesQuestion ? { ...replies, [namesQuestion.id]: partyNames(sentParty) } : replies;
+    const checked = attending && questions.length > 0 ? readAnswers(questions, given, partySize, named) : { answers: {} };
     if ("error" in checked) {
       setError(checked.error);
       return;
     }
     setSending(true);
     setError("");
-    const kidsCount = household
-      ? goingPeople.filter((m) => m.kid).length + (askKids ? Math.min(extraKids, extras) : 0)
-      : showKids
-        ? Math.min(kids, size)
-        : 0;
     try {
       const result = await run<{ token?: string; waitlisted?: boolean; requested?: boolean }>("events.submitRsvp", {
         slug: page.slug,
@@ -451,11 +583,12 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         name: guest ? undefined : name,
         email: guest ? undefined : email,
         status: answer,
-        partySize: size,
+        partySize,
         kidsCount,
         ...(household ? { going: answer === "no" ? [] : going } : {}),
-        note,
-        ...(canPostPublic && message.trim() ? { publicMessage: message } : {}),
+        ...(!noParty ? { people: sentParty } : {}),
+        note: privateMessage ? message : "",
+        ...(canPostPublic && !privateMessage && message.trim() ? { publicMessage: message } : {}),
         // When everyone gives everyone, the wishlist comes after, in its own step.
         exchange: exchange && !asking
           ? everyone
@@ -468,17 +601,18 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       haptic("success");
       setSaved({
         status: result?.requested ? "requested" : result?.waitlisted ? "waitlist" : answer,
-        partySize: answer === "no" ? 0 : size,
+        partySize: answer === "no" ? 0 : partySize,
         kidsCount: answer === "no" ? 0 : kidsCount,
         going: answer === "no" ? [] : going,
-        note: note.trim() || null,
+        party: answer === "no" ? [] : sentParty,
+        note: privateMessage ? message.trim() || null : null,
         inExchange,
         picks: answer === "no" ? new Map() : new Map(picks),
         answers: checked.answers,
       });
       if (answer === "no") setPicks(new Map());
-      // The message is in the comments now. Another RSVP starts a new one.
-      setMessage("");
+      // A public message is in the comments now. Another RSVP starts a new one.
+      if (!privateMessage) setMessage("");
       setEditing(false);
       // Someone on the plain link now has their own: switch to it, so the
       // screen shows their answer and they can change it later.
@@ -503,7 +637,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   };
 
   return (
-    <RsvpBox heading={heading}>
+    <RsvpBox heading={heading} highlight={!responded} badge={page.event.rsvp_by && !responded ? `Reply by ${shortDate(page.event.rsvp_by)}` : null}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Your answer" style={{ flexDirection: "row", gap: spacing.sm }}>
         {answers.map(({ value, label, icon }) => {
           const selected = answer === value;
@@ -552,99 +686,134 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
-            hint={asking ? "We'll email you when the host answers." : "We'll send your RSVP and a link to change it."}
+            hint={asking ? "We'll email you when the host answers." : "We'll email you a link to change your answer."}
           />
         </>
       ) : null}
 
-      {showPartySize ? (
-        <CountRow
-          label="How many people, including you?"
-          value={partySize}
-          display={partySize === 1 ? "Just me" : undefined}
-          min={1}
-          max={maxPartySize}
-          onChange={(value) => {
-            setPartySize(value);
-            if (kids > value) setKids(value);
-          }}
-        />
-      ) : null}
-      {showKids ? (
-        <CountRow label="How many are kids?" value={Math.min(kids, size)} display={kids === 0 ? "None" : undefined} min={0} max={size} onChange={setKids} />
-      ) : null}
-
-      {household && attending ? (
+      {showPeople ? (
         <View style={{ gap: spacing.sm }}>
-          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-            Who&apos;s coming?
-          </Text>
-          {members.map((member) => {
-            const on = going.includes(member.id);
-            return (
-              <Pressable
-                key={member.id}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={member.kid ? `${member.name}, kid` : member.name}
-                onPress={() => {
-                  haptic();
-                  setError("");
-                  const next = new Set(going);
-                  if (on) next.delete(member.id);
-                  else next.add(member.id);
-                  setGoing(members.filter((m) => next.has(m.id)).map((m) => m.id));
-                }}
-                style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center", minHeight: 44 }}
-              >
-                <Icon name={on ? "checkbox" : "checkboxEmpty"} size={22} color={on ? theme.tint : theme.textTertiary} />
-                <Text variant="callout" style={{ flex: 1 }}>
-                  {member.name}
-                </Text>
-                {member.kid ? (
-                  <Text variant="footnote" tone="tertiary">
-                    Kid
-                  </Text>
+          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: spacing.sm }}>
+            <Text variant="callout" accessibilityRole="header" style={{ fontWeight: "600" }}>
+              Who&apos;s coming?
+            </Text>
+            {room > 0 ? (
+              <Text variant="footnote" tone="tertiary">
+                Up to {(household ? members.length : 1) + room}
+              </Text>
+            ) : null}
+          </View>
+
+          {household ? (
+            members.map((member) => {
+              const on = going.includes(member.id);
+              const index = goingPeople.findIndex((m) => m.id === member.id);
+              return (
+                <View key={member.id} style={[styles.person, { borderColor: on ? theme.tint : theme.border, backgroundColor: theme.surface }]}>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={member.kid ? `${member.name}, kid` : member.name}
+                    onPress={() => {
+                      haptic();
+                      const next = new Set(going);
+                      if (on) next.delete(member.id);
+                      else next.add(member.id);
+                      changePeople(members.filter((m) => next.has(m.id)).map((m) => m.id), party);
+                    }}
+                    style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center", minHeight: 44 }}
+                  >
+                    <Icon name={on ? "checkbox" : "checkboxEmpty"} size={22} color={on ? theme.tint : theme.textTertiary} />
+                    <Text variant="callout" style={{ flex: 1, fontWeight: "600" }}>
+                      {member.name}
+                    </Text>
+                    {member.kid ? (
+                      <Text variant="footnote" tone="tertiary">
+                        Kid
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                  {on ? personQuestions(index) : null}
+                </View>
+              );
+            })
+          ) : (
+            <View style={[styles.person, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+              <Text variant="callout" style={{ fontWeight: "600" }}>
+                {guest?.name ?? (name.trim() || "You")}
+              </Text>
+              {personQuestions(0)}
+            </View>
+          )}
+
+          {party.map((person, i) => (
+            <View key={person.key} style={[styles.person, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    accessibilityLabel={`Name of guest ${base + i + 1}`}
+                    placeholder={`Guest ${base + i + 1}'s name`}
+                    value={person.name}
+                    onChangeText={(value) => setParty(party.map((p) => (p.key === person.key ? { ...p, name: value } : p)))}
+                    maxLength={MAX_PARTY_NAME_LENGTH}
+                    autoCapitalize="words"
+                  />
+                </View>
+                {askKids ? (
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: Boolean(person.kid) }}
+                    accessibilityLabel={`${partyLabels[i]} is a kid`}
+                    onPress={() => {
+                      haptic();
+                      setParty(party.map((p) => (p.key === person.key ? { ...p, kid: !p.kid } : p)));
+                    }}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 4 }}
+                  >
+                    <Icon name={person.kid ? "checkbox" : "checkboxEmpty"} size={22} color={person.kid ? theme.tint : theme.textTertiary} />
+                    <Text variant="callout">Kid</Text>
+                  </Pressable>
                 ) : null}
-              </Pressable>
-            );
-          })}
-          {extraLimit > 0 ? (
-            <CountRow
-              label="Anyone else coming?"
-              value={Math.min(extras, extraLimit)}
-              display={extras === 0 ? "No" : undefined}
-              min={0}
-              max={extraLimit}
-              onChange={(value) => {
-                setExtras(value);
-                if (extraKids > value) setExtraKids(value);
+                <IconButton
+                  icon="close"
+                  size={18}
+                  color={theme.textTertiary}
+                  accessibilityLabel={`Remove ${partyLabels[i]}`}
+                  onPress={() => changePeople(going, party.filter((p) => p.key !== person.key))}
+                />
+              </View>
+              {personQuestions(base + i)}
+            </View>
+          ))}
+
+          {party.length < room ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                haptic();
+                setError("");
+                setParty([...party, { name: "", key: `p${nextKey.current++}` }]);
               }}
-            />
-          ) : null}
-          {extraLimit > 0 && askKids && extras > 0 ? (
-            <CountRow
-              label="How many of them are kids?"
-              value={Math.min(extraKids, extras)}
-              display={extraKids === 0 ? "None" : undefined}
-              min={0}
-              max={extras}
-              onChange={setExtraKids}
-            />
+              style={({ pressed }) => [styles.addPerson, { borderColor: theme.border, opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Icon name="add" size={16} color={theme.tint} />
+              <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
+                Add a person
+              </Text>
+            </Pressable>
           ) : null}
         </View>
       ) : null}
 
-      {attending && questions.length > 0 ? (
+      {attending && onceQuestions.length > 0 ? (
         <QuestionFields
-          questions={questions}
+          questions={onceQuestions}
           answers={replies}
           onChange={(id, value) => {
             setError("");
             setReplies((now) => ({ ...now, [id]: value }));
           }}
-          partySize={size}
-          named={named}
+          people={[]}
         />
       ) : null}
 
@@ -787,40 +956,31 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         </View>
       ) : null}
 
-      {canPostPublic ? (
+      <View style={{ gap: spacing.xs }}>
         <Field
-          label="Share a public message (optional)"
+          label={canPostPublic ? "Message" : "Message to the host"}
           value={message}
           onChangeText={setMessage}
           multiline
-          maxLength={MAX_COMMENT_LENGTH}
+          maxLength={privateMessage ? 1000 : MAX_COMMENT_LENGTH}
           placeholder={answer === "no" ? "Sorry to miss it! Have a great time." : mealTrain ? "Happy to help!" : "Congrats! Can't wait."}
-          hint="Guests and hosts see it in the comments."
         />
-      ) : null}
-      {noteOpen || !canPostPublic ? (
-        <Field
-          label="Private note to the host (optional)"
-          value={note}
-          onChangeText={setNote}
-          multiline
-          maxLength={1000}
-          placeholder={canPostPublic ? "Only the hosts see this." : answer === "no" ? "Sorry to miss it!" : "Can't wait!"}
-        />
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            haptic();
-            setNoteOpen(true);
-          }}
-          style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
-        >
-          <Text variant="footnote" tone="tertiary" style={{ fontWeight: "600" }}>
-            Add a private note to the host
-          </Text>
-        </Pressable>
-      )}
+        {/* Without the box, a message goes to the comments for guests and hosts to see. */}
+        {canPostPublic ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: privateMessage }}
+            onPress={() => {
+              haptic();
+              setPrivateMessage(!privateMessage);
+            }}
+            style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44 }}
+          >
+            <Icon name={privateMessage ? "checkbox" : "checkboxEmpty"} size={22} color={privateMessage ? theme.tint : theme.textTertiary} />
+            <Text variant="callout">Only the hosts can see this</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       {error ? (
         <Text variant="footnote" tone="danger" accessibilityRole="alert">
@@ -847,6 +1007,7 @@ function YourAnswers({
   answers,
   partySize,
   named,
+  party,
   token,
   slug,
   onSaved,
@@ -856,6 +1017,8 @@ function YourAnswers({
   partySize: number;
   /** A family's people going, by name, so each meal says who it's for. */
   named: string[];
+  /** The people brought, by name (@shared/rsvp-party), or null for an RSVP from before names were saved. */
+  party: PartyPerson[] | null;
   /** The guest's token, or null when they can't change their answers. */
   token: string | null;
   slug: string;
@@ -867,14 +1030,23 @@ function YourAnswers({
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const accentButton = useAccentButton();
-  const rows = answerRows(questions, answers, partySize, "You", named);
+  const names = party ? partyNames(party) : null;
+  const rows = answerRows(questions, answers, partySize, "You", named, names);
   // Read-only, an unanswered question has nothing to show.
   const shown = token ? rows : rows.filter((row) => row.value);
-  const required = missingAnswers(questions, answers, partySize, named).filter((q) => q.required).length;
+  const required = missingAnswers(questions, answers, partySize, named, Boolean(party)).filter((q) => q.required).length;
+  // Who each answer is for: "you" or the family's people, then the people brought.
+  const plusOnes = names ?? legacyPlusOnes(questions, answers);
+  const people = Array.from({ length: partySize }, (_, i) =>
+    named.length > 0 ? personName(i, plusOnes, named) : i === 0 ? "you" : plusOnes[i - 1]?.trim() || `guest ${i + 1}`,
+  );
 
   async function save() {
-    // The same check the server makes, so a missing answer shows at once.
-    const checked = readAnswers(questions, replies, partySize, named);
+    // The same check the server makes, so a missing answer shows at once. A
+    // saved party answers the old plus-ones' names question.
+    const namesQuestion = questions.find(isNamesQuestion);
+    const given = party && namesQuestion ? { ...replies, [namesQuestion.id]: partyNames(party) } : replies;
+    const checked = readAnswers(questions, given, partySize, named);
     if ("error" in checked) {
       setError(checked.error);
       return;
@@ -898,13 +1070,13 @@ function YourAnswers({
     return (
       <View style={{ gap: spacing.lg }}>
         <QuestionFields
-          questions={questions}
+          questions={party ? questions.filter((q) => !isNamesQuestion(q)) : questions}
           answers={replies}
           onChange={(id, value) => {
             setError("");
             setReplies((now) => ({ ...now, [id]: value }));
           }}
-          partySize={partySize}
+          people={people}
           named={named}
         />
         {error ? (
@@ -959,43 +1131,11 @@ function YourAnswers({
   );
 }
 
-/** A count with − and + buttons: the website's dropdown of numbers. */
-function CountRow({
-  label,
-  value,
-  display,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  /** What to say instead of the number, such as "Just me". */
-  display?: string;
-  min: number;
-  max: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="callout">{label}</Text>
-        {display ? (
-          <Text variant="footnote" tone="tertiary">
-            {display}
-          </Text>
-        ) : null}
-      </View>
-      <Stepper value={value} onChange={onChange} min={min} max={max} label={label} />
-    </View>
-  );
-}
-
 /** A question's name above its answers, with a star when it's required. Like the website's QuestionLegend. */
-function QuestionLabel({ question }: { question: RsvpQuestion }) {
+function QuestionLabel({ question, small = false }: { question: RsvpQuestion; small?: boolean }) {
   const theme = useTheme();
   return (
-    <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+    <Text variant="footnote" tone={small ? "tertiary" : "secondary"} style={small ? undefined : { fontWeight: "600" }}>
       {question.label}
       {question.required ? <Text style={{ color: theme.tint }} accessibilityLabel=" (required)">{" *"}</Text> : null}
     </Text>
@@ -1070,69 +1210,83 @@ function ChoiceChips({
   );
 }
 
+/** One answer to a question: its choices as chips, or a short answer. The website's AnswerField. */
+function AnswerField({
+  question,
+  value,
+  onChange,
+  label,
+}: {
+  question: RsvpQuestion;
+  value: string | string[];
+  onChange: (value: string | string[]) => void;
+  label: string;
+}) {
+  if (isChoice(question)) return <ChoiceChips question={question} label={label} value={value} onChange={onChange} />;
+  return (
+    <Field
+      accessibilityLabel={label}
+      value={typeof value === "string" ? value : ""}
+      onChangeText={onChange}
+      maxLength={MAX_ANSWER_LENGTH}
+      multiline={question.kind === "diet"}
+      placeholder={question.kind === "diet" ? "Vegetarian, no nuts" : undefined}
+    />
+  );
+}
+
+/** The plus-ones' names from the old names question, for an RSVP from before names were saved. */
+function legacyPlusOnes(questions: RsvpQuestion[], answers: RsvpAnswers): string[] {
+  const plusOnes = questions.find(isNamesQuestion);
+  const value = plusOnes ? answers[plusOnes.id] : undefined;
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
 /**
- * The host's RSVP questions (@shared/rsvp-questions). A question for each
- * person asks once for each person coming, naming them; a plus-ones question
- * asks for the name of each person but the guest. The website's QuestionFields.
+ * The host's RSVP questions as a list, for a guest changing their answers
+ * after they RSVP'd, and for the questions asked once on the RSVP form. A
+ * question for each person asks each of `people`, by name. The website's QuestionFields.
  */
 function QuestionFields({
   questions,
   answers,
   onChange,
-  partySize,
+  people,
   named = [],
 }: {
   questions: RsvpQuestion[];
   answers: RsvpAnswers;
   onChange: (id: string, value: string | string[] | string[][]) => void;
-  partySize: number;
-  /** A family's people going, by name: their answers come first, and plus-ones are only the others. */
+  /** Who each person is, in order: "you" or the family's people, then the others. */
+  people: string[];
+  /** A family's people going, by name. Plus-ones are only the others. */
   named?: string[];
 }) {
-  const plusOnes = questions.find(isNamesQuestion);
-  const names = plusOnes && Array.isArray(answers[plusOnes.id]) ? (answers[plusOnes.id] as string[]) : [];
-  const people = Math.max(partySize, 1);
+  const count = Math.max(people.length, 1);
   const setPerson = (q: RsvpQuestion, length: number, index: number, value: string | string[]) => {
     const next = Array.from({ length }, (_, i) => personAnswer(answers, q.id, i));
     next[index] = value;
     onChange(q.id, next as string[] | string[][]);
   };
-  const forWhom = (i: number) =>
-    named.length > 0 ? personName(i, names, named) : i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`;
-  const field = (q: RsvpQuestion, value: string | string[], set: (value: string | string[]) => void, label: string) =>
-    isChoice(q) ? (
-      <ChoiceChips question={q} label={label} value={value} onChange={set} />
-    ) : (
-      <Field
-        accessibilityLabel={label}
-        value={typeof value === "string" ? value : ""}
-        onChangeText={set}
-        maxLength={MAX_ANSWER_LENGTH}
-        multiline={q.kind === "diet"}
-        placeholder={q.kind === "diet" ? "Vegetarian, no nuts" : undefined}
-      />
-    );
-  // Names first, so each answer for a person can say who it's for.
-  const ordered = [...questions].sort((a, b) => Number(isNamesQuestion(b)) - Number(isNamesQuestion(a)));
 
   return (
     <View style={{ gap: spacing.lg }}>
-      {ordered.map((q) => {
+      {questions.map((q) => {
         if (isNamesQuestion(q)) {
-          const count = plusOneCount(partySize, named.length);
-          if (count === 0) return null;
+          const extra = plusOneCount(count, named.length);
+          if (extra === 0) return null;
           // In a family, the names asked for are the others they bring.
           const first = Math.max(named.length, 1) + 1;
           return (
             <View key={q.id} style={{ gap: spacing.sm }}>
               <QuestionLabel question={q} />
-              {Array.from({ length: count }, (_, i) => personAnswer(answers, q.id, i)).map((value, i) => (
+              {Array.from({ length: extra }, (_, i) => personAnswer(answers, q.id, i)).map((value, i) => (
                 <Field
                   key={i}
                   accessibilityLabel={`Name of guest ${i + first}`}
                   placeholder={`Guest ${i + first}'s name`}
                   value={typeof value === "string" ? value : ""}
-                  onChangeText={(next) => setPerson(q, count, i, next)}
+                  onChangeText={(next) => setPerson(q, extra, i, next)}
                   maxLength={MAX_NAME_LENGTH}
                   autoCapitalize="words"
                 />
@@ -1140,16 +1294,21 @@ function QuestionFields({
             </View>
           );
         }
-        if (q.per === "person" && people > 1) {
+        if (q.per === "person" && count > 1) {
           return (
             <View key={q.id} style={{ gap: spacing.md }}>
               <QuestionLabel question={q} />
-              {Array.from({ length: people }, (_, i) => (
+              {people.map((person, i) => (
                 <View key={i} style={{ gap: 6 }}>
                   <Text variant="footnote" tone="tertiary" importantForAccessibility="no" accessibilityElementsHidden>
-                    For {forWhom(i)}
+                    For {person}
                   </Text>
-                  {field(q, personAnswer(answers, q.id, i), (value) => setPerson(q, people, i, value), `${q.label}, for ${forWhom(i)}`)}
+                  <AnswerField
+                    question={q}
+                    value={personAnswer(answers, q.id, i)}
+                    onChange={(value) => setPerson(q, count, i, value)}
+                    label={`${q.label}, for ${person}`}
+                  />
                 </View>
               ))}
             </View>
@@ -1161,7 +1320,7 @@ function QuestionFields({
         return (
           <View key={q.id} style={{ gap: spacing.sm }}>
             <QuestionLabel question={q} />
-            {field(q, value, (next) => (alone ? setPerson(q, 1, 0, next) : onChange(q.id, next)), q.label)}
+            <AnswerField question={q} value={value} onChange={(next) => (alone ? setPerson(q, 1, 0, next) : onChange(q.id, next))} label={q.label} />
           </View>
         );
       })}
@@ -1183,5 +1342,16 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   tinted: { gap: spacing.md, borderRadius: radius.md, padding: spacing.lg },
+  person: { gap: spacing.md, borderRadius: radius.md, borderWidth: 1, padding: spacing.md },
+  addPerson: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+  },
 });
 
