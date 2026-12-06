@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, UserPlus, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
@@ -15,9 +15,19 @@ interface Row {
   email: string;
   /** The people on a family's invitation, once the host opens them. Null reads them from the name. */
   members: MemberDraft[] | null;
+  /** Started with "Add a family": the cursor goes to the first person. */
+  family?: boolean;
 }
 
 const emptyRow = (id: number): Row => ({ id, name: "", email: "", members: null });
+const familyRow = (id: number): Row => ({ id, name: "", email: "", members: [memberDraft(), memberDraft()], family: true });
+const isBlank = (row: Row) => !row.name.trim() && !row.email.trim() && !row.members?.some((m) => m.name.trim() || m.email.trim());
+
+/** What the form adds: guests on an event, or people in a group. */
+const NOUNS = {
+  guest: { one: "guest", many: "guests", row: "guest" },
+  person: { one: "person", many: "people", row: "group member" },
+};
 
 /**
  * The add guests form on an event's guest list: a name and an optional email
@@ -25,13 +35,17 @@ const emptyRow = (id: number): Row => ({ id, name: "", email: "", members: null 
  * people in one go without pasting a list. Rows left blank are skipped
  * (readGuestRows in src/lib/guest-input.ts, which the phone app uses too).
  * A row can be a family: a name like "Maria & Luis Garcia" names its people,
- * and the people button lists them, kids included (src/lib/households.ts).
+ * "Add a family" starts one, and the people button lists them, kids included
+ * (src/lib/households.ts). A group's page uses it too, to add people to the
+ * group (`noun="person"`).
  */
 export function GuestRowsForm({
   adding,
   onAdd,
   onInvalid,
+  onDirtyChange,
   autoFocus = false,
+  noun = "guest",
 }: {
   adding: boolean;
   /** Put the cursor in the first name, for a form the host just opened. */
@@ -40,11 +54,17 @@ export function GuestRowsForm({
   onAdd: (guests: ParsedGuest[]) => Promise<boolean>;
   /** A row needs fixing before anything is sent. */
   onInvalid: (message: string) => void;
+  /** Something is typed and not added yet, for a warning before leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
+  noun?: keyof typeof NOUNS;
 }) {
+  const words = NOUNS[noun];
   const nextId = useRef(1);
   const [rows, setRows] = useState<Row[]>(() => [emptyRow(0)]);
   const [invalid, setInvalid] = useState<{ id: number; field: "name" | "email" } | null>(null);
   const filled = filledGuestRows(rows);
+  const dirty = rows.some((row) => !isBlank(row));
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   const change = (id: number, field: "name" | "email", value: string) => {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
@@ -54,6 +74,16 @@ export function GuestRowsForm({
   const addRow = () => {
     const id = nextId.current++;
     setRows((current) => [...current, emptyRow(id)]);
+  };
+
+  // A family's row: the last row when it's still empty, or a new one.
+  const addFamily = () => {
+    const last = rows[rows.length - 1];
+    const id = nextId.current++;
+    setRows((current) =>
+      last && isBlank(last) && !last.members ? [...current.slice(0, -1), familyRow(id)] : [...current, familyRow(id)],
+    );
+    if (invalid?.id === last?.id) setInvalid(null);
   };
 
   const setMembers = (id: number, members: MemberDraft[] | null) =>
@@ -109,14 +139,15 @@ export function GuestRowsForm({
               <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:gap-3">
                 {/* A guest's details, not the owner's, so no autofill. */}
                 <Input
-                  label={first ? "Name" : undefined}
-                  aria-label={first ? undefined : `Guest ${index + 1} name`}
+                  label={first ? (row.members ? "Family name (optional)" : "Name") : undefined}
+                  aria-label={first ? undefined : `${capital(words.row)} ${index + 1} name`}
                   placeholder={row.members ? "The Garcia family" : first ? undefined : "Name"}
                   value={row.name}
                   onChange={(value) => change(row.id, "name", value)}
                   isInvalid={invalid?.id === row.id && invalid.field === "name"}
                   // A row the host just added: they're about to type in it.
-                  autoFocus={first ? autoFocus : true}
+                  // A family's goes to its first person instead.
+                  autoFocus={row.family ? false : first ? autoFocus : true}
                   autoComplete="off"
                   enterKeyHint="next"
                   className="sm:flex-1"
@@ -124,7 +155,7 @@ export function GuestRowsForm({
                 />
                 <Input
                   label={first ? "Email (optional)" : undefined}
-                  aria-label={first ? undefined : `Guest ${index + 1} email`}
+                  aria-label={first ? undefined : `${capital(words.row)} ${index + 1} email`}
                   placeholder={first ? undefined : "Email (optional)"}
                   type="email"
                   value={row.email}
@@ -139,7 +170,9 @@ export function GuestRowsForm({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={row.members ? `Make guest ${index + 1} one person` : `Add family members to guest ${index + 1}`}
+                aria-label={
+                  row.members ? `Make ${words.row} ${index + 1} one person` : `Add family members to ${words.row} ${index + 1}`
+                }
                 aria-pressed={Boolean(row.members)}
                 onClick={() => (row.members ? setMembers(row.id, null) : openFamily(row))}
                 className={cx("size-10 shrink-0", row.members && "bg-brand-primary text-brand-secondary")}
@@ -173,7 +206,12 @@ export function GuestRowsForm({
             )}
             {row.members && (
               <div className="rounded-xl bg-secondary p-3">
-                <HouseholdMembersEditor members={row.members} onChange={(members) => setMembers(row.id, members)} />
+                <HouseholdMembersEditor
+                  members={row.members}
+                  onChange={(members) => setMembers(row.id, members)}
+                  focusFirst={row.family}
+                  label={noun === "guest" ? undefined : "People in this family"}
+                />
               </div>
             )}
           </div>
@@ -183,16 +221,26 @@ export function GuestRowsForm({
         <Button type="submit" disabled={adding}>
           <span className="inline-flex items-center gap-1.5">
             {adding ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
-            {filled > 1 ? `Add ${filled} guests` : "Add"}
+            {filled > 1 ? `Add ${filled} ${words.many}` : "Add"}
           </span>
         </Button>
         <Button type="button" variant="outline" onClick={addRow} disabled={adding}>
           <span className="inline-flex items-center gap-1.5">
             <Plus className="size-4" />
-            Add another guest
+            Add another {words.one}
+          </span>
+        </Button>
+        <Button type="button" variant="outline" onClick={addFamily} disabled={adding}>
+          <span className="inline-flex items-center gap-1.5">
+            <Users className="size-4" />
+            Add a family
           </span>
         </Button>
       </div>
     </form>
   );
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

@@ -249,6 +249,7 @@ function guestActions(
         })),
       ),
     saveAsGroup: async () => ({ error: "Groups aren't saved in the demo. Sign up to keep this guest list." }),
+    addToGroup: async () => ({ error: "Groups aren't saved in the demo. Sign up to keep this guest list." }),
     // Guest tags, kept in this page's state like the real ones (src/lib/actions/guest-tags.ts).
     tagGuests: async (_eventId, guestIds, name) => {
       const clean = cleanTagName(name);

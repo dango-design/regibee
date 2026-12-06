@@ -55,6 +55,10 @@ test("checks each person's address", () => {
     String(memberEmailProblem(people, "maria@example.com", new Set(["sofia@example.com"]))),
     /Sofia's email is already on the guest list/,
   );
+  assert.match(
+    String(memberEmailProblem(people, "maria@example.com", new Set(["sofia@example.com"]), "in this group")),
+    /already in this group/,
+  );
 });
 
 test("a person whose address is the family's needs no copy", () => {

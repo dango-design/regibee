@@ -56,13 +56,16 @@ export function HouseholdMembersEditor({
   members,
   onChange,
   label = "People on this invitation",
+  focusFirst = false,
 }: {
   members: MemberDraft[];
   onChange: (members: MemberDraft[]) => void;
   label?: string;
+  /** Put the cursor in the first person's name, for a family the host just started. */
+  focusFirst?: boolean;
 }) {
   // The person just added gets the cursor.
-  const focusKey = useRef<string | null>(null);
+  const focusKey = useRef<string | null>(focusFirst ? (members[0]?.key ?? null) : null);
   const full = members.length >= MAX_MEMBERS;
 
   const change = (key: string, patch: Partial<MemberDraft>) =>

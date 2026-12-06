@@ -230,6 +230,30 @@ export async function saveGroupFamilyEmails(
 }
 
 /**
+ * Saves one group member's people's own addresses as `members` has them,
+ * after the group's owner edits the family: the old ones go, and the new ones
+ * go in (saveGroupFamilyEmails). Check them first with memberEmailProblem.
+ */
+export async function replaceGroupMemberEmails(
+  groupId: string,
+  groupMemberId: string,
+  familyEmail: string | null,
+  members: HouseholdMember[],
+): Promise<{ error: string | null }> {
+  const { error } = await supabaseAdmin
+    .from("group_member_emails")
+    .delete()
+    .eq("group_id", groupId)
+    .eq("group_member_id", groupMemberId);
+  if (error) {
+    console.error("[family-emails] Failed to remove a group family's emails:", error.message);
+    return { error: "The family's emails weren't saved. Try again." };
+  }
+  await saveGroupFamilyEmails(groupId, [{ groupMemberId, familyEmail, members }]);
+  return { error: null };
+}
+
+/**
  * Copies the people's own addresses from a group's families to the guests
  * they became on an event, when the group is invited or starts a gift
  * exchange. `newIds` maps each group member's id to the new guest's id.

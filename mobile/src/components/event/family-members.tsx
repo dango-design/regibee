@@ -47,14 +47,25 @@ export function membersToSend(drafts: MemberDraft[]): { id?: string; name: strin
  * The people on the invitation: a name each, whether they're a kid, their own
  * email if they want a copy, and buttons to add more.
  */
-export function FamilyMembersEditor({ members, onChange }: { members: MemberDraft[]; onChange: (members: MemberDraft[]) => void }) {
+export function FamilyMembersEditor({
+  members,
+  onChange,
+  focusFirst = false,
+  label = "People on this invitation",
+}: {
+  members: MemberDraft[];
+  onChange: (members: MemberDraft[]) => void;
+  /** Put the cursor in the first person's name, for a family the host just started. */
+  focusFirst?: boolean;
+  label?: string;
+}) {
   const theme = useTheme();
   const full = members.length >= MAX_MEMBERS;
   const change = (key: string, patch: Partial<MemberDraft>) => onChange(members.map((m) => (m.key === key ? { ...m, ...patch } : m)));
   return (
     <View style={{ gap: spacing.sm }}>
       <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-        People on this invitation
+        {label}
       </Text>
       {members.map((member, index) => (
         <View key={member.key} style={{ gap: spacing.xs }}>
@@ -65,6 +76,7 @@ export function FamilyMembersEditor({ members, onChange }: { members: MemberDraf
                 placeholder={member.kid ? "Kid's name" : "Name"}
                 value={member.name}
                 onChangeText={(name) => change(member.key, { name })}
+                autoFocus={focusFirst && index === 0}
                 autoCapitalize="words"
                 maxLength={MAX_MEMBER_NAME_LENGTH}
               />
