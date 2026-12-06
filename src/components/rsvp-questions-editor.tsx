@@ -148,21 +148,20 @@ export function RsvpQuestionsEditor({
             })}
           </div>
           {presets.length > 0 && (
-            <p className="flex flex-wrap items-center gap-x-1 text-sm text-tertiary">
-              Or start from
-              {presets.map((preset, i) => (
-                <span key={preset} className="inline-flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => add(presetQuestion(preset, preset, preset !== "diet"))}
-                    className="cursor-pointer font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
-                  >
-                    {QUESTION_PRESETS[preset].name}
-                  </button>
-                  {i < presets.length - 1 && <span aria-hidden="true">,</span>}
-                </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-tertiary">Or start from</span>
+              {presets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => add(presetQuestion(preset, preset, preset !== "diet"))}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-secondary px-3 text-sm font-medium text-secondary transition outline-none hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11"
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  {QUESTION_PRESETS[preset].name}
+                </button>
               ))}
-            </p>
+            </div>
           )}
         </div>
       )}
