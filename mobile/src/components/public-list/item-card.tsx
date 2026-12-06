@@ -78,17 +78,22 @@ export const GuestItemCard = memo(function GuestItemCard({
   const s = guestItemStatus(item, { gift, cookieValue, reservedQty, coveredQty, groupGift, groupGiftsOn, selfPurchasedLabel });
 
   let buttons: React.ReactNode = null;
+  // What a tap anywhere on the card does: the same as its main button.
+  let onPress: (() => void) | undefined;
   if (s.showsActions) {
     if (s.myGroupGift) {
       const token = s.myGroupGift.token;
+      onPress = () => actions.openGroupGift(token);
       buttons = <Button title="Open group gift" icon="people" variant="secondary" size="small" onPress={() => actions.openGroupGift(token)} />;
     } else if (item.is_parent_purchased) {
+      if (gift || s.availableToGift > 0) onPress = () => actions.cover(item);
       buttons = gift ? (
         <Button title="View your gift" variant="ghost" size="small" onPress={() => actions.cover(item)} />
       ) : (
         <Button title="Gift this" icon="gift" size="small" onPress={() => actions.cover(item)} />
       );
     } else if (!gift) {
+      if (s.remaining > 0) onPress = () => actions.openGift(item, "reserve");
       buttons = (
         <>
           {s.canStartGroupGift ? (
@@ -98,6 +103,7 @@ export const GuestItemCard = memo(function GuestItemCard({
         </>
       );
     } else if (gift.status === "reserved") {
+      onPress = () => actions.openGift(item, "buy");
       buttons = (
         <>
           <Button title="Release" variant="ghost" size="small" onPress={() => actions.openGift(item, "release")} />
@@ -105,12 +111,14 @@ export const GuestItemCard = memo(function GuestItemCard({
         </>
       );
     } else {
+      onPress = () => actions.openGift(item, "details");
       buttons = <Button title="View your gift" variant="ghost" size="small" onPress={() => actions.openGift(item, "details")} />;
     }
   }
 
   return (
-    <Card style={[{ gap: spacing.md, opacity: s.looksDone ? 0.7 : 1, padding: spacing.md }, style]}>
+    // Not one accessible element: screen readers keep the card's own buttons.
+    <Card accessible={false} onPress={onPress} style={[{ gap: spacing.md, opacity: s.looksDone ? 0.7 : 1, padding: spacing.md }, style]}>
       <View style={{ flexDirection: "row", gap: spacing.md }}>
         <Pressable
           accessibilityRole={item.external_url ? "link" : undefined}
