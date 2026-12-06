@@ -160,11 +160,22 @@ export const MailedExchange: Story = {
  */
 export const PublicMessage: Story = {
   args: { publicMessage: true },
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
     await expect(canvas.getByRole("checkbox", { name: "Only the hosts can see this" })).not.toBeChecked();
+  },
+};
+
+/** Sending it: the message goes to the comments, and no private note is saved. */
+export const PublicMessageSent: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { publicMessage: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(

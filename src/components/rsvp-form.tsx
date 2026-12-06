@@ -754,7 +754,7 @@ export function RsvpForm({
 
             {party.map((person, i) => (
               <div key={person.key} className={cx(PERSON_CARD, "border-secondary")}>
-                <div className="flex items-end gap-2">
+                <div className="flex items-center gap-2">
                   <Input
                     aria-label={`Name of guest ${base + i + 1}`}
                     placeholder={`Guest ${base + i + 1}'s name`}
