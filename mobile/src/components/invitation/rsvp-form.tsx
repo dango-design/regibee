@@ -823,11 +823,11 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             <Text variant="callout" style={{ fontWeight: "600" }}>
               {mealTrain ? "Pick a day" : "I'll bring…"}
             </Text>
-            <Text variant="footnote" tone="tertiary">
-              {mealTrain
-                ? "You'll see the drop-off address once you send."
-                : "Optional."}
-            </Text>
+            {mealTrain ? (
+              <Text variant="footnote" tone="tertiary">
+                You&apos;ll see the drop-off address once you send.
+              </Text>
+            ) : null}
           </View>
           {rows.length === 0 ? (
             <Text variant="footnote" tone="tertiary">
@@ -868,7 +868,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
                         value={picks.get(row.id) ?? ""}
                         onChangeText={(value) => setPicks((now) => new Map(now).set(row.id, value))}
                         maxLength={MAX_CLAIM_NOTE_LENGTH}
-                        placeholder={mealTrain ? "What you're making (optional)" : "What you're bringing (optional)"}
+                        placeholder={mealTrain ? "What you're making" : "What you're bringing"}
                       />
                     </View>
                   ) : null}
@@ -921,7 +921,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           {inExchange ? (
             <View style={{ gap: spacing.md, paddingHorizontal: canChooseJoin ? spacing.lg : 0 }}>
               <Field
-                label="Your wishlist (optional)"
+                label="Your wishlist"
                 value={wishlistUrl}
                 onChangeText={setWishlistUrl}
                 placeholder="regibee.com/r/your-wishlist or any store's list"
@@ -931,7 +931,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
                 hint="Only the person who draws you sees it."
               />
               <Field
-                label="Gift ideas (optional)"
+                label="Gift ideas"
                 value={giftIdeas}
                 onChangeText={setGiftIdeas}
                 multiline

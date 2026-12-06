@@ -290,7 +290,7 @@ export async function joinExchange(page: Page, rsvpPath: string, wishlistUrl: st
   const going = page.getByRole("button", { name: "Going" });
   await waitForReact(going);
   await going.click();
-  await page.getByLabel("Your wishlist (optional)").fill(wishlistUrl);
+  await page.getByRole("textbox", { name: "Your wishlist", exact: true }).fill(wishlistUrl);
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByText("You're in the gift exchange.")).toBeVisible();
 }
