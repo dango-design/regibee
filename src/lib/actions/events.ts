@@ -137,10 +137,12 @@ import {
   answerLines,
   cleanQuestions,
   defaultQuestions,
+  isNamesQuestion,
   readAnswers,
   storedQuestions,
   type RsvpAnswers,
 } from "@/lib/rsvp-questions";
+import { cleanParty, partyKids, partyNames, storedParty, type PartyPerson } from "@/lib/rsvp-party";
 import {
   notifyGiverOfWishlist,
   notifyRegistryLinked,
@@ -1364,7 +1366,7 @@ export async function setGuestRsvp(
   const household: Record<string, unknown> = {};
   const { data: current } = await supabaseAdmin
     .from("event_guests")
-    .select("members, kids_count")
+    .select("members, kids_count, party")
     .eq("id", guestId)
     .eq("event_id", eventId)
     .maybeSingle();
@@ -1383,6 +1385,10 @@ export async function setGuestRsvp(
       household.kids_count = Math.min(party.kidsCount, size);
     }
   }
+  // The people the guest named stay, as far as the new size has room for them
+  // (src/lib/rsvp-party.ts).
+  const base = Array.isArray(household.members) ? Math.max(goingMembers(household.members as HouseholdMember[]).length, 1) : 1;
+  const party = storedParty((current as { party?: unknown } | null)?.party).slice(0, Math.max(size - base, 0));
   // A request to join is approved or declined, never set by hand: approving
   // tells the person they're in.
   const { data: saved, error } = await supabaseAdmin
@@ -1391,6 +1397,7 @@ export async function setGuestRsvp(
       rsvp_status: status,
       party_size: status === "pending" ? 1 : size,
       responded_at: status === "pending" ? null : new Date().toISOString(),
+      party: status === "yes" || status === "maybe" ? (party.length > 0 ? party : null) : null,
       ...household,
     })
     .eq("id", guestId)
@@ -1496,6 +1503,7 @@ async function submitJoinRequest(
     existingId: string | null;
     partySize: number;
     kidsCount: number;
+    party: PartyPerson[] | null;
     note: string | null;
     answers: RsvpAnswers;
     questions: ReturnType<typeof storedQuestions>;
@@ -1510,6 +1518,7 @@ async function submitJoinRequest(
     requested_status: answer,
     party_size: request.partySize,
     kids_count: request.kidsCount,
+    party: request.party && request.party.length > 0 ? request.party : null,
     rsvp_note: request.note,
     answers: request.answers,
     responded_at: new Date().toISOString(),
@@ -1578,7 +1587,7 @@ async function submitJoinRequest(
           partySize: request.partySize,
           note: request.note,
           waiting: waiting ?? 1,
-          answers: answerLines(request.questions, request.answers, guest.name),
+          answers: answerLines(request.questions, request.answers, guest.name, [], request.party ? partyNames(request.party) : null),
         }),
       ]);
     });
@@ -1811,6 +1820,13 @@ export interface RsvpInput {
    * out and send only partySize.
    */
   going?: string[];
+  /**
+   * The people the guest brings, by name, after the guest themselves or the
+   * family's people going (src/lib/rsvp-party.ts). When sent, it sets the
+   * party size and the kids. Older app builds leave it out and send only
+   * partySize and kidsCount.
+   */
+  people?: { name: string; kid?: boolean }[];
   /** A private note to the hosts. */
   note?: string;
   /**
@@ -2041,6 +2057,18 @@ export async function submitRsvp(
       kidsCount = party.kidsCount;
     }
   }
+  // The people brought, by name. They set the party size and the kids: the
+  // guest or the family's people going come first, then these.
+  let party: PartyPerson[] | null = null;
+  if (input.status !== "no" && !noParty && input.people !== undefined) {
+    const base = members && input.going ? goingMembers(members).length : 1;
+    const room = household ? extraSpots(limit, savedMembers.length) : limit - 1;
+    party = cleanParty(input.people, Math.max(room, 0)) ?? [];
+    partySize = base + party.length;
+    const baseKids = members && input.going ? goingMembers(members).filter((m) => m.kid).length : 0;
+    // A family's own kids always count. The people added are kids only when the event asks.
+    kidsCount = Math.min(baseKids + (event.ask_kids ? partyKids(party) : 0), partySize);
+  }
   const named = members && input.going ? goingMembers(members).map((m) => m.name) : [];
   const note = input.note?.trim().slice(0, 1000) || null;
   // The public message is checked before anything is saved, and posted after.
@@ -2055,7 +2083,12 @@ export async function submitRsvp(
   const questions = storedQuestions(event.rsvp_questions);
   let answers: RsvpAnswers = {};
   if (input.status !== "no" && questions.length > 0) {
-    const read = readAnswers(questions, input.answers, partySize, named);
+    // An event that asks for plus-ones' names gets them from the party, so
+    // older app builds showing the names question still see them.
+    const namesQuestion = questions.find(isNamesQuestion);
+    const given =
+      party && namesQuestion ? { ...(input.answers ?? {}), [namesQuestion.id]: partyNames(party) } : input.answers;
+    const read = readAnswers(questions, given, partySize, named);
     if ("error" in read) return { error: read.error };
     answers = read.answers;
   }
@@ -2067,6 +2100,8 @@ export async function submitRsvp(
     answers,
     responded_at: new Date().toISOString(),
     ...(members ? { members } : {}),
+    // Saying no, or an older app build's totals, leaves no names to keep.
+    party: party && party.length > 0 ? party : null,
   };
 
   // "Ask to join": someone on the plain link asks, and a host approves them.
@@ -2081,6 +2116,7 @@ export async function submitRsvp(
       existingId: existing?.id ?? null,
       partySize,
       kidsCount,
+      party,
       note,
       answers,
       questions,
@@ -2272,7 +2308,7 @@ export async function submitRsvp(
           status: savedStatus,
           partySize,
           signups: savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,
-          answers: answerLines(questions, answers, "You"),
+          answers: answerLines(questions, answers, "You", named, party ? partyNames(party) : null),
         }),
       );
     }
@@ -2303,7 +2339,7 @@ export async function submitRsvp(
           pending: summary.pending,
           newGuest,
           signups: claims.map(describeClaim),
-          answers: answerLines(questions, answers, guest.name),
+          answers: answerLines(questions, answers, guest.name, named, party ? partyNames(party) : null),
         }),
       );
     }

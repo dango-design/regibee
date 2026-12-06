@@ -154,30 +154,45 @@ export const MailedExchange: Story = {
   },
 };
 
-/** The host asked how many kids are coming, so Going shows a second count. */
 /**
- * The host allows comments, so the RSVP can share a public message, which
- * posts to the comments with the guest's answer. The private note to the
- * host sits behind a link.
+ * The host allows comments, so the message goes to the comments with the
+ * guest's answer, unless they tick "Only the hosts can see this".
  */
 export const PublicMessage: Story = {
   args: { publicMessage: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: /Share a public message/ }), "Congrats! Can't wait.");
-    await expect(canvas.queryByRole("textbox", { name: /Private note to the host/ })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Add a private note to the host" }));
-    await expect(canvas.getByRole("textbox", { name: /Private note to the host/ })).toBeVisible();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
+    await expect(canvas.getByRole("checkbox", { name: "Only the hosts can see this" })).not.toBeChecked();
   },
 };
 
+/** Sending it: the message goes to the comments, and no private note is saved. */
+export const PublicMessageSent: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { publicMessage: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
+    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await waitFor(() =>
+      expect(args.submitAction).toHaveBeenCalledWith(
+        expect.objectContaining({ publicMessage: "Congrats! Can't wait.", note: "" }),
+      ),
+    );
+  },
+};
+
+/** The host asks about kids, so each person the guest adds has a Kid box. */
 export const AskingKids: Story = {
   args: { askKids: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await expect(canvas.getByRole("textbox", { name: /How many are kids/ })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
+    await expect(canvas.getByRole("checkbox", { name: "Kid" })).toBeVisible();
   },
 };
 
@@ -237,7 +252,7 @@ export const WeddingQuestions: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.click(canvas.getByRole("button", { name: /^Increase.*How many people, including you/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Name of guest 2" }), "Elphaba");
     await expect(canvas.getByRole("group", { name: "Meal choice, for Elphaba" })).toBeVisible();
   },
@@ -266,14 +281,14 @@ export const ChoiceQuestions: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.click(canvas.getByRole("button", { name: /^Increase.*How many people, including you/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     await userEvent.click(canvas.getByRole("button", { name: "Yes" }));
     const forYou = within(canvas.getByRole("group", { name: "Dietary needs, for you" }));
     await userEvent.click(forYou.getByRole("button", { name: "Gluten-free" }));
     await userEvent.click(forYou.getByRole("button", { name: "Nut allergy" }));
-    const forGuest = within(canvas.getByRole("group", { name: "Dietary needs, for guest 2" }));
+    const forGuest = within(canvas.getByRole("group", { name: "Dietary needs, for Guest 2" }));
     await userEvent.click(forGuest.getByRole("button", { name: "Other" }));
-    fireEvent.input(await canvas.findByRole("textbox", { name: "Dietary needs, for guest 2: your own answer" }), {
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Dietary needs, for Guest 2: your own answer" }), {
       target: { value: "No shellfish" },
     });
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
@@ -281,6 +296,7 @@ export const ChoiceQuestions: Story = {
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({
           partySize: 2,
+          people: [{ name: "" }],
           answers: { ride: "Yes", diet: [["Gluten-free", "Nut allergy"], ["No shellfish"]] },
         }),
       ),
@@ -502,13 +518,20 @@ export const FamilyBringingOthers: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.click(canvas.getByRole("button", { name: /^Increase.*Anyone else coming/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     // userEvent.type can lose the first keys while the new fields settle.
     fireEvent.input(await canvas.findByRole("textbox", { name: "Name of guest 3" }), { target: { value: "Glinda" } });
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "yes", partySize: 3, kidsCount: 0, going: ["m1", "m2"], answers: { plus_ones: ["Glinda"] } }),
+        expect.objectContaining({
+          status: "yes",
+          partySize: 3,
+          kidsCount: 0,
+          going: ["m1", "m2"],
+          people: [{ name: "Glinda" }],
+          answers: { plus_ones: ["Glinda"] },
+        }),
       ),
     );
   },

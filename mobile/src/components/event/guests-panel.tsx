@@ -27,6 +27,7 @@ import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, choiceCounts, choiceSummary, storedAnswers, unansweredText } from "@shared/rsvp-questions";
+import { partyLine, partyNames, storedParty } from "@shared/rsvp-party";
 import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
@@ -1116,7 +1117,13 @@ function GuestRow({
   const members = storedMembers(guest.members);
   const family = isHousehold(members);
   const lines = coming
-    ? answerLines(data.questions, storedAnswers(guest.answers), guest.name, goingMembers(members).map((m) => m.name))
+    ? answerLines(
+        data.questions,
+        storedAnswers(guest.answers),
+        guest.name,
+        goingMembers(members).map((m) => m.name),
+        Array.isArray(guest.party) ? partyNames(storedParty(guest.party)) : null
+      )
     : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   const opened = seenState(guest);
@@ -1181,6 +1188,11 @@ function GuestRow({
         {family ? (
           <Text variant="footnote" tone="secondary">
             {membersLine(members, guest.rsvp_status)}
+          </Text>
+        ) : null}
+        {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) ? (
+          <Text variant="footnote" tone="secondary">
+            {partyLine(storedParty(guest.party))}
           </Text>
         ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>

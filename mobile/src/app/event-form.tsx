@@ -74,7 +74,7 @@ import {
   MAX_QUESTION_LABEL_LENGTH,
   MAX_QUESTIONS,
   QUESTION_PRESETS,
-  QUESTION_PRESET_IDS,
+  ADDABLE_PRESETS,
   defaultQuestions,
   isChoice,
   isNamesQuestion,
@@ -1738,7 +1738,7 @@ function RsvpQuestionsEditor({ questions, onChange }: { questions: RsvpQuestion[
     onChange([...questions, question]);
     setOpenId(question.id);
   };
-  const presets = QUESTION_PRESET_IDS.filter((preset) => !questions.some((q) => q.id === preset));
+  const presets = ADDABLE_PRESETS.filter((preset) => !questions.some((q) => q.id === preset));
 
   return (
     <View style={{ gap: spacing.md }}>

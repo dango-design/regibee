@@ -10,6 +10,7 @@ import type { InvitationUpdate } from "./event-updates";
 import type { AddressAudience } from "./exchange-addresses";
 import type { InvitationComments, InvitationGuestList } from "./event-guest-list";
 import type { RsvpClosedReason } from "./event-rsvp-rules";
+import type { PartyPerson } from "./rsvp-party";
 import type { EventGroupGift } from "./group-gifts";
 import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
@@ -99,6 +100,11 @@ export interface RsvpGuest {
   shippingAddress?: string | null;
   /** Their answers to the host's questions. */
   answers?: RsvpAnswers;
+  /**
+   * The people they bring, by name (src/lib/rsvp-party.ts). Missing for an
+   * RSVP from before names were saved.
+   */
+  party?: PartyPerson[];
   /**
    * A family's people, for picking who's coming (src/lib/households.ts).
    * Only on a family's own link.

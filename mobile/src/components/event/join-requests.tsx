@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import type { EventGuest } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { answerLabel, answerLines, storedAnswers } from "@shared/rsvp-questions";
+import { partyNames, storedParty } from "@shared/rsvp-party";
 
 import { Button, Divider, haptic, Pill, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -57,7 +58,7 @@ export function JoinRequests({ data, viewOnly = false }: { data: EventPageData; 
     const isDeclined = request.rsvp_status === "declined";
     const answer = request.requested_status === "maybe" ? "Maybe" : "Going";
     const party = data.event.max_party_size > 1 && request.party_size > 1 ? ` · ${request.party_size}` : "";
-    const lines = isDeclined ? [] : answerLines(data.questions, storedAnswers(request.answers), request.name);
+    const lines = isDeclined ? [] : answerLines(data.questions, storedAnswers(request.answers), request.name, [], Array.isArray(request.party) ? partyNames(storedParty(request.party)) : null);
     return (
       <View key={request.id}>
         {index > 0 ? <Divider inset={64} /> : null}
