@@ -64,7 +64,7 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   );
 
   await openRsvp(page, guests[0].rsvpPath, "Going");
-  await page.getByRole("button", { name: /^Increase.*How many people, including you/ }).click();
+  await page.getByRole("button", { name: "Add a person" }).click();
   // Required answers are checked before anything is sent.
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByRole("alert").filter({ hasText: 'Choose "Meal choice" for each person.' })).toBeVisible();
@@ -77,8 +77,9 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
 
   await expect(page.getByRole("heading", { name: "You're going (2 people)" })).toBeVisible();
   await expect(page.getByText("You: Fish, Sam: Chicken")).toBeVisible();
-  const { data: saved } = await db.from("event_guests").select("answers").eq("id", guests[0].id).single();
+  const { data: saved } = await db.from("event_guests").select("answers, party").eq("id", guests[0].id).single();
   expect(saved?.answers).toEqual({ meal: ["Fish", "Chicken"], plus_ones: ["Sam"], diet: "No nuts" });
+  expect(saved?.party).toEqual([{ name: "Sam" }]);
 
   const confirmation = await waitForEmail(annEmail, `You're going to ${event.title}`);
   expect(confirmation.html).toContain("Your answers:");
@@ -479,7 +480,7 @@ test("the day before, everyone going gets one reminder", async ({ page }) => {
   expect((await emailsTo(yes)).filter((e) => e.subject === `Tomorrow: ${event.title}`)).toHaveLength(1);
 });
 
-test("a wedding from the New button starts with plus-one, meal and diet questions", async ({ page }) => {
+test("a wedding from the New button starts with meal and diet questions", async ({ page }) => {
   const host = await createAccount("Hal Host");
   await signIn(page, host);
   await page.goto("/dashboard");
@@ -498,7 +499,6 @@ test("a wedding from the New button starts with plus-one, meal and diet question
   const { data } = await db.from("events").select("rsvp_questions, remind_day_before").eq("id", eventId).single();
   expect(data?.remind_day_before).toBe(true);
   expect((data?.rsvp_questions as { id: string; required: boolean }[]).map((q) => [q.id, q.required])).toEqual([
-    ["plus_ones", true],
     ["meal", true],
     ["diet", false],
   ]);

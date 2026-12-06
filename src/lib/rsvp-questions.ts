@@ -104,6 +104,13 @@ export const QUESTION_PRESETS: Record<QuestionPreset, Omit<RsvpQuestion, "id" | 
 
 export const QUESTION_PRESET_IDS = Object.keys(QUESTION_PRESETS) as QuestionPreset[];
 
+/**
+ * The ready-made questions a host can add. The RSVP form names everyone
+ * coming (src/lib/rsvp-party.ts), so the plus-ones' names question is only
+ * kept for events that already ask it.
+ */
+export const ADDABLE_PRESETS: QuestionPreset[] = ["meal", "diet"];
+
 /** The question a guest's plus-ones' names go under, when the event asks for them. */
 export function isNamesQuestion(question: Pick<RsvpQuestion, "kind">): boolean {
   return question.kind === "plus_ones";
@@ -347,19 +354,22 @@ export function personAnswer(answers: RsvpAnswers, id: string, index: number): s
 
 /**
  * A guest's answers as lines to show: "Meal choice: Chicken, Fish". An answer
- * for each person names them when the plus-ones' names are known, or when the
- * guest is a household (`named`, its people going).
+ * for each person names them when there's more than one: a household's people
+ * going (`named`) first, then the people they bring (`party`, their names from
+ * src/lib/rsvp-party.ts, or for an RSVP from before, the plus-ones' names).
  */
 export function answerLines(
   questions: RsvpQuestion[],
   answers: RsvpAnswers,
   guestName?: string,
   named: readonly string[] = [],
+  party?: readonly string[] | null,
 ): { label: string; value: string }[] {
-  const names = plusOneNames(questions, answers);
+  const names = party ?? plusOneNames(questions, answers);
+  const labelled = Boolean(party);
   const lines: { label: string; value: string }[] = [];
   for (const question of questions) {
-    const value = shownAnswer(question, answers, names, guestName, named);
+    const value = shownAnswer(question, answers, names, guestName, named, labelled);
     if (value) lines.push({ label: question.label, value });
   }
   return lines;
@@ -391,9 +401,11 @@ function entryText(entry: string | string[] | undefined): string {
 function shownAnswer(
   question: RsvpQuestion,
   answers: RsvpAnswers,
-  names: string[],
+  names: readonly string[],
   guestName?: string,
   named: readonly string[] = [],
+  /** Name each person whenever there's more than one, as with a saved party. */
+  labelled = false,
 ): string {
   const value = answers[question.id];
   if (value === undefined) return "";
@@ -402,7 +414,7 @@ function shownAnswer(
   const entries = (value as (string | string[])[]).map(entryText);
   // A choose-any answer can hold commas, so people are set apart with semicolons.
   const between = question.type === "many" ? "; " : ", ";
-  return names.some(Boolean) || named.length > 1
+  return names.some(Boolean) || named.length > 1 || (labelled && entries.length > 1)
     ? entries
         .map((entry, i) => (entry ? `${personName(i, names, named, guestName)}: ${entry}` : ""))
         .filter(Boolean)
@@ -414,8 +426,14 @@ function shownAnswer(
  * The questions that apply to a party of this size. A plus-ones question
  * applies only when the guest brings someone.
  */
-export function questionsForParty(questions: RsvpQuestion[], partySize: number, named: readonly string[] = []): RsvpQuestion[] {
-  return questions.filter((q) => !isNamesQuestion(q) || plusOneCount(partySize, named.length) > 0);
+export function questionsForParty(
+  questions: RsvpQuestion[],
+  partySize: number,
+  named: readonly string[] = [],
+  /** The RSVP names its people itself (src/lib/rsvp-party.ts), so the names question isn't asked. */
+  withParty = false,
+): RsvpQuestion[] {
+  return questions.filter((q) => !isNamesQuestion(q) || (!withParty && plusOneCount(partySize, named.length) > 0));
 }
 
 /**
@@ -446,8 +464,9 @@ export function missingAnswers(
   answers: RsvpAnswers,
   partySize: number,
   named: readonly string[] = [],
+  withParty = false,
 ): RsvpQuestion[] {
-  return questionsForParty(questions, partySize, named).filter((q) => isMissing(q, answers, partySize, named));
+  return questionsForParty(questions, partySize, named, withParty).filter((q) => isMissing(q, answers, partySize, named));
 }
 
 /**
@@ -462,12 +481,13 @@ export function answerRows(
   partySize: number,
   guestName?: string,
   named: readonly string[] = [],
+  party?: readonly string[] | null,
 ): { id: string; label: string; value: string | null }[] {
-  const names = plusOneNames(questions, answers);
-  return questionsForParty(questions, partySize, named).map((question) => ({
+  const names = party ?? plusOneNames(questions, answers);
+  return questionsForParty(questions, partySize, named, Boolean(party)).map((question) => ({
     id: question.id,
     label: question.label,
-    value: shownAnswer(question, answers, names, guestName, named) || null,
+    value: shownAnswer(question, answers, names, guestName, named, Boolean(party)) || null,
   }));
 }
 
@@ -546,4 +566,28 @@ export function unansweredText(tally: ChoiceCount): string {
   if (n === 0) return "";
   const noun = tally.question.per === "person" ? (n === 1 ? "person" : "people") : n === 1 ? "RSVP" : "RSVPs";
   return `${n} ${noun} without an answer`;
+}
+
+/**
+ * The answers for each person after the people coming change: someone left
+ * out, added or moved. `before` and `after` name each person in order by a
+ * key that stays with them (a family member's id, or a card's own key), so
+ * each answer stays with its person.
+ */
+export function movePersonAnswers(
+  questions: RsvpQuestion[],
+  answers: RsvpAnswers,
+  before: readonly string[],
+  after: readonly string[],
+): RsvpAnswers {
+  const next: RsvpAnswers = { ...answers };
+  for (const question of questions) {
+    if (question.per !== "person" || isNamesQuestion(question) || answers[question.id] === undefined) continue;
+    const moved = after.map((key) => {
+      const i = before.indexOf(key);
+      return i === -1 ? (question.type === "many" ? [] : "") : personAnswer(answers, question.id, i);
+    });
+    next[question.id] = moved as string[] | string[][];
+  }
+  return next;
 }

@@ -190,6 +190,11 @@ export interface EventGuest {
   /** Answers to the event's RSVP questions, by question id. Read with storedAnswers. */
   answers?: RsvpAnswers;
   /**
+   * The people the guest brings, by name, after themselves or the family's
+   * people going. Read with storedParty (src/lib/rsvp-party.ts).
+   */
+  party?: unknown;
+  /**
    * The guest's account, when the host invited someone they follow. The email
    * came from that account. Only the server sees it (src/lib/guest-emails.ts).
    */

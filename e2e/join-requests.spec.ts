@@ -56,9 +56,8 @@ async function askToJoin(page: Page, slug: string, name: string, email: string, 
   }).toPass();
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("textbox", { name: "Email" }).fill(email);
-  const more = page.getByRole("button", { name: /^Increase.*How many people, including you/ });
-  for (let n = 1; n < people; n++) await more.click();
-  if (people > 1) await expect(page.getByRole("textbox", { name: "How many people, including you?" })).toHaveValue(String(people));
+  for (let n = 1; n < people; n++) await page.getByRole("button", { name: "Add a person" }).click();
+  if (people > 1) await expect(page.getByRole("textbox", { name: `Name of guest ${people}` })).toBeVisible();
   await page.getByRole("button", { name: "Ask to join" }).last().click();
   await expect(page.getByRole("heading", { name: "Your request is with the host" })).toBeVisible();
 }

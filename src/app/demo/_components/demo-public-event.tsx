@@ -1,5 +1,6 @@
 "use client";
 
+import { storedParty } from "@/lib/rsvp-party";
 import { useState } from "react";
 import { notFound } from "next/navigation";
 import { EventGroupGifts } from "@/components/event-group-gifts";
@@ -149,6 +150,7 @@ function GuestPage({ event, token, today }: { event: DemoEvent; token: string | 
       rsvp_note: input.note?.trim() || null,
       responded_at: new Date().toISOString(),
       answers: storedAnswers(input.answers),
+      party: attending && input.people ? input.people : null,
       // Like the real RSVP, one without a wishlist keeps the one saved.
       ...(choice && {
         in_exchange: choice.join,
@@ -255,6 +257,7 @@ function GuestPage({ event, token, today }: { event: DemoEvent; token: string | 
                         status: guest.rsvp_status,
                         partySize: guest.party_size,
                         kidsCount: guest.kids_count,
+                        ...(Array.isArray(guest.party) ? { party: storedParty(guest.party) } : {}),
                         note: guest.rsvp_note,
                         inExchange: guest.in_exchange,
                         wishlistUrl: guest.wishlist_url,

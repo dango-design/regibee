@@ -11,6 +11,7 @@ import {
   choiceCounts,
   defaultQuestions,
   missingAnswers,
+  movePersonAnswers,
   questionsForParty,
   newQuestion,
   readAnswers,
@@ -272,4 +273,11 @@ test("a household's meals name its people, and plus-ones are only the others", (
     value: "Maria: Fish, Luis: Chicken, Sam: Fish",
   });
   assert.deepEqual(missingAnswers(wedding, { meal: ["Fish", "Chicken"] }, 2, named).map((q) => q.id), ["diet"]);
+});
+
+test("each person keeps their answers when someone before them stops coming", () => {
+  const [meal] = defaultQuestions(["meal"]);
+  const answers = { meal: ["Fish", "Chicken", "Vegetarian"] };
+  assert.deepEqual(movePersonAnswers([meal], answers, ["m1", "m2", "p1"], ["m1", "p1"]), { meal: ["Fish", "Vegetarian"] });
+  assert.deepEqual(movePersonAnswers([meal], answers, ["m1", "m2", "p1"], ["m2", "p2"]), { meal: ["Chicken", ""] });
 });

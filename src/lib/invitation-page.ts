@@ -8,6 +8,7 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
+import { storedParty } from "./rsvp-party";
 import { eventDesign, giftListsColor } from "@/lib/event-design";
 import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
@@ -113,6 +114,7 @@ type InvitationGuest = Pick<
   | "shipping_address"
   | "giftee_id"
   | "answers"
+  | "party"
   | "invited_at"
   | "save_the_date_at"
   | "responded_at"
@@ -134,7 +136,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
+            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, party, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -456,6 +458,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
             giftIdeas: linkGuest.gift_ideas,
             shippingAddress: linkGuest.shipping_address,
             answers: storedAnswers(linkGuest.answers),
+            ...(Array.isArray(linkGuest.party) ? { party: storedParty(linkGuest.party) } : {}),
             // A family picks who's coming (src/lib/households.ts).
             ...(household.length > 0 ? { members: household } : {}),
           }
