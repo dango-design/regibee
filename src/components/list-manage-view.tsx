@@ -337,7 +337,7 @@ export function ListManageView({
           <>
             <ReadOnly on={readOnly}>
             <ListItemsToolbar
-              heading={`${occasionLabel(registry.registry_type, registry.event_type)} items`}
+              heading="Items"
               fund={{ registryId, paymentMethods }}
               addItem={
                 <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} askForZip={askForZip} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} openWithLink={sharedLink ?? undefined} />
