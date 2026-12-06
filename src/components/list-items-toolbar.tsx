@@ -34,7 +34,7 @@ export function ListItemsToolbar({
   actions = [],
   fund,
 }: {
-  /** Such as "Baby registry items". */
+  /** The section title, "Items". */
   heading: string;
   /** The "Add item" button and its dialog. */
   addItem: ReactNode;

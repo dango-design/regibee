@@ -1229,7 +1229,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
           itemsContent={
             <>
               <ListItemsToolbar
-                heading={`${occasionLabel(registry.registry_type, registry.event_type)} items`}
+                heading="Items"
                 actions={[
                   ...(copy.checklistAvailable
                     ? [
