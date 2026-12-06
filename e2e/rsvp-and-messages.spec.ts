@@ -70,9 +70,9 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   await expect(page.getByRole("alert").filter({ hasText: 'Choose "Meal choice" for each person.' })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Name of guest 2" }).fill("Sam");
-  await chooseOption(page, /For you$/, "Fish");
-  await chooseOption(page, /For Sam$/, "Chicken");
-  await page.getByLabel("Allergies or dietary needs (optional)").fill("No nuts");
+  await page.getByRole("group", { name: "Meal choice, for you" }).getByRole("button", { name: "Fish" }).click();
+  await page.getByRole("group", { name: "Meal choice, for Sam" }).getByRole("button", { name: "Chicken" }).click();
+  await page.getByLabel("Allergies or dietary needs").fill("No nuts");
   await page.getByRole("button", { name: "Send RSVP" }).click();
 
   await expect(page.getByRole("heading", { name: "You're going (2 people)" })).toBeVisible();
@@ -106,7 +106,7 @@ test("the host adds a question of their own, and guests must answer it", async (
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await expect(async () => {
-    await hostPage.getByRole("button", { name: "Your own question" }).click();
+    await hostPage.getByRole("button", { name: "Short answer", exact: true }).click();
     await expect(hostPage.getByRole("textbox", { name: "Question", exact: true })).toBeVisible({ timeout: 1000 });
   }).toPass();
   await hostPage.getByRole("textbox", { name: "Question", exact: true }).fill("What song gets you dancing?");
@@ -114,7 +114,9 @@ test("the host adds a question of their own, and guests must answer it", async (
   await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: saved } = await db.from("events").select("rsvp_questions").eq("id", event.id).single();
-  expect(saved?.rsvp_questions).toMatchObject([{ kind: "text", label: "What song gets you dancing?", required: true }]);
+  expect(saved?.rsvp_questions).toMatchObject([
+    { kind: "text", type: "text", per: "party", label: "What song gets you dancing?", required: true },
+  ]);
   await hostPage.context().close();
 
   await openRsvp(page, guests[0].rsvpPath, "Going");
@@ -150,7 +152,7 @@ test("a guest answers a question the host added after they RSVP'd, and changes a
   await page.getByRole("button", { name: "Save answers" }).click();
   await expect(page.getByRole("alert").filter({ hasText: 'Answer "Song request".' })).toBeVisible();
   await page.getByRole("textbox", { name: "Song request" }).fill("September");
-  await chooseOption(page, /For Sam$/, "Vegetarian");
+  await page.getByRole("group", { name: "Meal choice, for Sam" }).getByRole("button", { name: "Vegetarian" }).click();
   await page.getByRole("button", { name: "Save answers" }).click();
 
   await expect(page.getByText("You: Fish, Sam: Vegetarian")).toBeVisible();
@@ -495,7 +497,7 @@ test("a wedding from the New button starts with plus-one, meal and diet question
   const eventId = page.url().split("/dashboard/events/")[1];
   const { data } = await db.from("events").select("rsvp_questions, remind_day_before").eq("id", eventId).single();
   expect(data?.remind_day_before).toBe(true);
-  expect((data?.rsvp_questions as { kind: string; required: boolean }[]).map((q) => [q.kind, q.required])).toEqual([
+  expect((data?.rsvp_questions as { id: string; required: boolean }[]).map((q) => [q.id, q.required])).toEqual([
     ["plus_ones", true],
     ["meal", true],
     ["diet", false],

@@ -26,7 +26,7 @@ import { canEmail, emailLabel } from "@shared/guest-emails";
 import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
-import { answerLabel, answerLines, mealCounts, storedAnswers } from "@shared/rsvp-questions";
+import { answerLabel, answerLines, choiceCounts, choiceSummary, storedAnswers, unansweredText } from "@shared/rsvp-questions";
 import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
@@ -238,9 +238,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   );
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
-  const meals = mealCounts(
+  const tallies = choiceCounts(
     data.questions,
-    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers) }))
+    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers), party_size: g.party_size }))
   );
   const kidsComing = guests.filter((g) => g.rsvp_status === "yes").reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
   const everyoneGives = exchangeKind(data.exchange) === "everyone";
@@ -600,14 +600,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         <Stat label="Can't go" value={allSummary.no} />
         <Stat label="No reply" value={allSummary.pending} detail={`${allSummary.invited} of ${allSummary.guests} invited`} />
       </View>
-      {meals.map(({ question, counts, unanswered }) => (
-        <Card key={question.id}>
+      {tallies.map((tally) => (
+        <Card key={tally.question.id}>
           <Text variant="subhead" style={{ fontWeight: "600" }}>
-            {question.label}, for everyone going
+            {tally.question.label}, for everyone going
           </Text>
           <Text variant="footnote" tone="secondary">
-            {counts.map((c) => `${c.option}: ${c.count}`).join(" · ")}
-            {unanswered > 0 ? ` · ${unanswered === 1 ? "1 RSVP" : `${unanswered} RSVPs`} without an answer` : ""}
+            {choiceSummary(tally)}
+            {unansweredText(tally) ? ` · ${unansweredText(tally)}` : ""}
           </Text>
         </Card>
       ))}

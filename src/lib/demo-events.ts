@@ -14,7 +14,7 @@ import { demoChristmas } from "@/lib/demo-registries";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import type { EventDetails, EventGuest, GiftExchange, RsvpStatus } from "@/lib/events";
 import type { EventMessage, MessageAudience } from "@/lib/event-updates";
-import type { RsvpAnswers, RsvpQuestion } from "@/lib/rsvp-questions";
+import { newQuestion, presetQuestion, type RsvpAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
 import type { SignupSheetWithRows } from "@/lib/signups";
 
 export interface DemoHost {
@@ -137,13 +137,7 @@ function message(
   };
 }
 
-const DIET_QUESTION: RsvpQuestion = {
-  id: "diet",
-  kind: "diet",
-  label: "Allergies or dietary needs",
-  required: false,
-  options: [],
-};
+const DIET_QUESTION: RsvpQuestion = presetQuestion("diet", "diet");
 
 /** Fields most demo events leave at their defaults. */
 const PLAIN = {
@@ -194,7 +188,7 @@ function babyShower(today: string): DemoEvent {
     ask_kids: true,
     rsvp_questions: [
       DIET_QUESTION,
-      { id: "guess", kind: "text", label: "Guess the baby's birthday!", required: false, options: [] },
+      { ...newQuestion("text", "guess"), label: "Guess the baby's birthday!" },
     ],
     created_at: at(today, -14),
     updated_at: at(today, -14),
@@ -227,7 +221,7 @@ function babyShower(today: string): DemoEvent {
         status: "yes",
         invited: 12,
         responded: 8,
-        answers: { diet: "No shellfish, please" },
+        answers: { diet: [["No shellfish"]] },
       },
       {
         id: "s3",
@@ -239,7 +233,7 @@ function babyShower(today: string): DemoEvent {
         note: "Bringing the twins!",
         invited: 12,
         responded: 7,
-        answers: { diet: "The twins are vegetarian", guess: "A week early!" },
+        answers: { diet: [[], ["Vegetarian"], ["Vegetarian"]], guess: "A week early!" },
       },
       {
         id: "s4",
@@ -258,7 +252,7 @@ function babyShower(today: string): DemoEvent {
         note: "Trying to move a work trip.",
         invited: 12,
         responded: 9,
-        answers: { diet: "Gluten-free" },
+        answers: { diet: [["Gluten-free"]] },
       },
       {
         id: "s6",
@@ -478,7 +472,7 @@ function familyChristmas(today: string): DemoEvent {
         inExchange: true,
         list: { slug: "lily-and-sams-christmas-list", id: "gale-kids" },
         giftIdeas: "For Henry and me: a nice olive oil, or anything for the garden",
-        answers: { diet: "Henry is gluten-free" },
+        answers: { diet: [[], ["Gluten-free"]] },
       },
       {
         id: "c4",
@@ -490,7 +484,7 @@ function familyChristmas(today: string): DemoEvent {
         inExchange: true,
         list: { slug: "elphies-wishlist", id: "elphie-wishlist" },
         giftIdeas: "Green tea, books about animals, a sturdy umbrella",
-        answers: { diet: "Gluten-free" },
+        answers: { diet: [["Gluten-free"]] },
       },
       { id: "c5", name: "Nessa Thropp", email: "nessa@example.com", invited: 18, reminded: 4 },
       // No email: the hosts text her RSVP link.

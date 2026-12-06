@@ -78,7 +78,15 @@ import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
-import { answerLabel, answerLines, mealCounts, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
+import {
+  answerLabel,
+  answerLines,
+  choiceCounts,
+  choiceSummary,
+  storedAnswers,
+  unansweredText,
+  type RsvpQuestion,
+} from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
 import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
@@ -604,9 +612,9 @@ export function EventGuestManager({
     router.refresh();
   };
 
-  const meals = mealCounts(
+  const tallies = choiceCounts(
     questions,
-    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers) })),
+    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers), party_size: g.party_size })),
   );
   const kidsComing = guests
     .filter((g) => g.rsvp_status === "yes")
@@ -788,17 +796,12 @@ export function EventGuestManager({
         />
       </div>
 
-      {meals.map(({ question, counts, unanswered }) => (
-        <div key={question.id} className="rounded-xl border border-secondary p-4 text-sm">
-          <p className="font-medium text-primary">{question.label}, for everyone going</p>
+      {tallies.map((tally) => (
+        <div key={tally.question.id} className="rounded-xl border border-secondary p-4 text-sm">
+          <p className="font-medium text-primary">{tally.question.label}, for everyone going</p>
           <p className="mt-1 text-secondary">
-            {counts.map((c) => `${c.option}: ${c.count}`).join(" · ")}
-            {unanswered > 0 && (
-              <span className="text-tertiary">
-                {" "}
-                · {unanswered === 1 ? "1 RSVP" : `${unanswered} RSVPs`} without an answer
-              </span>
-            )}
+            {choiceSummary(tally)}
+            {unansweredText(tally) && <span className="text-tertiary"> · {unansweredText(tally)}</span>}
           </p>
         </div>
       ))}

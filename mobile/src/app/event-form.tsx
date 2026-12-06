@@ -67,15 +67,21 @@ import {
 import type { EventFormData } from "@shared/events-page-types";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@shared/exchange-addresses";
 import {
+  ANSWER_TYPES,
+  ASK_PER,
+  MAX_OPTION_LENGTH,
   MAX_OPTIONS,
   MAX_QUESTION_LABEL_LENGTH,
   MAX_QUESTIONS,
-  newQuestion,
-  QUESTION_KIND_IDS,
-  QUESTION_KINDS,
+  QUESTION_PRESETS,
+  QUESTION_PRESET_IDS,
   defaultQuestions,
+  isChoice,
+  isNamesQuestion,
+  legacyKind,
+  newQuestion,
+  presetQuestion,
   storedQuestions,
-  type QuestionKind,
   type RsvpQuestion,
 } from "@shared/rsvp-questions";
 import { startingExchange } from "@shared/occasions";
@@ -119,6 +125,7 @@ import {
   SwitchRow,
   Text,
 } from "@/components/ui";
+import { SegmentedControl } from "@/components/segmented-control";
 import { ValueRow } from "@/components/value-row";
 import { form, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
@@ -1701,60 +1708,185 @@ function newId(): string {
   return `q${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** What a closed question shows beside its name. Like the website's questionTags. */
+function questionTags(question: RsvpQuestion): string[] {
+  if (isNamesQuestion(question)) return ["Names", "Each person"];
+  const type = ANSWER_TYPES.find((t) => t.value === question.type)?.label ?? "";
+  const per = ASK_PER.find((p) => p.value === question.per)?.short ?? "";
+  return [question.other ? `${type} + Other` : type, per, ...(question.required ? ["Required"] : [])];
+}
+
 /**
- * The host's RSVP questions: meal choice, dietary needs, names of plus-ones,
- * or a question of their own, each required or optional. The website's
- * src/components/rsvp-questions-editor.tsx.
+ * The host's RSVP questions. Each is a short answer, choose one or choose
+ * any, asked once per RSVP or for each person (@shared/rsvp-questions). One
+ * question is open at a time. The website's src/components/rsvp-questions-editor.tsx.
  */
 function RsvpQuestionsEditor({ questions, onChange }: { questions: RsvpQuestion[]; onChange: (questions: RsvpQuestion[]) => void }) {
-  const update = (id: string, changes: Partial<RsvpQuestion>) => onChange(questions.map((q) => (q.id === id ? { ...q, ...changes } : q)));
-  const remove = (id: string) => onChange(questions.filter((q) => q.id !== id));
-  // Meal, diet and plus-ones make sense once each. Questions of your own, any number.
-  const addable = QUESTION_KIND_IDS.filter((kind) => kind === "text" || !questions.some((q) => q.kind === kind));
-  const add = (kind: QuestionKind) => onChange([...questions, newQuestion(kind, kind === "text" ? newId() : kind)]);
   const theme = useTheme();
+  const [openId, setOpenId] = useState<string | null>(() => questions.find((q) => !q.label)?.id ?? null);
+  const update = (id: string, changes: Partial<RsvpQuestion>) =>
+    onChange(
+      questions.map((q) => {
+        if (q.id !== id) return q;
+        const next = { ...q, ...changes };
+        if (isChoice(next) && next.options.length < 2) next.options = [...next.options, "", ""].slice(0, 2);
+        return isNamesQuestion(next) ? next : { ...next, kind: legacyKind(next.type, next.per, q.kind) };
+      })
+    );
+  const remove = (id: string) => onChange(questions.filter((q) => q.id !== id));
+  const add = (question: RsvpQuestion) => {
+    onChange([...questions, question]);
+    setOpenId(question.id);
+  };
+  const presets = QUESTION_PRESET_IDS.filter((preset) => !questions.some((q) => q.id === preset));
 
   return (
     <View style={{ gap: spacing.md }}>
       <Label>Questions</Label>
-      {questions.map((question) => (
-        <Card key={question.id} style={{ padding: spacing.md }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }}>
-            <Text variant="caption" tone="tertiary" style={{ fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" }}>
-              {QUESTION_KINDS[question.kind].label}
-            </Text>
-            <IconButton
-              icon="trash"
-              size={18}
-              color={theme.textTertiary}
-              accessibilityLabel={`Remove "${question.label || QUESTION_KINDS[question.kind].label}"`}
-              onPress={() => remove(question.id)}
-            />
-          </View>
-          <Field
-            label="Question"
-            value={question.label}
-            onChangeText={(label) => update(question.id, { label })}
-            maxLength={MAX_QUESTION_LABEL_LENGTH}
-            placeholder={question.kind === "text" ? "What song gets you dancing?" : undefined}
-          />
-          {question.kind === "meal" ? (
-            <Field
-              label="Choices"
-              hint={`Separate them with commas. Up to ${MAX_OPTIONS}.`}
-              value={question.options.join(", ")}
-              onChangeText={(value) => update(question.id, { options: value.split(",").map((o) => o.trimStart()) })}
-              placeholder="Chicken, Fish, Vegetarian"
-            />
-          ) : null}
-          <ToggleRow label="Guests must answer" value={question.required} onValueChange={(required) => update(question.id, { required })} padded={false} />
-        </Card>
-      ))}
+      {questions.map((question) => {
+        const open = openId === question.id;
+        const name = question.label || "New question";
+        const names = isNamesQuestion(question);
+        return (
+          <Card key={question.id} style={{ padding: spacing.md, borderColor: open ? theme.tint : undefined }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                onPress={() => setOpenId(open ? null : question.id)}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44 }}
+              >
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text variant="callout" tone={question.label ? undefined : "tertiary"} style={{ fontWeight: "600" }} numberOfLines={1}>
+                    {name}
+                  </Text>
+                  {!open ? (
+                    <Text variant="caption" tone="tertiary">
+                      {questionTags(question).join(" · ")}
+                    </Text>
+                  ) : null}
+                </View>
+                <Icon name={open ? "chevronUp" : "chevronDown"} size={16} color={theme.textTertiary} />
+              </Pressable>
+              <IconButton icon="trash" size={18} color={theme.textTertiary} accessibilityLabel={`Remove "${name}"`} onPress={() => remove(question.id)} />
+            </View>
+            {open ? (
+              <View style={{ gap: spacing.md }}>
+                <Field
+                  label="Question"
+                  value={question.label}
+                  onChangeText={(label) => update(question.id, { label })}
+                  maxLength={MAX_QUESTION_LABEL_LENGTH}
+                  placeholder={question.type === "text" ? "What song gets you dancing?" : "Need a ride from the station?"}
+                />
+                {names ? (
+                  <Text variant="footnote" tone="tertiary">
+                    Asks for the name of each person a guest brings.
+                  </Text>
+                ) : (
+                  <>
+                    <View style={{ gap: 6 }}>
+                      <Label>Answer</Label>
+                      <SegmentedControl
+                        accessibilityLabel="Answer"
+                        options={ANSWER_TYPES}
+                        value={question.type}
+                        onChange={(type) => update(question.id, { type, ...(type === "text" ? { other: false } : {}) })}
+                      />
+                    </View>
+                    {isChoice(question) ? (
+                      <View style={{ gap: spacing.sm }}>
+                        <Label>Choices</Label>
+                        {question.options.map((option, i) => (
+                          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
+                            <View style={{ flex: 1 }}>
+                              <Field
+                                accessibilityLabel={`Choice ${i + 1}`}
+                                placeholder={`Choice ${i + 1}`}
+                                value={option}
+                                maxLength={MAX_OPTION_LENGTH}
+                                onChangeText={(value) =>
+                                  update(question.id, { options: question.options.map((o, j) => (j === i ? value : o)) })
+                                }
+                              />
+                            </View>
+                            {question.options.length > 2 ? (
+                              <IconButton
+                                icon="close"
+                                size={16}
+                                color={theme.textTertiary}
+                                accessibilityLabel={`Remove ${option.trim() ? `"${option.trim()}"` : `choice ${i + 1}`}`}
+                                onPress={() => update(question.id, { options: question.options.filter((_, j) => j !== i) })}
+                              />
+                            ) : null}
+                          </View>
+                        ))}
+                        {question.options.length < MAX_OPTIONS ? (
+                          <Button
+                            title="Add a choice"
+                            icon="add"
+                            variant="ghost"
+                            size="small"
+                            onPress={() => update(question.id, { options: [...question.options, ""] })}
+                            style={{ alignSelf: "flex-start" }}
+                          />
+                        ) : null}
+                        <ToggleRow
+                          label={'Let guests write in "Other"'}
+                          value={question.other}
+                          onValueChange={(other) => update(question.id, { other })}
+                          padded={false}
+                        />
+                      </View>
+                    ) : null}
+                    <View style={{ gap: 6 }}>
+                      <Label>Ask</Label>
+                      <SegmentedControl
+                        accessibilityLabel="Ask"
+                        options={ASK_PER.map(({ value, label }) => ({ value, label }))}
+                        value={question.per}
+                        onChange={(per) => update(question.id, { per })}
+                      />
+                    </View>
+                  </>
+                )}
+                <ToggleRow
+                  label="Guests must answer"
+                  value={question.required}
+                  onValueChange={(required) => update(question.id, { required })}
+                  padded={false}
+                />
+              </View>
+            ) : null}
+          </Card>
+        );
+      })}
       {questions.length < MAX_QUESTIONS ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          {addable.map((kind) => (
-            <Button key={kind} title={QUESTION_KINDS[kind].label} icon="add" variant="secondary" size="small" onPress={() => add(kind)} />
-          ))}
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="footnote" tone="tertiary">
+            Add a question
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+            {ANSWER_TYPES.map(({ value, label }) => (
+              <Button key={value} title={label} icon="add" variant="secondary" size="small" onPress={() => add(newQuestion(value, newId()))} />
+            ))}
+          </View>
+          {presets.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.xs }}>
+              <Text variant="footnote" tone="tertiary">
+                Or start from
+              </Text>
+              {presets.map((preset) => (
+                <Button
+                  key={preset}
+                  title={QUESTION_PRESETS[preset].name}
+                  variant="ghost"
+                  size="small"
+                  onPress={() => add(presetQuestion(preset, preset, preset !== "diet"))}
+                />
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
