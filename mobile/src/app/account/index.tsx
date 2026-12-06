@@ -20,7 +20,7 @@ import { VersionSection } from "@/components/version-section";
 import { useDeleteAccount } from "@/lib/account";
 import { PUSH_SUPPORTED, useNotificationsSwitch } from "@/lib/notifications";
 import { errorMessage } from "@/lib/data";
-import { useAccountPage, useMyProfile, useRunPeopleAction } from "@/lib/people-data";
+import { useAccountPage, useMyProfile, useRunPeopleAction, useSessionEmailSync } from "@/lib/people-data";
 import { signOut, useSession } from "@/lib/auth";
 import { clearCache } from "@/lib/query";
 import { SITE_URL } from "@/lib/supabase";
@@ -126,6 +126,8 @@ function AccountSections() {
   const page = useAccountPage();
   const { run } = useRunPeopleAction();
   const data = page.data;
+  // After a change of email address, the session catches up here.
+  useSessionEmailSync(data?.email?.address);
   const requests = data?.follows.requests.length ?? 0;
   const notifications = useNotificationsSwitch();
   const [birthdayEmails, setBirthdayEmails] = useState<boolean | null>(null);
@@ -146,6 +148,18 @@ function AccountSections() {
           badge={requests}
           onPress={() => router.push("/account/follows")}
         />
+        {/* An older website sends no address, so the row waits for one. */}
+        {data?.email ? (
+          <>
+            <Divider inset={52} />
+            <NavRow
+              icon="mail"
+              label="Email address"
+              detail={data.email.pending ? `Waiting on ${data.email.pending}` : data.email.address}
+              onPress={() => router.push("/account/email")}
+            />
+          </>
+        ) : null}
       </Section>
       {PUSH_SUPPORTED ? (
         <Section

@@ -28,6 +28,7 @@ export default async function AccountPage() {
       giftProfile={data.giftProfile}
       birthdayEmails={data.birthdayEmails}
       giftEmails={data.giftEmails ?? "instant"}
+      email={data.email}
     />
   );
 }

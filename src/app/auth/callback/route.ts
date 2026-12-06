@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { track } from "@/lib/analytics-server";
 import { sendWelcomeEmail } from "@/lib/email";
+import { EMAIL_CHANGED_PATH } from "@/lib/account-email";
 
 // A sign-up email's link is used within seconds of confirming the address.
 // Anything older is a sign-in that came through here for another reason.
@@ -12,6 +13,26 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const type = searchParams.get("type");
   const next = searchParams.get("next") || "/dashboard";
+
+  // The link that confirms an account's new email address
+  // (src/lib/account-email.ts). Supabase changed the address before it sent
+  // the browser here. The code only signs this browser in, and only works in
+  // the browser that asked for the change: opened anywhere else, or asked for
+  // from the phone app, the address has still changed. A link that ended or
+  // was cancelled comes with an error instead.
+  if (next === EMAIL_CHANGED_PATH) {
+    let result = searchParams.get("error") || searchParams.get("error_code") ? "failed" : "";
+    if (!result && code) {
+      try {
+        const supabase = await createClient();
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (!error) result = "here";
+      } catch {
+        // Another browser. The address changed all the same.
+      }
+    }
+    return NextResponse.redirect(`${origin}${EMAIL_CHANGED_PATH}${result ? `?${result}=1` : ""}`);
+  }
 
   if (code) {
     const supabase = await createClient();

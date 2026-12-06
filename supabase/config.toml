@@ -232,7 +232,9 @@ web3 = 30
 enabled = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
-double_confirm_changes = true
+# Off: only the new address confirms, and the old one gets the email_changed
+# notice below. Production's "Secure email change" setting must be off too.
+double_confirm_changes = false
 # If enabled, users need to confirm their email address before signing in.
 # On, as on production, so the end-to-end tests sign up the way people do.
 enable_confirmations = true
@@ -266,6 +268,10 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Reset your Regibee password"
 content_path = "./supabase/templates/recovery.html"
 
+[auth.email.template.email_change]
+subject = "Confirm your new email address for Regibee"
+content_path = "./supabase/templates/email_change.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
@@ -276,6 +282,12 @@ content_path = "./supabase/templates/recovery.html"
 enabled = true
 subject = "Your Regibee password was changed"
 content_path = "./supabase/templates/password_changed_notification.html"
+
+# Sent to the old address after an account's email address changes.
+[auth.email.notification.email_changed]
+enabled = true
+subject = "Your Regibee email address was changed"
+content_path = "./supabase/templates/email_changed_notification.html"
 
 [auth.sms]
 # Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
