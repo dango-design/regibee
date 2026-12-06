@@ -8,12 +8,14 @@ import {
   answerLines,
   answerRows,
   cleanQuestions,
+  choiceCounts,
   defaultQuestions,
-  mealCounts,
   missingAnswers,
   questionsForParty,
+  newQuestion,
   readAnswers,
   storedAnswers,
+  storedQuestions,
   type RsvpQuestion,
 } from "./rsvp-questions.ts";
 import {
@@ -26,7 +28,9 @@ import {
   messageRecipients,
 } from "./event-updates.ts";
 
-const wedding: RsvpQuestion[] = defaultQuestions(["meal", "plus_ones", "diet"]);
+// The meal and plus-ones presets, and dietary needs as a short answer, as events made before choose-any had it.
+const OLD_DIET = { id: "diet", kind: "diet", label: "Allergies or dietary needs", required: false, options: [] };
+const wedding: RsvpQuestion[] = [...defaultQuestions(["meal", "plus_ones"]), ...storedQuestions([OLD_DIET])];
 
 test("a wedding asks for a meal and plus-ones' names, and diet is optional", () => {
   assert.deepEqual(
@@ -44,17 +48,76 @@ test("questions from the form are trimmed, and broken ones refused", () => {
   const cleaned = cleanQuestions([
     { id: "meal", kind: "meal", label: " Dinner ", required: true, options: ["Beef ", "", "Beef", "Veg"] },
     { id: "qsong", kind: "text", label: "Song request", required: "yes" },
+    { id: "qride", type: "one", per: "party", label: "Need a ride?", options: ["Yes", "No"], other: "yes" },
+    { id: "qdiet", type: "many", per: "person", label: "Diet", options: ["Vegan", "Nuts"], other: true },
   ]);
   assert.ok("questions" in cleaned);
   assert.deepEqual(cleaned.questions, [
-    { id: "meal", kind: "meal", label: "Dinner", required: true, options: ["Beef", "Veg"] },
-    { id: "qsong", kind: "text", label: "Song request", required: false, options: [] },
+    { id: "meal", kind: "meal", label: "Dinner", required: true, type: "one", per: "person", options: ["Beef", "Veg"], other: false },
+    { id: "qsong", kind: "text", label: "Song request", required: false, type: "text", per: "party", options: [], other: false },
+    { id: "qride", kind: "text", label: "Need a ride?", required: false, type: "one", per: "party", options: ["Yes", "No"], other: false },
+    { id: "qdiet", kind: "meal", label: "Diet", required: false, type: "many", per: "person", options: ["Vegan", "Nuts"], other: true },
   ]);
   assert.ok("error" in cleanQuestions([{ id: "meal", kind: "meal", label: "Dinner", options: ["Only one"] }]));
+  assert.ok("error" in cleanQuestions([{ id: "q", type: "many", label: "Pick", options: ["Only one", ""] }]));
   assert.ok("error" in cleanQuestions([{ id: "a", kind: "text", label: "" }]));
   assert.ok("error" in cleanQuestions([{ id: "Bad id!", kind: "text", label: "Hi" }]));
   assert.ok("error" in cleanQuestions([{ id: "a", kind: "text", label: "Hi" }, { id: "a", kind: "diet", label: "Diet" }]));
   assert.ok("error" in cleanQuestions([{ id: "a", kind: "shoe_size", label: "Hi" }]));
+});
+
+test("older app builds read every question as a kind they know", () => {
+  // A meal is one choice for each person, and anything else a text field.
+  assert.deepEqual(
+    defaultQuestions(["meal", "diet", "plus_ones"]).map((q) => q.kind),
+    ["meal", "meal", "plus_ones"],
+  );
+  const [ride, song, diet] = storedQuestions([
+    { id: "ride", type: "one", per: "party", label: "Ride?", options: ["Yes", "No"] },
+    { id: "song", type: "text", per: "person", label: "Song" },
+    OLD_DIET,
+  ]);
+  assert.equal(ride.kind, "text");
+  assert.equal(song.kind, "text");
+  assert.deepEqual([diet.kind, diet.type, diet.per], ["diet", "text", "party"]);
+  // A blank question of the host's own starts with two choices to fill in.
+  assert.deepEqual(newQuestion("many", "q1").options, ["", ""]);
+});
+
+test("choice questions take the choices, and a write-in only when allowed", () => {
+  const [ride, diet] = storedQuestions([
+    { id: "ride", type: "one", per: "party", label: "Ride?", options: ["Yes", "No"], required: true },
+    { id: "diet", type: "many", per: "person", label: "Diet", options: ["Vegan", "Nut allergy"], other: true },
+  ]);
+  assert.deepEqual(readAnswers([ride], { ride: "Yes" }, 1), { answers: { ride: "Yes" } });
+  assert.match(String((readAnswers([ride], { ride: "Maybe" }, 1) as { error: string }).error), /Choose one/);
+  assert.match(String((readAnswers([ride], {}, 1) as { error: string }).error), /Choose "Ride\?"/);
+
+  // Each person picks any, with one answer of their own.
+  assert.deepEqual(readAnswers([diet], { diet: [["Vegan", "No shellfish"], []] }, 2), {
+    answers: { diet: [["Vegan", "No shellfish"], []] },
+  });
+  assert.match(String((readAnswers([diet], { diet: [["Soy", "Shellfish"]] }, 1) as { error: string }).error), /Choose from/);
+  // Nobody answered: nothing saved.
+  assert.deepEqual(readAnswers([diet], { diet: [[], []] }, 2), { answers: {} });
+  // An older app build sends one pick for each person as a string.
+  assert.deepEqual(readAnswers([diet], { diet: ["Vegan", "Nut allergy"] }, 2), {
+    answers: { diet: [["Vegan"], ["Nut allergy"]] },
+  });
+  assert.deepEqual(answerLines([diet], { diet: [["Vegan", "No shellfish"], ["Nut allergy"]] }, "Alex", ["Alex", "Sam"]), [
+    { label: "Diet", value: "Alex: Vegan, No shellfish; Sam: Nut allergy" },
+  ]);
+  assert.deepEqual(storedAnswers({ diet: [["Vegan", 2], "Nut allergy", 3] }), { diet: [["Vegan"], ["Nut allergy"], []] });
+});
+
+test("a short answer for each person takes one answer each", () => {
+  const [song] = storedQuestions([{ id: "song", type: "text", per: "person", label: "Song", required: true }]);
+  assert.deepEqual(readAnswers([song], { song: [" Waterloo ", "Dancing Queen"] }, 2), {
+    answers: { song: ["Waterloo", "Dancing Queen"] },
+  });
+  assert.match(String((readAnswers([song], { song: ["Waterloo"] }, 2) as { error: string }).error), /for each person/);
+  // An older app build's single answer is the first person's.
+  assert.deepEqual(readAnswers([song], { song: "Waterloo" }, 1), { answers: { song: ["Waterloo"] } });
 });
 
 test("each person coming picks a meal, and each plus-one gets a name", () => {
@@ -82,7 +145,7 @@ test("answers read naturally, naming each person's meal", () => {
 
 test("a guest sees every question that applies, answered or not", () => {
   // Alex skipped the optional diet question, and the host added a song question later.
-  const song = { id: "song", kind: "text", label: "Song request", required: true, options: [] } satisfies RsvpQuestion;
+  const [song] = storedQuestions([{ id: "song", kind: "text", label: "Song request", required: true, options: [] }]);
   const questions = [...wedding, song];
   const answers = { meal: ["Fish", "Chicken"], plus_ones: ["Sam"] };
   assert.deepEqual(answerRows(questions, answers, 2, "You"), [
@@ -111,8 +174,8 @@ test("a guest sees every question that applies, answered or not", () => {
   );
 });
 
-test("meal counts add up everyone going, and count RSVPs with no answer", () => {
-  const [counts] = mealCounts(wedding, [
+test("choice counts add up everyone going, and count people with no answer", () => {
+  const [counts] = choiceCounts(wedding, [
     { rsvp_status: "yes", answers: { meal: ["Fish", "Chicken"] } },
     { rsvp_status: "yes", answers: { meal: ["Fish"] } },
     { rsvp_status: "yes", answers: {} },
@@ -124,6 +187,14 @@ test("meal counts add up everyone going, and count RSVPs with no answer", () => 
     { option: "Vegetarian", count: 0 },
   ]);
   assert.equal(counts.unanswered, 1);
+
+  // A party of three where only one picked: two people have no answer.
+  const [diet] = choiceCounts(defaultQuestions(["diet"]), [
+    { rsvp_status: "yes", party_size: 3, answers: { diet: [["Vegan", "No shellfish"]] } },
+  ]);
+  assert.deepEqual(diet.counts.find((c) => c.option === "Vegan"), { option: "Vegan", count: 1 });
+  assert.deepEqual(diet.others, ["No shellfish"]);
+  assert.equal(diet.unanswered, 2);
 });
 
 test("messages and change emails go to the right guests", () => {

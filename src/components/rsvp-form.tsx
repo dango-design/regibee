@@ -10,7 +10,6 @@ import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
 import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
-import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { saveRsvpAnswers, submitRsvp, type RsvpAnswersInput, type RsvpInput } from "@/lib/actions/events";
 import { formatEventDate, type ExchangeKind } from "@/lib/events";
@@ -24,9 +23,15 @@ import {
   type GuestSignupRow,
 } from "@/lib/signups";
 import {
+  MAX_ANSWER_LENGTH,
+  MAX_NAME_LENGTH,
+  MAX_OPTION_LENGTH,
   answerLabel,
   answerRows,
+  isChoice,
+  isNamesQuestion,
   missingAnswers,
+  personAnswer,
   personName,
   plusOneCount,
   readAnswers,
@@ -935,9 +940,103 @@ function YourAnswers({
   );
 }
 
+/** A question's name above its answers, with a star when it's required. */
+function QuestionLegend({ question }: { question: RsvpQuestion }) {
+  return (
+    <legend className="mb-1.5 text-sm font-medium text-secondary">
+      {question.label}
+      {question.required && (
+        <>
+          <span aria-hidden="true" className="ml-0.5 text-brand-tertiary">*</span>
+          <span className="sr-only"> (required)</span>
+        </>
+      )}
+    </legend>
+  );
+}
+
 /**
- * The host's RSVP questions. A meal question asks once for each person coming,
- * and a plus-ones question asks for the name of each person but the guest.
+ * The choices of a choose-one or choose-any question, as buttons that stay
+ * pressed. With "Other", a last button opens a field for the guest's own answer.
+ */
+function ChoiceChips({
+  question,
+  label,
+  value,
+  onChange,
+}: {
+  question: RsvpQuestion;
+  /** Read out for the group: the question, and who it's for. */
+  label: string;
+  value: string | string[];
+  onChange: (value: string | string[]) => void;
+}) {
+  const many = question.type === "many";
+  const picks = (Array.isArray(value) ? value : value ? [value] : []).filter(Boolean);
+  const own = picks.find((p) => !question.options.includes(p)) ?? "";
+  const [otherOpen, setOtherOpen] = useState(Boolean(own));
+  const chosen = picks.filter((p) => question.options.includes(p));
+  const toggle = (option: string) => {
+    if (!many) {
+      setOtherOpen(false);
+      onChange(chosen.includes(option) ? "" : option);
+      return;
+    }
+    const next = chosen.includes(option) ? chosen.filter((p) => p !== option) : [...chosen, option];
+    onChange(question.options.filter((o) => next.includes(o)).concat(own ? [own] : []));
+  };
+  const setOwn = (text: string) => onChange(many ? [...chosen, ...(text ? [text] : [])] : text);
+  const chip = (pressed: boolean) =>
+    cx(
+      "min-h-10 cursor-pointer rounded-full border px-3.5 text-sm transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11",
+      pressed
+        ? "border-brand-solid bg-brand-primary font-medium text-brand-secondary"
+        : "border-secondary bg-primary text-primary hover:border-primary",
+    );
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+        {question.options.map((option) => (
+          <button key={option} type="button" aria-pressed={chosen.includes(option)} onClick={() => toggle(option)} className={chip(chosen.includes(option))}>
+            {option}
+          </button>
+        ))}
+        {question.other && (
+          <button
+            type="button"
+            aria-pressed={otherOpen}
+            onClick={() => {
+              const open = !otherOpen;
+              setOtherOpen(open);
+              // One choice: Other takes the place of a picked choice.
+              if (!many) onChange(open ? own : "");
+              else if (!open) onChange(chosen);
+            }}
+            className={chip(otherOpen)}
+          >
+            Other
+          </button>
+        )}
+      </div>
+      {otherOpen && (
+        <Input
+          aria-label={`${label}: your own answer`}
+          placeholder="Your answer"
+          value={own}
+          onChange={setOwn}
+          maxLength={MAX_OPTION_LENGTH}
+          autoFocus
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The host's RSVP questions (src/lib/rsvp-questions.ts). A question for each
+ * person asks once for each person coming, naming them; a plus-ones question
+ * asks for the name of each person but the guest.
  */
 function QuestionFields({
   questions,
@@ -948,98 +1047,87 @@ function QuestionFields({
 }: {
   questions: RsvpQuestion[];
   answers: RsvpAnswers;
-  onChange: (id: string, value: string | string[]) => void;
+  onChange: (id: string, value: string | string[] | string[][]) => void;
   partySize: number;
-  /** A family's people going, by name: their meals come first, and plus-ones are only the others. */
+  /** A family's people going, by name: their answers come first, and plus-ones are only the others. */
   named?: string[];
 }) {
-  const label = (question: RsvpQuestion) => (question.required ? question.label : `${question.label} (optional)`);
-  const plusOnes = questions.find((q) => q.kind === "plus_ones");
+  const plusOnes = questions.find(isNamesQuestion);
   const names = plusOnes && Array.isArray(answers[plusOnes.id]) ? (answers[plusOnes.id] as string[]) : [];
-  const listOf = (id: string, length: number) => {
-    const value = answers[id];
-    return Array.from({ length }, (_, i) => (Array.isArray(value) ? (value[i] ?? "") : ""));
-  };
-  const setAt = (id: string, length: number, index: number, value: string) => {
-    const next = listOf(id, length);
+  const people = Math.max(partySize, 1);
+  const setPerson = (question: RsvpQuestion, length: number, index: number, value: string | string[]) => {
+    const next = Array.from({ length }, (_, i) => personAnswer(answers, question.id, i));
     next[index] = value;
-    onChange(id, next);
+    onChange(question.id, next as string[] | string[][]);
   };
+  const forWhom = (i: number) =>
+    named.length > 0 ? personName(i, names, named) : i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`;
 
-  // Names first, so each meal can say who it's for.
-  const ordered = [...questions].sort((a, b) => Number(b.kind === "plus_ones") - Number(a.kind === "plus_ones"));
+  /** One answer field: a short answer or the choices. */
+  const field = (question: RsvpQuestion, value: string | string[], set: (value: string | string[]) => void, label: string) =>
+    isChoice(question) ? (
+      <ChoiceChips question={question} label={label} value={value} onChange={set} />
+    ) : question.kind === "diet" ? (
+      <TextArea aria-label={label} value={typeof value === "string" ? value : ""} onChange={set} rows={2} maxLength={MAX_ANSWER_LENGTH} placeholder="Vegetarian, no nuts" />
+    ) : (
+      <Input aria-label={label} value={typeof value === "string" ? value : ""} onChange={set} maxLength={MAX_ANSWER_LENGTH} />
+    );
+
+  // Names first, so each answer for a person can say who it's for.
+  const ordered = [...questions].sort((a, b) => Number(isNamesQuestion(b)) - Number(isNamesQuestion(a)));
 
   return (
     <div className="flex flex-col gap-4">
       {ordered.map((question) => {
-        if (question.kind === "plus_ones") {
+        if (isNamesQuestion(question)) {
           const count = plusOneCount(partySize, named.length);
           if (count === 0) return null;
           // In a family, the names asked for are the others they bring.
           const first = Math.max(named.length, 1) + 1;
           return (
             <fieldset key={question.id} className="flex flex-col gap-2">
-              <legend className="mb-1.5 text-sm font-medium text-secondary">{label(question)}</legend>
-              {listOf(question.id, count).map((name, i) => (
+              <QuestionLegend question={question} />
+              {Array.from({ length: count }, (_, i) => personAnswer(answers, question.id, i)).map((name, i) => (
                 <Input
                   key={i}
                   aria-label={`Name of guest ${i + first}`}
                   placeholder={`Guest ${i + first}'s name`}
-                  value={name}
-                  onChange={(value) => setAt(question.id, count, i, value)}
-                  maxLength={100}
+                  value={typeof name === "string" ? name : ""}
+                  onChange={(value) => setPerson(question, count, i, value)}
+                  maxLength={MAX_NAME_LENGTH}
                 />
               ))}
             </fieldset>
           );
         }
-        if (question.kind === "meal") {
-          const people = Math.max(partySize, 1);
+        if (question.per === "person" && people > 1) {
           return (
-            <fieldset key={question.id} className="flex flex-col gap-2">
-              <legend className="mb-1.5 text-sm font-medium text-secondary">{label(question)}</legend>
-              <div className={cx("grid gap-2", people > 1 && "sm:grid-cols-2")}>
-                {listOf(question.id, people).map((pick, i) => (
-                  <SelectField
-                    key={i}
-                    // Alone, the group's legend says what it is. With others, each says who it's for.
-                    aria-label={question.label}
-                    label={
-                      people > 1
-                        ? `For ${named.length > 0 ? personName(i, names, named) : i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`}`
-                        : undefined
-                    }
-                    value={pick}
-                    onChange={(value) => setAt(question.id, people, i, value)}
-                    options={[
-                      { value: "", label: "Choose…" },
-                      ...question.options.map((option) => ({ value: option, label: option })),
-                    ]}
-                  />
-                ))}
-              </div>
+            <fieldset key={question.id} className="flex flex-col gap-3">
+              <QuestionLegend question={question} />
+              {Array.from({ length: people }, (_, i) => (
+                <div key={i} className="flex flex-col gap-1.5">
+                  <p aria-hidden="true" className="text-sm text-tertiary">
+                    For {forWhom(i)}
+                  </p>
+                  {field(
+                    question,
+                    personAnswer(answers, question.id, i),
+                    (value) => setPerson(question, people, i, value),
+                    `${question.label}, for ${forWhom(i)}`,
+                  )}
+                </div>
+              ))}
             </fieldset>
           );
         }
-        const value = typeof answers[question.id] === "string" ? (answers[question.id] as string) : "";
-        return question.kind === "diet" ? (
-          <TextArea
-            key={question.id}
-            label={label(question)}
-            value={value}
-            onChange={(next) => onChange(question.id, next)}
-            rows={2}
-            maxLength={500}
-            placeholder="Vegetarian, no nuts"
-          />
-        ) : (
-          <Input
-            key={question.id}
-            label={label(question)}
-            value={value}
-            onChange={(next) => onChange(question.id, next)}
-            maxLength={500}
-          />
+        // Alone, a question for each person is one answer, kept as a list of one.
+        const alone = question.per === "person";
+        const value = alone ? personAnswer(answers, question.id, 0) : ((answers[question.id] as string | string[] | undefined) ?? "");
+        return (
+          <fieldset key={question.id} className="flex flex-col">
+            <QuestionLegend question={question} />
+            {field(question, value, (next) => (alone ? setPerson(question, 1, 0, next) : onChange(question.id, next)), question.label)}
+          </fieldset>
         );
       })}
     </div>

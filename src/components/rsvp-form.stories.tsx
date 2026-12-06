@@ -8,7 +8,7 @@ import {
   samplePotluckSheet,
 } from "@/lib/event-sample-data";
 import { signupRowsForGuest } from "@/lib/signups";
-import { defaultQuestions } from "@/lib/rsvp-questions";
+import { defaultQuestions, newQuestion, storedQuestions } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
 // The RSVP box on its own, for the questions that only some events ask. The
@@ -239,7 +239,52 @@ export const WeddingQuestions: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: /^Increase.*How many people, including you/ }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Name of guest 2" }), "Elphaba");
-    await expect(canvas.getByRole("button", { name: /For Elphaba$/ })).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "Meal choice, for Elphaba" })).toBeVisible();
+  },
+};
+
+// Questions of the host's own: one choice once per RSVP, with "Other", and
+// any number of choices for each person.
+const choiceQuestions = storedQuestions([
+  { id: "ride", type: "one", per: "party", label: "Need a ride from the station?", options: ["Yes", "No"], required: true },
+  {
+    id: "diet",
+    type: "many",
+    per: "person",
+    label: "Dietary needs",
+    options: ["Vegetarian", "Gluten-free", "Nut allergy"],
+    other: true,
+  },
+]);
+
+/**
+ * Choices show as buttons. A question for each person asks each one, and
+ * "Other" opens a field for an answer of their own.
+ */
+export const ChoiceQuestions: Story = {
+  args: { maxPartySize: 2, questions: choiceQuestions },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Increase.*How many people, including you/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Yes" }));
+    const forYou = within(canvas.getByRole("group", { name: "Dietary needs, for you" }));
+    await userEvent.click(forYou.getByRole("button", { name: "Gluten-free" }));
+    await userEvent.click(forYou.getByRole("button", { name: "Nut allergy" }));
+    const forGuest = within(canvas.getByRole("group", { name: "Dietary needs, for guest 2" }));
+    await userEvent.click(forGuest.getByRole("button", { name: "Other" }));
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Dietary needs, for guest 2: your own answer" }), {
+      target: { value: "No shellfish" },
+    });
+    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await waitFor(() =>
+      expect(args.submitAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          partySize: 2,
+          answers: { ride: "Yes", diet: [["Gluten-free", "Nut allergy"], ["No shellfish"]] },
+        }),
+      ),
+    );
   },
 };
 
@@ -252,7 +297,7 @@ export const WeddingAnswered: Story = {
       status: "yes",
       partySize: 2,
       note: null,
-      answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Elphaba"], diet: "Elphaba is allergic to water" },
+      answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Elphaba"], diet: [[], ["Vegan", "Allergic to water"]] },
     },
     questions: defaultQuestions(["plus_ones", "meal", "diet"]),
   },
@@ -261,7 +306,7 @@ export const WeddingAnswered: Story = {
 // The wedding's questions, and one the host added after Fiyero answered.
 const weddingWithSong = [
   ...defaultQuestions(["plus_ones", "meal", "diet"]),
-  { id: "song", kind: "text" as const, label: "Song request", required: true, options: [] },
+  { ...newQuestion("text", "song"), label: "Song request", required: true },
 ];
 
 /**
@@ -437,8 +482,8 @@ export const Family: Story = {
     await expect(canvas.getByRole("checkbox", { name: /Liir/ })).toBeChecked();
     await userEvent.click(canvas.getByRole("checkbox", { name: /Nor/ }));
     await expect(canvas.queryByRole("textbox", { name: /Name of guest/ })).not.toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: /For Liir$/ })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: /For Nor$/ })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("group", { name: "Meal choice, for Liir" })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Meal choice, for Nor" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
     // Meal choice is required, so nothing is sent yet.
     await expect(args.submitAction).not.toHaveBeenCalled();

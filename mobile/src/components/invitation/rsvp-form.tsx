@@ -13,9 +13,15 @@ import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import type { InvitationPageData } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
 import {
+  MAX_ANSWER_LENGTH,
+  MAX_NAME_LENGTH,
+  MAX_OPTION_LENGTH,
   answerLabel,
   answerRows,
+  isChoice,
+  isNamesQuestion,
   missingAnswers,
+  personAnswer,
   personName,
   plusOneCount,
   readAnswers,
@@ -985,9 +991,89 @@ function CountRow({
   );
 }
 
+/** A question's name above its answers, with a star when it's required. Like the website's QuestionLegend. */
+function QuestionLabel({ question }: { question: RsvpQuestion }) {
+  const theme = useTheme();
+  return (
+    <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+      {question.label}
+      {question.required ? <Text style={{ color: theme.tint }} accessibilityLabel=" (required)">{" *"}</Text> : null}
+    </Text>
+  );
+}
+
 /**
- * The host's RSVP questions. A meal question asks once for each person
- * coming, and a plus-ones question asks for the name of each person but the guest.
+ * The choices of a choose-one or choose-any question, as chips. With "Other",
+ * a last chip opens a field for the guest's own answer. The website's ChoiceChips.
+ */
+function ChoiceChips({
+  question,
+  label,
+  value,
+  onChange,
+}: {
+  question: RsvpQuestion;
+  /** Read out for the group: the question, and who it's for. */
+  label: string;
+  value: string | string[];
+  onChange: (value: string | string[]) => void;
+}) {
+  const many = question.type === "many";
+  const picks = (Array.isArray(value) ? value : value ? [value] : []).filter(Boolean);
+  const own = picks.find((p) => !question.options.includes(p)) ?? "";
+  const [otherOpen, setOtherOpen] = useState(Boolean(own));
+  const chosen = picks.filter((p) => question.options.includes(p));
+  const toggle = (option: string) => {
+    if (!many) {
+      setOtherOpen(false);
+      onChange(chosen.includes(option) ? "" : option);
+      return;
+    }
+    const next = chosen.includes(option) ? chosen.filter((p) => p !== option) : [...chosen, option];
+    onChange(question.options.filter((o) => next.includes(o)).concat(own ? [own] : []));
+  };
+
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View
+        accessibilityRole={many ? undefined : "radiogroup"}
+        accessibilityLabel={label}
+        style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}
+      >
+        {question.options.map((option) => (
+          <Chip key={option} label={option} selected={chosen.includes(option)} onPress={() => toggle(option)} />
+        ))}
+        {question.other ? (
+          <Chip
+            label="Other"
+            selected={otherOpen}
+            onPress={() => {
+              const open = !otherOpen;
+              setOtherOpen(open);
+              if (!many) onChange(open ? own : "");
+              else if (!open) onChange(chosen);
+            }}
+          />
+        ) : null}
+      </View>
+      {otherOpen ? (
+        <Field
+          accessibilityLabel={`${label}: your own answer`}
+          placeholder="Your answer"
+          value={own}
+          maxLength={MAX_OPTION_LENGTH}
+          autoFocus
+          onChangeText={(text) => onChange(many ? [...chosen, ...(text ? [text] : [])] : text)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The host's RSVP questions (@shared/rsvp-questions). A question for each
+ * person asks once for each person coming, naming them; a plus-ones question
+ * asks for the name of each person but the guest. The website's QuestionFields.
  */
 function QuestionFields({
   questions,
@@ -998,88 +1084,85 @@ function QuestionFields({
 }: {
   questions: RsvpQuestion[];
   answers: RsvpAnswers;
-  onChange: (id: string, value: string | string[]) => void;
+  onChange: (id: string, value: string | string[] | string[][]) => void;
   partySize: number;
-  /** A family's people going, by name: their meals come first, and plus-ones are only the others. */
+  /** A family's people going, by name: their answers come first, and plus-ones are only the others. */
   named?: string[];
 }) {
-  const label = (q: RsvpQuestion) => (q.required ? q.label : `${q.label} (optional)`);
-  const plusOnes = questions.find((q) => q.kind === "plus_ones");
+  const plusOnes = questions.find(isNamesQuestion);
   const names = plusOnes && Array.isArray(answers[plusOnes.id]) ? (answers[plusOnes.id] as string[]) : [];
-  const listOf = (id: string, length: number) => {
-    const value = answers[id];
-    return Array.from({ length }, (_, i) => (Array.isArray(value) ? (value[i] ?? "") : ""));
-  };
-  const setAt = (id: string, length: number, index: number, value: string) => {
-    const next = listOf(id, length);
+  const people = Math.max(partySize, 1);
+  const setPerson = (q: RsvpQuestion, length: number, index: number, value: string | string[]) => {
+    const next = Array.from({ length }, (_, i) => personAnswer(answers, q.id, i));
     next[index] = value;
-    onChange(id, next);
+    onChange(q.id, next as string[] | string[][]);
   };
-  // Names first, so each meal can say who it's for.
-  const ordered = [...questions].sort((a, b) => Number(b.kind === "plus_ones") - Number(a.kind === "plus_ones"));
+  const forWhom = (i: number) =>
+    named.length > 0 ? personName(i, names, named) : i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`;
+  const field = (q: RsvpQuestion, value: string | string[], set: (value: string | string[]) => void, label: string) =>
+    isChoice(q) ? (
+      <ChoiceChips question={q} label={label} value={value} onChange={set} />
+    ) : (
+      <Field
+        accessibilityLabel={label}
+        value={typeof value === "string" ? value : ""}
+        onChangeText={set}
+        maxLength={MAX_ANSWER_LENGTH}
+        multiline={q.kind === "diet"}
+        placeholder={q.kind === "diet" ? "Vegetarian, no nuts" : undefined}
+      />
+    );
+  // Names first, so each answer for a person can say who it's for.
+  const ordered = [...questions].sort((a, b) => Number(isNamesQuestion(b)) - Number(isNamesQuestion(a)));
 
   return (
     <View style={{ gap: spacing.lg }}>
       {ordered.map((q) => {
-        if (q.kind === "plus_ones") {
+        if (isNamesQuestion(q)) {
           const count = plusOneCount(partySize, named.length);
           if (count === 0) return null;
           // In a family, the names asked for are the others they bring.
           const first = Math.max(named.length, 1) + 1;
           return (
             <View key={q.id} style={{ gap: spacing.sm }}>
-              <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-                {label(q)}
-              </Text>
-              {listOf(q.id, count).map((value, i) => (
+              <QuestionLabel question={q} />
+              {Array.from({ length: count }, (_, i) => personAnswer(answers, q.id, i)).map((value, i) => (
                 <Field
                   key={i}
                   accessibilityLabel={`Name of guest ${i + first}`}
                   placeholder={`Guest ${i + first}'s name`}
-                  value={value}
-                  onChangeText={(next) => setAt(q.id, count, i, next)}
-                  maxLength={100}
+                  value={typeof value === "string" ? value : ""}
+                  onChangeText={(next) => setPerson(q, count, i, next)}
+                  maxLength={MAX_NAME_LENGTH}
                   autoCapitalize="words"
                 />
               ))}
             </View>
           );
         }
-        if (q.kind === "meal") {
-          const people = Math.max(partySize, 1);
+        if (q.per === "person" && people > 1) {
           return (
-            <View key={q.id} style={{ gap: spacing.sm }}>
-              <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-                {label(q)}
-              </Text>
-              {listOf(q.id, people).map((pick, i) => (
+            <View key={q.id} style={{ gap: spacing.md }}>
+              <QuestionLabel question={q} />
+              {Array.from({ length: people }, (_, i) => (
                 <View key={i} style={{ gap: 6 }}>
-                  {people > 1 ? (
-                    <Text variant="footnote" tone="tertiary">
-                      For {named.length > 0 ? personName(i, names, named) : i === 0 ? "you" : names[i - 1]?.trim() || `guest ${i + 1}`}
-                    </Text>
-                  ) : null}
-                  <View accessibilityRole="radiogroup" accessibilityLabel={q.label} style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                    {q.options.map((option) => (
-                      <Chip key={option} label={option} selected={pick === option} onPress={() => setAt(q.id, people, i, pick === option ? "" : option)} />
-                    ))}
-                  </View>
+                  <Text variant="footnote" tone="tertiary" importantForAccessibility="no" accessibilityElementsHidden>
+                    For {forWhom(i)}
+                  </Text>
+                  {field(q, personAnswer(answers, q.id, i), (value) => setPerson(q, people, i, value), `${q.label}, for ${forWhom(i)}`)}
                 </View>
               ))}
             </View>
           );
         }
-        const value = typeof answers[q.id] === "string" ? (answers[q.id] as string) : "";
+        // Alone, a question for each person is one answer, kept as a list of one.
+        const alone = q.per === "person";
+        const value = alone ? personAnswer(answers, q.id, 0) : ((answers[q.id] as string | string[] | undefined) ?? "");
         return (
-          <Field
-            key={q.id}
-            label={label(q)}
-            value={value}
-            onChangeText={(next) => onChange(q.id, next)}
-            maxLength={500}
-            multiline={q.kind === "diet"}
-            placeholder={q.kind === "diet" ? "Vegetarian, no nuts" : undefined}
-          />
+          <View key={q.id} style={{ gap: spacing.sm }}>
+            <QuestionLabel question={q} />
+            {field(q, value, (next) => (alone ? setPerson(q, 1, 0, next) : onChange(q.id, next)), q.label)}
+          </View>
         );
       })}
     </View>

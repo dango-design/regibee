@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-06",
+    size: "big",
+    icon: "event",
+    title: "More kinds of RSVP questions",
+    body: "Ask guests for a short answer, one choice or any of several, once per RSVP or for each person coming. Choices can include an \"Other\" they fill in.",
+  },
+  {
     date: "2026-12-05",
     size: "big",
     icon: "event",

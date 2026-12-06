@@ -5,7 +5,7 @@
 
 import { themeForTint, type OccasionTheme } from "./occasion-theme";
 import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasions";
-import type { QuestionKind, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
+import type { QuestionPreset, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
 import type { AddressAudience } from "./exchange-addresses";
 import type { HouseholdMember } from "./households";
@@ -246,7 +246,7 @@ export interface EventTypeOption {
     /** A new event starts with this sign-up sheet (src/lib/signups.ts). */
     signup?: "potluck" | "meal_train";
     /** A new event's RSVP asks these (src/lib/rsvp-questions.ts). */
-    questions?: QuestionKind[];
+    questions?: QuestionPreset[];
   };
 }
 
