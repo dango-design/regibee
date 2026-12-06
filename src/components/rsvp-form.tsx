@@ -818,11 +818,7 @@ export function RsvpForm({
             <legend className="sr-only">{signup.title}</legend>
             <div>
               <p className="font-medium text-primary">{mealTrain ? "Pick a day" : "I'll bring…"}</p>
-              <p className="text-sm text-tertiary">
-                {mealTrain
-                  ? "You'll see the drop-off address once you send."
-                  : "Optional."}
-              </p>
+              {mealTrain && <p className="text-sm text-tertiary">You&apos;ll see the drop-off address once you send.</p>}
             </div>
             {rows.length === 0 ? (
               <p className="text-sm text-tertiary">The host hasn&apos;t added anything to sign up for yet.</p>
@@ -850,7 +846,7 @@ export function RsvpForm({
                             value={picks.get(row.id) ?? ""}
                             onChange={(value) => setPicks((current) => new Map(current).set(row.id, value))}
                             maxLength={MAX_CLAIM_NOTE_LENGTH}
-                            placeholder={mealTrain ? "What you're making (optional)" : "What you're bringing (optional)"}
+                            placeholder={mealTrain ? "What you're making" : "What you're bringing"}
                           />
                         </div>
                       )}
@@ -900,14 +896,14 @@ export function RsvpForm({
             {inExchange && (
               <>
                 <Input
-                  label="Your wishlist (optional)"
+                  label="Your wishlist"
                   value={wishlistUrl}
                   onChange={setWishlistUrl}
                   placeholder="regibee.com/r/your-wishlist or any store's list"
                   hint="Only the person who draws you sees it."
                 />
                 <TextArea
-                  label="Gift ideas (optional)"
+                  label="Gift ideas"
                   value={giftIdeas}
                   onChange={setGiftIdeas}
                   rows={2}
