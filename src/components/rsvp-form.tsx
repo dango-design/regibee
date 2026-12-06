@@ -768,7 +768,7 @@ export function RsvpForm({
                       isSelected={Boolean(person.kid)}
                       onChange={(kid) => setParty(party.map((p) => (p.key === person.key ? { ...p, kid } : p)))}
                       label={<span className="font-normal">Kid</span>}
-                      className="min-h-11 shrink-0 px-1"
+                      className="min-h-11 shrink-0 items-center px-1"
                     />
                   )}
                   <Button
