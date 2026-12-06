@@ -426,6 +426,7 @@ export function SwitchRow({
   value,
   onValueChange,
   icon,
+  leading,
   disabled,
 }: {
   label: string;
@@ -433,6 +434,8 @@ export function SwitchRow({
   value: boolean;
   onValueChange: (value: boolean) => void;
   icon?: IconName;
+  /** Drawn in place of the icon, such as a list's swatch (ListSwatch). */
+  leading?: ReactNode;
   /** While it's loading or saving. */
   disabled?: boolean;
 }) {
@@ -448,7 +451,7 @@ export function SwitchRow({
       }}
       style={styles.row}
     >
-      {icon ? <Icon name={icon} size={20} color={theme.tint} /> : null}
+      {leading ?? (icon ? <Icon name={icon} size={20} color={theme.tint} /> : null)}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="callout">{label}</Text>
         {description ? (

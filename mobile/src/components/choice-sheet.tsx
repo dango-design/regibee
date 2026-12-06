@@ -13,7 +13,7 @@
 // swipe down on the sheet, Cancel or Android's back button closes it, and
 // calls `onCancel` once it has slid away.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -27,6 +27,8 @@ export interface SheetChoice {
   label: string;
   /** A second, smaller line under the label. */
   detail?: string;
+  /** Drawn before the label, such as a list's swatch (ListSwatch). */
+  leading?: ReactNode;
   /** Shown in red, for a choice that deletes something. */
   destructive?: boolean;
   /** Has a checkmark, for the current choice when the sheet picks one of several. */
@@ -168,6 +170,7 @@ export function ChoiceSheet({
                     { backgroundColor: pressed ? theme.surfaceAlt : "transparent" },
                   ]}
                 >
+                  {choice.leading}
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text variant="callout" tone={choice.destructive ? "danger" : undefined} numberOfLines={2}>
                       {choice.label}

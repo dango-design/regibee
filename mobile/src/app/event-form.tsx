@@ -101,6 +101,7 @@ import { Icon } from "@/components/icon";
 import { InvitationPreview } from "@/components/invitation/invitation-preview";
 import type { InvitationPart } from "@/components/invitation/part-outline";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
+import { ListSwatch } from "@/components/list-swatch";
 import { StepCard, StepFooter, useSteps } from "@/components/steps";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import {
@@ -722,31 +723,35 @@ function EventForm({
     <>
       {linked.length > 0 ? (
         <Section>
-          {linked.map((registry, index) => (
-            <View key={registry.id}>
-              {index > 0 ? <Divider inset={spacing.lg} /> : null}
-              <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.sm, minHeight: 52 }}>
-                <Icon name="gift" size={18} color={theme.tint} />
-                <View style={{ flex: 1, paddingVertical: spacing.sm }}>
-                  <Text variant="callout" numberOfLines={1} style={{ fontWeight: "500" }}>
-                    {registry.title}
-                  </Text>
-                  {registry.honoree ? (
-                    <Text variant="footnote" tone="tertiary" numberOfLines={1}>
-                      {registry.honoree}
+          {linked.map((registry, index) => {
+            // One of the person's own lists shows its header; a pasted one keeps the gift, as on the website.
+            const look = registries.find((r) => r.id === registry.id)?.look;
+            return (
+              <View key={registry.id}>
+                {index > 0 ? <Divider inset={spacing.lg} /> : null}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.sm, minHeight: 52 }}>
+                  {look ? <ListSwatch look={look} /> : <Icon name="gift" size={18} color={theme.tint} />}
+                  <View style={{ flex: 1, paddingVertical: spacing.sm }}>
+                    <Text variant="callout" numberOfLines={1} style={{ fontWeight: "500" }}>
+                      {registry.title}
                     </Text>
-                  ) : null}
+                    {registry.honoree ? (
+                      <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+                        {registry.honoree}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <IconButton
+                    icon="close"
+                    size={18}
+                    color={theme.textTertiary}
+                    accessibilityLabel={`Unlink ${registry.title}`}
+                    onPress={() => setLinked(linked.filter((l) => l.id !== registry.id))}
+                  />
                 </View>
-                <IconButton
-                  icon="close"
-                  size={18}
-                  color={theme.textTertiary}
-                  accessibilityLabel={`Unlink ${registry.title}`}
-                  onPress={() => setLinked(linked.filter((l) => l.id !== registry.id))}
-                />
               </View>
-            </View>
-          ))}
+            );
+          })}
         </Section>
       ) : null}
       {pickable.length > 0 ? (
@@ -768,14 +773,23 @@ function EventForm({
                     alignItems: "center",
                     gap: spacing.md,
                     paddingHorizontal: spacing.lg,
-                    minHeight: 50,
+                    paddingVertical: spacing.sm,
+                    minHeight: 52,
                     backgroundColor: pressed ? theme.surfaceAlt : "transparent",
                   })}
                 >
+                  <ListSwatch look={registry.look} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="callout" numberOfLines={1}>
+                      {registry.title}
+                    </Text>
+                    {registry.look ? (
+                      <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+                        {registry.look.kind}
+                      </Text>
+                    ) : null}
+                  </View>
                   <Icon name="add" size={17} color={theme.tint} />
-                  <Text variant="callout" numberOfLines={1} style={{ flex: 1 }}>
-                    {registry.title}
-                  </Text>
                 </Pressable>
               </View>
             ))}

@@ -1,6 +1,7 @@
 // A row that opens another screen, with an icon, a label, maybe a count and a
 // short detail, for grouped lists of settings and tools.
 
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/icon";
@@ -9,6 +10,7 @@ import { spacing, useTheme } from "@/lib/theme";
 
 export function NavRow({
   icon,
+  leading,
   label,
   detail,
   badge,
@@ -16,7 +18,9 @@ export function NavRow({
   destructive,
   external,
 }: {
-  icon: IconName;
+  icon?: IconName;
+  /** Drawn in place of the icon, such as a list's swatch (ListSwatch). */
+  leading?: ReactNode;
   label: string;
   detail?: string;
   badge?: number;
@@ -36,7 +40,7 @@ export function NavRow({
       }}
       style={({ pressed }) => [styles.navRow, { backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}
     >
-      <Icon name={icon} size={20} color={destructive ? theme.danger : theme.tint} />
+      {leading ?? (icon ? <Icon name={icon} size={20} color={destructive ? theme.danger : theme.tint} /> : null)}
       <Text variant="callout" style={{ flex: 1, color: destructive ? theme.danger : theme.text }}>
         {label}
       </Text>

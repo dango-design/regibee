@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BackHandler, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import type { PickableList } from "@shared/list-look";
 import {
   AUDIENCE_LABELS,
   OCCASION_GROUPS,
@@ -30,12 +31,13 @@ import {
 import { DateField } from "@/components/date-field";
 import { Icon, type IconName } from "@/components/icon";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
+import { ListPickCard } from "@/components/list-swatch";
 import { Button, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Text } from "@/components/ui";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { idFromPath, usePlanPicker, useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { pageContent } from "@/lib/layout";
+import { Grid, pageContent } from "@/lib/layout";
 
 type Step = "what" | "who" | "gifts" | "name";
 const STEPS: { id: Step; label: string }[] = [
@@ -300,7 +302,7 @@ function PlanPicker({
   fromList,
 }: {
   myName: string;
-  myLists: { id: string; title: string }[];
+  myLists: PickableList[];
   /** Put events before gift lists. */
   eventsFirst: boolean;
   /** The list "Plan an event" was tapped on. The event links it. */
@@ -645,15 +647,18 @@ function PlanPicker({
                   <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
                     Your lists
                   </Text>
-                  {pickableLists.map((list) => (
-                    <Choice
-                      key={list.id}
-                      compact
-                      selected={state.registryId === list.id}
-                      onPress={() => update({ registryId: state.registryId === list.id ? "" : list.id, linkUrl: "" })}
-                      label={list.title}
-                    />
-                  ))}
+                  {/* Each list as a small copy of its page, so it's easy to tell apart, as on the website. */}
+                  <Grid minColumnWidth={150} gap={spacing.sm}>
+                    {pickableLists.map((list) => (
+                      <ListPickCard
+                        key={list.id}
+                        title={list.title}
+                        look={list.look}
+                        selected={state.registryId === list.id}
+                        onPress={() => update({ registryId: state.registryId === list.id ? "" : list.id, linkUrl: "" })}
+                      />
+                    ))}
+                  </Grid>
                 </View>
                 <Field
                   label="Or paste a link to anyone's list"

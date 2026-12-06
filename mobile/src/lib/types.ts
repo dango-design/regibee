@@ -10,6 +10,7 @@ import type {
   ListPageSuggestion,
 } from "@shared/list-page-types";
 import type { GiftProfile } from "@shared/gift-profile";
+import type { PickableList } from "@shared/list-look";
 import type { SetupStep } from "@shared/list-setup";
 import type { ListOccasion } from "@shared/occasions";
 import type { RetailerRegistry, StoreId } from "@shared/retailers";
@@ -225,7 +226,7 @@ export interface RegistryDetail {
    * The owner's lists, to add an item to or move it to. Empty for
    * co-managers, who can't do either.
    */
-  ownerLists: { id: string; title: string }[];
+  ownerLists: PickableList[];
   /** Items with a store link and no photo or price, which the app can read again. */
   missingDetails: ListPageMissingDetails[];
   /**

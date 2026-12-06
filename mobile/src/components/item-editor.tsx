@@ -31,6 +31,7 @@ import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
+import { ListSwatch } from "@/components/list-swatch";
 import { PasteLinkButton } from "@/components/paste-link-button";
 import { ProductReader } from "@/components/product-reader";
 import {
@@ -62,6 +63,7 @@ import {
 } from "@/lib/data";
 import { formatGiftDate, giftActivityTag } from "@shared/gifts";
 import { suggestCategory } from "@shared/item-categories";
+import { listLook } from "@shared/list-look";
 import { fiveDigitZip } from "@shared/list-setup";
 import { checklistEntry, countedEntry } from "@shared/checklist-matching";
 import { NavRow } from "@/components/nav-row";
@@ -781,6 +783,8 @@ export function ItemEditor({
         choices={listsToOffer.map((list) => ({
           key: list.id,
           label: list.title,
+          detail: list.look?.kind,
+          leading: <ListSwatch look={list.look} />,
           onPress: () => (picker === "move" ? moveToAnotherList(list) : addToAnotherList(list)),
         }))}
       />
@@ -789,17 +793,22 @@ export function ItemEditor({
         onClose={() => setPicker(null)}
         title="Add to"
         choices={[
-          ...(registries ?? []).map((r) => ({
-            key: r.id,
-            label: r.title,
-            selected: r.id === registryId,
-            onPress: () => {
-              if (r.id === registryId) return;
-              onRegistryChange?.(r.id);
-              setCategoryId(null);
-              setConfirmedDuplicate(false);
-            },
-          })),
+          ...(registries ?? []).map((r) => {
+            const look = listLook(r);
+            return {
+              key: r.id,
+              label: r.title,
+              detail: look.kind,
+              leading: <ListSwatch look={look} />,
+              selected: r.id === registryId,
+              onPress: () => {
+                if (r.id === registryId) return;
+                onRegistryChange?.(r.id);
+                setCategoryId(null);
+                setConfirmedDuplicate(false);
+              },
+            };
+          }),
           ...(onChooseGiftIdea
             ? [{ key: "idea", label: "Save as a gift idea instead", detail: "Only you see gift ideas.", separate: true, onPress: onChooseGiftIdea }]
             : []),
