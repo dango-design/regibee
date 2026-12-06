@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
 import type { GroupEvent } from "@/lib/groups";
 import { GroupManager } from "./group-manager";
 
@@ -26,6 +26,7 @@ const meta: Meta<typeof GroupManager> = {
       remove: ok,
       addMembers: fn(async () => ({ error: null, added: 1, alreadyListed: 0 })),
       removeMember: ok,
+      updateMember: ok,
       startExchange: fn(async () => ({ error: null, id: "event-1" })),
     },
   },
@@ -158,5 +159,66 @@ export const WithFamily: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Maria, Luis, Sofia (kid)")).toBeVisible();
     await expect(canvas.getByText("Maria: maria@example.com · Luis: luis@example.com")).toBeVisible();
+  },
+};
+
+const garcias = {
+  id: "m5",
+  name: "Maria & Luis Garcia",
+  email: "garcias@example.com",
+  members: [
+    { id: "m1", name: "Maria Garcia", email: "maria@example.com" },
+    { id: "m2", name: "Luis Garcia" },
+    { id: "m3", name: "Sofia Garcia", kid: true },
+  ],
+};
+
+/** "Add a family" on the group's page, as on an event's guest list. */
+export const AddingAFamily: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add a family" }));
+    fireEvent.input(canvas.getByRole("textbox", { name: "Person 1 name" }), { target: { value: "Ann Chen" } });
+    fireEvent.input(canvas.getByRole("textbox", { name: "Person 2 name" }), { target: { value: "Ben Chen" } });
+    await userEvent.click(canvas.getByRole("button", { name: "Add a kid" }));
+    fireEvent.input(canvas.getByRole("textbox", { name: "Person 3 name" }), { target: { value: "Lily Chen" } });
+    await expect(canvas.getByRole("textbox", { name: "Person 3 name" })).toHaveValue("Lily Chen");
+    await expect(args.actions?.addMembers).not.toHaveBeenCalled();
+  },
+};
+
+/** Editing a family in a group: its name, email, and its people with their own emails. */
+export const EditingAFamily: Story = {
+  args: { members: [...members.slice(0, 2), garcias] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for Maria & Luis Garcia" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("textbox", { name: "Person 3 name" })).toHaveValue("Sofia Garcia");
+    await expect(dialog.getByRole("textbox", { name: "Person 1 email" })).toHaveValue("maria@example.com");
+  },
+};
+
+/** Save sends the family's people, each with their own email. */
+export const EditingAFamilySaved: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { members: [...members.slice(0, 2), garcias] },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for Maria & Luis Garcia" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.input(dialog.getByRole("textbox", { name: "Person 2 email" }), { target: { value: "luis@example.com" } });
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions?.updateMember).toHaveBeenCalledWith("group-1", "m5", {
+      name: "Maria & Luis Garcia",
+      email: "garcias@example.com",
+      members: [
+        { id: "m1", name: "Maria Garcia", kid: false, email: "maria@example.com" },
+        { id: "m2", name: "Luis Garcia", kid: false, email: "luis@example.com" },
+        { id: "m3", name: "Sofia Garcia", kid: true, email: null },
+      ],
+    });
   },
 };

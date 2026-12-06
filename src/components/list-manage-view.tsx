@@ -43,6 +43,7 @@ import { formatPrice } from "@/lib/money";
 import { formatGiftDate, giftActivityFor, giftActivityTag } from "@/lib/gifts";
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { OwnerListTop } from "@/components/owner-list-top";
+import { planEventHref } from "@/lib/plan-event-link";
 import { ListHeaderPicker } from "@/components/list-header-picker";
 import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
 import { listVisibility, profileAudience } from "@/lib/list-access";
@@ -286,7 +287,7 @@ export function ListManageView({
           // an event, planning one is still in the ⋯ menu.
           plan:
             canPlanEvents && (eventPromptDismissed || linkedEvents.length > 0)
-              ? `/dashboard/events/new?registry=${registryId}`
+              ? planEventHref(registryId)
               : null,
         }}
         manager={!data.isOwner}

@@ -29,11 +29,13 @@ import { GuestWishLists } from "@/components/guest-wish-lists";
 import { SignupSheetSection } from "@/components/signup-sheet";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { cx } from "@/lib/utils/cx";
-import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
+import { accentColors, normalizeThemeColor, themeColors, type AccentColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import {
   bandIcon,
+  accentColor,
   eventBackdrop,
+  giftListsColor,
   eventDesign,
   eventPattern,
   photoPlacement,
@@ -45,6 +47,7 @@ import {
   BAND_ARCH_PADDING,
   SECTION_CARD,
   SECTION_GROUP,
+  accentScope,
   backdropVars,
   bandFrameLines,
   bandShapeClass,
@@ -144,22 +147,46 @@ function DetailRow({ icon: Icon, children }: { icon: typeof CalendarDays; childr
   );
 }
 
-/** How long until the event, as a small pill under its name. */
-function Countdown({ label }: { label: string }) {
+/** How long until the event, as a small pill under its name. In a pale shade of the host's accent, when they picked one. */
+function Countdown({ label, accent }: { label: string; accent: AccentColors | null }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary shadow-xs ring-1 ring-secondary [text-shadow:none]">
-      <Hourglass aria-hidden="true" className="size-4 text-brand-tertiary" />
+    <span
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-primary shadow-xs ring-1 [text-shadow:none]",
+        accent
+          ? "bg-(--accent-soft) ring-(--accent-ink)/25 dark:bg-(--accent-soft-dark) dark:ring-(--accent-ink-dark)/30"
+          : "bg-primary ring-secondary",
+      )}
+      style={
+        accent
+          ? ({
+              "--accent-ink": accent.ink,
+              "--accent-ink-dark": accent.darkInk,
+              "--accent-soft": accent.soft,
+              "--accent-soft-dark": accent.darkSoft,
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
+      <Hourglass
+        aria-hidden="true"
+        className={cx("size-4", accent ? "text-(--accent-ink) dark:text-(--accent-ink-dark)" : "text-brand-tertiary")}
+      />
       {label}
     </span>
   );
 }
 
-/** Jumps to the RSVP form, for a guest who hasn't answered yet. */
-function ReplyButton({ label }: { label: string }) {
+/** Jumps to the RSVP form, for a guest who hasn't answered yet. In the host's accent color, when they picked one. */
+function ReplyButton({ label, accent }: { label: string; accent: AccentColors | null }) {
   return (
     <a
       href="#reply"
-      className="inline-flex items-center justify-center rounded-lg bg-brand-solid px-4 py-2 [text-shadow:none] text-sm font-semibold text-primary_on-brand shadow-xs transition hover:bg-brand-solid_hover focus-visible:ring-2 focus-visible:ring-brand-solid focus-visible:ring-offset-2 focus-visible:outline-none max-sm:min-h-11"
+      className={cx(
+        "inline-flex items-center justify-center rounded-lg px-4 py-2 [text-shadow:none] text-sm font-semibold shadow-xs transition focus-visible:ring-2 focus-visible:ring-brand-solid focus-visible:ring-offset-2 focus-visible:outline-none max-sm:min-h-11",
+        accent ? "ring-1 ring-black/10 ring-inset hover:brightness-95" : "bg-brand-solid text-primary_on-brand hover:bg-brand-solid_hover",
+      )}
+      style={accent ? { backgroundColor: accent.solid, color: accent.onSolid } : undefined}
     >
       {label}
     </a>
@@ -295,6 +322,9 @@ export function EventInvitation({
   // Where the host's photo goes: on top in place of the cover, behind it all,
   // or in a frame on the cover. Null without a photo.
   const placement = photoPlacement(design, event.image_url);
+  // The host's accent: the RSVP buttons and the countdown pill. Null for Regibee's own.
+  const accentHex = accentColor(design);
+  const accent = accentHex ? accentColors(accentHex) : null;
   const BandIcon = iconId ? eventIconComponent(iconId) : null;
   // Gifts are a detail row when the host gave a note or linked a list
   // (everyone's wishlists show below instead).
@@ -447,7 +477,7 @@ export function EventInvitation({
         budget={exchange.budget}
         mailed={exchange.mailed}
         addresses={exchange.address_audience}
-        themeColor={hostColor}
+        themeColor={giftListsColor(design, event.theme_color, event.image_url)}
         eventSlug={eventSlug}
         guestToken={guestToken}
         waitingCount={wishLists?.waitingCount}
@@ -490,7 +520,15 @@ export function EventInvitation({
   return (
     // The picture or the band is the card: on a wide screen it stays on the
     // left while the rest scrolls by on the right.
-    <div className={cx("mx-auto w-full max-w-xl", !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12")}>
+    // accentScope lets buttons inside, like the RSVP form's, take the host's accent (ACCENT_BUTTON).
+    <div
+      className={cx(
+        "mx-auto w-full max-w-xl",
+        !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12",
+        accentScope(accent).className,
+      )}
+      style={accentScope(accent).style}
+    >
       {placement === "top" ? (
         <div data-invitation-part="cover" className={cx(!stacked && "lg:sticky lg:top-6")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
@@ -541,8 +579,8 @@ export function EventInvitation({
             )}
             {(countdown || replyCta) && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
-                {countdown && <Countdown label={countdown} />}
-                {replyCta && <ReplyButton label={replyCta} />}
+                {countdown && <Countdown label={countdown} accent={accent} />}
+                {replyCta && <ReplyButton label={replyCta} accent={accent} />}
               </div>
             )}
           </div>
@@ -612,8 +650,8 @@ export function EventInvitation({
             )}
             {(countdown || replyCta) && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
-                {countdown && <Countdown label={countdown} />}
-                {replyCta && <ReplyButton label={replyCta} />}
+                {countdown && <Countdown label={countdown} accent={accent} />}
+                {replyCta && <ReplyButton label={replyCta} accent={accent} />}
               </div>
             )}
           </div>
@@ -638,8 +676,8 @@ export function EventInvitation({
             )}
             {(countdown || replyCta) && (
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                {countdown && <Countdown label={countdown} />}
-                {replyCta && <ReplyButton label={replyCta} />}
+                {countdown && <Countdown label={countdown} accent={accent} />}
+                {replyCta && <ReplyButton label={replyCta} accent={accent} />}
               </div>
             )}
           </div>
@@ -690,7 +728,7 @@ export function InvitationBackdrop({
       </div>
     );
   }
-  const backdrop = eventBackdrop(design, event.theme_color, event.event_type);
+  const backdrop = eventBackdrop(design, event.theme_color, event.event_type, event.image_url);
   return (
     <div className={cx(backdrop ? BACKDROP_FILL : "bg-primary", className)} style={backdrop ? backdropVars(backdrop) : undefined}>
       {children}

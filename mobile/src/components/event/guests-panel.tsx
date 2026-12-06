@@ -6,7 +6,7 @@
 // running the same server actions.
 
 import { router } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Pressable, Share, StyleSheet, View } from "react-native";
 
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
@@ -21,8 +21,7 @@ import {
   type ParsedGuest,
   type RsvpStatus,
 } from "@shared/events";
-import { filledGuestRows, readGuestRows } from "@shared/guest-input";
-import { goingMembers, isHousehold, membersLine, parseHouseholdName, storedMembers } from "@shared/households";
+import { goingMembers, isHousehold, membersLine, storedMembers } from "@shared/households";
 import { canEmail, emailLabel } from "@shared/guest-emails";
 import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
@@ -51,6 +50,7 @@ import {
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { CombineSheet } from "@/components/event/combine-sheet";
+import { GuestRowsFields, useGuestRows } from "@/components/event/guest-rows";
 import { HeaderMenu } from "@/components/header-menu";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
@@ -58,7 +58,7 @@ import { ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/gu
 import { JoinRequests } from "@/components/event/join-requests";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
-import { Button, Card, Chip, Divider, Field, haptic, IconButton, Pill, Text } from "@/components/ui";
+import { Button, Card, Chip, Divider, Field, haptic, Pill, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -184,17 +184,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [seen, setSeen] = useState<"all" | SeenState>("all");
   // The note for "Remind everyone who hasn't replied", while it's open.
   const [reminderNote, setReminderNote] = useState<string | null>(null);
-  // The add guests form: a name and an optional email on each row, like the
-  // website's GuestRowsForm (src/components/guest-rows-form.tsx).
-  const nextRowId = useRef(1);
-  // A row filled from the phone's contacts also keeps the contact's phone
-  // number, for texting the guest their link. It isn't typed in here.
-  const [rows, setRows] = useState<{ id: number; name: string; email: string; phone?: string | null }[]>(() => [
-    { id: 0, name: "", email: "" },
-  ]);
-  const [invalid, setInvalid] = useState<{ id: number; field: "name" | "email"; text: string } | null>(null);
-  // The row the host just added, to type in next.
-  const [focusRowId, setFocusRowId] = useState<number | null>(null);
+  // The add guests form: a name and an optional email on each row, or a
+  // family, like the website's GuestRowsForm (src/components/guest-rows-form.tsx).
+  const form = useGuestRows();
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -203,9 +195,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [message, setMessage] = useState<{ text: string; error: boolean; from?: string } | null>(null);
   // The name for "Save as a group", while it's being typed.
   const [groupDraft, setGroupDraft] = useState<string | null>(null);
+  // Whether that name is for a new group of the chosen guests ("Add to a
+  // group"), not the whole list ("Save as a group").
+  const [groupForChosen, setGroupForChosen] = useState(false);
   const [pickingFollowed, setPickingFollowed] = useState(false);
   // Which list of choices is open: the host's groups, or their other events.
-  const [choosing, setChoosing] = useState<"group" | "copy" | "tag" | null>(null);
+  const [choosing, setChoosing] = useState<"group" | "copy" | "tag" | "addTo" | null>(null);
   // The guests "Text invitations" walks through, taken when it started.
   const [texting, setTexting] = useState<EventGuest[] | null>(null);
   // Whether the list was empty when the screen opened (see addFirst below).
@@ -272,7 +267,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       "add",
       () => run<{ added: number; alreadyListed: number }>("events.addEventGuests", event.id, list),
       (r) => {
-        if (from === "rows") setRows([{ id: nextRowId.current++, name: "", email: "" }]);
+        if (from === "rows") form.reset();
         else {
           setPasted("");
           setPasting(false);
@@ -282,58 +277,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     );
   }
 
-  function changeRow(id: number, field: "name" | "email", value: string) {
-    setRows((current) =>
-      current.map((row) => {
-        if (row.id !== id) return row;
-        const next = { ...row, [field]: value };
-        // A row emptied out is a new guest, so the contact's number goes with it.
-        return next.name.trim() || next.email.trim() ? next : { ...next, phone: null };
-      }),
-    );
-    if (invalid?.id === id && invalid.field === field) setInvalid(null);
-  }
-
-  function addRow() {
-    const id = nextRowId.current++;
-    setRows((current) => [...current, { id, name: "", email: "" }]);
-    setFocusRowId(id);
-  }
-
-  function removeRow(id: number) {
-    setRows((current) => current.filter((row) => row.id !== id));
-    if (invalid?.id === id) setInvalid(null);
-  }
-
   /** Puts a contact in the first empty row, or a new row, for the host to check and add. */
   function fillRow(name: string, email: string, phone: string | null) {
     setPasting(false);
-    setInvalid(null);
     setMessage(null);
-    setRows((current) => {
-      const empty = current.find((row) => !row.name.trim() && !row.email.trim());
-      if (empty) return current.map((row) => (row.id === empty.id ? { ...row, name, email, phone } : row));
-      return [...current, { id: nextRowId.current++, name, email, phone }];
-    });
+    form.fill(name, email, phone);
   }
 
   const contacts = useContactPicker(fillRow, (text) => setMessage({ text, error: true, from: "add" }));
 
   function addRows() {
-    const result = readGuestRows(rows);
-    if (result.guests === null) {
-      haptic("warning");
-      setInvalid({ id: rows[result.row].id, field: result.field, text: result.error });
-      return;
-    }
-    setInvalid(null);
-    // readGuestRows keeps the filled rows in order, so each guest lines up
-    // with its row, and the row's number from contacts goes along.
-    const filled = rows.filter((row) => row.name.trim() || row.email.trim());
-    add(
-      result.guests.map((guest, index) => (filled[index]?.phone ? { ...guest, phone: filled[index].phone } : guest)),
-      "rows",
-    );
+    const list = form.read();
+    if (list) add(list, "rows");
   }
 
   function addPasted() {
@@ -411,9 +366,45 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     },
   }));
 
+  /** "Add to a group": the chosen guests go in a group, or a new one when groupId is null. */
+  function addChosenToGroup(groupId: string | null, groupName: string) {
+    const ids = selectedGuests.map((g) => g.id);
+    attempt(
+      "group-add",
+      () => run<{ groupId: string; added: number; alreadyListed: number }>("events.addGuestsToGroup", event.id, ids, groupId, groupId ? null : groupName),
+      (r) => {
+        setGroupDraft(null);
+        setGroupForChosen(false);
+        setSelected(new Set());
+        setSelecting(false);
+        return `${r.added === 0 ? "Nobody new added" : `Added ${r.added} to “${groupName}”`}${r.alreadyListed ? `. ${r.alreadyListed} already in it.` : ""}`;
+      }
+    );
+  }
+
+  const addToGroupChoices = [
+    ...data.groups.map((group) => ({
+      key: group.id,
+      label: `${group.name} (${memberCountLabel(group.memberCount)})`,
+      onPress: () => addChosenToGroup(group.id, group.name),
+    })),
+    {
+      key: "new",
+      label: "New group…",
+      onPress: () => {
+        setGroupForChosen(true);
+        setGroupDraft(filteringTag?.name ?? event.title);
+      },
+    },
+  ];
+
   function saveAsGroup() {
     const groupName = groupDraft?.trim() ?? "";
     if (!groupName) return;
+    if (groupForChosen) {
+      addChosenToGroup(null, groupName);
+      return;
+    }
     attempt(
       "group-save",
       () => run<{ groupId: string }>("events.saveGuestListAsGroup", event.id, groupName, filteringTag?.id ?? null),
@@ -455,7 +446,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             accessibilityState={{ expanded: addShown }}
             onPress={() => {
               haptic();
-              if (!addOpen) setFocusRowId(rows[0]?.id ?? null);
+              if (!addOpen) form.setFocusRowId(form.rows[0]?.id ?? null);
               setAddOpen(!addOpen);
             }}
             hitSlop={8}
@@ -480,7 +471,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             variant="ghost"
             onPress={() => {
               setPasting(!pasting);
-              setFocusRowId(null);
+              form.setFocusRowId(null);
             }}
           />
         ) : null}
@@ -516,69 +507,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             </>
           ) : (
             <>
-              {rows.map((row, index) => {
-                // The first row has the fields' labels. Each row after it has a
-                // heading with a button that takes it away.
-                const first = index === 0;
-                const errorFor = (field: "name" | "email") =>
-                  invalid?.id === row.id && invalid.field === field ? invalid.text : null;
-                return (
-                  <View key={row.id} style={{ gap: spacing.sm }}>
-                    {first ? null : (
-                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-                          Guest {index + 1}
-                        </Text>
-                        <IconButton
-                          icon="close"
-                          size={18}
-                          accessibilityLabel={`Remove guest ${index + 1}`}
-                          onPress={() => removeRow(row.id)}
-                        />
-                      </View>
-                    )}
-                    <Field
-                      label={first ? "Name" : undefined}
-                      placeholder={first ? undefined : "Name"}
-                      accessibilityLabel={first ? undefined : `Guest ${index + 1} name`}
-                      value={row.name}
-                      onChangeText={(value) => changeRow(row.id, "name", value)}
-                      error={errorFor("name")}
-                      autoFocus={row.id === focusRowId}
-                      autoCapitalize="words"
-                      textContentType="name"
-                    />
-                    <Field
-                      label={first ? "Email (optional)" : undefined}
-                      placeholder={first ? undefined : "Email (optional)"}
-                      accessibilityLabel={first ? undefined : `Guest ${index + 1} email`}
-                      value={row.email}
-                      onChangeText={(value) => changeRow(row.id, "email", value)}
-                      error={errorFor("email")}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      textContentType="emailAddress"
-                      returnKeyType="done"
-                      onSubmitEditing={addRows}
-                    />
-                    {row.phone ? (
-                      <Text variant="footnote" tone="tertiary">
-                        Phone: {formatPhone(row.phone)}
-                      </Text>
-                    ) : null}
-                    {/* "Maria & Luis Garcia" is one invitation for a family (src/lib/households.ts).
-                        Kids and more people are added on the guest's screen. */}
-                    {parseHouseholdName(row.name).length >= 2 ? (
-                      <Text variant="footnote" tone="tertiary">
-                        One invitation for {new Intl.ListFormat("en", { type: "conjunction" }).format(parseHouseholdName(row.name))}.
-                      </Text>
-                    ) : null}
-                  </View>
-                );
-              })}
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                <Button title="Add another guest" icon="add" size="small" variant="secondary" disabled={busy === "add"} onPress={addRow} />
+              <GuestRowsFields form={form} busy={busy === "add"} onSubmit={addRows}>
                 {CAN_PICK_CONTACTS ? (
                   <Button
                     title="Add from contacts"
@@ -589,14 +518,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     onPress={contacts.open}
                   />
                 ) : null}
-              </View>
-              <Button
-                title={filledGuestRows(rows) > 1 ? `Add ${filledGuestRows(rows)} guests` : "Add"}
-                icon="personAdd"
-                size="medium"
-                loading={busy === "add"}
-                onPress={addRows}
-              />
+              </GuestRowsFields>
             </>
           )}
           {followedPeople.length > 0 || data.groups.length > 0 ? (
@@ -837,16 +759,32 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         </View>
         {groupDraft !== null ? (
           <Card>
-            <Text variant="headline">Save as a group</Text>
+            <Text variant="headline">{groupForChosen ? "Add to a new group" : "Save as a group"}</Text>
             <Text variant="footnote" tone="secondary">
-              {filteringTag
+              {groupForChosen
+                ? `Invite ${selectedGuests.length === 1 ? "this guest" : `these ${selectedGuests.length} guests`} together next time. Families stay together.`
+                : filteringTag
                 ? `Invite the ${tagged.length === 1 ? "1 guest" : `${tagged.length} guests`} tagged ${filteringTag.name} together next time.`
                 : `Invite these ${guests.length === 1 ? "1 guest" : `${guests.length} guests`} together next time.`}
             </Text>
             <Field label="Group name" value={groupDraft} onChangeText={setGroupDraft} maxLength={80} autoFocus />
             <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end" }}>
-              <Button title="Cancel" size="small" variant="ghost" onPress={() => setGroupDraft(null)} />
-              <Button title="Save group" size="small" loading={busy === "group-save"} disabled={!groupDraft.trim()} onPress={saveAsGroup} />
+              <Button
+                title="Cancel"
+                size="small"
+                variant="ghost"
+                onPress={() => {
+                  setGroupDraft(null);
+                  setGroupForChosen(false);
+                }}
+              />
+              <Button
+                title={groupForChosen ? "Add" : "Save group"}
+                size="small"
+                loading={busy === "group-save" || busy === "group-add"}
+                disabled={!groupDraft.trim()}
+                onPress={saveAsGroup}
+              />
             </View>
           </Card>
         ) : null}
@@ -910,6 +848,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
+            onAddToGroup={() => setChoosing("addTo")}
             onEmail={
               sendSetup
                 ? () => {
@@ -1005,6 +944,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       />
       <ChoiceSheet visible={choosing === "group"} onClose={() => setChoosing(null)} title="Invite a group" choices={groupChoices} />
       <ChoiceSheet
+        visible={choosing === "addTo"}
+        onClose={() => setChoosing(null)}
+        title="Add to a group"
+        message="Invite them together next time. Families stay together."
+        choices={addToGroupChoices}
+      />
+      <ChoiceSheet
         visible={choosing === "copy"}
         onClose={() => setChoosing(null)}
         title="Copy guests from another event"
@@ -1040,6 +986,7 @@ function SelectionCard({
   onSelectAll,
   onClear,
   onCombine,
+  onAddToGroup,
   onEmail,
   onTag,
   onUntag,
@@ -1052,6 +999,8 @@ function SelectionCard({
   onClear: () => void;
   /** Opens the sheet that combines the chosen guests into one family. */
   onCombine: () => void;
+  /** Opens the sheet that puts the chosen guests in a group. */
+  onAddToGroup: () => void;
   /** Opens the composer for the chosen guests. Left out when the website has no composer. */
   onEmail?: () => void;
   onTag: (name: string) => void;
@@ -1098,6 +1047,14 @@ function SelectionCard({
         variant="secondary"
         disabled={count < 2 || busy}
         onPress={onCombine}
+      />
+      <Button
+        title="Add to a group"
+        icon="personAdd"
+        size="small"
+        variant="secondary"
+        disabled={count === 0 || busy}
+        onPress={onAddToGroup}
       />
       {onEmail ? (
         <Button

@@ -9,6 +9,8 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
+import { ListSwatch } from "@/components/list-swatch";
+import type { PickableList } from "@/lib/list-look";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { createEvent, lookupRegistryLink, setEventImage, updateEvent } from "@/lib/actions/events";
 import { uploadEventImage } from "@/lib/upload-event-image";
@@ -142,7 +144,7 @@ export interface EventFormProps {
   eventId?: string;
   initial?: Partial<Values>;
   /** Registries the person manages, to pick from. */
-  registries: { id: string; title: string }[];
+  registries: PickableList[];
   /** The registries the event links now, in order. */
   linkedRegistries?: FormRegistry[];
   /**
@@ -657,13 +659,20 @@ export function EventForm({
     <>
       {linked.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {linked.map((registry) => (
+          {linked.map((registry) => {
+            // One of the person's own lists shows its header; a pasted one keeps the gift.
+            const look = registries.find((r) => r.id === registry.id)?.look;
+            return (
             <li
               key={registry.id}
               className="flex items-center justify-between gap-3 rounded-lg border border-secondary px-3 py-2"
             >
-              <span className="flex min-w-0 items-center gap-2">
-                <Gift aria-hidden="true" className="size-4 shrink-0 text-brand-tertiary" />
+              <span className={cx("flex min-w-0 items-center", look ? "gap-3" : "gap-2")}>
+                {look ? (
+                  <ListSwatch look={look} size="sm" />
+                ) : (
+                  <Gift aria-hidden="true" className="size-4 shrink-0 text-brand-tertiary" />
+                )}
                 <span className="min-w-0">
                   <span className="block truncate font-medium text-primary">{registry.title}</span>
                   {registry.honoree && <span className="block truncate text-sm text-tertiary">{registry.honoree}</span>}
@@ -678,7 +687,8 @@ export function EventForm({
                 <X aria-hidden="true" className="size-4" />
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {pickable.length > 0 && (
@@ -690,7 +700,12 @@ export function EventForm({
             if (picked) setLinked([...linked, { id: picked.id, title: picked.title }]);
           }}
           placeholder={linked.length > 0 ? "Add another of your registries…" : "Add one of your registries…"}
-          options={pickable.map((r) => ({ value: r.id, label: r.title }))}
+          options={pickable.map((r) => ({
+            value: r.id,
+            label: r.title,
+            icon: <ListSwatch look={r.look} size="sm" />,
+            description: r.look?.kind,
+          }))}
         />
       )}
       <div className="flex items-end gap-2">

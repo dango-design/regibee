@@ -76,6 +76,7 @@ const meta: Meta<typeof EventGuestManager> = {
       inviteGroup: fn(async () => ({ error: null, added: 4, alreadyListed: 2 })),
       inviteFollowed: fn(async () => ({ error: null, added: 2, alreadyListed: 0 })),
       saveAsGroup: fn(async () => ({ error: null, groupId: "group-1" })),
+      addToGroup: fn(async () => ({ error: null, groupId: "group-1", added: 2, alreadyListed: 0 })),
       tagGuests: fn(async (_eventId: string, _ids: string[], name: string) => ({ error: null, tag: { id: "tag-new", name } })),
       untagGuests: ok,
       renameTag: ok,
@@ -934,6 +935,80 @@ export const FamilyMemberEmailsSaved: Story = {
         ],
       }),
     );
+  },
+};
+
+/**
+ * "Add a family" starts a row for a family, with two people to name. The
+ * family's own name is optional: it's made from its people.
+ */
+export const StartingAFamily: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openAdd(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Add a family" }));
+    fill(canvas.getByRole("textbox", { name: "Person 1 name" }), "Boq Woodsman");
+    fill(canvas.getByRole("textbox", { name: "Person 2 name" }), "Nessa Thropp");
+    await expect(canvas.getByRole("textbox", { name: "Person 2 name" })).toHaveValue("Nessa Thropp");
+  },
+};
+
+/** Adding it sends one guest named after its people. */
+export const StartingAFamilySaved: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await openAdd(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Add a family" }));
+    fill(canvas.getByRole("textbox", { name: "Person 1 name" }), "Boq Woodsman");
+    fill(canvas.getByRole("textbox", { name: "Person 2 name" }), "Nessa Thropp");
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await expect(args.actions?.addGuests).toHaveBeenCalledWith(sampleEvent.id, [
+      {
+        name: "Boq Woodsman & Nessa Thropp",
+        email: null,
+        members: [
+          { name: "Boq Woodsman", kid: false, email: null },
+          { name: "Nessa Thropp", kid: false, email: null },
+        ],
+      },
+    ]);
+  },
+};
+
+const groupArgs = {
+  groups: [
+    { id: "group-1", name: "Extended family", memberCount: 14 },
+    { id: "group-2", name: "Book club", memberCount: 6 },
+  ],
+};
+
+// Selects two guests and opens "Add to a group".
+const openAddToGroup = async (canvas: ReturnType<typeof within>) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+  await userEvent.click(canvas.getByRole("checkbox", { name: "Select Madame Morrible" }));
+  await userEvent.click(canvas.getByRole("checkbox", { name: "Select Doctor Dillamond" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Add to a group" }));
+  return within(await screen.findByRole("dialog"));
+};
+
+/** Select guests and add them to one of the host's groups, or a new one. */
+export const AddingToAGroup: Story = {
+  args: groupArgs,
+  play: async ({ canvasElement }) => {
+    const dialog = await openAddToGroup(within(canvasElement));
+    await expect(dialog.getByRole("button", { name: "Add 2 guests" })).toBeInTheDocument();
+  },
+};
+
+/** Add sends the selected guests and the group. */
+export const AddingToAGroupSaved: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: groupArgs,
+  play: async ({ canvasElement, args }) => {
+    const dialog = await openAddToGroup(within(canvasElement));
+    await userEvent.click(dialog.getByRole("button", { name: "Add 2 guests" }));
+    await expect(args.actions?.addToGroup).toHaveBeenCalledWith(sampleEvent.id, ["g6", "g7"], "group-1", null);
   },
 };
 

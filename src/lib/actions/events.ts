@@ -99,7 +99,7 @@ import {
   type HouseholdMember,
   type MemberInput,
 } from "@/lib/households";
-import { createGroupFor, getGroupForOwner, getGroupMembers, listGroupEvents } from "@/lib/groups-server";
+import { addPeopleToGroup, createGroupFor, getGroupForOwner, getGroupMembers, listGroupEvents } from "@/lib/groups-server";
 import { listFollowedAccounts } from "@/lib/follows";
 import { displayName } from "@/lib/profile-link";
 import { getSessionUser } from "@/lib/viewer";
@@ -2981,25 +2981,7 @@ export async function saveGuestListAsGroup(
     if (guests.length === 0) return { error: "Nobody has that tag." };
   }
   if (guests.length === 0) return { error: "Add guests first." };
-  // A family keeps each person's own address (src/lib/family-emails.ts).
-  const familyRows = rowsByGuest(
-    await getFamilyEmailRows(
-      eventId,
-      guests.filter((g) => isHousehold(storedMembers(g.members))).map((g) => g.id),
-    ),
-  );
-  // The group keeps each guest's account link, so an email the host can't
-  // see on the guest list stays private on the group's page too.
-  const created = await createGroupFor(
-    access.user.id,
-    name,
-    guests.map((g) => ({
-      name: g.name,
-      email: g.email,
-      profile_id: g.profile_id,
-      members: membersForHost(g.members, familyRows.get(g.id) ?? [], access.event),
-    })),
-  );
+  const created = await createGroupFor(access.user.id, name, await guestsAsPeople(eventId, guests, access.event));
   if (created.error !== null) return { error: created.error };
   revalidatePath(`/dashboard/groups/${created.id}`);
   // The event remembers the group only when its owner made it, so a
@@ -3009,6 +2991,69 @@ export async function saveGuestListAsGroup(
   }
   revalidateEvent(access.event);
   return { error: null, groupId: created.id };
+}
+
+/**
+ * Guests as people for a group. A family keeps its people and each one's own
+ * address (src/lib/family-emails.ts). Each guest's account link comes along,
+ * so an email the host can't see on the guest list stays private on the
+ * group's page too.
+ */
+async function guestsAsPeople(
+  eventId: string,
+  guests: EventGuest[],
+  event: { retry_bounced_emails?: boolean | null },
+): Promise<Person[]> {
+  const familyRows = rowsByGuest(
+    await getFamilyEmailRows(
+      eventId,
+      guests.filter((g) => isHousehold(storedMembers(g.members))).map((g) => g.id),
+    ),
+  );
+  return guests.map((g) => ({
+    name: g.name,
+    email: g.email,
+    profile_id: g.profile_id,
+    members: membersForHost(g.members, familyRows.get(g.id) ?? [], event),
+  }));
+}
+
+/**
+ * "Add to a group": puts the chosen guests in one of the host's groups, or a
+ * new one named `newGroupName`, so they're quick to invite next time.
+ * Families go in as families, and anyone already in the group is skipped.
+ * Unlike "Save as a group", the event doesn't remember the group: only some
+ * of its guests are in it.
+ */
+export async function addGuestsToGroup(
+  eventId: string,
+  guestIds: string[],
+  groupId: string | null,
+  newGroupName?: string | null,
+): Promise<Result<{ groupId: string; added: number; alreadyListed: number }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const wanted = new Set(Array.isArray(guestIds) ? guestIds.filter((id) => typeof id === "string") : []);
+  const guests = (await getEventGuests(eventId)).filter((g) => wanted.has(g.id));
+  if (guests.length === 0) return { error: "Choose guests first." };
+  const people = await guestsAsPeople(eventId, guests, access.event);
+
+  if (typeof groupId === "string" && groupId) {
+    const group = await getGroupForOwner(groupId, access.user.id);
+    if (!group) return { error: "You can only add to your own groups." };
+    const result = await addPeopleToGroup(groupId, people);
+    if (result.error !== null) return { error: result.error };
+    revalidatePath(`/dashboard/groups/${groupId}`);
+    revalidatePath("/dashboard/events");
+    return { error: null, groupId, added: result.added, alreadyListed: result.alreadyListed };
+  }
+
+  const created = await createGroupFor(access.user.id, newGroupName ?? "", people);
+  if (created.error !== null) return { error: created.error };
+  revalidatePath(`/dashboard/groups/${created.id}`);
+  revalidatePath("/dashboard/events");
+  const added = newPeople([], people).length;
+  return { error: null, groupId: created.id, added, alreadyListed: people.length - added };
 }
 
 /** "Invite a group": adds a group's people to the guest list, skipping anyone already on it. */
@@ -3339,6 +3384,12 @@ export interface PlanInput {
   registryId?: string;
   /** Who to ask, for "ask". */
   askEmail?: string;
+  /**
+   * The list the picker was opened from ("Plan an event" on a list's page).
+   * It's linked to the event whatever the gift plan. Older app builds don't
+   * send it.
+   */
+  fromListId?: string;
   /** The event's title, or the list's when there's no event. */
   title: string;
   /** YYYY-MM-DD, or empty. */
@@ -3384,6 +3435,8 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
   }
   const askEmail = input.askEmail?.trim().toLowerCase() ?? "";
   if (input.gifts === "ask" && !isEmail(askEmail)) return { error: "Add their email address, so we can ask them." };
+  const fromList = input.fromListId ? { id: input.fromListId } : null;
+  if (fromList && !(await canManageRegistry(user.id, fromList.id))) return { error: "That list isn't one of yours." };
 
   // A new gift list, owned by whoever is making the plan.
   let list: { id: string } | null = null;
@@ -3435,7 +3488,7 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
 
   // From here the event exists. Anything that fails to save shows as missing
   // on its page, where the host can add it from Edit.
-  const linkIds = [list?.id, linked?.id].filter((id): id is string => Boolean(id));
+  const linkIds = [...new Set([fromList?.id, list?.id, linked?.id].filter((id): id is string => Boolean(id)))];
   if (linkIds.length > 0) await saveRegistryLinks(saved, linkIds, user.id);
   if (input.gifts === "everyone") {
     await saveExchange(saved.id, { enabled: true, kind: "everyone", budget: null, draw_by: null, mailed: false });

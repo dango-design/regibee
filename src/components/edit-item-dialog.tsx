@@ -48,16 +48,15 @@ import { readLinkMessages, storeNameForLink } from "@/components/add-item-dialog
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { ListSwatch } from "@/components/list-swatch";
+import type { PickableList } from "@/lib/list-look";
 
 interface Category {
   id: string;
   name: string;
 }
 
-interface OwnerList {
-  id: string;
-  title: string;
-}
+type OwnerList = PickableList;
 
 interface EditItemDialogProps {
   item: {
@@ -1369,14 +1368,20 @@ export function EditItemDialog({
                   {listsToOffer.length > 0 && (
                     <SubmenuTrigger>
                       <Dropdown.Item id="add" icon={ListPlus} label="Add to another list" />
-                      <Dropdown.Popover placement="end bottom" className="w-60">
+                      <Dropdown.Popover placement="end bottom" className="w-72">
                         <Dropdown.Menu
                           aria-label="Add to another list"
                           selectionMode="none"
                           onAction={(key) => chooseMenuAction(String(key))}
                         >
                           {listsToOffer.map((list) => (
-                            <Dropdown.Item key={list.id} id={`add:${list.id}`} label={list.title} />
+                            <Dropdown.Item
+                              key={list.id}
+                              id={`add:${list.id}`}
+                              label={list.title}
+                              leading={<ListSwatch look={list.look} size="sm" />}
+                              description={list.look?.kind}
+                            />
                           ))}
                         </Dropdown.Menu>
                       </Dropdown.Popover>
@@ -1385,14 +1390,20 @@ export function EditItemDialog({
                   {listsToOffer.length > 0 && (
                     <SubmenuTrigger>
                       <Dropdown.Item id="move" icon={CornerUpRight} label="Move to another list" />
-                      <Dropdown.Popover placement="end bottom" className="w-60">
+                      <Dropdown.Popover placement="end bottom" className="w-72">
                         <Dropdown.Menu
                           aria-label="Move to another list"
                           selectionMode="none"
                           onAction={(key) => chooseMenuAction(String(key))}
                         >
                           {listsToOffer.map((list) => (
-                            <Dropdown.Item key={list.id} id={`move:${list.id}`} label={list.title} />
+                            <Dropdown.Item
+                              key={list.id}
+                              id={`move:${list.id}`}
+                              label={list.title}
+                              leading={<ListSwatch look={list.look} size="sm" />}
+                              description={list.look?.kind}
+                            />
                           ))}
                         </Dropdown.Menu>
                       </Dropdown.Popover>

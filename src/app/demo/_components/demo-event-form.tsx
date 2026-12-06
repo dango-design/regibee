@@ -6,6 +6,7 @@ import { ArrowLeft, Info } from "lucide-react";
 import { EventForm } from "@/components/event-form";
 import { findDemoEvent, isDemoHost } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
+import { listLook } from "@/lib/list-look";
 import { useDemoToday } from "../demo-today";
 import { DemoOwnerShell } from "./demo-shell";
 import { DEMO_NOT_SAVED } from "./demo-event-host";
@@ -51,7 +52,7 @@ export function DemoEventForm({
   const event = eventId ? findDemoEvent(today, { id: eventId }) : null;
   // Only hosts edit an event, like the real site.
   if (eventId && (!event || !isDemoHost(event))) notFound();
-  const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title }));
+  const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title, look: listLook(r) }));
 
   return (
     <DemoOwnerShell>

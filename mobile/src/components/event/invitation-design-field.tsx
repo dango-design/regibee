@@ -45,7 +45,8 @@ export function isDefaultDesign(value: InvitationDesign, design: EventDesign) {
     !design.icon &&
     design.sectionLayout === "cards" &&
     design.sectionOpacity === 55 &&
-    design.sectionBorder === "light"
+    design.sectionBorder === "light" &&
+    !design.accent
   );
 }
 

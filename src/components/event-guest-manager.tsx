@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, ChevronDown, Copy, Download, ListChecks, Loader2, Mail, MessageSquareText, Pencil, Send, Tag, Trash2, UserPlus, Users } from "lucide-react";
+import { Bell, Check, ChevronDown, Copy, Download, ListChecks, Loader2, Mail, MessageSquareText, Pencil, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,6 +31,7 @@ import {
   copyGuestsFromEvent,
   inviteFollowedPeople,
   inviteGroupToEvent,
+  addGuestsToGroup,
   removeEventGuest,
   saveGuestListAsGroup,
   sendEventInvites,
@@ -157,6 +158,16 @@ export interface GuestManagerActions {
     eventId: string,
     publicIds: string[],
   ) => Promise<ActionResult & { added?: number; alreadyListed?: number }>;
+  /**
+   * "Add to a group": the chosen guests go in one of the host's groups, or a
+   * new one named `newGroupName` when `groupId` is null.
+   */
+  addToGroup: (
+    eventId: string,
+    guestIds: string[],
+    groupId: string | null,
+    newGroupName?: string | null,
+  ) => Promise<ActionResult & { groupId?: string; added?: number; alreadyListed?: number }>;
   /** With a tag, only the guests who have it go in the group. */
   saveAsGroup: (eventId: string, name: string, tagId?: string | null) => Promise<ActionResult & { groupId?: string }>;
   /** Puts a tag on guests, making it when it's new (src/lib/guest-tags.ts). */
@@ -180,6 +191,7 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
   copyGuests: copyGuestsFromEvent,
   inviteGroup: inviteGroupToEvent,
   inviteFollowed: inviteFollowedPeople,
+  addToGroup: addGuestsToGroup,
   saveAsGroup: saveGuestListAsGroup,
   tagGuests,
   untagGuests,
@@ -439,6 +451,7 @@ export function EventGuestManager({
   const [tagging, setTagging] = useState(false);
   const [managingTags, setManagingTags] = useState(false);
   const [combining, setCombining] = useState(false);
+  const [addingToGroup, setAddingToGroup] = useState(false);
   // The status counts follow the tag filter, so "Family" shows how many of them are going.
   const tagged = guestsWithTag(guests, tagFilter);
   const summary = summarizeRsvps(tagged);
@@ -1013,6 +1026,7 @@ export function EventGuestManager({
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
+            onAddToGroup={() => setAddingToGroup(true)}
             onEmail={
               sendSetup
                 ? () =>
@@ -1115,6 +1129,32 @@ export function EventGuestManager({
             toast.success("Combined into one invitation");
             router.refresh();
             return result;
+          }}
+        />
+      )}
+
+      {addingToGroup && (
+        <AddToGroupDialog
+          groups={groups}
+          count={selectedGuests.length}
+          defaultName={filteringTag?.name ?? eventTitle}
+          onClose={() => setAddingToGroup(false)}
+          onAdd={async (groupId, name) => {
+            const result = await actions.addToGroup(eventId, selectedGuests.map((g) => g.id), groupId, name);
+            if (result.error || !result.groupId) return { error: result.error ?? "They weren't added. Try again." };
+            const target = result.groupId;
+            const groupName = groups.find((g) => g.id === target)?.name ?? name?.trim() ?? "the group";
+            const added = result.added ?? selectedGuests.length;
+            const skipped = result.alreadyListed ?? 0;
+            setAddingToGroup(false);
+            setSelected(new Set());
+            setSelecting(false);
+            toast.success(
+              `${added === 0 ? "Nobody new added" : `Added ${added} to “${groupName}”`}${skipped ? `. ${skipped} already in it.` : ""}`,
+              { action: { label: "Open", onClick: () => router.push(`${basePath}/dashboard/groups/${target}`) } },
+            );
+            router.refresh();
+            return { error: null };
           }}
         />
       )}
@@ -1479,6 +1519,7 @@ function SelectionBar({
   onSelectAll,
   onClear,
   onCombine,
+  onAddToGroup,
   onEmail,
   onTag,
   onUntag,
@@ -1491,6 +1532,8 @@ function SelectionBar({
   onClear: () => void;
   /** Opens the dialog that combines the selected guests into one family. */
   onCombine: () => void;
+  /** Opens the dialog that puts the selected guests in a group. */
+  onAddToGroup: () => void;
   /** Opens the composer for the selected guests. Left out where sending opens no composer. */
   onEmail?: () => void;
   onTag: (name: string) => Promise<void>;
@@ -1517,7 +1560,7 @@ function SelectionBar({
           {allShownSelected ? "Clear" : `Select all ${shown.length}`}
         </button>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
         <GuestTagPicker
           tags={tags}
           label={count === 0 ? "Choose guests to tag" : "Add a tag"}
@@ -1546,6 +1589,12 @@ function SelectionBar({
           <span className="inline-flex items-center gap-1.5">
             <Users className="size-4" />
             Combine into one invitation
+          </span>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onAddToGroup} disabled={count === 0 || busy}>
+          <span className="inline-flex items-center gap-1.5">
+            <UsersRound className="size-4" />
+            Add to a group
           </span>
         </Button>
         {onEmail && (
@@ -1631,6 +1680,82 @@ function CombineDialog({
             </Button>
           )}
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const NEW_GROUP = "new";
+
+/**
+ * "Add to a group": puts the selected guests in one of the host's groups, or
+ * a new one, so they're quick to invite next time. Families stay together.
+ */
+function AddToGroupDialog({
+  groups,
+  count,
+  defaultName,
+  onClose,
+  onAdd,
+}: {
+  groups: GroupSummary[];
+  count: number;
+  defaultName: string;
+  onClose: () => void;
+  /** groupId is null for a new group named `name`. */
+  onAdd: (groupId: string | null, name: string | null) => Promise<ActionResult>;
+}) {
+  const [choice, setChoice] = useState(groups[0]?.id ?? NEW_GROUP);
+  const [name, setName] = useState(defaultName);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const making = choice === NEW_GROUP;
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const result = await onAdd(making ? null : choice, making ? name : null);
+    setBusy(false);
+    if (result.error) setError(result.error);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add to a group</DialogTitle>
+          <DialogDescription>
+            Invite {count === 1 ? "this guest" : `these ${count} guests`} together next time. Families stay together.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={save} className="flex flex-col gap-4">
+          {groups.length > 0 && (
+            <SelectField
+              label="Group"
+              value={choice}
+              onChange={setChoice}
+              options={[
+                ...groups.map((group) => ({ value: group.id, label: `${group.name} (${memberCountLabel(group.memberCount)})` })),
+                { value: NEW_GROUP, label: "New group…" },
+              ]}
+            />
+          )}
+          {making && <Input label="New group's name" value={name} onChange={setName} maxLength={80} autoFocus />}
+          {error && (
+            <p role="alert" className="text-sm text-error-primary">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Adding…" : count === 1 ? "Add 1 guest" : `Add ${count} guests`}
+            </Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

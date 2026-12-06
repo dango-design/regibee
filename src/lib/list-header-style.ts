@@ -11,22 +11,28 @@ export const HEADER_BAND =
 export const HEADER_INK = "text-(--header-ink) dark:text-(--header-ink-dark)";
 
 /** A pattern tile as a CSS background image, or none for Plain. */
-function tileImage(patternId: string, color: string): { image: string; size: string } {
+function tileImage(patternId: string, color: string, scale: number): { image: string; size: string } {
   // Dots stay a CSS gradient, exactly as the band drew them before.
   if (patternId === "dots") {
-    return { image: `radial-gradient(${color} 1.4px, transparent 1.4px)`, size: "20px 20px" };
+    const step = 20 * scale;
+    return { image: `radial-gradient(${color} 1.4px, transparent 1.4px)`, size: `${step}px ${step}px` };
   }
   const tile = patternTile(patternId, color);
   if (!tile) return { image: "none", size: "auto" };
+  const size = tile.size * scale;
   return {
     image: `url("data:image/svg+xml,${encodeURIComponent(patternTileSvg(tile))}")`,
-    size: `${tile.size}px ${tile.size}px`,
+    size: `${size}px ${size}px`,
   };
 }
 
-export function listHeaderVars({ color, pattern }: ListHeader): CSSProperties {
-  const light = tileImage(pattern.id, color.light.pattern);
-  const dark = tileImage(pattern.id, color.dark.pattern);
+/**
+ * The band's CSS variables. `scale` draws the pattern smaller, for a small
+ * copy of the band such as a list's swatch in a menu.
+ */
+export function listHeaderVars({ color, pattern }: ListHeader, scale = 1): CSSProperties {
+  const light = tileImage(pattern.id, color.light.pattern, scale);
+  const dark = tileImage(pattern.id, color.dark.pattern, scale);
   return {
     "--header-bg": color.light.bg,
     "--header-bg-dark": color.dark.bg,
