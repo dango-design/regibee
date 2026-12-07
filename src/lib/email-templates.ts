@@ -1061,9 +1061,10 @@ export function emailChangeHostHtml(opts: {
 }): string {
   // A long address moves to its own line, and breaks only if it still does not fit, so it never pushes the card wider on a phone.
   const address = (email: string) => `<strong style="overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(email)}</strong>`;
+  // Each address ends its line, so no full stop is left alone on the next one.
   const change = opts.oldEmail
-    ? `<p>They asked to change it from ${address(opts.oldEmail)} to ${address(opts.newEmail)}.</p>`
-    : `<p>They asked to add ${address(opts.newEmail)}.</p>`;
+    ? `<p>Old email: ${address(opts.oldEmail)}<br>New email: ${address(opts.newEmail)}</p>`
+    : `<p>New email: ${address(opts.newEmail)}</p>`;
   return emailLayout({
     preheader: "Approve or decline it on your guest list.",
     eyebrow: opts.eventTitle,
