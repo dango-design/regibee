@@ -472,6 +472,7 @@ export async function notifyItemGiven(opts: {
     const push = sendPush(
       managers.map((m) => m.userId),
       { title: `🎁 ${buyerName} bought “${opts.itemTitle}”`, body: managers[0].registryTitle, path: `/registry/${managers[0].registryId}` },
+      "item_given",
     );
 
     await Promise.all([
@@ -570,6 +571,7 @@ export async function notifyCashFundContribution(opts: {
         body: managers[0].registryTitle,
         path: `/registry/${managers[0].registryId}`,
       },
+      "fund_contribution",
     );
 
     await Promise.all([
@@ -633,6 +635,7 @@ export async function notifyItemCovered(opts: {
         body: managers[0].registryTitle,
         path: `/registry/${managers[0].registryId}`,
       },
+      "item_covered",
     );
 
     await Promise.all([
@@ -793,7 +796,7 @@ export async function notifyFollowRequest(opts: { followerId: string; followeeId
       title: `${followerName} wants to follow you`,
       body: "Approve or decline the request.",
       path: "/account/follows",
-    });
+    }, "follow_request");
 
     if (!followee.email_follow_requests) {
       await push;
