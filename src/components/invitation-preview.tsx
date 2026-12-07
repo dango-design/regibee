@@ -170,6 +170,7 @@ export function InvitationPreview({
                   })}
                   postAction={notSaved}
                   deleteAction={notSaved}
+                  reactAction={notSaved}
                 />
               ) : null
             }

@@ -1,7 +1,7 @@
 // Events catching up with other invitation apps: a guest limit with a
 // waitlist, RSVPs that close on the reply-by date, cancelling an event while
-// its page stays up, the guest list guests can see, the comment wall, and
-// RSVP notices to co-hosts.
+// its page stays up, the guest list guests can see, the comment wall and its
+// emoji reactions, and RSVP notices to co-hosts.
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -179,6 +179,80 @@ test("guests on their own link see who's coming and post comments; the host dele
   const { count } = await db.from("event_comments").select("id", { count: "exact", head: true }).eq("event_id", event.id);
   expect(count).toBe(0);
   await hostPage.context().close();
+});
+
+test("guests and hosts react to comments with an emoji, their own included, and take it away", async ({ page, browser }) => {
+  const host = await createAccount("Hal Host");
+  const { event, guests } = await createEvent(host.id, { allow_comments: true }, [
+    { name: "Ann", email: uniqueEmail("ann"), rsvp_status: "yes" },
+    { name: "Cy", email: uniqueEmail("cy") },
+  ]);
+  const { data: comment, error } = await db
+    .from("event_comments")
+    .insert({ event_id: event.id, guest_id: guests[0].id, name: "Ann", body: "Who's bringing snacks?" })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const reactionsOn = () =>
+    db.from("event_comment_reactions").select("emoji, name, guest_id, author_id").eq("comment_id", comment.id);
+
+  // Cy adds a heart from the picker.
+  await page.goto(guests[1].rsvpPath);
+  const comments = page.getByRole("region", { name: "Comments" });
+  await expect(comments.getByText("Who's bringing snacks?")).toBeVisible();
+  // Before the page's scripts load the button does nothing, so try until the picker opens.
+  await expect(async () => {
+    if (!(await comments.getByRole("button", { name: "React with ❤️" }).isVisible())) {
+      await comments.getByRole("button", { name: "Add a reaction" }).click();
+    }
+    await expect(comments.getByRole("button", { name: "React with ❤️" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await comments.getByRole("button", { name: "React with ❤️" }).click();
+  await expect(comments.getByRole("button", { name: "You reacted with ❤️" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await reactionsOn()).data).toEqual([
+    { emoji: "❤️", name: "Cy", guest_id: guests[1].id, author_id: null },
+  ]);
+
+  // The host adds one too, from their page.
+  const hostPage = await (await browser.newContext()).newPage();
+  await signIn(hostPage, host);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=comments`);
+  const hostComments = hostPage.getByRole("region", { name: "Comments" });
+  await expect(hostComments.getByRole("button", { name: "Cy reacted with ❤️" })).toBeVisible();
+  await expect(async () => {
+    if (!(await hostComments.getByRole("button", { name: "React with 🎉" }).isVisible())) {
+      await hostComments.getByRole("button", { name: "Add a reaction" }).click();
+    }
+    await expect(hostComments.getByRole("button", { name: "React with 🎉" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await hostComments.getByRole("button", { name: "React with 🎉" }).click();
+  await expect(hostComments.getByRole("button", { name: "You reacted with 🎉" })).toBeVisible();
+  // The chip shows before the server saves it. Closing the page too soon cuts the save off.
+  await expect.poll(async () => (await reactionsOn()).data?.map((r) => r.name).sort()).toEqual(["Cy", "Hal Host"]);
+  await hostPage.context().close();
+
+  // Ann sees both on her own comment, and joins in on the party popper.
+  const annPage = await (await browser.newContext()).newPage();
+  await annPage.goto(guests[0].rsvpPath);
+  const annComments = annPage.getByRole("region", { name: "Comments" });
+  await expect(annComments.getByRole("button", { name: "Cy reacted with ❤️" })).toBeVisible();
+  await expect(async () => {
+    if (!(await annComments.getByRole("button", { name: "You and Hal Host reacted with 🎉" }).isVisible())) {
+      await annComments.getByRole("button", { name: "Hal Host reacted with 🎉" }).click();
+    }
+    await expect(annComments.getByRole("button", { name: "You and Hal Host reacted with 🎉" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect.poll(async () => (await reactionsOn()).data?.map((r) => r.name).sort()).toEqual(["Ann", "Cy", "Hal Host"]);
+  await annPage.context().close();
+
+  // Cy taps the heart again to take it away.
+  await comments.getByRole("button", { name: "You reacted with ❤️" }).click();
+  await expect(comments.getByRole("button", { name: /reacted with ❤️/ })).toHaveCount(0);
+  await expect.poll(async () => (await reactionsOn()).data?.map((r) => r.emoji)).toEqual(["🎉", "🎉"]);
+
+  // Deleting the comment takes its reactions with it.
+  await db.from("event_comments").delete().eq("id", comment.id);
+  expect((await reactionsOn()).data).toEqual([]);
 });
 
 test("the host shows names only after an RSVP, a guest's public message posts with their answer, and times stay hidden", async ({ page }) => {

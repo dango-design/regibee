@@ -64,6 +64,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
     size: "small",
+    title: "Guests and hosts can react to each other's comments on an invitation with an emoji",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
     title: "An Elfster wishlist kept in sync now adds its new wishes to your list",
     // The sync runs in the Chrome extension, not on a phone.
     app: false,

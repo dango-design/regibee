@@ -721,6 +721,10 @@ const storyComments = [
     created_at: "2026-03-08T18:30:00Z",
     fromHost: true,
     mine: false,
+    reactions: [
+      { emoji: "❤️" as const, count: 3, mine: false, names: ["Elphaba", "Nessa", "Boq"] },
+      { emoji: "👍" as const, count: 2, mine: true, names: ["Fiyero"] },
+    ],
   },
   {
     id: "c1",
@@ -747,6 +751,7 @@ const sampleComments: InvitationComments = {
   showTimes: true,
   canPost: true,
   canModerate: false,
+  canReact: true,
 };
 
 const sampleGuestList = {
@@ -809,6 +814,7 @@ export const DesignedWithGuestListAndComments: Story = {
           timeZone="America/Los_Angeles"
           postAction={fn(async () => ({ error: "This is a story, so nothing was posted." }))}
           deleteAction={fn(async () => ({ error: null }))}
+          reactAction={fn(async () => ({ error: "This is a story, so nothing was saved." }))}
         />
       }
     />
@@ -864,10 +870,12 @@ export const GuestListAfterRsvpAndNoTimes: Story = {
             showTimes: false,
             canPost: true,
             canModerate: false,
+            canReact: true,
           }}
           timeZone="America/Los_Angeles"
           postAction={fn(async () => ({ error: "This is a story, so nothing was posted." }))}
           deleteAction={fn(async () => ({ error: null }))}
+          reactAction={fn(async () => ({ error: "This is a story, so nothing was saved." }))}
         />
       }
     />

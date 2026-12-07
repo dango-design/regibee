@@ -44,6 +44,8 @@ const UNSTABLE: Record<string, string> = {
     "The notice's rounded corners differ by a few pixels from run to run.",
   "components-edititemdialog--picking-a-list": "Its menu differs from run to run, like the photo menu.",
   "components-invitationsectionsfield--arranging": "A few pixels of the open list differ from run to run.",
+  "components-eventcomments--add-a-reaction":
+    "A pixel differs from run to run after its play function picks an emoji. With Reactions shows the same look.",
 };
 
 // What the page reports about the story once Storybook has finished with it.
