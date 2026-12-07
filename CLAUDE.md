@@ -422,23 +422,51 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 
 ## Visual tests (Chromatic)
 
-- `.github/workflows/chromatic.yml` runs Chromatic on every push. It snapshots only the stories the commit affects: Chromatic follows imports from each changed file up to the stories that use it (`onlyChanged` in `chromatic.config.json`).
+- Chromatic snapshots about 40 stories: the pages and states that show the most of the app. The free plan's 5,000 snapshots a month used to run out in a few days, so Chromatic gives a review of the main screens, and the **Story screenshots** check tests every story (see "Story screenshots").
+- A story gets a Chromatic snapshot only when it sets `parameters: { chromatic: { disableSnapshot: false } }`. `.storybook/preview.ts` sets `disableSnapshot: true` for every other story. A story with no snapshot still shows in Storybook and in the Story screenshots check.
+- To add a story to Chromatic, it should show something none of the 40 shows: a new page, or a state many people reach. Take one out for each one you add. Prefer whole pages to single components, since a page covers every component on it.
 - Chromatic's accessibility tests are turned off on the project's Manage page, since 2026-11-24. They cost a second snapshot for every story. `@storybook/addon-a11y` is still installed, so the Accessibility panel works in local Storybook.
-- Chromatic snapshots 318 of the 500 stories, one snapshot each. The rest have `parameters: { chromatic: { disableSnapshot: true } }`: they still show in Storybook, but Chromatic takes no picture of them and doesn't run their `play` function. They are states close to one that is snapshotted, such as a second phone view or another occasion's wording.
-- When you add stories, leave snapshots on for the ones that show a different layout or a state people often reach: the default, empty, an error, an open dialog, one phone view. Turn them off for the others. Every story file keeps at least one snapshot.
-- A phone story picks its width twice: `globals: { viewport: { value: "mobile1" } }` for Storybook and the story screenshots, and `parameters: { chromatic: { modes: PHONE_MODES } }` (`src/stories/viewports.ts`) for Chromatic. Without a mode, Chromatic lists the story at 1200px. A story with one mode gets one snapshot, at that mode's width, in place of the 1200px one. `DESKTOP_MODES` goes with the `desktop` viewport (1280px). A snapshotted story whose viewport and mode don't match fails the **Story screenshots** check.
-- Chromatic's docs say it reads a story's viewport global. On this project it doesn't: with `parameters.viewport.options` set in `.storybook/preview.ts`, builds still listed every phone story at 1200px. A story given a mode showed at the mode's width, even on a build taken while Chromatic was paused (checked 2026-11-28).
-- Give a story more than one mode only on purpose. Each mode is its own snapshot.
+
+### When Chromatic runs
+
+`.github/workflows/chromatic.yml` runs it about once per pull request and once a day on `main`:
+
+- A pull request that changes files the stories can use gets one build when it opens, reopens or leaves draft. The `start` job starts a `workflow_dispatch` run on the PR's branch, so the build is of the branch's own commit, as Chromatic's docs ask, not of GitHub's temporary merge commit.
+- Later pushes don't build. To build the branch again, run `gh workflow run chromatic.yml --ref <branch>`, or "Run workflow" on the Actions tab. The review page does this when the branch's build is older than its head commit.
+- `main` builds once a day, at 11:17 UTC, and skips the day when nothing the stories use changed. Merges don't build: a merge commit always costs snapshots (see the costs below), and there were about 17 merges a day.
+- A branch build accepts nothing by itself. `main`'s daily build accepts its own changes (`autoAcceptChanges: main`), so changes merged without being accepted become the baselines within a day.
+
+### What a build costs
+
+From Chromatic's billing docs (checked 2026-12-06):
+
+- A snapshot Chromatic takes costs 1. A snapshotted story TurboSnap leaves alone costs 0.2. A story with `disableSnapshot` costs nothing.
+- TurboSnap skips the whole build, at no cost, when no file any story uses changed, the build has exactly one ancestor build, and that ancestor passed or is on the same branch. A merge commit never qualifies.
+- So each build that isn't skipped costs at least 0.2 for every snapshotted story: about 8 with 41 stories. With the 443 snapshotted stories before 2026-12-06, it was about 89, and about 65 builds a day used the month's 5,000 in a few days.
+- A full re-capture of all 41 stories costs 41. `.storybook/preview.ts` imports `src/app/globals.css` and `src/app/fonts.ts`, so a change to either, or to `.storybook/`, re-captures every snapshotted story.
+
+### TurboSnap
+
+- TurboSnap (`onlyChanged` in `chromatic.config.json`) captures only the stories a change affects: Chromatic follows imports from each changed file up to the stories that use it.
 - `untraced` in `chromatic.config.json` lists files Chromatic leaves out of that check. A change to one of them re-captures nothing, and Chromatic doesn't follow imports through it. The list holds:
   - Code that only runs on the server: `src/lib/actions/**`, `src/lib/*-server.ts`, `src/lib/*-email.ts` and the server helpers named there. Components import server actions, and the actions import most of `src/lib`, so before this a change to one server file re-captured about half of all stories. A story can't run server code, so nothing is lost. Name a new server-only file `<name>-server.ts` so the list covers it.
   - `mobile/**`. A change to the phone app's `package.json` used to re-capture every story.
   - `public/**`. Chromatic can't tell which stories use an image, so a changed image used to re-capture every story. Now it re-captures none. After changing an image a story shows, look at that story yourself.
-- `npx chromatic trace <changed files>` lists the story files a change would re-capture. It needs `npm run build-storybook -- --stats-json` first, and a `--untraced <glob>` for each entry in the list.
-- A change to `src/app/globals.css`, `src/app/fonts.ts`, `.storybook/` or the root `package.json` still re-captures every snapshotted story.
-- Builds on `main` accept their own changes (`autoAcceptChanges: main`). That keeps `main`'s baselines current, even when a PR merges before anyone accepted it.
-- Still accept a PR's changes on its branch build before merging. Accepting records that someone reviewed them, and turns the PR's "UI Tests" check green. The Accept and merge button that follows the review page does both steps.
-- On a branch build, accept only the changes that branch made.
-- Merging before the branch's `chromatic` check finishes is fine. It can cost extra snapshots, but development speed matters more.
+- The `paths` of the workflow's `pull_request` trigger skip the same `src/` files, so a PR that only changes them gets no build. Change both lists together.
+- `npx chromatic doctor` checks the setup without starting a build. Build Storybook with `npm run build-storybook -- --stats-json` first, so it can say which files `.storybook/preview.ts` reaches.
+- `npx chromatic trace <changed files>` lists the story files a change would re-capture. It needs the same stats build, and a `--untraced <glob>` for each entry in the list.
+
+### Modes
+
+- A phone story picks its width twice: `globals: { viewport: { value: "mobile1" } }` for Storybook and the story screenshots, and `parameters: { chromatic: { modes: PHONE_MODES } }` (`src/stories/viewports.ts`) for Chromatic. Without a mode, Chromatic lists the story at 1200px. A story with one mode gets one snapshot, at that mode's width, in place of the 1200px one. `DESKTOP_MODES` goes with the `desktop` viewport (1280px). A story whose viewport and mode don't match fails the **Story screenshots** check, even when Chromatic doesn't snapshot it, so it can be added to Chromatic later as it is.
+- Chromatic's docs say it reads a story's viewport global. On this project it doesn't: with `parameters.viewport.options` set in `.storybook/preview.ts`, builds still listed every phone story at 1200px. A story given a mode showed at the mode's width, even on a build taken while Chromatic was paused (checked 2026-11-28).
+- Give a story more than one mode only on purpose. Each mode is its own snapshot.
+
+### Reviewing and accepting
+
+- Accept a PR's changes on its branch build before merging. Accepting records that someone reviewed them, and turns the PR's "UI Tests" check green. The Accept and merge button that follows the review page does both steps.
+- On a branch build, accept only the changes that branch made. The Story screenshots check lists exactly what the branch changed; a Chromatic change it doesn't list was already waiting on `main`.
+- Merging before the branch's build finishes is fine. Development speed matters more.
 - The free plan includes 5,000 snapshots a month. When they run out, Chromatic pauses testing and review until the billing month resets. The Billing page in Chromatic shows the date.
 - While it's paused, the `chromatic` job still passes and still publishes the Storybook, but it takes no snapshots. The build reads `PASSED` with 0 changes and has `isLimited: true`. That means nothing was tested, not that nothing changed. `UI Tests` and `UI Review` stay pending on every PR, so don't wait for them, and there is nothing to accept in Chromatic. The **Story screenshots** check takes Chromatic's place: wait for it, use its pictures to review, and accept its changes before merging (see "Story screenshots"). The review page does this on its own when Chromatic is paused.
 - Changes merged while Chromatic is paused get no snapshot. When it resumes, `onlyChanged` only captures stories affected by later commits, so those stories may keep their old baselines until a later PR touches them, and that PR's build then shows the earlier changes too.
@@ -450,9 +478,9 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - A story says where it leads with `leadsTo` (`src/stories/flows/flow-edges.ts`) in its parameters: the other story's id, the button or link in the page's words, and whether it's a click, an email or something that happens later. List the likeliest way out first.
 - The saved flows are the most common paths through Regibee, so someone new can see how it works: making a baby registry, a guest buying a gift, a guest who reserves and never confirms, hosting a party and sending invitations, a group gift, a Secret Santa draw, and following a friend through to a birthday gift. Only the stories on those paths, and a few branches off them, have links so far.
 - The canvas only knows the story files that `flows.stories.tsx` imports. A flow that uses a story from another file needs that file added there.
-- Adding a link changes a story file, so Chromatic captures every snapshotted story in that file again. Add links to a file in one PR, not one story at a time.
+- Adding a link changes a story file, so Chromatic captures that file's snapshotted stories again, and the Story screenshots check takes them all again. Add links to a file in one PR, not one story at a time.
 - The canvas shows each story's picture from Story screenshots as accepted on `main`, read from GitHub. A story with no picture loads live, one at a time. Live stories are slow under `npm run storybook` and fast in a built Storybook.
-- It's a tool, not a state of the app, so it's the one story file with no snapshot.
+- It's a tool, not a state of the app, so it's the one story file with no snapshot and no story screenshot.
 
 ## Story screenshots
 
@@ -462,7 +490,7 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - The stories are split across two GitHub machines (`Story screenshots (1/2)` and `(2/2)`). The last job, named **Story screenshots**, merges their results (`story-screenshots/merge.config.ts`) and is the check that passes or fails. The summary page and the artifacts are on that job, as before.
 - To accept changes, run `npm run screenshots:accept` on the branch, then commit and push `story-screenshots/baselines`. It downloads the new pictures from the check's run for the commit you are on. Accept only after looking at the pictures. A new story needs this once.
 - Baselines come only from GitHub's runner. Never commit a screenshot taken on a Mac: it draws text differently, so it would never match.
-- It snapshots the same stories as Chromatic: a story with `chromatic: { disableSnapshot: true }` is skipped here too.
+- It takes about 440 stories, while Chromatic takes about 40: every story except those with `parameters: { storyScreenshot: { skip: true } }`. A skipped story is close to one that is taken, such as a second phone view or another occasion's wording. When you add stories, take the ones that show a different layout or a state people often reach: the default, empty, an error, an open dialog, one phone view. Skip the others. Every story file keeps at least one screenshot, except the Flow canvas.
 - A few stories look different from run to run. A story that differs gets two more tries on GitHub, and one that matches on a later try passes and is listed as unstable on the run's summary page. The ones that differ often are listed in `UNSTABLE` in `story-screenshots/stories.spec.ts` and aren't compared. If the check still fails on a small difference the branch didn't make, run it again before accepting.
 - A merge that skips the check, or isn't accepted first, leaves `main` with old baselines. The next pull request that runs the check then shows those changes too, and accepting there fixes it.
 

@@ -13,4 +13,4 @@ type Story = StoryObj<typeof DemoEventsPage>;
 
 // A co-hosted shower, a birthday dinner, a Secret Santa, Christmas dinner and a
 // past housewarming. The meal train a friend hosts is under "Celebrating you".
-export const Default: Story = {};
+export const Default: Story = { parameters: { chromatic: { disableSnapshot: false } } };

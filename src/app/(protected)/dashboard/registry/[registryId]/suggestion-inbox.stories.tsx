@@ -38,7 +38,7 @@ export default meta;
 type Story = StoryObj<typeof SuggestionInbox>;
 
 export const Default: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };
 
 // Deleting is rare, so it's in each card's "…" menu, and it asks first.

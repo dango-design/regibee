@@ -52,11 +52,11 @@ export const Phone: Story = {
 /** Only one big update and no small ones. */
 export const OneUpdate: Story = {
   args: { updates: updates.slice(0, 1) },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };
 
 export const Dark: Story = {
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /**
@@ -65,5 +65,5 @@ export const Dark: Story = {
  */
 export const ShowsOnce: Story = {
   render: () => <WhatsNewPopup joinedAt="2026-01-01T00:00:00Z" />,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };

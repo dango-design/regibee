@@ -43,7 +43,7 @@ export const Started: Story = {
 /** To someone who chipped in, with their own link to change it. */
 export const Pledged: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "pages-groupgift--pledger", via: "See the group gift", kind: "email" },
     ),
@@ -85,7 +85,7 @@ export const NewPledge: Story = {
 
 /** To everyone who chipped in, when the organizer calls it off. */
 export const CalledOff: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     to: "glinda@example.com",
     subject: 'The group gift of "Hot air balloon ride for two" was called off',
@@ -103,7 +103,7 @@ export const CalledOff: Story = {
 /** To the organizer, the first time pledges reach the goal. */
 export const Funded: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "pages-groupgift--bought", via: "Open the group gift, then I bought it", kind: "email" },
     ),

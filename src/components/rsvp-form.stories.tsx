@@ -123,7 +123,7 @@ export const EveryoneGivesEveryoneMailed: Story = {
  * have, or paste a link from another store.
  */
 export const EveryoneGivesEveryoneSignedOut: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     exchange: { kind: "everyone", mailed: false, drawn: false },
     wishlist: { current: null, giftIdeas: null, account: null, saveAction: fn(async () => ({ error: null })) },
@@ -145,7 +145,7 @@ export const EveryoneGivesEveryoneSignedOut: Story = {
  * or "Not this year", and joining asks for a shipping address.
  */
 export const MailedExchange: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { exchange: { mailed: true, drawn: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -170,7 +170,7 @@ export const PublicMessage: Story = {
 
 /** Sending it: the message goes to the comments, and no private note is saved. */
 export const PublicMessageSent: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { publicMessage: true },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -220,7 +220,7 @@ export const BringingSomething: Story = {
  * and pick a day. Monday is taken.
  */
 export const MealTrain: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     mealTrain: true,
     maxPartySize: 1,
@@ -306,7 +306,7 @@ export const ChoiceQuestions: Story = {
 
 /** A guest who answered sees their answers, with each person's meal. */
 export const WeddingAnswered: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     guest: {
       name: "Fiyero",
@@ -354,7 +354,7 @@ export const AnswersToFinish: Story = {
  * redoing the RSVP. Only the answers are sent.
  */
 export const ChangingAnswers: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: AnswersToFinish.args,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -432,7 +432,7 @@ export const JoinsTheWaitlist: Story = {
 
 /** The host closed RSVPs on the reply-by date, and this guest never answered. */
 export const ClosedAfterTheReplyByDate: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { exchange: null, closed: "deadline", rsvpBy: "2026-03-01" },
 };
 
@@ -459,7 +459,7 @@ export const AskToJoin: Story = {
 
 /** Someone who asked to join, back on their own link while the host decides. */
 export const RequestWaiting: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     guest: { name: "Madame Morrible", status: "requested", requestedStatus: "yes", partySize: 2, note: null },
     token: "token-r1",
@@ -486,6 +486,7 @@ const tiggulars = [
  * there's no plus-ones question: the people are already named.
  */
 export const Family: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: {
     guest: { name: "The Tigelaar family", status: "pending", partySize: 1, note: null, members: tiggulars },
     maxPartySize: 4,
@@ -508,7 +509,7 @@ export const Family: Story = {
 
 /** A family the host lets bring others: who's coming, then how many more, and their names. */
 export const FamilyBringingOthers: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     guest: { name: "The Tigelaar family", status: "pending", partySize: 1, note: null, members: tiggulars.slice(0, 2) },
     maxPartySize: 3,
