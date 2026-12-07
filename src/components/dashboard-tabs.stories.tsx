@@ -28,7 +28,7 @@ export const Home: Story = {
 };
 
 export const GiftLists: Story = {
-  parameters: { chromatic: { disableSnapshot: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/lists" } } },
+  parameters: { storyScreenshot: { skip: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/lists" } } },
   render: (args) => (
     <>
       <DashboardTabs {...args} />
@@ -38,7 +38,7 @@ export const GiftLists: Story = {
 };
 
 export const Saved: Story = {
-  parameters: { chromatic: { disableSnapshot: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/saved" } } },
+  parameters: { storyScreenshot: { skip: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/saved" } } },
   render: (args) => (
     <>
       <DashboardTabs {...args} />
@@ -48,7 +48,7 @@ export const Saved: Story = {
 };
 
 export const Events: Story = {
-  parameters: { chromatic: { disableSnapshot: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/events" } } },
+  parameters: { storyScreenshot: { skip: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/events" } } },
   render: (args) => (
     <>
       <DashboardTabs {...args} />
@@ -58,7 +58,7 @@ export const Events: Story = {
 };
 
 export const Following: Story = {
-  parameters: { chromatic: { disableSnapshot: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/following" } } },
+  parameters: { storyScreenshot: { skip: true }, nextjs: { appDirectory: true, navigation: { pathname: "/dashboard/following" } } },
   render: (args) => (
     <>
       <DashboardTabs {...args} />

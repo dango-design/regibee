@@ -63,7 +63,7 @@ export const NewGroup: Story = {};
 
 /** Everyone gives everyone picked for the group's first exchange. */
 export const EveryoneGivesEveryonePicked: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const everyone = canvas.getByRole("button", { name: /Everyone gives everyone/ });
@@ -90,7 +90,7 @@ export const AfterLastYearsExchange: Story = {
  * copy, with no names to draw.
  */
 export const AfterLastYearsEveryoneGivesEveryone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     events: [{ ...lastYearsExchange, drawn: false, exchangeKind: "everyone" }, summerBbq],
   },
@@ -98,7 +98,7 @@ export const AfterLastYearsEveryoneGivesEveryone: Story = {
 
 /** Nobody added yet, so there's no exchange to start. */
 export const Empty: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { members: [] },
 };
 
@@ -128,7 +128,7 @@ export const ExchangeUnderway: Story = {
  * (src/lib/guest-emails.ts).
  */
 export const PrivateEmail: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     members: [...members, { id: "m5", name: "Uncle Oz", email: null, email_hidden: true }],
   },
@@ -202,7 +202,7 @@ export const EditingAFamily: Story = {
 
 /** Save sends the family's people, each with their own email. */
 export const EditingAFamilySaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { members: [...members.slice(0, 2), garcias] },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);

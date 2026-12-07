@@ -30,7 +30,7 @@ export const Everyone: Story = {};
 
 // Friends only.
 export const Friends: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { audience: "friends" },
 };
 
@@ -68,7 +68,7 @@ export const LinkOnly: Story = {
 
 // Not on the profile.
 export const Hidden: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { audience: "hidden" },
 };
 

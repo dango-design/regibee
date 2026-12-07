@@ -12,4 +12,4 @@ export default meta;
 type Story = StoryObj<typeof DemoAccountPage>;
 
 // Profile settings, two follow requests, followers, and the profile's registries.
-export const Default: Story = {};
+export const Default: Story = { parameters: { chromatic: { disableSnapshot: false } } };

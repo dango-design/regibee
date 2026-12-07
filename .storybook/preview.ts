@@ -32,6 +32,12 @@ const preview: Preview = {
     // Chromatic doesn't use a story's viewport at all: the story also needs a
     // mode from src/stories/viewports.ts.
     viewport: { options: MINIMAL_VIEWPORTS },
+    // Chromatic takes no snapshot of a story unless the story sets
+    // `chromatic: { disableSnapshot: false }`. About 40 stories do: the pages
+    // and states that show the most of the app. The Story screenshots check
+    // still takes every story that doesn't set `storyScreenshot: { skip: true }`.
+    // See "Visual tests (Chromatic)" in CLAUDE.md.
+    chromatic: { disableSnapshot: true },
   },
   globalTypes: {
     theme: {

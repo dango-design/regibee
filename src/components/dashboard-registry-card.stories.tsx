@@ -34,7 +34,7 @@ type Story = StoryObj<typeof DashboardRegistryCard>;
 export const Baby: Story = {};
 
 export const Birthday: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     title: "Maya turns 30",
     registryType: "personal",
@@ -73,7 +73,7 @@ export const WeddingAllDone: Story = {
 };
 
 export const SharedNoDate: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     title: "Office Holiday Swap",
     registryType: "personal",
@@ -102,7 +102,7 @@ export const ReservationsHidden: Story = {
 
 // Only its owner and co-managers can open it.
 export const Private: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     title: "Our housewarming",
     registryType: "personal",

@@ -71,7 +71,7 @@ export const Suggestions: Story = {
 
 /** Picking a business fills in its name and address, and keeps Google's place id for the maps link. */
 export const PickedBusiness: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     fireEvent.change(canvas.getByRole("combobox", { name: "Place" }), { target: { value: "costco" } });
@@ -85,7 +85,7 @@ export const PickedBusiness: Story = {
 
 /** Typing over a picked place by hand drops Google's id, so the maps link searches the address. */
 export const TypedOverPick: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     fireEvent.change(canvas.getByRole("combobox", { name: "Place" }), { target: { value: "costco" } });

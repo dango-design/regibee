@@ -20,9 +20,9 @@ const meta: Meta<typeof LandingPage> = {
 export default meta;
 type Story = StoryObj<typeof LandingPage>;
 
-export const Default: Story = { parameters: leadsTo(
+export const Default: Story = { parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
   { to: "email-templates--auth-confirm-signup", via: "Create Your Registry", kind: "email" },
-) };
+) } };
 
 // Signed-in people get one button back to their dashboard instead of the
 // sign-up and demo buttons, with text links to the demos under it.

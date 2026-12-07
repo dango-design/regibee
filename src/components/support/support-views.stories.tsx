@@ -274,6 +274,7 @@ const facts: SupportListFacts = {
 };
 
 export const List: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   render: () => <SupportListView page={page} facts={facts} showHiddenGifts={false} ownerHidesGifts />,
 };
 

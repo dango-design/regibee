@@ -33,7 +33,7 @@ const meta: Meta<typeof CreateRegistryForm> = {
 export default meta;
 type Story = StoryObj<typeof CreateRegistryForm>;
 
-export const FirstStep: Story = {};
+export const FirstStep: Story = { parameters: { chromatic: { disableSnapshot: false } } };
 
 // Guests have no profile page, so the privacy section has no "Show on my
 // profile" checkbox.
@@ -50,7 +50,7 @@ export const Guest: Story = {
 // New lists start as "Anyone with the link". Picking Private takes away the
 // profile choice, since private lists can't be on a profile.
 export const PrivateList: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /Who can open it/ }));
@@ -87,7 +87,7 @@ export const NameStep: Story = {
 // on the name.
 export const StartedAsBabyRegistry: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "pages-registry-management--default", via: "Create registry" },
     ),
@@ -101,7 +101,7 @@ export const StartedAsBabyRegistry: Story = {
 
 // "Wishlist" on the New page opens on the occasions, with Something else chosen.
 export const StartedAsWishlist: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { startType: "personal" },
   play: async ({ canvasElement }) => {
     await isOpen(canvasElement, /What's it for/);
@@ -124,7 +124,7 @@ export const MissingName: Story = {
 // welcome message, add a Venmo handle, then type a zip code, which finishes
 // the last section by itself. Every section ends up closed with a summary.
 export const AllStepsDone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 

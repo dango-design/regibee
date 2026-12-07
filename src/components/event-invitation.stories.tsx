@@ -46,6 +46,7 @@ type Story = StoryObj<typeof EventInvitation>;
  * The button under the title jumps to the form.
  */
 export const WithPicture: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: { replyCta: "RSVP" },
   render: (args) => (
     <EventInvitation
@@ -137,7 +138,7 @@ export const GetTogether: Story = {
 /** A guest from their invitation link picks Going, so the party size shows. */
 export const ChoosingGoing: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "pages-event-invitation-guest-view--with-registries-and-gift-note", via: "Send RSVP" },
       { to: "email-templates--rsvp-guest-confirmation", via: "Send RSVP", kind: "email" },
@@ -172,7 +173,7 @@ export const ChoosingGoing: Story = {
 
 /** The host turned off open RSVPs, and this visitor has no personal link. */
 export const InviteOnly: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { event: { ...sampleEvent, image_url: null }, registry: null },
   render: (args) => (
     <EventInvitation
@@ -326,7 +327,7 @@ export const WithHostColor: Story = {
  */
 export const WithRegistriesPhone: Story = {
   ...WithRegistriesAndGiftNote,
-  parameters: { ...WithRegistriesAndGiftNote.parameters, chromatic: { modes: PHONE_MODES } },
+  parameters: { ...WithRegistriesAndGiftNote.parameters, chromatic: { modes: PHONE_MODES, disableSnapshot: false } },
   globals: { viewport: { value: "mobile1" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -391,6 +392,7 @@ const potluckRows = signupRowsForGuest(samplePotluckSheet, "g1", SAMPLE_TODAY);
  * shows what everyone's bringing, but not who.
  */
 export const PotluckWithSignupSheet: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: {
     event: samplePotluckEvent,
     registry: null,
@@ -422,7 +424,7 @@ const mealTrainRows = signupRowsForGuest(sampleMealTrainSheet, "g4", SAMPLE_TODA
  * stays hidden until they pick a day.
  */
 export const MealTrainBeforeSigningUp: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: withAddressFor(sampleMealTrainEvent, false),
     registry: null,
@@ -622,7 +624,7 @@ export const EveryoneGivesEveryoneMailed: Story = {
  * the RSVP card and everyone's wishlists, which have no fill without one.
  */
 export const EveryoneGivesEveryoneWithHostColor: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   ...EveryoneGivesEveryone,
   args: {
     ...EveryoneGivesEveryone.args,
@@ -632,7 +634,7 @@ export const EveryoneGivesEveryoneWithHostColor: Story = {
 };
 
 export const EveryoneGivesEveryonePhone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   ...EveryoneGivesEveryone,
   play: undefined,
   globals: { viewport: { value: "mobile1" } },
@@ -643,7 +645,7 @@ export const EveryoneGivesEveryonePhone: Story = {
  * exchange works and the host's list, but not the guests' lists.
  */
 export const EveryoneGivesEveryoneVisitor: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     ...EveryoneGivesEveryone.args,
     wishLists: null,
@@ -682,7 +684,7 @@ export const EveryoneGivesEveryoneVisitor: Story = {
 export const DarkWithHostColor: Story = {
   ...NoPictureAlreadyReplied,
   args: { event: { ...NoPictureAlreadyReplied.args!.event!, theme_color: "#a0e4d4" } },
-  parameters: { theme: "dark" },
+  parameters: { chromatic: { disableSnapshot: false }, theme: "dark" },
 };
 
 // ── Designs, guest lists, comments and cancelling ───────────
@@ -741,6 +743,7 @@ const sampleGuestList = {
  * name. A guest on their own link sees who's coming and the comments.
  */
 export const DesignedWithGuestListAndComments: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: {
     event: {
       ...sampleEvent,
@@ -907,7 +910,7 @@ export const ArchedOnBackdropPhone: Story = {
 /** In dark mode, the background is the dark page with a hint of its color. */
 export const ArchedOnBackdropDark: Story = {
   ...ArchedOnBackdrop,
-  parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { layout: "fullscreen", theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /**
@@ -953,7 +956,7 @@ const photoReply = (
  * The name and the rest sit under it.
  */
 export const PhotoOnTop: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { event: { ...photoEvent, design: { photo_placement: "top" } }, replyCta: "RSVP" },
   render: (args) => <EventInvitation {...args} reply={photoReply} />,
 };
@@ -982,7 +985,7 @@ export const PhotoOnTopWithAccent: Story = {
  * stay on the left.
  */
 export const PhotoBehind: Story = {
-  parameters: { layout: "fullscreen" },
+  parameters: { chromatic: { disableSnapshot: false }, layout: "fullscreen" },
   args: { event: { ...photoEvent, design: { photo_placement: "behind" } }, replyCta: "RSVP" },
   render: (args) => (
     <InvitationBackdrop event={args.event} className="min-h-screen px-4 py-8">
@@ -1007,7 +1010,7 @@ export const PhotoBehindPhone: Story = {
 /** In dark mode, the photo's wash is darker and the sections take the dark fill. */
 export const PhotoBehindDark: Story = {
   ...PhotoBehind,
-  parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { layout: "fullscreen", theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /**
@@ -1034,12 +1037,12 @@ export const PhotoInFrame: Story = {
 /** The photo in a frame in dark mode. */
 export const PhotoInFrameDark: Story = {
   ...PhotoInFrame,
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /** The host turned off the countdown. */
 export const NoCountdown: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: { ...sampleEvent, image_url: null, event_type: "birthday", title: "Max Turns 30", design: { countdown: false } },
   },
@@ -1050,7 +1053,7 @@ export const NoCountdown: Story = {
 
 /** A script font and flowers, for a bridal shower. */
 export const ScriptFontAndFlowers: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: {
       ...sampleEvent,
@@ -1093,7 +1096,7 @@ export const PicnicLook: Story = {
 
 /** The Poster font, the Games pattern and a dotted frame on a square band. */
 export const PosterFontAndGames: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: {
       ...sampleEvent,
@@ -1144,7 +1147,7 @@ export const Cancelled: Story = {
 
 /** An event online only: the link to join shows with the details, and the event is full. */
 export const OnlineAndFull: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: {
       ...sampleEvent,

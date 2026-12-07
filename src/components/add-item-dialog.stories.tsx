@@ -28,9 +28,9 @@ type Story = StoryObj<typeof AddItemDialog>;
 
 // The dialog starts closed. Open it so the snapshot shows the form.
 export const Default: Story = {
-  parameters: leadsTo(
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "components-listsetupcard--first-item-added", via: "Add item" },
-  ),
+  ) },
   args: {
     registryId: "demo",
     categories: DEMO_CATEGORIES,
@@ -46,7 +46,7 @@ export const Default: Story = {
 // stay in a bar at the bottom while the form scrolls.
 export const Phone: Story = {
   ...Default,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   globals: { viewport: { value: "mobile1" } },
 };
 

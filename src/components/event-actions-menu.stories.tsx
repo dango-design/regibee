@@ -44,7 +44,7 @@ export const Delete: Story = { play: choose("Delete event") };
 
 /** An event with no guests yet asks with the buttons alone. */
 export const DeleteNewEvent: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guestCount: 0 },
   play: choose("Delete event"),
 };

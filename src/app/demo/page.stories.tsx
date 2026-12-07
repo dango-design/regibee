@@ -15,11 +15,11 @@ type Story = StoryObj<typeof DemoPublicRegistry>;
 // Remi & Max's baby registry, which /demo shows.
 export const Default: Story = {
   args: { slug: "remi-and-max" },
-  parameters: leadsTo(
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "components-reserveitemdialog--reserve", via: "Gift this" },
     { to: "components-reserveitemdialog--reserve-on-store-registry", via: "Gift this, on an item from their Amazon registry" },
     { to: "components-startgroupgiftdialog--signed-in", via: "Group gift" },
-  ),
+  ) },
 };
 
 // A personal registry: Max's birthday wishlist.
@@ -33,4 +33,4 @@ export const BirthdayWishlist: Story = {
 // The baby registry in dark mode, which follows the device's setting. The
 // phone app shows this page in its web view, so it has to match the app's
 // dark screens.
-export const Dark: Story = { args: { slug: "remi-and-max" }, parameters: { theme: "dark" } };
+export const Dark: Story = { args: { slug: "remi-and-max" }, parameters: { chromatic: { disableSnapshot: false }, theme: "dark" } };
