@@ -1725,18 +1725,35 @@ export async function setChecklistEntry(
   return { error: null };
 }
 
+/**
+ * Sales tax the "…" menu added when it marked an item as bought, so
+ * unmarking it there can take the tax off again.
+ */
+export type BoughtTax = { priceBeforeTax: number; priceWithTax: number; taxRate: number };
+
+/**
+ * Marks an item as bought by its manager, or unmarks it.
+ *
+ * The dialogs add sales tax to the price themselves and call this without
+ * options. A quick mark from an item's "…" menu (on the website, or its
+ * long-press card in the app) passes `addTax`: the price then gets the list's
+ * estimated sales tax, as the dialogs add, and the result says what was added.
+ * Unmarking passes that back as `removeTax`, which puts the old price back
+ * while the item still has the price with tax. Older app builds send neither.
+ */
 export async function toggleParentPurchased(
   itemId: string,
   registryId: string,
-  purchased: boolean
-) {
+  purchased: boolean,
+  options?: { addTax?: boolean; removeTax?: BoughtTax | null },
+): Promise<{ error: string } | { success: true; tax?: BoughtTax }> {
   const { user, error: authError } = await requireManager(registryId);
   if (authError || !user) return { error: authError || "Not authenticated" };
 
   const supabase = await createClient();
   const { data: item } = await supabase
     .from("registry_items")
-    .select("id, quantity_needed, registry_id")
+    .select("id, quantity_needed, registry_id, price, is_parent_purchased")
     .eq("id", itemId)
     .single();
 
@@ -1744,6 +1761,36 @@ export async function toggleParentPurchased(
   const lists = item ? (await listsForItems([itemId])).get(itemId) ?? [] : [];
   if (!item || !lists.includes(registryId)) {
     return { error: "Item not found" };
+  }
+
+  const price = item.price == null ? null : Number(item.price);
+  let tax: BoughtTax | undefined;
+  let newPrice: number | undefined;
+  if (purchased && options?.addTax && !item.is_parent_purchased && price && price > 0) {
+    // The tax of the list the manager is on, as the dialogs use the page's.
+    const { data: registry } = await supabase
+      .from("registries")
+      .select("settings")
+      .eq("id", registryId)
+      .single();
+    const settings = (registry?.settings as Record<string, unknown> | null) ?? {};
+    const zip = settings.tax_enabled !== false && typeof settings.zip_code === "string" ? settings.zip_code : null;
+    const estimate = zip ? await getEstimatedTax(zip, price) : null;
+    if (estimate) {
+      newPrice = Number(estimate.priceWithTax);
+      tax = { priceBeforeTax: price, priceWithTax: newPrice, taxRate: estimate.taxRate };
+    }
+  }
+  const removeTax = options?.removeTax;
+  if (
+    !purchased &&
+    item.is_parent_purchased &&
+    removeTax &&
+    typeof removeTax.priceBeforeTax === "number" &&
+    removeTax.priceBeforeTax > 0 &&
+    price === removeTax.priceWithTax
+  ) {
+    newPrice = removeTax.priceBeforeTax;
   }
 
   // A database trigger sets quantity_fulfilled whenever is_parent_purchased
@@ -1755,6 +1802,7 @@ export async function toggleParentPurchased(
     .update({
       is_parent_purchased: purchased,
       quantity_fulfilled: purchased ? item.quantity_needed : 0,
+      ...(newPrice !== undefined ? { price: newPrice } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", itemId)
@@ -1768,7 +1816,7 @@ export async function toggleParentPurchased(
   }
 
   revalidateLists(lists);
-  return { success: true };
+  return tax ? { success: true, tax } : { success: true };
 }
 
 /**

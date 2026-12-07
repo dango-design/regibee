@@ -352,8 +352,28 @@ async function setBoughtMyself(item: Item, bought: boolean) {
   }
   // A database trigger corrects quantity_fulfilled, so unmarking keeps guests'
   // gifts counted (supabase/migrations/20261113213004_gift_counts.sql).
-  await act("registry.toggleParentPurchased", item.id, item.registry_id, bought);
+  // Marking it here adds the list's estimated sales tax to the price, as the
+  // item form does, and unmarking it here takes that tax off again, as the
+  // website's "…" menu does.
+  if (bought) {
+    const result = await act<{ tax?: BoughtTax }>("registry.toggleParentPurchased", item.id, item.registry_id, true, {
+      addTax: true,
+    });
+    if (result?.tax) taxAddedHere.set(item.id, result.tax);
+    else taxAddedHere.delete(item.id);
+  } else {
+    await act("registry.toggleParentPurchased", item.id, item.registry_id, false, {
+      removeTax: taxAddedHere.get(item.id) ?? null,
+    });
+    taxAddedHere.delete(item.id);
+  }
 }
+
+/** What `toggleParentPurchased` added to a price (src/lib/actions/registry.ts). */
+type BoughtTax = { priceBeforeTax: number; priceWithTax: number; taxRate: number };
+
+/** Sales tax a quick "bought it myself" added, by item id, until it's unmarked. */
+const taxAddedHere = new Map<string, BoughtTax>();
 
 /** Quick changes from a list row: most wanted, bought it myself. */
 export function useToggleItem() {
