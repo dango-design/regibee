@@ -32,7 +32,7 @@ import { CategoryNav, type CategoryNavItem } from "@/components/category-nav";
 import { getCategorySectionId } from "@/lib/category-section-id";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { ArriveAtTop } from "@/components/arrive-at-top";
-import { AddCashFundDialog } from "@/components/add-cash-fund-dialog";
+import { ListItemsToolbar } from "@/components/list-items-toolbar";
 import { CashFundCard } from "@/components/cash-fund-card";
 import { FundsPositionMenu } from "@/components/funds-position-menu";
 import { coveredQuantity, fundsPosition, listProgress } from "@/lib/gifts";
@@ -43,6 +43,7 @@ import { formatPrice } from "@/lib/money";
 import { formatGiftDate, giftActivityFor, giftActivityTag } from "@/lib/gifts";
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { OwnerListTop } from "@/components/owner-list-top";
+import { planEventHref } from "@/lib/plan-event-link";
 import { ListHeaderPicker } from "@/components/list-header-picker";
 import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
 import { listVisibility, profileAudience } from "@/lib/list-access";
@@ -286,7 +287,7 @@ export function ListManageView({
           // an event, planning one is still in the ⋯ menu.
           plan:
             canPlanEvents && (eventPromptDismissed || linkedEvents.length > 0)
-              ? `/dashboard/events/new?registry=${registryId}`
+              ? planEventHref(registryId)
               : null,
         }}
         manager={!data.isOwner}
@@ -319,25 +320,30 @@ export function ListManageView({
             ? { ...checklistProgress, essentials: data.checklistEssentials, href: `/dashboard/registry/${registryId}/checklist` }
             : null
         }
+        // What guests see at the top of the list, so managers see it too.
+        note={{ text: registry.description ?? null, from: data.noteFrom }}
+        giftProfile={
+          data.giftProfile ? { profile: data.giftProfile, name: data.giftProfileName ?? "this list's owner" } : null
+        }
       />
       </ReadOnly>
 
     <div className="container mx-auto px-4 py-8">
 
       <RegistryTabs
-        totalItems={totalItems + allFunds.length}
+        totalItems={totalItems}
         purchaseCount={allPurchases.length}
         suggestionCount={pendingSuggestionCount}
         itemsContent={
           <>
             <ReadOnly on={readOnly}>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-              <h2 className="text-xl font-semibold">Registry Items</h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <AddCashFundDialog registryId={registryId} paymentMethods={paymentMethods} />
+            <ListItemsToolbar
+              heading="Items"
+              fund={{ registryId, paymentMethods }}
+              addItem={
                 <AddItemDialog registryId={registryId} categories={allCategories} zipCode={zipCode} askForZip={askForZip} registryType={registry.registry_type} eventType={registry.event_type} linkedRegistries={linkedRegistries} storesWithRegistryLinks={registryLinkStores} openWithLink={sharedLink ?? undefined} />
-              </div>
-            </div>
+              }
+            />
 
             {setup && (
               <ListSetupCard

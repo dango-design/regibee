@@ -3,6 +3,7 @@ import { expect, screen } from "storybook/test";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SavedItem, SavedList } from "@/lib/saved-items";
+import { listLook } from "@/lib/list-look";
 import { SavedSkeleton } from "./page-skeletons";
 import { SavedItems } from "./saved-items";
 import { PHONE_MODES } from "@/stories/viewports";
@@ -15,8 +16,11 @@ const mockRemove = async (itemIds: string[]) => ({ success: true as const, chang
 const mockStart = async () => ({ registryId: "my-wishlist" });
 const mockDismissPrompt = async () => ({ error: null });
 
-function list(overrides: Partial<SavedList> & Pick<SavedList, "id" | "title">): SavedList {
-  return {
+function list(
+  overrides: Partial<SavedList> & Pick<SavedList, "id" | "title"> & { header?: { color: string; pattern: string } },
+): SavedList {
+  const { header = null, ...rest } = overrides;
+  const base: SavedList = {
     registryType: "personal",
     eventType: "other",
     kindLabel: "Wishlist",
@@ -24,19 +28,30 @@ function list(overrides: Partial<SavedList> & Pick<SavedList, "id" | "title">): 
     isOwnWishlist: false,
     hidesReservations: false,
     categories: [],
-    ...overrides,
+    ...rest,
+  };
+  return {
+    ...base,
+    look: { ...listLook({ registry_type: base.registryType, event_type: base.eventType }), header },
   };
 }
 
 const myWishlist = list({ id: "my-wishlist", title: "Sam's Wishlist", isOwnWishlist: true });
 const kidsList = list({ id: "kids-list", title: "Max's Wishlist", forChild: "Max" });
-const birthday = list({ id: "birthday", title: "Sam Turns 30", eventType: "birthday", kindLabel: "Birthday" });
+const birthday = list({
+  id: "birthday",
+  title: "Sam Turns 30",
+  eventType: "birthday",
+  kindLabel: "Birthday",
+  header: { color: "peach", pattern: "balloons" },
+});
 const babyRegistry = list({
   id: "baby-registry",
   title: "Sam & Alex's Baby Registry",
   registryType: "baby",
   eventType: null,
   kindLabel: "Baby registry",
+  header: { color: "mint", pattern: "feet" },
   categories: [
     { id: "nursery", name: "Nursery & Sleep" },
     { id: "gear", name: "Gear & Travel" },
@@ -97,11 +112,11 @@ type Story = StoryObj<typeof SavedItems>;
  * Sam's own wishlist, the one they keep for their child, a birthday list and
  * a baby registry. Some items are on two lists. "Still wanted" shows first.
  */
-export const Default: Story = {};
+export const Default: Story = { parameters: { chromatic: { disableSnapshot: false } } };
 
 /** Everything, gifted items and things Sam already has included. */
 export const All: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("radio", { name: /^All/ }));
   },
@@ -131,7 +146,7 @@ export const Selected: Story = {
  * and Save an item starts on the first list.
  */
 export const NoWishlistYet: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   name: "No wishlist yet",
   args: {
     lists: [kidsList, babyRegistry],
@@ -146,7 +161,7 @@ export const NoWishlistYet: Story = {
  * the prompt. It stays closed on every device.
  */
 export const WishlistPromptClosed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   name: "Wishlist prompt closed",
   args: NoWishlistYet.args,
   play: async ({ canvas, userEvent }) => {
@@ -165,7 +180,7 @@ export const Empty: Story = {
  * wanted (the server masks them) and a note says why.
  */
 export const HidesReservations: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   name: "Hides what's been reserved",
   args: {
     lists: [{ ...myWishlist, hidesReservations: true }, kidsList, birthday, babyRegistry],
@@ -181,7 +196,7 @@ export const Phone: Story = {
 
 /** The bulk bar on a phone. */
 export const PhoneSelected: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   name: "Phone, selected",
   globals: { viewport: { value: "mobile1" } },
   play: Selected.play,
@@ -189,6 +204,6 @@ export const PhoneSelected: Story = {
 
 /** The placeholder while the tab loads. */
 export const Loading: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   render: () => <SavedSkeleton />,
 };

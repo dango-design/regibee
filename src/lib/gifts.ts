@@ -364,7 +364,7 @@ interface OwnerItem extends BoughtItem {
 type OwnerItemPurchase = PurchaseLike & GiverLike & { quantity?: number | null };
 
 export interface OwnerItemStatus {
-  /** The tag by the item's title. Null while the item still needs gifts. */
+  /** The tag by the item's title: who gave or reserved it. Null while nobody has. */
   tag: { kind: "purchased-by-you" | "gifted" | "reserved"; label: string } | null;
   /**
    * "2 of 3 available", or "1 of 2 available to gift" once the owner bought it.
@@ -414,8 +414,11 @@ export function ownerItemStatus(
   }
 
   const quantity = availableCount(needed - item.quantity_fulfilled, needed);
-  if (item.quantity_fulfilled < needed) return { tag: null, quantity };
-  if (active.length === 0) return { tag: { kind: "gifted", label: "Gifted" }, quantity };
+  if (active.length === 0) {
+    return { tag: item.quantity_fulfilled < needed ? null : { kind: "gifted", label: "Gifted" }, quantity };
+  }
+  // Partly given ("1 of 2 available") still names who gave the rest, so the
+  // owner doesn't have to look it up on Gift Activity.
 
   const onlyReserved = given.length === 0;
   const first = given[0] ?? active[0];

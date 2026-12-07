@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ItemImage } from "@/components/item-image";
@@ -27,8 +27,12 @@ interface DetailReviewProps {
  * details (MissingDetailsNotice) or found new prices (PriceCheck). Where a read replaced something, such as a
  * name guessed from the link, it shows the new value and the old one, and
  * either can be picked. A replaced price has "Don't check this price again". What only filled an empty field is folded away below,
- * since it rarely needs a look. Done hides it all; the items keep what they
- * show.
+ * since it rarely needs a look. "Looks good" hides it all; the items keep what
+ * they show.
+ *
+ * Each pick shows at once and saves in the background, so the card never
+ * waits on the server between clicks. Saves run one at a time, in the order
+ * they were clicked, so the last click is the one that sticks.
  */
 export function DetailReview({
   registryId,
@@ -38,13 +42,30 @@ export function DetailReview({
   priceChecksAction = setPriceChecks,
   className,
 }: DetailReviewProps) {
-  const [saving, setSaving] = useState<string | null>(null);
-  // The items Done was clicked for. Filling in more items later shows the review again.
+  const [finishing, setFinishing] = useState(false);
+  // The items "Looks good" was clicked for. Filling in more items later shows the review again.
   const [finishedFor, setFinishedFor] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // What was picked here, by "itemId:field", until the page catches up.
+  const [picked, setPicked] = useState<Record<string, ShownSide>>({});
   // "Don't check this price again", by item, as changed here since the page loaded.
   const [checksOff, setChecksOff] = useState<Record<string, boolean>>({});
+  // The saves still to run, one after another.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const itemsKey = reviews.map((r) => r.itemId).join(",");
+  // A new set of items starts with nothing picked here.
+  const [pickedFor, setPickedFor] = useState(itemsKey);
+  if (pickedFor !== itemsKey) {
+    setPickedFor(itemsKey);
+    setPicked({});
+    setChecksOff({});
+  }
+
+  const enqueue = <T,>(save: () => Promise<T>): Promise<T> => {
+    const run = queue.current.then(save, save);
+    queue.current = run.catch(() => undefined);
+    return run;
+  };
 
   if (reviews.length === 0 || finishedFor === itemsKey) return null;
 
@@ -52,40 +73,50 @@ export function DetailReview({
   const replaced = reviews.filter((r) => r.changes.some((c) => c.before !== null));
   const filled = reviews.filter((r) => r.changes.every((c) => c.before === null));
 
+  const shownSideOf = (review: ListPageDetailReview, change: ListPageDetailChange) =>
+    picked[`${review.itemId}:${change.field}`] ?? change.shown;
+
   const choose = async (review: ListPageDetailReview, change: ListPageDetailChange, side: ShownSide) => {
     const key = `${review.itemId}:${change.field}`;
-    setSaving(key);
     setError("");
-    const result = await chooseAction(registryId, review.itemId, change.field, side).catch(() => ({
+    setPicked((current) => ({ ...current, [key]: side }));
+    const result = await enqueue(() => chooseAction(registryId, review.itemId, change.field, side)).catch(() => ({
       error: "Couldn't save that. Try again.",
     }));
-    setSaving(null);
-    if (result?.error) setError(result.error);
+    if (result?.error) {
+      setError(result.error);
+      // Put back what the page shows, unless a later click already changed it.
+      setPicked((current) => {
+        if (current[key] !== side) return current;
+        const { [key]: _dropped, ...rest } = current;
+        return rest;
+      });
+    }
   };
 
   const togglePriceChecks = async (review: ListPageDetailReview, off: boolean) => {
-    const key = `${review.itemId}:checks`;
-    setSaving(key);
     setError("");
     setChecksOff((current) => ({ ...current, [review.itemId]: off }));
-    const result = await priceChecksAction(registryId, review.itemId, !off).catch(() => ({
+    const result = await enqueue(() => priceChecksAction(registryId, review.itemId, !off)).catch(() => ({
       error: "Couldn't save that. Try again.",
     }));
-    setSaving(null);
     if (result?.error) {
       setError(result.error);
-      setChecksOff((current) => ({ ...current, [review.itemId]: !off }));
+      setChecksOff((current) => (current[review.itemId] === off ? { ...current, [review.itemId]: !off } : current));
     }
   };
 
   const finish = async () => {
-    setSaving("finish");
+    setFinishing(true);
     setError("");
-    const result = await finishAction(
-      registryId,
-      reviews.map((r) => r.itemId),
+    // Waits for any pick still saving, since a finished review can't be changed.
+    const result = await enqueue(() =>
+      finishAction(
+        registryId,
+        reviews.map((r) => r.itemId),
+      ),
     ).catch(() => ({ error: "Couldn't save that. Try again." }));
-    setSaving(null);
+    setFinishing(false);
     if (result?.error) setError(result.error);
     else setFinishedFor(itemsKey);
   };
@@ -96,8 +127,8 @@ export function DetailReview({
         key={change.field}
         review={review}
         change={change}
-        saving={saving === `${review.itemId}:${change.field}`}
-        disabled={saving !== null}
+        shown={shownSideOf(review, change)}
+        disabled={finishing}
         onChoose={(side) => choose(review, change, side)}
       />
     );
@@ -110,7 +141,7 @@ export function DetailReview({
         {row}
         <Checkbox
           isSelected={checksOff[review.itemId] ?? review.priceChecksOff ?? false}
-          isReadOnly={saving !== null}
+          isReadOnly={finishing}
           onChange={(off) => togglePriceChecks(review, off)}
           label="Don't check this price again"
           aria-label={`Don't check this price again, for ${review.title}`}
@@ -192,9 +223,9 @@ export function DetailReview({
 
       {error && <p className="text-sm text-error-primary sm:pl-6.5">{error}</p>}
 
-      <div className="flex flex-wrap items-center gap-3 sm:pl-6.5">
-        <Button size="sm" onClick={finish} disabled={saving !== null}>
-          {saving === "finish" ? "Saving…" : "Done"}
+      <div className="flex justify-end">
+        <Button size="sm" onClick={finish} disabled={finishing}>
+          {finishing ? "Saving…" : "Looks good"}
         </Button>
       </div>
     </section>
@@ -240,7 +271,8 @@ function spokenValue(field: DetailField, value: string | number | null): string 
 interface ChangeRowProps {
   review: ListPageDetailReview;
   change: ListPageDetailChange;
-  saving: boolean;
+  /** What the item shows, counting a pick that's still saving. */
+  shown: ShownSide;
   disabled: boolean;
   onChoose: (side: ShownSide) => void;
 }
@@ -249,12 +281,12 @@ interface ChangeRowProps {
  * One field's change. A replaced value lists the new and the old as a choice
  * of two. A filled-in one has a button to take it out.
  */
-function ChangeRow({ review, change, saving, disabled, onChoose }: ChangeRowProps) {
+function ChangeRow({ review, change, shown, disabled, onChoose }: ChangeRowProps) {
   const name = DETAIL_FIELD_NAMES[change.field];
   const lowerName = name.toLowerCase();
 
   if (change.before === null) {
-    const showing = change.shown === "after";
+    const showing = shown === "after";
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
         <span className="w-12 shrink-0 text-tertiary">{name}</span>
@@ -269,7 +301,7 @@ function ChangeRow({ review, change, saving, disabled, onChoose }: ChangeRowProp
           aria-label={showing ? `Take out the ${lowerName} of ${review.title}` : `Add back the ${lowerName} of ${review.title}`}
           onClick={() => onChoose(showing ? "before" : "after")}
         >
-          {saving ? "Saving…" : showing ? "Take out" : "Add back"}
+          {showing ? "Take out" : "Add back"}
         </Button>
       </div>
     );
@@ -288,7 +320,7 @@ function ChangeRow({ review, change, saving, disabled, onChoose }: ChangeRowProp
         <span className="sr-only"> of {review.title}</span>
       </legend>
       {options.map((option) => {
-        const picked = change.shown === option.side;
+        const picked = shown === option.side;
         return (
           <label
             key={option.side}
@@ -322,7 +354,6 @@ function ChangeRow({ review, change, saving, disabled, onChoose }: ChangeRowProp
             <span className={cn("min-w-0 flex-1 break-words", picked ? "text-primary" : "text-secondary")}>
               {shownValue(change.field, option.value)}
             </span>
-            {saving && picked && <span className="shrink-0 text-xs text-tertiary">Saving…</span>}
           </label>
         );
       })}

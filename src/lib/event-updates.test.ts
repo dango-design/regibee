@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   audienceCounts,
   cancellationRecipients,
+  changeAudienceCounts,
+  changeAudienceStopped,
+  skippedForBounces,
   changePromptTitle,
   changeSendLabel,
   cleanReminderNote,
@@ -40,35 +43,45 @@ test("the invitation shows messages and changes with a line, not reminders", () 
   );
 });
 
-test("the plain event link shows every update", () => {
-  assert.deepEqual(updatesForGuest([change, message], null), [change, message]);
+test("the plain event link shows the host's messages and no changes", () => {
+  assert.deepEqual(updatesForGuest([change, message], null), [message]);
 });
 
-test("a guest invited after a change doesn't see its line, and still sees the host's messages", () => {
-  const guest = { invited_at: "2027-03-06T10:00:00Z", responded_at: null, created_at: "2027-02-20T10:00:00Z" };
-  assert.deepEqual(updatesForGuest([change, message], guest), [message]);
-});
+const base = { rsvp_status: "yes", invited_at: "2027-02-20T10:00:00Z", created_at: "2027-02-20T10:00:00Z" };
 
-test("a guest invited before a change sees its line", () => {
-  const guest = { invited_at: "2027-03-02T10:00:00Z", responded_at: "2027-03-08T10:00:00Z", created_at: "2027-02-20T10:00:00Z" };
+test("a guest who answered before a change sees its line", () => {
+  const guest = { ...base, responded_at: "2027-03-02T10:00:00Z" };
   assert.deepEqual(updatesForGuest([change, message], guest), [change, message]);
 });
 
-test("a guest who answered before they were emailed the invitation had it since they answered", () => {
-  const guest = { invited_at: "2027-03-09T10:00:00Z", responded_at: "2027-03-04T10:00:00Z", created_at: "2027-03-04T10:00:00Z" };
-  assert.deepEqual(updatesForGuest([change], guest), [change]);
+test("a guest who hasn't answered doesn't see a change, and still sees the host's messages", () => {
+  const guest = { ...base, rsvp_status: "pending", responded_at: null };
+  assert.deepEqual(updatesForGuest([change, message], guest), [message]);
 });
 
-test("a guest never emailed who hasn't answered counts from when they joined the list", () => {
-  const early = { invited_at: null, responded_at: null, created_at: "2027-03-01T10:00:00Z" };
-  const late = { invited_at: null, responded_at: null, created_at: "2027-03-07T10:00:00Z" };
-  assert.deepEqual(updatesForGuest([change], early), [change]);
-  assert.deepEqual(updatesForGuest([change], late), []);
+test("a guest who answered after a change has seen the new details", () => {
+  const guest = { ...base, responded_at: "2027-03-06T10:00:00Z" };
+  assert.deepEqual(updatesForGuest([change, message], guest), [message]);
 });
 
-test("a guest with a broken date sees everything", () => {
-  const guest = { invited_at: null, responded_at: null, created_at: "" };
-  assert.deepEqual(updatesForGuest([change], guest), [change]);
+test("a guest a host answered for counts from when they had the invitation", () => {
+  assert.deepEqual(updatesForGuest([change], { ...base, responded_at: null }), [change]);
+  assert.deepEqual(updatesForGuest([change], { ...base, responded_at: null, invited_at: "2027-03-07T10:00:00Z" }), []);
+});
+
+test("a request never sees a change", () => {
+  assert.deepEqual(updatesForGuest([change], { ...base, rsvp_status: "requested", responded_at: "2027-03-01T10:00:00Z" }), []);
+});
+
+test("updates from before the guest's last visit are marked earlier", () => {
+  const guest = { ...base, responded_at: "2027-03-02T10:00:00Z", last_opened_at: "2027-03-03T10:00:00Z" };
+  assert.deepEqual(
+    updatesForGuest([change, message], guest).map((u) => [u.id, Boolean(u.earlier)]),
+    [
+      ["c1", false],
+      ["m1", true],
+    ],
+  );
 });
 
 test("an edited message needs a subject and a body, and both are trimmed", () => {
@@ -166,9 +179,9 @@ test("a message goes only to the guests in the audience with an email address", 
 
 test("the counts say how many are in each audience and how many get the email", () => {
   const counts = audienceCounts(listed);
-  assert.deepEqual(counts.pending, { total: 3, emailed: 2 });
-  assert.deepEqual(counts.going, { total: 1, emailed: 1 });
-  assert.deepEqual(counts.not_declined, { total: 7, emailed: 6 });
+  assert.deepEqual(counts.pending, { total: 3, emailed: 2, stopped: 0 });
+  assert.deepEqual(counts.going, { total: 1, emailed: 1, stopped: 0 });
+  assert.deepEqual(counts.not_declined, { total: 7, emailed: 6, stopped: 0 });
   assert.deepEqual(Object.keys(counts), Object.keys(MESSAGE_AUDIENCES));
 });
 
@@ -265,4 +278,30 @@ test("a cancellation skips requests to join, waiting or declined", () => {
     sent.map((g) => g.rsvp_status),
     ["yes", "waitlist"],
   );
+});
+
+test("guests whose address Regibee stopped emailing get no message, change notice or cancellation, and are counted apart", () => {
+  const guests = [
+    { id: "a", email: "a@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "b", email: "b@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
+    { id: "c", email: null, rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "d", email: "d@example.com", rsvp_status: "no", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
+  ];
+  assert.deepEqual(
+    messageRecipients(guests, "going").map((g) => g.id),
+    ["a"],
+  );
+  assert.deepEqual(audienceCounts(guests).going, { total: 3, emailed: 1, stopped: 1 });
+  assert.deepEqual(changeAudienceCounts(guests), { going_maybe: 1, not_declined: 1, everyone: 1 });
+  assert.deepEqual(changeAudienceStopped(guests), { going_maybe: 1, not_declined: 1, everyone: 2 });
+
+  const event = { event_date: null, time_zone: null };
+  assert.deepEqual(
+    cancellationRecipients(event, guests).map((g) => g.id),
+    ["a"],
+  );
+  // The guest who said no wouldn't get the cancellation anyway.
+  assert.equal(skippedForBounces(guests, (list) => cancellationRecipients(event, list)), 1);
+  // Without email_stopped, as before, everyone with an address counts.
+  assert.equal(skippedForBounces([{ email: "x@example.com" }], (list) => list), 0);
 });

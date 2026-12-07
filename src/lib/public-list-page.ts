@@ -27,10 +27,11 @@ import { exchangeKind } from "@/lib/events";
 import { isUuid } from "@/lib/extension";
 import { verifyBuyerLink } from "@/lib/buyer-link";
 import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types";
-import { copyForRegistry, honoreeDisplayName } from "@/lib/registry-copy";
+import { copyForRegistry, honoreeDisplayName, LIST_OWNER } from "@/lib/registry-copy";
 import { headerChoice } from "@/lib/list-headers";
 import { displayName, profilePath } from "@/lib/profile-link";
-import { getViewer, getViewerRelation, giftProfileViewer } from "@/lib/viewer";
+import { getViewer, getViewerRelation } from "@/lib/viewer";
+import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
 import { parseRetailerRegistries, type StoreId } from "@/lib/retailers";
 import {
   fundAsUnpledged,
@@ -45,7 +46,6 @@ import {
   toMyItemGift,
   type MyItemGift,
 } from "@/lib/gifts";
-import { parseGiftProfile, visibleChildGiftProfile, visibleGiftProfile, type GiftProfile } from "@/lib/gift-profile";
 import { isItemOnList, itemsHiddenFromOwner, loadListItems } from "@/lib/list-items";
 import { canShareItems } from "@/lib/item-share";
 import { listVisibility } from "@/lib/list-access";
@@ -163,31 +163,6 @@ async function loadOwner(listedOnProfile: boolean, ownerId: string) {
   };
 }
 
-// The gift profile shown above a personal wishlist's items. A list kept for
-// a child has its own, in its settings. Other wishlists show their owner's.
-// Baby registries show none. `ownersOwn` says which it is, since the owner
-// chooses who sees each part of their own.
-async function loadGiftProfile(registry: {
-  registry_type: string | null;
-  owner_id: string;
-  settings: unknown;
-}): Promise<{ profile: GiftProfile; ownersOwn: boolean } | null> {
-  if (registry.registry_type !== "personal") return null;
-  const settings = (registry.settings && typeof registry.settings === "object" ? registry.settings : {}) as Record<
-    string,
-    unknown
-  >;
-  if (settings.for_child === true) return { profile: parseGiftProfile(settings.gift_profile), ownersOwn: false };
-  // Errors until 20261112062844_gift_profiles_and_birthday_reminders.sql has
-  // run, which counts as no profile.
-  const { data, error } = await supabaseAdmin
-    .from("profiles")
-    .select("gift_profile")
-    .eq("id", registry.owner_id)
-    .maybeSingle();
-  return error ? null : { profile: parseGiftProfile(data?.gift_profile), ownersOwn: true };
-}
-
 // A guest who came from a gift link on their event invitation. When their
 // event includes this registry, or they're the Secret Santa of its owner, the
 // gift forms start with their name and email. A Secret Santa also sees a
@@ -201,8 +176,10 @@ async function loadGuestPrefill(
   eventTitle: string | null;
   /** The guest, when this list is part of their event. */
   guest: EventGuestContext | null;
+  /** The guest's own invitation, to link back to. */
+  fromEvent: { title: string; href: string } | null;
 }> {
-  const none = { prefill: null, santaFor: null, eventTitle: null, guest: null };
+  const none = { prefill: null, santaFor: null, eventTitle: null, guest: null, fromEvent: null };
   try {
     const guest = eventLink
       ? await eventGuestFromToken(eventLink.event, eventLink.token, [registry.id])
@@ -215,13 +192,30 @@ async function loadGuestPrefill(
     // (eventFromInvitation in src/lib/actions/group-gifts.ts).
     let eventTitle: string | null = null;
     let included = false;
-    if (isUuid(guest.eventId)) {
-      const [includes, { data: event }] = await Promise.all([
+    let fromEvent: { title: string; href: string } | null = null;
+    if (isUuid(guest.eventId) && isUuid(guest.guestId)) {
+      const [includes, { data: event }, { data: me }] = await Promise.all([
         eventIncludesRegistry(guest.eventId, registry.id),
-        supabaseAdmin.from("events").select("title").eq("id", guest.eventId).maybeSingle(),
+        supabaseAdmin.from("events").select("title, slug").eq("id", guest.eventId).maybeSingle(),
+        supabaseAdmin
+          .from("event_guests")
+          .select("token")
+          .eq("id", guest.guestId)
+          .eq("event_id", guest.eventId)
+          .not("rsvp_status", "in", "(requested,declined)")
+          .maybeSingle(),
       ]);
       included = includes;
       eventTitle = included ? ((event?.title as string | undefined) ?? null) : null;
+      // Back to their own invitation, where their RSVP shows. Only this
+      // guest's cookie gets here, and their invitation already holds the
+      // token. Off the guest list now, there's no link.
+      if (event?.slug && me?.token) {
+        fromEvent = {
+          title: event.title as string,
+          href: `/e/${event.slug}?g=${encodeURIComponent(me.token as string)}`,
+        };
+      }
     }
     if (!included && !isSanta) {
       return none;
@@ -231,6 +225,7 @@ async function loadGuestPrefill(
       santaFor: isSanta ? guest.santa?.gifteeName || null : null,
       eventTitle,
       guest: isSanta ? null : guest,
+      fromEvent,
     };
   } catch (err) {
     console.error("[registry] Failed to read the event guest:", err);
@@ -353,9 +348,9 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     { data: categories },
     { data: items },
     { data: cashFunds },
-    { prefill: guestPrefill, santaFor, eventTitle: guestEventTitle, guest: eventGuest },
+    { prefill: guestPrefill, santaFor, eventTitle: guestEventTitle, guest: eventGuest, fromEvent },
     viewerManages,
-    fullGiftProfile,
+    giftProfile,
     listEvents,
   ] = await Promise.all([
     loadOwner(Boolean(registry.listed_on_profile), registry.owner_id),
@@ -373,30 +368,12 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       .eq("registry_id", registry.id),
     loadGuestPrefill(registry, guestInput),
     viewer ? canManageRegistry(viewer.id, registry.id) : Promise.resolve(false),
-    loadGiftProfile(registry),
+    // The owner's relation to the viewer is cached per request, so this and
+    // loadOwner look it up once.
+    visibleListGiftProfile(registry, viewer?.id ?? null),
     loadListEvents(registry, viewer),
   ]);
 
-  // The owner's own gift profile shows each part to the people they chose
-  // (src/lib/gift-profile.ts), whether or not the list is on their profile.
-  // Someone the owner blocked sees none of it. A child's list shows the
-  // child's to everyone who opens it, apart from the birthday, which shows
-  // only to the owner and the followers they approved, and only while the
-  // list is on the owner's profile.
-  const giftRelation = fullGiftProfile?.ownersOwn
-    ? (ownerRelation ?? (await getViewerRelation(registry.owner_id)))
-    : null;
-  const giftProfile = !fullGiftProfile
-    ? null
-    : giftRelation
-      ? giftRelation.hidden
-        ? {}
-        : visibleGiftProfile(fullGiftProfile.profile, giftProfileViewer(giftRelation))
-      : visibleChildGiftProfile(fullGiftProfile.profile, {
-          birthday:
-            (viewer !== null && viewer.id === registry.owner_id) ||
-            (Boolean(owner) && ownerRelation?.state === "approved"),
-        });
   const showBirthday = Boolean(giftProfile?.birthday);
 
   // The owner can hide what's been reserved from themselves (src/lib/gifts.ts).
@@ -463,7 +440,9 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     };
     return hideReservations ? fundAsUnpledged(shown) : shown;
   });
-  const parentName = honoreeDisplayName(registry);
+  // A list with no name for its owner uses the owner's name when the page
+  // already shows it, and "The list's owner" otherwise.
+  const parentName = honoreeDisplayName(registry, owner?.name ?? LIST_OWNER);
   const copy = copyForRegistry(registry);
   const registryType = (registry.registry_type as RegistryType | undefined) || "baby";
   const isBabyRegistry = registryType === "baby";
@@ -721,6 +700,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     listEvents: fellowGuests ? listEvents.filter((e) => e.id !== fellowGuests.eventId) : listEvents,
     santaFor,
     guestPrefill,
+    fromEvent: viewerManages ? null : fromEvent,
     groupGifts: viewerManages ? null : { mine: myGroupGifts, eventTitle: guestEventTitle },
     fulfilledItems: listProgress(shownItems, (i) => coverCounts[i.id] || 0).gifted,
     totalItems: shownItems.length,

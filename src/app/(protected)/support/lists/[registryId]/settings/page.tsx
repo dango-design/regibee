@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { RegistrySettingsView } from "@/components/registry-settings-view";
-import { SupportListSubpage } from "@/components/support/support-list-subpage";
+import { SupportSubpage } from "@/components/support/support-subpage";
 import { loadListSettingsForSupport, recordSupportView, requireSupport } from "@/lib/support";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,8 +19,8 @@ export default async function SupportListSettingsPage({ params }: { params: Prom
   await recordSupportView({ supportUserId: support.id, what: "list", accountId: data.registry.owner_id, registryId });
 
   return (
-    <SupportListSubpage registryId={registryId} title={data.registry.title}>
+    <SupportSubpage back={{ href: `/support/lists/${registryId}`, label: data.registry.title }}>
       <RegistrySettingsView registryId={registryId} initial={data} readOnly />
-    </SupportListSubpage>
+    </SupportSubpage>
   );
 }

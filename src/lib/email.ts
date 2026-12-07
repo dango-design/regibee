@@ -1,3 +1,6 @@
+import { guestEmailTags, invitationTags, openPixelUrl, withOpenPixel } from "./email-tracking";
+import { withoutStopped, withoutStoppedCopies } from "./email-bounces-server";
+import type { GuestCopy } from "./family-emails";
 import { getMailer, sendEmail } from "./mailer";
 import { eventIcs } from "./event-ics";
 import { parseGiftEmails, type GiftEmails } from "./gift-emails";
@@ -27,6 +30,7 @@ import {
   type BirthdayReminderEntry,
   completionDiscountOwnerHtml,
   eventInvitationHtml,
+  type InvitationSend,
   rsvpGuestConfirmationHtml,
   rsvpHostNotificationHtml,
   guestMessageHtml,
@@ -35,6 +39,7 @@ import {
   eventCancelledHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
+  emailChangeHostHtml,
   joinRequestApprovedHtml,
   joinRequestDeclinedHtml,
   giftRemovedBuyerHtml,
@@ -43,6 +48,7 @@ import {
   type EventEmailDetails,
 } from "./email-templates";
 import { displayName, profilePath } from "./profile-link";
+import { honoreeDisplayName } from "./registry-copy";
 import {
   eventLocationText,
   formatEventDate,
@@ -54,6 +60,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
+import { defaultSendSubject, greetingName, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 
 const FROM = "Regibee <notifications@regibee.com>";
@@ -234,10 +241,7 @@ async function getRegistryInfoForBuyer(opts: {
   const paymentMethods = pm && (pm.venmo || pm.paypal || pm.zelle) ? pm : undefined;
 
   return {
-    parentName:
-      registry.honoree_names ||
-      registry.parent_names ||
-      "The Registry Owner",
+    parentName: honoreeDisplayName(registry),
     registryTitle: registry.title,
     shippingAddress,
     paymentMethods,
@@ -986,10 +990,33 @@ function fromHost(hostName: string): string {
 // Resend takes up to 100 emails in one batch request.
 const BATCH_SIZE = 100;
 
+type BounceEvent = Pick<EventDetails, "id" | "retry_bounced_emails">;
+
+/**
+ * Whether Regibee still emails this guest address for the event. After it
+ * bounced twice in a row, it doesn't, unless the host chose to keep trying
+ * (src/lib/email-bounces.ts).
+ */
+async function stillEmailed(event: BounceEvent, email: string): Promise<boolean> {
+  return (await withoutStopped(event, [email], (e) => e)).length > 0;
+}
+
+/**
+ * The addresses one guest's email goes to: their own, then their family's
+ * people's (src/lib/family-emails.ts), leaving out any Regibee stopped
+ * emailing. None when the guest's own address stopped.
+ */
+async function addressesFor(event: BounceEvent, guest: { email: string; copies?: GuestCopy[] }): Promise<string[]> {
+  const [live] = await withoutStoppedCopies(event, [guest], (g) => g.email);
+  return live ? [live.email, ...(live.copies ?? []).map((c) => c.email)] : [];
+}
+
 /**
  * Emails invitations (or reminders) to guests, in batches. Returns the tokens
  * of the guests whose emails Resend accepted, so the caller marks only those
- * as invited. Replies go to the host's own address.
+ * as invited, and how many emails went, copies included. Replies go to the
+ * host's own address. A family's `copies` each get the same invitation, with
+ * their own open image and tags (src/lib/family-emails.ts).
  */
 export async function sendEventInvitations(opts: {
   event: EventDetails;
@@ -998,57 +1025,94 @@ export async function sendEventInvitations(opts: {
   signupTitle?: string | null;
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token: string }[];
+  guests: {
+    id: string;
+    name: string;
+    email: string;
+    token: string;
+    copies?: GuestCopy[];
+    /** A family's people, for the greeting (greetingName in src/lib/event-sends.ts). */
+    members?: { name: string; kid?: boolean }[] | null;
+  }[];
   reminder?: boolean;
   /** For a reminder: the host's own note, shown first. */
   note?: string | null;
-}): Promise<{ sentTokens: string[]; error: string | null }> {
+  /**
+   * The send these emails come from (src/lib/event-sends.ts): its id, kind
+   * and the host's choices. Its kind and content take the place of
+   * `reminder` and `note`.
+   */
+  send?: Omit<InvitationSend, "greeting"> & { id: string };
+}): Promise<{ sentTokens: string[]; emails: number; error: string | null }> {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
   const details = eventEmailDetails(
     withAddressFor(opts.event, false),
     opts.exchange,
     opts.signupTitle ?? null,
   );
-  const subject = opts.reminder
-    ? `Reminder: will you be at ${opts.event.title}?`
-    : `You're invited: ${opts.event.title}`;
-  const sentTokens: string[] = [];
+  const subject = opts.send
+    ? sendSubject(opts.send.kind, opts.send.content, opts.event.title)
+    : defaultSendSubject(opts.reminder ? "reminder" : "invitation", opts.event.title);
+  const sentTokens = new Set<string>();
+  let emails = 0;
+  // An address that bounced too often is skipped, and its guest isn't
+  // marked as invited or reminded. Callers leave these out first, so their
+  // counts are right; this catches anything that slips past.
+  const guests = await withoutStoppedCopies(opts.event, opts.guests, (g) => g.email);
+  // One email per address: the guest's own, then each copy. The image and
+  // the tags name the copy, so each address is tracked on its own.
+  const sends = guests.flatMap((guest) => [
+    { guest, to: guest.email, trackId: guest.id, copyId: undefined as string | undefined },
+    ...(guest.copies ?? []).map((copy) => ({ guest, to: copy.email, trackId: copy.id, copyId: copy.id })),
+  ]);
 
-  for (let start = 0; start < opts.guests.length; start += BATCH_SIZE) {
-    const chunk = opts.guests.slice(start, start + BATCH_SIZE);
+  for (let start = 0; start < sends.length; start += BATCH_SIZE) {
+    const chunk = sends.slice(start, start + BATCH_SIZE);
     try {
       const { error } = await getMailer().sendBatch(
-        chunk.map((guest) => ({
+        chunk.map(({ guest, to, trackId, copyId }) => ({
           from: fromHost(opts.hostName),
-          to: TEST_RECIPIENT_OVERRIDE || guest.email,
+          to: TEST_RECIPIENT_OVERRIDE || to,
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
           subject,
-          html: eventInvitationHtml({
-            guestName: guest.name,
-            hostName: opts.hostName,
-            event: details,
-            message: opts.event.message,
-            rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-            reminder: opts.reminder,
-            note: opts.reminder ? opts.note : null,
-          }),
+          // The image records when the guest's email app opens it, and the
+          // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
+          html: withOpenPixel(
+            eventInvitationHtml({
+              guestName: guest.name,
+              hostName: opts.hostName,
+              event: details,
+              message: opts.event.message,
+              rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
+              reminder: opts.reminder,
+              note: opts.reminder ? opts.note : null,
+              send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.members) },
+            }),
+            openPixelUrl(siteUrl(), trackId, opts.send?.id),
+          ),
+          tags: invitationTags(guest.id, copyId, opts.send?.id),
         })),
       );
       if (error) {
         console.error("[email] Failed to send event invitations:", error);
-        return { sentTokens, error: "Some emails didn't send. Try again in a few minutes." };
+        return { sentTokens: [...sentTokens], emails, error: "Some emails didn't send. Try again in a few minutes." };
       }
-      sentTokens.push(...chunk.map((guest) => guest.token));
+      for (const send of chunk) sentTokens.add(send.guest.token);
+      emails += chunk.length;
     } catch (err) {
       console.error("[email] Failed to send event invitations:", err);
-      return { sentTokens, error: "Some emails didn't send. Try again in a few minutes." };
+      return { sentTokens: [...sentTokens], emails, error: "Some emails didn't send. Try again in a few minutes." };
     }
   }
 
-  return { sentTokens, error: null };
+  return { sentTokens: [...sentTokens], emails, error: null };
 }
 
-/** Confirms a guest's RSVP, with their link to change it. */
+/**
+ * Confirms a guest's RSVP, with their link to change it. A family's people
+ * with their own address get it too, since the family shares one link and
+ * any of them could have answered (src/lib/family-emails.ts).
+ */
 export async function confirmRsvpToGuest(opts: {
   event: EventDetails;
   exchange?: GiftExchange | null;
@@ -1056,7 +1120,7 @@ export async function confirmRsvpToGuest(opts: {
   inExchange?: boolean;
   /** When everyone gives everyone: whether the guest has added a wishlist or gift ideas. */
   hasWishlist?: boolean;
-  guest: { name: string; email: string; token: string };
+  guest: { name: string; email: string; token: string; copies?: GuestCopy[] };
   /** "waitlist" for a yes that didn't fit under the event's limit. */
   status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
@@ -1066,7 +1130,10 @@ export async function confirmRsvpToGuest(opts: {
   answers?: { label: string; value: string }[];
 } & Limited) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    const addresses = await addressesFor(opts.event, opts.guest);
+    if (addresses.length === 0) return;
+    const allowed = await allowedCount(opts.allow, addresses.length);
+    if (allowed < 1) return;
     // A meal train's address goes only to people who signed up for a day.
     const event = withAddressFor(opts.event, (opts.signups?.claims.length ?? 0) > 0);
     const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
@@ -1080,26 +1147,29 @@ export async function confirmRsvpToGuest(opts: {
           ? `You're on the waitlist for ${opts.event.title}`
           : `Your RSVP for ${opts.event.title}`;
     const ics = opts.status === "no" || opts.status === "waitlist" ? null : eventIcs(event, eventUrl);
-    await sendEmail({
-      from: FROM,
-      to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
-      subject,
-      html: rsvpGuestConfirmationHtml({
-        guestName: opts.guest.name,
-        status: opts.status,
-        partySize: opts.partySize,
-        event: eventEmailDetails(event, opts.exchange, opts.signups?.title ?? null),
-        rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
-        calendarUrl: googleCalendarUrl(event, eventUrl),
-        icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
-        inExchange: opts.inExchange,
-        hasWishlist: opts.hasWishlist,
-        signups: opts.signups?.claims ?? [],
-        answers: opts.answers,
-      }),
-      // The event as a calendar file: one tap adds it in Apple Mail and Outlook.
-      ...(ics ? { attachments: [{ filename: "invite.ics", content: ics, contentType: "text/calendar; charset=utf-8" }] } : {}),
-    });
+    for (const to of addresses.slice(0, allowed)) {
+      await sendEmail({
+        from: FROM,
+        to: TEST_RECIPIENT_OVERRIDE || to,
+        subject,
+        html: rsvpGuestConfirmationHtml({
+          guestName: opts.guest.name,
+          status: opts.status,
+          partySize: opts.partySize,
+          event: eventEmailDetails(event, opts.exchange, opts.signups?.title ?? null),
+          rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
+          calendarUrl: googleCalendarUrl(event, eventUrl),
+          icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
+          inExchange: opts.inExchange,
+          hasWishlist: opts.hasWishlist,
+          signups: opts.signups?.claims ?? [],
+          answers: opts.answers,
+        }),
+        tags: guestEmailTags(opts.event.id),
+        // The event as a calendar file: one tap adds it in Apple Mail and Outlook.
+        ...(ics ? { attachments: [{ filename: "invite.ics", content: ics, contentType: "text/calendar; charset=utf-8" }] } : {}),
+      });
+    }
   } catch (err) {
     console.error("[email] Failed to send RSVP confirmation:", err);
   }
@@ -1187,28 +1257,34 @@ async function notifyOneHostOfRsvp(hostId: string, opts: Parameters<typeof notif
 /** Tells a waitlisted guest a spot opened and they're going now. */
 export async function notifyWaitlistAdmitted(opts: {
   event: EventDetails;
-  guest: { name: string; email: string; token: string };
+  guest: { name: string; email: string; token: string; copies?: GuestCopy[] };
   partySize: number;
 } & Limited) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    const addresses = await addressesFor(opts.event, opts.guest);
+    if (addresses.length === 0) return;
+    const allowed = await allowedCount(opts.allow, addresses.length);
+    if (allowed < 1) return;
     // A meal train's helpers sign up for days, and the address goes with
     // those. A waitlisted helper hasn't got a day yet, so it stays out.
     const event = withAddressFor(opts.event, false);
     const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
-    await sendEmail({
-      from: FROM,
-      to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
-      subject: `You're in: ${opts.event.title}`,
-      html: waitlistAdmittedHtml({
-        guestName: opts.guest.name,
-        partySize: opts.partySize,
-        event: eventEmailDetails(event),
-        rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
-        calendarUrl: googleCalendarUrl(event, eventUrl),
-        icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
-      }),
-    });
+    for (const to of addresses.slice(0, allowed)) {
+      await sendEmail({
+        from: FROM,
+        to: TEST_RECIPIENT_OVERRIDE || to,
+        subject: `You're in: ${opts.event.title}`,
+        tags: guestEmailTags(opts.event.id),
+        html: waitlistAdmittedHtml({
+          guestName: opts.guest.name,
+          partySize: opts.partySize,
+          event: eventEmailDetails(event),
+          rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
+          calendarUrl: googleCalendarUrl(event, eventUrl),
+          icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
+        }),
+      });
+    }
   } catch (err) {
     console.error("[email] Failed to tell a guest they're off the waitlist:", err);
   }
@@ -1273,6 +1349,51 @@ export async function notifyHostsOfJoinRequest(opts: {
   );
 }
 
+/**
+ * Tells the event's hosts that a guest asked to change their email. It counts
+ * against the event's visitor limit, like a request to join.
+ */
+export async function notifyHostsOfEmailChange(opts: {
+  event: EventDetails;
+  hostIds: string[];
+  guestName: string;
+  oldEmail: string | null;
+  newEmail: string;
+} & Limited) {
+  await Promise.all(
+    opts.hostIds.map(async (hostId) => {
+      try {
+        const [{ data: userData }, { data: profile }] = await Promise.all([
+          supabaseAdmin.auth.admin.getUserById(hostId),
+          supabaseAdmin.from("profiles").select("full_name").eq("id", hostId).single(),
+        ]);
+        const email = userData?.user?.email;
+        if (!email || (await allowedCount(opts.allow, 1)) < 1) return;
+        await sendEmail({
+          from: FROM,
+          to: TEST_RECIPIENT_OVERRIDE || email,
+          subject: emailChangeHeadline(opts.guestName),
+          html: emailChangeHostHtml({
+            hostName: profile?.full_name?.trim() || "there",
+            guestName: opts.guestName,
+            oldEmail: opts.oldEmail,
+            newEmail: opts.newEmail,
+            eventTitle: opts.event.title,
+            manageUrl: `${siteUrl()}/dashboard/events/${opts.event.id}?tab=guests`,
+          }),
+        });
+      } catch (err) {
+        console.error("[email] Failed to tell a host about an email change:", err);
+      }
+    }),
+  );
+}
+
+/** "Maria asked to change their email", for the hosts' email and push. */
+export function emailChangeHeadline(guestName: string): string {
+  return `${guestName} asked to change their email`;
+}
+
 /** "Glinda asked to join Baby shower", for the hosts' email and push. */
 export function joinRequestHeadline(event: Pick<EventDetails, "event_type" | "title">, guestName: string): string {
   return hidesAddressUntilSignup(event.event_type)
@@ -1288,6 +1409,7 @@ export async function notifyJoinApproved(opts: {
   partySize: number;
 } & Limited) {
   try {
+    if (!(await stillEmailed(opts.event, opts.guest.email))) return;
     if ((await allowedCount(opts.allow, 1)) < 1) return;
     // A meal train's helpers haven't picked a day yet, so its address stays out.
     const event = withAddressFor(opts.event, false);
@@ -1298,6 +1420,7 @@ export async function notifyJoinApproved(opts: {
       to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
       subject:
         opts.status === "waitlist" ? `You're on the waitlist for ${opts.event.title}` : `You're in: ${opts.event.title}`,
+      tags: guestEmailTags(opts.event.id),
       html: joinRequestApprovedHtml({
         guestName: opts.guest.name,
         status: opts.status,
@@ -1316,15 +1439,17 @@ export async function notifyJoinApproved(opts: {
 
 /** Tells someone who asked to join that a host declined. Says nothing about the event's details. */
 export async function notifyJoinDeclined(opts: {
-  event: Pick<EventDetails, "title">;
+  event: Pick<EventDetails, "id" | "title" | "retry_bounced_emails">;
   guest: { name: string; email: string };
 } & Limited) {
   try {
+    if (!(await stillEmailed(opts.event, opts.guest.email))) return;
     if ((await allowedCount(opts.allow, 1)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
       subject: `Your request to join ${opts.event.title}`,
+      tags: guestEmailTags(opts.event.id),
       html: joinRequestDeclinedHtml({ guestName: opts.guest.name, eventTitle: opts.event.title }),
     });
   } catch (err) {
@@ -1334,40 +1459,52 @@ export async function notifyJoinDeclined(opts: {
 
 // ── Updates to guests (#100) ─────────────────────────────────
 
-type GuestEmail = { to: string; subject: string; html: string };
+/** One guest's email, and the family's people's addresses that get a copy (src/lib/family-emails.ts). */
+type GuestEmail = { to: string; subject: string; html: string; copies?: GuestCopy[] };
 
 /**
- * Sends one email per guest, in batches, from the host's name. Returns how
- * many Resend accepted, and an error to show when a batch failed.
+ * Sends one email per guest, and one per copy, in batches, from the host's
+ * name. Returns how many guests Resend accepted an email for, how many emails
+ * that was with copies (for settleEmails), and an error to show when a batch
+ * failed. Addresses that bounced too often are left out
+ * (src/lib/email-bounces.ts).
  */
 async function sendGuestEmails(
-  emails: GuestEmail[],
-  opts: { hostName: string; replyTo: string | null },
-): Promise<{ sent: number; error: string | null }> {
-  let sent = 0;
-  for (let start = 0; start < emails.length; start += BATCH_SIZE) {
-    const chunk = emails.slice(start, start + BATCH_SIZE);
+  allEmails: GuestEmail[],
+  opts: { hostName: string; replyTo: string | null; event: BounceEvent },
+): Promise<{ sent: number; emails: number; error: string | null }> {
+  const live = await withoutStoppedCopies(opts.event, allEmails, (e) => e.to);
+  const sends = live.flatMap((email, index) => [
+    { index, to: email.to, email },
+    ...(email.copies ?? []).map((copy) => ({ index, to: copy.email, email })),
+  ]);
+  const reached = new Set<number>();
+  let emails = 0;
+  for (let start = 0; start < sends.length; start += BATCH_SIZE) {
+    const chunk = sends.slice(start, start + BATCH_SIZE);
     try {
       const { error } = await getMailer().sendBatch(
-        chunk.map((email) => ({
+        chunk.map(({ to, email }) => ({
           from: fromHost(opts.hostName),
-          to: TEST_RECIPIENT_OVERRIDE || email.to,
+          to: TEST_RECIPIENT_OVERRIDE || to,
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
           subject: email.subject,
           html: email.html,
+          tags: guestEmailTags(opts.event.id),
         })),
       );
       if (error) {
         console.error("[email] Failed to send to guests:", error);
-        return { sent, error: "Some emails didn't send. Try again in a few minutes." };
+        return { sent: reached.size, emails, error: "Some emails didn't send. Try again in a few minutes." };
       }
-      sent += chunk.length;
+      for (const send of chunk) reached.add(send.index);
+      emails += chunk.length;
     } catch (err) {
       console.error("[email] Failed to send to guests:", err);
-      return { sent, error: "Some emails didn't send. Try again in a few minutes." };
+      return { sent: reached.size, emails, error: "Some emails didn't send. Try again in a few minutes." };
     }
   }
-  return { sent, error: null };
+  return { sent: reached.size, emails, error: null };
 }
 
 /** A message the host wrote, to the guests they chose. */
@@ -1377,11 +1514,12 @@ export async function sendGuestMessage(opts: {
   replyTo: string | null;
   subject: string;
   body: string;
-  guests: { name: string; email: string; token: string }[];
-}): Promise<{ sent: number; error: string | null }> {
+  guests: { name: string; email: string; token: string; copies?: GuestCopy[] }[];
+}): Promise<{ sent: number; emails: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
+      copies: guest.copies,
       subject: opts.subject,
       html: guestMessageHtml({
         guestName: guest.name,
@@ -1414,8 +1552,8 @@ export async function sendEventChangeEmails(opts: {
   parts: ChangedPart[];
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token: string; signedUp: boolean }[];
-}): Promise<{ sent: number; error: string | null }> {
+  guests: { name: string; email: string; token: string; signedUp: boolean; copies?: GuestCopy[] }[];
+}): Promise<{ sent: number; emails: number; error: string | null }> {
   const what = opts.parts.map((p) => PART_LABELS[p].toLowerCase());
   const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${opts.after.title}`;
   const siteEventUrl = `${siteUrl()}/e/${opts.after.slug}`;
@@ -1430,6 +1568,7 @@ export async function sendEventChangeEmails(opts: {
     if (parts.length === 0) continue;
     emails.push({
       to: guest.email,
+      copies: guest.copies,
       subject,
       html: eventChangedHtml({
         guestName: guest.name,
@@ -1446,7 +1585,7 @@ export async function sendEventChangeEmails(opts: {
       }),
     });
   }
-  return sendGuestEmails(emails, opts);
+  return sendGuestEmails(emails, { ...opts, event: opts.after });
 }
 
 /**
@@ -1458,12 +1597,13 @@ export async function sendEventCancelledEmails(opts: {
   event: EventDetails;
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token?: string }[];
+  guests: { name: string; email: string; token?: string; copies?: GuestCopy[] }[];
   pageStaysUp?: boolean;
-}): Promise<{ sent: number; error: string | null }> {
+}): Promise<{ sent: number; emails: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
+      copies: guest.copies,
       subject: `Cancelled: ${opts.event.title}`,
       html: eventCancelledHtml({
         guestName: guest.name,
@@ -1484,7 +1624,7 @@ export async function sendDayBeforeReminders(opts: {
   hostName: string;
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
-  guests: { name: string; email: string; token: string; signups: string[] }[];
+  guests: { name: string; email: string; token: string; signups: string[]; copies?: GuestCopy[] }[];
 }): Promise<number> {
   const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
   const { sent } = await sendGuestEmails(
@@ -1492,6 +1632,7 @@ export async function sendDayBeforeReminders(opts: {
       const event = withAddressFor(opts.event, guest.signups.length > 0);
       return {
         to: guest.email,
+        copies: guest.copies,
         subject: `Tomorrow: ${opts.event.title}`,
         html: dayBeforeReminderHtml({
           guestName: guest.name,
@@ -1504,7 +1645,7 @@ export async function sendDayBeforeReminders(opts: {
         }),
       };
     }),
-    { hostName: opts.hostName, replyTo: opts.replyTo },
+    { hostName: opts.hostName, replyTo: opts.replyTo, event: opts.event },
   );
   return sent;
 }

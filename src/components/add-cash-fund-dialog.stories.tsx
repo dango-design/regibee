@@ -17,7 +17,7 @@ const meta: Meta<typeof AddCashFundDialog> = {
   },
   // The dialog starts closed. Open it so the snapshot shows what's inside.
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /add fund/i }));
+    await userEvent.click(canvas.getByRole("button", { name: /add gift fund/i }));
     await screen.findByRole("dialog");
   },
 };
@@ -44,5 +44,5 @@ export const FromChecklist: Story = {
     paymentMethods: null,
     defaults: { title: "Diaper Fund", description: "Cash contribution toward the never-ending diaper supply." },
   },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };

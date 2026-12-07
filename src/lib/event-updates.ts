@@ -78,19 +78,48 @@ export function messageAudience<T extends AudienceGuest>(guests: T[], audience: 
   return guests.filter((g) => inAudience(g, audience));
 }
 
+type EmailGuest = { email: string | null; email_stopped?: boolean | null };
+
 /**
- * For each audience: how many guests are in it, and how many of them have an
- * email address and will get the message.
+ * Whether a guest gets an email: they have an address, and Regibee hasn't
+ * stopped emailing it after it bounced (`email_stopped`, from withStopped in
+ * src/lib/email-bounces.ts). A guest with no `email_stopped` counts as emailed.
  */
-export function audienceCounts<T extends AudienceGuest & { email: string | null }>(
+function getsEmail(guest: EmailGuest): boolean {
+  return Boolean(guest.email) && !guest.email_stopped;
+}
+
+/**
+ * How many guests a send leaves out only because Regibee stopped emailing
+ * their address. `recipients` is the send's own rule, such as
+ * messageRecipients for one audience.
+ */
+export function skippedForBounces<G extends EmailGuest>(guests: G[], recipients: (guests: G[]) => unknown[]): number {
+  const stopped = guests.filter((g) => g.email && g.email_stopped);
+  if (stopped.length === 0) return 0;
+  return recipients(stopped.map((g) => ({ ...g, email_stopped: false }))).length;
+}
+
+/**
+ * For each audience: how many guests are in it, how many of them will get
+ * the message, and how many have an address Regibee stopped emailing.
+ */
+export function audienceCounts<T extends AudienceGuest & EmailGuest>(
   guests: T[],
-): Record<MessageAudience, { total: number; emailed: number }> {
+): Record<MessageAudience, { total: number; emailed: number; stopped: number }> {
   return Object.fromEntries(
     (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).map((a) => {
       const members = messageAudience(guests, a);
-      return [a, { total: members.length, emailed: members.filter((g) => Boolean(g.email)).length }];
+      return [
+        a,
+        {
+          total: members.length,
+          emailed: members.filter(getsEmail).length,
+          stopped: members.filter((g) => g.email && g.email_stopped).length,
+        },
+      ];
     }),
-  ) as Record<MessageAudience, { total: number; emailed: number }>;
+  ) as Record<MessageAudience, { total: number; emailed: number; stopped: number }>;
 }
 
 /**
@@ -142,16 +171,24 @@ export function cleanReminderNote(note: unknown): string | null {
 
 /**
  * The guests the Remind button emails: invited, with an email address, not
- * replied, and not reminded in the last day. The same rule on the server, the
+ * replied, not invited in person or by mail, and not reminded in the last day. The same rule on the server, the
  * website and the phone app. `canEmail` says whether the host's copy of a
  * guest can be emailed, since a private email shows as null there.
  */
 export function remindableGuests<
-  T extends { email: string | null; invited_at: string | null; rsvp_status: string; reminded_at: string | null },
+  T extends {
+    email: string | null;
+    invited_at: string | null;
+    rsvp_status: string;
+    reminded_at: string | null;
+    /** 'in_person' or 'mail': the host invited them another way, so no reminder emails (src/lib/event-sends.ts). */
+    invite_method?: string | null;
+  },
 >(guests: T[], now: number = Date.now(), canEmail: (guest: T) => boolean = (g) => Boolean(g.email)): T[] {
   return guests.filter(
     (g) =>
       canEmail(g) &&
+      !g.invite_method &&
       Boolean(g.invited_at) &&
       g.rsvp_status === "pending" &&
       (!g.reminded_at || now - Date.parse(g.reminded_at) >= REMINDER_GAP_MS),
@@ -206,6 +243,8 @@ export interface EventMessage {
  */
 export type InvitationUpdate = Pick<EventMessage, "id" | "subject" | "body" | "created_at"> & {
   kind: "message" | "change";
+  /** The guest saw it on an earlier visit, so the invitation folds it away (updatesForGuest). */
+  earlier?: boolean;
 };
 
 /**
@@ -235,25 +274,45 @@ export function invitationUpdates(
 }
 
 /**
- * The updates a guest sees on their own link. A line about a new date, time
- * or place from before the guest had the invitation is left out: they only
- * ever saw the new details, so it isn't news to them. The host's own messages
- * all stay, since "Parking is behind the building" still helps a late guest.
+ * The updates a viewer sees on the invitation.
  *
- * A guest has had the invitation since it was sent to them or they answered
- * it, whichever came first, or else since they were put on the list (the host
- * may have handed them the link then). With no guest, on the plain event
- * link, every update shows.
+ * A line about a new date, time or place only matters to someone who answered
+ * before it: they may have planned around the old details. Anyone else just
+ * needs the details as they are now, which the invitation shows above, so the
+ * line would only confuse them. So a change shows only on the link of a guest
+ * who answered before it was made, and never on the plain event link. A guest
+ * who answers again after a change has seen the new details, so its line goes.
+ *
+ * The host's own messages all stay, since "Parking is behind the building"
+ * still helps a late guest.
+ *
+ * On a guest's own link, an update from before their last visit is marked
+ * `earlier`: they've seen it, so the invitation folds it away.
+ * `last_opened_at` is read before this visit is recorded.
  */
 export function updatesForGuest<U extends Pick<InvitationUpdate, "kind" | "created_at">>(
   updates: U[],
-  guest: { invited_at: string | null; responded_at: string | null; created_at: string } | null,
-): U[] {
-  if (!guest) return updates;
-  const known = [guest.invited_at, guest.responded_at].filter((t): t is string => Boolean(t)).map((t) => Date.parse(t));
-  const since = known.length > 0 ? Math.min(...known) : Date.parse(guest.created_at);
-  if (Number.isNaN(since)) return updates;
-  return updates.filter((u) => u.kind !== "change" || Date.parse(u.created_at) >= since);
+  guest: {
+    rsvp_status: string;
+    responded_at: string | null;
+    invited_at: string | null;
+    created_at: string;
+    last_opened_at?: string | null;
+  } | null,
+): (U & { earlier?: boolean })[] {
+  if (!guest) return updates.filter((u) => u.kind !== "change");
+  const answered = guest.rsvp_status !== "pending" && guest.rsvp_status !== "requested" && guest.rsvp_status !== "declined";
+  // A host can set an answer by hand without a reply time: then the guest
+  // counts from when they had the invitation.
+  const answeredAt = Date.parse(guest.responded_at ?? guest.invited_at ?? guest.created_at);
+  const lastVisit = guest.last_opened_at ? Date.parse(guest.last_opened_at) : NaN;
+  return updates
+    .filter((u) => {
+      if (u.kind !== "change") return true;
+      if (!answered) return false;
+      return Number.isNaN(answeredAt) || Date.parse(u.created_at) > answeredAt;
+    })
+    .map((u) => (!Number.isNaN(lastVisit) && Date.parse(u.created_at) <= lastVisit ? { ...u, earlier: true } : u));
 }
 
 /**
@@ -293,12 +352,15 @@ export function someoneHasInvitation<T extends { email: string | null; rsvp_stat
   );
 }
 
-/** The guests a message goes to: those in the audience with an email address. */
-export function messageRecipients<T extends AudienceGuest & { email: string | null }>(
+/**
+ * The guests a message goes to: those in the audience with an email address
+ * Regibee still sends to.
+ */
+export function messageRecipients<T extends AudienceGuest & EmailGuest>(
   guests: T[],
   audience: MessageAudience,
 ): (T & { email: string })[] {
-  return messageAudience(guests, audience).filter((g): g is T & { email: string } => Boolean(g.email));
+  return messageAudience(guests, audience).filter((g): g is T & { email: string } => getsEmail(g));
 }
 
 // ── Telling guests about a new date, time or place ──────────
@@ -346,21 +408,32 @@ function inChangeAudience(guest: { rsvp_status: string; invited_at: string | nul
  * everyone who said yes or maybe, is on the waitlist, or was invited and
  * hasn't answered.
  */
-export function changeRecipients<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
+export function changeRecipients<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
   guests: T[],
   audience: ChangeAudience = DEFAULT_CHANGE_AUDIENCE,
 ): (T & { email: string })[] {
-  return guests.filter((g): g is T & { email: string } => Boolean(g.email) && inChangeAudience(g, audience));
+  return guests.filter((g): g is T & { email: string } => getsEmail(g) && inChangeAudience(g, audience));
 }
 
 /** How many guests each change audience emails. */
-export function changeAudienceCounts<T extends { email: string | null; rsvp_status: string; invited_at: string | null }>(
+export function changeAudienceCounts<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
   guests: T[],
 ): Record<ChangeAudience, number> {
   return {
     going_maybe: changeRecipients(guests, "going_maybe").length,
     not_declined: changeRecipients(guests, "not_declined").length,
     everyone: changeRecipients(guests, "everyone").length,
+  };
+}
+
+/** How many guests each change audience leaves out because Regibee stopped emailing them. */
+export function changeAudienceStopped<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
+  guests: T[],
+): Record<ChangeAudience, number> {
+  return {
+    going_maybe: skippedForBounces(guests, (list) => changeRecipients(list, "going_maybe")),
+    not_declined: skippedForBounces(guests, (list) => changeRecipients(list, "not_declined")),
+    everyone: skippedForBounces(guests, (list) => changeRecipients(list, "everyone")),
   };
 }
 
@@ -374,6 +447,8 @@ export interface PendingChange {
   parts: ChangedPart[];
   before: WhenAndWhere;
   counts: Record<ChangeAudience, number>;
+  /** How many more each audience would hold but for addresses Regibee stopped emailing. Older servers leave it out. */
+  stopped?: Record<ChangeAudience, number>;
 }
 
 /** "Tell guests about the new time?" */
@@ -525,13 +600,13 @@ export function isDaysBefore(
  * day has passed.
  */
 export function cancellationRecipients<
-  G extends { email: string | null; invited_at: string | null; rsvp_status: string; responded_at?: string | null },
+  G extends EmailGuest & { invited_at: string | null; rsvp_status: string; responded_at?: string | null },
 >(event: { event_date: string | null; time_zone: string | null }, guests: G[], now: Date = new Date()): G[] {
   if (event.event_date && event.event_date < dateIn(event.time_zone, now)) return [];
   // A request to join isn't a guest, even one waiting for a host.
   return guests.filter(
     (g) =>
-      g.email &&
+      getsEmail(g) &&
       (g.invited_at || g.responded_at) &&
       g.rsvp_status !== "no" &&
       g.rsvp_status !== "requested" &&

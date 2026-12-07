@@ -1,5 +1,8 @@
 import { getMailer, sendEmail } from "./mailer";
 import { supabaseAdmin } from "./supabase-admin";
+import { withoutStoppedCopies } from "./email-bounces-server";
+import { withCopies } from "./family-emails-server";
+import { guestEmailTags } from "./email-tracking";
 import { formatEventDate, type EventDetails, type EventGuest, type GiftExchange } from "./events";
 import { coHostInviteHtml, eventHandedOffHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
@@ -161,7 +164,11 @@ export async function sendListRequest(opts: {
 // Resend takes up to 100 emails in one batch request.
 const BATCH_SIZE = 100;
 
-/** Emails each giver the person they drew. Replies go to the host. */
+/**
+ * Emails each giver the person they drew. Replies go to the host. A giver
+ * that's a family also emails its people's own addresses
+ * (src/lib/family-emails.ts).
+ */
 export async function sendExchangeAssignments(opts: {
   event: EventDetails;
   exchange: GiftExchange;
@@ -192,36 +199,49 @@ export async function sendExchangeAssignments(opts: {
     return { url, title: regibee.title };
   };
 
-  const emails = opts.pairs.map(({ giver, giftee }) => ({
-    from: fromHost(opts.hostName),
-    to: TEST_RECIPIENT_OVERRIDE || giver.email,
-    ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
-    subject:
-      opts.reason === "reminder"
-        ? `Reminder: your Secret Santa gift for ${opts.event.title}`
-        : opts.reason === "wishlist"
-          ? `${giftee.name} added a wishlist for ${opts.event.title}`
-          : opts.redraw
-            ? `New Secret Santa name for ${opts.event.title}`
-            : `Your Secret Santa name for ${opts.event.title}`,
-    html: exchangeAssignmentHtml({
-      giverName: giver.name,
-      gifteeName: giftee.name,
-      eventTitle: opts.event.title,
-      hostName: opts.hostName,
-      budget: opts.exchange.budget,
-      eventDate: opts.event.event_date ? formatEventDate(opts.event.event_date) : null,
-      mailed: opts.exchange.mailed,
-      wishlist: giftee.wishlist_url ? wishlistLink(giver, giftee.wishlist_url) : null,
-      giftIdeas: giftee.gift_ideas,
-      shippingAddress: giftee.shipping_address,
-      pageUrl: `${siteUrl()}/e/${opts.event.slug}?g=${encodeURIComponent(giver.token)}`,
-      redraw: opts.redraw,
-      reason: opts.reason,
-      daysLeft: opts.daysLeft,
-      giverIsHost: Boolean(opts.replyTo && giver.email.toLowerCase() === opts.replyTo.toLowerCase()),
-    }),
-  }));
+  // An address that bounced too often is skipped (src/lib/email-bounces.ts).
+  // The giver still sees their name on their own invitation link.
+  const copiesByGiver = new Map(
+    (await withCopies(opts.event, opts.pairs.map(({ giver }) => giver))).map((g) => [g.id, g.copies]),
+  );
+  const pairs = await withoutStoppedCopies(
+    opts.event,
+    opts.pairs.map((pair) => ({ ...pair, copies: copiesByGiver.get(pair.giver.id) ?? [] })),
+    ({ giver }) => giver.email,
+  );
+  const emails = pairs.flatMap(({ giver, giftee, copies }) =>
+    [giver.email, ...copies.map((c) => c.email)].map((to) => ({
+      from: fromHost(opts.hostName),
+      tags: guestEmailTags(opts.event.id),
+      to: TEST_RECIPIENT_OVERRIDE || to,
+      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      subject:
+        opts.reason === "reminder"
+          ? `Reminder: your Secret Santa gift for ${opts.event.title}`
+          : opts.reason === "wishlist"
+            ? `${giftee.name} added a wishlist for ${opts.event.title}`
+            : opts.redraw
+              ? `New Secret Santa name for ${opts.event.title}`
+              : `Your Secret Santa name for ${opts.event.title}`,
+      html: exchangeAssignmentHtml({
+        giverName: giver.name,
+        gifteeName: giftee.name,
+        eventTitle: opts.event.title,
+        hostName: opts.hostName,
+        budget: opts.exchange.budget,
+        eventDate: opts.event.event_date ? formatEventDate(opts.event.event_date) : null,
+        mailed: opts.exchange.mailed,
+        wishlist: giftee.wishlist_url ? wishlistLink(giver, giftee.wishlist_url) : null,
+        giftIdeas: giftee.gift_ideas,
+        shippingAddress: giftee.shipping_address,
+        pageUrl: `${siteUrl()}/e/${opts.event.slug}?g=${encodeURIComponent(giver.token)}`,
+        redraw: opts.redraw,
+        reason: opts.reason,
+        daysLeft: opts.daysLeft,
+        giverIsHost: Boolean(opts.replyTo && giver.email.toLowerCase() === opts.replyTo.toLowerCase()),
+      }),
+    })),
+  );
 
   for (let start = 0; start < emails.length; start += BATCH_SIZE) {
     try {

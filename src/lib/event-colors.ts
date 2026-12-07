@@ -15,6 +15,12 @@ export const THEME_COLOR_PRESETS: { label: string; color: string }[] = [
   { label: "Mint", color: "#a0e4d4" },
   { label: "Sky", color: "#c3e3e8" },
   { label: "Lavender", color: "#d9c8f0" },
+  { label: "Coral", color: "#ff9f8a" },
+  { label: "Rose", color: "#eeb2d1" },
+  { label: "Gold", color: "#f1cd78" },
+  { label: "Sage", color: "#bcd3b5" },
+  { label: "Ocean", color: "#93c4e8" },
+  { label: "Linen", color: "#e6dccf" },
 ];
 
 export interface ThemeColors {
@@ -92,6 +98,26 @@ export function markOn(color: string): string {
   return contrast(color, "#ffffff") > contrast(color, "#231b18") ? "#ffffff" : "#231b18";
 }
 
+export interface AccentColors {
+  /** The button's fill: the color as the host picked it, in both modes. */
+  solid: string;
+  /** Words on the fill: white or near-black, whichever reads better. */
+  onSolid: string;
+  /** For a small icon on white, and on the dark page (themeColors' inks). */
+  ink: string;
+  darkInk: string;
+  /** A pale fill for the countdown pill, under dark text, and in dark mode under light text. */
+  soft: string;
+  darkSoft: string;
+}
+
+/** The colors for an invitation's accent (the RSVP button, the countdown's icon). */
+export function accentColors(color: string): AccentColors {
+  const { fill, ink, darkInk, darkFill } = themeColors(color);
+  // Half way from the fill to white: paler than the RSVP button beside it.
+  return { solid: color, onSolid: markOn(color), ink, darkInk, soft: mix(fill, "#ffffff", 0.5), darkSoft: darkFill };
+}
+
 /** The fill and ink for a host's color. */
 export function themeColors(color: string): ThemeColors {
   let fill = color;
@@ -115,4 +141,37 @@ export function themeColors(color: string): ThemeColors {
     darkInk = mix(color, "#ffffff", step / 20);
   }
   return { fill, ink, darkFill, darkInk };
+}
+
+/**
+ * The lightest page the site's dark-mode tertiary text needs is the dark page
+ * itself, so a dark backdrop stays at or under this.
+ */
+const MAX_DARK_BACKDROP_LUMINANCE = 0.012;
+
+/** The darkest a light backdrop gets: light enough that every text color and white panels read on it. */
+const MIN_BACKDROP_LUMINANCE = 0.84;
+
+export interface BackdropColors {
+  /** The page behind the invitation in light mode: the color, mostly white. */
+  light: string;
+  /** In dark mode: the dark page with a hint of the color. */
+  dark: string;
+}
+
+/**
+ * The page behind an invitation in a color (the host's backdrop,
+ * src/lib/event-design.ts). It's paler than the band, so the band still
+ * stands out, and every text color reads on it in both modes.
+ */
+export function backdropColors(color: string): BackdropColors {
+  let light = mix(color, "#ffffff", 0.55);
+  for (let step = 1; luminance(light) < MIN_BACKDROP_LUMINANCE && step <= 20; step++) {
+    light = mix(color, "#ffffff", 0.55 + (0.45 * step) / 20);
+  }
+  let dark = mix(DARK_PAGE, color, 0.1);
+  for (let step = 1; luminance(dark) > MAX_DARK_BACKDROP_LUMINANCE && step <= 20; step++) {
+    dark = mix(DARK_PAGE, color, 0.1 * (1 - step / 20));
+  }
+  return { light, dark };
 }

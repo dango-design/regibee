@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Baby, Check, ClipboardList, Gift, Heart, Link2, Loader2, Mail, Shuffle, Users, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { SelectField } from "@/components/base/select/select-field";
+import { ListPickCard } from "@/components/list-swatch";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { startPlan, type PlanInput } from "@/lib/actions/events";
+import type { PickableList } from "@/lib/list-look";
 import { themeForTint } from "@/lib/occasion-theme";
 import {
   AUDIENCE_LABELS,
@@ -18,7 +18,6 @@ import {
   listTitleFor,
   nameLabelFor,
   occasionFor,
-  planNeedsEvent,
   startingGiftPlan,
   usuallyHasGifts,
   type Audience,
@@ -35,17 +34,12 @@ const STEPS: { id: Step; label: string }[] = [
   { id: "name", label: "Name it" },
 ];
 
-// Occasions that are usually a party. For the rest, someone making a list for
-// themselves often wants only the list, so "Also make an invitation" starts off.
-const LIST_FIRST: readonly OccasionId[] = ["birthday", "christmas", "holiday", "other"];
-
 export interface PlanPickerState {
   step: Step;
   occasion: OccasionId | null;
   audience: Audience | null;
   name: string;
   gifts: GiftPlan | null;
-  invitation: boolean;
   linkUrl: string;
   /** One of your own lists, for "link". Picked instead of pasting a link. */
   registryId: string;
@@ -60,7 +54,6 @@ const EMPTY: PlanPickerState = {
   audience: null,
   name: "",
   gifts: null,
-  invitation: true,
   linkUrl: "",
   registryId: "",
   askEmail: "",
@@ -160,26 +153,31 @@ const PLAN_ICONS: Partial<Record<GiftPlan, LucideIcon>> = {
  *   name, then startPlan makes the event, with a gift list if the host wants
  *   one. Occasions where guests usually bring no gifts, like a potluck, skip
  *   the gifts question (usuallyHasGifts).
+ *
+ * "Plan an event" on a list's page opens it with that list (`fromList`). It
+ * then shows only events, skips the gifts question and links the list.
  */
 export function PlanPicker({
   myName = "",
   myLists = [],
   eventsFirst = false,
+  fromList = null,
   initial,
   startAction = startPlan,
 }: {
   /** The signed-in person's first name, for plans that are for them. */
   myName?: string;
   /** The lists the signed-in person owns or manages, to link one without its link. */
-  myLists?: { id: string; title: string }[];
+  myLists?: PickableList[];
   /** Put events before gift lists. The Events tab's New button asks for this. */
   eventsFirst?: boolean;
+  /** The list "Plan an event" was clicked on. The event links it. */
+  fromList?: { id: string; title: string } | null;
   /** Stories start partway through. */
   initial?: Partial<PlanPickerState>;
   /** Makes the plan. Stories pass a stand-in. */
   startAction?: (input: PlanInput) => Promise<{ error: string | null; href?: string }>;
 }) {
-  const router = useRouter();
   const [state, setState] = useState<PlanPickerState>({ ...EMPTY, ...initial });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -193,12 +191,12 @@ export function PlanPicker({
   // A meal train has no day of its own; the date is its first drop-off day.
   const mealTrain = state.occasion === "meal_train";
   const nameLabel = state.audience ? nameLabelFor(state.audience) : null;
-  const withEvent = state.gifts ? planNeedsEvent(state.gifts) || state.invitation : true;
   // The gifts step is optional. With nothing picked, its button skips it.
   const giftsPicked = Boolean(state.gifts && state.gifts !== "later");
   // A potluck or a game night usually has no gifts, so the picker doesn't ask.
   // The host can add them from the event later.
-  const asksGifts = !state.occasion || usuallyHasGifts(state.occasion);
+  // From a list, the list is how gifts work.
+  const asksGifts = !fromList && (!state.occasion || usuallyHasGifts(state.occasion));
   const steps = asksGifts ? STEPS : STEPS.filter((s) => s.id !== "gifts");
 
   const update = (changes: Partial<PlanPickerState>) => {
@@ -210,8 +208,7 @@ export function PlanPicker({
   const suggestedTitle = (next: PlanPickerState) => {
     if (!next.occasion) return "";
     const chosen = occasionFor(next.occasion);
-    const event = next.gifts ? planNeedsEvent(next.gifts) || next.invitation : true;
-    return event ? chosen.titleFor(next.name) : listTitleFor(chosen, next.name);
+    return chosen.titleFor(next.name);
   };
 
   const goTo = (step: Step, changes: Partial<PlanPickerState> = {}) => {
@@ -228,15 +225,14 @@ export function PlanPicker({
     const changes: Partial<PlanPickerState> = {
       occasion: id,
       audience,
-      invitation: !LIST_FIRST.includes(id),
       // Christmas and a holiday party start with each guest linking their own wishlist.
       gifts: audience ? startingGiftPlan(audience, chosen) : null,
     };
     if (only === "everyone") {
       // A gift exchange occasion is a Secret Santa: names are drawn.
       goTo("name", { ...changes, gifts: "exchange" });
-    } else if (only && !chosen.gifts) {
-      goTo("name", { ...changes, gifts: "later" });
+    } else if (only && (!chosen.gifts || fromList)) {
+      goTo("name", { ...changes, gifts: changes.gifts ?? "later" });
     } else if (only) {
       goTo("gifts", changes);
     } else {
@@ -254,7 +250,7 @@ export function PlanPicker({
       return;
     }
     if (!asksGifts) {
-      goTo("name", { gifts: "later" });
+      goTo("name", { gifts: state.gifts ?? "later" });
       return;
     }
     goTo("gifts");
@@ -288,6 +284,17 @@ export function PlanPicker({
     goTo(order[Math.max(index, 0)]);
   };
 
+  // Leaving after typing something asks first: a link, Back, a reload or
+  // closing the tab. Choices, like the occasion, are quick to make again, so
+  // they don't count, and neither does what the picker filled in itself.
+  const typed =
+    (Boolean(state.name.trim()) && state.name !== myName) ||
+    Boolean(state.linkUrl.trim()) ||
+    Boolean(state.askEmail.trim()) ||
+    Boolean(state.date) ||
+    (Boolean(state.title.trim()) && state.title !== suggestedTitle(state));
+  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(typed && !saving);
+
   const make = async () => {
     if (!state.occasion || !state.audience || !state.gifts) return;
     setSaving(true);
@@ -297,10 +304,10 @@ export function PlanPicker({
       audience: state.audience,
       name: state.name,
       gifts: state.gifts,
-      invitation: state.invitation,
       linkUrl: pickedList ? "" : state.linkUrl,
       registryId: pickedList?.id ?? "",
       askEmail: state.askEmail,
+      ...(fromList ? { fromListId: fromList.id } : {}),
       title: state.title,
       date: state.date,
     });
@@ -309,22 +316,20 @@ export function PlanPicker({
       setError(result.error ?? "That didn't work. Try again.");
       return;
     }
-    router.push(result.href);
+    leave(result.href);
   };
 
   const stepIndex = steps.findIndex((s) => s.id === state.step);
+  const fullFormHref = fromList ? `/dashboard/events/new?registry=${fromList.id}` : "/dashboard/events/new";
 
   // What the plan will make, for the last step.
   const summary: string[] = [];
   if (occasion && state.gifts) {
-    if (withEvent) summary.push(`An invitation with RSVPs: “${state.title || suggestedTitle(state)}”`);
+    summary.push(`An invitation with RSVPs: “${state.title || suggestedTitle(state)}”`);
+    if (fromList) summary.push(`Your list “${fromList.title}”, linked to the invitation`);
     if (state.gifts === "new_list") {
       const whose = state.audience === "child" ? "Their" : "Your";
-      summary.push(
-        withEvent
-          ? `${whose} ${occasion.list.noun}, “${listTitleFor(occasion, state.name)}”, linked to the invitation`
-          : `${whose} ${occasion.list.noun}`,
-      );
+      summary.push(`${whose} ${occasion.list.noun}, “${listTitleFor(occasion, state.name)}”, linked to the invitation`);
       if (state.audience === "child") summary.push("You'll see what's reserved, since it's for your child");
     }
     if (state.gifts === "link") {
@@ -418,13 +423,13 @@ export function PlanPicker({
         </ol>
       )}
 
-      {state.step === "what" && !eventsFirst && listsSection}
+      {state.step === "what" && !eventsFirst && !fromList && listsSection}
 
       {state.step === "what" && (
         <section aria-labelledby="plan-what" className="flex flex-col gap-4">
           <div>
             <h2 id="plan-what" className="text-xl font-semibold">
-              {eventsFirst ? "Plan an event" : "Or plan an event"}
+              {fromList ? "What's the occasion?" : eventsFirst ? "Plan an event" : "Or plan an event"}
             </h2>
           </div>
           <div className="flex flex-col gap-4">
@@ -460,7 +465,7 @@ export function PlanPicker({
         </section>
       )}
 
-      {state.step === "what" && eventsFirst && listsSection}
+      {state.step === "what" && eventsFirst && !fromList && listsSection}
 
       {state.step === "who" && occasion && (
         <section aria-labelledby="plan-who" className="flex flex-col gap-4">
@@ -514,14 +519,26 @@ export function PlanPicker({
             })}
           </div>
           {state.gifts === "link" && pickableLists.length > 0 && (
-            <div className="flex flex-col gap-3 sm:max-w-lg">
-              <SelectField
-                label="Your lists"
-                value={state.registryId}
-                onChange={(value) => update({ registryId: value, linkUrl: "" })}
-                options={[{ value: "", label: "Choose a list…" }, ...pickableLists.map((l) => ({ value: l.id, label: l.title }))]}
-              />
+            <div className="flex flex-col gap-4">
+              {/* Each list as a small copy of its page, so it's easy to tell apart. */}
+              <div className="flex flex-col gap-1.5">
+                <p id="plan-your-lists" className="text-sm font-medium text-secondary">
+                  Your lists
+                </p>
+                <div role="radiogroup" aria-labelledby="plan-your-lists" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {pickableLists.map((list) => (
+                    <ListPickCard
+                      key={list.id}
+                      title={list.title}
+                      look={list.look}
+                      selected={state.registryId === list.id}
+                      onSelect={() => update({ registryId: list.id, linkUrl: "" })}
+                    />
+                  ))}
+                </div>
+              </div>
               <Input
+                className="sm:max-w-lg"
                 label="Or paste a link to anyone's list"
                 value={state.linkUrl}
                 onChange={(linkUrl) => update({ linkUrl, registryId: "" })}
@@ -549,13 +566,6 @@ export function PlanPicker({
               autoComplete="off"
               hint={`We'll email them a link to make a ${occasion.list.noun}.`}
               className="sm:max-w-lg"
-            />
-          )}
-          {state.gifts === "new_list" && (
-            <Checkbox
-              isSelected={state.invitation}
-              onChange={(invitation) => update({ invitation })}
-              label="Also make an invitation"
             />
           )}
           {giftRows.other.length > 0 && (
@@ -586,11 +596,11 @@ export function PlanPicker({
       {state.step === "name" && occasion && (
         <section aria-labelledby="plan-name" className="flex flex-col gap-4">
           <h2 id="plan-name" className="text-xl font-semibold">
-            {withEvent ? "Name your event" : "Name your list"}
+            Name your event
           </h2>
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
             <Input
-              label={withEvent ? "Event name" : "List name"}
+              label="Event name"
               value={state.title}
               onChange={(title) => update({ title })}
               maxLength={120}
@@ -639,7 +649,7 @@ export function PlanPicker({
             <Button onClick={make} disabled={saving || !state.title.trim()}>
               <span className="inline-flex items-center gap-1.5">
                 {saving && <Loader2 className="size-4 animate-spin" />}
-                {saving ? "Making it…" : withEvent ? "Make the event" : "Make the list"}
+                {saving ? "Making it…" : "Make the event"}
               </span>
             </Button>
           )}
@@ -648,11 +658,12 @@ export function PlanPicker({
 
       <p className="border-t border-secondary pt-4 text-sm text-tertiary">
         Or{" "}
-        <Link href="/dashboard/events/new" className="font-medium text-brand-tertiary hover:underline">
+        <Link href={fullFormHref} className="font-medium text-brand-tertiary hover:underline">
           use the full event form
         </Link>
         .
       </p>
+      {leaveWarning}
     </div>
   );
 }

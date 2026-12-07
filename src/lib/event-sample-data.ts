@@ -4,6 +4,8 @@
 
 import type { EventDetails, EventGuest, GiftExchange, GuestWishList } from "@/lib/events";
 import type { SignupClaim, SignupItem, SignupSheetWithRows } from "@/lib/signups";
+import { defaultSendContent, type EventSendSummary, type SendContent, type SendKind } from "@/lib/event-sends";
+import type { SendSetup } from "@/lib/events-page-types";
 
 export const SAMPLE_TODAY = "2026-02-28";
 
@@ -377,4 +379,112 @@ export const sampleGuestWishLists: GuestWishList[] = [
     giftIdeas: null,
   },
   { guestId: "g5", name: "Boq", isYou: false, url: null, registry: null, giftIdeas: null },
+];
+
+// ── Sends (src/lib/event-sends.ts) ───────────────────────────
+
+/** A stand-in for the invitation picture the site draws for emails (src/app/api/event-card). */
+export const SAMPLE_DESIGN_CARD_URL = "/samples/invitation-card.svg";
+
+/** What the composer needs for the sample shower. */
+export const sampleSendSetup: SendSetup = {
+  context: {
+    message: sampleEvent.message,
+    hasPicture: true,
+    hasReplyBy: true,
+    hasGifts: true,
+    giftsByDefault: true,
+    hasExtras: false,
+  },
+  details: {
+    title: "Remi's Baby Shower",
+    hostedBy: "Aunt Linda & Grandma Jo",
+    date: "Saturday, March 14, 2026",
+    time: "2 – 5 PM PDT",
+    locationName: "Grandma Jo's garden",
+    locationAddress: "1450 Sunnyside Ave\nBerkeley, CA 94703",
+    mapUrl: "https://www.google.com/maps/search/?api=1&query=1450%20Sunnyside%20Ave",
+    imageUrl: SAMPLE_INVITATION_URL,
+    rsvpBy: "Saturday, March 7, 2026",
+  },
+  hostName: "Aunt Linda & Grandma Jo",
+  designUrl: SAMPLE_DESIGN_CARD_URL,
+  gifts: { titles: ["Remi & Max's Baby Registry"], note: null },
+};
+
+const sendContent = (kind: SendKind, changes: Partial<SendContent> = {}): SendContent => ({
+  ...defaultSendContent(kind, sampleSendSetup.context),
+  ...changes,
+});
+
+/** The shower's sends: a scheduled reminder, a draft, a sent invitation and a save the date. */
+export const sampleSends: EventSendSummary[] = [
+  {
+    id: "s4",
+    kind: "reminder",
+    status: "scheduled",
+    content: sendContent("reminder"),
+    guestIds: ["g4", "g6"],
+    sendAt: "2026-03-04T17:00:00Z",
+    sentAt: null,
+    createdAt: "2026-02-27T18:00:00Z",
+    sentCount: 0,
+    emailCount: 0,
+    error: null,
+    automatic: false,
+    delivered: 0,
+    opened: 0,
+    bounced: 0,
+  },
+  {
+    id: "s3",
+    kind: "invitation",
+    status: "draft",
+    content: sendContent("invitation", { subject: "One more invitation: Remi's Baby Shower" }),
+    guestIds: ["g6"],
+    sendAt: null,
+    sentAt: null,
+    createdAt: "2026-02-26T18:00:00Z",
+    sentCount: 0,
+    emailCount: 0,
+    error: null,
+    automatic: false,
+    delivered: 0,
+    opened: 0,
+    bounced: 0,
+  },
+  {
+    id: "s2",
+    kind: "invitation",
+    status: "sent",
+    content: sendContent("invitation", { hero: "design" }),
+    guestIds: ["g1", "g2", "g3", "g4"],
+    sendAt: "2026-02-03T18:00:00Z",
+    sentAt: "2026-02-03T18:00:10Z",
+    createdAt: "2026-02-03T18:00:00Z",
+    sentCount: 4,
+    emailCount: 4,
+    error: null,
+    automatic: false,
+    delivered: 4,
+    opened: 3,
+    bounced: 0,
+  },
+  {
+    id: "s1",
+    kind: "save_the_date",
+    status: "sent",
+    content: sendContent("save_the_date", { subject: "Save March 14 for Remi!" }),
+    guestIds: ["g2", "g3"],
+    sendAt: "2026-01-20T18:00:00Z",
+    sentAt: "2026-01-20T18:00:10Z",
+    createdAt: "2026-01-20T18:00:00Z",
+    sentCount: 2,
+    emailCount: 2,
+    error: null,
+    automatic: false,
+    delivered: 2,
+    opened: 2,
+    bounced: 0,
+  },
 ];

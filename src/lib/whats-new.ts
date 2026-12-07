@@ -9,7 +9,8 @@
 // Only write about what people can use today. A change that waits on a new
 // extension version or app build says so until it's out.
 //
-// This file has no imports, so the phone app can share it later.
+// This file has no imports, so the phone app shares it (mobile/src/lib/whats-new.ts).
+// The app shows the same lines, except where `app` says otherwise.
 
 export type UpdateIcon =
   | "extension"
@@ -34,6 +35,12 @@ export type Update = {
   icon?: UpdateIcon;
   /** A link under a big update's sentence, such as an email to ask to join a test. */
   link?: { label: string; href: string };
+  /**
+   * How the phone app shows it, when that differs. `false` leaves it out of
+   * the app, for something the app can't do. Otherwise `title` and `body`
+   * replace the website's words, where the app does it another way.
+   */
+  app?: false | { title?: string; body?: string };
 };
 
 /** The email that asks to join the Android app's test on Google Play. */
@@ -47,6 +54,229 @@ export const ANDROID_BETA_EMAIL =
 // first shipped with: the first version had ten lines, and the new date shows
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "See your guests' answers at a glance",
+    body: "The Guests tab has a Responses section: how many gave each answer, and who. Switch to By guest to see each guest's answers side by side.",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Guests and hosts can react to each other's comments on an invitation with an emoji",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "An Elfster wishlist kept in sync now adds its new wishes to your list",
+    // The sync runs in the Chrome extension, not on a phone.
+    app: false,
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Pick any mix of Going, Maybe, Can't go and Invited for your event's guest list",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Invitations show each linked gift list in its own header colors",
+  },
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "Choose who \"Hosted by\" names",
+    body: "Pick your co-hosts, yourself and anyone helping in person, in any order. Guests can tap a host's name to see their profile, unless you turn that off.",
+  },
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "The people guests bring can get updates too",
+    body: "When a guest adds someone to their RSVP, they can give that person's email. That person gets the same emails the guest does: the confirmation, reminders and your messages.",
+  },
+  {
+    date: "2026-12-06",
+    size: "small",
+    title: "Guests can ask you to fix their email. You approve it on the guest list.",
+  },
+  {
+    date: "2026-12-06",
+    size: "big",
+    icon: "event",
+    title: "Guests list everyone they're bringing",
+    body: "The RSVP form has a card for each person coming, with their name and their own answers. You see who's coming by name.",
+  },
+  {
+    date: "2026-12-06",
+    size: "big",
+    icon: "event",
+    title: "More kinds of RSVP questions",
+    body: "Ask guests for a short answer, one choice or any of several, once per RSVP or for each person coming. Choices can include an \"Other\" they fill in.",
+  },
+  {
+    date: "2026-12-05",
+    size: "big",
+    icon: "event",
+    title: "Keep families together in your groups",
+    body: "Select guests on any guest list and choose Add to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Add a family on Add guests: one invitation and one RSVP for everyone in it",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "A list that's on an event shows the event at the top, in its invitation's colors",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "When you pick one of your lists, each one shows its header's color and pattern",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Give your invitation's RSVP buttons an accent color, under Background and colors",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Leaving a new event or gift list after you've started typing asks first, so nothing gets lost",
+    app: false,
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Leaving a list's settings, your account or a group with changes you haven't saved asks first, even with the Back button",
+    app: false,
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Put your invitation's photo on top, behind the whole invitation, or in a circle on its cover",
+  },
+  {
+    date: "2026-12-05",
+    size: "big",
+    icon: "palette",
+    title: "An easier invitation designer",
+    body: "Add a photo and pick a design, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
+  },
+  {
+    date: "2026-12-05",
+    size: "big",
+    icon: "event",
+    title: "Choose who gets your invitation, and when",
+    body: "Pick guests on the guest list and email them an invitation, a save the date or a reminder, now or at a time you set. Change the subject and the message, choose which lines show, and lead with your invitation's design. Messages lists every email, drafts included.",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Mark a guest as invited in person or by mail, and Regibee won't email them the invitation",
+  },
+  {
+    date: "2026-12-05",
+    size: "big",
+    icon: "event",
+    title: "Comments that feel like a conversation",
+    body: "Guests can share a message with their RSVP, and it shows in the comments. You choose who the guest list shows, whether guests see it before they reply, and whether comments show when they were posted.",
+  },
+  {
+    date: "2026-12-05",
+    size: "small",
+    title: "Updates from the host take less room, and a new time or place shows only to guests who already replied",
+  },
+  {
+    date: "2026-12-04",
+    size: "small",
+    title: "In a family invitation, give anyone their own email, and they get a copy of every email to the family",
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "event",
+    title: "A new page for your events",
+    body: "Your event opens in its invitation's colors, with tabs for guests, messages, gifts and settings. Overview shows what needs you and who's replied.",
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "event",
+    title: "Invite a family as one",
+    body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+    app: {
+      title: "Invite a family as one",
+      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+    },
+  },
+  {
+    date: "2026-12-04",
+    size: "small",
+    title: "Regibee stops emailing a guest's address after it bounces twice. To keep trying, change it in your event's RSVP settings",
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "palette",
+    title: "Design your invitation with a live preview",
+    body: "Design invitation opens the whole screen: pick a style, colors, words and sections, and see the invitation change beside them, as guests will see it on a phone or a computer.",
+    // The app previews only a phone, and has Edit and Preview instead of side by side.
+    app: {
+      body: "Design invitation opens the whole screen: pick a style, colors, words and sections, then tap Preview to see the invitation as guests will.",
+    },
+  },
+  {
+    date: "2026-12-04",
+    size: "big",
+    icon: "eye",
+    title: "See who opened your invitation",
+    body: "Under No reply on your guest list, see who opened the email and who viewed the invitation. Each guest's details list every step with its date.",
+  },
+  {
+    date: "2026-12-04",
+    size: "small",
+    title: "Editing an event shows a Save button on the left as soon as you change something",
+    app: false,
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
+    title: "An item that's partly given now says who gave it, right on your list",
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
+    title: "Pick your invitation's icon, or none, and on a background show its sections as cards or one sheet",
+  },
+  {
+    date: "2026-12-03",
+    size: "small",
+    title: "More invitation styles, patterns and fonts, like Picnic, Game night and Cap and gown",
+  },
+  {
+    date: "2026-12-03",
+    size: "big",
+    icon: "palette",
+    title: "More ways to design an invitation",
+    body: "Give it a background, an arched or framed card and a font for its words. Arrange sections puts the RSVP, your message and the rest in the order you like.",
+  },
+  {
+    date: "2026-12-02",
+    size: "big",
+    icon: "palette",
+    title: "Calmer settings",
+    body: "Things you rarely change, like your birthday or a list's date, now show as plain rows. Tap one to change it. Who sees each part of your gift profile is the icon at the top of that part.",
+  },
+  {
+    date: "2026-12-01",
+    size: "small",
+    title: "Your list's page now shows your note, sizes and likes, as guests see them",
+  },
   {
     date: "2026-12-01",
     size: "small",
@@ -70,6 +300,9 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "Approve who joins your event",
     body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests. The phone app gets it with its next update.",
+    app: {
+      body: "Set an event to Ask to join, and people with the link ask before they're in. You can also show the address and video link only to guests.",
+    },
   },
   {
     date: "2026-12-01",
@@ -93,7 +326,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     size: "small",
-    title: "Let one guest RSVP for more or fewer people than the rest, from their row on your guest list",
+    title: "Limit each RSVP to 1 to 9 people, or set no limit, for the whole event or for one guest from their row on your guest list",
   },
   {
     date: "2026-12-01",
@@ -109,6 +342,7 @@ export const UPDATES: Update[] = [
     date: "2026-12-01",
     size: "small",
     title: "Drag your gift profile's likes and things to skip into order, or from one to the other",
+    app: { title: "Put your gift profile's likes and things to skip in order: tap one to move it earlier, later or to the other list" },
   },
   {
     date: "2026-12-01",
@@ -121,6 +355,8 @@ export const UPDATES: Update[] = [
     icon: "extension",
     title: "Bring your lists over from Elfster, Babylist and Target",
     body: "The Regibee extension for Chrome brings over your Elfster wishlist, Babylist registry or Target registry in a few clicks. An Elfster wishlist can stay in sync, so gifts bought there show as taken here. It also keeps your prices current.",
+    // The extension runs in Chrome on a computer, not on a phone.
+    app: false,
   },
   {
     date: "2026-12-01",
@@ -136,11 +372,15 @@ export const UPDATES: Update[] = [
     title: "Regibee for Android",
     body: "Share a product from the Amazon, Target or Walmart app, or from your browser, straight to your list. Regibee links open in the app. The iPhone app is coming soon.",
     link: { label: "Join the Android beta", href: ANDROID_BETA_EMAIL },
+    // Someone reading this in the app already has it.
+    app: false,
   },
   {
     date: "2026-12-01",
     size: "small",
     title: "Pick light or dark mode under Appearance in the account menu.",
+    // The app follows the phone's own setting and has no Appearance choice.
+    app: false,
   },
   {
     date: "2026-12-01",
@@ -173,4 +413,13 @@ export function popupUpdates(unseen: Update[]): { big: Update[]; small: Update[]
 /** The date to remember once the box is closed: the newest update's. */
 export function newestUpdateDate(updates: Update[]): string | null {
   return updates.reduce<string | null>((newest, u) => (!newest || u.date > newest ? u.date : newest), null);
+}
+
+/** The updates as the phone app shows them: without the ones it can't do, and in its own words. */
+export function appUpdates(updates: Update[]): Update[] {
+  return updates.flatMap((u) => {
+    if (u.app === false) return [];
+    const { app, ...rest } = u;
+    return [{ ...rest, title: app?.title ?? u.title, body: app?.body ?? u.body }];
+  });
 }

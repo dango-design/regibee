@@ -1,0 +1,35 @@
+// Run with: node --test src/lib/registry-copy.test.ts
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { copyFor, honoreeDisplayName, LIST_OWNER, midSentence } from "./registry-copy.ts";
+
+test("every kind of list says the same thing about an item its owner bought", () => {
+  assert.equal(
+    copyFor({ registryType: "personal", eventType: "birthday" }).coverItemFlavor("Alex"),
+    "Alex already ordered this one, so there's no need to buy at a store.",
+  );
+  assert.equal(
+    copyFor({ registryType: "baby" }).coverItemFlavor("Remi & Max"),
+    "Remi & Max already ordered this one for baby, so there's no need to buy at a store.",
+  );
+  for (const input of [
+    { registryType: "baby" as const },
+    { registryType: "personal" as const },
+    { registryType: "personal" as const, eventType: "wedding" as const },
+  ]) {
+    assert.equal(copyFor(input).coverItemAction, "Gift it by covering the cost directly to them.");
+  }
+});
+
+test("honoreeDisplayName uses the list's names, then the fallback", () => {
+  assert.equal(honoreeDisplayName({ honoree_names: " Alex ", parent_names: null }), "Alex");
+  assert.equal(honoreeDisplayName({ honoree_names: "", parent_names: "Remi & Max" }), "Remi & Max");
+  assert.equal(honoreeDisplayName({ honoree_names: null, parent_names: null }), LIST_OWNER);
+  assert.equal(honoreeDisplayName({ honoree_names: "  ", parent_names: null }, "Dorothy"), "Dorothy");
+});
+
+test("midSentence lowercases only the fallback", () => {
+  assert.equal(midSentence(LIST_OWNER), "the list's owner");
+  assert.equal(midSentence("Alex"), "Alex");
+});

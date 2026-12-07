@@ -5,9 +5,10 @@
 
 import { themeForTint, type OccasionTheme } from "./occasion-theme";
 import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasions";
-import type { QuestionKind, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
+import type { QuestionPreset, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
 import type { AddressAudience } from "./exchange-addresses";
+import type { HouseholdMember } from "./households";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -29,7 +30,14 @@ export interface EventDetails {
   slug: string;
   event_type: EventType;
   title: string;
+  /** The "Hosted by" line as text, made from hosts_shown on each save (src/lib/shown-hosts.ts). */
   hosted_by: string | null;
+  /**
+   * Who the "Hosted by" line names, in order (src/lib/shown-hosts.ts). Null
+   * for an event from before the list. It holds account ids, so it never
+   * goes to guests. Missing from older servers.
+   */
+  hosts_shown?: unknown;
   /** YYYY-MM-DD */
   event_date: string | null;
   /** HH:MM or HH:MM:SS, in the event's time zone. */
@@ -62,6 +70,11 @@ export interface EventDetails {
    */
   hide_address?: boolean;
   email_host_on_rsvp: boolean;
+  /**
+   * Keep emailing guest addresses that bounced. Off: Regibee stops after
+   * two bounces in a row (src/lib/email-bounces.ts).
+   */
+  retry_bounced_emails?: boolean;
   /** Shown with the gifts: "No gifts, please", "A book instead of a card". */
   gift_note: string | null;
   /** The RSVP asks how many of the party are kids. */
@@ -98,12 +111,30 @@ export interface EventDetails {
   video_url?: string | null;
   /** Guests on their own link see who's coming (src/lib/event-guest-list.ts). */
   show_guest_list?: boolean;
+  /**
+   * The single choice the guest list showed before guest_list_groups: "going",
+   * "going_maybe" or "all". Kept in step for older app builds (src/lib/event-guest-list.ts).
+   */
+  guest_list_shows?: string | null;
+  /** The groups "Who's coming" lists (src/lib/event-guest-list.ts). Null before they existed. */
+  guest_list_groups?: string[] | null;
+  /** Guests see the names only once they've answered. */
+  guest_list_after_rsvp?: boolean;
   /** Guests on their own link can post comments on the invitation. */
   allow_comments?: boolean;
+  /** The comments show a line when guests answer. */
+  feed_rsvps?: boolean;
+  /** The comments show when each one was posted. */
+  feed_times?: boolean;
   /** The pattern on the invitation's band, or null for dots (src/lib/event-design.ts). */
   header_pattern?: string | null;
   /** The font of the invitation's name, or null for the site's own. */
   title_font?: string | null;
+  /**
+   * The rest of the invitation's design, as saved: only what differs from the
+   * defaults. Read it with eventDesign (src/lib/event-design.ts).
+   */
+  design?: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 }
@@ -127,16 +158,37 @@ export interface EventGuest {
   max_party_size?: number | null;
   /** Of party_size, how many are kids. Only asked when the event asks. */
   kids_count: number;
+  /**
+   * The people on a family's invitation, and who's going, when there are two
+   * or more (src/lib/households.ts). Read with storedMembers.
+   */
+  members?: HouseholdMember[] | null;
   rsvp_note: string | null;
   responded_at: string | null;
   invited_at: string | null;
   reminded_at: string | null;
+  /** When the guest was last sent a save the date (src/lib/event-sends.ts). Missing from older servers. */
+  save_the_date_at?: string | null;
+  /** 'in_person' or 'mail': the host invites them that way, so sends skip them (src/lib/event-sends.ts). */
+  invite_method?: string | null;
   /**
    * The first and the latest time the guest opened their own invitation link
    * (src/lib/guest-opens.ts). Only hosts see them.
    */
   first_opened_at?: string | null;
   last_opened_at?: string | null;
+  /**
+   * How the latest invitation or reminder email went, from Resend's webhook,
+   * and the first time the guest's email app opened one (src/lib/email-tracking.ts).
+   * Only hosts see them.
+   */
+  email_delivered_at?: string | null;
+  email_bounced_at?: string | null;
+  email_opened_at?: string | null;
+  /** Emails to the guest's address that bounced in a row (src/lib/email-bounces.ts). */
+  email_bounces?: number;
+  /** Set by the host's page loader: Regibee has stopped emailing this guest's address. */
+  email_stopped?: boolean;
   added_by_guest: boolean;
   /** Joined the gift exchange. */
   in_exchange: boolean;
@@ -150,6 +202,11 @@ export interface EventGuest {
   /** Answers to the event's RSVP questions, by question id. Read with storedAnswers. */
   answers?: RsvpAnswers;
   /**
+   * The people the guest brings, by name, after themselves or the family's
+   * people going. Read with storedParty (src/lib/rsvp-party.ts).
+   */
+  party?: unknown;
+  /**
    * The guest's account, when the host invited someone they follow. The email
    * came from that account. Only the server sees it (src/lib/guest-emails.ts).
    */
@@ -158,6 +215,12 @@ export interface EventGuest {
   email_hidden?: boolean;
   /** On the host's page: the email came from the guest's account, so the host can't change it. */
   from_account?: boolean;
+  /**
+   * A new email the guest asked for on their own link, and when, waiting for
+   * a host to approve or decline it (src/lib/guest-email-change.ts).
+   */
+  requested_email?: string | null;
+  email_requested_at?: string | null;
   /**
    * On the host's page: the guest has a Regibee account this host may follow,
    * and how they follow it now (src/lib/guest-follow-rules.ts).
@@ -180,13 +243,18 @@ export interface LinkedRegistry {
 /** Most guests one event can have. Keeps one event from sending thousands of emails. */
 export const MAX_GUESTS_PER_EVENT = 300;
 
-/** Most people one RSVP can count. Matches the check on events.max_party_size. */
-export const MAX_PARTY_SIZE_LIMIT = 20;
-
-/** "1 person" or "3 people", for a party limit. */
-export function peopleCount(count: number): string {
-  return count === 1 ? "1 person" : `${count} people`;
-}
+// How many people one RSVP counts, and the choices a host picks from. In
+// their own file so their tests run on plain Node.
+export {
+  guestPartyLimitNote,
+  guestPartyLimitOptions,
+  hostRsvpChoices,
+  MAX_PARTY_CHOICE,
+  MAX_PARTY_SIZE_LIMIT,
+  partyLimitChoices,
+  partyLimitText,
+  peopleCount,
+} from "./party-limits";
 
 export interface EventTypeOption {
   value: EventType;
@@ -201,7 +269,7 @@ export interface EventTypeOption {
     /** A new event starts with this sign-up sheet (src/lib/signups.ts). */
     signup?: "potluck" | "meal_train";
     /** A new event's RSVP asks these (src/lib/rsvp-questions.ts). */
-    questions?: QuestionKind[];
+    questions?: QuestionPreset[];
   };
 }
 
@@ -694,23 +762,16 @@ export function invitationReplyCta(rsvp: {
   closed?: string | null;
   /** Someone on the plain link asks to join instead of RSVPing. */
   askToJoin?: boolean;
+  /** The guest only has a save the date so far (src/lib/event-sends.ts). */
+  waitingForInvitation?: boolean;
 }): string | null {
-  if (rsvp.passed || rsvp.closed) return null;
+  if (rsvp.passed || rsvp.closed || rsvp.waitingForInvitation) return null;
   if (rsvp.guest ? rsvp.guest.status !== "pending" : !rsvp.openRsvp) return null;
   if (!rsvp.guest && rsvp.askToJoin) return "Ask to join";
   return rsvp.mealTrain ? "Sign up to help" : "RSVP";
 }
 
-/** Common US time zones for the event form, plus whatever the browser is in. */
-export const COMMON_TIME_ZONES: { value: string; label: string }[] = [
-  { value: "America/New_York", label: "Eastern Time" },
-  { value: "America/Chicago", label: "Central Time" },
-  { value: "America/Denver", label: "Mountain Time" },
-  { value: "America/Phoenix", label: "Arizona" },
-  { value: "America/Los_Angeles", label: "Pacific Time" },
-  { value: "America/Anchorage", label: "Alaska" },
-  { value: "Pacific/Honolulu", label: "Hawaii" },
-];
+export { COMMON_TIME_ZONES, timeZoneLabel, timeZoneOptions } from "./time-zones";
 
 // ── What hosts see ───────────────────────────────────────────
 

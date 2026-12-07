@@ -48,7 +48,7 @@ export default function GiftActivityScreen() {
   }
 
   const r = data.registry;
-  const openSettings = () => router.push({ pathname: "/registry/[id]/settings", params: { id: r.id } });
+  const openSettings = () => router.push({ pathname: "/registry/[id]/settings/sharing", params: { id: r.id } });
 
   function shareRegistry() {
     if (listVisibility(r) === "private") {

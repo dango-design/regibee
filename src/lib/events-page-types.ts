@@ -7,9 +7,12 @@ import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
 import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
+import type { HouseholdMember } from "./households";
+import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
 import type { CoHostRole, EventHostRole } from "./event-host-roles";
+import type { EventEmailDetails, EventSendSummary, SendContext } from "./event-sends";
 
 /** An event's card on the Events tab. */
 export interface EventsTabCard {
@@ -25,6 +28,8 @@ export interface EventsTabCard {
   themeColor?: string | null;
   /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
   headerPattern?: string | null;
+  /** The band's icon (bandIcon in src/lib/event-design.ts), or null for none. Missing from older servers: use the occasion's. */
+  icon?: string | null;
   summary: RsvpSummary;
   /** Someone else made it; the viewer co-hosts it. */
   coHost: boolean;
@@ -46,6 +51,8 @@ export interface EventsTabInvite {
   themeColor?: string | null;
   /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
   headerPattern?: string | null;
+  /** The band's icon (bandIcon in src/lib/event-design.ts), or null for none. Missing from older servers: use the occasion's. */
+  icon?: string | null;
   /** The "Hosted by" line on the invitation, or null when the host left it empty. */
   hostedBy: string | null;
   /** The viewer's own reply. */
@@ -160,6 +167,12 @@ export interface EventPageData {
    */
   audienceTotals?: Record<MessageAudience, number>;
   /**
+   * How many guests in each audience have an address Regibee stopped emailing
+   * after it bounced (src/lib/email-bounces.ts). They aren't in audienceCounts.
+   * Missing from servers older than the app build.
+   */
+  audienceStopped?: Record<MessageAudience, number>;
+  /**
    * The event's guest tags, by name (src/lib/guest-tags.ts). Each guest's
    * tag_ids point at them. Only hosts ever get these. Builds of the website
    * before tags send none.
@@ -175,21 +188,77 @@ export interface EventPageData {
   followedPeople?: InvitablePerson[];
   /** The invitation's comment wall, for the host to read, post on and tidy. Null with comments off. */
   comments?: InvitationComments | null;
+  /**
+   * The emails hosts sent to picked guests, newest first: drafts, scheduled
+   * and sent (src/lib/event-sends.ts). Missing from older servers.
+   */
+  sends?: EventSendSummary[];
+  /** What the composer needs to draw the email and offer its choices. Missing from older servers. */
+  sendSetup?: SendSetup;
+}
+
+/** What the composer needs about the event (src/lib/event-sends.ts). */
+export interface SendSetup {
+  context: SendContext;
+  /** What every email says about the event (eventEmailDetails in src/lib/email.ts). */
+  details: EventEmailDetails;
+  /** The name the emails come from. */
+  hostName: string;
+  /** The invitation's design as a picture (src/app/api/event-card). */
+  designUrl: string;
+  /** The event's gift lists and note, for the gifts line. */
+  gifts: { titles: string[]; note: string | null };
+}
+
+/** A host of the event, who the "Hosted by" line can name with a link to their profile (src/lib/shown-hosts.ts). */
+export interface EventFormHost {
+  userId: string;
+  /** Their profile name. */
+  name: string;
+  isOwner: boolean;
+  /** The person using the form. */
+  isYou: boolean;
+  /** Their profile's path (/u/…), for the invitation's preview. */
+  path: string;
 }
 
 export interface EventFormData {
+  /**
+   * The event's owner and co-hosts; for a new event, the viewer. Missing from
+   * older servers, where "Hosted by" is only text.
+   */
+  hosts?: EventFormHost[];
   /** Lists the viewer owns or manages, to link. */
-  registries: { id: string; title: string }[];
+  registries: PickableList[];
   /** The event being edited, or null for a new one. */
   event: (EventDetails & { remind_day_before?: boolean | null; rsvp_questions?: unknown }) | null;
   linkedRegistries: { id: string; title: string; honoree: string | null }[];
   exchange: GiftExchange | null;
+  /** The event has a sign-up sheet, so the invitation's sections include it. Missing from older servers. */
+  hasSignup?: boolean;
+  /** How many guests answered each RSVP question, by question id. Missing from older servers. */
+  answerCounts?: Record<string, number>;
 }
 
 export interface PlanPickerData {
   /** The viewer's first name, for suggested titles. */
   myName: string;
-  myLists: { id: string; title: string }[];
+  myLists: PickableList[];
+}
+
+/** Someone in a group, on its page. */
+export interface GroupPageMember {
+  id: string;
+  name: string;
+  email: string | null;
+  email_hidden?: boolean;
+  from_account?: boolean;
+  /**
+   * A family's people (src/lib/households.ts), each with their own email
+   * address when they have one (src/lib/family-emails.ts). Missing for
+   * someone on their own. Only the group's owner gets this page.
+   */
+  members?: HouseholdMember[];
 }
 
 export interface GroupPageData {
@@ -198,7 +267,7 @@ export interface GroupPageData {
    * email is null and email_hidden is set for someone added from a follow
    * whom the owner doesn't follow both ways (src/lib/guest-emails.ts).
    */
-  members: { id: string; name: string; email: string | null; email_hidden?: boolean; from_account?: boolean }[];
+  members: GroupPageMember[];
   events: GroupEvent[];
   sharedLists: { id: string; slug: string; title: string }[];
 }

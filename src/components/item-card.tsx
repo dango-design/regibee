@@ -17,6 +17,7 @@ import { leftToMarkGifted, ownerItemStatus } from "@/lib/gifts";
 import { onShowItem } from "@/lib/show-item-event";
 import { copyFor } from "@/lib/registry-copy";
 import type { RetailerRegistry, StoreId } from "@/lib/retailers";
+import type { PickableList } from "@/lib/list-look";
 import { formatPrice } from "@/lib/money";
 import { cx } from "@/lib/utils/cx";
 
@@ -62,7 +63,7 @@ interface ItemCardProps {
   /** The ids of those lists. */
   otherListIds?: string[];
   /** The owner's other lists, to add the item to or move it to. Unset for co-managers. */
-  ownerLists?: { id: string; title: string }[];
+  ownerLists?: PickableList[];
   /**
    * The item's own link and the list's title, for "Share" in the "…" menu
    * (src/lib/item-share.ts). Unset on a private list, whose link opens for

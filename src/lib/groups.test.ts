@@ -7,6 +7,7 @@ import {
   exchangeFinished,
   groupExchanges,
   memberCountLabel,
+  newGuestIds,
   newPeople,
   personKey,
   readGroupName,
@@ -90,4 +91,23 @@ test("a group's newest exchange is this year's until it's over", () => {
   assert.deepEqual(groupExchanges([thisYear, bbq, lastYear]), { current: thisYear, last: lastYear });
   // An older one that never finished isn't this year's.
   assert.deepEqual(groupExchanges([lastYear, thisYear]), { current: null, last: lastYear });
+});
+
+test("matches each group member to the guest they became", () => {
+  const members = [
+    { id: "a", name: "Ann", email: "Ann@Example.com" },
+    { id: "b", name: "Grandma", email: null },
+    // A repeat newPeople skipped: the first Ann got the guest.
+    { id: "c", name: "Annie", email: "ann@example.com" },
+    // Already on the guest list, so no new guest.
+    { id: "d", name: "Ben", email: "ben@example.com" },
+  ];
+  const ids = newGuestIds(members, [
+    { id: "g1", name: "Ann", email: "ann@example.com" },
+    { id: "g2", name: "Grandma", email: null },
+  ]);
+  assert.deepEqual([...ids], [
+    ["a", "g1"],
+    ["b", "g2"],
+  ]);
 });

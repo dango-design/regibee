@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { buildBuyerRegistryUrl } from "@/lib/buyer-link";
 import { giftHoldHours, giftLinkUrl, isOpenReservation, reminderDue } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
+import { honoreeDisplayName } from "@/lib/registry-copy";
 import { classifyStoreLink, parseRetailerRegistries, registryStoreFor } from "@/lib/retailers";
 import { welcomeBoxUnlockedBy } from "@/lib/store-perks-server";
 import { visitorEmailAllowance } from "@/lib/email-budget";
@@ -511,7 +512,10 @@ export async function giftsOnItems(itemIds: string[]): Promise<GiftOnDeletedItem
       buyerEmail: email,
       bought: p.status === "purchased",
       itemTitle: item.title as string,
-      parentName: ((registry.honoree_names || registry.parent_names) as string | null) || "The list's owner",
+      parentName: honoreeDisplayName({
+        honoree_names: registry.honoree_names as string | null,
+        parent_names: registry.parent_names as string | null,
+      }),
       registryTitle: registry.title as string,
       listUrl: registry.is_private ? null : `${siteUrl()}/r/${registry.slug}`,
     });

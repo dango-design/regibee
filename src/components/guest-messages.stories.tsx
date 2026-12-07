@@ -124,7 +124,7 @@ export const EditingAMessage: Story = {
 
 /** Saving sends the new subject and message. */
 export const SavingAnEdit: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await choose(canvas, "Parking for Saturday", "Edit");
@@ -142,7 +142,7 @@ export const SavingAnEdit: Story = {
 
 /** The line about a new time has no subject to edit, only the line. */
 export const EditingAChange: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await choose(canvas, /^More actions for "New time/, "Edit");
@@ -156,7 +156,7 @@ export const EditingAChange: Story = {
 
 /** Deleting asks first, and says the emails stay. */
 export const DeletingAnUpdate: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await choose(canvas, "Parking for Saturday", "Delete");
@@ -169,7 +169,7 @@ export const DeletingAnUpdate: Story = {
 
 /** Nothing sent yet, and the host turned the reminder off. */
 export const NothingSentYet: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { messages: [], remindDayBefore: false },
 };
 
@@ -178,7 +178,7 @@ export const NothingSentYet: Story = {
  * address. A message is posted on the invitation only.
  */
 export const NoEmailAddresses: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     counts: { going: 0, going_maybe: 0, maybe: 0, pending: 0, waitlist: 0, declined: 0, not_declined: 0 },
     totals: { going: 4, going_maybe: 5, maybe: 1, pending: 3, waitlist: 0, declined: 0, not_declined: 8 },
@@ -230,7 +230,7 @@ export const WritingToGuestsWhoHaventReplied: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "No reply yet (5)" }));
+    await userEvent.click(await screen.findByRole("option", { name: "No reply yet · 5" }));
     await expect(dialog.getByText("2 of them have no email address, so they won't get it.")).toBeInTheDocument();
     await expect(dialog.getByText(/shows on their own invitation links/)).toBeInTheDocument();
     await expect(dialog.getByRole("button", { name: "Send to 3 guests" })).toBeInTheDocument();
@@ -239,13 +239,13 @@ export const WritingToGuestsWhoHaventReplied: Story = {
 
 /** Sending to guests who haven't replied sends that audience. */
 export const SendingToGuestsWhoHaventReplied: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "No reply yet (5)" }));
+    await userEvent.click(await screen.findByRole("option", { name: "No reply yet · 5" }));
     await fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Can you come?" } });
     await userEvent.click(dialog.getByRole("button", { name: "Send to 3 guests" }));
     await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, {
@@ -292,7 +292,7 @@ export const MessagingATag: Story = {
     await expect(canvas.queryByRole("button", { name: 'More actions for "Family photo at 3"' })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: /Tagged/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /Tag$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Family" }));
     await expect(dialog.getByText("It's emailed only to guests tagged Family. It isn't posted on the invitation.")).toBeInTheDocument();
     fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Photo at 3." } });

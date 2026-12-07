@@ -1,6 +1,6 @@
-// The invitation's color, in the event form: none, a few to start from, or
-// any color typed as a hex code. A small panel shows how the gift lists will
-// look. The website's ThemeColorField (src/components/theme-color-field.tsx),
+// A color in the invitation designer (invitation-designer.tsx): the cover's
+// color in the Cover row, and the accent in Background and colors. None, a few to start from, or any color typed as a hex code. The designer's
+// preview shows it. The website's ThemeColorField (src/components/theme-color-field.tsx),
 // with the same presets and rules (@shared/event-colors).
 //
 // Where the app differs: the website opens the browser's color picker for
@@ -9,11 +9,11 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
-import { markOn, normalizeThemeColor, THEME_COLOR_PRESETS, themeColors } from "@shared/event-colors";
+import { markOn, normalizeThemeColor, THEME_COLOR_PRESETS } from "@shared/event-colors";
 
 import { Icon } from "@/components/icon";
 import { Chip, Field, haptic, Text } from "@/components/ui";
-import { radius, spacing, useTheme } from "@/lib/theme";
+import { spacing, useTheme } from "@/lib/theme";
 
 /** "#a1b2c3" from what the host typed, with or without the #. Null when it isn't a color yet. */
 function readHex(text: string): string | null {
@@ -22,11 +22,24 @@ function readHex(text: string): string | null {
 }
 
 /** The value is "" for none, or "#rrggbb". */
-export function ThemeColorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function ThemeColorField({
+  value,
+  onChange,
+  label = "Color",
+  noneLabel = "None",
+  hint = null,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label?: string;
+  /** The words on the chip for "" (no color of the host's own). */
+  noneLabel?: string;
+  /** A line under the label, or null for none. */
+  hint?: string | null;
+}) {
   const theme = useTheme();
   const color = normalizeThemeColor(value);
   const custom = color !== null && !THEME_COLOR_PRESETS.some((p) => p.color === color);
-  const colors = color ? themeColors(color) : null;
   // What's in the hex field. It starts with a color of the host's own.
   const [typed, setTyped] = useState(custom ? color : "");
   const typedIsWrong = typed.trim() !== "" && readHex(typed) === null;
@@ -40,14 +53,16 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
     <View style={{ gap: spacing.md }}>
       <View style={{ gap: 2 }}>
         <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-          Color
+          {label}
         </Text>
-        <Text variant="footnote" tone="tertiary">
-          For the invitation's gift lists, and its top when there's no picture.
-        </Text>
+        {hint ? (
+          <Text variant="footnote" tone="tertiary">
+            {hint}
+          </Text>
+        ) : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
-        <Chip label="None" selected={color === null} onPress={() => choose("")} />
+        <Chip label={noneLabel} selected={color === null} onPress={() => choose("")} />
         {THEME_COLOR_PRESETS.map((preset) => {
           const selected = color === preset.color;
           return (
@@ -98,21 +113,6 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
           ) : undefined
         }
       />
-      {colors ? (
-        // Always on a light fill, so the text keeps the website's dark color in dark mode too.
-        <View
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, borderRadius: radius.lg, padding: spacing.md, backgroundColor: colors.fill }}
-        >
-          <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#ffffff" }}>
-            <Icon name="gift" size={16} color={colors.ink} />
-          </View>
-          <Text variant="subhead" style={{ fontWeight: "600", color: "#231b18" }}>
-            How the gift lists will look
-          </Text>
-        </View>
-      ) : null}
     </View>
   );
 }

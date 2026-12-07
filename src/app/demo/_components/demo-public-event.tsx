@@ -1,9 +1,11 @@
 "use client";
 
+import { storedParty } from "@/lib/rsvp-party";
 import { useState } from "react";
 import { notFound } from "next/navigation";
 import { EventGroupGifts } from "@/components/event-group-gifts";
 import { EventInvitation, type InvitationRegistry } from "@/components/event-invitation";
+import { listLook } from "@/lib/list-look";
 import { RsvpForm } from "@/components/rsvp-form";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import type { RsvpInput } from "@/lib/actions/events";
@@ -43,6 +45,7 @@ function invitationRegistry(registry: DemoRegistry): InvitationRegistry {
     title: registry.title,
     slug: registry.slug,
     honoree: registry.honoree_names,
+    look: listLook(registry),
     itemsLeft: open.length,
     items: [...open]
       .sort((a, b) => Number(Boolean(b.image_url)) - Number(Boolean(a.image_url)))
@@ -149,6 +152,7 @@ function GuestPage({ event, token, today }: { event: DemoEvent; token: string | 
       rsvp_note: input.note?.trim() || null,
       responded_at: new Date().toISOString(),
       answers: storedAnswers(input.answers),
+      party: attending && input.people ? input.people : null,
       // Like the real RSVP, one without a wishlist keeps the one saved.
       ...(choice && {
         in_exchange: choice.join,
@@ -255,6 +259,7 @@ function GuestPage({ event, token, today }: { event: DemoEvent; token: string | 
                         status: guest.rsvp_status,
                         partySize: guest.party_size,
                         kidsCount: guest.kids_count,
+                        ...(Array.isArray(guest.party) ? { party: storedParty(guest.party) } : {}),
                         note: guest.rsvp_note,
                         inExchange: guest.in_exchange,
                         wishlistUrl: guest.wishlist_url,

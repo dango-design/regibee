@@ -7,6 +7,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Alert, Platform, ScrollView, View } from "react-native";
 
 import { ItemImage } from "@/components/item-image";
+import { ListSwatch } from "@/components/list-swatch";
 import { Button, EmptyState, haptic, IconButton, Section, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
@@ -95,6 +96,7 @@ export default function SavedItemScreen() {
         {lists.map((list) => (
           <SwitchRow
             key={list.id}
+            leading={<ListSwatch look={list.look} />}
             label={list.title}
             description={listKind(list)}
             value={item.listIds.includes(list.id)}

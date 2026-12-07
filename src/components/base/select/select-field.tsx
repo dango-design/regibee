@@ -1,11 +1,20 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Select } from "./select";
 
 // List keys can't be "", so the "" option gets this key instead.
 const EMPTY_KEY = "__empty__";
 
-export type SelectFieldOption = { value: string; label: string; disabled?: boolean };
+export type SelectFieldOption = {
+    value: string;
+    label: string;
+    disabled?: boolean;
+    /** Drawn before the label, in the list and in the field, such as a list's swatch. */
+    icon?: ReactNode;
+    /** A second line under the label. */
+    description?: string;
+};
 
 interface SelectFieldProps {
     /** Shown above the field. Without it, pass `aria-label`. */
@@ -48,6 +57,8 @@ export const SelectField = ({
         id: option.value === "" ? EMPTY_KEY : option.value,
         label: option.label,
         isDisabled: option.disabled,
+        icon: option.icon,
+        description: option.description,
     }));
 
     return (
@@ -64,7 +75,9 @@ export const SelectField = ({
             name={name}
             className={className}
         >
-            {(item) => <Select.Item id={item.id} label={item.label} isDisabled={item.isDisabled} />}
+            {(item) => (
+                <Select.Item id={item.id} label={item.label} isDisabled={item.isDisabled} icon={item.icon} description={item.description} />
+            )}
         </Select>
     );
 };

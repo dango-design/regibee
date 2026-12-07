@@ -35,8 +35,9 @@ const captured = new Date(fs.statSync(path.join(dir, "steps.json")).mtime).toLoc
 function routeOf(step) {
   if (!step.path) return undefined;
   let route = step.path
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "[eventId]")
-    .replace(/^\/e\/[^/]+/, "/e/[slug]");
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "[id]")
+    .replace(/^\/e\/[^/]+/, "/e/[slug]")
+    .replace(/^\/r\/[^/]+/, "/r/[slug]");
   if (step.lane === "guest" && route.startsWith("/e/")) route += "?g=[token]";
   return route;
 }
@@ -68,6 +69,8 @@ const data = {
   phases: flow.phases,
   noticed: flow.noticed ?? [],
   notCovered: flow.notCovered ?? [],
+  lanes: flow.lanes ?? {},
+  devices: flow.devices,
   steps,
   commit,
   captured,

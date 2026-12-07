@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { PlanPicker } from "./plan-picker";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const meta: Meta<typeof PlanPicker> = {
   title: "Components/PlanPicker",
@@ -20,6 +21,9 @@ type Story = StoryObj<typeof PlanPicker>;
  * registry form with no event questions.
  */
 export const ListsAndEvents: Story = {
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
+    { to: "components-createregistryform--started-as-baby-registry", via: "Baby registry" },
+  ) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: /Baby registry/ })).toHaveAttribute(
@@ -33,6 +37,9 @@ export const ListsAndEvents: Story = {
 
 /** Opened from the Events tab: events come first, gift lists after. */
 export const EventsFirst: Story = {
+  parameters: leadsTo(
+    { to: "components-planpicker--gifts-for-my-child", via: "Kid's birthday" },
+  ),
   args: { eventsFirst: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -68,7 +75,7 @@ export const GiftsForAParty: Story = {
  * RSVP. The host can pick Draw names instead, or unpick it and skip.
  */
 export const HolidayParty: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Holiday party" }));
@@ -86,7 +93,7 @@ export const HolidayParty: Story = {
  * about gifts.
  */
 export const SkipGifts: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     initial: { step: "gifts", occasion: "wedding", audience: "us", name: "Alex & Sam" },
   },
@@ -107,8 +114,21 @@ export const SkipGifts: Story = {
 export const UseAListYouHave: Story = {
   args: {
     myLists: [
-      { id: "list-1", title: "Maya's Birthday Wishlist" },
-      { id: "list-2", title: "Maya's Christmas List" },
+      {
+        id: "list-1",
+        title: "Maya's Birthday Wishlist",
+        look: { header: { color: "peach", pattern: "balloons" }, kind: "Birthday", icon: "cake", photoUrl: null },
+      },
+      {
+        id: "list-2",
+        title: "Maya's Christmas List",
+        look: { header: { color: "mint", pattern: "snowflakes" }, kind: "Christmas", icon: "tree", photoUrl: null },
+      },
+      {
+        id: "list-3",
+        title: "Maya's Wishlist",
+        look: { header: null, kind: "Wishlist", icon: "gift", photoUrl: null },
+      },
     ],
     initial: { step: "gifts", occasion: "birthday", audience: "me", name: "Maya", gifts: "link", registryId: "list-1" },
   },
@@ -116,7 +136,7 @@ export const UseAListYouHave: Story = {
 
 /** Someone else's shower: link their list, or ask them to make one. */
 export const GiftsForSomeoneElse: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     initial: { step: "gifts", occasion: "baby_shower", audience: "someone", name: "Remi", gifts: "ask", askEmail: "remi@example.com" },
   },
@@ -124,14 +144,22 @@ export const GiftsForSomeoneElse: Story = {
 
 /** A child's birthday: make their wishlist and an invitation together. */
 export const GiftsForMyChild: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo(
+      { to: "components-planpicker--name-it", via: "Next" },
+    ),
+  },
   args: {
-    initial: { step: "gifts", occasion: "kids_birthday", audience: "child", name: "Jordan", gifts: "new_list", invitation: true },
+    initial: { step: "gifts", occasion: "kids_birthday", audience: "child", name: "Jordan", gifts: "new_list" },
   },
 };
 
 /** The last step says everything it will make. */
 export const NameIt: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-host-page--new-event", via: "Make the event" },
+  ),
   args: {
     initial: {
       step: "name",
@@ -139,7 +167,6 @@ export const NameIt: Story = {
       audience: "child",
       name: "Jordan",
       gifts: "new_list",
-      invitation: true,
       title: "Jordan's Birthday Party",
       date: "2027-03-14",
     },
@@ -164,11 +191,37 @@ export const PotluckSkipsGifts: Story = {
 
 /** A Secret Santa skips straight to its name: everyone draws names. */
 export const SecretSanta: Story = {
+  parameters: leadsTo(
+    { to: "components-eventform--new-event-gift-exchange", via: "use the full event form" },
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Gift exchange" }));
     await expect(
       canvas.getByText("A Secret Santa draw. Set the budget and draw date next."),
     ).toBeVisible();
+  },
+};
+
+/**
+ * "Plan an event" on a list's page. Only events show, and the gifts question
+ * is skipped: the event links the list it came from.
+ */
+export const FromAList: Story = {
+  args: { fromList: { id: "list-1", title: "Maya's Birthday Wishlist" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    await expect(headings).toEqual(["What's the occasion?"]);
+    await expect(canvas.getByRole("link", { name: "use the full event form" })).toHaveAttribute(
+      "href",
+      "/dashboard/events/new?registry=list-1",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Birthday" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Next" }));
+    await expect(canvas.getByRole("heading", { name: "Name your event" })).toBeVisible();
+    const steps = within(canvas.getByRole("list", { name: "Steps" }));
+    await expect(steps.queryByText("Gifts")).toBeNull();
+    await expect(canvas.getByText("Your list “Maya's Birthday Wishlist”, linked to the invitation")).toBeVisible();
   },
 };

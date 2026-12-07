@@ -107,7 +107,8 @@ node e2e/flows/build-map.mjs event-hosting
 
 The screenshots, a `steps.json` and the page land in `test-results/flows/<flow>/`, which git ignores. The page is made to be published as a Claude artifact, with the screenshots as its files. Run both again after a change and the map shows the new pages.
 
-- A flow is a file named `<flow>.flow.ts`, so the tests' own config never runs it. `event-hosting.flow.ts` is the example.
+- A flow is a file named `<flow>.flow.ts`, so the tests' own config never runs it. `event-hosting.flow.ts` (a host plans a birthday) and `baby-shower-guest.flow.ts` (a guest RSVPs, then reserves and buys a gift from the parents' registry) are the examples.
+- `flow.notes(...)` lists what the map leaves out and what was noticed along the way. Its `lanes` and `devices` rename the lanes when "Host" and "Guest" don't fit, as in the baby shower flow.
 - `flow.page(...)` saves the page, and `flow.email(...)` saves an email from Mailpit. Each takes a title and a note for the map. `after` and `via` say which step leads to this one and by which button or link.
 - Flows use the same local Supabase and port 3100 as the tests, so run one only when no test run is going.
 

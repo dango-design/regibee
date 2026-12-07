@@ -182,6 +182,10 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     ownerLists: data.ownerLists ?? [],
     missingDetails: data.missingDetails ?? [],
     detailReview: data.detailReview ?? [],
+    // Older servers send none of these.
+    giftProfile: data.giftProfile ?? null,
+    giftProfileName: data.giftProfileName ?? "this list's owner",
+    noteFrom: data.noteFrom ?? null,
   };
 }
 
@@ -1003,7 +1007,7 @@ export function useSetPriceChecks(registryId: string) {
   );
 }
 
-/** "Done" on the review: the items keep what they show now. */
+/** "Looks good" on the review: the items keep what they show now. */
 export function useFinishDetailReview(registryId: string) {
   return useListChange<string[]>(
     () => registryId,

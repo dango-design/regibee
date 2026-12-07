@@ -6,10 +6,20 @@
 // passes the same data from the server as `initial`, as the owner sees it,
 // and shows it with `readOnly`: the section links still work and nothing
 // else can be clicked. See "Support view" in CLAUDE.md.
+//
+// The sections are the phone app's Settings rows, in the same order and words
+// (mobile/src/app/registry/[id]/settings/). They follow one save rule:
+// - A setting with one value saves as soon as it changes and says "Saved":
+//   the photo, the date, who can open the list, who sees it on the profile,
+//   the gift hold, the boxes, the zip code. The ones people rarely change
+//   show their value with a Change button (src/components/setting-row.tsx).
+// - A group of text fields has one Save.
+// - Leaving with text that isn't saved asks first: by a link, the Back
+//   button, a reload or closing the tab (useUnsavedChangesWarning).
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { ArrowLeft, Copy, Check, X, Users, Mail, LinkIcon, ImageIcon } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Check, Globe, Link2, Lock, MapPin, Users, Mail, LinkIcon, ImageIcon, UserMinus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
@@ -20,7 +30,9 @@ import { Badge } from "@/components/ui/badge";
 import { createClient } from "@/utils/supabase/client";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import {
-  updateRegistry,
+  getListEventTitles,
+  updateListDetails,
+  updateListSharing,
   updateRegistryPhoto,
   updatePaymentMethods,
   updateShippingAddress,
@@ -35,15 +47,17 @@ import {
 } from "@/lib/actions/registry";
 import { CategoryManager } from "@/components/category-manager";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { DeleteRegistryCard } from "@/components/delete-registry-card";
 import { ProfileListingField } from "@/components/profile-listing-field";
-import { ListAccessField } from "@/components/list-access-field";
 import {
-  DEFAULT_LIST_VISIBILITY,
+  LIST_ACCESS,
+  LIST_VISIBILITIES,
+  accessChangeWarning,
   listVisibility,
-  parseListVisibility,
   profileAudience,
   profileAudienceColumns,
+  profileChangeNotice,
   visibilityColumns,
   type ListVisibility,
   type ProfileAudience,
@@ -52,12 +66,15 @@ import { ShareLinkField } from "@/components/share-link-field";
 import { StoreRegistriesCard } from "@/components/store-registries-card";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { copyFor } from "@/lib/registry-copy";
+import { listNounFor } from "@/lib/occasions";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { RegistryAvatar, monogramFor } from "@/components/registry-avatar";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ReservationPrivacyCard } from "@/components/reservation-privacy-card";
 import { GiftHoldCard } from "@/components/gift-hold-card";
 import { RegistryGroupsCard } from "@/components/registry-groups-card";
+import { ChoiceList, SaveNote, SettingRow, useSaveStatus } from "@/components/setting-row";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { giftHoldHours, readReservationPrivacy } from "@/lib/gifts";
 import { GiftProfileForm } from "@/components/gift-profile-form";
 import { saveListGiftProfile } from "@/lib/actions/gift-profile";
@@ -70,7 +87,6 @@ import {
   SectionTitle,
   type PageSection,
 } from "@/components/section-nav";
-import { cx } from "@/lib/utils/cx";
 import {
   REGISTRY_SETTINGS_COLUMNS,
   type RegistrySettingsData,
@@ -78,6 +94,33 @@ import {
   type RegistrySettingsManager as Manager,
   type RegistrySettingsRegistry,
 } from "@/lib/registry-settings-types";
+
+const ACCESS_CHOICES = LIST_VISIBILITIES.map((value) => ({
+  value,
+  label: LIST_ACCESS[value].label,
+  description: LIST_ACCESS[value].description,
+  icon: { private: Lock, link: Link2, public: Globe }[value],
+}));
+
+/** "March 3, 2027", from a list's YYYY-MM-DD date, as the phone app shows it. */
+function formatListDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+type DetailsText = { title: string; honorees: string; description: string };
+
+function detailsText(registry: RegistrySettingsRegistry): DetailsText {
+  return {
+    title: registry.title,
+    honorees: registry.honoree_names || registry.parent_names || "",
+    description: registry.description || "",
+  };
+}
 
 export function RegistrySettingsView({
   registryId,
@@ -93,31 +136,51 @@ export function RegistrySettingsView({
   const preloaded = initial !== undefined;
   const [registry, setRegistry] = useState<RegistrySettingsRegistry | null>(initial?.registry ?? null);
   const [loading, setLoading] = useState(!preloaded);
-  const [saving, setSaving] = useState(false);
-  const [savingPayment, setSavingPayment] = useState(false);
-  const [savingZip, setSavingZip] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  const [removingPhoto, setRemovingPhoto] = useState(false);
-  const [paymentError, setPaymentError] = useState("");
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
-  const [savingAddress, setSavingAddress] = useState(false);
-  const [zipError, setZipError] = useState("");
-  const [zipSuccess, setZipSuccess] = useState(false);
-  const [addressError, setAddressError] = useState("");
-  const [addressSuccess, setAddressSuccess] = useState(false);
   const [categories, setCategories] = useState<{ id: string; name: string; sort_order: number }[]>(
     initial?.categories ?? [],
   );
   // Guests (anonymous sessions) have no profile page to list a registry on.
   const [hasProfile, setHasProfile] = useState(initial?.hasProfile ?? false);
-  const [visibilityChoice, setVisibilityChoice] = useState<ListVisibility>(
-    initial ? listVisibility(initial.registry) : DEFAULT_LIST_VISIBILITY,
+
+  // Details: the text fields as typed, and as last saved.
+  const [details, setDetails] = useState<DetailsText>(
+    initial ? detailsText(initial.registry) : { title: "", honorees: "", description: "" },
   );
-  const [audienceChoice, setAudienceChoice] = useState<ProfileAudience>(
-    initial ? profileAudience(initial.registry) : "hidden",
-  );
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
+  const [detailsSaved, setDetailsSaved] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [confirmingPhoto, setConfirmingPhoto] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
+  const [dateDraft, setDateDraft] = useState("");
+  const dateSave = useSaveStatus();
+
+  // Sharing.
+  const [accessOpen, setAccessOpen] = useState(false);
+  // A change that waits for its warning's confirm.
+  const [pendingAccess, setPendingAccess] = useState<ListVisibility | null>(null);
+  const accessSave = useSaveStatus();
+  // The events the list is on, which making it private takes it off.
+  const [eventTitles, setEventTitles] = useState<string[]>([]);
+  const [accessNotice, setAccessNotice] = useState<string | null>(null);
+
+  // Payment methods and shipping address: typed, with one Save each.
+  const [payments, setPayments] = useState({ venmo: "", paypal: "", zelle: "" });
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [address, setAddress] = useState("");
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [addressError, setAddressError] = useState("");
+  const [addressSuccess, setAddressSuccess] = useState(false);
+
+  // Sales tax: the zip code in a dialog, and the box that saves when ticked.
+  const [zipOpen, setZipOpen] = useState(false);
+  const [zipDraft, setZipDraft] = useState("");
+  const [savingZip, setSavingZip] = useState(false);
+  const [zipError, setZipError] = useState("");
+  const taxSave = useSaveStatus();
 
   // Manager state
   const [currentUserId, setCurrentUserId] = useState<string | null>(initial?.currentUserId ?? null);
@@ -139,6 +202,16 @@ export function RegistrySettingsView({
   const [askError, setAskError] = useState("");
 
   const isOwner = currentUserId !== null && registry?.owner_id === currentUserId;
+
+  // The typed fields start from what's saved, once the list has loaded.
+  const [typedLoaded, setTypedLoaded] = useState(false);
+  if (registry && !typedLoaded) {
+    setTypedLoaded(true);
+    setDetails(detailsText(registry));
+    const pm = registry.settings?.payment_methods;
+    setPayments({ venmo: pm?.venmo || "", paypal: pm?.paypal || "", zelle: pm?.zelle || "" });
+    setAddress(registry.settings?.shipping_address || "");
+  }
 
   const fetchManagerData = useCallback(async () => {
     const [managersResult, invitesResult] = await Promise.all([
@@ -167,8 +240,6 @@ export function RegistrySettingsView({
         supabase.auth.getUser(),
       ]);
       setRegistry(data);
-      setVisibilityChoice(data ? listVisibility(data) : DEFAULT_LIST_VISIBILITY);
-      setAudienceChoice(data ? profileAudience(data) : "hidden");
       setCategories(cats || []);
       setCurrentUserId(user?.id || null);
       setHasProfile(Boolean(user && !user.is_anonymous));
@@ -176,45 +247,129 @@ export function RegistrySettingsView({
     };
     fetchData();
     fetchManagerData();
+    getListEventTitles(registryId).then((result) => {
+      if (result.error === null) setEventTitles(result.titles);
+    });
   }, [registryId, fetchManagerData, preloaded]);
 
-  const handleSave = async (formData: FormData) => {
-    setSaving(true);
-    setError("");
-    setSuccess(false);
-    const result = await updateRegistry(registryId, formData);
-    if (result?.error) {
-      setError(result.error);
-    } else if (registry) {
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 2000);
-      const honoreeNames =
-        (formData.get("honoreeNames") as string) ||
-        (formData.get("parentNames") as string) ||
-        "";
-      const savedVisibility = parseListVisibility(formData.get("visibility")) ?? listVisibility(registry);
-      setRegistry({
-        ...registry,
-        title: formData.get("title") as string,
-        parent_names: honoreeNames || null,
-        honoree_names: honoreeNames || null,
-        event_date: (formData.get("eventDate") as string) || null,
-        description: (formData.get("description") as string) || null,
-        ...visibilityColumns(savedVisibility),
-        // Making a list private takes it off its owner's profile. Only the
-        // owner chooses who sees it there.
-        ...(savedVisibility === "private"
-          ? { listed_on_profile: false }
-          : isOwner
-            ? profileAudienceColumns(audienceChoice, savedVisibility)
-            : {}),
-      });
+  const savedDetails = registry ? detailsText(registry) : details;
+  const detailsChanged =
+    details.title !== savedDetails.title ||
+    details.honorees !== savedDetails.honorees ||
+    details.description !== savedDetails.description;
+  const savedPayments = registry?.settings?.payment_methods;
+  const paymentsChanged =
+    payments.venmo.trim() !== (savedPayments?.venmo || "") ||
+    payments.paypal.trim() !== (savedPayments?.paypal || "") ||
+    payments.zelle.trim() !== (savedPayments?.zelle || "");
+  const addressChanged = address.trim() !== (registry?.settings?.shipping_address || "").trim();
+  // The child's gift profile keeps its own text, and says when it has changes.
+  const [giftProfileUnsaved, setGiftProfileUnsaved] = useState(false);
+  const unsaved = !readOnly && (detailsChanged || paymentsChanged || addressChanged || giftProfileUnsaved);
+  const { warning: leaveWarning } = useUnsavedChangesWarning(unsaved);
+
+  const saveDetails = async () => {
+    setDetailsError("");
+    setDetailsSaved(false);
+    if (!details.title.trim()) {
+      setDetailsError("Give your list a name.");
+      return;
     }
-    setSaving(false);
+    setSavingDetails(true);
+    const result = await updateListDetails(registryId, {
+      title: details.title,
+      honoreeNames: details.honorees,
+      description: details.description,
+    });
+    setSavingDetails(false);
+    if (result.error) {
+      setDetailsError(result.error);
+      return;
+    }
+    const names = details.honorees.trim() || null;
+    setDetails({ title: details.title.trim(), honorees: names ?? "", description: details.description.trim() });
+    setRegistry((current) =>
+      current
+        ? {
+            ...current,
+            title: details.title.trim(),
+            honoree_names: names,
+            parent_names: names,
+            description: details.description.trim() || null,
+          }
+        : current,
+    );
+    setDetailsSaved(true);
+    setTimeout(() => setDetailsSaved(false), 2000);
   };
 
-  // The photo saves as soon as it's uploaded or removed, apart from the form
-  // below, so there's no second step to forget.
+  const saveDate = async (eventDate: string | null) => {
+    setDateOpen(false);
+    const ok = await dateSave.run(() => updateListDetails(registryId, { eventDate }));
+    if (ok) setRegistry((current) => (current ? { ...current, event_date: eventDate } : current));
+  };
+
+  // Who can open the list and who sees it on the profile save through
+  // updateListSharing, like the Share panel on the list's page.
+  const saveAccess = async (next: ListVisibility) => {
+    if (!registry) return;
+    setPendingAccess(null);
+    setAccessOpen(false);
+    setAccessNotice(null);
+    const before = { visibility: listVisibility(registry), audience: profileAudience(registry) };
+    let saved: { visibility: ListVisibility; audience: ProfileAudience } = before;
+    const ok = await accessSave.run(async () => {
+      const result = await updateListSharing(registryId, { visibility: next });
+      if (result.error === null) saved = { visibility: result.visibility, audience: result.audience };
+      return result;
+    });
+    if (!ok) return;
+    const { visibility, audience } = saved;
+    setRegistry((current) =>
+      current
+        ? {
+            ...current,
+            ...visibilityColumns(visibility),
+            ...(visibility === "private" ? { listed_on_profile: false } : {}),
+            ...(isOwner ? profileAudienceColumns(audience, visibility) : {}),
+          }
+        : current,
+    );
+    if (isOwner && hasProfile) setAccessNotice(profileChangeNotice(before, visibility, isOwner));
+  };
+
+  const chooseAccess = (next: ListVisibility) => {
+    if (!registry || next === listVisibility(registry)) {
+      setPendingAccess(null);
+      setAccessOpen(false);
+      return;
+    }
+    const warning = accessChangeWarning(listVisibility(registry), next, {
+      events: eventTitles,
+      onProfile: isOwner && hasProfile && profileAudience(registry) !== "hidden",
+      isOwner,
+    });
+    if (warning) setPendingAccess(next);
+    else void saveAccess(next);
+  };
+
+  // The profile field shows "Saved", or the error, from this promise.
+  const saveAudience = async (audience: ProfileAudience): Promise<{ error?: string | null }> => {
+    if (!registry) return {};
+    const visibility = listVisibility(registry);
+    const before = profileAudience(registry);
+    setRegistry((current) => (current ? { ...current, ...profileAudienceColumns(audience, visibility) } : current));
+    let error: string | null;
+    try {
+      error = (await updateListSharing(registryId, { visibility, profileAudience: audience })).error;
+    } catch {
+      error = "We couldn't save that. Try again.";
+    }
+    if (error) setRegistry((current) => (current ? { ...current, ...profileAudienceColumns(before, visibility) } : current));
+    return { error };
+  };
+
+  // The photo saves as soon as it's uploaded or removed.
   const savePhoto = async (photoUrl: string | null) => {
     const result = await updateRegistryPhoto(registryId, photoUrl);
     if (result.error) {
@@ -225,24 +380,30 @@ export function RegistrySettingsView({
     setRegistry((current) => (current ? { ...current, photo_url: photoUrl } : current));
   };
 
-  const handleSavePayment = async (formData: FormData) => {
+  const handleSavePayment = async () => {
     setSavingPayment(true);
     setPaymentError("");
     setPaymentSuccess(false);
+    const formData = new FormData();
+    formData.set("venmo", payments.venmo);
+    formData.set("paypal", payments.paypal);
+    formData.set("zelle", payments.zelle);
     const result = await updatePaymentMethods(registryId, formData);
     if (result?.error) {
       setPaymentError(result.error);
     } else if (registry) {
       setPaymentSuccess(true);
       setTimeout(() => setPaymentSuccess(false), 2000);
+      const trimmed = { venmo: payments.venmo.trim(), paypal: payments.paypal.trim(), zelle: payments.zelle.trim() };
+      setPayments(trimmed);
       setRegistry({
         ...registry,
         settings: {
           ...registry.settings,
           payment_methods: {
-            venmo: (formData.get("venmo") as string)?.trim() || undefined,
-            paypal: (formData.get("paypal") as string)?.trim() || undefined,
-            zelle: (formData.get("zelle") as string)?.trim() || undefined,
+            venmo: trimmed.venmo || undefined,
+            paypal: trimmed.paypal || undefined,
+            zelle: trimmed.zelle || undefined,
           },
         },
       });
@@ -250,39 +411,32 @@ export function RegistrySettingsView({
     setSavingPayment(false);
   };
 
-  const handleSaveZip = async (formData: FormData) => {
-    setSavingZip(true);
-    setZipError("");
-    setZipSuccess(false);
+  const saveZip = async (zipCode: string, taxEnabled: boolean) => {
+    const formData = new FormData();
+    formData.set("zipCode", zipCode);
+    if (taxEnabled) formData.set("taxEnabled", "true");
     const result = await updateZipCode(registryId, formData);
-    if (result?.error) {
-      setZipError(result.error);
-    } else if (registry) {
-      setZipSuccess(true);
-      setTimeout(() => setZipSuccess(false), 2000);
-      setRegistry({
-        ...registry,
-        settings: {
-          ...registry.settings,
-          zip_code: (formData.get("zipCode") as string)?.trim() || undefined,
-          tax_enabled: formData.get("taxEnabled") === "true",
-        },
-      });
+    if (!result?.error) {
+      setRegistry((current) =>
+        current
+          ? { ...current, settings: { ...current.settings, zip_code: zipCode.trim() || undefined, tax_enabled: taxEnabled } }
+          : current,
+      );
     }
-    setSavingZip(false);
+    return result;
   };
 
-  const handleSaveAddress = async (formData: FormData) => {
+  const handleSaveAddress = async () => {
     setSavingAddress(true);
     setAddressError("");
     setAddressSuccess(false);
-    const address = formData.get("shippingAddress") as string;
     const result = await updateShippingAddress(registryId, address);
     if (result?.error) {
       setAddressError(result.error);
     } else if (registry) {
       setAddressSuccess(true);
       setTimeout(() => setAddressSuccess(false), 2000);
+      setAddress(address.trim());
       setRegistry({
         ...registry,
         settings: {
@@ -366,7 +520,19 @@ export function RegistrySettingsView({
     );
   }
 
-  const pm = registry.settings?.payment_methods;
+  const copy = copyFor({ registryType: registry.registry_type, eventType: registry.event_type });
+  const noun = listNounFor(registry.registry_type, registry.event_type);
+  const nounTitle = noun.charAt(0).toUpperCase() + noun.slice(1);
+  const visibility = listVisibility(registry);
+  const audience = profileAudience(registry);
+  const accessWarning = pendingAccess
+    ? accessChangeWarning(visibility, pendingAccess, {
+        events: eventTitles,
+        onProfile: isOwner && hasProfile && audience !== "hidden",
+        isOwner,
+      })
+    : null;
+  const taxEnabled = registry.settings?.tax_enabled !== false;
 
   // Cards that show only for some lists and people.
   const signedIn = currentUserId !== null;
@@ -381,19 +547,19 @@ export function RegistrySettingsView({
   // The page's sections, in order, for its navigation. Their ids are on the
   // cards below, and other pages link to them (src/lib/registry-settings-sections.ts).
   const sections: (PageSection & { id: RegistrySettingsSection })[] = [
-    { id: "general", label: "General" },
+    { id: "general", label: "Details" },
     { id: "sharing", label: "Sharing" },
-    ...(signedIn ? [{ id: "reservations" as const, label: "What's been reserved" }] : []),
-    ...(showGiftProfile ? [{ id: "gift-profile" as const, label: `About ${childName}` }] : []),
     ...(showGroups ? [{ id: "groups" as const, label: "Share with a group" }] : []),
     { id: "gift-hold", label: "Reserved gifts" },
-    { id: "categories", label: "Categories" },
-    { id: "location", label: "Location" },
+    ...(signedIn ? [{ id: "reservations" as const, label: "What's been reserved" }] : []),
+    ...(showGiftProfile ? [{ id: "gift-profile" as const, label: `About ${childName}` }] : []),
     { id: "payment-methods", label: "Payment methods" },
+    { id: "location", label: "Sales tax" },
     { id: "shipping-address", label: "Shipping address" },
+    { id: "categories", label: "Categories" },
     ...(registry.registry_type === "baby" ? [{ id: "store-registries" as const, label: "Your store registries" }] : []),
     { id: "managers", label: "Managers" },
-    ...(isOwner ? [{ id: "delete-registry" as const, label: "Delete registry" }] : []),
+    ...(isOwner ? [{ id: "delete-registry" as const, label: `Delete ${noun}` }] : []),
   ];
 
   // Laid out like the Account page: the sections in a column on the left from
@@ -404,23 +570,23 @@ export function RegistrySettingsView({
         {/* The support page has its own way back. */}
         {!readOnly && (
           <Button variant="ghost" size="sm" asChild>
-            <Link href={`/dashboard/registry/${registryId}`} aria-label="Back to registry">
+            <Link href={`/dashboard/registry/${registryId}`} aria-label="Back to list">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
         )}
-        <h1 className="text-2xl font-bold">Registry Settings</h1>
+        <h1 className="text-2xl font-bold">{nounTitle} settings</h1>
       </div>
 
       <div className={SECTION_NAV_GRID}>
-        <SectionNav sections={sections} label="Registry settings sections" />
+        <SectionNav sections={sections} label="Settings sections" />
         <div className="space-y-6" inert={readOnly || undefined}>
           <Card id="general" className={SECTION_SCROLL_MARGIN}>
             <CardHeader>
-              <SectionTitle sectionId="general">General</SectionTitle>
+              <SectionTitle sectionId="general">Details</SectionTitle>
             </CardHeader>
-            <CardContent>
-              <div className="mb-6 flex items-center gap-4">
+            <CardContent className="space-y-6">
+              <div className="flex items-center gap-4">
                 {registry.photo_url || monogramFor(registry.honoree_names || registry.parent_names) ? (
                   <RegistryAvatar
                     photoUrl={registry.photo_url}
@@ -436,7 +602,7 @@ export function RegistrySettingsView({
                   </span>
                 )}
                 <div className="min-w-0 space-y-2">
-                  <p className="text-sm font-medium text-secondary">Registry photo</p>
+                  <p className="text-sm font-medium text-secondary">Photo</p>
                   <div className="flex flex-wrap items-center gap-2">
                     <PhotoUploadButton
                       label={registry.photo_url ? "Change photo" : "Upload photo"}
@@ -450,101 +616,185 @@ export function RegistrySettingsView({
                         variant="ghost"
                         className="h-10"
                         disabled={removingPhoto}
-                        onClick={async () => {
-                          setRemovingPhoto(true);
-                          await savePhoto(null);
-                          setRemovingPhoto(false);
-                        }}
+                        onClick={() => setConfirmingPhoto(true)}
                       >
-                        {removingPhoto ? "Removing..." : "Remove"}
+                        Remove
                       </Button>
                     )}
+                    <ConfirmActionDialog
+                      open={confirmingPhoto}
+                      onOpenChange={setConfirmingPhoto}
+                      title="Remove the photo?"
+                      description="It comes off the list for everyone."
+                      confirmLabel="Remove photo"
+                      working={removingPhoto}
+                      onConfirm={async () => {
+                        setRemovingPhoto(true);
+                        await savePhoto(null);
+                        setRemovingPhoto(false);
+                        setConfirmingPhoto(false);
+                      }}
+                    />
                   </div>
                   {photoError && <p className="text-xs text-error-primary">{photoError}</p>}
                 </div>
               </div>
 
-              {/* onSubmit, not action: React resets a form after its action runs, which
-                  would put the listing checkbox back to its old value and unlist the
-                  registry on the next save. */}
+              <div>
+                <SettingRow
+                  label={copy.eventDateLabel}
+                  value={registry.event_date ? formatListDate(registry.event_date) : "Not set"}
+                  icon={CalendarDays}
+                  open={dateOpen}
+                  onOpenChange={(open) => {
+                    if (open) setDateDraft(registry.event_date || "");
+                    setDateOpen(open);
+                  }}
+                >
+                  <form
+                    className="space-y-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void saveDate(dateDraft || null);
+                    }}
+                  >
+                    <Input
+                      label={copy.eventDateLabel}
+                      type="date"
+                      value={dateDraft}
+                      onChange={setDateDraft}
+                      autoFocus
+                    />
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {registry.event_date && (
+                        <Button type="button" variant="ghost" onClick={() => void saveDate(null)}>
+                          Remove date
+                        </Button>
+                      )}
+                      <Button type="submit" disabled={!dateDraft || dateDraft === registry.event_date}>
+                        Save
+                      </Button>
+                    </div>
+                  </form>
+                </SettingRow>
+                <SaveNote status={dateSave.status} error={dateSave.error} className="mt-1" />
+              </div>
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  handleSave(new FormData(e.currentTarget));
+                  void saveDetails();
                 }}
                 className="space-y-4"
               >
                 <Input
                   label="Title"
                   name="title"
-                  defaultValue={registry.title}
+                  value={details.title}
+                  onChange={(title) => setDetails((d) => ({ ...d, title }))}
                   isRequired
                 />
-
                 <Input
-                  label={copyFor({ registryType: registry.registry_type, eventType: registry.event_type }).honoreeLabel}
+                  label={copy.honoreeLabel}
                   name="honoreeNames"
-                  placeholder={copyFor({ registryType: registry.registry_type, eventType: registry.event_type }).honoreePlaceholder}
-                  defaultValue={registry.honoree_names || registry.parent_names || ""}
+                  placeholder={copy.honoreePlaceholder}
+                  value={details.honorees}
+                  onChange={(honorees) => setDetails((d) => ({ ...d, honorees }))}
                 />
-
-                <Input
-                  label={copyFor({ registryType: registry.registry_type, eventType: registry.event_type }).eventDateLabel}
-                  name="eventDate"
-                  type="date"
-                  defaultValue={registry.event_date || ""}
-                />
-
                 <TextArea
-                  label="Welcome Message"
+                  label="Welcome message"
                   name="description"
-                  defaultValue={registry.description || ""}
+                  value={details.description}
+                  onChange={(description) => setDetails((d) => ({ ...d, description }))}
                   rows={3}
                 />
-
-                <div id="sharing" className={cx("space-y-4 border-t border-secondary pt-4", SECTION_SCROLL_MARGIN)}>
-                  <SectionTitle sectionId="sharing" className="font-sans text-md font-semibold tracking-normal text-primary">
-                    Sharing
-                  </SectionTitle>
-
-                  <ListAccessField visibility={visibilityChoice} onChange={setVisibilityChoice} />
-
-                  {visibilityChoice === "private" && listVisibility(registry) !== "private" && (
-                    <p role="status" className="rounded-lg bg-warning-primary px-3 py-2 text-sm text-warning-800 dark:text-warning-300">
-                      Once you save, people with the link can&apos;t open it, and it comes off any events and groups.
-                    </p>
-                  )}
-
-                  {isOwner && hasProfile && (
-                    <ProfileListingField
-                      visibility={visibilityChoice}
-                      audience={audienceChoice}
-                      onChange={setAudienceChoice}
-                      hasShippingAddress={Boolean(registry.settings?.shipping_address)}
-                    />
-                  )}
-
-                  {visibilityChoice !== "private" && (
-                    <ShareLinkField
-                      path={`/r/${registry.slug}`}
-                      onReplace={async () => {
-                        const result = await replaceRegistryLink(registryId);
-                        if ("error" in result) return result;
-                        setRegistry((current) => (current ? { ...current, slug: result.slug } : current));
-                        return { path: `/r/${result.slug}` };
-                      }}
-                    />
-                  )}
-                </div>
-
-                {error && <p className="text-sm text-error-primary">{error}</p>}
-
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Saving..." : success ? "Saved!" : "Save changes"}
+                {detailsError && <p className="text-sm text-error-primary">{detailsError}</p>}
+                <Button type="submit" disabled={savingDetails || (!detailsChanged && !detailsSaved)}>
+                  {savingDetails ? "Saving..." : detailsSaved ? "Saved" : "Save"}
                 </Button>
               </form>
             </CardContent>
           </Card>
+
+          <Card id="sharing" className={SECTION_SCROLL_MARGIN}>
+            <CardHeader>
+              <SectionTitle sectionId="sharing">Sharing</SectionTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div>
+                <SettingRow
+                  label="Who can open it"
+                  value={LIST_ACCESS[visibility].label}
+                  icon={ACCESS_CHOICES.find((choice) => choice.value === visibility)?.icon}
+                  hint={LIST_ACCESS[visibility].description}
+                  open={accessOpen}
+                  onOpenChange={(open) => {
+                    setAccessOpen(open);
+                    if (!open) setPendingAccess(null);
+                  }}
+                >
+                  <div className="space-y-4">
+                    <ChoiceList
+                      label="Who can open it"
+                      choices={ACCESS_CHOICES}
+                      value={pendingAccess ?? visibility}
+                      onChoose={chooseAccess}
+                      disabled={accessSave.saving}
+                    />
+                    {accessWarning && pendingAccess && (
+                      <div className="flex flex-col gap-1 rounded-lg bg-warning-primary px-3 py-2.5 text-sm text-warning-800 dark:text-warning-300">
+                        <p className="font-semibold">{accessWarning.title}</p>
+                        <p>{accessWarning.text}</p>
+                        <div className="mt-2 flex justify-end gap-2">
+                          <Button type="button" variant="outline" size="sm" onClick={() => setPendingAccess(null)}>
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={pendingAccess === "private" ? "destructive" : "default"}
+                            onClick={() => void saveAccess(pendingAccess)}
+                          >
+                            {accessWarning.confirm}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </SettingRow>
+                <SaveNote status={accessSave.status} error={accessSave.error} className="mt-1" />
+                {accessNotice && accessSave.status === "idle" && !accessSave.error && (
+                  <p className="text-sm text-tertiary">{accessNotice}</p>
+                )}
+              </div>
+
+              {isOwner && hasProfile && (
+                <ProfileListingField
+                  visibility={visibility}
+                  audience={audience}
+                  onChange={saveAudience}
+                  savesOnChange
+                  hasShippingAddress={Boolean(registry.settings?.shipping_address)}
+                />
+              )}
+
+              {visibility !== "private" && (
+                <ShareLinkField
+                  path={`/r/${registry.slug}`}
+                  onReplace={async () => {
+                    const result = await replaceRegistryLink(registryId);
+                    if ("error" in result) return result;
+                    setRegistry((current) => (current ? { ...current, slug: result.slug } : current));
+                    return { path: `/r/${result.slug}` };
+                  }}
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          {showGroups && <RegistryGroupsCard registryId={registryId} initial={initial?.groups} />}
+
+          <GiftHoldCard registryId={registryId} hours={giftHoldHours(registry.settings)} />
 
           {signedIn && (
             <>
@@ -570,62 +820,13 @@ export function RegistrySettingsView({
                       initial={parseGiftProfile(registry.settings.gift_profile)}
                       onSave={(profile) => saveListGiftProfile(registryId, profile)}
                       child={{ name: registry.honoree_names }}
+                      onUnsavedChange={setGiftProfileUnsaved}
                     />
                   </CardContent>
                 </Card>
               )}
-              {showGroups && <RegistryGroupsCard registryId={registryId} initial={initial?.groups} />}
             </>
           )}
-
-          <GiftHoldCard registryId={registryId} hours={giftHoldHours(registry.settings)} />
-
-          <Card id="categories" className={SECTION_SCROLL_MARGIN}>
-            <CardHeader>
-              <SectionTitle sectionId="categories">Categories</SectionTitle>
-            </CardHeader>
-            <CardContent>
-              <CategoryManager registryId={registryId} categories={categories} inline />
-            </CardContent>
-          </Card>
-
-          <Card id="location" className={SECTION_SCROLL_MARGIN}>
-            <CardHeader>
-              <SectionTitle sectionId="location">Location</SectionTitle>
-              <CardDescription>Used to estimate sales tax.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form action={handleSaveZip} className="space-y-4">
-                <Input
-                  label="Zip Code"
-                  name="zipCode"
-                  placeholder="e.g., 90210"
-                  inputMode="numeric"
-                  autoComplete="postal-code"
-                  defaultValue={registry.settings?.zip_code || ""}
-                />
-
-                <Checkbox
-                  name="taxEnabled"
-                  value="true"
-                  defaultSelected={registry.settings?.tax_enabled !== false}
-                  label="Add estimated sales tax to prices"
-                />
-
-                {zipError && (
-                  <p className="text-sm text-error-primary">{zipError}</p>
-                )}
-
-                <Button type="submit" disabled={savingZip}>
-                  {savingZip
-                    ? "Saving..."
-                    : zipSuccess
-                      ? "Saved!"
-                      : "Save location"}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
 
           <Card id="payment-methods" className={SECTION_SCROLL_MARGIN}>
             <CardHeader>
@@ -633,7 +834,13 @@ export function RegistrySettingsView({
               <CardDescription>Gift givers pay you directly. Regibee never handles money.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={handleSavePayment} className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSavePayment();
+                }}
+                className="space-y-4"
+              >
                 <Input
                   label="Venmo"
                   name="venmo"
@@ -641,9 +848,9 @@ export function RegistrySettingsView({
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck="false"
-                  defaultValue={pm?.venmo || ""}
+                  value={payments.venmo}
+                  onChange={(venmo) => setPayments((p) => ({ ...p, venmo }))}
                 />
-
                 <Input
                   label="PayPal"
                   name="paypal"
@@ -651,9 +858,9 @@ export function RegistrySettingsView({
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck="false"
-                  defaultValue={pm?.paypal || ""}
+                  value={payments.paypal}
+                  onChange={(paypal) => setPayments((p) => ({ ...p, paypal }))}
                 />
-
                 <Input
                   label="Zelle"
                   name="zelle"
@@ -661,21 +868,74 @@ export function RegistrySettingsView({
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck="false"
-                  defaultValue={pm?.zelle || ""}
+                  value={payments.zelle}
+                  onChange={(zelle) => setPayments((p) => ({ ...p, zelle }))}
                 />
-
-                {paymentError && (
-                  <p className="text-sm text-error-primary">{paymentError}</p>
-                )}
-
-                <Button type="submit" disabled={savingPayment}>
-                  {savingPayment
-                    ? "Saving..."
-                    : paymentSuccess
-                      ? "Saved!"
-                      : "Save payment methods"}
+                {paymentError && <p className="text-sm text-error-primary">{paymentError}</p>}
+                <Button type="submit" disabled={savingPayment || (!paymentsChanged && !paymentSuccess)}>
+                  {savingPayment ? "Saving..." : paymentSuccess ? "Saved" : "Save"}
                 </Button>
               </form>
+            </CardContent>
+          </Card>
+
+          <Card id="location" className={SECTION_SCROLL_MARGIN}>
+            <CardHeader>
+              <SectionTitle sectionId="location">Sales tax</SectionTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <SettingRow
+                label="Zip code"
+                value={registry.settings?.zip_code || "Not set"}
+                icon={MapPin}
+                hint="Used to estimate sales tax."
+                open={zipOpen}
+                onOpenChange={(open) => {
+                  if (open) {
+                    setZipDraft(registry.settings?.zip_code || "");
+                    setZipError("");
+                  }
+                  setZipOpen(open);
+                }}
+              >
+                <form
+                  className="space-y-4"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setSavingZip(true);
+                    setZipError("");
+                    const result = await saveZip(zipDraft, taxEnabled);
+                    setSavingZip(false);
+                    if (result?.error) setZipError(result.error);
+                    else setZipOpen(false);
+                  }}
+                >
+                  <Input
+                    label="Zip code"
+                    placeholder="e.g., 90210"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    value={zipDraft}
+                    onChange={setZipDraft}
+                    autoFocus
+                  />
+                  {zipError && <p className="text-sm text-error-primary">{zipError}</p>}
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={savingZip}>
+                      {savingZip ? "Saving..." : "Save"}
+                    </Button>
+                  </div>
+                </form>
+              </SettingRow>
+              <div>
+                <Checkbox
+                  isSelected={taxEnabled}
+                  isDisabled={taxSave.saving}
+                  onChange={(on) => void taxSave.run(() => saveZip(registry.settings?.zip_code || "", on))}
+                  label="Add estimated sales tax to prices"
+                />
+                <SaveNote status={taxSave.status} error={taxSave.error} className="mt-1" />
+              </div>
             </CardContent>
           </Card>
 
@@ -684,27 +944,35 @@ export function RegistrySettingsView({
               <SectionTitle sectionId="shipping-address">Shipping address</SectionTitle>
             </CardHeader>
             <CardContent>
-              <form action={handleSaveAddress} className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSaveAddress();
+                }}
+                className="space-y-4"
+              >
                 <TextArea
                   label="Address"
                   name="shippingAddress"
                   placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-                  defaultValue={registry.settings?.shipping_address || ""}
+                  value={address}
+                  onChange={setAddress}
                   rows={3}
                 />
-
-                {addressError && (
-                  <p className="text-sm text-error-primary">{addressError}</p>
-                )}
-
-                <Button type="submit" disabled={savingAddress}>
-                  {savingAddress
-                    ? "Saving..."
-                    : addressSuccess
-                      ? "Saved!"
-                      : "Save address"}
+                {addressError && <p className="text-sm text-error-primary">{addressError}</p>}
+                <Button type="submit" disabled={savingAddress || (!addressChanged && !addressSuccess)}>
+                  {savingAddress ? "Saving..." : addressSuccess ? "Saved" : "Save"}
                 </Button>
               </form>
+            </CardContent>
+          </Card>
+
+          <Card id="categories" className={SECTION_SCROLL_MARGIN}>
+            <CardHeader>
+              <SectionTitle sectionId="categories">Categories</SectionTitle>
+            </CardHeader>
+            <CardContent>
+              <CategoryManager registryId={registryId} categories={categories} inline />
             </CardContent>
           </Card>
 
@@ -742,16 +1010,15 @@ export function RegistrySettingsView({
                           {m.role === "owner" ? "Owner" : "Manager"}
                         </Badge>
                       </div>
+                      {/* In a "…" menu, not a button on every row, so nobody is
+                          removed by a stray click. It still asks first. */}
                       {isOwner && m.role !== "owner" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => askToRemoveManager(m.id)}
-                          aria-label={`Remove ${m.name}`}
-                          className="text-error-primary hover:text-error-primary shrink-0 max-sm:min-w-11"
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
+                        <RowActionsMenu
+                          label={`More actions for ${m.name}`}
+                          className="shrink-0"
+                          actions={[{ id: "remove", label: "Remove as manager", icon: UserMinus, destructive: true }]}
+                          onAction={() => askToRemoveManager(m.id)}
+                        />
                       )}
                     </div>
                   ))}
@@ -770,6 +1037,7 @@ export function RegistrySettingsView({
                   <div className="flex-1">
                     <Input
                       type="email"
+                      aria-label="Email address"
                       placeholder="coparent@example.com"
                       value={inviteEmail}
                       onChange={(val) => setInviteEmail(val)}
@@ -780,7 +1048,7 @@ export function RegistrySettingsView({
                     disabled={invitingEmail || !inviteEmail.trim()}
                     className="shrink-0"
                   >
-                    {invitingEmail ? "Sending..." : inviteEmailSuccess ? "Sent!" : "Send Invite"}
+                    {invitingEmail ? "Sending..." : inviteEmailSuccess ? "Sent" : "Send invite"}
                   </Button>
                 </form>
                 {inviteEmailError && (
@@ -790,11 +1058,11 @@ export function RegistrySettingsView({
 
               <Separator />
 
-              {/* Generate invite link */}
+              {/* Invite link */}
               <div className="space-y-2">
                 <h3 className="flex items-center gap-1.5 text-sm font-medium text-secondary">
                   <LinkIcon className="h-4 w-4" />
-                  Generate invite link
+                  Invite link
                 </h3>
                 <div className="flex gap-2 items-end">
                   <SelectField
@@ -823,7 +1091,7 @@ export function RegistrySettingsView({
                     <code className="text-xs break-all flex-1">{generatedLink}</code>
                     <button
                       type="button"
-                      aria-label="Copy invite link"
+                      aria-label={linkCopied ? "Copied" : "Copy invite link"}
                       onClick={() => {
                         navigator.clipboard.writeText(generatedLink);
                         setLinkCopied(true);
@@ -887,8 +1155,8 @@ export function RegistrySettingsView({
             </CardContent>
           </Card>
 
-          {/* Only owners can delete a registry. */}
-          {isOwner && <DeleteRegistryCard registryId={registryId} />}
+          {/* Only owners can delete a list. */}
+          {isOwner && <DeleteRegistryCard registryId={registryId} noun={noun} />}
         </div>
       </div>
 
@@ -897,13 +1165,14 @@ export function RegistrySettingsView({
         onOpenChange={setAskOpen}
         title={asking?.kind === "invite" ? "Revoke this invite?" : "Remove this manager?"}
         description={
-          asking?.kind === "invite" ? "The link will stop working." : "They will lose access to the registry."
+          asking?.kind === "invite" ? "The link will stop working." : "They will lose access to the list."
         }
         confirmLabel={asking?.kind === "invite" ? "Revoke invite" : "Remove manager"}
         working={askWorking}
         error={askError}
         onConfirm={confirmAsked}
       />
+      {leaveWarning}
     </div>
   );
 }

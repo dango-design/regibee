@@ -13,31 +13,15 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Platform, RefreshControl, Share, View, type ScrollViewInstance } from "react-native";
 
-import { dateIn } from "@shared/event-updates";
-import { invitationReplyCta } from "@shared/events";
-import { eventCountdown } from "@shared/occasions";
-
-import { Icon } from "@/components/icon";
-import { useInvitationColors } from "@/components/invitation/colors";
-import { CommentWall } from "@/components/invitation/comments";
-import { InvitationDetails, InvitationHero, type InvitationTop } from "@/components/invitation/details";
-import { GuestListSection } from "@/components/invitation/guest-list";
-import { RsvpForm } from "@/components/invitation/rsvp-form";
-import {
-  ExchangeSection,
-  GroupGiftsSection,
-  SecretSantaCard,
-  SignupSection,
-  WishListsSection,
-} from "@/components/invitation/sections";
+import { InvitationBody, PhotoBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
 import { KeyboardScrollView } from "@/components/keyboard";
-import { Button, EmptyState, IconButton, LoadingState, Text } from "@/components/ui";
+import { Button, EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useInvitationPage } from "@/lib/events-data";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
-import { radius, spacing, useTheme } from "@/lib/theme";
+import { spacing, useTheme } from "@/lib/theme";
 import { openWebView } from "@/lib/web";
 import { pageContent } from "@/lib/layout";
 
@@ -49,11 +33,13 @@ export default function InvitationScreen() {
   const pull = usePullToRefresh(page.refetch);
   const update = useUpdateStatus(page, pull.refreshing);
   const data = page.data;
-  const colors = useInvitationColors(data?.event.theme_color, data?.event.event_type ?? "other");
+  const backdrop = useInvitationBackdrop(data);
   const webPath = `/e/${slug}${token ? `?g=${encodeURIComponent(token)}` : ""}`;
   // The RSVP button at the top scrolls to the reply, which starts at replyY.
   const scroll = useRef<ScrollViewInstance>(null);
   const [replyY, setReplyY] = useState(0);
+  // The reply sits inside the sections, which start at sectionsY.
+  const [sectionsY, setSectionsY] = useState(0);
 
   if (!data) {
     if (!page.isError) return <LoadingState />;
@@ -78,15 +64,6 @@ export default function InvitationScreen() {
     const link = `${SITE_URL}/e/${data.slug}`;
     Share.share(Platform.OS === "ios" ? { url: link } : { message: link });
   };
-  const everyone = data.exchange?.kind === "everyone";
-  const cancelled = Boolean(data.event.cancelled_at);
-  const top: InvitationTop = {
-    // No countdown to an event that isn't happening.
-    countdown: cancelled ? null : eventCountdown(data.event.event_date, dateIn(data.event.time_zone)),
-    replyCta: invitationReplyCta(data.rsvp),
-    onReply: () => scroll.current?.scrollTo({ y: Math.max(replyY - spacing.lg, 0), animated: true }),
-  };
-
   return (
     <>
       <Stack.Screen
@@ -96,46 +73,25 @@ export default function InvitationScreen() {
           headerRight: () => <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />,
         }}
       />
+      {/* The host's photo, when it's behind it all. The scroll view is transparent then. */}
+      <PhotoBehind page={data} />
       <KeyboardScrollView
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: theme.background }}
+        style={{ backgroundColor: backdrop ?? theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 })}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
-        <InvitationHero page={data} colors={colors} top={top} />
-        {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
-        <InvitationDetails page={data} colors={colors} top={top} />
-
-        {/* The reply comes right after the details: a guest answers before
-            browsing what to give. The RSVP button at the top scrolls here. */}
-        <View style={{ gap: spacing.xl }} onLayout={(event) => setReplyY(event.nativeEvent.layout.y)}>
-          {data.santa ? <SecretSantaCard santa={data.santa} /> : null}
-          {data.staleToken ? (
-            <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.lg, backgroundColor: theme.accentSoft }}>
-              <Icon name="info" size={18} color={theme.onAccentSoft} />
-              <Text variant="footnote" style={{ flex: 1, color: theme.dark ? theme.text : theme.onAccentSoft }}>
-                This RSVP link no longer works. Ask the host for a new one.
-              </Text>
-            </View>
-          ) : null}
-          <RsvpForm
-            // A new token is a different guest: start the form over.
-            key={data.guestToken ?? "event-link"}
-            page={data}
-            onNewToken={(next) => router.setParams({ g: next })}
-          />
-        </View>
-
-        {data.guestList && !cancelled ? <GuestListSection guestList={data.guestList} /> : null}
-        {everyone ? <WishListsSection page={data} colors={colors} /> : null}
-        <SignupSection page={data} />
-        <ExchangeSection page={data} />
-        {data.comments ? (
-          <CommentWall slug={data.slug} token={data.guestToken} wall={data.comments} timeZone={data.event.time_zone} />
-        ) : null}
-        <GroupGiftsSection gifts={data.groupGifts} />
+        <InvitationBody
+          page={data}
+          onReply={() => scroll.current?.scrollTo({ y: Math.max(sectionsY + replyY - spacing.lg, 0), animated: true })}
+          onReplyLayout={(event) => setReplyY(event.nativeEvent.layout.y)}
+          onSectionsLayout={(event) => setSectionsY(event.nativeEvent.layout.y)}
+          onNewToken={(next) => router.setParams({ g: next })}
+          onNotYou={() => router.replace(`/e/${slug}`)}
+          notice={update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
+        />
       </KeyboardScrollView>
     </>
   );

@@ -11,7 +11,7 @@ test("an owner adds a gift fund, a guest contributes, and both get an email", as
   await page.goto(`/dashboard/registry/${registry.id}`);
 
   // A click before React takes over the page does nothing.
-  const addFund = page.getByRole("button", { name: "Add Fund" });
+  const addFund = page.getByRole("button", { name: "Add gift fund" });
   await waitForReact(addFund);
   await addFund.click();
   const create = page.getByRole("dialog");

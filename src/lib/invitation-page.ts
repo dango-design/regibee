@@ -8,12 +8,17 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
+import { partyWithEmails, storedParty } from "./rsvp-party";
+import { getPartyEmailRows } from "@/lib/family-emails-server";
+import { eventDesign, giftListsColor } from "@/lib/event-design";
+import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { groupGiftsForEvent, listsOfViewer } from "@/lib/group-gifts-server";
 import {
   getEventForManager,
   getEventRegistries,
+  getHostedByPeople,
   getGifteeFor,
   getGiftExchange,
   getGuestWishLists,
@@ -25,6 +30,7 @@ import {
 } from "@/lib/events-server";
 import { hidesAddressUntilSignup, signupRowsForGuest, withAddressFor } from "@/lib/signups";
 import { storedAnswers, storedQuestions } from "@/lib/rsvp-questions";
+import { householdLimit, isHousehold, storedMembers } from "@/lib/households";
 import {
   eventHasPassed,
   exchangeKind,
@@ -38,13 +44,12 @@ import {
   isIn,
   isRequest,
   joinMode,
-  partyLimitFor,
   privateDetailsHidden,
   rsvpClosedReason,
   spotsLeft,
   withPrivateDetailsFor,
 } from "@/lib/event-rsvp-rules";
-import { invitationGuestList } from "@/lib/event-guest-list";
+import { guestListGroups, invitationGuestList, seesGuestNames } from "@/lib/event-guest-list";
 import { loadInvitationComments } from "@/lib/event-comments-server";
 import { dateIn, updateShowsTo, updatesForGuest } from "@/lib/event-updates";
 import { countsAsOpen } from "@/lib/guest-opens";
@@ -88,6 +93,7 @@ function invitationEvent(event: EventDetails): InvitationEvent {
     cancel_note: event.cancel_note ?? null,
     header_pattern: event.header_pattern ?? null,
     title_font: event.title_font ?? null,
+    design: event.design ?? null,
   };
 }
 
@@ -96,11 +102,14 @@ type InvitationGuest = Pick<
   | "id"
   | "name"
   | "email"
+  | "profile_id"
+  | "requested_email"
   | "rsvp_status"
   | "requested_status"
   | "party_size"
   | "max_party_size"
   | "kids_count"
+  | "members"
   | "rsvp_note"
   | "token"
   | "in_exchange"
@@ -109,9 +118,12 @@ type InvitationGuest = Pick<
   | "shipping_address"
   | "giftee_id"
   | "answers"
+  | "party"
   | "invited_at"
+  | "save_the_date_at"
   | "responded_at"
   | "created_at"
+  | "last_opened_at"
 >;
 
 /**
@@ -128,7 +140,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, responded_at, created_at",
+            "id, name, email, profile_id, requested_email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, party, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -153,7 +165,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
-  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost] = await Promise.all([
+  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, partyEmails, hostedBy] = await Promise.all([
     getEventRegistries(event.id, { withItems: true, managedByViewer, viewerId: viewer?.id }),
     getGiftExchange(event.id),
     getSignupSheet(event.id),
@@ -161,16 +173,28 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     getInvitationUpdates(event.id),
     guestRead,
     hostCheck,
+    // The addresses the guest gave the people they bring, back on their own
+    // form so they can change them (src/lib/rsvp-party.ts).
+    guestRead.then((g) =>
+      g && !isRequest(g.rsvp_status) && storedParty(g.party).length > 0 ? getPartyEmailRows(event.id, g.id) : [],
+    ),
+    // The "Hosted by" line's links to hosts' profiles (src/lib/shown-hosts.ts).
+    getHostedByPeople(event),
   ]);
   // Someone who asked to join has a link of their own, but isn't a guest
   // until a host approves them: they see their request and nothing a guest
   // sees. `guest` is the guest on the link only when they're in.
   const request = linkGuest && isRequest(linkGuest.rsvp_status) ? linkGuest : null;
+  // A family's people, for the guest on its own link (src/lib/households.ts).
+  const linkMembers = storedMembers(linkGuest?.members);
+  const household = !request && isHousehold(linkMembers) ? linkMembers : [];
   const guest = request ? null : linkGuest;
   const viewerIsIn = isIn({ isHost: viewerIsHost, guestStatus: linkGuest?.rsvp_status ?? null });
-  // On a guest's own link, without the changes from before they had it. On
-  // an event that asks people to join, or hides its address, the updates
-  // are for people who are in. A request never sees them.
+  // A change to the date, time or place shows only on the link of a guest
+  // who answered before it, and an update the guest saw on an earlier visit
+  // is folded away (updatesForGuest). On an event that asks people to join,
+  // or hides its address, the updates are for people who are in. A request
+  // never sees them.
   // A message to a narrower audience, or to one guest, shows only on the
   // links of the guests it's for. Who it was for stays on the server. A guest
   // looking at their own link has the invitation, whether or not the host
@@ -218,19 +242,29 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     });
   }
 
-  // Who's coming, when the host shows it, and the comment wall. Names and
-  // comments go only to guests on their own link and hosts. Anyone else on
-  // the plain link sees how many are going.
+  // Who's coming, when the host shows it, and the comments. Names go to
+  // hosts, and to guests on their own link unless the host waits for their
+  // answer. Comments go to guests on their own link and hosts. Anyone else
+  // on the plain link sees how many are going.
   const [guestList, comments] = await Promise.all([
     event.show_guest_list || event.capacity
       ? Promise.all([
           supabaseAdmin
             .from("event_guests")
-            .select("id, name, rsvp_status, party_size")
+            .select("id, name, rsvp_status, party_size, invited_at, first_opened_at")
             .eq("event_id", event.id)
             .order("created_at")
             .then(({ data }) =>
-              ((data || []) as { id: string; name: string; rsvp_status: string; party_size: number }[]).filter(
+              (
+                (data || []) as {
+                  id: string;
+                  name: string;
+                  rsvp_status: string;
+                  party_size: number;
+                  invited_at: string | null;
+                  first_opened_at: string | null;
+                }[]
+              ).filter(
                 (row) => !isRequest(row.rsvp_status),
               ),
             ),
@@ -240,6 +274,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     hostAccess.then((host) =>
       loadInvitationComments(event, {
         guestId: guest?.id ?? null,
+        guestStatus: guest?.rsvp_status ?? null,
         hostId: host && viewer ? viewer.id : null,
         readOnly: Boolean(host && !host.canEdit),
       }),
@@ -247,7 +282,16 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   ]);
   const shownGuestList =
     guestList && event.show_guest_list
-      ? invitationGuestList(guestList.rows, { you: guest?.id ?? null, showNames: Boolean(guest) || guestList.isHost })
+      ? invitationGuestList(guestList.rows, {
+          you: guest?.id ?? null,
+          showNames: seesGuestNames({
+            isHost: guestList.isHost,
+            guestStatus: guest?.rsvp_status ?? null,
+            afterRsvp: Boolean(event.guest_list_after_rsvp),
+          }),
+          groups: guestListGroups(event),
+          afterRsvp: Boolean(guest) && Boolean(event.guest_list_after_rsvp),
+        })
       : null;
   const spots = guestList && event.capacity ? spotsLeft(event.capacity, guestList.rows) : null;
 
@@ -286,12 +330,13 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   // list. The owner's id and account name stay on the server.
   // Only the fields the invitation shows: not who linked the list.
   const invitationRegistries: InvitationRegistry[] = await Promise.all(
-    registries.map(async ({ owner, id, title, slug, honoree, items, itemsLeft }) => {
+    registries.map(async ({ owner, id, title, slug, honoree, look, items, itemsLeft }) => {
       const list: InvitationRegistry = {
         id,
         title,
         slug,
         honoree,
+        look,
         items: items?.map((item) => ({ id: item.id, title: item.title, image_url: item.image_url, price: item.price })),
         itemsLeft,
       };
@@ -365,7 +410,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         giftIdeas: guest?.gift_ideas ?? null,
         more: ownMore.flatMap(({ id, title, ownListId }) => (id ? [{ id, title, ownListId }] : [])),
         account: viewer ? { lists: myLists.map(({ id, title }) => ({ id, title })) } : null,
-        themeColor: event.theme_color ?? null,
+        // The accent, or the cover's color while the invitation has a colored cover.
+        themeColor: giftListsColor(eventDesign(event.design), event.theme_color, event.image_url),
       }
     : null;
   // The event's own time zone could be a day behind UTC, so it counts as over
@@ -389,7 +435,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
 
   return {
     slug: event.slug,
-    event: invitationEvent(shown),
+    event: { ...invitationEvent(shown), ...(hostedBy && { hosted_by_people: hostedBy }) },
     registries: invitationRegistries,
     exchange: exchange
       ? {
@@ -422,6 +468,9 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       guest: linkGuest
         ? {
             name: linkGuest.name,
+            email: linkGuest.email,
+            ...(linkGuest.profile_id ? { emailFromAccount: true } : {}),
+            requestedEmail: linkGuest.requested_email ?? null,
             status: linkGuest.rsvp_status,
             // A request shows the answer it asked with.
             ...(request ? { requestedStatus: linkGuest.requested_status === "maybe" ? "maybe" : "yes" } : {}),
@@ -433,12 +482,25 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
             giftIdeas: linkGuest.gift_ideas,
             shippingAddress: linkGuest.shipping_address,
             answers: storedAnswers(linkGuest.answers),
+            ...(Array.isArray(linkGuest.party) ? { party: partyWithEmails(storedParty(linkGuest.party), partyEmails) } : {}),
+            // Only a guest with their own address can give the people they
+            // bring one: those get copies of the guest's emails.
+            hasEmail: Boolean(linkGuest.email),
+            // A family picks who's coming (src/lib/households.ts).
+            ...(household.length > 0 ? { members: household } : {}),
           }
         : null,
+      waitingForInvitation: Boolean(guest) && waitingForInvitation(guest!),
       openRsvp: event.open_rsvp && !(exchange?.drawn_at && exchange.mailed),
       askToJoin: joinMode(event) === "ask",
-      // The guest's own limit, when the host gave them one.
-      maxPartySize: partyLimitFor(event.max_party_size, linkGuest?.max_party_size),
+      // The form can post a public message to the comments with the RSVP.
+      // Not for someone asking to join, who posts once a host lets them in.
+      publicMessage:
+        Boolean(event.allow_comments) && !event.cancelled_at && !request && (Boolean(guest) || joinMode(event) !== "ask"),
+      // The guest's own limit, when the host gave them one, or room for a
+      // family's people. Older app builds read only this, so a family can
+      // still RSVP for all of them there.
+      maxPartySize: householdLimit(event.max_party_size, linkGuest?.max_party_size, household.length),
       askKids: event.ask_kids,
       exchange: exchange
         ? {

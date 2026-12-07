@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Loader2, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import type { Key } from "react-aria-components";
 import {
@@ -14,6 +14,7 @@ import { SelectContext } from "@/components/base/select/select-context";
 import { SelectItem } from "@/components/base/select/select-item";
 import { Input } from "@/components/base/input/input";
 import { Button } from "@/components/ui/button";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   MAX_TAG_LENGTH,
@@ -116,6 +117,18 @@ export function GuestTagPicker({
   };
 
   const fieldRef = useRef<HTMLDivElement>(null);
+  // The menu is as wide as the field. React Aria's own width comes from the
+  // input's on-screen size, measured once when it first appears. In a dialog
+  // that is zooming in, that's smaller than the field and never corrected.
+  // offsetWidth ignores the zoom.
+  const [fieldWidth, setFieldWidth] = useState<number>();
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+    const observer = new ResizeObserver(() => setFieldWidth(field.offsetWidth));
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <SelectContext.Provider value={{ size: "sm" }}>
@@ -133,7 +146,7 @@ export function GuestTagPicker({
         className={cx("flex min-w-0 flex-col", className)}
       >
         <PickerBox fieldRef={fieldRef} label={label} enterTyped={enterTyped} autoFocus={autoFocus} />
-        <Popover size="sm" triggerRef={fieldRef} className="w-(--trigger-width)">
+        <Popover size="sm" triggerRef={fieldRef} style={fieldWidth ? { width: fieldWidth } : undefined}>
           <AriaListBox
             className="size-full outline-hidden"
             renderEmptyState={() => (
@@ -370,21 +383,25 @@ export function ManageTagsDialog({
                         <GuestTagChip name={tag.name} />
                         <span className="ml-2 text-sm text-tertiary">{count === 1 ? "1 guest" : `${count} guests`}</span>
                       </div>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Rename ${tag.name}`} onClick={() => startRename(tag)}>
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Delete ${tag.name}`}
-                        onClick={() => {
+                      {/* Rename and Delete are in one "…" menu, so Delete isn't
+                          one stray click away. Delete still asks first. */}
+                      <RowActionsMenu
+                        label={`More actions for ${tag.name}`}
+                        disabled={busy}
+                        actions={[
+                          { id: "rename", label: "Rename", icon: Pencil },
+                          { id: "delete", label: "Delete tag", icon: Trash2, destructive: true },
+                        ]}
+                        onAction={(id) => {
+                          if (id === "rename") {
+                            startRename(tag);
+                            return;
+                          }
                           setDeletingId(tag.id);
                           setEditingId(null);
                           setError("");
                         }}
-                      >
-                        <Trash2 className="size-4 text-error-primary" />
-                      </Button>
+                      />
                     </div>
                   )}
                   {deletingId === tag.id && (

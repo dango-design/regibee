@@ -10,6 +10,9 @@ import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsForMessage } from "@/lib/guest-tags";
+import { withStopped } from "@/lib/email-bounces";
+import { addressCount } from "@/lib/family-emails";
+import { withCopies } from "@/lib/family-emails-server";
 import {
   MAX_MESSAGES_PER_DAY,
   MAX_MESSAGE_BODY_LENGTH,
@@ -77,7 +80,9 @@ export async function sendEventMessage(
   // With a tag, only the guests who have it, then the audience among them.
   // A message to one guest ignores the tag.
   const tagId = !guestId && typeof input.tagId === "string" && input.tagId ? input.tagId : null;
-  const [guests, guestTags] = await Promise.all([getEventGuests(eventId), tagId ? getEventTags(eventId) : null]);
+  const [allGuests, guestTags] = await Promise.all([getEventGuests(eventId), tagId ? getEventTags(eventId) : null]);
+  // Addresses that bounced too often aren't emailed (src/lib/email-bounces.ts).
+  const guests = withStopped(allGuests, event);
   const tag = tagId ? guestTags?.tags.find((t) => t.id === tagId) : null;
   if (tagId && !tag) return { error: "That tag wasn't found. Choose another." };
   let recipients: ((typeof guests)[number] & { email: string })[];
@@ -87,6 +92,7 @@ export async function sendEventMessage(
     const guest = guests.find((g) => g.id === guestId);
     if (!guest) return { error: "That guest isn't on the list anymore." };
     if (!guest.email) return { error: `${guest.name} has no email address. Text them their link instead.` };
+    if (guest.email_stopped) return { error: `Emails to ${guest.name} bounced twice, so Regibee stopped sending to them. Check their address.` };
     recipients = [guest as typeof guest & { email: string }];
     audience = "guest";
   } else {
@@ -103,26 +109,31 @@ export async function sendEventMessage(
   let sent = 0;
   let error: string | null = null;
   if (recipients.length > 0) {
+    // A family's people with their own address get it too, and each address
+    // counts (src/lib/family-emails.ts).
+    const addressed = await withCopies(event, recipients);
+    const emailCount = addressCount(addressed);
     // Everyone chosen gets it, or nobody does, within today's email limit.
-    const reservation = await reserveEmails(user.id, "message", recipients.length, { allOrNothing: true });
+    const reservation = await reserveEmails(user.id, "message", emailCount, { allOrNothing: true });
     if (reservation.granted === 0) {
       return {
         error: reservation.failed
           ? noEmailsMessage(reservation)
-          : notEnoughLeftMessage(recipients.length, reservation.left, "message"),
+          : notEnoughLeftMessage(emailCount, reservation.left, "message"),
       };
     }
     const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).single();
     const hostName = event.hosted_by || profile?.full_name?.trim() || "Your host";
-    ({ sent, error } = await sendGuestMessage({
+    let emails = 0;
+    ({ sent, emails, error } = await sendGuestMessage({
       event,
       hostName,
       replyTo: user.email ?? null,
       subject,
       body,
-      guests: recipients,
+      guests: addressed,
     }));
-    await settleEmails(reservation, sent);
+    await settleEmails(reservation, emails);
     // Nothing went out, so the host tries again rather than posting it twice.
     if (sent === 0) return { error: error ?? "Your message wasn't sent. Try again." };
     // A message to guests who haven't replied nudges them like a reminder,

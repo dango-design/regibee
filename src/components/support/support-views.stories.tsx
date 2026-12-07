@@ -8,8 +8,14 @@ import { SupportAccountView } from "./support-account";
 import { SupportEventView } from "./support-event";
 import { SupportListView } from "./support-list";
 import { SupportSearch } from "./support-search";
-import { SupportListSubpage } from "./support-list-subpage";
+import { SupportSubpage } from "./support-subpage";
 import { RegistrySettingsView } from "@/components/registry-settings-view";
+import { AccountSettings } from "@/components/account-settings";
+import { EventForm } from "@/components/event-form";
+import { SupportGroupView } from "./support-group";
+import { DashboardHome, type DashboardHomeProps } from "@/components/dashboard-home";
+import HomeStories, { Busy as BusyHome } from "@/components/dashboard-home.stories";
+import { SupportGroupGiftView } from "./support-group-gift";
 import { ChecklistManager } from "@/components/checklist-manager";
 import { checklistStatus, countedEntry } from "@/lib/checklist-matching";
 import type { ChecklistPageData } from "@/lib/checklist-page-types";
@@ -27,6 +33,8 @@ type Story = StoryObj;
 
 const OWNER_ID = "00000000-0000-4000-8000-000000000001";
 const LIST_ID = "00000000-0000-4000-8000-000000000002";
+const GROUP_ID = "00000000-0000-4000-8000-000000000008";
+const GROUP_GIFT_ID = "00000000-0000-4000-8000-000000000009";
 
 const results: SupportSearchResults = {
   accounts: [
@@ -109,6 +117,20 @@ const account: SupportAccount = {
       hostedBy: "The Upland family",
       rsvp: "yes",
       cancelled: false,
+    },
+  ],
+  groups: [{ id: GROUP_ID, name: "The Chens", memberCount: 4 }],
+  organizedGroupGifts: [],
+  pledgedGroupGifts: [
+    {
+      id: GROUP_GIFT_ID,
+      itemTitle: "Hot air balloon ride for two",
+      recipientName: "Dorothy",
+      organizerName: "Uncle Oz",
+      status: "open",
+      pledgeCount: 3,
+      pledged: 145,
+      goal: 240,
     },
   ],
   giftIdeas: [
@@ -237,9 +259,22 @@ const facts: SupportListFacts = {
   managers: [{ id: "00000000-0000-4000-8000-000000000007", name: "Max Chen", email: "max@example.com" }],
   pendingInvites: [{ email: "grandma@example.com", expiresAt: "2026-11-28T00:00:00Z" }],
   oldLinkCount: 1,
+  groupGifts: [
+    {
+      id: GROUP_GIFT_ID,
+      itemTitle: "Muslin Swaddle Blankets, 4 pack",
+      recipientName: "Remi & Max",
+      organizerName: "Ann Chen",
+      status: "bought",
+      pledgeCount: 2,
+      pledged: 48,
+      goal: 48,
+    },
+  ],
 };
 
 export const List: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   render: () => <SupportListView page={page} facts={facts} showHiddenGifts={false} ownerHidesGifts />,
 };
 
@@ -331,9 +366,9 @@ const settings: RegistrySettingsData = {
 export const ListSettings: Story = {
   parameters: { nextjs: { appDirectory: true } },
   render: () => (
-    <SupportListSubpage registryId={LIST_ID} title={settings.registry.title}>
+    <SupportSubpage back={{ href: `/support/lists/${LIST_ID}`, label: settings.registry.title }}>
       <RegistrySettingsView registryId={LIST_ID} initial={settings} readOnly />
-    </SupportListSubpage>
+    </SupportSubpage>
   ),
 };
 
@@ -366,8 +401,149 @@ const checklist: ChecklistPageData = {
 export const Checklist: Story = {
   parameters: { nextjs: { appDirectory: true } },
   render: () => (
-    <SupportListSubpage registryId={LIST_ID} title={checklist.registry.title}>
+    <SupportSubpage back={{ href: `/support/lists/${LIST_ID}`, label: checklist.registry.title }}>
       <ChecklistManager data={checklist} readOnly />
-    </SupportListSubpage>
+    </SupportSubpage>
+  ),
+};
+
+// An account's Account page, as its owner sees it, read only.
+export const AccountPage: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportSubpage back={{ href: `/support/users/${OWNER_ID}`, label: "Remi Chen" }}>
+      <AccountSettings
+        profile={{
+          public_id: "k7m2p9qx4t",
+          full_name: "Remi Chen",
+          discoverable: true,
+          findable_by_email: false,
+          email_follow_requests: true,
+          public_note: "We're due in February!",
+        }}
+        registries={[
+          {
+            id: LIST_ID,
+            title: "Remi & Max's Baby Registry",
+            is_public: false,
+            listed_on_profile: true,
+            profile_audience: "followers",
+            has_shipping_address: true,
+            registry_type: "baby",
+            event_type: null,
+          },
+        ]}
+        follows={{
+          requests: [{ public_id: "r4d8w2nb6h", full_name: "Grandma Dorothy", status: "pending" }],
+          followers: [{ public_id: "a3f9c2xz7e", full_name: "Alex Kim", status: "approved" }],
+          following: [{ public_id: "a3f9c2xz7e", full_name: "Alex Kim", status: "approved" }],
+        }}
+        giftProfile={{ birthday: { month: 3, day: 12 }, sizes: { shoes: "8" }, likes: ["Coffee"], audience: { sizes: "friends" } }}
+        birthdayEmails
+        giftEmails="daily"
+        readOnly
+      />
+    </SupportSubpage>
+  ),
+};
+
+// An event's edit page, as its owner sees it, read only.
+export const EditEvent: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportSubpage back={{ href: `/support/events/${sampleEvent.id}`, label: sampleEvent.title }}>
+      <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
+        <h1 className="text-3xl font-bold">Edit event</h1>
+        <div className="mt-6">
+          <EventForm
+            eventId={sampleEvent.id}
+            initial={{ ...sampleEvent, capacity: 30, show_guest_list: true, allow_comments: true }}
+            registries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry" }]}
+            linkedRegistries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry", honoree: null }]}
+            readOnly
+          />
+        </div>
+      </div>
+    </SupportSubpage>
+  ),
+};
+
+// A group, as its owner sees it, read only, with where it's used above.
+export const Group: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportGroupView
+      owner={{ id: OWNER_ID, name: "Remi Chen", email: "remi@example.com" }}
+      page={{
+        group: { id: GROUP_ID, name: "The Chens" },
+        members: [
+          { id: "m1", name: "Grandma Rose", email: null },
+          { id: "m2", name: "Ann Chen", email: "ann@example.com" },
+          { id: "m3", name: "Ben Chen", email: null, email_hidden: true, from_account: true },
+        ],
+        events: [
+          {
+            id: sampleEvent.id,
+            slug: sampleEvent.slug,
+            title: "The Chens gift exchange",
+            event_date: "2026-12-20",
+            created_at: "2026-11-01T10:00:00Z",
+            hasExchange: true,
+            drawn: false,
+            exchangeKind: "draw",
+            finished: false,
+          },
+        ],
+        sharedLists: [{ id: LIST_ID, slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry" }],
+      }}
+    />
+  ),
+};
+
+// A group gift, as its organizer sees it, with every pledge, read only.
+export const GroupGift: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportGroupGiftView
+      organizer={{ id: "00000000-0000-4000-8000-000000000010", name: "Uncle Oz", email: "oz@example.com" }}
+      list={{ id: LIST_ID, title: "Dorothy's 40th", ownerId: OWNER_ID, ownerName: "Dorothy Gale" }}
+      eventId={sampleEvent.id}
+      shareUrl="https://regibee.com/group-gift/story-group-gift-token-0000"
+      view={{
+        token: "story-group-gift-token-0000",
+        status: "open",
+        item: { title: "Hot air balloon ride for two", imageUrl: null, url: "https://www.example.com/balloon-ride", price: 240, onList: true },
+        recipientName: "Dorothy",
+        listTitle: "Dorothy's 40th",
+        listSlug: "dorothy-40th",
+        organizerName: "Uncle Oz",
+        goalAmount: 240,
+        paybackNote: "Venmo @uncle-oz",
+        pledged: 145,
+        pledges: [
+          { id: "p1", name: "Uncle Oz", amount: 80, email: "oz@example.com", paid: false, isMine: true },
+          { id: "p2", name: "Glinda Good", amount: 40, email: "glinda@example.com", paid: false, isMine: false },
+          { id: "p3", name: "Scarecrow", amount: 25, email: "scarecrow@example.com", paid: true, isMine: false },
+        ],
+        event: { title: "Dorothy's 40th birthday party", slug: "dorothy-40th-party" },
+      }}
+      viewer={{
+        role: "organizer",
+        signedIn: true,
+        myPledge: { token: "story-pledge-token-oz-0000", name: "Uncle Oz", amount: 80, paid: false },
+        prefill: null,
+      }}
+    />
+  ),
+};
+
+// An account's Home tab, as they see it today, read only. The same data as
+// the Home tab's own Busy story.
+export const Home: Story = {
+  parameters: { nextjs: { appDirectory: true } },
+  render: () => (
+    <SupportSubpage back={{ href: `/support/users/${OWNER_ID}`, label: "Remi Chen" }}>
+      <DashboardHome {...({ ...HomeStories.args, ...BusyHome.args } as DashboardHomeProps)} readOnly />
+    </SupportSubpage>
   ),
 };

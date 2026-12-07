@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { Gift } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Gift } from "lucide-react";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
 import { buildBuyerRegistryUrl, verifyBuyerLink } from "@/lib/buyer-link";
 import { listForOldLink } from "@/lib/list-links";
@@ -134,6 +135,7 @@ export default async function PublicRegistryPage({
     santaFor,
     fellowGuests,
     guestPrefill,
+    fromEvent,
   } = page;
   const isBabyRegistry = registry.registry_type === "baby";
   const allCategories = page.categories;
@@ -154,6 +156,18 @@ export default async function PublicRegistryPage({
       <Nav returnTo={`/r/${registry.slug}`} />
 
       <div id="main-content">
+        {/* A guest who came from their invitation's gift link can go back to it. */}
+        {fromEvent && (
+          <div className="container mx-auto px-4 pt-4">
+            <Link
+              href={fromEvent.href}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
+            >
+              <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{fromEvent.title}</span>
+            </Link>
+          </div>
+        )}
         {isBabyRegistry ? (
           <PublicRegistryHero
             isBabyRegistry

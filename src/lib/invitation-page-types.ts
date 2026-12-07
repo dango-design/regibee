@@ -10,9 +10,13 @@ import type { InvitationUpdate } from "./event-updates";
 import type { AddressAudience } from "./exchange-addresses";
 import type { InvitationComments, InvitationGuestList } from "./event-guest-list";
 import type { RsvpClosedReason } from "./event-rsvp-rules";
+import type { PartyPerson } from "./rsvp-party";
 import type { EventGroupGift } from "./group-gifts";
 import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
+import type { HouseholdMember } from "./households";
+import type { HostedByPerson } from "./shown-hosts";
+import type { ListLook } from "./list-look";
 
 /**
  * The event as its invitation shows it. Only these fields leave the server:
@@ -44,13 +48,23 @@ export type InvitationEvent = Pick<
       | "header_pattern"
       | "title_font"
       | "location_place_id"
+      | "design"
     >
-  >;
+  > & {
+    /**
+     * The "Hosted by" line, each person with a link to their profile or none
+     * (src/lib/shown-hosts.ts). Missing when nobody on it links, and from
+     * older servers: then hosted_by is the line.
+     */
+    hosted_by_people?: HostedByPerson[] | null;
+  };
 
 /** A registry linked to the event, as the invitation shows it. */
 export interface InvitationRegistry extends LinkedRegistry {
   /** Whose list it is: "Remi & Max". */
   honoree?: string | null;
+  /** Its header's color and pattern, kind and photo, drawn beside its link. Older servers send none. */
+  look?: ListLook;
   /** A few gifts still needed. The invitation shows up to three of their pictures. */
   items?: { id: string; title: string; image_url: string | null; price: number | null }[];
   /** How many items still need a giver. */
@@ -82,6 +96,15 @@ export interface InvitationSignup {
 export interface RsvpGuest {
   name: string;
   /**
+   * The email the host has for them, shown locked on their own link. Anyone
+   * holding the link sees it. Missing from older servers.
+   */
+  email?: string | null;
+  /** The email came from their Regibee account, so they can't ask to change it (src/lib/guest-email-change.ts). */
+  emailFromAccount?: boolean;
+  /** A new email they asked for, waiting for a host. */
+  requestedEmail?: string | null;
+  /**
    * "requested" or "declined" on the link of someone who asked to join: they
    * see their request, and nothing only guests see.
    */
@@ -97,6 +120,22 @@ export interface RsvpGuest {
   shippingAddress?: string | null;
   /** Their answers to the host's questions. */
   answers?: RsvpAnswers;
+  /**
+   * The people they bring, by name (src/lib/rsvp-party.ts), each with the
+   * email address the guest gave them. Missing for an RSVP from before names
+   * were saved.
+   */
+  party?: PartyPerson[];
+  /**
+   * The guest has an email address of their own, so the people they bring
+   * can have one too. Missing from an older server.
+   */
+  hasEmail?: boolean;
+  /**
+   * A family's people, for picking who's coming (src/lib/households.ts).
+   * Only on a family's own link.
+   */
+  members?: HouseholdMember[];
 }
 
 /** What the wishlist step after an RSVP needs, on an everyone-gives-everyone event. */
@@ -129,6 +168,11 @@ export interface InvitationRsvp {
    * host approves (src/lib/event-rsvp-rules.ts). Missing from older servers.
    */
   askToJoin?: boolean;
+  /**
+   * The form can post a public message to the comments with the RSVP
+   * (`publicMessage` on submitRsvp). Missing from older servers.
+   */
+  publicMessage?: boolean;
   maxPartySize: number;
   /** Ask how many of the party are kids. */
   askKids: boolean;
@@ -154,6 +198,12 @@ export interface InvitationRsvp {
   closed?: RsvpClosedReason | null;
   /** Spots left under the event's limit, or null when it has none. A "yes" past it goes on the waitlist. */
   spotsLeft?: number | null;
+  /**
+   * The guest on their own link has only a save the date so far
+   * (waitingForInvitation in src/lib/event-sends.ts): the page says the
+   * invitation is coming instead of asking for an RSVP. Missing from older servers.
+   */
+  waitingForInvitation?: boolean;
 }
 
 export interface InvitationPageData {

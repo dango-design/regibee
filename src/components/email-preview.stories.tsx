@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { leadsTo } from "@/stories/flows/flow-edges";
 import { EmailPreview } from "./email-preview";
 import {
   itemReservedBuyerHtml,
@@ -28,6 +29,7 @@ import {
   eventCancelledHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
+  emailChangeHostHtml,
   joinRequestApprovedHtml,
   joinRequestDeclinedHtml,
   giftRemovedBuyerHtml,
@@ -37,6 +39,7 @@ import {
   thanksReminderHtml,
 } from "@/lib/email-templates";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "@/lib/auth-email-templates";
+import { SAMPLE_DESIGN_CARD_URL } from "@/lib/event-sample-data";
 import { coHostInviteHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
 
 const meta: Meta<typeof EmailPreview> = {
@@ -62,6 +65,11 @@ const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c
 
 // Sent when a guest reserves an item, which holds it for them for as long as the list chose.
 export const BuyerItemReserved: Story = {
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
+    { to: "components-reserveitemdialog--confirm", via: "I bought it", kind: "email" },
+    { to: "components-reserveitemdialog--release", via: "I'm not getting it", kind: "email" },
+    { to: "email-templates--buyer-item-reservation-reminder", via: "The hold is two thirds over", kind: "later" },
+  ) },
   args: {
     subject: 'You reserved "Glass Baby Bottles, 4 Pack". It\'s held for 24 hours',
     html: itemReservedBuyerHtml({
@@ -85,7 +93,7 @@ export const BuyerItemReserved: Story = {
 // For an item on the owners' own store registry: no address, because the
 // store has it.
 export const BuyerItemReservedOnStoreRegistry: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: 'You reserved "Solly Baby Wrap". It\'s held for 24 hours',
     html: itemReservedBuyerHtml({
@@ -106,6 +114,11 @@ export const BuyerItemReservedOnStoreRegistry: Story = {
 
 // Sent once, about a day before a reservation the guest hasn't confirmed ends.
 export const BuyerItemReservationReminder: Story = {
+  parameters: leadsTo(
+    { to: "components-reserveitemdialog--confirm", via: "I bought it", kind: "email" },
+    { to: "components-reserveitemdialog--release", via: "I'm not getting it", kind: "email" },
+    { to: "email-templates--buyer-item-reservation-ended", via: "The hold runs out", kind: "later" },
+  ),
   args: {
     subject: 'Your reservation of "Glass Baby Bottles, 4 Pack" ends soon',
     html: itemReservationReminderBuyerHtml({
@@ -127,7 +140,10 @@ export const BuyerItemReservationReminder: Story = {
 
 // Sent when a reservation runs out and the item goes back on the list.
 export const BuyerItemReservationEnded: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo({ to: "pages-public-registry-gift-giver-view--default", via: "See the list", kind: "email" }),
+  },
   args: {
     subject: 'Your reservation of "Glass Baby Bottles, 4 Pack" ended',
     html: itemReservationEndedBuyerHtml({
@@ -141,7 +157,7 @@ export const BuyerItemReservationEnded: Story = {
 
 // Sent when a list's manager cancels a guest's reservation.
 export const BuyerReservationCancelled: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: 'Your reservation of "Hatch Rest+ Sound Machine" was cancelled',
     html: itemReservationCancelledBuyerHtml({
@@ -156,7 +172,10 @@ export const BuyerReservationCancelled: Story = {
 
 // Sent when the guest says they bought it.
 export const BuyerItemGiven: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo({ to: "components-reserveitemdialog--release", via: "Undo this gift", kind: "email" }),
+  },
   args: {
     subject: 'Your gift is confirmed — "Glass Baby Bottles, 4 Pack"',
     html: itemGivenBuyerHtml({
@@ -175,7 +194,7 @@ export const BuyerItemGiven: Story = {
 // Sent when a guest says they sent the money for an item the owners bought.
 // The gift counts at once, so the email has a way to undo it.
 export const BuyerItemCovered: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: 'Your gift is confirmed — "UPPAbaby Vista V2 Stroller"',
     html: itemCoveredBuyerHtml({
@@ -210,6 +229,10 @@ export const BuyerCashFundContribution: Story = {
 
 // Sent when a guest says they bought an item, not when they reserve it.
 export const OwnerItemGiven: Story = {
+  parameters: leadsTo(
+    { to: "pages-registry-management--default", via: "See your gifts", kind: "email" },
+    { to: "email-templates--owner-thanks-reminder", via: "Three days after the list's date", kind: "later" },
+  ),
   args: {
     subject: '🎁 Auntie Glinda bought "Glass Baby Bottles, 4 Pack"',
     to: "max@example.com",
@@ -229,7 +252,7 @@ export const OwnerItemGiven: Story = {
 
 // The first gift from a store registry adds a note about its welcome box.
 export const OwnerItemGivenWelcomeBox: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: '🎁 Auntie Glinda bought "Solly Baby Wrap"',
     to: "max@example.com",
@@ -250,7 +273,7 @@ export const OwnerItemGivenWelcomeBox: Story = {
 };
 
 export const OwnerItemCovered: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: '🎉 Auntie Glinda sent you $25.98 for "Organic Cotton Bibs"',
     to: "max@example.com",
@@ -269,7 +292,7 @@ export const OwnerItemCovered: Story = {
 };
 
 export const OwnerCashFundContribution: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: 'Auntie Glinda contributed $50.00 to "Nursery Furniture Fund"',
     to: "max@example.com",
@@ -286,7 +309,7 @@ export const OwnerCashFundContribution: Story = {
 };
 
 export const OwnerNewSuggestion: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: 'Uncle Oz suggested "Baby Monitor Pro"',
     to: "max@example.com",
@@ -373,6 +396,7 @@ const sampleEventEmailWithGifts = {
 };
 
 export const EventInvitation: Story = {
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo({ to: "pages-event-invitation-guest-view--choosing-going", via: "RSVP", kind: "email" }) },
   args: {
     subject: "You're invited: Remi's Baby Shower",
     from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
@@ -387,9 +411,74 @@ export const EventInvitation: Story = {
   },
 };
 
+// An invitation from the composer (src/lib/event-sends.ts): the invitation's
+// design on top, a greeting, the host's words for this send and the gift line.
+export const EventInvitationFromComposer: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-invitation-guest-view--choosing-going", via: "RSVP", kind: "email" },
+  ),
+  args: {
+    subject: "You're invited: Remi's Baby Shower",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda Upland",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: sampleEventEmail,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      send: {
+        kind: "invitation",
+        content: {
+          subject: "",
+          message: "Join us for tea, cake and games as we celebrate Remi and the baby on the way!",
+          hero: "design",
+          greeting: true,
+          details: true,
+          replyBy: true,
+          gifts: true,
+          extras: false,
+          button: "RSVP",
+        },
+        greeting: "Glinda",
+        designUrl: SAMPLE_DESIGN_CARD_URL,
+        gifts: { titles: ["Remi & Max's Baby Registry"], note: null },
+      },
+    }),
+  },
+};
+
+// A save the date: the date, no RSVP, no reply-by or gift lines.
+export const EventSaveTheDate: Story = {
+  args: {
+    subject: "Save the date: Remi's Baby Shower",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda Upland",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: sampleEventEmail,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      send: {
+        kind: "save_the_date",
+        content: {
+          subject: "",
+          message: "Save the date! The invitation with all the details will follow.",
+          hero: "design",
+          greeting: true,
+          details: true,
+          replyBy: false,
+          gifts: false,
+          extras: false,
+          button: "See the details",
+        },
+        greeting: "Glinda",
+        designUrl: SAMPLE_DESIGN_CARD_URL,
+      },
+    }),
+  },
+};
+
 // The reminder to guests who haven't replied.
 export const EventInvitationReminder: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Reminder: will you be at Remi's Baby Shower?",
     from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@regibee.com>',
@@ -420,7 +509,10 @@ export const EventInvitationReminderWithNote: Story = {
 };
 
 export const RsvpGuestConfirmation: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo({ to: "pages-event-invitation-guest-view--with-registries-and-gift-note", via: "See the invitation or change your RSVP", kind: "email" }),
+  },
   args: {
     subject: "You're going to Remi's Baby Shower",
     html: rsvpGuestConfirmationHtml({
@@ -462,7 +554,7 @@ export const ChristmasInvitation: Story = {
 
 // A guest who said yes without a wishlist yet is asked to add one.
 export const ChristmasRsvpWithoutWishlist: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "You're going to Christmas at Aunt Linda's",
     html: rsvpGuestConfirmationHtml({
@@ -479,6 +571,9 @@ export const ChristmasRsvpWithoutWishlist: Story = {
 };
 
 export const RsvpHostNotification: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-host-page--guests-tab", via: "See your guest list", kind: "email" },
+  ),
   args: {
     subject: "Glinda Upland is going to Remi's Baby Shower",
     to: "linda@example.com",
@@ -498,7 +593,7 @@ export const RsvpHostNotification: Story = {
 
 // A guest who can't come leaves out the event's details.
 export const RsvpGuestDeclined: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "You can't make it to Remi's Baby Shower",
     html: rsvpGuestConfirmationHtml({
@@ -513,7 +608,7 @@ export const RsvpGuestDeclined: Story = {
 
 // A guest who wasn't on the list added themselves from the event link.
 export const RsvpHostNotificationNewGuest: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Boq might come to Remi's Baby Shower",
     to: "linda@example.com",
@@ -565,7 +660,7 @@ export const RsvpGuestConfirmationWithSignups: Story = {
 
 // A meal train's invitation leaves the address out: guests get it once they sign up.
 export const MealTrainInvitation: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "You're invited: Meals for Remi & Max",
     from: '"Aunt Linda via Regibee" <notifications@regibee.com>',
@@ -615,7 +710,7 @@ export const EventChanged: Story = {
 
 // The day before, to everyone going, with what they signed up to bring.
 export const DayBeforeReminder: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Tomorrow: Friendsgiving Potluck",
     from: '"Glinda & Elphaba via Regibee" <notifications@regibee.com>',
@@ -631,7 +726,7 @@ export const DayBeforeReminder: Story = {
 };
 
 export const RegistryLinked: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Linda Upland linked your registry to Remi's Baby Shower",
     to: "max@example.com",
@@ -648,7 +743,7 @@ export const RegistryLinked: Story = {
 };
 
 export const CoHostInvite: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Linda Upland asked you to co-host Remi's Baby Shower",
     to: "jo@example.com",
@@ -663,7 +758,7 @@ export const CoHostInvite: Story = {
 // Sent to the person a shower is for when the host chose "Ask them to make
 // one" in the "What are you planning?" picker.
 export const ListRequest: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Linda Upland asked you to make a baby registry for Remi's Baby Shower",
     from: '"Linda Upland via Regibee" <notifications@regibee.com>',
@@ -682,6 +777,9 @@ export const ListRequest: Story = {
 // Sent to each person in a gift exchange when the host draws names. This one
 // has a Regibee wishlist and gift ideas. A mailed exchange adds the address.
 export const ExchangeAssignment: Story = {
+  parameters: leadsTo(
+    { to: "components-secretsantacard--regibee-wishlist-and-ideas", via: "See your Secret Santa page", kind: "email" },
+  ),
   args: {
     subject: "Your Secret Santa name for Holiday Gift Swap",
     from: '"Aunt Linda via Regibee" <notifications@regibee.com>',
@@ -703,7 +801,7 @@ export const ExchangeAssignment: Story = {
 
 // Names drawn a second time: this replaces the first email.
 export const ExchangeAssignmentRedraw: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "New Secret Santa name for Holiday Gift Swap",
     from: '"Aunt Linda via Regibee" <notifications@regibee.com>',
@@ -731,6 +829,10 @@ const sampleAuthLink =
   "https://example.supabase.co/auth/v1/verify?token=pkce_0a1b2c3d4e5f&type=signup&redirect_to=https://regibee.com/auth/callback";
 
 export const AuthConfirmSignup: Story = {
+  parameters: leadsTo(
+    { to: "components-dashboardhome--no-lists-yet", via: "Confirm email address", kind: "email" },
+    { to: "email-templates--welcome", via: "After confirming", kind: "email" },
+  ),
   args: {
     subject: AUTH_EMAILS.confirmation.subject,
     to: "max@example.com",
@@ -739,7 +841,7 @@ export const AuthConfirmSignup: Story = {
 };
 
 export const AuthResetPassword: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: AUTH_EMAILS.recovery.subject,
     to: "max@example.com",
@@ -750,6 +852,9 @@ export const AuthResetPassword: Story = {
 // ── Follows ──────────────────────────────────────────────────
 
 export const FollowRequest: Story = {
+  parameters: leadsTo(
+    { to: "components-followlists--with-everything", via: "Review request", kind: "email" },
+  ),
   args: {
     subject: "Grandma Dorothy wants to follow you on Regibee",
     to: "max@example.com",
@@ -763,7 +868,7 @@ export const FollowRequest: Story = {
 };
 
 export const FollowInvite: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Grandma Dorothy wants to follow you on Regibee",
     html: followInviteHtml({
@@ -793,7 +898,12 @@ const sampleBirthdays = [
 
 // Ten days before a followed person's birthday.
 export const BirthdayReminder: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo(
+      { to: "pages-public-registry-gift-giver-view--birthday-wishlist", via: "See Glinda Upland's wishlist", kind: "email" },
+    ),
+  },
   args: {
     subject: birthdayReminderSubject(sampleBirthdays.slice(0, 1), 10),
     to: "max@example.com",
@@ -854,7 +964,7 @@ export const EventCancelledWithNote: Story = {
 
 // A guest said yes after the event filled up, so they're on the waitlist.
 export const RsvpGuestWaitlisted: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "You're on the waitlist for Remi's Baby Shower",
     html: rsvpGuestConfirmationHtml({
@@ -900,6 +1010,22 @@ export const JoinRequestHost: Story = {
   },
 };
 
+// A guest on their own link asked for a new email, and the host approves it.
+export const EmailChangeHost: Story = {
+  args: {
+    subject: "Elphaba asked to change their email",
+    to: "linda@example.com",
+    html: emailChangeHostHtml({
+      hostName: "Linda",
+      guestName: "Elphaba",
+      oldEmail: "elphaba@shiz.edu",
+      newEmail: "elphaba.thropp@example.com",
+      eventTitle: "Remi's Baby Shower",
+      manageUrl: "https://regibee.com/dashboard/events/abc?tab=guests",
+    }),
+  },
+};
+
 // A host approved a request to join, so the person gets their own link.
 export const JoinRequestApproved: Story = {
   args: {
@@ -918,7 +1044,7 @@ export const JoinRequestApproved: Story = {
 
 // A host declined a request to join. It says nothing about the event's details.
 export const JoinRequestDeclined: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Your request to join Remi's Baby Shower",
     html: joinRequestDeclinedHtml({ guestName: "Madame Morrible", eventTitle: "Remi's Baby Shower" }),
@@ -942,7 +1068,7 @@ export const BuyerGiftRemoved: Story = {
 
 // The same, for a guest who had only reserved it.
 export const BuyerReservationRemoved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: '"Glass Baby Bottles, 4 Pack" was taken off Remi & Max\'s Baby Registry',
     html: giftRemovedBuyerHtml({
@@ -970,7 +1096,12 @@ export const Welcome: Story = {
 
 // To the person who asked to follow, once it's approved.
 export const FollowApproved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo(
+      { to: "pages-profile--followed", via: "See Glinda Upland's profile", kind: "email" },
+    ),
+  },
   args: {
     subject: "Glinda Upland approved your follow request",
     to: "dorothy@example.com",
@@ -1040,7 +1171,7 @@ export const OwnerThanksReminder: Story = {
 
 // A Secret Santa's reminder before the event, with their person's wishlist.
 export const ExchangeReminder: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Reminder: your Secret Santa gift for Holiday Gift Swap",
     from: '"Aunt Linda via Regibee" <notifications@regibee.com>',
@@ -1084,7 +1215,7 @@ export const ExchangeWishlistAdded: Story = {
 
 // Supabase sends this after a password changes.
 export const AuthPasswordChanged: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: AUTH_NOTIFICATIONS.password_changed.subject,
     html: AUTH_NOTIFICATIONS.password_changed.html(),

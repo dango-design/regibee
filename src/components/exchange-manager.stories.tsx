@@ -11,6 +11,7 @@ import {
   sampleExchangeExclusions,
   sampleExchangeGuests,
 } from "@/lib/event-sample-data";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 // The gift exchange panel on the host's event page. Like the page, each story
 // works out the status from the full guest list, then gives the panel the
@@ -46,6 +47,10 @@ type Story = StoryObj<typeof ExchangeManager>;
 
 /** Five people are in, Elphaba and Fiyero won't draw each other, and names aren't drawn yet. */
 export const BeforeTheDraw: Story = {
+  parameters: leadsTo(
+    { to: "components-exchangemanager--after-the-draw", via: "Draw names" },
+    { to: "email-templates--exchange-assignment", via: "Draw names", kind: "email" },
+  ),
   args: {
     exchange: sampleExchange,
     status: exchangeStatus(sampleExchangeGuests, sampleExchange),
@@ -56,6 +61,9 @@ export const BeforeTheDraw: Story = {
 
 /** Names are drawn. Doctor Dillamond has no email, so the host texts him his link. */
 export const AfterTheDraw: Story = {
+  parameters: leadsTo(
+    { to: "email-templates--exchange-assignment", via: "To each person taking part", kind: "email" },
+  ),
   args: {
     exchange: sampleDrawnExchange,
     status: exchangeStatus(sampleDrawnExchangeGuests, sampleDrawnExchange),
@@ -72,7 +80,7 @@ const boqRemoved: EventGuest[] = sampleDrawnExchangeGuests
 
 /** Someone left after the draw, so the panel asks the host to draw again. */
 export const DrawIsOutOfDate: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     exchange: sampleDrawnExchange,
     status: exchangeStatus(boqRemoved, sampleDrawnExchange),
@@ -97,7 +105,7 @@ export const EveryoneGivesEveryone: Story = {
 
 /** Gifts are mailed, and only givers see addresses. One guest still needs to add theirs. */
 export const EveryoneGivesEveryoneMailed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     ...EveryoneGivesEveryone.args,
     exchange: { ...sampleEveryoneExchange, mailed: true, address_audience: "givers" },
@@ -111,7 +119,7 @@ export const EveryoneGivesEveryoneMailed: Story = {
 };
 
 export const EveryoneGivesEveryonePhone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   ...EveryoneGivesEveryone,
   globals: { viewport: { value: "mobile1" } },
 };

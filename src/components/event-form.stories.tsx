@@ -4,10 +4,20 @@ import { EventForm } from "./event-form";
 import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries } from "@/lib/event-sample-data";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
+import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
 
 const registries = [
-  { id: SAMPLE_REGISTRY_ID, title: "Remi & Max's Baby Registry" },
-  { id: "00000000-0000-4000-8000-000000000003", title: "Max's Birthday Wishlist" },
+  {
+    id: SAMPLE_REGISTRY_ID,
+    title: "Remi & Max's Baby Registry",
+    look: { header: { color: "mint", pattern: "feet" }, kind: "Baby registry", icon: "baby", photoUrl: null },
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000003",
+    title: "Max's Birthday Wishlist",
+    look: { header: { color: "peach", pattern: "balloons" }, kind: "Birthday", icon: "cake", photoUrl: null },
+  },
 ];
 
 /**
@@ -42,6 +52,7 @@ const meta: Meta<typeof EventForm> = {
   },
   args: {
     registries,
+    hosts: sampleFormHosts,
     createAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     updateAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     setImageAction: fn(async () => ({ error: null })),
@@ -89,12 +100,13 @@ const openStep = async (canvasElement: HTMLElement, name: RegExp) => {
 
 /** The first step: what the event is. Picking an occasion moves on to its name. */
 export const NewEvent: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: newEvent,
 };
 
 /** Picking an occasion closes its step and puts the cursor in the name. */
 export const NewEventName: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -112,7 +124,7 @@ export const NewEventTimeAndPlace: Story = {
 
 /** "Plan an event" on a registry's page starts with that registry linked. */
 export const NewEventGifts: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { ...newEvent, startRegistryId: SAMPLE_REGISTRY_ID },
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /^\d?\s*Gifts(?! among)/);
@@ -125,6 +137,9 @@ export const NewEventGifts: Story = {
  * whose guests don't give each other gifts, like a baby shower, skip the step.
  */
 export const NewEventGiftExchange: Story = {
+  parameters: leadsTo(
+    { to: "components-eventguestmanager--kids-and-gift-exchange", via: "Create event" },
+  ),
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -139,7 +154,7 @@ export const NewEventGiftExchange: Story = {
 };
 
 export const NewEventInvitation: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => openStep(canvasElement, /Invitation/),
 };
@@ -148,6 +163,20 @@ export const NewEventInvitation: Story = {
 export const NewEventRsvps: Story = {
   args: newEvent,
   play: async ({ canvasElement }) => openStep(canvasElement, /RSVPs/),
+};
+
+/** People per RSVP offers 1 to 9, then No limit. */
+export const NewEventPeoplePerRsvp: Story = {
+  args: newEvent,
+  play: async ({ canvasElement }) => {
+    await openStep(canvasElement, /RSVPs/);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /People per RSVP/ }));
+    const list = within(document.body);
+    // The list fades in, so an option is in the page a moment before it's visible.
+    await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());
+    await expect(list.getByRole("option", { name: "9" })).toBeInTheDocument();
+    await expect(list.queryByRole("option", { name: "10" })).not.toBeInTheDocument();
+  },
 };
 
 /** Pressing Create with no name opens the name step and says what's missing. */
@@ -164,11 +193,11 @@ export const NewEventMissingName: Story = {
 
 /**
  * The whole flow: keep the baby shower, name it, add a start time and a
- * place, skip the invitation and gifts, and keep the RSVP settings. Every
+ * place, keep the invitation as it starts, skip gifts, and keep the RSVP settings. Every
  * step ends up closed with a summary, and the cursor is on Create.
  */
 export const NewEventAllStepsDone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -187,7 +216,8 @@ export const NewEventAllStepsDone: Story = {
     await userEvent.click(step(/Time and place/).getByRole("button", { name: "Continue" }));
 
     await waitFor(() => isOpen(canvasElement, /Invitation/));
-    await userEvent.click(step(/Invitation/).getByRole("button", { name: "Skip" }));
+    // It starts with the host on "Hosted by", so it isn't empty.
+    await userEvent.click(step(/Invitation/).getByRole("button", { name: "Continue" }));
     await waitFor(() => isOpen(canvasElement, /^\d?\s*Gifts(?! among)/));
     await userEvent.click(step(/^\d?\s*Gifts(?! among)/).getByRole("button", { name: "Skip" }));
     await waitFor(() => isOpen(canvasElement, /RSVPs/));
@@ -238,18 +268,55 @@ export const EditingWithPicture: Story = {
 };
 
 /**
+ * Once something changes, a Save button shows on the left under the
+ * sections, and stays in view as the page scrolls.
+ */
+export const EditingWithUnsavedChanges: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await expect(await canvas.findByText("Unsaved changes")).toBeVisible();
+  },
+};
+
+/**
+ * A link to another page, here Cancel, asks first while there are unsaved
+ * changes. Keep editing stays; Leave goes on to the page.
+ */
+export const LeavingWithUnsavedChanges: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await canvas.findByRole("region", { name: "Unsaved changes" });
+    await userEvent.click(canvas.getByRole("link", { name: "Cancel" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
+    await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: "Leave" })).toBeInTheDocument();
+    // Clicking Cancel scrolled the page to its end. Back at the top, the
+    // picture shows the dialog over the start of the page, not its last screen.
+    window.scrollTo(0, 0);
+    await settle();
+  },
+};
+
+/**
  * "Add your invitation" on the event's page links to #invitation. The page
  * opens there: Invitation is current in the navigation, and focus is on its
  * title, so Tab goes on to the upload button.
  */
 export const EditingFromAddYourInvitation: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries },
   beforeEach: withSectionInUrl("invitation"),
   play: async ({ canvas }) => {
     const nav = within(canvas.getByRole("navigation", { name: "Event sections" }));
-    await waitFor(() => expect(canvas.getByRole("heading", { name: "Invitation" })).toHaveFocus());
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Invitation", level: 2 })).toHaveFocus());
     await expect(nav.getByRole("link", { name: "Invitation" })).toHaveAttribute("aria-current", "location");
     await expect(nav.getByRole("link", { name: "Occasion and name" })).not.toHaveAttribute("aria-current");
     // The section starts just under the top bar, not hidden behind it.
@@ -257,7 +324,158 @@ export const EditingFromAddYourInvitation: Story = {
     await expect(top).toBeGreaterThanOrEqual(64);
     await expect(top).toBeLessThan(160);
     await userEvent.tab();
-    await expect(canvas.getByRole("button", { name: /Upload your invitation/ })).toHaveFocus();
+    await expect(canvas.getByRole("button", { name: "Design invitation" })).toHaveFocus();
+  },
+};
+
+// The countdown in the designer's preview counts from this day, so snapshots don't change from day to day.
+const today = "2026-03-01";
+
+/**
+ * The designer covers the screen, but the edit page under it is taller, and
+ * the story screenshots take the whole page. While a designer story shows,
+ * the page is one screen tall, so the picture is what a host sees.
+ */
+const oneScreenTall = () => {
+  // Clip the story's root. It needs position: relative too, or the form's
+  // hidden native inputs, placed against the whole page, still make the
+  // page taller than the screen.
+  const root = document.getElementById("storybook-root");
+  if (!root) return;
+  const was = root.style.cssText;
+  root.style.position = "relative";
+  root.style.height = "100dvh";
+  root.style.overflow = "hidden";
+  return () => {
+    root.style.cssText = was;
+  };
+};
+
+/** Opens the invitation designer from the Invitation section. */
+const openDesigner = async (canvasElement: HTMLElement) => {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: "Design invitation" }));
+  const designer = within(await within(document.body).findByRole("dialog", { name: "Invitation" }));
+  await settle();
+  return designer;
+};
+
+/**
+ * The invitation designer fills the screen: the controls on the left, and on
+ * the right the invitation as guests see it on a phone, with a sample guest.
+ * It opens on the designs, with the photo first. "Change anything" lists the
+ * invitation's parts, and the preview outlines the one that's open.
+ */
+export const DesigningTheInvitation: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES, disableSnapshot: false } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await expect(designer.getByRole("heading", { level: 1, name: sampleEvent.title })).toBeVisible();
+    await expect(designer.getByRole("heading", { name: /can you make it/ })).toBeVisible();
+    await expect(designer.getByRole("button", { name: /Add a photo/ })).toBeVisible();
+    await userEvent.click(designer.getByRole("button", { name: "Starry night" }));
+    await expect(designer.getByRole("button", { name: "Starry night" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(designer.getByRole("button", { name: /Change anything/ }));
+    await userEvent.click(designer.getByRole("button", { name: /^Title/ }));
+    const name = designer.getByRole("textbox", { name: /Event name/ });
+    fill(name, "Remi's Sprinkle");
+    await waitFor(() => expect(designer.getByRole("heading", { level: 1, name: "Remi's Sprinkle" })).toBeVisible());
+    await settle();
+  },
+};
+
+/** The preview's other switch shows the invitation as a computer's window does: the band on the left. */
+export const DesigningOnComputer: Story = {
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await userEvent.click(designer.getByRole("button", { name: "Computer" }));
+    await expect(designer.getByRole("button", { name: "Computer" })).toHaveAttribute("aria-pressed", "true");
+    await settle();
+  },
+};
+
+/** On a phone the designer shows the controls or the preview, with Edit and Preview at the top. */
+export const DesigningOnPhone: Story = {
+  parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await expect(designer.queryByRole("heading", { level: 1, name: sampleEvent.title })).toBeNull();
+    await userEvent.click(designer.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(designer.getByRole("heading", { level: 1, name: sampleEvent.title })).toBeVisible());
+    await settle();
+  },
+};
+
+/**
+ * The designer's X closes it and puts back the invitation as it was when it
+ * opened. After a change, it asks first.
+ */
+export const LeavingTheDesigner: Story = {
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    await userEvent.click(designer.getByRole("button", { name: "Starry night" }));
+    await userEvent.click(designer.getByRole("button", { name: "Close without saving" }));
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
+    // The dialog fades in, so its buttons aren't visible yet. settle() waits for it.
+    await expect(ask.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
+    await expect(ask.getByRole("button", { name: "Leave" })).toBeInTheDocument();
+    await settle();
+  },
+};
+
+/**
+ * "Hosted by" names a co-host, someone helping in person and the host who
+ * made the event, in the order they read. The invitation's preview shows
+ * the line with links.
+ */
+export const EditingHostedBy: Story = {
+  // On a computer, so the Save bar, which sticks to the bottom of a phone's
+  // screen, doesn't land on the field in the full-page picture. The field's
+  // phone layout is HostedByField's On Phone story.
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: {
+    eventId: sampleEvent.id,
+    initial: { ...sampleEvent, hosted_by: "Dana, Ben & Sandra", hosts_shown: sampleShownHosts },
+    linkedRegistries,
+  },
+  play: async ({ canvas }) => {
+    const group = within(canvas.getByRole("group", { name: "Hosted by (optional)" }));
+    await expect(group.getByRole("textbox", { name: "Name shown for Dana Reyes" })).toHaveValue("Dana");
+    await expect(group.getByRole("textbox", { name: "Name" })).toHaveValue("Ben");
+    // Everyone who hosts is on the line, so the only button adds someone else.
+    await expect(group.getByRole("button", { name: "Someone else" })).toBeInTheDocument();
+    await expect(group.queryByRole("button", { name: /Sandra Okafor/ })).toBeNull();
+  },
+};
+
+/**
+ * The occasion is rarely changed, so the edit page shows it as text. A click
+ * opens the occasions in their groups, and picking one closes the list.
+ */
+export const EditingOccasion: Story = {
+  parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Occasion/ }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(dialog.getByRole("radio", { name: "Baby shower" })).toHaveAttribute("aria-checked", "true");
+    await expect(dialog.getByText("Get-togethers & more")).toBeInTheDocument();
+    await settle();
   },
 };
 
@@ -330,7 +548,7 @@ export const EditingEveryoneMailed: Story = {
 
 /** A wedding asks each person's meal, the names of plus-ones, and any dietary needs. */
 export const EditingWeddingQuestions: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   args: {
     eventId: sampleEvent.id,
     initial: {
@@ -346,7 +564,7 @@ export const EditingWeddingQuestions: Story = {
 
 /** Saving a new place asks afterward whether to email guests, and whom. */
 export const ChangingThePlace: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   args: {
     eventId: sampleEvent.id,
     initial: { ...sampleEvent, image_url: null },
@@ -374,8 +592,12 @@ export const ChangingThePlace: Story = {
     fireEvent.change(canvas.getByRole("combobox", { name: /^Place/ }), {
       target: { value: "Grandma Jo's garden, in the back" },
     });
-    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    // The Save button that shows on the left once something changed.
+    const unsaved = within(await canvas.findByRole("region", { name: "Unsaved changes" }));
+    await userEvent.click(unsaved.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(args.updateAction).toHaveBeenCalled());
+    // Saved, so it goes while the page asks whether to tell guests.
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument());
     const sent = (args.updateAction as ReturnType<typeof fn>).mock.calls[0][1] as FormData;
     await expect(sent.get("notifyGuests")).toBe("ask");
     const body = within(document.body);

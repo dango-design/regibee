@@ -1,47 +1,51 @@
 // Who sees a list on its owner's profile: nobody, friends, followers or
 // everyone, as the website's ProfileListingField asks it
-// (src/components/profile-listing-field.tsx). Only a public list can show to
-// everyone, and a private list can't be on a profile.
+// (src/components/profile-listing-field.tsx). It's one row, "On your
+// profile", with the choice's icon and label, that opens the choices in a
+// sheet (AudienceButton). Only a public list can show to everyone, and a
+// private list can't be on a profile.
+//
+// The file and component keep their old name, from when the choices were a
+// row of chips, so the screens that use them didn't need to change.
 
 import {
-  PROFILE_AUDIENCE,
-  PROFILE_AUDIENCE_LINK_NOTE,
-  clampProfileAudience,
-  profileAudienceChoices,
-  type ListVisibility,
-  type ProfileAudience,
-} from "@shared/list-access";
+  profileAudienceButtonLabel,
+  profileAudienceNote,
+  profileAudienceOptions,
+  profileAudienceTitle,
+} from "@shared/audience-icons";
+import { clampProfileAudience, type ListVisibility, type ProfileAudience } from "@shared/list-access";
 import { View } from "react-native";
 
-import { Chip, Text } from "@/components/ui";
+import { AudienceButton, type AudienceChange } from "@/components/audience-button";
+import { Text } from "@/components/ui";
 import { spacing } from "@/lib/theme";
-
-/** What it says under the choice, or "" for nothing. The website's profileAudienceHint says the same. */
-export function profileAudienceHint(audience: ProfileAudience, hasShippingAddress = false): string {
-  return [
-    PROFILE_AUDIENCE[audience].description,
-    audience === "friends" || audience === "followers" ? PROFILE_AUDIENCE_LINK_NOTE : "",
-    audience !== "hidden" && hasShippingAddress ? "Anyone who reserves a gift can see your shipping address." : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
 
 export function ProfileAudienceChips({
   visibility,
   value,
   onValueChange,
   hasShippingAddress = false,
-  label = "Who sees it on your profile",
+  label = "On your profile",
+  detail,
+  listTitle = null,
   disabled = false,
 }: {
   visibility: ListVisibility;
   /** The owner's choice. Shown as the nearest one this kind of list allows. */
   value: ProfileAudience;
-  onValueChange: (value: ProfileAudience) => void;
+  /**
+   * Return a promise to save straight away: the row shows "Saved" when it
+   * resolves, or the error it throws. Return nothing when a Save saves it.
+   */
+  onValueChange: AudienceChange<ProfileAudience>;
   hasShippingAddress?: boolean;
-  /** Null leaves the heading out, for a row that already has one. */
+  /** The row's words on the left. Null keeps the default. */
   label?: string | null;
+  /** A second line under the label. */
+  detail?: string;
+  /** The list's name, for the sheet's title. */
+  listTitle?: string | null;
   disabled?: boolean;
 }) {
   if (visibility === "private") {
@@ -52,31 +56,19 @@ export function ProfileAudienceChips({
     );
   }
   const shown = clampProfileAudience(value, visibility);
-  const hint = profileAudienceHint(shown, hasShippingAddress);
   return (
-    <View style={{ gap: spacing.sm }}>
-      {label ? (
-        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-          {label}
-        </Text>
-      ) : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        {profileAudienceChoices(visibility).map((choice) => (
-          <Chip
-            key={choice}
-            label={PROFILE_AUDIENCE[choice].label}
-            selected={shown === choice}
-            onPress={() => {
-              if (!disabled) onValueChange(choice);
-            }}
-          />
-        ))}
-      </View>
-      {hint ? (
-        <Text variant="footnote" tone="tertiary">
-          {hint}
-        </Text>
-      ) : null}
+    // The row reaches the card's edges, like the rows around it.
+    <View style={{ marginHorizontal: -spacing.lg }}>
+      <AudienceButton<ProfileAudience>
+        row={{ label: label ?? "On your profile", detail }}
+        value={shown}
+        options={profileAudienceOptions(visibility)}
+        title={profileAudienceTitle(listTitle)}
+        accessibilityLabel={profileAudienceButtonLabel(listTitle, shown)}
+        note={profileAudienceNote(hasShippingAddress)}
+        onChange={onValueChange}
+        disabled={disabled}
+      />
     </View>
   );
 }

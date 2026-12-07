@@ -12,7 +12,7 @@ async function guestsOf(eventId: string) {
 }
 
 async function openEvent(page: Page, eventId: string) {
-  await page.goto(`/dashboard/events/${eventId}`);
+  await page.goto(`/dashboard/events/${eventId}?tab=guests`);
   await expect(page.getByRole("heading", { name: "Add guests" })).toBeVisible();
 }
 
@@ -54,9 +54,11 @@ test("a guest list saved as a group fills an event and runs next year's exchange
   await page.request.get("/dashboard/groups/00000000-0000-4000-8000-000000000000");
   await openEvent(page, lastYear.id);
   // A click before React takes over the page does nothing.
-  const saveAsGroup = page.getByRole("button", { name: "Save as a group" });
-  await waitForReact(saveAsGroup);
-  await saveAsGroup.click();
+  // "Save as a group" is in the guest list's "…" menu.
+  const guestListMenu = page.getByRole("button", { name: "More guest list actions" });
+  await waitForReact(guestListMenu);
+  await guestListMenu.click();
+  await page.getByRole("menuitem", { name: "Save as a group" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Group name").fill("The Chens");
   await dialog.getByRole("button", { name: "Save group" }).click();
@@ -114,7 +116,7 @@ test("a guest list saved as a group fills an event and runs next year's exchange
 
   // Everyone joins, the host draws, and nobody gets last year's person.
   await db.from("event_guests").update({ in_exchange: true }).eq("event_id", thisYearId);
-  await page.reload();
+  await page.goto(`/dashboard/events/${thisYearId}?tab=exchange`);
   const drawNames = page.getByRole("button", { name: "Draw names" });
   await waitForReact(drawNames);
   await drawNames.click();
@@ -184,8 +186,8 @@ test("a private wishlist shared with a group shows to its members only", async (
   await rosePage.goto(`/dashboard/registry/${registry.id}/settings`);
   const familyBox = rosePage.getByRole("checkbox", { name: /The Chens/ });
   await waitForReact(familyBox);
+  // Ticking the box saves it.
   await familyBox.click({ force: true });
-  await rosePage.getByRole("button", { name: "Save groups" }).click();
   await expect.poll(async () => (await db.from("registry_groups").select("group_id").eq("registry_id", registry.id)).data).toEqual([
     { group_id: family!.id },
   ]);
@@ -215,4 +217,180 @@ test("a private wishlist shared with a group shows to its members only", async (
   await expect(zedPage.getByText("Rose Chen").first()).toBeVisible();
   await expect(zedPage.getByText(registry.title)).toHaveCount(0);
   await zedContext.close();
+});
+
+test("a family saved as a group keeps each person's own email for the next event", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const id = uniqueId();
+  const garcias = uniqueEmail("garcias");
+  const luis = uniqueEmail("luis");
+  const { data: supper } = await db
+    .from("events")
+    .insert({ owner_id: host.id, slug: `e2e-family-group-${id}`, event_type: "other", title: `Supper ${id}` })
+    .select("id")
+    .single();
+  const { data: family, error } = await db
+    .from("event_guests")
+    .insert({
+      event_id: supper!.id,
+      name: "Maria & Luis Garcia",
+      email: garcias,
+      token: `t-${uniqueId()}`,
+      members: [
+        { id: "m1", name: "Maria Garcia" },
+        { id: "m2", name: "Luis Garcia" },
+        { id: "m3", name: "Sofia Garcia", kid: true },
+      ],
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  // Luis has his own email (src/lib/family-emails.ts).
+  await db.from("event_guest_emails").insert({ event_id: supper!.id, guest_id: family!.id, member_id: "m2", email: luis });
+
+  // The host saves the guest list as a group.
+  await signIn(page, host);
+  await page.request.get("/dashboard/groups/00000000-0000-4000-8000-000000000000");
+  await openEvent(page, supper!.id);
+  const guestListMenu = page.getByRole("button", { name: "More guest list actions" });
+  await waitForReact(guestListMenu);
+  await guestListMenu.click();
+  await page.getByRole("menuitem", { name: "Save as a group" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Group name").fill(`The Garcias ${id}`);
+  await dialog.getByRole("button", { name: "Save group" }).click();
+  await page.waitForURL(/\/dashboard\/groups\//);
+  const groupId = page.url().split("/dashboard/groups/")[1];
+
+  // The group's page shows the family's people and Luis's own email.
+  await expect(page.getByText("Maria, Luis, Sofia (kid)")).toBeVisible();
+  await expect(page.getByText(`Luis: ${luis}`)).toBeVisible();
+  // His address is kept apart from the family's people.
+  const { data: saved } = await db.from("group_members").select("id, members").eq("group_id", groupId).single();
+  expect(saved?.members).toEqual([
+    { id: "m1", name: "Maria Garcia" },
+    { id: "m2", name: "Luis Garcia" },
+    { id: "m3", name: "Sofia Garcia", kid: true },
+  ]);
+  const { data: kept } = await db.from("group_member_emails").select("group_member_id, member_id, email").eq("group_id", groupId);
+  expect(kept).toEqual([{ group_member_id: saved!.id, member_id: "m2", email: luis }]);
+
+  // Next year's supper invites the group, and Luis's email comes back.
+  const { data: nextSupper } = await db
+    .from("events")
+    .insert({ owner_id: host.id, slug: `e2e-family-group-next-${id}`, event_type: "other", title: `Supper again ${id}` })
+    .select("id")
+    .single();
+  await openEvent(page, nextSupper!.id);
+  await chooseOption(page, "Invite a group", `The Garcias ${id} (1 person)`);
+  await expect(page.getByText("Added 1 guest", { exact: true })).toBeVisible();
+  const { data: invited } = await db.from("event_guests").select("id, members").eq("event_id", nextSupper!.id).single();
+  expect(invited?.members).toEqual(saved?.members);
+  const { data: copies } = await db.from("event_guest_emails").select("member_id, email").eq("guest_id", invited!.id);
+  expect(copies).toEqual([{ member_id: "m2", email: luis }]);
+  await expect(page.getByText(`${garcias} +1 email`)).toBeVisible();
+});
+
+test("a host adds a family to a group, edits it, and adds guests from an event", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const id = uniqueId();
+  const chens = uniqueEmail("chens");
+  const ben = uniqueEmail("ben");
+  const garcias = uniqueEmail("garcias");
+  const luis = uniqueEmail("luis");
+  const { data: group, error: groupError } = await db
+    .from("groups")
+    .insert({ owner_id: host.id, name: `Extended family ${id}` })
+    .select("id")
+    .single();
+  if (groupError) throw groupError;
+  await db.from("group_members").insert({ group_id: group.id, name: "Grandma Rose", email: null });
+
+  // "Add a family" on the group's page: the Chens, with Ben's own email.
+  await signIn(page, host);
+  await page.goto(`/dashboard/groups/${group.id}`);
+  const addFamily = page.getByRole("button", { name: "Add a family" });
+  await waitForReact(addFamily);
+  await addFamily.click();
+  await page.getByRole("textbox", { name: "Email (optional)" }).fill(chens);
+  await page.getByRole("textbox", { name: "Person 1 name" }).fill("Ann Chen");
+  await page.getByRole("textbox", { name: "Person 2 name" }).fill("Ben Chen");
+  await page.getByRole("textbox", { name: "Person 2 email" }).fill(ben);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Ann, Ben", { exact: true })).toBeVisible();
+  const { data: added } = await db.from("group_members").select("id, name, email, members").eq("group_id", group.id).eq("email", chens).single();
+  expect(added).toMatchObject({
+    name: "Ann & Ben Chen",
+    members: [
+      { id: "m1", name: "Ann Chen" },
+      { id: "m2", name: "Ben Chen" },
+    ],
+  });
+  const emailsOf = async (memberId: string) =>
+    (await db.from("group_member_emails").select("member_id, email").eq("group_member_id", memberId)).data;
+  expect(await emailsOf(added!.id)).toEqual([{ member_id: "m2", email: ben }]);
+
+  // Their kid joins the family, from the family's Edit.
+  await page.getByRole("button", { name: "More actions for Ann & Ben Chen" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add a kid" }).click();
+  await dialog.getByRole("textbox", { name: "Person 3 name" }).fill("Lily Chen");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Ann, Ben, Lily (kid)", { exact: true })).toBeVisible();
+  const { data: edited } = await db.from("group_members").select("members").eq("id", added!.id).single();
+  expect(edited?.members).toEqual([
+    { id: "m1", name: "Ann Chen" },
+    { id: "m2", name: "Ben Chen" },
+    { id: "m3", name: "Lily Chen", kid: true },
+  ]);
+  expect(await emailsOf(added!.id)).toEqual([{ member_id: "m2", email: ben }]);
+
+  // At a party, the host adds two of its guests to the group: a family, with
+  // Luis's own email, and Oz.
+  const { data: party } = await db
+    .from("events")
+    .insert({ owner_id: host.id, slug: `e2e-add-to-group-${id}`, event_type: "other", title: `Party ${id}` })
+    .select("id")
+    .single();
+  const { data: family, error } = await db
+    .from("event_guests")
+    .insert({
+      event_id: party!.id,
+      name: "Maria & Luis Garcia",
+      email: garcias,
+      token: `t-${uniqueId()}`,
+      members: [
+        { id: "m1", name: "Maria Garcia" },
+        { id: "m2", name: "Luis Garcia" },
+      ],
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  await db.from("event_guests").insert({ event_id: party!.id, name: "Oz", email: null, token: `t-${uniqueId()}` });
+  await db.from("event_guest_emails").insert({ event_id: party!.id, guest_id: family!.id, member_id: "m2", email: luis });
+
+  await openEvent(page, party!.id);
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  await waitForReact(select);
+  await select.click();
+  await page.getByRole("button", { name: "Select all 2" }).click();
+  await page.getByRole("button", { name: "Add to a group" }).click();
+  const addDialog = page.getByRole("dialog");
+  // The host's only group is chosen.
+  await addDialog.getByRole("button", { name: "Add 2 guests" }).click();
+  await expect(page.getByText(`Added 2 to “Extended family ${id}”`)).toBeVisible();
+
+  const { data: members } = await db.from("group_members").select("id, name, members").eq("group_id", group.id);
+  expect(members?.map((m) => m.name).sort()).toEqual(["Ann & Ben Chen", "Grandma Rose", "Maria & Luis Garcia", "Oz"]);
+  const garciaRow = members!.find((m) => m.name === "Maria & Luis Garcia")!;
+  expect(garciaRow.members).toEqual([
+    { id: "m1", name: "Maria Garcia" },
+    { id: "m2", name: "Luis Garcia" },
+  ]);
+  expect(await emailsOf(garciaRow.id)).toEqual([{ member_id: "m2", email: luis }]);
+  // The party doesn't become the group's event: only some of its guests are in it.
+  const { data: partyRow } = await db.from("events").select("group_id").eq("id", party!.id).single();
+  expect(partyRow?.group_id).toBeNull();
 });

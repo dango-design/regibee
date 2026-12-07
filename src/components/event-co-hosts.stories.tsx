@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { EventCoHosts } from "./event-co-hosts";
 import { sampleEvent } from "@/lib/event-sample-data";
+import { PHONE_MODES } from "@/stories/viewports";
 
 // The Hosts card in the side column of the host's event page.
 
@@ -52,21 +53,31 @@ export const OwnerViewing: Story = {
   },
 };
 
-/** The role picker beside the invite field, open, with "Can view" about to be chosen. */
-export const ChoosingARole: Story = {
+/** On a phone: the hosts, then inviting one, with the role first. */
+export const Phone: Story = {
   args: OwnerViewing.args,
-  play: async ({ canvasElement }) => {
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+};
+
+/** Inviting someone who can only view: the role first, then their email, then Send invite. */
+export const ChoosingARole: Story = {
+  args: { ...OwnerViewing.args, actions: { invite: fn(async () => ({ error: null })) } },
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: /What co-hosts you invite can do/ }));
-    const body = within(canvasElement.ownerDocument.body);
-    // The list fades in, so wait until it shows.
-    await waitFor(() => expect(body.getByRole("option", { name: "Can view" })).toBeVisible());
+    const roles = canvas.getByRole("radiogroup", { name: "What co-hosts you invite can do" });
+    await expect(within(roles).getByRole("radio", { name: "Can edit" })).toBeChecked();
+    await userEvent.click(within(roles).getByRole("radio", { name: "Can view" }));
+    await expect(within(roles).getByRole("radio", { name: "Can view" })).toBeChecked();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Email" }), "dorothy@example.com");
+    await userEvent.click(canvas.getByRole("button", { name: "Send invite" }));
+    await expect(args.actions?.invite).toHaveBeenCalledWith(expect.any(String), "dorothy@example.com", "view");
   },
 };
 
 /** The owner's "…" menu on a co-host who can edit: view only, make owner, remove. */
 export const CoHostMenu: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: OwnerViewing.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -91,7 +102,7 @@ export const HandingOff: Story = {
 
 /** The venue can only view: it sees the hosts and can leave, with nothing to invite. */
 export const ViewOnlyCoHost: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     viewerId: "user-venue",
     hosts,

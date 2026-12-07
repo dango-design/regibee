@@ -9,6 +9,8 @@ import type {
   ListPageMissingDetails,
   ListPageSuggestion,
 } from "@shared/list-page-types";
+import type { GiftProfile } from "@shared/gift-profile";
+import type { PickableList } from "@shared/list-look";
 import type { SetupStep } from "@shared/list-setup";
 import type { ListOccasion } from "@shared/occasions";
 import type { RetailerRegistry, StoreId } from "@shared/retailers";
@@ -224,9 +226,18 @@ export interface RegistryDetail {
    * The owner's lists, to add an item to or move it to. Empty for
    * co-managers, who can't do either.
    */
-  ownerLists: { id: string; title: string }[];
+  ownerLists: PickableList[];
   /** Items with a store link and no photo or price, which the app can read again. */
   missingDetails: ListPageMissingDetails[];
+  /**
+   * What guests see at the top of the list, so managers see it too: the
+   * parts of the gift profile this viewer may see (null for a baby registry),
+   * whose it is, and the owner's name that signs the note while the list is
+   * on their profile.
+   */
+  giftProfile: GiftProfile | null;
+  giftProfileName: string;
+  noteFrom: string | null;
   /** Items whose filled-in details nobody has reviewed yet. */
   detailReview: ListPageDetailReview[];
 }

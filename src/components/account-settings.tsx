@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
   SECTION_NAV_GRID,
   SECTION_SCROLL_MARGIN,
@@ -12,9 +12,11 @@ import {
   type PageSection,
 } from "@/components/section-nav";
 import { Button } from "@/components/ui/button";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
-import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { SavedStatus, useSavedFlash } from "@/components/saved-status";
+import { SettingCheckbox } from "@/components/setting-checkbox";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { DeleteAccountCard } from "@/components/delete-account-card";
 import { FollowLists } from "@/components/follow-lists";
@@ -23,9 +25,10 @@ import { BirthdayEmailsSetting } from "@/components/birthday-emails-setting";
 import { GiftEmailsSetting } from "@/components/gift-emails-setting";
 import type { GiftEmails } from "@/lib/gift-emails";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
-import { profileAudienceHint } from "@/components/profile-listing-field";
-import { SelectField } from "@/components/base/select/select-field";
+import { AudienceButton } from "@/components/audience-button";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { ReadOnly } from "@/components/read-only";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { saveProfile, setProfilePhoto, setRegistryProfileAudience } from "@/lib/actions/profile";
 import { setProfileListOrder } from "@/lib/actions/list-order";
 import { ListOrderEditor, type SaveListOrder } from "@/components/list-order-editor";
@@ -33,14 +36,8 @@ import { saveGiftProfile } from "@/lib/actions/gift-profile";
 import { MAX_PUBLIC_NOTE_LENGTH, type GiftProfile } from "@/lib/gift-profile";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { occasionLabel } from "@/lib/registry-copy";
-import {
-  LIST_ACCESS,
-  PROFILE_AUDIENCE,
-  listVisibility,
-  profileAudience,
-  profileAudienceChoices,
-  type ProfileAudience,
-} from "@/lib/list-access";
+import { profileAudienceButtonLabel, profileAudienceNote, profileAudienceOptions, profileAudienceTitle } from "@/lib/audience-icons";
+import { LIST_ACCESS, listVisibility, profileAudience, type ProfileAudience } from "@/lib/list-access";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { uploadProfilePhoto } from "@/lib/upload-profile-photo";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
@@ -72,23 +69,6 @@ function RegistryListingRow({
   audience: ProfileAudience;
   setAudience: (audience: ProfileAudience) => void;
 }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const hint = profileAudienceHint(audience, registry.has_shipping_address);
-
-  const handleChange = async (next: ProfileAudience) => {
-    const before = audience;
-    setAudience(next);
-    setSaving(true);
-    setError("");
-    const result = await action(registry.id, next);
-    if (result?.error) {
-      setAudience(before);
-      setError(result.error);
-    }
-    setSaving(false);
-  };
-
   const visibility = listVisibility(registry);
   if (visibility === "private") {
     return (
@@ -100,28 +80,28 @@ function RegistryListingRow({
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 text-sm">
-          <p className="font-medium text-secondary">{registry.title}</p>
-          <p className="text-tertiary">
-            {occasionLabel(registry.registry_type, registry.event_type)} · {LIST_ACCESS[visibility].short}
-          </p>
-        </div>
-        <SelectField
-          aria-label={`Who sees ${registry.title} on your profile`}
-          className="w-40 shrink-0"
-          value={audience}
-          disabled={saving}
-          onChange={(value) => handleChange(value as ProfileAudience)}
-          options={profileAudienceChoices(visibility).map((value) => ({
-            value,
-            label: PROFILE_AUDIENCE[value].label,
-          }))}
-        />
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0 text-sm">
+        <p className="font-medium text-secondary">{registry.title}</p>
+        <p className="text-tertiary">
+          {occasionLabel(registry.registry_type, registry.event_type)} · {LIST_ACCESS[visibility].short}
+        </p>
       </div>
-      {hint && <p className="mt-1 text-sm text-tertiary">{hint}</p>}
-      {error && <p className="mt-1 text-sm text-error-primary">{error}</p>}
+      <AudienceButton<ProfileAudience>
+        showLabel
+        value={audience}
+        options={profileAudienceOptions(visibility)}
+        title={profileAudienceTitle(registry.title)}
+        ariaLabel={profileAudienceButtonLabel(registry.title, audience)}
+        note={profileAudienceNote(registry.has_shipping_address)}
+        onChange={async (next) => {
+          const before = audience;
+          setAudience(next);
+          const result = await action(registry.id, next);
+          if (result?.error) setAudience(before);
+          return result;
+        }}
+      />
     </div>
   );
 }
@@ -175,7 +155,7 @@ function ProfileRegistries({
         <CardDescription>
           {reordering
             ? "The order people see on your profile."
-            : "Choose who sees each one on your profile. Friends are people you follow who follow you back."}
+            : "Who sees each list on your profile. Anyone with a list's link can still open it."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -229,6 +209,7 @@ export function AccountSettings({
   giftEmailsAction,
   deleteAccountActions,
   basePath = "",
+  readOnly,
 }: {
   profile: {
     public_id: string;
@@ -274,18 +255,24 @@ export function AccountSettings({
   deleteAccountActions?: React.ComponentProps<typeof DeleteAccountCard>;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
+  /**
+   * For the support pages: every button and field shows but can't be used,
+   * and the way back to the dashboard is left out. The section links stay.
+   */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [savedName, setSavedName] = useState(profile.full_name);
   const [photoUrl, setPhotoUrl] = useState(profile.avatar_url ?? null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [confirmingPhoto, setConfirmingPhoto] = useState(false);
+  const [photoSaved, flashPhotoSaved] = useSavedFlash();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const [discoverable, setDiscoverable] = useState(Boolean(profile.discoverable));
-  const [findableByEmail, setFindableByEmail] = useState(Boolean(profile.findable_by_email));
-  const [emailRequests, setEmailRequests] = useState(profile.email_follow_requests ?? true);
+  // The name or note was changed and not saved yet.
+  const [profileDirty, setProfileDirty] = useState(false);
   // Follow requests waiting and people blocked, as they change on the page.
   const [followCounts, setFollowCounts] = useState({
     requests: follows?.requests.length ?? 0,
@@ -308,6 +295,7 @@ export function AccountSettings({
     }
     setPhotoError(null);
     setPhotoUrl(url);
+    flashPhotoSaved();
     // The menu at the top of the page shows it too.
     router.refresh();
   };
@@ -321,10 +309,24 @@ export function AccountSettings({
       setError(result.error);
     } else {
       setSavedName(((formData.get("fullName") as string) || "").trim());
+      setProfileDirty(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     }
     setSaving(false);
+  };
+
+  // The gift profile keeps its own text, and says when it has changes.
+  const [giftProfileUnsaved, setGiftProfileUnsaved] = useState(false);
+  // Leaving with an unsaved name, note or gift profile asks first: by a link,
+  // the Back button, a reload or closing the tab.
+  const { warning: leaveWarning } = useUnsavedChangesWarning(!readOnly && (profileDirty || giftProfileUnsaved));
+
+  // One switch, saved on its own. saveProfile leaves out what isn't sent.
+  const saveSwitch = (field: "discoverable" | "findableByEmail" | "emailFollowRequests", on: boolean) => {
+    const formData = new FormData();
+    formData.set(field, on ? "true" : "false");
+    return saveAction(formData);
   };
 
   // The page's sections, in order. Their ids are on the cards below, and
@@ -349,18 +351,20 @@ export function AccountSettings({
   return (
     <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
       <div className="flex items-center gap-2 mb-6">
-        <Button variant="ghost" size="sm" asChild>
-          <Link href={`${basePath}/dashboard`} aria-label="Back to dashboard">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
+        {!readOnly && (
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`${basePath}/dashboard`} aria-label="Back to dashboard">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+        )}
         <h1 className="text-2xl font-bold">Account</h1>
       </div>
 
       <div className={SECTION_NAV_GRID}>
         <SectionNav sections={sections} label="Account sections" aliases={RENAMED_SECTIONS} />
 
-        <div className="space-y-6">
+        <ReadOnly on={readOnly} className="space-y-6">
           <Card id="profile" className={SECTION_SCROLL_MARGIN}>
             <CardHeader>
               <SectionTitle sectionId="profile">Your profile</SectionTitle>
@@ -391,27 +395,38 @@ export function AccountSettings({
                         variant="ghost"
                         className="h-10"
                         disabled={removingPhoto}
-                        onClick={async () => {
-                          setRemovingPhoto(true);
-                          await savePhoto(null);
-                          setRemovingPhoto(false);
-                        }}
+                        onClick={() => setConfirmingPhoto(true)}
                       >
-                        {removingPhoto ? "Removing..." : "Remove"}
+                        Remove
                       </Button>
                     )}
+                    <ConfirmActionDialog
+                      open={confirmingPhoto}
+                      onOpenChange={setConfirmingPhoto}
+                      title="Remove your photo?"
+                      description="Your initials show instead."
+                      confirmLabel="Remove photo"
+                      working={removingPhoto}
+                      onConfirm={async () => {
+                        setRemovingPhoto(true);
+                        await savePhoto(null);
+                        setRemovingPhoto(false);
+                        setConfirmingPhoto(false);
+                      }}
+                    />
+                    <SavedStatus show={photoSaved} />
                   </div>
                   {photoError && <p className="text-xs text-error-primary">{photoError}</p>}
                 </div>
               </div>
 
-              {/* onSubmit, not action: React resets a form after its action runs, which
-                  would put the checkboxes back. */}
+              {/* onSubmit, not action: React resets a form after its action runs. */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSave(new FormData(e.currentTarget));
                 }}
+                onInput={() => setProfileDirty(true)}
                 className="space-y-4"
               >
                 <Input
@@ -430,38 +445,34 @@ export function AccountSettings({
                   maxLength={MAX_PUBLIC_NOTE_LENGTH}
                   rows={3}
                 />
-                <input type="hidden" name="discoverable" value={discoverable ? "true" : "false"} />
-                <Checkbox
-                  isSelected={discoverable}
-                  onChange={setDiscoverable}
-                  label="Show me in people search"
-                />
-                <input type="hidden" name="findableByEmail" value={findableByEmail ? "true" : "false"} />
-                <Checkbox
-                  isSelected={findableByEmail}
-                  onChange={setFindableByEmail}
-                  label="Let people find me by my email address"
-                  hint="Only by your whole address. Your email is never shown."
-                />
-                <input type="hidden" name="emailFollowRequests" value={emailRequests ? "true" : "false"} />
-                <Checkbox
-                  isSelected={emailRequests}
-                  onChange={setEmailRequests}
-                  label="Email me when someone asks to follow me"
-                />
                 {error && <p className="text-sm text-error-primary">{error}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="submit" disabled={saving}>
                     {saving ? "Saving..." : "Save"}
                   </Button>
-                  {saved && (
-                    <span className="inline-flex items-center gap-1 text-sm text-tertiary">
-                      <Check className="h-4 w-4" />
-                      Saved
-                    </span>
-                  )}
+                  <SavedStatus show={saved} />
                 </div>
               </form>
+
+              {/* Each saves as soon as it changes, apart from the name and note. */}
+              <div className="mt-6 space-y-4 border-t border-secondary pt-4">
+                <SettingCheckbox
+                  initial={Boolean(profile.discoverable)}
+                  label="Show me in people search"
+                  save={(on) => saveSwitch("discoverable", on)}
+                />
+                <SettingCheckbox
+                  initial={Boolean(profile.findable_by_email)}
+                  label="Let people find me by my email address"
+                  hint="Only by your whole address. Your email is never shown."
+                  save={(on) => saveSwitch("findableByEmail", on)}
+                />
+                <SettingCheckbox
+                  initial={profile.email_follow_requests ?? true}
+                  label="Email me when someone asks to follow me"
+                  save={(on) => saveSwitch("emailFollowRequests", on)}
+                />
+              </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-secondary pt-4">
                 <CopyLinkButton path={link} />
@@ -476,12 +487,9 @@ export function AccountSettings({
             <Card id="gift-profile" className={SECTION_SCROLL_MARGIN}>
               <CardHeader>
                 <SectionTitle sectionId="gift-profile">Gift profile</SectionTitle>
-                <CardDescription>
-                  Choose who sees each part. To tell everyone something, use the public note in Your profile.
-                </CardDescription>
               </CardHeader>
               <CardContent>
-                <GiftProfileForm initial={giftProfile} onSave={giftProfileAction} />
+                <GiftProfileForm initial={giftProfile} onSave={giftProfileAction} onUnsavedChange={setGiftProfileUnsaved} />
               </CardContent>
             </Card>
           )}
@@ -528,8 +536,9 @@ export function AccountSettings({
           <ProfileRegistries registries={registries} listAction={listAction} orderAction={profileOrderAction} />
 
           <DeleteAccountCard {...deleteAccountActions} />
-        </div>
+        </ReadOnly>
       </div>
+      {leaveWarning}
     </div>
   );
 }

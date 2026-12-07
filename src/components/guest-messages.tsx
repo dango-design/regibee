@@ -12,6 +12,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { ReadOnly } from "@/components/read-only";
 import { deleteEventUpdate, editEventUpdate, sendEventMessage } from "@/lib/actions/event-messages";
 import {
   MAX_MESSAGE_BODY_LENGTH,
@@ -24,6 +25,7 @@ import {
   type MessageAudience,
 } from "@/lib/event-updates";
 import { sortTags, type GuestTag } from "@/lib/guest-tags";
+import { stoppedNotice } from "@/lib/email-bounces";
 
 export type SendMessageAction = (
   eventId: string,
@@ -74,6 +76,8 @@ export interface MessageGuestsDialogProps {
   counts?: Record<MessageAudience, number>;
   /** How many guests each audience holds, email or not. */
   totals?: Record<MessageAudience, number>;
+  /** How many guests in each audience have an address Regibee stopped emailing (src/lib/email-bounces.ts). */
+  stopped?: Record<MessageAudience, number>;
   /** The audience chosen when it opens. */
   initialAudience?: MessageAudience;
   /** Writes to this one guest instead of an audience. */
@@ -101,6 +105,7 @@ export function MessageGuestsDialog({
   eventTitle,
   counts,
   totals,
+  stopped,
   initialAudience = "going",
   guest = null,
   tags = [],
@@ -125,7 +130,10 @@ export function MessageGuestsDialog({
   // Nobody in a narrow group: nothing to email and no link to post it on. A
   // message to a tag isn't posted, so it needs someone to email.
   const nobody = !guest && (tag ? emailed === 0 : !everyone && total === 0);
-  const notice = guest || tag ? "" : noEmailNotice(total, emailed);
+  // Guests whose address bounced too often are in the total but aren't emailed.
+  const skipped = stopped?.[audience] ?? 0;
+  const notice =
+    guest || tag ? "" : [noEmailNotice(total - skipped, emailed), stoppedNotice(skipped, emailed)].filter(Boolean).join(" ");
   const audiences = (Object.keys(MESSAGE_AUDIENCES) as MessageAudience[]).filter(
     // The waitlist only matters on an event with one.
     (value) => value !== "waitlist" || (totals?.waitlist ?? counts?.waitlist ?? 0) > 0 || audience === "waitlist",
@@ -181,7 +189,8 @@ export function MessageGuestsDialog({
                 onChange={(value) => setAudience(value as MessageAudience)}
                 options={audiences.map((value) => ({
                   value,
-                  label: `${MESSAGE_AUDIENCES[value].label} (${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)})`,
+                  // "Everyone going · 12", as the app's Send to row says it.
+                  label: `${MESSAGE_AUDIENCES[value].label} · ${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)}`,
                 }))}
               />
               {notice && <p className="text-sm text-tertiary">{notice}</p>}
@@ -189,7 +198,7 @@ export function MessageGuestsDialog({
           )}
           {!guest && tags.length > 0 && (
             <SelectField
-              label="Tagged"
+              label="Tag"
               value={chosenTagId || "any"}
               onChange={(value) => setTagId(value === "any" ? "" : value)}
               options={[{ value: "any", label: "Any tag" }, ...sortTags(tags).map((t) => ({ value: t.id, label: t.name }))]}
@@ -254,6 +263,8 @@ export interface GuestMessagesProps {
   counts: Record<MessageAudience, number>;
   /** How many guests each audience holds, email or not. */
   totals?: Record<MessageAudience, number>;
+  /** How many guests in each audience have an address Regibee stopped emailing. */
+  stopped?: Record<MessageAudience, number>;
   /** What was emailed to guests after the invitation, newest first. */
   messages: EventMessage[];
   /** Whether the day-before reminder is on. */
@@ -267,6 +278,8 @@ export interface GuestMessagesProps {
   sendAction?: SendAction;
   editAction?: EditAction;
   deleteAction?: DeleteAction;
+  /** The support page: what went out shows, and the Change link works, but nothing can be sent, edited or deleted. */
+  readOnly?: boolean;
 }
 
 /**
@@ -281,6 +294,7 @@ export function GuestMessages({
   eventTitle,
   counts,
   totals,
+  stopped,
   messages,
   remindDayBefore,
   editHref,
@@ -289,6 +303,7 @@ export function GuestMessages({
   sendAction = sendEventMessage,
   editAction = editEventUpdate,
   deleteAction = deleteEventUpdate,
+  readOnly = false,
 }: GuestMessagesProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -365,12 +380,14 @@ export function GuestMessages({
             </p>
           </div>
         </div>
-        <Button variant="outline" onClick={() => setOpen(true)}>
-          <span className="inline-flex items-center gap-1.5">
-            <Send className="size-4" />
-            Message guests
-          </span>
-        </Button>
+        <ReadOnly on={readOnly} className="flex flex-col">
+          <Button variant="outline" onClick={() => setOpen(true)}>
+            <span className="inline-flex items-center gap-1.5">
+              <Send className="size-4" />
+              Message guests
+            </span>
+          </Button>
+        </ReadOnly>
         {messages.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-secondary pt-3">
             <p className="text-sm font-medium text-secondary">Sent</p>
@@ -387,6 +404,7 @@ export function GuestMessages({
                       </p>
                     </div>
                     {showsOnInvitation(message) && (
+                      <ReadOnly on={readOnly} className="contents">
                       <RowActionsMenu
                         label={`More actions for "${message.subject}"`}
                         className="-mt-1 -mr-1 max-sm:size-11"
@@ -404,6 +422,7 @@ export function GuestMessages({
                           }
                         }}
                       />
+                      </ReadOnly>
                     )}
                   </div>
                   {message.body?.trim() && (
@@ -423,6 +442,7 @@ export function GuestMessages({
         eventTitle={eventTitle}
         counts={counts}
         totals={totals}
+        stopped={stopped}
         tags={tags}
         tagCounts={tagCounts}
         sendAction={sendAction}

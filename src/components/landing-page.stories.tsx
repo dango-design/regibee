@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { LandingPage } from "./landing-page";
 import { NavBar } from "./nav-bar";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const meta: Meta<typeof LandingPage> = {
   title: "Pages/Landing Page",
@@ -19,7 +20,9 @@ const meta: Meta<typeof LandingPage> = {
 export default meta;
 type Story = StoryObj<typeof LandingPage>;
 
-export const Default: Story = {};
+export const Default: Story = { parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
+  { to: "email-templates--auth-confirm-signup", via: "Create Your Registry", kind: "email" },
+) } };
 
 // Signed-in people get one button back to their dashboard instead of the
 // sign-up and demo buttons, with text links to the demos under it.

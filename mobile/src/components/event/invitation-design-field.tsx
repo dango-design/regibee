@@ -1,29 +1,26 @@
-// The invitation's design in the event form: a ready-made style, then the
-// pattern on its band and the font of its name. The website's
-// InvitationDesignField (src/components/invitation-design-field.tsx), with
-// the same choices (@shared/event-design). The color is its own field
-// (ThemeColorField). Picking a style sets the color, the pattern and the font.
+// The invitation's look, shared by the invitation designer
+// (invitation-designer.tsx) and the event form: the three values the form
+// keeps for it, whether the host has picked anything yet, and a small picture
+// of the invitation's top for the form's Invitation section.
+// The website's invitation-design-field.tsx holds the same.
 //
-// Where the app differs: the website shows each pattern as a small tile of
-// the band. The app can only draw dots (see BandDots in
-// src/components/invitation/details.tsx), so patterns are chips with their
-// names, and the style cards show their color and font without the pattern.
+// The preview draws the band as the invitation does (InvitationHero in
+// src/components/invitation/details.tsx): the pattern in white over the color.
 
-import { Pressable, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { normalizeThemeColor, themeColors } from "@shared/event-colors";
-import {
-  DEFAULT_EVENT_PATTERN,
-  DEFAULT_TITLE_FONT,
-  eventPatternsFor,
-  INVITATION_STYLES,
-  TITLE_FONTS,
-} from "@shared/event-design";
+import { normalizeThemeColor } from "@shared/event-colors";
+import { bandIcon, DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, eventBackdrop, eventPattern, type EventDesign } from "@shared/event-design";
+import type { EventType } from "@shared/events";
 
 import { Icon } from "@/components/icon";
-import { Chip, haptic, Text } from "@/components/ui";
+import { BandCard, backdropFor } from "@/components/invitation/band-card";
+import { useInvitationColors } from "@/components/invitation/colors";
+import { eventIconName } from "@/components/invitation/event-icon";
+import { SectionSurfaceProvider, useSectionBox } from "@/components/invitation/section-surface";
+import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { titleFontPreviewStyle } from "@/lib/title-fonts";
+import { titleFontStyle } from "@/lib/title-fonts";
 
 export interface InvitationDesign {
   /** The band's color: "" for the occasion's, or "#rrggbb". */
@@ -34,145 +31,100 @@ export interface InvitationDesign {
   font: string;
 }
 
-function Label({ children, hint }: { children: string; hint?: string }) {
+/** Nothing picked yet: the occasion's color, dots and the app's font, and none of the rest. */
+export function isDefaultDesign(value: InvitationDesign, design: EventDesign) {
   return (
-    <View style={{ gap: 2 }}>
-      <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-        {children}
-      </Text>
-      {hint ? (
-        <Text variant="footnote" tone="tertiary">
-          {hint}
+    !normalizeThemeColor(value.color) &&
+    (value.pattern || DEFAULT_EVENT_PATTERN) === DEFAULT_EVENT_PATTERN &&
+    (value.font || DEFAULT_TITLE_FONT) === DEFAULT_TITLE_FONT &&
+    design.backdrop === "none" &&
+    design.shape === "rounded" &&
+    design.frame === "none" &&
+    design.bodyFont === DEFAULT_TITLE_FONT &&
+    design.countdown &&
+    !design.icon &&
+    design.sectionLayout === "cards" &&
+    design.sectionOpacity === 55 &&
+    design.sectionBorder === "light" &&
+    !design.accent
+  );
+}
+
+/** One section with placeholder lines, in the host's look, for the preview. */
+function PreviewSection({ widths }: { widths: `${number}%`[] }) {
+  const theme = useTheme();
+  const box = useSectionBox();
+  return (
+    <View style={[{ gap: 6 }, box, { padding: spacing.md }]}>
+      {widths.map((width) => (
+        <View key={width} style={{ height: 6, width, borderRadius: 3, backgroundColor: theme.border }} />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The invitation's top in the host's look: the band with its icon and the
+ * event's name, on the background with two sections when there is one. The
+ * event form shows it beside its "Design invitation" button.
+ */
+export function InvitationTopPreview({
+  eventType,
+  title,
+  value,
+  design,
+}: {
+  eventType: EventType;
+  title: string;
+  value: InvitationDesign;
+  design: EventDesign;
+}) {
+  const theme = useTheme();
+  const colors = useInvitationColors(value.color, eventType);
+  const backdrop = backdropFor(eventBackdrop(design, value.color, eventType), theme.dark);
+  const iconId = bandIcon(design, eventType);
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel="Preview of the invitation's top"
+      style={backdrop ? { backgroundColor: backdrop, padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border } : null}
+    >
+      <BandCard
+        fill={colors.fill}
+        ink={colors.ink}
+        patternId={eventPattern(value.pattern).id}
+        shape={design.shape}
+        frame={design.frame}
+        style={styles.preview}
+      >
+        {iconId ? (
+          <View style={[styles.previewIcon, { backgroundColor: theme.surface }]}>
+            <Icon name={eventIconName(iconId)} size={20} color={colors.ink} />
+          </View>
+        ) : null}
+        <Text variant="title" numberOfLines={2} style={[{ textAlign: "center" }, titleFontStyle(value.font)]}>
+          {title.trim() || "Your event"}
         </Text>
+      </BandCard>
+      {backdrop ? (
+        <View style={{ marginTop: spacing.md }}>
+          <SectionSurfaceProvider design={design} gap={spacing.sm}>
+            <PreviewSection widths={["66%", "50%"]} />
+            <PreviewSection widths={["50%", "75%"]} />
+          </SectionSurfaceProvider>
+        </View>
       ) : null}
     </View>
   );
 }
 
-export function InvitationDesignField({
-  eventType,
-  value,
-  onChange,
-  hasPicture,
-}: {
-  eventType: string;
-  value: InvitationDesign;
-  onChange: (value: InvitationDesign) => void;
-  /** The host uploaded a picture, which shows instead of the band. */
-  hasPicture: boolean;
-}) {
-  const theme = useTheme();
-  const patterns = eventPatternsFor(eventType);
-  const color = normalizeThemeColor(value.color);
-
-  return (
-    <View style={{ gap: spacing.lg }}>
-      <View style={{ gap: spacing.sm }}>
-        <Label>Style</Label>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          {INVITATION_STYLES.map((style) => {
-            const selected = color === style.color && value.pattern === style.pattern && value.font === style.font;
-            return (
-              <Pressable
-                key={style.id}
-                accessibilityRole="button"
-                accessibilityLabel={style.label}
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  haptic();
-                  onChange({ color: style.color, pattern: style.pattern, font: style.font });
-                }}
-                style={({ pressed }) => ({
-                  flexBasis: "48%",
-                  flexGrow: 1,
-                  height: 64,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: radius.md,
-                  borderWidth: selected ? 2 : 1,
-                  borderColor: selected ? theme.tint : theme.border,
-                  backgroundColor: themeColors(style.color).fill,
-                  opacity: pressed ? 0.8 : 1,
-                })}
-              >
-                {/* Always a light fill, so the name keeps a dark color in dark mode too. */}
-                <Text variant="headline" style={[{ color: "#231b18", fontSize: 18 }, titleFontPreviewStyle(style.font)]}>
-                  {style.label}
-                </Text>
-                {selected ? (
-                  <View
-                    style={{
-                      position: "absolute",
-                      top: 6,
-                      right: 6,
-                      width: 20,
-                      height: 20,
-                      borderRadius: 10,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: theme.tint,
-                    }}
-                  >
-                    <Icon name="check" size={11} color={theme.onTint} weight="bold" />
-                  </View>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={{ gap: spacing.sm }}>
-        <Label hint={hasPicture ? "Shows when there's no picture." : undefined}>Pattern</Label>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          {patterns.map((pattern) => (
-            <Chip
-              key={pattern.id}
-              label={pattern.label}
-              selected={(value.pattern || DEFAULT_EVENT_PATTERN) === pattern.id}
-              onPress={() => onChange({ ...value, pattern: pattern.id })}
-            />
-          ))}
-        </View>
-      </View>
-
-      <View style={{ gap: spacing.sm }}>
-        <Label>Font for the name</Label>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          {TITLE_FONTS.map((font) => {
-            const selected = (value.font || DEFAULT_TITLE_FONT) === font.id;
-            return (
-              <Pressable
-                key={font.id}
-                accessibilityRole="button"
-                accessibilityLabel={font.label}
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  haptic();
-                  onChange({ ...value, font: font.id });
-                }}
-                style={({ pressed }) => ({
-                  minHeight: 44,
-                  justifyContent: "center",
-                  paddingHorizontal: spacing.md,
-                  borderRadius: radius.md,
-                  borderWidth: selected ? 2 : 1,
-                  borderColor: selected ? theme.tint : theme.border,
-                  backgroundColor: selected ? theme.tintSoft : theme.surface,
-                  opacity: pressed ? 0.8 : 1,
-                })}
-              >
-                <Text
-                  variant="headline"
-                  style={[{ fontSize: 18, color: selected ? theme.text : theme.textSecondary }, titleFontPreviewStyle(font.id)]}
-                >
-                  {font.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-    </View>
-  );
-}
+const styles = StyleSheet.create({
+  preview: {
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.xl,
+    paddingHorizontal: spacing.lg,
+  },
+  previewIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+});

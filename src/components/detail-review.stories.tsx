@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitForElementToBeRemoved, within } from "storybook/test";
 import { DetailReview } from "./detail-review";
 import type { ListPageDetailReview } from "@/lib/list-page-types";
 
@@ -48,8 +48,13 @@ const reviews: ListPageDetailReview[] = [
   },
 ];
 
-/** Keeps the choices in the story, as the page would after saving them. */
-function Interactive({ initial }: { initial: ListPageDetailReview[] }) {
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Keeps the choices in the story, as the page would after saving them.
+ * `saveMs` makes each save take that long, like a slow connection.
+ */
+function Interactive({ initial, saveMs = 0 }: { initial: ListPageDetailReview[]; saveMs?: number }) {
   const [state, setState] = useState(initial);
   return (
     <div className="max-w-2xl">
@@ -57,6 +62,7 @@ function Interactive({ initial }: { initial: ListPageDetailReview[] }) {
         registryId="demo"
         reviews={state}
         chooseAction={async (_registryId, itemId, field, side) => {
+          if (saveMs) await wait(saveMs);
           setState((current) =>
             current.map((review) =>
               review.itemId !== itemId
@@ -69,8 +75,14 @@ function Interactive({ initial }: { initial: ListPageDetailReview[] }) {
           );
           return {};
         }}
-        finishAction={async () => ({})}
-        priceChecksAction={async () => ({})}
+        finishAction={async () => {
+          if (saveMs) await wait(saveMs);
+          return {};
+        }}
+        priceChecksAction={async () => {
+          if (saveMs) await wait(saveMs);
+          return {};
+        }}
       />
     </div>
   );
@@ -119,5 +131,42 @@ export const NewPrices: Story = {
     const swaddle = await canvas.findByRole("checkbox", { name: /Halo Sleepsack Swaddle$/ });
     await expect(swaddle).toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: /Hatch Rest Baby Sound Machine$/ })).not.toBeChecked();
+  },
+};
+
+// Saves that take a second: each click shows at once, nothing is ignored while
+// a save runs, and "Looks good" stays clickable, waiting for the saves first.
+export const SlowSaves: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  render: () => (
+    <Interactive
+      saveMs={1000}
+      initial={[
+        {
+          itemId: "p1",
+          title: "Hatch Rest Baby Sound Machine",
+          imageUrl: PHOTO,
+          changes: [{ field: "price", before: 69.99, after: 59.99, shown: "after" }],
+        },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const oldPrice = await canvas.findByRole("radio", { name: /^Old price/ });
+    const newPrice = canvas.getByRole("radio", { name: /^New price/ });
+    await userEvent.click(oldPrice);
+    await expect(oldPrice).toBeChecked();
+    await userEvent.click(newPrice);
+    await expect(newPrice).toBeChecked();
+    const checks = canvas.getByRole("checkbox", { name: /Hatch Rest Baby Sound Machine$/ });
+    await userEvent.click(checks);
+    await expect(checks).toBeChecked();
+    const looksGood = canvas.getByRole("button", { name: "Looks good" });
+    await expect(looksGood).toBeEnabled();
+    await userEvent.click(looksGood);
+    await expect(await canvas.findByRole("button", { name: "Saving…" })).toBeDisabled();
+    // Three saves and the finish, one after another.
+    await waitForElementToBeRemoved(() => canvas.queryByRole("region"), { timeout: 6000 });
   },
 };

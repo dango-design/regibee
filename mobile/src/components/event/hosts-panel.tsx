@@ -6,8 +6,8 @@
 // menu, so they can't be tapped by accident.
 
 import * as Clipboard from "expo-clipboard";
-import { useState } from "react";
-import { Alert, Share, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Alert, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { isEmail } from "@shared/events";
@@ -25,7 +25,8 @@ import {
 
 import { HeaderMenu } from "@/components/header-menu";
 import type { HeaderMenuChoice } from "@/components/header-menu";
-import { Button, Card, Chip, Field, haptic, IconButton, Text } from "@/components/ui";
+import { SegmentedControl } from "@/components/segmented-control";
+import { Button, Card, Divider, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { SITE_URL } from "@/lib/supabase";
@@ -38,11 +39,18 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
   const canInvite = canEditEvent(viewerRole);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CoHostRole>("edit");
-  const [busy, setBusy] = useState(false);
+  // What's working: sending an invite, making a link, or a change from a row's menu.
+  const [busy, setBusy] = useState<"invite" | "link" | "row" | null>(null);
+  // "Copied" shows on the link button for two seconds.
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
 
-  async function attempt(work: () => Promise<unknown>, success?: string) {
-    setBusy(true);
+  async function attempt(work: () => Promise<unknown>, success?: string, key: "invite" | "row" = "row") {
+    setBusy(key);
     setNotice(null);
     try {
       await work();
@@ -53,7 +61,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
       setNotice({ text: errorMessage(e), error: true });
       return false;
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -63,25 +71,27 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
       setNotice({ text: "That email address doesn't look right.", error: true });
       return;
     }
-    if (await attempt(() => run("events.inviteCoHost", event.id, address, role), `Invited ${address} to co-host`)) setEmail("");
+    if (await attempt(() => run("events.inviteCoHost", event.id, address, role), `Invited ${address} to co-host`, "invite")) {
+      setEmail("");
+    }
   }
 
+  // Like the website: the link is copied, the button says so, and the line under it says how long it works.
   async function copyLink() {
-    setBusy(true);
+    setBusy("link");
     setNotice(null);
     try {
       const { token } = await run<{ token: string }>("events.createCoHostLink", event.id, role);
-      const url = `${SITE_URL}/host-invite/${token}`;
-      await Clipboard.setStringAsync(url);
+      await Clipboard.setStringAsync(`${SITE_URL}/host-invite/${token}`);
       haptic("success");
-      Alert.alert("Co-host link copied. It works for 14 days.", url, [
-        { text: "OK" },
-        { text: "Share", onPress: () => Share.share({ message: url }) },
-      ]);
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+      setNotice({ text: "Co-host link copied. It works for 14 days.", error: false });
     } catch (e) {
       setNotice({ text: errorMessage(e) || "The link wasn't made. Try again.", error: true });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -179,7 +189,16 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
                     label: "Cancel invitation",
                     icon: "close",
                     destructive: true,
-                    onPress: () => attempt(() => run("events.revokeCoHostInvite", event.id, pending.id)),
+                    // Asks first. Cancelling deletes the invitation, so its link stops working.
+                    onPress: () =>
+                      Alert.alert("Cancel this invitation?", "The link in it stops working.", [
+                        { text: "Keep it", style: "cancel" },
+                        {
+                          text: "Cancel invitation",
+                          style: "destructive",
+                          onPress: () => attempt(() => run("events.revokeCoHostInvite", event.id, pending.id)),
+                        },
+                      ]),
                   },
                 ]}
               />
@@ -188,30 +207,43 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
         ))}
       </View>
       {canInvite ? (
-        <>
-          <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "flex-end" }}>
-            <View style={{ flex: 1 }}>
-              <Field
-                label="Invite a co-host"
-                value={email}
-                onChangeText={setEmail}
-                placeholder="their@email.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="send"
-                onSubmitEditing={invite}
-              />
-            </View>
-            <IconButton icon="send" accessibilityLabel="Send co-host invitation" onPress={invite} />
+        // What they can do, then who, then send: the same order as the website.
+        <View style={{ gap: spacing.md }}>
+          <Divider />
+          <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityRole="header">
+            Invite a co-host
+          </Text>
+          <SegmentedControl
+            accessibilityLabel="What co-hosts you invite can do"
+            options={CO_HOST_ROLES}
+            value={role}
+            onChange={setRole}
+          />
+          <Field
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="their@email.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="emailAddress"
+            returnKeyType="send"
+            onSubmitEditing={invite}
+          />
+          <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center", flexWrap: "wrap" }}>
+            <Button title="Send invite" icon="send" size="medium" loading={busy === "invite"} disabled={!email.trim() || busy !== null} onPress={invite} />
+            <Button
+              title={copied ? "Copied" : "Copy co-host link"}
+              icon={copied ? "check" : "link"}
+              size="medium"
+              variant="ghost"
+              loading={busy === "link"}
+              disabled={busy !== null}
+              onPress={copyLink}
+            />
           </View>
-          <View accessibilityRole="radiogroup" accessibilityLabel="What co-hosts you invite can do" style={{ flexDirection: "row", gap: spacing.sm }}>
-            {CO_HOST_ROLES.map((option) => (
-              <Chip key={option.value} label={option.label} selected={role === option.value} onPress={() => setRole(option.value)} />
-            ))}
-          </View>
-          <Button title="Copy co-host link" icon="link" size="small" variant="ghost" disabled={busy} onPress={copyLink} />
-        </>
+        </View>
       ) : null}
       {notice ? (
         <Text variant="footnote" tone={notice.error ? "danger" : "success"} accessibilityLiveRegion="polite">

@@ -17,11 +17,23 @@ const sizes = {
 
 interface SelectItemProps extends Omit<AriaListBoxItemProps<SelectItemType>, "id">, SelectItemType {}
 
-export const SelectItem = ({ label, id, value, avatarUrl, supportingText, isDisabled, icon: Icon, className, children, ...props }: SelectItemProps) => {
+export const SelectItem = ({
+    label,
+    id,
+    value,
+    avatarUrl,
+    supportingText,
+    description,
+    isDisabled,
+    icon: Icon,
+    className,
+    children,
+    ...props
+}: SelectItemProps) => {
     const { size } = useContext(SelectContext);
 
     const labelOrChildren = label || (typeof children === "string" ? children : "");
-    const textValue = supportingText ? labelOrChildren + " " + supportingText : labelOrChildren;
+    const textValue = [labelOrChildren, supportingText, description].filter(Boolean).join(" ");
 
     return (
         <AriaListBoxItem
@@ -32,6 +44,7 @@ export const SelectItem = ({ label, id, value, avatarUrl, supportingText, isDisa
                     label: labelOrChildren,
                     avatarUrl,
                     supportingText,
+                    description,
                     isDisabled,
                     icon: Icon,
                 }
@@ -65,13 +78,19 @@ export const SelectItem = ({ label, id, value, avatarUrl, supportingText, isDisa
                         Icon
                     ) : null}
 
-                    <div className="flex w-full min-w-0 flex-1 flex-wrap gap-x-2">
+                    <div className={cx("flex w-full min-w-0 flex-1", description ? "flex-col" : "flex-wrap gap-x-2")}>
                         <AriaText
                             slot="label"
                             className={cx("truncate text-md font-medium whitespace-nowrap text-primary", state.isDisabled && "text-disabled")}
                         >
                             {label || (typeof children === "function" ? children(state) : children)}
                         </AriaText>
+
+                        {description && (
+                            <AriaText slot="description" className={cx("truncate text-sm text-tertiary", state.isDisabled && "text-disabled")}>
+                                {description}
+                            </AriaText>
+                        )}
 
                         {supportingText && (
                             <AriaText slot="description" className={cx("text-md whitespace-nowrap text-tertiary", state.isDisabled && "text-disabled")}>

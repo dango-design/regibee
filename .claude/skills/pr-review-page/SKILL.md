@@ -18,8 +18,11 @@ or comment on the PR from this skill.
 ## 1. Wait for the checks
 
 `gh pr checks <n> --repo dango-design/regibee`. Wait until `chromatic` (GitHub
-Actions), `Vercel` and `End-to-end tests` (GitHub Actions, only on pull requests
-that change the site) have finished. A failed `End-to-end tests` makes the verdict
+Actions), `Vercel`, `Story screenshots` and `End-to-end tests` (GitHub Actions,
+the last two only on pull requests that change the site) have finished.
+Chromatic builds a branch once, when its PR opens or leaves draft (see "Visual
+tests" in CLAUDE.md), so `chromatic` can be missing or on an older commit; step 2
+says what to do then. A failed `End-to-end tests` makes the verdict
 **Check first**: name the failing test and link its run. If you opened the PR, the app wakes you
 when CI finishes; don't poll. `UI Tests` and `UI Review` stay pending until
 someone reviews in Chromatic, so don't wait for those. When Chromatic is paused, wait for
@@ -29,22 +32,28 @@ someone reviews in Chromatic, so don't wait for those. When Chromatic is paused,
 
 - **Head build**: `chromatic_get_latest_build` with `branches: [<head branch>]`.
   Its `commit` must equal the PR's head SHA (`gh pr view <n> --json headRefOid`).
-  If it doesn't, the build is still running or stale: say so and stop.
-- **Base build**: the `main` build for the commit the PR branched from.
-  `git fetch origin && git merge-base origin/main <head sha>`, then find the
-  Chromatic run for that commit and read its build number from the log:
+  If the branch has no build, or only one on an older commit, start one and wait
+  for it:
 
   ```bash
-  gh run list --repo dango-design/regibee --workflow chromatic.yml --commit <base sha> --json databaseId --jq '.[0].databaseId'
-  gh run view <run id> --repo dango-design/regibee --log | grep -m1 -oE "Build [0-9]+ initialized"
+  gh workflow run chromatic.yml --repo dango-design/regibee --ref <head branch>
   ```
 
-  If that commit has no run, step back along `git log --first-parent origin/main`
-  until one does. Look the build up with `project.build(number:)`.
+  When nothing the stories use changed since the branch's last build (accepted
+  screenshots, docs, server code), Chromatic skips that build and it costs no
+  snapshots. If a build is still running, wait for it.
+- **Base commit**: `git fetch origin && git merge-base origin/main <head sha>`.
+  Later steps call it `<base sha>`.
+- **Compare with Chromatic's baselines**: each head test's `baseline` capture.
+  Main has a Chromatic build only once a day, so a `main` build from where the
+  branch started usually doesn't exist.
 
-Compare against the base build, not against Chromatic's accepted baselines. The
-base build is exactly what `main` looked like when the branch started, even if
-some of `main`'s changes were never accepted.
+Chromatic's baselines can include changes merged to `main` that nobody accepted
+yet. To tell the PR's own changes from those, use the **Story screenshots**
+check: it compares with the baselines committed on the branch, so it lists
+exactly the stories the PR changed, and it takes every story Chromatic takes. A
+Chromatic change whose story the check didn't list was already waiting on
+`main`.
 
 ### When Chromatic is paused
 
@@ -79,9 +88,9 @@ build's `isLimited` is true, it takes Chromatic's place for the whole review:
   two local paths in place of the URLs, and judge each change the same way.
   The run's summary page also lists unstable stories (they differed once, then
   matched). Mention them, but don't count them as changes.
-- If the check passed, no snapshotted story changed. Say "No story changed in
+- If the check passed, no story it takes changed. Say "No story changed in
   the Story screenshots check", never "no visual changes": stories with
-  `disableSnapshot` aren't pictured.
+  `storyScreenshot: { skip: true }` aren't pictured.
 - **Accessibility**: there's none to report (step 5).
 - **The page**: link the check's run instead of the Chromatic build, and say in
   the footer that Chromatic was paused and which run the pictures came from.
@@ -89,14 +98,12 @@ build's `isLimited` is true, it takes Chromatic's place for the whole review:
   `Merge` when it passed. Step 8 accepts the screenshots instead of Chromatic
   tests.
 
-When only the base build is limited (Chromatic came back after the branch
-started), compare the head build with Chromatic's accepted baselines instead:
-each head test's `baseline` capture. Say so in the footer.
 
 ## 3. Find what the PR changed
 
-Query both builds for every story's snapshot URL with `captureImage(signed:
-false)`. Those URLs are short and end in a hash of the pixels.
+Query the head build for every story's snapshot URL and its baseline's, with
+`captureImage(signed: false)`. Those URLs are short and end in a hash of the
+pixels. Chromatic snapshots about 40 stories, so one page holds them all.
 
 ```graphql
 query Captures($buildId: ID!) {
@@ -106,7 +113,10 @@ query Captures($buildId: ID!) {
         nodes {
           id
           story { storyId }
-          visualComparisons { headCapture { captureImage(signed: false) { imageUrl } } }
+          visualComparisons {
+            headCapture { captureImage(signed: false) { imageUrl } }
+            baseCapture { captureImage(signed: false) { imageUrl } }
+          }
         }
       }
     }
@@ -114,18 +124,20 @@ query Captures($buildId: ID!) {
 }
 ```
 
-Write each as `storyId<TAB>url` lines to a TSV in your scratchpad, then:
+Write the head captures to `head.tsv` and the baseline captures to `base.tsv`
+in your scratchpad, as `storyId<TAB>url` lines (a story with no baseline goes in
+`head.tsv` only), then:
 
 ```bash
 python3 -E .claude/skills/pr-review-page/review_images.py compare head.tsv base.tsv
 ```
 
 Run python from a directory you control, not the download folder. `changed`
-lists stories whose pixels differ, `new` lists stories the PR added, and
-`identical` counts the rest. Keep the head build's test `id` for every changed
-and new story. Step 8 accepts those tests. Also read the head build's `pendingCount`, so the
-page can say how many of Chromatic's pending changes are this PR's and how many
-were already waiting on `main`.
+lists stories whose pixels differ, `new` lists stories with no baseline yet,
+and `identical` counts the rest. Check each against the Story screenshots
+check's list for the head commit (step 2): keep the ones it also lists as this
+PR's changes, with their head test `id`. Step 8 accepts those tests. The others
+were already waiting on `main`: the page says how many, and step 8 leaves them.
 
 ## 4. Look at every change
 

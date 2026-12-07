@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { FollowButton } from "./follow-button";
 import { PublicProfile } from "./public-profile";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const mockFollow = async () => ({ success: true });
 
@@ -109,7 +110,7 @@ export const WithSharedEvents: Story = {
 
 // A profile with a photo, which shows instead of the initials.
 export const WithPhoto: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     photoUrl: "/hero/panda.svg",
     isOwnProfile: true,
@@ -118,6 +119,9 @@ export const WithPhoto: Story = {
 
 // A visitor who doesn't follow yet, and nothing they can see: the empty state.
 export const VisitorNotFollowing: Story = {
+  parameters: leadsTo(
+    { to: "email-templates--follow-request", via: "Follow", kind: "email" },
+  ),
   args: {
     registries: [],
     followAction: (
@@ -152,7 +156,7 @@ export const OwnGiftProfile: Story = {
 // The owner's own page: "Edit profile" in place of the follow button, and a
 // link to choose registries in the empty state.
 export const OwnProfileNothingListed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { registries: [], isOwnProfile: true },
 };
 

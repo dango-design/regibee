@@ -22,6 +22,7 @@ import { CelebrationDialog } from "@/components/celebration-dialog";
 import type { PaymentMethods } from "@/lib/types";
 import { formatDollars, formatPrice } from "@/lib/money";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
+import { LIST_OWNER } from "@/lib/registry-copy";
 
 type DialogAction = (formData: FormData) => Promise<{ error: string } | undefined>;
 
@@ -47,7 +48,7 @@ interface ContributeFundDialogProps {
 export function ContributeFundDialog({
   fund,
   paymentMethods,
-  parentName = "The parents",
+  parentName = LIST_OWNER,
   action,
   alreadyPurchased,
   previousAmount,

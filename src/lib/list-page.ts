@@ -18,8 +18,11 @@ import {
   } from "@/lib/retailers";
 import { buildStorePerks, parseStorePerksState, readyPerkCount, type StorePerksRow } from "@/lib/store-perks";
 import { checklistStatus } from "@/lib/checklist-matching";
-import { copyForRegistry } from "@/lib/registry-copy";
+import { copyForRegistry, honoreeDisplayName } from "@/lib/registry-copy";
+import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
+import { displayName } from "@/lib/profile-link";
 import { setupSteps, showSetup } from "@/lib/list-setup";
+import { LIST_LOOK_COLUMNS, listLook } from "@/lib/list-look";
 import {
   fundAsRevealed,
   isGiftRevealed,
@@ -250,6 +253,8 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     revealedThrough,
     revealEvents,
     { data: ownerLists },
+    giftProfile,
+    { data: ownerProfile },
   ] = await Promise.all([
     supabase.from("categories").select("*").eq("registry_id", registryId).order("sort_order"),
     // Its own items and the ones the owner placed on it from their other
@@ -266,14 +271,23 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     registry.owner_id === viewer.userId
       ? supabaseAdmin
           .from("registries")
-          .select("id, title")
+          .select(`id, title, ${LIST_LOOK_COLUMNS}`)
           .eq("owner_id", viewer.userId)
           .neq("id", registryId)
           .order("created_at", { ascending: false })
       : Promise.resolve({ data: null }),
+    // The guest page's card shows these, so this page shows them too, with
+    // the same rules for who sees each part (src/lib/list-gift-profile-server.ts).
+    visibleListGiftProfile(registry, viewer.userId),
+    // The guest page signs the note with the owner's name only while the
+    // list is on their profile.
+    registry.listed_on_profile
+      ? supabaseAdmin.from("profiles").select("full_name").eq("id", registry.owner_id).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   const turnedOnByExchange = readReservationPrivacy(registry.settings).hide_reservations_source === "exchange";
+  const ownerName = ownerProfile ? displayName(ownerProfile as { full_name: string | null }) : null;
 
   const listItems = items || [];
   const [{ purchases: placedPurchases, otherListsByItem, otherListIdsByItem, hiddenItemIds }, { missingDetails, priceChecks, detailReview, priceCheckSettings }] =
@@ -415,7 +429,13 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   return {
     registry,
     isOwner: viewer.isOwner,
-    ownerLists: ownerLists ? (ownerLists as { id: string; title: string }[]) : undefined,
+    ownerLists: ownerLists
+      ? (ownerLists as Array<{ id: string; title: string } & Parameters<typeof listLook>[0]>).map((row) => ({
+          id: row.id,
+          title: row.title,
+          look: listLook(row),
+        }))
+      : undefined,
     categories: (categories || []) as ListPageCategory[],
     items: allItems,
     funds: allFunds,
@@ -445,5 +465,11 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     canPlanEvents,
     eventPromptDismissed,
     showPlanEventButton: canPlanEvents && eventPromptDismissed && linkedEvents.length === 0,
+    giftProfile,
+    giftProfileName: honoreeDisplayName(
+      { honoree_names: registry.honoree_names ?? null, parent_names: registry.parent_names ?? null },
+      ownerName ?? "this list's owner",
+    ),
+    noteFrom: ownerName,
   };
 }

@@ -1,31 +1,44 @@
 "use client";
 
-import { Check, Gift, Pipette } from "lucide-react";
-import { THEME_COLOR_PRESETS, markOn, normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
+import { useId } from "react";
+import { Check, Pipette } from "lucide-react";
+import { THEME_COLOR_PRESETS, markOn, normalizeThemeColor } from "@/lib/event-colors";
 import { cx } from "@/lib/utils/cx";
 
 /**
- * The invitation's color, in the event form: none, a few to start from, or
- * any color from the browser's picker. A small panel shows how the gift
- * lists will look. The value is "" for none, or "#rrggbb".
+ * A color in the invitation designer (InvitationDesigner): the cover's color
+ * in the Cover row, and the accent in Background and colors. None, a few to
+ * start from, or any color from the browser's picker. The preview shows it.
+ * The value is "" for none, or "#rrggbb".
  */
-export function ThemeColorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function ThemeColorField({
+  value,
+  onChange,
+  label = "Color",
+  noneLabel = "None",
+  hint = null,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label?: string;
+  /** The words on the button for "" (no color of the host's own). */
+  noneLabel?: string;
+  /** A line under the label, or null for none. */
+  hint?: string | null;
+}) {
+  const labelId = useId();
   const color = normalizeThemeColor(value);
   const custom = color !== null && !THEME_COLOR_PRESETS.some((p) => p.color === color);
-  const colors = color ? themeColors(color) : null;
   const swatch =
     "relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 ring-black/10 dark:ring-white/15 transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid focus-visible:ring-offset-2 ring-offset-bg-primary";
 
   return (
-    <div role="group" aria-labelledby="theme-color-label" className="flex flex-col gap-3">
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-3">
       <div>
-        <p id="theme-color-label" className="text-sm font-medium text-secondary">
-          Color
+        <p id={labelId} className="text-sm font-medium text-secondary">
+          {label}
         </p>
-        <p className="text-sm text-tertiary">
-          For the invitation&apos;s gift lists, and its top when there&apos;s no picture.
-        </p>
+        {hint && <p className="text-sm text-tertiary">{hint}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -37,7 +50,7 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
             color === null ? "bg-brand-solid text-primary_on-brand ring-brand-solid" : "bg-primary text-secondary ring-primary",
           )}
         >
-          None
+          {noneLabel}
         </button>
         {THEME_COLOR_PRESETS.map((preset) => {
           const selected = color === preset.color;
@@ -64,7 +77,7 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
         >
           <input
             type="color"
-            aria-label="Pick any color"
+            aria-label={label === "Color" ? "Pick any color" : `Pick any ${label.toLowerCase()} color`}
             value={color ?? "#c3e3e8"}
             onChange={(e) => onChange(e.target.value)}
             className="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -77,14 +90,6 @@ export function ThemeColorField({ value, onChange }: { value: string; onChange: 
           )}
         </label>
       </div>
-      {colors && (
-        <div aria-hidden="true" className={cx("flex items-center gap-3 rounded-xl p-3", HOST_FILL)} style={hostColorVars(colors)}>
-          <span className="flex size-8 items-center justify-center rounded-full bg-primary">
-            <Gift className={cx("size-4", HOST_INK)} />
-          </span>
-          <span className="text-sm font-medium text-primary">How the gift lists will look</span>
-        </div>
-      )}
     </div>
   );
 }

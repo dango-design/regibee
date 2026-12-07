@@ -1,6 +1,9 @@
 // The invitation's design: the pattern on its band (events.header_pattern)
 // and the font of its name (events.title_font). The band's color is
-// events.theme_color (src/lib/event-colors.ts).
+// events.theme_color (src/lib/event-colors.ts). Everything added after those
+// is in events.design (EventDesign below): the page behind the invitation,
+// the band's shape and frame, the font of its other words, the countdown,
+// and the order of the sections under it.
 //
 // The patterns are the ones a list's header uses (src/lib/list-headers.ts),
 // drawn in white over the band's color. An unknown id, say one a newer
@@ -10,7 +13,9 @@
 // draws each with the closest font the phone has (mobile/src/lib/title-fonts.ts).
 // Only shared files here, so the phone app can share it (@shared/event-design).
 
-import { HEADER_PATTERNS, patternsFor, type HeaderOccasion, type HeaderPattern } from "./list-headers";
+import { backdropColors, normalizeThemeColor, type BackdropColors } from "./event-colors.ts";
+import { HEADER_PATTERNS, patternsFor, type HeaderOccasion, type HeaderPattern } from "./list-headers.ts";
+import { occasionFor, type OccasionId, type OccasionTint } from "./occasions.ts";
 
 export interface TitleFont {
   id: string;
@@ -24,6 +29,9 @@ export const TITLE_FONTS: TitleFont[] = [
   { id: "script", label: "Script" },
   { id: "playful", label: "Playful" },
   { id: "typewriter", label: "Typewriter" },
+  { id: "elegant", label: "Elegant" },
+  { id: "poster", label: "Poster" },
+  { id: "handwritten", label: "Handwritten" },
 ];
 
 export const DEFAULT_TITLE_FONT = "modern";
@@ -65,6 +73,11 @@ const EVENT_OCCASIONS: Record<string, HeaderOccasion> = {
   engagement: "wedding",
   housewarming: "housewarming",
   graduation: "graduation",
+  bachelor: "party",
+  retirement: "party",
+  gathering: "party",
+  potluck: "food",
+  meal_train: "food",
 };
 
 /** The patterns in the order to show for an occasion: the ones that suit it first. */
@@ -72,15 +85,670 @@ export function eventPatternsFor(eventType: string): HeaderPattern[] {
   return patternsFor(EVENT_OCCASIONS[eventType] ?? null);
 }
 
+// ---------------------------------------------------------------------------
+// events.design: one JSON object, so a new choice needs no new column. It
+// holds only what differs from the defaults, under these keys:
+//
+//   backdrop   a BACKDROPS id
+//   shape      a CARD_SHAPES id
+//   frame      a CARD_FRAMES id
+//   body_font  a BODY_FONTS id
+//   section_layout   a SECTION_LAYOUTS id
+//   section_opacity  how solid the sections' fill is, 0 to 100 in steps of 5
+//   section_border   a SECTION_BORDERS id
+//              (the three section_ keys only change anything on a background)
+//   icon       an EVENT_ICONS id, or "none" for no icon. Missing means the
+//              occasion's icon (defaultEventIcon), so it follows the occasion
+//              until the host picks one.
+//   countdown  false to hide the countdown on the band
+//   photo_placement  a PHOTO_PLACEMENTS id: where the host's photo goes.
+//              Only changes anything with a photo. Older app builds don't
+//              know it and draw the photo on top.
+//   accent     a "#rrggbb" color for the RSVP buttons, the countdown pill
+//              and the everyone's-wishlists box. Missing means Regibee's
+//              own teal for the button (accentColor).
+//   sections   the INVITATION_SECTIONS ids, in the host's order
+//
+// Read it with eventDesign, which fills in the defaults and skips anything
+// it doesn't know, say a value a newer version saved. Save what a form sent
+// with readEventDesign. Forms send the same keys.
+
+export interface DesignChoice {
+  id: string;
+  label: string;
+}
+
 /**
- * Ready-made looks: a color, a pattern and a font together. Picking one sets
- * all three, and the host can change each after.
+ * The page behind the invitation. "match" is a pale shade of the band's
+ * color. The others are fixed colors, made pale the same way
+ * (backdropColors in src/lib/event-colors.ts).
  */
-export const INVITATION_STYLES: { id: string; label: string; color: string; pattern: string; font: string }[] = [
-  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic" },
-  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful" },
-  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script" },
-  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic" },
-  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter" },
-  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern" },
+export const BACKDROPS: (DesignChoice & { color: string | null })[] = [
+  { id: "none", label: "None", color: null },
+  { id: "match", label: "Match", color: null },
+  { id: "cream", label: "Cream", color: "#efdcb4" },
+  { id: "blush", label: "Blush", color: "#f2bcbc" },
+  { id: "sage", label: "Sage", color: "#bcd3b5" },
+  { id: "sky", label: "Sky", color: "#b5d5e6" },
+  { id: "lavender", label: "Lavender", color: "#d2c3ec" },
+  { id: "sand", label: "Sand", color: "#dcc6a8" },
+  { id: "peach", label: "Peach", color: "#f6c7a8" },
+  { id: "butter", label: "Butter", color: "#f0e09a" },
+  { id: "mint", label: "Mint", color: "#b3e2d2" },
+  { id: "stone", label: "Stone", color: "#cfcbc6" },
 ];
+
+/** The band's corners. Arch rounds its top into an arch. */
+export const CARD_SHAPES: DesignChoice[] = [
+  { id: "rounded", label: "Rounded" },
+  { id: "square", label: "Square" },
+  { id: "arch", label: "Arch" },
+];
+
+/** A line drawn inside the band's edge, in its ink. */
+export const CARD_FRAMES: DesignChoice[] = [
+  { id: "none", label: "None" },
+  { id: "line", label: "Line" },
+  { id: "double", label: "Double" },
+  { id: "dashed", label: "Dashed" },
+  { id: "dotted", label: "Dotted" },
+];
+
+/**
+ * How the sections sit on a background: each in its own card, or all on one
+ * sheet with lines between. Without a background they keep their own look.
+ */
+export const SECTION_LAYOUTS: DesignChoice[] = [
+  { id: "cards", label: "Cards" },
+  { id: "sheet", label: "Sheet" },
+];
+
+/**
+ * The edge of each card, or of the sheet. Light is a white line, Gray the
+ * site's usual hairline, and Shadow a soft shadow with no line.
+ */
+export const SECTION_BORDERS: DesignChoice[] = [
+  { id: "none", label: "None" },
+  { id: "light", label: "Light" },
+  { id: "gray", label: "Gray" },
+  { id: "shadow", label: "Shadow" },
+];
+
+/** The opacity steps for the sections' fill, in percent. */
+export const SECTION_OPACITY_STEP = 5;
+
+/** A saved opacity, rounded to a step between 0 and 100, or null when it isn't a number. */
+function readOpacity(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const clamped = Math.min(100, Math.max(0, value));
+  return Math.round(clamped / SECTION_OPACITY_STEP) * SECTION_OPACITY_STEP;
+}
+
+/**
+ * Where the host's photo goes. "top" puts it in place of the designed cover,
+ * as photos always were. "behind" fills the page behind the invitation with
+ * it, with the name and date in white on it. "frame" keeps the designed
+ * cover and puts the photo in a circle in place of the icon.
+ */
+export type PhotoPlacement = "top" | "behind" | "frame";
+
+export const PHOTO_PLACEMENTS: (DesignChoice & { id: PhotoPlacement })[] = [
+  { id: "top", label: "On top" },
+  { id: "behind", label: "Behind it all" },
+  { id: "frame", label: "In a frame" },
+];
+
+/** Where the photo goes, or null without a photo. */
+export function photoPlacement(
+  design: Pick<EventDesign, "photoPlacement">,
+  imageUrl: string | null | undefined,
+): PhotoPlacement | null {
+  if (!imageUrl) return null;
+  return design.photoPlacement;
+}
+
+/**
+ * How solid the sections' fill is at least on a photo behind the invitation,
+ * so their text stays readable on any photo.
+ */
+export const PHOTO_BEHIND_OPACITY = 90;
+
+/**
+ * Whether the sections take the host's layout, opacity and border: on a
+ * background, or on a photo behind the invitation.
+ */
+export function hasSectionSurface(
+  design: Pick<EventDesign, "backdrop" | "photoPlacement">,
+  imageUrl?: string | null,
+): boolean {
+  return design.backdrop !== "none" || photoPlacement(design, imageUrl) === "behind";
+}
+
+/** How solid the sections' fill is: the host's, and at least PHOTO_BEHIND_OPACITY on a photo behind. */
+export function sectionOpacity(
+  design: Pick<EventDesign, "sectionOpacity" | "photoPlacement">,
+  imageUrl?: string | null,
+): number {
+  return photoPlacement(design, imageUrl) === "behind"
+    ? Math.max(design.sectionOpacity, PHOTO_BEHIND_OPACITY)
+    : design.sectionOpacity;
+}
+
+/**
+ * The font of the band's other words (the occasion and who's hosting) and of
+ * the host's message. The title fonts, except Script, which is hard to read
+ * at that size, and Poster, which has only capital letters.
+ */
+export const BODY_FONTS: TitleFont[] = TITLE_FONTS.filter((font) => font.id !== "script" && font.id !== "poster");
+
+/**
+ * The icon in the circle at the top of the band. The website draws each with
+ * a Lucide icon (src/lib/event-icons.tsx), the phone app with the closest SF
+ * Symbol or Material Symbol (mobile/src/components/invitation/event-icon.ts).
+ */
+export const EVENT_ICONS: DesignChoice[] = [
+  { id: "party", label: "Party" },
+  { id: "people", label: "People" },
+  { id: "cake", label: "Cake" },
+  { id: "gift", label: "Gift" },
+  { id: "heart", label: "Heart" },
+  { id: "ring", label: "Ring" },
+  { id: "baby", label: "Baby" },
+  { id: "tree", label: "Tree" },
+  { id: "snowflake", label: "Snowflake" },
+  { id: "star", label: "Star" },
+  { id: "sparkles", label: "Sparkles" },
+  { id: "graduation", label: "Graduation" },
+  { id: "home", label: "Home" },
+  { id: "meal", label: "Meal" },
+  { id: "drinks", label: "Drinks" },
+  { id: "coffee", label: "Coffee" },
+  { id: "music", label: "Music" },
+  { id: "games", label: "Games" },
+  { id: "sun", label: "Sun" },
+  { id: "leaf", label: "Leaf" },
+];
+
+const ICON_CHOICES: DesignChoice[] = [{ id: "none", label: "None" }, ...EVENT_ICONS];
+
+// Each occasion's icon until the host picks one. Occasions not listed get the party popper.
+const OCCASION_ICONS: Partial<Record<OccasionId, string>> = {
+  baby_shower: "baby",
+  birthday: "cake",
+  kids_birthday: "cake",
+  gift_exchange: "gift",
+  christmas: "tree",
+  holiday_party: "sparkles",
+  bridal_shower: "heart",
+  wedding: "heart",
+  engagement: "ring",
+  bachelor: "drinks",
+  sip_and_see: "baby",
+  housewarming: "home",
+  graduation: "graduation",
+  retirement: "sun",
+  holiday: "star",
+  potluck: "meal",
+  // A meal train is help after a birth, an illness or a loss, not a party.
+  meal_train: "meal",
+  gathering: "people",
+};
+
+/** The icon an occasion starts with. */
+export function defaultEventIcon(eventType: string): string {
+  return OCCASION_ICONS[eventType as OccasionId] ?? "party";
+}
+
+/** The icon to draw on the band: the host's, or the occasion's. Null when the host chose none. */
+export function bandIcon(design: Pick<EventDesign, "icon">, eventType: string): string | null {
+  if (design.icon === "none") return null;
+  return design.icon || defaultEventIcon(eventType);
+}
+
+/** The sections under the band, which the host can put in any order. */
+export type InvitationSectionId =
+  | "details"
+  | "message"
+  | "updates"
+  | "reply"
+  | "guests"
+  | "wishlists"
+  | "signup"
+  | "exchange"
+  | "comments";
+
+/**
+ * Every section, in the order an invitation has always shown them. Each shows
+ * only when it has something, as before. Group gifts always come last, since
+ * guests start them, not the host.
+ */
+export const INVITATION_SECTIONS: { id: InvitationSectionId; label: string }[] = [
+  { id: "details", label: "Date and place" },
+  { id: "message", label: "Message to guests" },
+  { id: "updates", label: "Updates from the host" },
+  { id: "reply", label: "RSVP" },
+  { id: "guests", label: "Who's coming" },
+  { id: "wishlists", label: "Everyone's wishlists" },
+  { id: "signup", label: "Sign-up sheet" },
+  { id: "exchange", label: "Gift exchange" },
+  { id: "comments", label: "Comments" },
+];
+
+const SECTION_IDS = INVITATION_SECTIONS.map((section) => section.id);
+
+export interface EventDesign {
+  backdrop: string;
+  shape: string;
+  frame: string;
+  bodyFont: string;
+  /** Show the countdown on the band ("12 days to go"). */
+  countdown: boolean;
+  /** An EVENT_ICONS id, "none", or "" for the occasion's icon (bandIcon). */
+  icon: string;
+  /** A SECTION_LAYOUTS id. */
+  sectionLayout: string;
+  /** How solid the sections' fill is, 0 to 100 in steps of 5. */
+  sectionOpacity: number;
+  /** A SECTION_BORDERS id. */
+  sectionBorder: string;
+  /** Where the photo goes, when there is one. */
+  photoPlacement: PhotoPlacement;
+  /** The accent color, "#rrggbb", or "" for Regibee's own (accentColor). */
+  accent: string;
+  /** Every section id, in the order to show them. */
+  sections: InvitationSectionId[];
+}
+
+export const DEFAULT_DESIGN: EventDesign = {
+  backdrop: "none",
+  shape: "rounded",
+  frame: "none",
+  bodyFont: DEFAULT_TITLE_FONT,
+  countdown: true,
+  icon: "",
+  sectionLayout: "cards",
+  sectionOpacity: 55,
+  sectionBorder: "light",
+  photoPlacement: "top",
+  accent: "",
+  sections: SECTION_IDS,
+};
+
+/** The parts of events.design a ready-made style sets. The countdown and the sections stay the host's. */
+export type StyleLook = Pick<EventDesign, "backdrop" | "shape" | "frame" | "bodyFont">;
+
+export interface InvitationStyle {
+  id: string;
+  label: string;
+  color: string;
+  pattern: string;
+  font: string;
+  /** What the style changes from the default design. */
+  look?: Partial<StyleLook>;
+  /** Kinds of event it suits. The picker shows these first. */
+  suits?: HeaderOccasion[];
+}
+
+/**
+ * Ready-made looks: a color, a pattern, a font and the rest of the look
+ * together. Picking one sets all of them, and the host can change each after.
+ */
+export const INVITATION_STYLES: InvitationStyle[] = [
+  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic", suits: ["wedding", "housewarming"] },
+  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful", suits: ["birthday", "party"] },
+  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script", suits: ["baby", "wedding"] },
+  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic", suits: ["baby"] },
+  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter", suits: ["christmas"] },
+  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern" },
+  {
+    id: "elegant",
+    label: "Elegant",
+    color: "#e6dccf",
+    pattern: "plain",
+    font: "elegant",
+    look: { shape: "arch", frame: "double", backdrop: "cream", bodyFont: "elegant" },
+    suits: ["wedding"],
+  },
+  {
+    id: "cheers",
+    label: "Cheers",
+    color: "#f1cd78",
+    pattern: "cheers",
+    font: "poster",
+    look: { frame: "line", backdrop: "butter" },
+    suits: ["party", "wedding"],
+  },
+  {
+    id: "picnic",
+    label: "Picnic",
+    color: "#ff9f8a",
+    pattern: "gingham",
+    font: "handwritten",
+    look: { frame: "dashed", backdrop: "cream", bodyFont: "handwritten" },
+    suits: ["food", "party"],
+  },
+  {
+    id: "game-night",
+    label: "Game night",
+    color: "#a0e4d4",
+    pattern: "games",
+    font: "poster",
+    look: { shape: "square", frame: "dotted" },
+    suits: ["party"],
+  },
+  {
+    id: "dance",
+    label: "Dance party",
+    color: "#eeb2d1",
+    pattern: "music",
+    font: "playful",
+    look: { shape: "arch", backdrop: "blush" },
+    suits: ["birthday", "party"],
+  },
+  {
+    id: "grad",
+    label: "Cap and gown",
+    color: "#93c4e8",
+    pattern: "grad",
+    font: "poster",
+    look: { frame: "double", backdrop: "sky" },
+    suits: ["graduation"],
+  },
+  {
+    id: "beach",
+    label: "Beach day",
+    color: "#93c4e8",
+    pattern: "beach",
+    font: "handwritten",
+    look: { shape: "arch", backdrop: "sand", bodyFont: "handwritten" },
+  },
+  {
+    id: "spooky",
+    label: "Spooky",
+    color: "#d9c8f0",
+    pattern: "spooky",
+    font: "typewriter",
+    look: { frame: "dashed", backdrop: "lavender", bodyFont: "typewriter" },
+  },
+];
+
+/** A style's whole look: what it sets, and the defaults for the rest. */
+export function styleLook(style: InvitationStyle): StyleLook {
+  return {
+    backdrop: style.look?.backdrop ?? DEFAULT_DESIGN.backdrop,
+    shape: style.look?.shape ?? DEFAULT_DESIGN.shape,
+    frame: style.look?.frame ?? DEFAULT_DESIGN.frame,
+    bodyFont: style.look?.bodyFont ?? DEFAULT_DESIGN.bodyFont,
+  };
+}
+
+/** The design with a style's look, keeping the host's countdown and sections. */
+export function withStyle(design: EventDesign, style: InvitationStyle): EventDesign {
+  return { ...design, ...styleLook(style) };
+}
+
+/**
+ * The ready-made style the invitation looks like, if it's one of them: the
+ * same color, pattern, font and look.
+ */
+export function matchingStyle(
+  value: { color: string; pattern: string; font: string },
+  design: EventDesign,
+): InvitationStyle | undefined {
+  const color = normalizeThemeColor(value.color);
+  return INVITATION_STYLES.find((style) => {
+    const look = styleLook(style);
+    return (
+      color === style.color &&
+      value.pattern === style.pattern &&
+      value.font === style.font &&
+      design.backdrop === look.backdrop &&
+      design.shape === look.shape &&
+      design.frame === look.frame &&
+      design.bodyFont === look.bodyFont
+    );
+  });
+}
+
+/** The styles in the order to show for an event: the ones that suit it first. */
+export function stylesFor(eventType: string): InvitationStyle[] {
+  const occasion = EVENT_OCCASIONS[eventType];
+  if (!occasion) return INVITATION_STYLES;
+  const suits = INVITATION_STYLES.filter((style) => style.suits?.includes(occasion));
+  return [...suits, ...INVITATION_STYLES.filter((style) => !suits.includes(style))];
+}
+
+/** How many styles the picker shows before "More styles". */
+export const STYLES_SHOWN = 6;
+
+function choice(list: DesignChoice[], value: unknown, fallback: string): string {
+  return typeof value === "string" && list.some((item) => item.id === value) ? value : fallback;
+}
+
+/**
+ * Every section, in the order saved. Ids it doesn't know are skipped. A
+ * section missing from it, such as one added after the host saved, goes
+ * right after the section it follows by default, or first.
+ */
+export function sectionOrder(saved: unknown): InvitationSectionId[] {
+  const order: InvitationSectionId[] = [];
+  if (Array.isArray(saved)) {
+    for (const id of saved) {
+      if (SECTION_IDS.includes(id) && !order.includes(id)) order.push(id);
+    }
+  }
+  SECTION_IDS.forEach((id, index) => {
+    if (order.includes(id)) return;
+    const before = SECTION_IDS.slice(0, index).reverse().find((earlier) => order.includes(earlier));
+    order.splice(before ? order.indexOf(before) + 1 : 0, 0, id);
+  });
+  return order;
+}
+
+/** The design to draw, from events.design. Anything missing or unknown is the default. */
+export function eventDesign(saved: unknown): EventDesign {
+  const raw = saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, unknown>) : {};
+  return {
+    backdrop: choice(BACKDROPS, raw.backdrop, DEFAULT_DESIGN.backdrop),
+    shape: choice(CARD_SHAPES, raw.shape, DEFAULT_DESIGN.shape),
+    frame: choice(CARD_FRAMES, raw.frame, DEFAULT_DESIGN.frame),
+    bodyFont: choice(BODY_FONTS, raw.body_font, DEFAULT_DESIGN.bodyFont),
+    countdown: raw.countdown !== false,
+    icon: choice(ICON_CHOICES, raw.icon, DEFAULT_DESIGN.icon),
+    sectionLayout: choice(SECTION_LAYOUTS, raw.section_layout, DEFAULT_DESIGN.sectionLayout),
+    sectionOpacity: readOpacity(raw.section_opacity) ?? DEFAULT_DESIGN.sectionOpacity,
+    sectionBorder: choice(SECTION_BORDERS, raw.section_border, DEFAULT_DESIGN.sectionBorder),
+    photoPlacement: choice(PHOTO_PLACEMENTS, raw.photo_placement, DEFAULT_DESIGN.photoPlacement) as PhotoPlacement,
+    accent: normalizeThemeColor(raw.accent) ?? DEFAULT_DESIGN.accent,
+    sections: sectionOrder(raw.sections),
+  };
+}
+
+/** What events.design holds for a design: only what differs from the defaults, or null for none. */
+export function storedDesign(design: EventDesign): Record<string, unknown> | null {
+  const stored: Record<string, unknown> = {};
+  if (design.backdrop !== DEFAULT_DESIGN.backdrop) stored.backdrop = design.backdrop;
+  if (design.shape !== DEFAULT_DESIGN.shape) stored.shape = design.shape;
+  if (design.frame !== DEFAULT_DESIGN.frame) stored.frame = design.frame;
+  if (design.bodyFont !== DEFAULT_DESIGN.bodyFont) stored.body_font = design.bodyFont;
+  if (!design.countdown) stored.countdown = false;
+  if (design.icon) stored.icon = design.icon;
+  if (design.sectionLayout !== DEFAULT_DESIGN.sectionLayout) stored.section_layout = design.sectionLayout;
+  if (design.sectionOpacity !== DEFAULT_DESIGN.sectionOpacity) stored.section_opacity = design.sectionOpacity;
+  if (design.sectionBorder !== DEFAULT_DESIGN.sectionBorder) stored.section_border = design.sectionBorder;
+  if (design.photoPlacement !== DEFAULT_DESIGN.photoPlacement) stored.photo_placement = design.photoPlacement;
+  const accent = normalizeThemeColor(design.accent);
+  if (accent) stored.accent = accent;
+  if (design.sections.some((id, index) => id !== SECTION_IDS[index])) stored.sections = design.sections;
+  return Object.keys(stored).length > 0 ? stored : null;
+}
+
+/** What to save from the JSON a form sent: the known choices, or null for the defaults. */
+export function readEventDesign(value: unknown): Record<string, unknown> | null {
+  let parsed = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      parsed = null;
+    }
+  }
+  return storedDesign(eventDesign(parsed));
+}
+
+/** The body font to draw, from what's saved. */
+export function bodyFont(id: string | null | undefined): TitleFont {
+  return BODY_FONTS.find((f) => f.id === id) ?? BODY_FONTS[0];
+}
+
+// The website's 100 shades of each occasion's tint (src/styles/theme.css),
+// which an invitation's band uses when the host picked no color.
+const TINT_COLORS: Record<OccasionTint, string> = {
+  blush: "#ffdfdf",
+  sunshine: "#f7efa9",
+  mint: "#cdf6e9",
+  teal: "#def1f4",
+};
+
+/**
+ * Whether the invitation has a cover in its own color: no photo, or a photo
+ * in a frame. A photo on top or behind it all takes the cover's place, so
+ * the cover's color (events.theme_color) shows nowhere on the invitation.
+ */
+export function hasColoredCover(
+  design: Pick<EventDesign, "photoPlacement">,
+  imageUrl: string | null | undefined,
+): boolean {
+  const placement = photoPlacement(design, imageUrl);
+  return placement === null || placement === "frame";
+}
+
+/** The host's accent color, or null for Regibee's own. */
+export function accentColor(design: Pick<EventDesign, "accent">): string | null {
+  return normalizeThemeColor(design.accent);
+}
+
+/**
+ * The color of the everyone's-wishlists box: the accent, or else the cover's
+ * color while the invitation has a colored cover. Null for no fill.
+ */
+export function giftListsColor(
+  design: Pick<EventDesign, "accent" | "photoPlacement">,
+  themeColor: string | null | undefined,
+  imageUrl: string | null | undefined,
+): string | null {
+  return accentColor(design) ?? (hasColoredCover(design, imageUrl) ? normalizeThemeColor(themeColor) : null);
+}
+
+/**
+ * The page behind the invitation, in light and dark mode, or null for the
+ * page's own color. "match" follows the cover: the host's color, or the
+ * occasion's. With a photo in the cover's place, it follows the accent.
+ */
+export function eventBackdrop(
+  design: Pick<EventDesign, "backdrop"> & Partial<Pick<EventDesign, "accent" | "photoPlacement">>,
+  themeColor: string | null | undefined,
+  eventType: string,
+  imageUrl?: string | null,
+): BackdropColors | null {
+  const option = BACKDROPS.find((b) => b.id === design.backdrop);
+  if (!option || option.id === "none") return null;
+  const covered = hasColoredCover({ photoPlacement: design.photoPlacement ?? DEFAULT_DESIGN.photoPlacement }, imageUrl);
+  const match = covered ? normalizeThemeColor(themeColor) : normalizeThemeColor(design.accent);
+  const color = option.color ?? match ?? TINT_COLORS[occasionFor(eventType as OccasionId).tint];
+  return backdropColors(color);
+}
+
+/**
+ * The order with a section moved one place up (-1) or down (1) among the
+ * sections the form lists. The form lists only the sections this event can
+ * show, so the move skips the rest, which keep their places around them.
+ */
+export function moveSection(
+  order: InvitationSectionId[],
+  id: InvitationSectionId,
+  direction: -1 | 1,
+  listed: InvitationSectionId[],
+): InvitationSectionId[] {
+  const shown = order.filter((section) => listed.includes(section));
+  const from = shown.indexOf(id);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= shown.length) return order;
+  const other = shown[to];
+  return order.map((section) => (section === id ? other : section === other ? id : section));
+}
+
+/** What the form needs to know to list the sections this event can show. */
+export interface SectionContext {
+  hasMessage: boolean;
+  /** Editing an event that exists: it can have updates from the host. */
+  editing: boolean;
+  /** "draw", "everyone", or null with no gift exchange. */
+  exchange: string | null;
+  hasSignup: boolean;
+}
+
+/** The sections the form lists for an event, in the saved order. */
+export function listedSections(order: InvitationSectionId[], context: SectionContext): InvitationSectionId[] {
+  return order.filter((id) => {
+    switch (id) {
+      case "message":
+        return context.hasMessage;
+      case "updates":
+        return context.editing;
+      case "wishlists":
+        return context.exchange === "everyone";
+      case "exchange":
+        return Boolean(context.exchange) && context.exchange !== "everyone";
+      case "signup":
+        return context.hasSignup;
+      default:
+        return true;
+    }
+  });
+}
+
+/** A section's name in the form. */
+export function sectionLabel(id: InvitationSectionId): string {
+  return INVITATION_SECTIONS.find((section) => section.id === id)?.label ?? id;
+}
+
+/**
+ * The order with the listed sections put in a new order (after a drag),
+ * each in one of the places the listed sections had. The rest keep theirs.
+ */
+export function reorderListed(order: InvitationSectionId[], listedOrder: InvitationSectionId[]): InvitationSectionId[] {
+  const queue = [...listedOrder];
+  return order.map((id) => (listedOrder.includes(id) ? (queue.shift() ?? id) : id));
+}
+
+/**
+ * What a form sends as the design: what was saved, with only the choices the
+ * host changed in the form replaced. A choice this version doesn't know, say
+ * one a newer website saved, stays as it was unless the host changed it.
+ */
+export function designToSend(saved: unknown, edited: EventDesign): Record<string, unknown> {
+  const raw = saved && typeof saved === "object" && !Array.isArray(saved) ? { ...(saved as Record<string, unknown>) } : {};
+  const before = eventDesign(saved);
+  const changed = storedDesign(edited) ?? {};
+  const keys: [keyof EventDesign, string][] = [
+    ["backdrop", "backdrop"],
+    ["shape", "shape"],
+    ["frame", "frame"],
+    ["bodyFont", "body_font"],
+    ["countdown", "countdown"],
+    ["icon", "icon"],
+    ["sectionLayout", "section_layout"],
+    ["sectionOpacity", "section_opacity"],
+    ["sectionBorder", "section_border"],
+    ["photoPlacement", "photo_placement"],
+    ["accent", "accent"],
+    ["sections", "sections"],
+  ];
+  for (const [field, key] of keys) {
+    if (JSON.stringify(before[field]) === JSON.stringify(edited[field])) continue;
+    if (key in changed) raw[key] = changed[key];
+    else delete raw[key];
+  }
+  return raw;
+}

@@ -387,7 +387,7 @@ function HiddenNotice({ page }: { page: PublicListPageData }) {
       message={text.why}
       secondary={{
         title: "Change this in settings",
-        onPress: () => router.push({ pathname: "/registry/[id]/settings", params: { id: page.registry.id } }),
+        onPress: () => router.push({ pathname: "/registry/[id]/settings/reserved", params: { id: page.registry.id } }),
       }}
     />
   );

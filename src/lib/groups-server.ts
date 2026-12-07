@@ -3,6 +3,8 @@ import { isUuid } from "@/lib/extension";
 import { LISTED_REGISTRY_COLUMNS, type ListedRegistry } from "@/lib/registry-listing";
 import type { PersonSummary } from "@/lib/follows";
 import { isEmail } from "@/lib/events";
+import { getGroupEmailRows, saveGroupFamilyEmails } from "@/lib/family-emails-server";
+import { isHousehold, storedMembers } from "@/lib/households";
 import {
   exchangeFinished,
   MAX_GROUP_MEMBERS,
@@ -218,19 +220,26 @@ export function checkPeople(people: Person[]): string | null {
 
 /** A group member row, with the account link only when there is one. */
 export function memberRow(groupId: string, person: Person) {
+  // storedMembers keeps only each person's id, name and whether they're a kid or going.
+  const people = storedMembers(person.members);
   return {
     group_id: groupId,
     name: person.name,
     email: person.email,
     ...(person.profile_id ? { profile_id: person.profile_id } : {}),
+    // A family stays together, without anyone's answer to an event. Each
+    // person's own address goes in group_member_emails instead
+    // (saveGroupFamilyEmails), never in the members list.
+    ...(isHousehold(people) ? { members: people.map(({ going: _going, ...m }) => m) } : {}),
   };
 }
 
 /**
  * Makes a group owned by `ownerId` with these people in it. "New group" and
  * "Save as a group" both use it. People's account links are kept, so only
- * pass ones the server set (src/lib/guest-emails.ts). Returns the new
- * group's id.
+ * pass ones the server set (src/lib/guest-emails.ts). So are the own
+ * addresses of a family's people, sent as `email` on each one in `members`,
+ * as the host's page has them. Returns the new group's id.
  */
 export async function createGroupFor(
   ownerId: string,
@@ -260,13 +269,57 @@ export async function createGroupFor(
   if (error || !group) return { error: "The group wasn't made. Try again." };
 
   if (members.length > 0) {
-    const { error: membersError } = await supabaseAdmin
+    const { data: rows, error: membersError } = await supabaseAdmin
       .from("group_members")
-      .insert(members.map((m) => memberRow(group.id, m)));
+      .insert(members.map((m) => memberRow(group.id, m)))
+      .select("id");
     if (membersError) {
       await supabaseAdmin.from("groups").delete().eq("id", group.id);
       return { error: "The group wasn't made. Try again." };
     }
+    // Rows come back in insert order.
+    await saveGroupFamilyEmails(
+      group.id,
+      ((rows || []) as { id: string }[]).flatMap((row, index) =>
+        members[index] ? [{ groupMemberId: row.id, familyEmail: members[index].email, members: members[index].members }] : [],
+      ),
+    );
   }
   return { error: null, id: group.id };
+}
+
+/**
+ * Adds people to a group, skipping anyone already in it: by email, or by name
+ * for someone with no email. A family person's own address counts as in the
+ * group. Families keep their people and each one's own address, sent as
+ * `email` on each person in `members` (src/lib/family-emails.ts). Account
+ * links are kept too, so only pass ones the server set. Check the caller owns
+ * the group first.
+ */
+export async function addPeopleToGroup(
+  groupId: string,
+  people: Person[],
+): Promise<{ error: null; added: number; alreadyListed: number } | { error: string }> {
+  const problem = checkPeople(people);
+  if (problem) return { error: problem };
+  const [existing, familyRows] = await Promise.all([getGroupMembers(groupId), getGroupEmailRows(groupId)]);
+  const toAdd = newPeople([...existing, ...familyRows.map((row) => ({ name: "", email: row.email }))], people);
+  if (existing.length + toAdd.length > MAX_GROUP_MEMBERS) {
+    return { error: `A group can have up to ${MAX_GROUP_MEMBERS} people.` };
+  }
+  if (toAdd.length > 0) {
+    const { data: rows, error } = await supabaseAdmin
+      .from("group_members")
+      .insert(toAdd.map((m) => memberRow(groupId, m)))
+      .select("id");
+    if (error) return { error: "Those people weren't added. Try again." };
+    // Rows come back in insert order.
+    await saveGroupFamilyEmails(
+      groupId,
+      ((rows || []) as { id: string }[]).flatMap((row, index) =>
+        toAdd[index] ? [{ groupMemberId: row.id, familyEmail: toAdd[index].email, members: toAdd[index].members }] : [],
+      ),
+    );
+  }
+  return { error: null, added: toAdd.length, alreadyListed: people.length - toAdd.length };
 }

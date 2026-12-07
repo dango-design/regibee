@@ -5,6 +5,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import React from "react";
 import { Alert, Platform, ScrollView } from "react-native";
 
+import { ListSwatch } from "@/components/list-swatch";
 import { NavRow } from "@/components/nav-row";
 import { Divider, haptic, IconButton, Section, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -98,8 +99,8 @@ export default function PlaceItemsScreen() {
               : `${already} of them ${already === 1 ? "is" : "are"} on it`;
           return (
             <React.Fragment key={list.id}>
-              {index > 0 ? <Divider inset={52} /> : null}
-              <NavRow icon="list" label={list.title} detail={detail} onPress={() => choose(list.id, list.title)} />
+              {index > 0 ? <Divider inset={spacing.lg + 32 + spacing.md} /> : null}
+              <NavRow leading={<ListSwatch look={list.look} />} label={list.title} detail={detail} onPress={() => choose(list.id, list.title)} />
             </React.Fragment>
           );
         })}

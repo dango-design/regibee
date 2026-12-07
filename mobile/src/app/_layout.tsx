@@ -11,6 +11,7 @@ import { Alert, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
+import { ToastHost } from "@/components/toast";
 import { useAnalyticsAccount, useScreenViews } from "@/lib/analytics";
 import { AuthProvider, useSession } from "@/lib/auth";
 import { useOpenTappedNotification } from "@/lib/notifications";
@@ -42,6 +43,8 @@ export default function RootLayout() {
               <RootNavigator ready={fontsLoaded || Boolean(fontError)} />
             </AuthProvider>
           </QueryProvider>
+          {/* Draws showToast's messages over every screen (src/components/toast.tsx). */}
+          <ToastHost />
         </KeyboardProvider>
       </ShareIntentProvider>
     </GestureHandlerRootView>
@@ -100,7 +103,17 @@ function RootNavigator({ ready }: { ready: boolean }) {
               inside a tab can be opened from another tab or a website page,
               and back from it would go to that tab's own first screen. */}
           <Stack.Screen name="registry/[id]/index" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
-          <Stack.Screen name="registry/[id]/settings" options={{ title: "Settings", headerBackButtonDisplayMode: "minimal" }} />
+          {/* A list's Settings, and a screen for each of its rows. */}
+          <Stack.Screen name="registry/[id]/settings/index" options={{ title: "Settings", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/details" options={{ title: "Details", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/sharing" options={{ title: "Sharing", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/reserved" options={{ title: "Reserved gifts", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/about" options={{ title: "About", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/payments" options={{ title: "Payments", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/shipping" options={{ title: "Shipping address", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/categories" options={{ title: "Categories", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/stores" options={{ title: "Store registries", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="registry/[id]/settings/managers" options={{ title: "Managers", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/checklist" options={{ title: "Checklist", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/checklist-entry" options={{ presentation: "modal", title: "Checklist" }} />
           <Stack.Screen name="registry/[id]/checklist-picks" options={{ presentation: "modal", title: "Checklist" }} />
@@ -124,9 +137,16 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="idea" options={{ presentation: "modal", title: "Gift idea" }} />
           <Stack.Screen name="new" options={{ presentation: "modal", title: "Start something new" }} />
           <Stack.Screen name="event-form" options={{ presentation: "modal", title: "Plan an event" }} />
+          {/* One guest on an event's guest list, opened from their row. */}
+          <Stack.Screen name="event-guest" options={{ presentation: "modal", title: "Guest" }} />
+          {/* Emailing picked guests an invitation, a save the date or a reminder, and a sent one's email. */}
+          <Stack.Screen name="event-send" options={{ presentation: "modal", title: "Email guests" }} />
+          <Stack.Screen name="event-email" options={{ presentation: "modal", title: "The email" }} />
           <Stack.Screen name="saved-item" options={{ presentation: "formSheet", title: "Lists", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true }} />
           <Stack.Screen name="place-items" options={{ presentation: "modal", title: "Add to list" }} />
           <Stack.Screen name="share" options={{ presentation: "modal", title: "Add to Regibee", gestureEnabled: false }} />
+          {/* Home opens it once when there are updates the account hasn't seen. */}
+          <Stack.Screen name="whats-new" options={{ presentation: "modal", title: "What's new" }} />
         </Stack.Protected>
         {/* Signed in or out: a link to a list or an invitation opens here
             either way. Signed out, the page shows as it does to guests. */}

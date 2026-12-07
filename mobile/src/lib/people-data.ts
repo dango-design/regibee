@@ -107,20 +107,22 @@ export function useRunPeopleAction() {
 }
 
 /** "Your profile": the name, the public note and the three switches. */
+/**
+ * The form saveProfile reads. Only what's given is sent, and the server
+ * leaves the rest as it is: the switches save on their own, without the name.
+ */
 export function profileForm(input: {
-  fullName: string;
-  discoverable: boolean;
-  findableByEmail: boolean;
-  emailFollowRequests: boolean;
-  publicNote: string;
+  fullName?: string;
+  publicNote?: string;
+  discoverable?: boolean;
+  findableByEmail?: boolean;
+  emailFollowRequests?: boolean;
 }) {
-  return form({
-    fullName: input.fullName,
-    publicNote: input.publicNote,
-    discoverable: String(input.discoverable),
-    findableByEmail: String(input.findableByEmail),
-    emailFollowRequests: String(input.emailFollowRequests),
-  });
+  const fields: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) fields[key] = String(value);
+  }
+  return form(fields);
 }
 
 export type { GiftProfile };

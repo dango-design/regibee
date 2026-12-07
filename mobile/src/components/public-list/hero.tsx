@@ -7,7 +7,7 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 
-import { formatBirthday, sizeSummary } from "@shared/gift-profile";
+import { formatBirthday, sizeSummary, type GiftProfile } from "@shared/gift-profile";
 import type { PublicListPageData } from "@shared/public-list-page-types";
 
 import { Icon } from "@/components/icon";
@@ -83,7 +83,9 @@ export function PublicListHero({ page }: { page: PublicListPageData }) {
           </View>
           <ProgressBar value={progress} />
         </View>
-        <GiftProfileDetails page={page} />
+        {page.giftProfile ? (
+          <GiftProfileDetails profile={page.giftProfile} name={page.giftProfileName} showBirthday={page.showBirthday} />
+        ) : null}
       </Card>
     </View>
   );
@@ -147,13 +149,35 @@ function OwnerLine({ page }: { page: PublicListPageData }) {
   );
 }
 
-/** The person's sizes and likes, as far as the viewer may see them. Wishlists only. */
-function GiftProfileDetails({ page }: { page: PublicListPageData }) {
+/** Whether GiftProfileDetails has anything to show. */
+export function hasGiftProfileDetails(profile: GiftProfile, showBirthday = true) {
+  return Boolean(
+    sizeSummary(profile.sizes).length > 0 ||
+      (showBirthday && profile.birthday) ||
+      profile.colors ||
+      profile.likes?.length ||
+      profile.skip?.length ||
+      profile.notes,
+  );
+}
+
+/**
+ * The person's sizes and likes, as far as the viewer may see them. Wishlists
+ * only. The managers' list screen shows it too, as guests see it.
+ */
+export function GiftProfileDetails({
+  profile,
+  name,
+  showBirthday,
+}: {
+  profile: GiftProfile;
+  /** Whose it is, as in "About Dorothy". */
+  name: string;
+  showBirthday: boolean;
+}) {
   const theme = useTheme();
-  const profile = page.giftProfile;
-  if (!profile) return null;
   const sizes = sizeSummary(profile.sizes);
-  const birthday = page.showBirthday && profile.birthday ? formatBirthday(profile.birthday) : null;
+  const birthday = showBirthday && profile.birthday ? formatBirthday(profile.birthday) : null;
   const rows: { label: string; value?: string; tags?: string[]; tone?: "like" | "skip" }[] = [];
   if (sizes.length > 0) rows.push({ label: "Sizes", value: sizes.join(" · ") });
   if (birthday) rows.push({ label: "Birthday", value: birthday });
@@ -166,7 +190,7 @@ function GiftProfileDetails({ page }: { page: PublicListPageData }) {
   return (
     <View style={{ gap: spacing.sm }}>
       <Text variant="caption" tone="tertiary">
-        About {page.giftProfileName}
+        About {name}
       </Text>
       {rows.map((row) => (
         <View key={row.label} style={{ gap: 4 }}>

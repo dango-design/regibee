@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 
 const DROP_OFF = "77 Linden Way\nOakland, CA 94610";
@@ -114,10 +114,12 @@ test("a guest signs up to bring a side from their RSVP, and the host sees it", a
   const hostContext = await browser.newContext();
   const hostPage = await hostContext.newPage();
   await signIn(hostPage, host);
-  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=signups`);
   const sheet = hostPage.getByRole("region", { name: "Bring a dish" });
   await expect(sheet.getByText("1 of 5 spots taken")).toBeVisible();
   await expect(sheet.getByText("Mac and cheese")).toBeVisible();
+  // The guest list says what each guest signed up for.
+  await hostPage.getByRole("navigation", { name: "Event" }).getByRole("link", { name: /^Guests/ }).click();
   await expect(hostPage.getByText("Signed up for: Side (Mac and cheese)")).toBeVisible();
 
   // Saying she can't go after all frees the spot.
@@ -215,12 +217,10 @@ test("a meal train shows the drop-off address only to people who signed up", asy
   const hostContext = await browser.newContext();
   const hostPage = await hostContext.newPage();
   await signIn(hostPage, host);
-  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
   // A click before React takes over the page does nothing.
-  const sendInvitations = hostPage.getByRole("button", { name: "Send invitations" });
-  await waitForReact(sendInvitations);
-  await sendInvitations.click();
-  await hostPage.getByRole("button", { name: "Send", exact: true }).click();
+  await openComposer(hostPage, "Send invitations");
+  await sendFromComposer(hostPage);
   const invitation = await waitForEmail(annEmail, `You're invited: ${event.title}`);
   expect(invitation.html).toContain("Pick a day");
   expect(invitation.html).not.toContain("Linden Way");
@@ -278,6 +278,8 @@ test("a potluck from the New button starts with a sign-up sheet the host can cha
 
   await page.waitForURL(/\/dashboard\/events\/[0-9a-f-]{36}$/);
   const eventId = page.url().split("/dashboard/events/")[1];
+  // The sheet has its own tab.
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Sign-ups" }).click();
   const sheet = page.getByRole("region", { name: "Bring a dish" });
   await expect(sheet.getByText("0 of 9 spots taken")).toBeVisible();
   const { data: rows } = await db.from("signup_items").select("label, needed").eq("event_id", eventId).order("sort_order");
@@ -327,5 +329,6 @@ test("a meal train from the New button starts with a week of dinners", async ({ 
     "2027-01-09",
     "2027-01-10",
   ]);
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Sign-ups" }).click();
   await expect(page.getByRole("region", { name: "Meals" }).getByText("0 of 7 spots taken")).toBeVisible();
 });

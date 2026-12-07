@@ -12,8 +12,10 @@ import {
   createAccount,
   createWishlist,
   db,
+  openComposer,
   reserveGift,
   runReservationJob,
+  sendFromComposer,
   signIn,
   uniqueEmail,
   uniqueId,
@@ -263,12 +265,10 @@ test("a guest logs in after they RSVP and links a list they already have", async
   const hostContext = await browser.newContext();
   const hostPage = await hostContext.newPage();
   await signIn(hostPage, hal);
-  await hostPage.goto(`/dashboard/events/${event.id}`);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
   // A click before React takes over the page does nothing.
-  const sendInvitations = hostPage.getByRole("button", { name: "Send invitations" });
-  await waitForReact(sendInvitations);
-  await sendInvitations.click();
-  await hostPage.getByRole("button", { name: "Send", exact: true }).click();
+  await openComposer(hostPage, "Send invitations");
+  await sendFromComposer(hostPage);
   const invitation = await waitForEmail(olive.email, `You're invited: ${event.title}`);
   expect(invitation.html).toContain("everyone gives everyone");
   expect(invitation.html).not.toContain(halList.title);

@@ -69,17 +69,17 @@ test("the owner gets a new link: the old one stops working, guests' gift emails 
   // The owner makes the list link only and turns its link off.
   await signIn(page, owner);
   await page.goto(`/dashboard/registry/${registry.id}/settings`);
-  // The choices are cards: each radio button is hidden inside its label.
-  const linkOnly = page.getByRole("radio", { name: /Anyone with the link/ });
-  await waitForReact(linkOnly);
-  await page.locator("label", { hasText: "Anyone with the link" }).click();
-  await expect(linkOnly).toBeChecked();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("button", { name: "Saved!" })).toBeVisible();
+  // Who can open it shows its value. Change opens the choices, and picking
+  // one saves it at once.
+  const changeAccess = page.getByRole("button", { name: "Change who can open it" });
+  await waitForReact(changeAccess);
+  await changeAccess.click();
+  await page.getByRole("dialog").getByRole("radio", { name: /Anyone with the link/ }).click();
+  await expect(page.locator("#sharing").getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByText(`/r/${oldSlug}`)).toBeVisible();
   await page.getByRole("button", { name: "Get a new link" }).click();
   await page.getByRole("button", { name: "Replace link" }).click();
-  await expect(page.getByRole("status")).toContainText("The old link no longer works");
+  await expect(page.getByRole("status").filter({ hasText: "The old link no longer works" })).toBeVisible();
 
   const { data: changed } = await db.from("registries").select("slug, is_public").eq("id", registry.id).single();
   expect(changed?.is_public).toBe(false);
@@ -140,7 +140,7 @@ test("a gift exchange guest's wishlist link follows the list's new link", async 
   await waitForReact(newLink);
   await newLink.click();
   await page.getByRole("button", { name: "Replace link" }).click();
-  await expect(page.getByRole("status")).toContainText("The old link no longer works");
+  await expect(page.getByRole("status").filter({ hasText: "The old link no longer works" })).toBeVisible();
 
   const { data: changed } = await db.from("registries").select("slug").eq("id", registry.id).single();
   expect(changed?.slug).not.toBe(registry.slug);

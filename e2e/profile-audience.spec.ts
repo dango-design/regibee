@@ -4,7 +4,8 @@
 // the profile and the Following page: the list's link still opens for anyone.
 
 import { expect, test, type Browser } from "@playwright/test";
-import { chooseOption, createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
+import { chooseAudience } from "./audience";
+import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 import { profilePath } from "../src/lib/profile-link";
 
 async function follow(followerId: string, followeeId: string) {
@@ -55,18 +56,18 @@ test("a list shown to friends is on the profile for friends only", async ({ page
   // Everyone too.
   await signIn(page, owner);
   await page.goto(`/dashboard/registry/${registry.id}/settings`);
-  const field = page.getByRole("button", { name: /Who sees it on your profile/ });
+  const field = page.getByRole("button", { name: /Who sees .* on your profile/ });
   await waitForReact(field);
   await expect(field).toContainText("Nobody");
   await field.click();
-  await expect(page.getByRole("option", { name: "Everyone", exact: true })).toBeVisible();
-  await page.getByRole("option", { name: "Friends", exact: true }).click();
-  // The hint says the choice is only about the profile.
-  await expect(
-    page.getByText("Friends are people you follow who follow you back. Anyone with the link can still open it.").locator("visible=true"),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("button", { name: "Saved!" })).toBeVisible();
+  const choices = page.getByRole("dialog");
+  await expect(choices.getByRole("radio", { name: /^Everyone/ })).toBeEnabled();
+  // The choices say once that they're only about the profile.
+  await expect(choices.getByText("Anyone with the link can still open it.")).toBeVisible();
+  await choices.getByRole("radio", { name: /^Friends/ }).click();
+  await expect(field).toContainText("Friends");
+  // Picking it saves it.
+  await expect(page.locator("#sharing").getByText("Saved", { exact: true })).toBeVisible();
 
   const { data: saved } = await db
     .from("registries")
@@ -127,10 +128,13 @@ test("followers see a list shown to followers, and a link-only list can't show t
   const field = page.getByRole("button", { name: `Who sees ${registry.title} on your profile` });
   await waitForReact(field);
   await field.click();
-  await expect(page.getByRole("option", { name: "Friends", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Everyone", exact: true })).toHaveCount(0);
+  const choices = page.getByRole("dialog");
+  await expect(choices.getByRole("radio", { name: /^Friends/ })).toBeEnabled();
+  await expect(choices.getByRole("radio", { name: /^Everyone/ })).toBeDisabled();
   await page.keyboard.press("Escape");
-  await chooseOption(page, `Who sees ${registry.title} on your profile`, "Followers");
+  await expect(choices).toBeHidden();
+  await chooseAudience(page, `Who sees ${registry.title} on your profile`, "Followers");
+  await expect(page.locator("#profile-registries").getByText("Saved")).toBeVisible();
   await expect
     .poll(async () => {
       const { data } = await db

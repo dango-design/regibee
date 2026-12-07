@@ -22,6 +22,7 @@ on:
       - mobile/**
       - src/lib/account-deletion-summary.ts
       - src/lib/analytics-urls.ts
+      - src/lib/audience-icons.ts
       - src/lib/app-guest-calls.ts
       - src/lib/delete-confirmation.ts
       - src/lib/checklist-data.ts
@@ -34,10 +35,13 @@ on:
       - src/lib/event-colors.ts
       - src/lib/event-design.ts
       - src/lib/event-guest-list.ts
+      - src/lib/invitation-samples.ts
       - src/lib/event-host-roles.ts
       - src/lib/event-images.ts
       - src/lib/event-rsvp-rules.ts
+      - src/lib/event-sends.ts
       - src/lib/event-steps.ts
+      - src/lib/event-tabs.ts
       - src/lib/event-updates.ts
       - src/lib/events-page-types.ts
       - src/lib/events.ts
@@ -49,12 +53,17 @@ on:
       - src/lib/gifts.ts
       - src/lib/group-gifts.ts
       - src/lib/home-feed.ts
+      - src/lib/host-todos.ts
       - src/lib/groups.ts
       - src/lib/guest-emails.ts
+      - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
       - src/lib/guest-input.ts
+      - src/lib/email-bounces.ts
       - src/lib/guest-opens.ts
       - src/lib/guest-tags.ts
+      - src/lib/households.ts
+      - src/lib/family-emails.ts
       - src/lib/in-app.ts
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts
@@ -63,6 +72,7 @@ on:
       - src/lib/item-share.ts
       - src/lib/list-access.ts
       - src/lib/list-headers.ts
+      - src/lib/list-look.ts
       - src/lib/list-order.ts
       - src/lib/list-setup.ts
       - src/lib/list-page-types.ts
@@ -71,6 +81,7 @@ on:
       - src/lib/my-gifts-cookie.ts
       - src/lib/occasion-theme.ts
       - src/lib/occasions.ts
+      - src/lib/party-limits.ts
       - src/lib/payment-links.ts
       - src/lib/people-page-types.ts
       - src/lib/place-search.ts
@@ -82,16 +93,21 @@ on:
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts
       - src/lib/retailers.ts
+      - src/lib/rsvp-party.ts
       - src/lib/rsvp-questions.ts
+      - src/lib/rsvp-responses.ts
       - src/lib/saved-items-types.ts
       - src/lib/shared-events.ts
       - src/lib/shared-link.ts
+      - src/lib/shown-hosts.ts
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts
       - src/lib/text-invites.ts
+      - src/lib/time-zones.ts
       - src/lib/types.ts
       - src/lib/web-url.ts
+      - src/lib/whats-new.ts
       - extension/src/product-reader.ts
       - .github/workflows/mobile-update.yml
   workflow_dispatch:

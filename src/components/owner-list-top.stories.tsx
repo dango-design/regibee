@@ -6,6 +6,7 @@ import { listHeader } from "@/lib/list-headers";
 import { ListHeaderPicker } from "./list-header-picker";
 import { OwnerListTop } from "./owner-list-top";
 import { PHONE_MODES } from "@/stories/viewports";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 /**
  * The site's top bar above it and a few item rows under it, so a snapshot
@@ -65,11 +66,45 @@ const meta: Meta<typeof OwnerListTop> = {
 export default meta;
 type Story = StoryObj<typeof OwnerListTop>;
 
-/** A wishlist with one event the owner hosts. The card is only as wide as that one part. */
+/**
+ * A wishlist with one event the owner hosts. The event is a bar across the top
+ * of the card, in its invitation's color, pattern and icon.
+ */
 export const Wishlist: Story = {
   args: {
-    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true }],
+    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true, theme_color: "#ff9f8a", header_pattern: "confetti", icon: "cake" }],
   },
+};
+
+/**
+ * What guests see at the top of the list shows here too: the owner's note,
+ * and the sizes and likes from their gift profile, laid out as on the guest
+ * page (WishListHero).
+ */
+export const NoteAndGiftProfile: Story = {
+  args: {
+    note: {
+      text: "Thank you for thinking of me! I'm slowly furnishing the new place, so anything for the kitchen makes my day.",
+      from: "Dorothy Gale",
+    },
+    giftProfile: {
+      name: "Dorothy",
+      profile: {
+        birthday: { month: 6, day: 4 },
+        sizes: { tops: "M", shoes: "8" },
+        colors: "Sage green, navy",
+        likes: ["Baking", "Houseplants", "Mysteries"],
+        skip: ["Candles"],
+      },
+    },
+    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true, theme_color: "#ff9f8a", header_pattern: "confetti", icon: "cake" }],
+  },
+};
+
+export const NoteAndGiftProfileOnPhone: Story = {
+  ...NoteAndGiftProfile,
+  parameters: { chromatic: { modes: PHONE_MODES }, storyScreenshot: { skip: true } },
+  globals: { viewport: { value: "mobile1" } },
 };
 
 /**
@@ -85,13 +120,13 @@ export const HiddenGifts: Story = {
       settingsHref: "#reservations",
       next: { date: "Dec 15", eventTitle: "Dorothy's 60th" },
     },
-    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true }],
+    events: [{ id: "e1", title: "Dorothy's 60th", event_date: "2026-12-14", event_type: "birthday", canManage: true, theme_color: "#ff9f8a", header_pattern: "confetti", icon: "cake" }],
   },
 };
 
 export const HiddenGiftsExplained: Story = {
   ...HiddenGifts,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Gifts hidden from you" }));
@@ -124,7 +159,12 @@ async function choose(panel: ReturnType<typeof within>, field: RegExp, option: s
 /** Share copies the link, and says who can open the list and who sees it on the profile. */
 export const ShareOpen: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo(
+      { to: "email-templates--owner-item-given", via: "A guest gives a gift", kind: "later" },
+    ),
+  },
   play: async ({ canvasElement }) => {
     const panel = await openShare(canvasElement);
     await expect(panel.getByRole("button", { name: /Who can open it/ })).toHaveTextContent("Anyone with the link");
@@ -140,7 +180,7 @@ export const ShareOpen: Story = {
 /** Picking who sees it on the profile saves at once, with no warning. */
 export const ShareChangeProfile: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const panel = await openShare(canvasElement);
     await choose(panel, /On your profile/, "Followers");
@@ -169,7 +209,7 @@ export const SharePrivateWarning: Story = {
 /** Confirming makes it private, and the panel drops the link. */
 export const SharePrivateConfirmed: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const panel = await openShare(canvasElement);
     await choose(panel, /Who can open it/, "Private");
@@ -184,7 +224,7 @@ export const SharePrivateConfirmed: Story = {
 /** A private list has no link to hand out, so Share says so. */
 export const SharePrivate: Story = {
   args: { access: { visibility: "private", audience: "hidden", href: "#settings" } },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const panel = await openShare(canvasElement);
     await expect(panel.getByText("This list is private")).toBeVisible();
@@ -196,7 +236,7 @@ export const SharePrivate: Story = {
 export const ShareAsManager: Story = {
   ...Wishlist,
   args: { ...Wishlist.args, manager: true },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const panel = await openShare(canvasElement);
     await expect(panel.getByRole("button", { name: /Who can open it/ })).toBeVisible();
@@ -208,7 +248,7 @@ export const ShareAsManager: Story = {
 /** Preview, Plan an event and Settings live in the ⋯ menu. */
 export const MoreMenu: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "More" }));
@@ -237,13 +277,14 @@ export const BoughtAndCovered: Story = {
 
 export const BoughtAndCoveredDark: Story = {
   ...BoughtAndCovered,
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /**
  * Every part at once: gifts revealed after an event (hidden, so no
- * progress), an event the owner hosts, one someone else hosts with an Unlink
- * button, and the checklist.
+ * progress), an event the owner hosts (with no icon on its invitation), one
+ * someone else hosts with an Unlink button (from an older server, with no
+ * color, pattern or icon, so it takes the occasion's), and the checklist.
  */
 export const EverythingShowing: Story = {
   args: {
@@ -256,7 +297,7 @@ export const EverythingShowing: Story = {
     progress: null,
     hidden: { revealed: 2, href: "?tab=purchases", settingsHref: "#reservations" },
     events: [
-      { id: "e2", title: "Baby Shower", event_date: "2026-12-05", event_type: "baby_shower", canManage: true },
+      { id: "e2", title: "Baby Shower", event_date: "2026-12-05", event_type: "baby_shower", canManage: true, theme_color: "#a0e4d4", header_pattern: "feet", icon: null },
       {
         id: "e3",
         slug: "sip-and-see-k2m",
@@ -279,7 +320,7 @@ export const OnPhone: Story = {
 /** No events yet: a small "Planning a party?" part that goes away when dismissed. */
 export const PlanPrompt: Story = {
   args: { planPrompt: true, links: { preview: "/r/x", settings: "#settings", plan: null } },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Planning a party?")).toBeInTheDocument();
@@ -291,7 +332,7 @@ export const PlanPrompt: Story = {
 
 export const Dark: Story = {
   ...EverythingShowing,
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /** A baby registry with a header the owner picked. */

@@ -1,25 +1,25 @@
 "use client";
 
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { SelectField } from "@/components/base/select/select-field";
 import { TextArea } from "@/components/base/textarea/textarea";
-import { TightSelect } from "@/components/ui/tight-select";
+import { AudienceButton } from "@/components/audience-button";
+import { BirthdayField } from "@/components/birthday-field";
 import { SortableTags, TagDragArea } from "@/components/sortable-tags";
 import {
-  GIFT_PROFILE_AUDIENCES,
-  GIFT_PROFILE_AUDIENCE_LABELS,
-  GIFT_PROFILE_SECTION_LABELS,
+  giftProfileAudienceButtonLabel,
+  giftProfileAudienceNote,
+  giftProfileAudienceOptions,
+  giftProfileAudienceTitle,
+} from "@/lib/audience-icons";
+import {
   MAX_SIZE_LENGTH,
   MAX_TAG_LENGTH,
   MAX_TAGS,
   MAX_TEXT_LENGTH,
-  MONTH_OPTIONS,
   SIZE_LABELS,
-  daysInMonth,
-  giftProfileAudienceHint,
   giftProfileAudiences,
   parseGiftProfile,
   type GiftProfile,
@@ -27,6 +27,7 @@ import {
   type GiftProfileAudiences,
   type GiftProfileSection,
   type GiftProfileSizes,
+  type MonthDay,
 } from "@/lib/gift-profile";
 
 export type SaveGiftProfile = (profile: GiftProfile) => Promise<{ success?: boolean; error?: string | null }>;
@@ -40,6 +41,11 @@ export interface GiftProfileFormProps {
    * Without a name, the labels say "your child".
    */
   child?: { name?: string | null };
+  /**
+   * Hears whether the text has changes that aren't saved. The page uses it to
+   * ask before someone leaves (useUnsavedChangesWarning).
+   */
+  onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 const SIZE_FIELDS: { key: keyof GiftProfileSizes; placeholder: string }[] = [
@@ -127,54 +133,67 @@ function TagField({
   );
 }
 
-const AUDIENCE_OPTIONS = GIFT_PROFILE_AUDIENCES.map((value) => ({
-  value,
-  label: GIFT_PROFILE_AUDIENCE_LABELS[value],
-}));
+
+/** The text parts of a profile: everything that Save saves. */
+function textParts(profile: GiftProfile) {
+  return {
+    sizes: profile.sizes ?? {},
+    colors: profile.colors ?? "",
+    likes: profile.likes ?? [],
+    skip: profile.skip ?? [],
+    notes: profile.notes ?? "",
+  };
+}
+
+/** Whether two sets of text parts would save the same profile. */
+function sameText(a: ReturnType<typeof textParts>, b: ReturnType<typeof textParts>): boolean {
+  const clean = (parts: ReturnType<typeof textParts>) => JSON.stringify(parseGiftProfile(parts));
+  return clean(a) === clean(b);
+}
 
 /**
- * One part of the form with its heading. On your own profile, the heading has
- * a menu for who sees the part.
+ * One part of the form, as a box with a heading. On your own profile, the
+ * heading's top right has the button for who sees the part.
  */
 function Section({
   title,
-  audience,
-  onAudienceChange,
-  hint,
+  audienceButton,
   children,
 }: {
   title: string;
-  audience?: { section: GiftProfileSection; value: GiftProfileAudience };
-  onAudienceChange?: (value: GiftProfileAudience) => void;
-  hint?: string;
+  audienceButton?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
   return (
-    <div role="group" aria-labelledby={id}>
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <p id={id} className="text-sm font-medium text-secondary">
+    <section aria-labelledby={id} className="rounded-xl border border-secondary p-4">
+      <div className="mb-3 flex min-h-9 items-center justify-between gap-3">
+        <h3 id={id} className="text-md font-semibold text-primary">
           {title}
-        </p>
-        {audience && onAudienceChange && (
-          <TightSelect<GiftProfileAudience>
-            ariaLabel={`Who sees your ${GIFT_PROFILE_SECTION_LABELS[audience.section].toLowerCase()}`}
-            value={audience.value}
-            onChange={onAudienceChange}
-            options={AUDIENCE_OPTIONS}
-          />
-        )}
+        </h3>
+        {audienceButton}
       </div>
       {children}
-      {hint && <p className="mt-1.5 text-sm text-tertiary">{hint}</p>}
-    </div>
+    </section>
   );
 }
 
-/** Birthday, sizes, colors, likes, things to skip and notes, for givers. */
-export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps) {
-  const [month, setMonth] = useState(initial.birthday ? String(initial.birthday.month) : "");
-  const [day, setDay] = useState(initial.birthday ? String(initial.birthday.day) : "");
+/**
+ * Birthday, sizes, colors, likes, things to skip and notes, for givers.
+ *
+ * The birthday and who sees each part save as soon as they change. The text
+ * (sizes, colors, likes, things to skip and notes) has one Save. The page
+ * asks before someone leaves with unsaved text (`onUnsavedChange`).
+ */
+export function GiftProfileForm({ initial, onSave, child, onUnsavedChange }: GiftProfileFormProps) {
+  // What's saved now. Each save starts from it, so saving the birthday keeps
+  // the saved text and leaves the text being typed alone.
+  const [saved, setSaved] = useState<GiftProfile>(initial);
+  const [birthday, setBirthday] = useState<MonthDay | null>(initial.birthday ?? null);
+  const [audiences, setAudiences] = useState<GiftProfileAudiences>(giftProfileAudiences(initial));
+  const [birthdaySaved, setBirthdaySaved] = useState(false);
+  const [birthdayError, setBirthdayError] = useState("");
+
   const [sizes, setSizes] = useState<GiftProfileSizes>(initial.sizes ?? {});
   const [colors, setColors] = useState(initial.colors ?? "");
   const [likes, setLikes] = useState<string[]>(initial.likes ?? []);
@@ -182,9 +201,9 @@ export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps
   const [skip, setSkip] = useState<string[]>(initial.skip ?? []);
   const [skipDraft, setSkipDraft] = useState("");
   const [notes, setNotes] = useState(initial.notes ?? "");
-  const [audiences, setAudiences] = useState<GiftProfileAudiences>(giftProfileAudiences(initial));
+  const [savedText, setSavedText] = useState(() => textParts(initial));
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [textSaved, setTextSaved] = useState(false);
   const [error, setError] = useState("");
 
   const childName = child?.name?.trim() || null;
@@ -193,114 +212,137 @@ export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps
     child ? `${childName ? `${childName}'s` : "Your child's"} ${label.toLowerCase()}` : label;
   const whose = childName ? `${childName}'s` : "your child's";
 
-  const dayOptions = Array.from({ length: month ? daysInMonth(Number(month)) : 31 }, (_, i) => ({
-    value: String(i + 1),
-    label: String(i + 1),
-  }));
-
-  const handleMonthChange = (next: string) => {
-    setMonth(next);
-    setSaved(false);
-    if (day && next && Number(day) > daysInMonth(Number(next))) setDay("");
+  const text = {
+    sizes,
+    colors,
+    likes: addTags(likes, [likeDraft]),
+    skip: addTags(skip, [skipDraft]),
+    notes,
   };
+  const dirty = !sameText(text, savedText);
+
+  // Tells the page, which asks before someone leaves with unsaved text.
+  useEffect(() => {
+    onUnsavedChange?.(dirty);
+  }, [dirty, onUnsavedChange]);
+
+  useEffect(() => {
+    if (!birthdaySaved) return;
+    const timer = setTimeout(() => setBirthdaySaved(false), 2000);
+    return () => clearTimeout(timer);
+  }, [birthdaySaved]);
+
+  /**
+   * Saves the saved profile with these changes. It counts as saved straight
+   * away, so a change made before this save ends keeps it too, and goes back
+   * if the save fails. Gives the error, or "" when it saved.
+   */
+  const saveChange = async (change: GiftProfile): Promise<string> => {
+    const before = saved;
+    const next = parseGiftProfile({
+      ...before,
+      ...change,
+      // A child's list has no audience choices.
+      ...(child ? { audience: undefined } : {}),
+    });
+    setSaved(next);
+    try {
+      const result = await onSave(next);
+      if (result?.error) {
+        setSaved(before);
+        return result.error;
+      }
+      return "";
+    } catch {
+      setSaved(before);
+      return "We couldn't save that. Try again in a moment.";
+    }
+  };
+
+  const changeBirthday = async (next: MonthDay | null) => {
+    const before = birthday;
+    setBirthday(next);
+    setBirthdaySaved(false);
+    setBirthdayError("");
+    const failed = await saveChange({ birthday: next });
+    if (failed) {
+      setBirthday(before);
+      setBirthdayError(failed);
+    } else {
+      setBirthdaySaved(true);
+    }
+  };
+
+  // The button for who sees a part, on your own profile only.
+  const audienceButton = (section: GiftProfileSection) =>
+    child ? undefined : (
+      <AudienceButton<GiftProfileAudience>
+        value={audiences[section]}
+        options={giftProfileAudienceOptions()}
+        title={giftProfileAudienceTitle(section)}
+        ariaLabel={giftProfileAudienceButtonLabel(section, audiences[section])}
+        note={giftProfileAudienceNote(section)}
+        onChange={async (value) => {
+          const before = audiences;
+          const next = { ...audiences, [section]: value };
+          setAudiences(next);
+          const failed = await saveChange({ audience: next });
+          if (failed) setAudiences(before);
+          return { error: failed || null };
+        }}
+      />
+    );
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
-    setSaved(false);
-
-    if (Boolean(month) !== Boolean(day)) {
-      setError(month ? "Pick a day for the birthday too." : "Pick a month for the birthday too.");
-      return;
-    }
+    setTextSaved(false);
 
     // Keep anything typed in a tag box that wasn't added yet.
-    const allLikes = addTags(likes, [likeDraft]);
-    const allSkip = addTags(skip, [skipDraft]);
-    setLikes(allLikes);
-    setSkip(allSkip);
+    setLikes(text.likes);
+    setSkip(text.skip);
     setLikeDraft("");
     setSkipDraft("");
 
-    const profile = parseGiftProfile({
-      birthday: month && day ? { month: Number(month), day: Number(day) } : null,
-      sizes,
-      colors,
-      likes: allLikes,
-      skip: allSkip,
-      notes,
-      // A child's list has no audience choices.
-      ...(child ? {} : { audience: audiences }),
-    });
-
     setSaving(true);
-    try {
-      const result = await onSave(profile);
-      if (result?.error) {
-        setError(result.error);
-      } else {
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      }
-    } catch {
-      setError("We couldn't save that. Try again in a moment.");
+    const failed = await saveChange(text);
+    if (failed) {
+      setError(failed);
+    } else {
+      setSavedText(text);
+      setTextSaved(true);
+      setTimeout(() => setTextSaved(false), 2000);
     }
     setSaving(false);
   };
 
-  // The audience menu for a part, on your own profile only.
-  const audienceProps = (section: GiftProfileSection) =>
-    child
-      ? {}
-      : {
-          audience: { section, value: audiences[section] },
-          onAudienceChange: (value: GiftProfileAudience) => {
-            setAudiences((current) => ({ ...current, [section]: value }));
-            setSaved(false);
-          },
-        };
-
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <Section
-        title={title("Birthday")}
-        {...audienceProps("birthday")}
-        hint={
-          child
-            ? `Only you and followers you approve see ${whose} birthday, while this list is on your profile.`
-            : giftProfileAudienceHint("birthday", audiences.birthday)
-        }
-      >
-        <div className="flex gap-3">
-          <SelectField
-            aria-label={`${title("Birthday")}: month`}
-            value={month}
-            onChange={handleMonthChange}
-            // The empty choice clears the birthday.
-            options={[
-              { value: "", label: "Month" },
-              ...MONTH_OPTIONS.map((option) => ({ value: String(option.value), label: option.label })),
-            ]}
-            className="min-w-0 flex-[2]"
-          />
-          <SelectField
-            aria-label={`${title("Birthday")}: day`}
-            value={day}
-            onChange={(next) => {
-              setDay(next);
-              setSaved(false);
-            }}
-            options={[{ value: "", label: "Day" }, ...dayOptions]}
-            className="min-w-0 flex-1"
-          />
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <Section title={title("Birthday")} audienceButton={audienceButton("birthday")}>
+        <BirthdayField label={title("Birthday")} value={birthday} onChange={changeBirthday} />
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+          {child && (
+            <p className="text-tertiary">
+              Only you and followers you approve see {whose} birthday, while this list is on your profile.
+            </p>
+          )}
+          {birthdayError && (
+            <p role="alert" className="text-error-primary">
+              {birthdayError}
+            </p>
+          )}
+          <span role="status" className="ml-auto inline-flex items-center gap-1 text-tertiary">
+            {birthdaySaved && (
+              <>
+                <Check className="size-4" aria-hidden />
+                Saved
+              </>
+            )}
+          </span>
         </div>
       </Section>
 
-      <Section
-        title={title("Sizes")}
-        {...audienceProps("sizes")}
-        hint={child ? undefined : giftProfileAudienceHint("sizes", audiences.sizes)}
-      >
+      <Section title={title("Sizes")} audienceButton={audienceButton("sizes")}>
         <div className="grid grid-cols-2 gap-3">
           {SIZE_FIELDS.map(({ key, placeholder }) => (
             <Input
@@ -315,11 +357,7 @@ export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps
         </div>
       </Section>
 
-      <Section
-        title={title("Likes and dislikes")}
-        {...audienceProps("likes")}
-        hint={child ? undefined : giftProfileAudienceHint("likes", audiences.likes)}
-      >
+      <Section title={title("Likes and dislikes")} audienceButton={audienceButton("likes")}>
         <div className="space-y-4">
           <Input
             label="Favorite colors"
@@ -380,11 +418,11 @@ export function GiftProfileForm({ initial, onSave, child }: GiftProfileFormProps
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || !dirty}>
           {saving ? "Saving..." : "Save"}
         </Button>
         <span role="status" className="inline-flex items-center gap-1 text-sm text-tertiary">
-          {saved && (
+          {textSaved && (
             <>
               <Check className="h-4 w-4" aria-hidden />
               Saved

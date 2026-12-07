@@ -179,7 +179,7 @@ export const OCCASIONS = [
     list: WEDDING_LIST,
     audiences: ["us", "someone"],
     gifts: true,
-    defaults: { questions: ["plus_ones", "meal", "diet"] },
+    defaults: { questions: ["meal", "diet"] },
   },
   {
     id: "engagement",
@@ -352,6 +352,19 @@ export function listTint(registryType: "baby" | "personal", eventType: ListOccas
   return "teal";
 }
 
+/**
+ * What a kind of list is called, like "baby registry", "birthday wishlist"
+ * or "Christmas list", for words such as "Baby registry settings". A list
+ * with no occasion is a "wishlist".
+ */
+export function listNounFor(registryType: "baby" | "personal" | null | undefined, eventType: ListOccasion | null | undefined): string {
+  if (registryType !== "personal") return BABY_LIST.noun;
+  const match = (OCCASIONS as readonly Occasion[]).find(
+    (o) => o.list.registryType === "personal" && o.list.eventType === eventType,
+  );
+  return match?.list.noun ?? WISHLIST.noun;
+}
+
 /** A gift list's title for a person or people, like "Remi's Baby Registry". */
 export function listTitleFor(occasion: Occasion, name: string): string {
   const noun = occasion.list.noun.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
@@ -459,14 +472,6 @@ export function giftPlanRows(
   const plans = giftPlansFor(audience, occasion).filter((plan) => plan !== "later");
   const isMain = (plan: GiftPlan) => LIST_PLANS.includes(plan) || (plan === "signup" && Boolean(occasion?.defaults?.signup));
   return { main: plans.filter(isMain), other: plans.filter((plan) => !isMain(plan)) };
-}
-
-/**
- * Whether a plan needs an event. A gift list for yourself can stand alone;
- * everything else hangs on an invitation.
- */
-export function planNeedsEvent(gifts: GiftPlan): boolean {
-  return gifts !== "new_list";
 }
 
 /**

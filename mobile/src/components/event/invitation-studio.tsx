@@ -1,0 +1,175 @@
+// The invitation designer: the whole screen, with the invitation's controls
+// and the invitation as guests see it, changing as the host picks. A phone
+// has room for one at a time, so Edit and Preview switch between them; an
+// iPad or a tablet held wide shows both side by side. Done, and Android's
+// back gesture, close it and keep the changes; the event form saves. The X
+// closes it and puts back the invitation as it was when the designer opened,
+// asking first if anything changed. The website's InvitationStudio
+// (src/components/invitation-studio.tsx) works the same way.
+//
+// It's a Modal inside the event form, not a screen of its own, so its
+// controls are the form's own fields and change the form's values directly.
+
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ChoiceSheet } from "@/components/choice-sheet";
+import { KeyboardScrollView } from "@/components/keyboard";
+import { SegmentedControl } from "@/components/segmented-control";
+import { Button, IconButton, Text } from "@/components/ui";
+import { spacing, useTheme } from "@/lib/theme";
+
+/** Wide enough to show the controls and the preview side by side. */
+const SIDE_BY_SIDE_WIDTH = 900;
+/** The controls' column when the preview sits beside them. */
+const CONTROLS_WIDTH = 420;
+/** The preview at a phone's width, as most guests see it. */
+const PREVIEW_WIDTH = 430;
+
+const PREVIEW_NOTE = "What guests see. The guest and their names are examples.";
+
+const ScrollToTopContext = createContext<() => void>(() => {});
+
+/** Scrolls the designer's controls back to the top, for a control that swaps them for others. */
+export function useStudioScrollToTop() {
+  return useContext(ScrollToTopContext);
+}
+
+export function InvitationStudio({
+  visible,
+  onClose,
+  onDiscard,
+  hasChanges = false,
+  controls,
+  preview,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  /**
+   * Closes the designer and puts back what was there when it opened. Without
+   * it, as on a view that can't change anything, there's no X.
+   */
+  onDiscard?: () => void;
+  /** Something changed since the designer opened, so the X asks first. */
+  hasChanges?: boolean;
+  /** The invitation's fields. */
+  controls: ReactNode;
+  /** The invitation as guests see it. Drawn only while it shows. */
+  preview: () => ReactNode;
+}) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const sideBySide = width >= SIDE_BY_SIDE_WIDTH;
+  const [view, setView] = useState<"edit" | "preview">("edit");
+  const controlsScroll = useRef<ScrollViewInstance>(null);
+  const scrollToTop = useCallback(() => controlsScroll.current?.scrollTo({ y: 0, animated: false }), []);
+  const showControls = sideBySide || view === "edit";
+  const showPreview = sideBySide || view === "preview";
+  const [asking, setAsking] = useState(false);
+
+  const exit = () => {
+    if (!onDiscard) return;
+    if (hasChanges) setAsking(true);
+    else onDiscard();
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      <View style={{ flex: 1, backgroundColor: theme.background }}>
+        <View
+          style={[
+            styles.header,
+            { paddingTop: insets.top + spacing.sm, borderBottomColor: theme.border, backgroundColor: theme.surface },
+          ]}
+        >
+          {onDiscard ? <IconButton icon="close" accessibilityLabel="Close without saving" onPress={exit} /> : null}
+          <Text variant="headline" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
+            Invitation
+          </Text>
+          <View style={{ flex: 1, alignItems: "center" }}>
+            {sideBySide ? null : (
+              <SegmentedControl
+                accessibilityLabel="Show"
+                role="tab"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "edit", label: "Edit" },
+                  { value: "preview", label: "Preview" },
+                ]}
+                style={{ width: 180 }}
+              />
+            )}
+          </View>
+          <Button title="Done" size="small" onPress={onClose} />
+        </View>
+
+        <View style={{ flex: 1, flexDirection: "row" }}>
+          {/* Hidden, not removed, while the preview shows, so the controls keep their state and scroll. */}
+          <View
+            style={[
+              sideBySide ? { width: CONTROLS_WIDTH, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: theme.border } : { flex: 1 },
+              !showControls && styles.hidden,
+            ]}
+          >
+            <KeyboardScrollView
+              ref={controlsScroll}
+              contentContainerStyle={{ padding: spacing.lg, gap: spacing.xxl, paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl }}
+            >
+              <ScrollToTopContext.Provider value={scrollToTop}>{controls}</ScrollToTopContext.Provider>
+            </KeyboardScrollView>
+          </View>
+
+          {showPreview ? (
+            <ScrollView
+              style={{ flex: 1, backgroundColor: theme.surfaceAlt }}
+              contentContainerStyle={{
+                padding: spacing.lg,
+                gap: spacing.md,
+                paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl,
+              }}
+            >
+              <View style={{ width: "100%", maxWidth: PREVIEW_WIDTH, alignSelf: "center", gap: spacing.md }}>
+                <Text variant="footnote" tone="tertiary">
+                  {PREVIEW_NOTE}
+                </Text>
+                {preview()}
+              </View>
+            </ScrollView>
+          ) : null}
+        </View>
+      </View>
+
+      {/* The website's words (UnsavedChangesDialog in src/components/unsaved-changes-warning.tsx). */}
+      <ChoiceSheet
+        visible={asking}
+        onClose={() => setAsking(false)}
+        title="Leave without saving?"
+        message="Your changes will be lost."
+        cancelLabel="Keep editing"
+        choices={[{ label: "Leave", destructive: true, onPress: () => onDiscard?.() }]}
+      />
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  hidden: { display: "none" },
+});

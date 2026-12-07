@@ -8,6 +8,7 @@ import {
   groupGiftPledgedHtml,
   groupGiftStartedHtml,
 } from "@/lib/group-gift-email-templates";
+import { leadsTo } from "@/stories/flows/flow-edges";
 
 const SHARE_URL = "https://regibee.com/group-gift/story-group-gift-token-0000";
 
@@ -22,6 +23,9 @@ type Story = StoryObj<typeof EmailPreview>;
 
 /** To the organizer, with the link to share. */
 export const Started: Story = {
+  parameters: leadsTo(
+    { to: "pages-groupgift--organizer", via: "Open the group gift", kind: "email" },
+  ),
   args: {
     to: "oz@example.com",
     subject: 'Your group gift for Dorothy: "Hot air balloon ride for two"',
@@ -38,7 +42,12 @@ export const Started: Story = {
 
 /** To someone who chipped in, with their own link to change it. */
 export const Pledged: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo(
+      { to: "pages-groupgift--pledger", via: "See the group gift", kind: "email" },
+    ),
+  },
   args: {
     to: "glinda@example.com",
     subject: 'You\'re chipping in $40 for "Hot air balloon ride for two"',
@@ -56,6 +65,10 @@ export const Pledged: Story = {
 
 /** To the organizer when someone chips in. */
 export const NewPledge: Story = {
+  parameters: leadsTo(
+    { to: "email-templates-group-gifts--funded", via: "When the chip-ins reach the goal", kind: "later" },
+    { to: "pages-groupgift--organizer", via: "Open the group gift", kind: "email" },
+  ),
   args: {
     to: "oz@example.com",
     subject: 'Glinda Good is chipping in $40 for "Hot air balloon ride for two"',
@@ -72,7 +85,7 @@ export const NewPledge: Story = {
 
 /** To everyone who chipped in, when the organizer calls it off. */
 export const CalledOff: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     to: "glinda@example.com",
     subject: 'The group gift of "Hot air balloon ride for two" was called off',
@@ -89,7 +102,12 @@ export const CalledOff: Story = {
 
 /** To the organizer, the first time pledges reach the goal. */
 export const Funded: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: {
+    storyScreenshot: { skip: true },
+    ...leadsTo(
+      { to: "pages-groupgift--bought", via: "Open the group gift, then I bought it", kind: "email" },
+    ),
+  },
   args: {
     to: "oz@example.com",
     subject: 'You\'ve reached your goal for "Hot air balloon ride for two"',

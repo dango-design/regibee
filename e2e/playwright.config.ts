@@ -4,7 +4,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 import { localSupabase, REPO_ROOT } from "./local-supabase";
-import { ALERT_EMAIL, CRON_SECRET, SITE_URL } from "./fixtures";
+import { ALERT_EMAIL, CRON_SECRET, RESEND_WEBHOOK_SECRET, SITE_URL } from "./fixtures";
 
 const supabase = localSupabase();
 // Set by GitHub Actions (.github/workflows/e2e.yml).
@@ -46,8 +46,12 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_ANON_KEY: supabase.anonKey,
       SUPABASE_SERVICE_ROLE_KEY: supabase.serviceRoleKey,
       EMAIL_TRANSPORT: "mailpit",
+      // A send to go now waits this long for Undo (src/lib/send-undo.ts).
+      NEXT_PUBLIC_SEND_UNDO_SECONDS: "1",
       MAILPIT_URL: supabase.mailpitUrl,
       CRON_SECRET,
+      // Lets tests call Resend's webhook route, signed (src/app/api/webhooks/resend/route.ts).
+      RESEND_WEBHOOK_SECRET,
       // The account email warning (auth-email-alerts.spec.ts). With a limit of
       // 1, the first account email of the hour reaches it.
       ALERT_EMAIL,

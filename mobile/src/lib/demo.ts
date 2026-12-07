@@ -5,6 +5,7 @@
 import { getChecklistProgress } from "@shared/checklist-matching";
 import { PLANNED_CATEGORY_PREFIX, sortPlan } from "@shared/item-categories";
 import type { DashboardCard, DashboardData } from "@shared/dashboard-page-types";
+import { listLook } from "@shared/list-look";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
 import {
@@ -326,7 +327,7 @@ export const demo = {
       canPlanEvents: false,
       eventPromptDismissed: true,
       showPlanEventButton: false,
-      ownerLists: [...current().lists.values()].map((l) => ({ id: l.registry.id, title: l.registry.title })),
+      ownerLists: [...current().lists.values()].map((l) => ({ id: l.registry.id, title: l.registry.title, look: listLook(l.registry) })),
       // Worked out as the website does (src/lib/item-details.ts): a link, and no photo or price.
       missingDetails: items
         .filter((i) => i.external_url && isMissingDetails(i) && !current().readItems.has(i.id))
@@ -340,6 +341,10 @@ export const demo = {
           ? [{ itemId: item.id, title: item.title, imageUrl: item.image_url, changes, priceChecksOff: current().priceChecksOff?.has(item.id) ?? false }]
           : [];
       }),
+      // The demo has no account, so no gift profile to show.
+      giftProfile: null,
+      giftProfileName: "this list's owner",
+      noteFrom: null,
     };
   },
   addItem(registryId: string, values: Omit<Item, "id" | "registry_id" | "sort_order" | "created_at" | "purchases">) {

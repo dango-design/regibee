@@ -2,21 +2,20 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Gift, ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import { Eye, Gift, Loader2, Palette, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
+import { ListSwatch } from "@/components/list-swatch";
+import type { PickableList } from "@/lib/list-look";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { createEvent, lookupRegistryLink, setEventImage, updateEvent } from "@/lib/actions/events";
 import { uploadEventImage } from "@/lib/upload-event-image";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 import {
-  COMMON_TIME_ZONES,
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
   exchangeKind,
@@ -25,6 +24,8 @@ import {
   giftNotePresetChosen,
   MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
+  partyLimitChoices,
+  timeZoneOptions,
   type EventDetails,
   type EventType,
   type ExchangeKind,
@@ -33,16 +34,37 @@ import {
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { startingExchange } from "@/lib/occasions";
 import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
+import {
+  DEFAULT_GUEST_LIST_GROUPS,
+  GUEST_LIST_GROUPS,
+  GUEST_LIST_WHEN,
+  guestListGroups,
+  type GuestListGroup,
+} from "@/lib/event-guest-list";
 import { hidesAddressUntilSignup } from "@/lib/signups";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
 import { defaultQuestions, storedQuestions, type RsvpQuestion } from "@/lib/rsvp-questions";
 import type { PendingChange } from "@/lib/event-updates";
 import { ChangeNoticeDialog } from "@/components/change-notice-dialog";
 import { cx } from "@/lib/utils/cx";
-import { ThemeColorField } from "@/components/theme-color-field";
-import { InvitationDesignField, type InvitationDesign } from "@/components/invitation-design-field";
-import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT } from "@/lib/event-design";
-import { ChoiceChip, StepFooter, StepSection, useStepSections } from "@/components/step-sections";
+import { OccasionChoices, OccasionField } from "@/components/occasion-field";
+import { InvitationTopPreview, type InvitationDesign } from "@/components/invitation-design-field";
+import { InvitationDesigner, type InvitationPart } from "@/components/invitation-designer";
+import {
+  DEFAULT_EVENT_PATTERN,
+  DEFAULT_TITLE_FONT,
+  designToSend,
+  eventDesign,
+  matchingStyle,
+  type EventDesign,
+} from "@/lib/event-design";
+import { InvitationStudio } from "@/components/invitation-studio";
+import { InvitationPreview } from "@/components/invitation-preview";
+import { InvitationSectionsField } from "@/components/invitation-sections-field";
+import { HostedByField } from "@/components/hosted-by-field";
+import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
+import type { EventFormHost } from "@/lib/events-page-types";
+import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
   eventStepSummaries,
@@ -52,6 +74,7 @@ import {
   type EventStepValues,
 } from "@/lib/event-steps";
 import { isFinishedDate } from "@/lib/step-nav";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import type { EditEventSection } from "@/lib/edit-event-sections";
 import {
   SECTION_NAV_GRID,
@@ -67,6 +90,7 @@ type Values = Pick<
   | "event_type"
   | "title"
   | "hosted_by"
+  | "hosts_shown"
   | "event_date"
   | "start_time"
   | "end_time"
@@ -82,6 +106,7 @@ type Values = Pick<
   | "ask_to_join"
   | "hide_address"
   | "email_host_on_rsvp"
+  | "retry_bounced_emails"
   | "gift_note"
   | "ask_kids"
   | "rsvp_questions"
@@ -92,9 +117,15 @@ type Values = Pick<
   | "close_at_rsvp_by"
   | "video_url"
   | "show_guest_list"
+  | "guest_list_shows"
+  | "guest_list_groups"
+  | "guest_list_after_rsvp"
   | "allow_comments"
+  | "feed_rsvps"
+  | "feed_times"
   | "header_pattern"
   | "title_font"
+  | "design"
 >;
 
 /** A registry on the form's list of links. */
@@ -118,7 +149,7 @@ export interface EventFormProps {
   eventId?: string;
   initial?: Partial<Values>;
   /** Registries the person manages, to pick from. */
-  registries: { id: string; title: string }[];
+  registries: PickableList[];
   /** The registries the event links now, in order. */
   linkedRegistries?: FormRegistry[];
   /**
@@ -128,6 +159,16 @@ export interface EventFormProps {
   startRegistryId?: string | null;
   /** The event's gift exchange, when it has one. */
   exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
+  /** The event has a sign-up sheet, so the invitation's sections include it. */
+  hasSignup?: boolean;
+  /**
+   * The event's owner and co-hosts (for a new event, the person making it),
+   * whom "Hosted by" can name with a link to their profile. Without it, as in
+   * the demo, "Hosted by" is a text box.
+   */
+  hosts?: EventFormHost[];
+  /** How many guests answered each RSVP question, for the warning before one is removed. */
+  answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
@@ -135,16 +176,28 @@ export interface EventFormProps {
   sendChangeAction?: React.ComponentProps<typeof ChangeNoticeDialog>["sendAction"];
   setImageAction?: (eventId: string, url: string | null) => Promise<ActionResult>;
   uploadImage?: (eventId: string, file: File) => Promise<PhotoUploadResult>;
+  /**
+   * For the support pages: the edit form shows every choice the host made,
+   * but nothing in it can be changed or saved. The section links stay.
+   */
+  readOnly?: boolean;
+  /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
+  today?: string;
+  /** Open the invitation designer straight away: the event page's "Change design" (designerHref). */
+  openDesigner?: boolean;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
 function Section({
   id,
   title,
+  readOnly,
   children,
 }: {
   id: EditEventSection;
   title: string;
+  /** The support pages: nothing in the section works. */
+  readOnly?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -156,7 +209,9 @@ function Section({
       <SectionTitle sectionId={id} className="text-md font-semibold text-primary">
         {title}
       </SectionTitle>
-      <div className="mt-4 flex flex-col gap-4">{children}</div>
+      <div className="mt-4 flex flex-col gap-4" inert={readOnly}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -169,18 +224,34 @@ export function EventForm({
   linkedRegistries,
   startRegistryId = null,
   exchange = null,
+  hasSignup = false,
+  hosts,
+  answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
   sendChangeAction,
   setImageAction = setEventImage,
   uploadImage = uploadEventImage,
+  readOnly,
+  today,
+  openDesigner = false,
 }: EventFormProps) {
-  const router = useRouter();
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
   const [title, setTitle] = useState(initial.title ?? "");
-  const [hostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
+  // "Hosted by": a list of people (src/lib/shown-hosts.ts) or, without
+  // `hosts`, the text box it used to be. A new event starts with whoever is
+  // making it.
+  const [typedHostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
+  const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
+    const start = startingShownHosts(initial, new Set((hosts ?? []).map((h) => h.userId)));
+    if (start.length > 0 || editing) return start;
+    const you = hosts?.find((h) => h.isYou);
+    return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
+  });
+  const cleanHosts = readShownHosts(shownHosts) ?? [];
+  const hostedBy = hosts ? hostedByText(cleanHosts) : typedHostedBy;
   const [eventDate, setEventDate] = useState(initial.event_date ?? "");
   const [startTime, setStartTime] = useState(initial.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(initial.end_time?.slice(0, 5) ?? "");
@@ -214,6 +285,7 @@ export function EventForm({
   );
   const [remindDayBefore, setRemindDayBefore] = useState(initial.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(initial.auto_rsvp_reminder ?? true);
+  const [retryBounced, setRetryBounced] = useState(initial.retry_bounced_emails ?? false);
   // A new date, time or place the host just saved, while the page asks whether to tell guests.
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   // A limit on how many come: "" for none. A yes past it joins the waitlist.
@@ -224,10 +296,28 @@ export function EventForm({
   // before these existed keep them off until the host turns them on.
   const [showGuestList, setShowGuestList] = useState(eventId ? Boolean(initial.show_guest_list) : true);
   const [allowComments, setAllowComments] = useState(eventId ? Boolean(initial.allow_comments) : true);
+  // Who the guest list shows, and what the comments show (src/lib/event-guest-list.ts).
+  // A new event shows going, maybe and invited.
+  const [groups, setGroups] = useState<GuestListGroup[]>(eventId ? guestListGroups(initial) : DEFAULT_GUEST_LIST_GROUPS);
+  // The guest list always lists one group at least, so the last ticked box stays ticked.
+  const toggleGroup = (group: GuestListGroup, on: boolean) =>
+    setGroups((current) => {
+      const next = GUEST_LIST_GROUPS.map((g) => g.value).filter((g) => (g === group ? on : current.includes(g)));
+      return next.length > 0 ? next : current;
+    });
+  const [afterRsvp, setAfterRsvp] = useState(Boolean(initial.guest_list_after_rsvp));
+  const [feedRsvps, setFeedRsvps] = useState(initial.feed_rsvps !== false);
+  const [feedTimes, setFeedTimes] = useState(initial.feed_times !== false);
   const [design, setDesign] = useState<Omit<InvitationDesign, "color">>({
     pattern: initial.header_pattern ?? DEFAULT_EVENT_PATTERN,
     font: initial.title_font ?? DEFAULT_TITLE_FONT,
   });
+  // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
+  const [layout, setLayout] = useState<EventDesign>(() => eventDesign(initial.design));
+  // The invitation designer, which fills the screen (InvitationStudio).
+  const [studioOpen, setStudioOpen] = useState(openDesigner);
+  // The part of the invitation open in the designer, which its preview outlines.
+  const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -265,12 +355,17 @@ export function EventForm({
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   // New events start in the browser's own time zone. Done after the first
   // render, so the server's HTML and the browser's agree.
+  // The zone filled in that way, which the edit page doesn't count as a change.
+  const [browserZone, setBrowserZone] = useState<string | null>(null);
   useEffect(() => {
     if (!initial.time_zone) {
-      setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      setTimeZone(zone);
+      setBrowserZone(zone);
     }
   }, [initial.time_zone]);
 
@@ -284,10 +379,7 @@ export function EventForm({
     return () => URL.revokeObjectURL(url);
   }, [imageFile]);
 
-  const zoneOptions = [...COMMON_TIME_ZONES];
-  if (timeZone && !zoneOptions.some((z) => z.value === timeZone)) {
-    zoneOptions.unshift({ value: timeZone, label: timeZone.replaceAll("_", " ") });
-  }
+  const zoneOptions = timeZoneOptions(timeZone);
 
   const typeOption = EVENT_TYPE_OPTIONS.find((o) => o.value === eventType) ?? EVENT_TYPE_OPTIONS[0];
   const shownImage = preview ?? imageUrl;
@@ -340,6 +432,16 @@ export function EventForm({
   // The steps and what they say are shared with the phone app (src/lib/event-steps.ts).
   // Editing an event shows every section at once instead.
   const hidesAddress = hidesAddressUntilSignup(eventType);
+  // The design's name for the Invitation step and section: a style's, or "Custom design".
+  const look = { color: themeColor, ...design };
+  const chosenStyle = matchingStyle(look, layout);
+  const defaultLook = eventDesign(null);
+  const customLook =
+    Boolean(themeColor) ||
+    design.pattern !== DEFAULT_EVENT_PATTERN ||
+    design.font !== DEFAULT_TITLE_FONT ||
+    (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
   const stepValues: EventStepValues = {
     eventType,
     title,
@@ -355,6 +457,7 @@ export function EventForm({
     exchangeKind: kind,
     budget,
     hasPicture: Boolean(shownImage),
+    lookLabel,
     hostedBy,
     message,
     maxPartySize: Number(maxPartySize),
@@ -407,6 +510,7 @@ export function EventForm({
     data.set("eventType", eventType);
     data.set("title", title);
     data.set("hostedBy", hostedBy);
+    if (hosts) data.set("hostsShown", JSON.stringify(cleanHosts));
     data.set("eventDate", eventDate);
     data.set("startTime", startTime);
     data.set("endTime", endTime);
@@ -425,6 +529,7 @@ export function EventForm({
     data.set("rsvpQuestions", JSON.stringify(questions));
     data.set("remindDayBefore", String(remindDayBefore));
     data.set("autoRsvpReminder", String(autoRsvpReminder));
+    data.set("retryBouncedEmails", String(retryBounced));
     // A new date, time or place isn't emailed on save. The server says what
     // changed, and the page asks whether to tell guests (ChangeNoticeDialog).
     data.set("notifyGuests", "ask");
@@ -432,11 +537,16 @@ export function EventForm({
     data.set("themeColor", themeColor);
     data.set("headerPattern", design.pattern);
     data.set("titleFont", design.font);
+    data.set("design", JSON.stringify(designToSend(initial.design, layout)));
     data.set("capacity", capacity);
     data.set("closeAtRsvpBy", String(closeAtRsvpBy && Boolean(rsvpBy)));
     data.set("videoUrl", videoUrl);
     data.set("showGuestList", String(showGuestList));
     data.set("allowComments", String(allowComments));
+    data.set("guestListGroups", groups.join(","));
+    data.set("guestListAfterRsvp", String(afterRsvp));
+    data.set("feedRsvps", String(feedRsvps));
+    data.set("feedTimes", String(feedTimes));
     data.set("registryLinks", JSON.stringify(linked.map((r) => (r.link ? { link: r.link } : { id: r.id }))));
     data.set("exchangeEnabled", String(exchangeOn));
     data.set("exchangeKind", kind);
@@ -446,6 +556,41 @@ export function EventForm({
     data.set("exchangeAddresses", addresses);
     return data;
   };
+
+  // ── Unsaved changes ──────────────────────────────────────────
+
+  // Everything a save would send, as one string. The edit page compares it
+  // with what the page opened with, to show a Save button once something
+  // changed. A new event compares it too, to ask before someone leaves.
+  const sent = formData();
+  if (browserZone && timeZone === browserZone) sent.set("timeZone", initial.time_zone ?? "");
+  // A new event's occasion, and the defaults it fills in, as the form opened.
+  const [openedWith] = useState(() => ({ eventType, askKids, questions, exchangeOn, kind }));
+  if (!editing) {
+    // Picking an occasion isn't worth asking about: it's one click to pick
+    // again. So it, and what it filled in by itself, don't count as changes.
+    const defaults = typeOption.defaults ?? {};
+    const start = startingExchange(eventType);
+    sent.set("eventType", openedWith.eventType);
+    if (askKids === Boolean(defaults.askKids)) sent.set("askKids", String(openedWith.askKids));
+    if (JSON.stringify(questions) === JSON.stringify(defaultQuestions(defaults.questions))) {
+      sent.set("rsvpQuestions", JSON.stringify(openedWith.questions));
+    }
+    if (exchangeOn === start.on) sent.set("exchangeEnabled", String(openedWith.exchangeOn));
+    if (kind === start.kind) sent.set("exchangeKind", openedWith.kind);
+  }
+  const current = JSON.stringify([
+    [...sent.entries()],
+    imageUrl,
+    imageFile && [imageFile.name, imageFile.size, imageFile.lastModified],
+  ]);
+  // What the page opened with, from the first render. Taking it any later,
+  // such as in an effect, could take in the host's first change.
+  const [baseline, setBaseline] = useState(current);
+  const unsaved = !readOnly && current !== baseline;
+  // Leaving with unsaved changes, by a link, Back, a reload or closing the
+  // tab, asks first. `leave` moves on after saving or creating (see the hook).
+  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved && !saving);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -486,10 +631,13 @@ export function EventForm({
         return;
       }
       if (result.change) {
+        // Saved: the Save button goes while the page asks whether to tell guests.
+        setBaseline(current);
         setPendingChange(result.change);
         return;
       }
-      router.push(`/dashboard/events/${eventId}`);
+      // Back to the Settings tab, where the edit started.
+      leave(`/dashboard/events/${eventId}?tab=settings`);
       return;
     }
 
@@ -506,11 +654,15 @@ export function EventForm({
       const upload = await uploadImage(created.id, imageFile);
       imageFailed = "error" in upload || Boolean((await setImageAction(created.id, upload.url)).error);
     }
-    router.push(`/dashboard/events/${created.id}${imageFailed ? "?image=failed" : ""}`);
+    leave(`/dashboard/events/${created.id}${imageFailed ? "?image=failed" : ""}`);
   };
 
   // ── Fields both layouts show ─────────────────────────────────
 
+  const partySizeOptions = partyLimitChoices(initial.max_party_size).map((limit) => ({
+    value: String(limit),
+    label: limit === 1 ? "1 (just the guest)" : limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : String(limit),
+  }));
   const changeAskKids = (value: boolean) => {
     setAskKids(value);
     setTouched((t) => ({ ...t, askKids: true }));
@@ -520,67 +672,20 @@ export function EventForm({
     setTouched((t) => ({ ...t, questions: true }));
   };
 
-  const pictureField = (
-    <>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        className="hidden"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          pickImage(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
-      {shownImage ? (
-        <div className="flex flex-col items-start gap-3 sm:flex-row">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture */}
-          <img
-            src={shownImage}
-            alt="Invitation preview"
-            className="max-h-72 w-auto max-w-full rounded-lg shadow-sm ring-1 ring-black/5 dark:ring-white/10"
-          />
-          <div className="flex gap-2 sm:flex-col">
-            <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-              <span className="inline-flex items-center gap-1.5">
-                <ImagePlus className="size-4 shrink-0" />
-                Change
-              </span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setImageFile(null);
-                setImageUrl(null);
-              }}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Trash2 className="size-4 shrink-0" />
-                Remove
-              </span>
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            pickImage(e.dataTransfer.files?.[0]);
-          }}
-          className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-secondary px-4 py-10 text-center transition outline-none hover:border-brand-solid hover:bg-brand-primary focus-visible:ring-2 focus-visible:ring-brand-solid"
-        >
-          <ImagePlus aria-hidden="true" className="size-8 text-brand-tertiary" />
-          <span className="font-medium text-primary">Upload your invitation</span>
-          <span className="text-sm text-tertiary">JPEG, PNG, WebP or GIF.</span>
-        </button>
-      )}
-    </>
+  // The designer's photo slot opens this.
+  const pictureInput = (
+    <input
+      ref={fileRef}
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/gif"
+      className="hidden"
+      tabIndex={-1}
+      aria-hidden="true"
+      onChange={(e) => {
+        pickImage(e.target.files?.[0]);
+        e.target.value = "";
+      }}
+    />
   );
 
   /** The new event's steps leave out the longer explanations. */
@@ -588,13 +693,20 @@ export function EventForm({
     <>
       {linked.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {linked.map((registry) => (
+          {linked.map((registry) => {
+            // One of the person's own lists shows its header; a pasted one keeps the gift.
+            const look = registries.find((r) => r.id === registry.id)?.look;
+            return (
             <li
               key={registry.id}
               className="flex items-center justify-between gap-3 rounded-lg border border-secondary px-3 py-2"
             >
-              <span className="flex min-w-0 items-center gap-2">
-                <Gift aria-hidden="true" className="size-4 shrink-0 text-brand-tertiary" />
+              <span className={cx("flex min-w-0 items-center", look ? "gap-3" : "gap-2")}>
+                {look ? (
+                  <ListSwatch look={look} size="sm" />
+                ) : (
+                  <Gift aria-hidden="true" className="size-4 shrink-0 text-brand-tertiary" />
+                )}
                 <span className="min-w-0">
                   <span className="block truncate font-medium text-primary">{registry.title}</span>
                   {registry.honoree && <span className="block truncate text-sm text-tertiary">{registry.honoree}</span>}
@@ -609,7 +721,8 @@ export function EventForm({
                 <X aria-hidden="true" className="size-4" />
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {pickable.length > 0 && (
@@ -621,7 +734,12 @@ export function EventForm({
             if (picked) setLinked([...linked, { id: picked.id, title: picked.title }]);
           }}
           placeholder={linked.length > 0 ? "Add another of your registries…" : "Add one of your registries…"}
-          options={pickable.map((r) => ({ value: r.id, label: r.title }))}
+          options={pickable.map((r) => ({
+            value: r.id,
+            label: r.title,
+            icon: <ListSwatch look={r.look} size="sm" />,
+            description: r.look?.kind,
+          }))}
         />
       )}
       <div className="flex items-end gap-2">
@@ -670,16 +788,233 @@ export function EventForm({
     </>
   );
 
-  const designField = (
-    <InvitationDesignField
-      eventType={eventType}
-      hasPicture={Boolean(shownImage)}
-      value={{ color: themeColor, ...design }}
-      onChange={(next) => {
-        setThemeColor(next.color);
-        setDesign({ pattern: next.pattern, font: next.font });
+  const sectionsField = (
+    <InvitationSectionsField
+      order={layout.sections}
+      onOrderChange={(sections) => setLayout((was) => ({ ...was, sections }))}
+      context={{
+        hasMessage: Boolean(message.trim()),
+        editing,
+        exchange: exchangeOn ? kind : null,
+        hasSignup,
       }}
+      showGuestList={showGuestList}
+      onShowGuestListChange={setShowGuestList}
+      allowComments={allowComments}
+      onAllowCommentsChange={setAllowComments}
+      alwaysOpen
     />
+  );
+
+  // The invitation designer's controls: everything that changes how the
+  // invitation looks. The preview beside them shows each change as it's made.
+  const trimmedHost = hostedBy.trim();
+  const hostedByField = (hint?: string) =>
+    hosts ? (
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+    ) : (
+      <Input
+        label="Hosted by (optional)"
+        value={typedHostedBy}
+        onChange={setHostedBy}
+        maxLength={120}
+        placeholder='e.g., "Aunt Linda & Grandma Jo"'
+        hint={hint}
+      />
+    );
+  const invitationControls = (
+    <>
+      {pictureInput}
+      <InvitationDesigner
+        eventType={eventType}
+        title={title}
+        value={look}
+        onChange={(next) => {
+          setThemeColor(next.color);
+          setDesign({ pattern: next.pattern, font: next.font });
+        }}
+        design={layout}
+        onDesignChange={setLayout}
+        picture={shownImage}
+        onAddPicture={() => fileRef.current?.click()}
+        onDropPicture={pickImage}
+        onRemovePicture={() => {
+          setImageFile(null);
+          setImageUrl(null);
+        }}
+        titleField={
+          <Input
+            label="Event name"
+            value={title}
+            onChange={(value) => {
+              setTitle(value);
+              if (value.trim()) setTitleError(false);
+            }}
+            isRequired
+            maxLength={120}
+            placeholder={typeOption.titlePlaceholder}
+          />
+        }
+        wordsFields={
+          <>
+            {hostedByField()}
+            <TextArea
+              label="Message to guests (optional)"
+              value={message}
+              onChange={setMessage}
+              maxLength={2000}
+              rows={4}
+              placeholder="Parking, dress code, what to bring: anything guests should know."
+            />
+          </>
+        }
+        wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
+        sectionsField={sectionsField}
+        onPartChange={setDesignPart}
+        readOnly={readOnly}
+      />
+    </>
+  );
+
+  // The event as guests will see it, from what the form holds now.
+  const previewEvent = {
+    event_type: eventType,
+    title,
+    hosted_by: hostedBy.trim() || null,
+    hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
+    event_date: eventDate || null,
+    start_time: startTime || null,
+    end_time: endTime || null,
+    time_zone: timeZone || null,
+    location_name: hidesAddress ? null : locationName.trim() || null,
+    location_address: hidesAddress ? null : locationAddress.trim() || null,
+    location_place_id: locationPlaceId,
+    message: message.trim() || null,
+    image_url: shownImage,
+    rsvp_by: rsvpBy || null,
+    gift_note: giftNote.trim() || null,
+    theme_color: themeColor || null,
+    video_url: hidesAddress ? null : videoUrl.trim() || null,
+    header_pattern: design.pattern,
+    title_font: design.font,
+    design: designToSend(initial.design, layout),
+  };
+
+  // Everything the designer can change, as it was when the designer opened,
+  // so its X can put it back.
+  const designerFields = () => ({
+    themeColor,
+    design,
+    layout,
+    imageUrl,
+    imageFile,
+    title,
+    hostedBy: typedHostedBy,
+    shownHosts,
+    message,
+    showGuestList,
+    allowComments,
+  });
+  const [designerStart, setDesignerStart] = useState(() => (openDesigner ? designerFields() : null));
+  const designerKey = (fields: ReturnType<typeof designerFields>) =>
+    JSON.stringify({ ...fields, imageFile: fields.imageFile && [fields.imageFile.name, fields.imageFile.size, fields.imageFile.lastModified] });
+  const designerChanged = designerStart !== null && designerKey(designerStart) !== designerKey(designerFields());
+
+  const openStudio = () => {
+    setDesignerStart(designerFields());
+    setStudioOpen(true);
+  };
+
+  const discardDesign = () => {
+    if (designerStart) {
+      setThemeColor(designerStart.themeColor);
+      setDesign(designerStart.design);
+      setLayout(designerStart.layout);
+      setImageUrl(designerStart.imageUrl);
+      setImageFile(designerStart.imageFile);
+      setTitle(designerStart.title);
+      setHostedBy(designerStart.hostedBy);
+      setShownHosts(designerStart.shownHosts);
+      setMessage(designerStart.message);
+      setShowGuestList(designerStart.showGuestList);
+      setAllowComments(designerStart.allowComments);
+    }
+    setStudioOpen(false);
+  };
+
+  const studio = (
+    <InvitationStudio
+      isOpen={studioOpen}
+      onClose={() => setStudioOpen(false)}
+      onDiscard={discardDesign}
+      hasChanges={designerChanged}
+      readOnly={readOnly}
+      controls={invitationControls}
+      preview={(device) => (
+        <InvitationPreview
+          device={device}
+          event={previewEvent}
+          registries={linked.map((r) => ({ title: r.title, slug: r.id, honoree: r.honoree ?? null }))}
+          exchange={
+            exchangeOn
+              ? {
+                  kind,
+                  budget: budget.trim() || null,
+                  draw_by: drawBy || null,
+                  mailed,
+                  drawn_at: exchange?.drawn_at ?? null,
+                  address_audience: addresses,
+                }
+              : null
+          }
+          rsvp={{
+            openRsvp,
+            askToJoin: join === "ask",
+            maxPartySize: Number(maxPartySize),
+            askKids,
+            questions,
+            mealTrain: hidesAddress,
+          }}
+          showGuestList={showGuestList}
+          allowComments={allowComments}
+          guestListGroups={groups}
+          feedRsvps={feedRsvps}
+          feedTimes={feedTimes}
+          today={today}
+          highlight={designPart}
+        />
+      )}
+    />
+  );
+
+  /**
+   * In the form, the invitation is a small picture of it with a button that
+   * opens the designer. Support accounts can open it too, to look.
+   */
+  const invitationSummary = (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+      <div className={cx("shrink-0", shownImage ? "self-start max-sm:self-center" : "w-full sm:w-60")}>
+        {shownImage ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture
+          <img
+            src={shownImage}
+            alt="Invitation picture"
+            className="max-h-48 w-auto max-w-full rounded-lg shadow-sm ring-1 ring-black/5 dark:ring-white/10"
+          />
+        ) : (
+          <InvitationTopPreview eventType={eventType} title={title} value={look} design={layout} />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col items-start gap-3">
+        {lookLabel && !shownImage && <p className="text-sm text-secondary">{lookLabel}</p>}
+        <Button type="button" variant={editing ? "outline" : "default"} onClick={openStudio}>
+          <span className="inline-flex items-center gap-1.5">
+            {readOnly ? <Eye aria-hidden="true" className="size-4 shrink-0" /> : <Palette aria-hidden="true" className="size-4 shrink-0" />}
+            {readOnly ? "View invitation" : "Design invitation"}
+          </span>
+        </Button>
+      </div>
+    </div>
   );
 
   const videoField = (
@@ -694,35 +1029,54 @@ export function EventForm({
     />
   );
 
-  /** The guest limit, closing RSVPs, and what guests see of each other. */
-  // Who can RSVP from the plain link, and whether everyone else sees the address.
-  const joinFields = (
-    <>
-      <SelectField
-        label="Who can RSVP from the event link"
-        value={join}
-        onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
-        options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
-        hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
-      />
-      <Checkbox
-        isSelected={hideAddress}
-        onChange={setHideAddress}
-        label={<span className="font-normal">Show the address and video link only to guests</span>}
-      />
-    </>
+  /**
+   * Under the address: whether only guests see it. Next to what it hides, not
+   * among the RSVP settings.
+   */
+  const hideAddressField = (
+    <Checkbox
+      isSelected={hideAddress}
+      onChange={setHideAddress}
+      label={<span className="font-normal">Show the address and video link only to guests</span>}
+      className="sm:col-span-2"
+    />
   );
 
-  const rsvpExtraFields = (
+  /** The RSVP settings, the same in the new event's step and on the edit page. */
+  const rsvpFields = (
     <>
-      <Input
-        label="Guest limit (optional)"
-        type="number"
-        inputMode="numeric"
-        value={capacity}
-        onChange={setCapacity}
-        placeholder="No limit"
-        hint="Past it, people who say yes join a waitlist."
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
+        {/* A dropdown, not a number field: it also offers No limit. */}
+        <SelectField
+          label="People per RSVP"
+          hint="Including the guest."
+          value={maxPartySize}
+          onChange={setMaxPartySize}
+          options={partySizeOptions}
+        />
+        <Input
+          label="Guest limit (optional)"
+          type="number"
+          inputMode="numeric"
+          value={capacity}
+          onChange={setCapacity}
+          placeholder="No limit"
+          hint="Past it, people who say yes join a waitlist."
+        />
+        {/* Who can RSVP from the plain link. */}
+        <SelectField
+          label="Who can RSVP from the event link"
+          value={join}
+          onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
+          options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
+          hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+        />
+      </div>
+      <Checkbox
+        isSelected={askKids}
+        onChange={changeAskKids}
+        label={<span className="font-normal">Ask how many kids are coming</span>}
       />
       {rsvpBy && (
         <Checkbox
@@ -731,17 +1085,96 @@ export function EventForm({
           label={<span className="font-normal">Close RSVPs after the reply-by date</span>}
         />
       )}
-      <Checkbox
-        isSelected={showGuestList}
-        onChange={setShowGuestList}
-        label={<span className="font-normal">Guests see who&apos;s coming</span>}
-        hint="Their names, to other guests on the list."
-      />
-      <Checkbox
-        isSelected={allowComments}
-        onChange={setAllowComments}
-        label={<span className="font-normal">Guests can post comments on the invitation</span>}
-      />
+      <fieldset>
+        <legend className="text-sm font-medium text-secondary">Who sees what</legend>
+        <div className="mt-3 flex flex-col gap-3">
+          <Checkbox
+            isSelected={showGuestList}
+            onChange={setShowGuestList}
+            label={<span className="font-normal">Guests see who&apos;s coming</span>}
+            hint="Their names, to other guests on the list."
+          />
+          {showGuestList && (
+            <div className="flex flex-col gap-4 pl-7">
+              <fieldset>
+                <legend className="text-sm font-medium text-secondary">Show</legend>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                  {GUEST_LIST_GROUPS.map((group) => {
+                    const on = groups.includes(group.value);
+                    return (
+                      <Checkbox
+                        key={group.value}
+                        isSelected={on}
+                        isReadOnly={on && groups.length === 1}
+                        onChange={(checked) => toggleGroup(group.value, checked)}
+                        label={<span className="font-normal">{group.label}</span>}
+                      />
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <div className="sm:w-1/2 sm:pr-2">
+                <SelectField
+                  label="When"
+                  value={afterRsvp ? "after" : "before"}
+                  onChange={(value) => setAfterRsvp(value === "after")}
+                  options={GUEST_LIST_WHEN}
+                />
+              </div>
+            </div>
+          )}
+          <Checkbox
+            isSelected={allowComments}
+            onChange={setAllowComments}
+            label={<span className="font-normal">Guests can post comments on the invitation</span>}
+          />
+          {allowComments && (
+            <div className="flex flex-col gap-3 pl-7">
+              {showGuestList && (
+                <Checkbox
+                  isSelected={feedRsvps}
+                  onChange={setFeedRsvps}
+                  label={<span className="font-normal">Show RSVPs in the comments</span>}
+                />
+              )}
+              <Checkbox
+                isSelected={feedTimes}
+                onChange={setFeedTimes}
+                label={<span className="font-normal">Show when comments were posted</span>}
+              />
+            </div>
+          )}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="text-sm font-medium text-secondary">Emails and reminders</legend>
+        <div className="mt-3 flex flex-col gap-3">
+          <Checkbox
+            isSelected={emailHost}
+            onChange={setEmailHost}
+            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
+          />
+          <Checkbox
+            isSelected={remindDayBefore}
+            onChange={setRemindDayBefore}
+            label={<span className="font-normal">Email everyone going a reminder the day before</span>}
+          />
+          {rsvpBy && (
+            <Checkbox
+              isSelected={autoRsvpReminder}
+              onChange={setAutoRsvpReminder}
+              label={<span className="font-normal">Remind guests who haven&apos;t replied, 3 days before the reply-by date</span>}
+            />
+          )}
+          <Checkbox
+            isSelected={retryBounced}
+            onChange={setRetryBounced}
+            label={<span className="font-normal">Keep emailing addresses that bounce</span>}
+            hint="Otherwise Regibee stops after an address bounces twice in a row."
+          />
+        </div>
+      </fieldset>
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} answerCounts={answerCounts} />
     </>
   );
 
@@ -887,19 +1320,13 @@ export function EventForm({
   const stepContent: Record<EventStepId, React.ReactNode> = {
     what: (
       <StepSection {...stepProps("what")}>
-        <div role="group" aria-label="Occasion" className="flex flex-wrap gap-2">
-          {EVENT_TYPE_OPTIONS.map((option) => (
-            <ChoiceChip
-              key={option.value}
-              selected={eventType === option.value}
-              onClick={() => {
-                chooseType(option.value);
-                advanceSoon("what");
-              }}
-              label={option.label}
-            />
-          ))}
-        </div>
+        <OccasionChoices
+          value={eventType}
+          onChoose={(type) => {
+            chooseType(type);
+            advanceSoon("what");
+          }}
+        />
       </StepSection>
     ),
     details: (
@@ -955,6 +1382,7 @@ export function EventForm({
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
+              {hideAddressField}
             </>
           )}
         </div>
@@ -968,26 +1396,7 @@ export function EventForm({
     ),
     invitation: (
       <StepSection {...stepProps("invitation")}>
-        <div className="flex flex-col gap-4">
-          {pictureField}
-          <ThemeColorField value={themeColor} onChange={setThemeColor} />
-          {designField}
-          <Input
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChange={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-          />
-          <TextArea
-            label="Message to guests (optional)"
-            value={message}
-            onChange={setMessage}
-            maxLength={2000}
-            rows={3}
-            placeholder="Parking, dress code, what to bring: anything guests should know."
-          />
-        </div>
+        {invitationSummary}
         <StepFooter
           label={footerLabel("invitation")}
           onClick={() => finish("invitation")}
@@ -1017,43 +1426,7 @@ export function EventForm({
     // RSVPs shows the settings the event gets if the host skips it.
     rsvps: (
       <StepSection {...stepProps("rsvps", { showWhenUpcoming: true })}>
-        <div className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <QuantityField
-              label="People per RSVP"
-              hint="Including the guest."
-              value={Number(maxPartySize)}
-              onChange={(value) => setMaxPartySize(String(value))}
-              max={MAX_PARTY_SIZE_LIMIT}
-            />
-          </div>
-          {joinFields}
-          <Checkbox
-            isSelected={askKids}
-            onChange={changeAskKids}
-            label={<span className="font-normal">Ask how many kids are coming</span>}
-          />
-          <Checkbox
-            isSelected={emailHost}
-            onChange={setEmailHost}
-            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
-          />
-          <Checkbox
-            isSelected={remindDayBefore}
-            onChange={setRemindDayBefore}
-            label={<span className="font-normal">Email everyone going a reminder the day before</span>}
-          />
-          {rsvpBy && (
-            <Checkbox
-              isSelected={autoRsvpReminder}
-              onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Remind guests who haven't replied, 3 days before the reply-by date</span>}
-            />
-          )}
-          {rsvpExtraFields}
-          <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
-        </div>
+        <div className="flex flex-col gap-4">{rsvpFields}</div>
         <StepFooter label={footerLabel("rsvps")} onClick={() => finish("rsvps")} />
       </StepSection>
     ),
@@ -1069,6 +1442,8 @@ export function EventForm({
             <Fragment key={id}>{stepContent[id]}</Fragment>
           ))}
         </div>
+        {studio}
+        {leaveWarning}
 
         <div ref={createRef} className="mt-6 space-y-3">
           {error && (
@@ -1104,27 +1479,39 @@ export function EventForm({
   // is max-w-2xl, and lg:max-w-5xl.
   return (
     <div className={SECTION_NAV_GRID}>
-      <SectionNav sections={editSections} label="Event sections" />
-      <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
-        <Section id="details" title="What are you celebrating?">
-          <div role="group" aria-label="Occasion" className="flex flex-wrap gap-2">
-            {EVENT_TYPE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={eventType === option.value}
-                onClick={() => chooseType(option.value)}
-                className={cx(
-                  "cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11",
-                  eventType === option.value
-                    ? "border-brand-solid bg-brand-solid text-primary_on-brand"
-                    : "border-secondary text-secondary hover:border-primary",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+      {/* From lg, the left column stays in view, and a Save button shows in it
+          under the sections once something changed. Below lg the wrapper
+          drops out of the layout, so the row of links still sticks. */}
+      <div className="contents lg:sticky lg:top-24 lg:block">
+        <SectionNav sections={editSections} label="Event sections" />
+        {unsaved && (
+          <section
+            aria-labelledby="unsaved-changes"
+            className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block"
+          >
+            <p id="unsaved-changes" className="text-sm font-medium text-primary">
+              Unsaved changes
+            </p>
+            <Button className="mt-3 w-full" disabled={saving} onClick={() => formRef.current?.requestSubmit()}>
+              <span className="inline-flex items-center gap-1.5">
+                {saving && <Loader2 className="size-4 animate-spin" />}
+                {saving ? "Saving…" : "Save changes"}
+              </span>
+            </Button>
+            {/* The form's own error, at its end, is the one screen readers hear. */}
+            {error && (
+              <p className="mt-2 text-sm text-error-primary" aria-hidden="true">
+                {error}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
+      {/* On the support pages, every section but the invitation is inert.
+          The invitation's button stays, to look at it in the designer. */}
+      <form ref={formRef} onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
+        <Section id="details" title="What are you celebrating?" readOnly={readOnly}>
+          <OccasionField value={eventType} onChange={chooseType} />
           <Input
             label="Event name"
             value={title}
@@ -1133,40 +1520,31 @@ export function EventForm({
             maxLength={120}
             placeholder={typeOption.titlePlaceholder}
           />
-          <Input
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChange={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            hint="Emails to guests come from this name."
-          />
+          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
         </Section>
 
         <Section id="invitation" title="Invitation">
-          <div className="flex flex-col gap-6">
-            {pictureField}
-            <ThemeColorField value={themeColor} onChange={setThemeColor} />
-            {designField}
-          </div>
+          {invitationSummary}
         </Section>
+        {studio}
 
-        <Section id="when" title="When">
+        <Section id="when" title="When" readOnly={readOnly}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Date" type="date" value={eventDate} onChange={setEventDate} />
+            <Input label="Date" type="date" value={eventDate} onChange={setEventDate} className="sm:col-span-2" />
+            <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
+            <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
             <SelectField
               label="Time zone"
               value={timeZone}
               onChange={setTimeZone}
               options={zoneOptions}
+              className="sm:col-span-2"
             />
-            <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
-            <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
           </div>
         </Section>
 
         {hidesAddress ? (
-          <Section id="where" title="Where to drop off">
+          <Section id="where" title="Where to drop off" readOnly={readOnly}>
             <PlaceFields
               value={place}
               onChange={setPlace}
@@ -1176,7 +1554,7 @@ export function EventForm({
             />
           </Section>
         ) : (
-          <Section id="where" title="Where">
+          <Section id="where" title="Where" readOnly={readOnly}>
             <PlaceFields
               value={place}
               onChange={setPlace}
@@ -1184,10 +1562,11 @@ export function EventForm({
               addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
             />
             {videoField}
+            {hideAddressField}
           </Section>
         )}
 
-        <Section id="message" title="Message to guests">
+        <Section id="message" title="Message to guests" readOnly={readOnly}>
           <TextArea
             aria-label="Message to guests"
             value={message}
@@ -1198,45 +1577,11 @@ export function EventForm({
           />
         </Section>
 
-        <Section id="rsvps" title="RSVPs">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
-            <QuantityField
-              label="People per RSVP"
-              hint="Including the guest."
-              value={Number(maxPartySize)}
-              onChange={(value) => setMaxPartySize(String(value))}
-              max={MAX_PARTY_SIZE_LIMIT}
-            />
-          </div>
-          {joinFields}
-          <Checkbox
-            isSelected={askKids}
-            onChange={changeAskKids}
-            label={<span className="font-normal">Ask how many kids are coming</span>}
-          />
-          <Checkbox
-            isSelected={emailHost}
-            onChange={setEmailHost}
-            label={<span className="font-normal">Email the hosts when someone RSVPs</span>}
-          />
-          <Checkbox
-            isSelected={remindDayBefore}
-            onChange={setRemindDayBefore}
-            label={<span className="font-normal">Email everyone going a reminder the day before</span>}
-          />
-          {rsvpBy && (
-            <Checkbox
-              isSelected={autoRsvpReminder}
-              onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Remind guests who haven't replied, 3 days before the reply-by date</span>}
-            />
-          )}
-          {rsvpExtraFields}
-          <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+        <Section id="rsvps" title="RSVPs" readOnly={readOnly}>
+          {rsvpFields}
         </Section>
 
-        <Section id="gifts" title="Gifts">
+        <Section id="gifts" title="Gifts" readOnly={readOnly}>
           <div className="flex flex-col gap-3">
             <div>
               <p className="text-sm font-medium text-secondary">Registries and wishlists</p>
@@ -1250,7 +1595,7 @@ export function EventForm({
           {giftNoteField}
         </Section>
 
-        <Section id="exchange" title="Gifts among the guests">
+        <Section id="exchange" title="Gifts among the guests" readOnly={readOnly}>
           {exchangeFields(false)}
         </Section>
 
@@ -1261,8 +1606,17 @@ export function EventForm({
         )}
 
         {/* On phones the buttons stay in a bar at the bottom of the screen,
-            so saving doesn't mean scrolling past every section first. */}
-        <div className="flex flex-wrap gap-2 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:flex-nowrap max-sm:border-t max-sm:border-secondary max-sm:bg-primary max-sm:px-4 max-sm:pt-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:*:flex-1">
+            so saving doesn't mean scrolling past every section first. On
+            tablets the bar sticks once something changed. */}
+        <div
+          inert={readOnly}
+          className={cx(
+            "flex flex-wrap gap-2",
+            unsaved &&
+              "sm:max-lg:sticky sm:max-lg:bottom-0 sm:max-lg:z-10 sm:max-lg:-mx-4 sm:max-lg:border-t sm:max-lg:border-secondary sm:max-lg:bg-primary sm:max-lg:px-4 sm:max-lg:py-3",
+            "max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:flex-nowrap max-sm:border-t max-sm:border-secondary max-sm:bg-primary max-sm:px-4 max-sm:pt-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:*:flex-1",
+          )}
+        >
           <Button type="submit" disabled={saving}>
             <span className="inline-flex items-center gap-1.5">
               {saving && <Loader2 className="size-4 animate-spin" />}
@@ -1270,10 +1624,12 @@ export function EventForm({
             </span>
           </Button>
           <Button variant="outline" asChild>
-            <Link href={eventId ? `/dashboard/events/${eventId}` : "/dashboard/events"}>Cancel</Link>
+            <Link href={eventId ? `/dashboard/events/${eventId}?tab=settings` : "/dashboard/events"}>Cancel</Link>
           </Button>
         </div>
       </form>
+
+      {leaveWarning}
 
       {eventId && (
         <ChangeNoticeDialog
@@ -1282,7 +1638,7 @@ export function EventForm({
           sendAction={sendChangeAction}
           onDone={(sent) => {
             if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
-            router.push(`/dashboard/events/${eventId}`);
+            leave(`/dashboard/events/${eventId}?tab=settings`);
           }}
         />
       )}

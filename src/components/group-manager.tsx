@@ -3,35 +3,55 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarHeart, Gift, Loader2, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
+import { CalendarHeart, Gift, Loader2, Pencil, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { GuestRowsForm } from "@/components/guest-rows-form";
+import {
+  draftFromMember,
+  HouseholdMembersEditor,
+  memberDraft,
+  membersToSend,
+  type MemberDraft,
+} from "@/components/household-members-editor";
 import {
   addGroupMembers,
   deleteGroup,
   removeGroupMember,
   renameGroup,
+  updateGroupMember,
 } from "@/lib/actions/groups";
 import { startGroupExchange } from "@/lib/actions/events";
 import { deletePhrase } from "@/lib/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@/lib/events";
 import { emailLabel } from "@/lib/guest-emails";
+import { memberEmailsLine } from "@/lib/family-emails";
+import { membersLine, type HouseholdMember } from "@/lib/households";
 import { groupExchanges, memberCountLabel, type GroupEvent, type GroupMember, type Person } from "@/lib/groups";
 import { initialsFor } from "@/lib/initials";
 import { cx } from "@/lib/utils/cx";
 
 type ActionResult = { error: string | null };
 
+type GroupPageMember = Pick<GroupMember, "id" | "name" | "email"> & { email_hidden?: boolean; members?: HouseholdMember[] };
+
 export interface GroupManagerActions {
   rename: (groupId: string, name: string) => Promise<ActionResult>;
   remove: (groupId: string) => Promise<ActionResult>;
   addMembers: (groupId: string, people: Person[]) => Promise<ActionResult & { added?: number; alreadyListed?: number }>;
   removeMember: (groupId: string, memberId: string) => Promise<ActionResult>;
+  updateMember: (
+    groupId: string,
+    memberId: string,
+    input: { name: string; email?: string | null; members?: unknown },
+  ) => Promise<ActionResult>;
   startExchange: (groupId: string, kind?: ExchangeKind) => Promise<ActionResult & { id?: string }>;
 }
 
@@ -40,40 +60,61 @@ const DEFAULT_ACTIONS: GroupManagerActions = {
   remove: deleteGroup,
   addMembers: addGroupMembers,
   removeMember: removeGroupMember,
+  updateMember: updateGroupMember,
   startExchange: startGroupExchange,
 };
 
 export interface GroupManagerProps {
   group: { id: string; name: string };
-  /** email_hidden: someone added from a follow whose email the owner isn't shown (src/lib/guest-emails.ts). */
-  members: (Pick<GroupMember, "id" | "name" | "email"> & { email_hidden?: boolean })[];
+  /**
+   * email_hidden: someone added from a follow whose email the owner isn't
+   * shown (src/lib/guest-emails.ts). members: a family's people, each with
+   * their own email when they have one (src/lib/family-emails.ts).
+   */
+  members: GroupPageMember[];
   events: GroupEvent[];
   /** The owner's lists shared with this group. */
   sharedLists: { id: string; slug: string; title: string }[];
   /** Stories pass stand-ins. */
   actions?: Partial<GroupManagerActions>;
+  /**
+   * For the support pages: everything shows, but nothing on the page can be
+   * clicked or changed. The support page links the group's events and lists
+   * on its own.
+   */
+  readOnly?: boolean;
 }
 
 /**
  * A group's page: its people, its gift exchanges and events, and the lists
  * shared with it (src/lib/groups.ts). Only the group's owner sees it.
  */
-export function GroupManager({ group, members, events, sharedLists, actions: overrides }: GroupManagerProps) {
+export function GroupManager({ group, members, events, sharedLists, actions: overrides, readOnly }: GroupManagerProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(group.name);
-  const [newName, setNewName] = useState("");
-  const [newEmail, setNewEmail] = useState("");
+  // Someone typed in the add form and not added yet.
+  const [typing, setTyping] = useState(false);
+  const [editing, setEditing] = useState<GroupPageMember | null>(null);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removingMember, setRemovingMember] = useState<GroupPageMember | null>(null);
   // How a group's first exchange works. Later ones copy the last.
   const [kind, setKind] = useState<ExchangeKind>("draw");
 
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
+
+  // A new name, or a person typed or pasted but not added yet. Leaving with
+  // one asks first: by a link, the Back button, a reload or closing the tab.
+  // `leave` moves on to another page after an action (see the hook).
+  const unsaved =
+    !readOnly &&
+    ((renaming && name.trim() !== group.name) || typing || Boolean(pasted.trim()));
+  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved);
   const { current, last: lastExchange } = groupExchanges(events);
 
   const run = async <T extends ActionResult>(key: string, action: () => Promise<T>): Promise<T | null> => {
@@ -108,22 +149,6 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
     return true;
   };
 
-  const addOne = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!newName.trim()) {
-      setError("Add the person's name.");
-      return;
-    }
-    if (newEmail.trim() && !isEmail(newEmail.trim())) {
-      setError("That email address doesn't look right.");
-      return;
-    }
-    if (await add([{ name: newName.trim(), email: newEmail.trim() || null }])) {
-      setNewName("");
-      setNewEmail("");
-    }
-  };
-
   const addPasted = async () => {
     if (pastePreview.guests.length === 0) {
       setError("Paste one person per line, like: Glinda Upland, glinda@example.com");
@@ -137,18 +162,18 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
 
   const startExchange = async () => {
     const result = await run("exchange", () => actions.startExchange(group.id, lastExchange ? undefined : kind));
-    if (result?.id) router.push(`/dashboard/events/${result.id}`);
+    if (result?.id) leave(`/dashboard/events/${result.id}`);
   };
 
   const removeGroup = async () => {
     if (await run("delete", () => actions.remove(group.id))) {
       toast.success(`Deleted “${group.name}”`);
-      router.push("/dashboard/events");
+      leave("/dashboard/events");
     }
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" inert={readOnly}>
       <div>
         {renaming ? (
           <form onSubmit={saveName} className="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -193,9 +218,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
         <Card>
           <CardHeader>
             <CardTitle>People</CardTitle>
-            <CardDescription>
-              Everyone here with a Regibee account sees the lists you share with this group.
-            </CardDescription>
+            <CardDescription>Invite everyone at once from any event&apos;s guest list.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {pasting ? (
@@ -230,23 +253,13 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                 </div>
               </div>
             ) : (
-              <form onSubmit={addOne} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <Input label="Name" value={newName} onChange={setNewName} autoComplete="off" className="sm:flex-1" maxLength={100} />
-                <Input
-                  label="Email (optional)"
-                  type="email"
-                  value={newEmail}
-                  onChange={setNewEmail}
-                  autoComplete="off"
-                  className="sm:flex-1"
-                />
-                <Button type="submit" disabled={busy !== null} className="h-10">
-                  <span className="inline-flex items-center gap-1.5">
-                    {busy === "add" ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
-                    Add
-                  </span>
-                </Button>
-              </form>
+              <GuestRowsForm
+                noun="person"
+                adding={busy === "add"}
+                onAdd={add}
+                onInvalid={setError}
+                onDirtyChange={setTyping}
+              />
             )}
             {!pasting && (
               <button
@@ -271,20 +284,33 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                       {initialsFor(member.name)}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-primary">{member.name}</span>
+                      <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
+                        <span className="truncate">{member.name}</span>
+                        {member.members && <Users aria-label="Family" className="size-3.5 shrink-0 text-tertiary" />}
+                      </span>
+                      {member.members && (
+                        <span className="block truncate text-xs text-secondary">{membersLine(member.members, "pending")}</span>
+                      )}
                       <span className="block truncate text-xs text-tertiary">{emailLabel(member)}</span>
+                      {member.members && memberEmailsLine(member.members) && (
+                        <span className="block text-xs break-words text-tertiary">{memberEmailsLine(member.members)}</span>
+                      )}
                     </span>
                     {/* In a menu, not a button on every row, so nobody is
-                        removed by a stray click. It doesn't ask first: nobody
-                        is emailed, and adding them back is quick. */}
+                        removed by a stray click, and it asks first. */}
                     <RowActionsMenu
                       label={`More actions for ${member.name}`}
                       disabled={busy !== null}
-                      actions={[{ id: "remove", label: "Remove from group", icon: UserMinus, destructive: true }]}
-                      onAction={async () => {
-                        if (await run(`remove-${member.id}`, () => actions.removeMember(group.id, member.id))) {
-                          router.refresh();
+                      actions={[
+                        { id: "edit", label: "Edit", icon: Pencil },
+                        { id: "remove", label: "Remove from group", icon: UserMinus, destructive: true },
+                      ]}
+                      onAction={async (id) => {
+                        if (id === "edit") {
+                          setEditing(member);
+                          return;
                         }
+                        setRemovingMember(member);
                       }}
                     />
                   </li>
@@ -388,7 +414,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
           <Card className="py-0">
             <CardContent className="p-4">
               <p className="font-medium text-primary">Lists shared with this group</p>
-              {sharedLists.length > 0 ? (
+              {sharedLists.length > 0 && (
                 <ul className="text-sm">
                   {sharedLists.map((list) => (
                     <li key={list.id}>
@@ -398,11 +424,11 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="text-sm text-tertiary">
-                  None yet. Share a wishlist from its Settings page.
-                </p>
               )}
+              <p className="mt-1 text-sm text-tertiary">
+                {sharedLists.length > 0 ? "" : "None yet. Share a wishlist from its Settings page. "}
+                Everyone here with a Regibee account sees the lists you share.
+              </p>
             </CardContent>
           </Card>
 
@@ -431,6 +457,134 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
         error={confirmDelete ? error : ""}
         onConfirm={removeGroup}
       />
+      <ConfirmDeleteDialog
+        open={removingMember !== null}
+        onOpenChange={(open) => !open && setRemovingMember(null)}
+        title={`Remove ${removingMember?.name ?? "them"} from the group?`}
+        description="Events keep them as guests. Lists you share with the group won't be shared with them."
+        phrase={null}
+        confirmLabel="Remove"
+        working={removingMember !== null && busy === `remove-${removingMember.id}`}
+        error={removingMember ? error : ""}
+        onConfirm={async () => {
+          if (!removingMember) return;
+          if (await run(`remove-${removingMember.id}`, () => actions.removeMember(group.id, removingMember.id))) {
+            setRemovingMember(null);
+            router.refresh();
+          }
+        }}
+      />
+      {editing && (
+        <GroupMemberDialog
+          key={editing.id}
+          member={editing}
+          onClose={() => setEditing(null)}
+          onSave={async (input) => {
+            const result = await actions.updateMember(group.id, editing.id, input);
+            if (result.error) return result;
+            setEditing(null);
+            toast.success("Saved");
+            router.refresh();
+            return result;
+          }}
+        />
+      )}
+      {leaveWarning}
     </div>
+  );
+}
+
+/**
+ * Edits one person in a group: their name and email, or a family's name,
+ * email and people, each with their own email (src/lib/households.ts,
+ * src/lib/family-emails.ts). Like the guest dialog on an event.
+ */
+function GroupMemberDialog({
+  member,
+  onClose,
+  onSave,
+}: {
+  member: GroupPageMember;
+  onClose: () => void;
+  onSave: (input: { name: string; email?: string | null; members: unknown }) => Promise<ActionResult>;
+}) {
+  const [name, setName] = useState(member.name);
+  const [email, setEmail] = useState(member.email ?? "");
+  const [drafts, setDrafts] = useState<MemberDraft[]>(() => (member.members ?? []).map(draftFromMember));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const typed = drafts.filter((d) => d.name.trim());
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) {
+      setError("Add a name.");
+      return;
+    }
+    if (!member.email_hidden && email.trim() && !isEmail(email.trim())) {
+      setError("That email address doesn't look right.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const result = await onSave({
+      name: name.trim(),
+      // An email the owner isn't shown stays as it is.
+      ...(member.email_hidden ? {} : { email: email.trim() || null }),
+      members: typed.length >= 2 ? membersToSend(drafts) : [],
+    });
+    setBusy(false);
+    if (result.error) setError(result.error);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit {member.name}</DialogTitle>
+          <DialogDescription className="sr-only">Their name, email and family.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={save} noValidate className="flex flex-col gap-4">
+          <Input label="Name" value={name} onChange={setName} maxLength={100} autoComplete="off" />
+          {member.email_hidden ? (
+            <Input label="Email" value={emailLabel(member)} isDisabled hint="Private to them. Invitations still reach it." />
+          ) : (
+            <Input label="Email (optional)" type="email" value={email} onChange={setEmail} autoComplete="off" />
+          )}
+          {drafts.length > 0 ? (
+            <HouseholdMembersEditor members={drafts} onChange={setDrafts} label="People in this family" />
+          ) : (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="self-start"
+              onClick={() => setDrafts([memberDraft(name.trim()), memberDraft()])}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="size-4" />
+                Add family members
+              </span>
+            </Button>
+          )}
+          {drafts.length > 0 && typed.length < 2 && (
+            <p className="-mt-2 text-sm text-tertiary">Add two or more people to keep them together as a family.</p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-error-primary">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

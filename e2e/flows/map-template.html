@@ -270,7 +270,7 @@
     <ul>
       <li>Each screen is a real page or email from the site, running on a test database. The people are made up.</li>
       <li>Time runs left to right. An arrow's label is the button or link that leads to the next screen.</li>
-      <li>The host is on a laptop. Guests are on a phone, since most open an invitation from an email or a text.</li>
+      <li id="devices">The host is on a laptop. Guests are on a phone, since most open an invitation from an email or a text.</li>
       <li>Long pages are cropped to the part the step is about. Select a screen to see the whole page.</li>
     </ul>
   </section>
@@ -315,7 +315,7 @@
     { id: "host", label: "Host", sub: "on a laptop" },
     { id: "email", label: "Email", sub: "in an inbox" },
     { id: "guest", label: "Guest", sub: "on a phone" },
-  ];
+  ].map((lane) => ({ ...lane, ...DATA.lanes?.[lane.id] }));
   // How much of a long page a card shows, in the page's own pixels.
   const WINDOW = { host: 960, guest: 880, email: Infinity };
   const $ = (id) => document.getElementById(id);
@@ -330,6 +330,7 @@
 
   $("title").textContent = DATA.title;
   $("summary").textContent = DATA.summary;
+  if (DATA.devices) $("devices").textContent = DATA.devices;
   const facts = $("facts");
   const fact = (label, value, code) => {
     const span = el("span");

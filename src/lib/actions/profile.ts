@@ -19,16 +19,20 @@ export async function saveProfile(formData: FormData) {
   const { user, error: authError } = await requireAccount();
   if (!user) return { error: authError };
 
-  const fullName = ((formData.get("fullName") as string) || "").trim();
+  const update: Record<string, string | boolean | null> = {};
 
-  if (!fullName) {
-    return { error: "Add the name you'd like people to see." };
+  // The switches save on their own as soon as they change, without the name.
+  // Every form that has the name field sends it, older app builds included.
+  if (formData.has("fullName")) {
+    const fullName = ((formData.get("fullName") as string) || "").trim();
+    if (!fullName) {
+      return { error: "Add the name you'd like people to see." };
+    }
+    if (fullName.length > MAX_NAME_LENGTH) {
+      return { error: `Names can be up to ${MAX_NAME_LENGTH} characters.` };
+    }
+    update.full_name = fullName;
   }
-  if (fullName.length > MAX_NAME_LENGTH) {
-    return { error: `Names can be up to ${MAX_NAME_LENGTH} characters.` };
-  }
-
-  const update: Record<string, string | boolean | null> = { full_name: fullName };
   if (formData.has("discoverable")) {
     update.discoverable = formData.get("discoverable") === "true";
   }
@@ -44,6 +48,8 @@ export async function saveProfile(formData: FormData) {
   if (formData.has("publicNote")) {
     update.public_note = cleanPublicNote(formData.get("publicNote"));
   }
+
+  if (Object.keys(update).length === 0) return { success: true };
 
   // Signed-in sessions can't write these columns directly (see
   // 011_public_profiles.sql), so this goes through the service role.

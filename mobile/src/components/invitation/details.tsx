@@ -1,28 +1,72 @@
 // The top of an invitation: the picture or a band in the event's color, the
-// title, a countdown and a button to the RSVP, then the date, place, reply-by
-// and gifts in one card, the host's message and their updates. The website's
-// EventInvitation (src/components/event-invitation.tsx), as a phone screen.
+// title, a countdown and a button to the RSVP. Then sections the screen puts
+// in the host's order (sectionOrder in src/lib/event-design.ts): the date,
+// place, reply-by and gifts in one card, the host's message and their
+// updates. The website's EventInvitation (src/components/event-invitation.tsx),
+// as a phone screen.
 
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 
-import { eventPattern } from "@shared/event-design";
+import { bandIcon, eventDesign, eventPattern, photoPlacement } from "@shared/event-design";
+import { accentColors, type AccentColors } from "@shared/event-colors";
 import { videoHost } from "@shared/event-rsvp-rules";
-import { appleMapsUrl, eventTypeLabel, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
-import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
+import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
+import { invitationGiftPath, type InvitationEvent, type InvitationPageData } from "@shared/invitation-page-types";
+import { joinedParts } from "@shared/shown-hosts";
 
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon, type IconName } from "@/components/icon";
+import { ListBand } from "@/components/list-swatch";
 import { Button, haptic, Text } from "@/components/ui";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { titleFontStyle } from "@/lib/title-fonts";
+import { bodyFontStyle, titleFontStyle } from "@/lib/title-fonts";
 
+import { BandCard, BandPhoto } from "./band-card";
+import { eventIconName } from "./event-icon";
+import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
 import { openInvitationLink } from "./sections";
+import { useSectionBox } from "./section-surface";
 
-/** An icon in a circle, then the row's text. */
-function DetailRow({ icon, children }: { icon: IconName; children: React.ReactNode }) {
+/**
+ * "Hosted by" and the names, each host who asked for it linked to their
+ * profile (src/lib/shown-hosts.ts). Without links, the saved text. The
+ * names sit in the line's own text, so they wrap with it.
+ */
+function HostedByText({ event }: { event: InvitationEvent }) {
+  const people = event.hosted_by_people;
+  if (!people?.length) return <>Hosted by {event.hosted_by}</>;
+  return (
+    <>
+      Hosted by{" "}
+      {joinedParts(people).map((part, i) =>
+        typeof part === "string" ? (
+          part
+        ) : part.href ? (
+          <RNText
+            key={i}
+            accessibilityRole="link"
+            onPress={() => {
+              haptic();
+              openInvitationLink(part.href!);
+            }}
+            style={{ textDecorationLine: "underline" }}
+          >
+            {part.name}
+          </RNText>
+        ) : (
+          part.name
+        ),
+      )}
+    </>
+  );
+}
+
+/** An icon in a circle, then the row's text, then a round button such as Add to calendar. */
+function DetailRow({ icon, action, children }: { icon: IconName; action?: React.ReactNode; children: React.ReactNode }) {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: spacing.md }}>
@@ -30,7 +74,29 @@ function DetailRow({ icon, children }: { icon: IconName; children: React.ReactNo
         <Icon name={icon} size={17} color={theme.tint} />
       </View>
       <View style={{ flex: 1, gap: 2, paddingTop: 6 }}>{children}</View>
+      {action}
     </View>
+  );
+}
+
+/** The round button at the end of the date or place row, as on the website. */
+function RowButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        haptic();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.rowButton,
+        { borderColor: theme.border, backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <Icon name={icon} size={18} color={theme.tint} />
+    </Pressable>
   );
 }
 
@@ -42,14 +108,23 @@ export interface InvitationTop {
   replyCta: string | null;
   /** Scrolls to the RSVP form. */
   onReply: () => void;
+  /** The host's accent color for the button and the countdown pill, or null for the app's own (accentColor). */
+  accent?: string | null;
 }
 
-/** How long until the event, as a small pill. */
-function Countdown({ label }: { label: string }) {
+/** How long until the event, as a small pill. In a pale shade of the host's accent, when they picked one. */
+function Countdown({ label, accent }: { label: string; accent: AccentColors | null }) {
   const theme = useTheme();
   return (
-    <View style={[styles.pill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <Icon name="hourglass" size={14} color={theme.tint} />
+    <View
+      style={[
+        styles.pill,
+        accent
+          ? { backgroundColor: theme.dark ? accent.darkSoft : accent.soft, borderColor: `${theme.dark ? accent.darkInk : accent.ink}4D` }
+          : { backgroundColor: theme.surface, borderColor: theme.border },
+      ]}
+    >
+      <Icon name="hourglass" size={14} color={accent ? (theme.dark ? accent.darkInk : accent.ink) : theme.tint} />
       <Text variant="footnote" style={{ fontWeight: "600" }}>
         {label}
       </Text>
@@ -60,46 +135,18 @@ function Countdown({ label }: { label: string }) {
 /** The countdown and the RSVP button, in a row that wraps. Nothing when there's neither. */
 function TopActions({ top, centered }: { top: InvitationTop; centered: boolean }) {
   if (!top.countdown && !top.replyCta) return null;
+  const accent = top.accent ? accentColors(top.accent) : null;
   return (
     <View style={[styles.actions, { justifyContent: centered ? "center" : "flex-start" }]}>
-      {top.countdown ? <Countdown label={top.countdown} /> : null}
-      {top.replyCta ? <Button title={top.replyCta} size="small" onPress={top.onReply} /> : null}
-    </View>
-  );
-}
-
-const DOT_GAP = 20;
-
-/**
- * White dots over the band, as the website draws its Dots pattern. The app
- * draws only dots for now, like a list's header (CLAUDE.md "List headers"):
- * the website's other patterns are SVG tiles, and the app has no SVG
- * library, so those bands stay plain.
- */
-function BandDots() {
-  const theme = useTheme();
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const cols = Math.ceil(size.width / DOT_GAP);
-  const rows = Math.ceil(size.height / DOT_GAP);
-  return (
-    <View
-      pointerEvents="none"
-      importantForAccessibility="no-hide-descendants"
-      style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout;
-        if (width !== size.width || height !== size.height) setSize({ width, height });
-      }}
-    >
-      {Array.from({ length: rows }, (_, row) => (
-        <View key={row} style={{ flexDirection: "row", height: DOT_GAP }}>
-          {Array.from({ length: cols }, (_, col) => (
-            <View key={col} style={{ width: DOT_GAP, height: DOT_GAP, alignItems: "center", justifyContent: "center" }}>
-              <View style={{ width: 2.8, height: 2.8, borderRadius: 1.4, backgroundColor: "#FFFFFF" }} />
-            </View>
-          ))}
-        </View>
-      ))}
+      {top.countdown ? <Countdown label={top.countdown} accent={accent} /> : null}
+      {top.replyCta ? (
+        <Button
+          title={top.replyCta}
+          size="small"
+          onPress={top.onReply}
+          colors={accent ? { bg: accent.solid, fg: accent.onSolid, border: accent.solid } : undefined}
+        />
+      ) : null}
     </View>
   );
 }
@@ -136,60 +183,179 @@ function formatPosted(iso: string, timeZone: string | null) {
   }
 }
 
+// White words on a photo behind the invitation get a shadow, so they read on a busy photo.
+const ON_PHOTO = {
+  color: "#FFFFFF",
+  textShadowColor: "rgba(0, 0, 0, 0.5)",
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 8,
+} as const;
+
 /**
  * The picture, or a band in the event's color. Without a picture the band is
- * the invitation: the kind of event, its name, who's hosting, the countdown
- * and the RSVP button.
+ * the invitation: its icon, its name, who's hosting, the countdown
+ * and the RSVP button. Where the host's photo goes (photo_placement in
+ * src/lib/event-design.ts): on top, in place of the band; behind it all,
+ * with the name and date in white on it (PhotoBehind in ./invitation-body.tsx
+ * draws the photo); or in a frame, in a circle on the band in place of the icon.
  */
 export function InvitationHero({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const theme = useTheme();
   const { event } = page;
   const fontStyle = titleFontStyle(event.title_font);
-  const dots = eventPattern(event.header_pattern).id === "dots";
-  if (event.image_url) {
+  const patternId = eventPattern(event.header_pattern).id;
+  const design = eventDesign(event.design);
+  const bodyStyle = bodyFontStyle(design.bodyFont);
+  const iconId = bandIcon(design, event.event_type);
+  const placement = photoPlacement(design, event.image_url);
+  if (placement === "behind") {
+    const time = formatEventTime(event);
     return (
-      <Image
-        source={{ uri: event.image_url }}
-        style={{ width: "100%", aspectRatio: 4 / 5, borderRadius: radius.lg }}
-        contentFit="contain"
-        accessibilityLabel={`${event.title} invitation`}
-      />
+      <PartOutline part="cover">
+        <View style={[styles.band, { paddingHorizontal: spacing.sm }]}>
+          {/* A soft dark glow behind the words, so they read on a bright photo and the rest of it stays bright. */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 32,
+              bottom: 32,
+              left: 24,
+              right: 24,
+              borderRadius: 999,
+              backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)",
+              boxShadow: `0 0 48px 32px ${theme.dark ? "rgba(0, 0, 0, 0.35)" : "rgba(0, 0, 0, 0.3)"}`,
+            }}
+          />
+          <PartOutline part="title">
+            <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, ON_PHOTO, fontStyle]}>
+              {event.title}
+            </Text>
+          </PartOutline>
+          {event.event_date ? (
+            <View>
+              <Text variant="headline" style={[{ textAlign: "center" }, ON_PHOTO]}>
+                {formatEventDate(event.event_date)}
+              </Text>
+              {time ? <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO]}>{time}</Text> : null}
+            </View>
+          ) : null}
+          {event.hosted_by ? (
+            <PartOutline part="words">
+              <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO, bodyStyle]}>
+                <HostedByText event={event} />
+              </Text>
+            </PartOutline>
+          ) : null}
+          <View style={{ height: spacing.xs }} />
+          <TopActions top={top} centered />
+        </View>
+      </PartOutline>
+    );
+  }
+  if (placement === "top") {
+    return (
+      <PartOutline part="cover">
+        <Image
+          source={{ uri: event.image_url! }}
+          style={{ width: "100%", aspectRatio: 4 / 5, borderRadius: radius.lg }}
+          contentFit="contain"
+          accessibilityLabel={`${event.title} invitation`}
+        />
+      </PartOutline>
     );
   }
   return (
-    <View style={[styles.band, { backgroundColor: colors.fill }]}>
-      {dots ? <BandDots /> : null}
-      <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
-        {/* A meal train is help after a birth, an illness or a loss, not a party. */}
-        <Icon name={event.event_type === "meal_train" ? "heart" : "party"} size={28} color={colors.ink} />
-      </View>
-      <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
-        {eventTypeLabel(event.event_type)}
-      </Text>
-      <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
-        {event.title}
-      </Text>
-      {event.hosted_by ? (
-        <Text variant="body" tone="secondary" style={{ textAlign: "center" }}>
-          Hosted by {event.hosted_by}
-        </Text>
-      ) : null}
-      <View style={{ height: spacing.xs }} />
-      <TopActions top={top} centered />
-    </View>
+    <PartOutline part="cover">
+      <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
+        {placement === "frame" ? (
+          <BandPhoto uri={event.image_url!} label={`${event.title} photo`} />
+        ) : iconId ? (
+          <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
+            <Icon name={eventIconName(iconId)} size={28} color={colors.ink} />
+          </View>
+        ) : null}
+        <PartOutline part="title">
+          <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
+            {event.title}
+          </Text>
+        </PartOutline>
+        {event.hosted_by ? (
+          <PartOutline part="words">
+            <Text variant="body" tone="secondary" style={[{ textAlign: "center" }, bodyStyle]}>
+              <HostedByText event={event} />
+            </Text>
+          </PartOutline>
+        ) : null}
+        <View style={{ height: spacing.xs }} />
+        <TopActions top={top} centered />
+      </BandCard>
+    </PartOutline>
   );
 }
 
 /**
- * Under a picture, the title, who's hosting, the countdown and the RSVP
- * button (without one, the band above shows them). Then the date, place,
- * reply-by and gifts in one card, the host's message and their updates.
+ * Under the top: the cancelled notice, and under a picture, the title, who's
+ * hosting, the countdown and the RSVP button (without one, the band shows
+ * them). Nothing for an event with neither.
  */
-export function InvitationDetails({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
-  const theme = useTheme();
+export function InvitationTitle({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const { event } = page;
   const cancelled = Boolean(event.cancelled_at);
   const fontStyle = titleFontStyle(event.title_font);
+  const design = eventDesign(event.design);
+  const bodyStyle = bodyFontStyle(design.bodyFont);
+  // Only a photo on top leaves the title for under it. The band, or the words on a photo behind, show it otherwise.
+  const photoOnTop = photoPlacement(design, event.image_url) === "top";
+  if (!cancelled && !photoOnTop) return null;
+  return (
+    <View style={{ gap: spacing.xl }}>
+      {cancelled ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
+      {photoOnTop ? (
+        <View style={{ gap: spacing.xs }}>
+          <PartOutline part="title">
+            <Text variant="display" accessibilityRole="header" style={fontStyle}>
+              {event.title}
+            </Text>
+          </PartOutline>
+          {event.hosted_by ? (
+            <PartOutline part="words">
+              <Text variant="body" tone="secondary" style={bodyStyle}>
+                <HostedByText event={event} />
+              </Text>
+            </PartOutline>
+          ) : null}
+          <View style={{ height: spacing.sm }} />
+          <TopActions top={top} centered={false} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The host's message to guests, in their body font. Nothing without one. */
+export function HostMessage({ page }: { page: InvitationPageData }) {
+  const box = useSectionBox();
+  const { event } = page;
+  if (!event.message) return null;
+  return (
+    // A card only on a background (useSectionBox adds nothing otherwise).
+    <PartOutline part="words">
+      <View style={box}>
+        <Text variant="body" tone="secondary" style={[{ lineHeight: 26 }, bodyFontStyle(eventDesign(event.design).bodyFont)]}>
+          {event.message}
+        </Text>
+      </View>
+    </PartOutline>
+  );
+}
+
+/** The date, place, reply-by and gifts in one card. Nothing when the event has none of them. */
+export function DetailsCard({ page }: { page: InvitationPageData }) {
+  const theme = useTheme();
+  const box = useSectionBox();
+  const { event } = page;
+  const cancelled = Boolean(event.cancelled_at);
   // Gifts are a detail row when the host gave a note or linked a list (GiftsRow).
   const giftRow = page.exchange?.kind !== "everyone" && (page.registries.length > 0 || Boolean(event.gift_note));
   const hasDetails = Boolean(
@@ -206,38 +372,36 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
   // The place in the phone's maps app: Apple Maps on iPhone, and whichever
   // app handles Google Maps links on Android. Like the host's event screen.
   const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
-  // iPhone's Calendar opens the .ics file. Android has no app for it, so it
-  // gets the website's Google Calendar link instead.
-  const calendarLink = page.calendar ? (Platform.OS === "ios" ? `${SITE_URL}${page.calendar.ics}` : page.calendar.google) : null;
+  // Add to calendar offers Google Calendar and the .ics file, which iPhone's
+  // Calendar opens, as the website does. Android has no app for the file, so
+  // the button opens Google Calendar straight away there.
+  const calendarChoices = page.calendar
+    ? [
+        { label: "Google Calendar", url: page.calendar.google },
+        ...(Platform.OS === "android" ? [] : [{ label: "Apple or Outlook", url: `${SITE_URL}${page.calendar.ics}` }]),
+      ]
+    : [];
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
+  if (!hasDetails) return null;
   return (
-    <View style={{ gap: spacing.xl }}>
-      {cancelled && event.image_url ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
-      {event.image_url ? (
-        <View style={{ gap: spacing.xs }}>
-          <Text variant="footnote" style={[styles.kind, { color: colors.ink }]}>
-            {eventTypeLabel(event.event_type)}
-          </Text>
-          <Text variant="display" accessibilityRole="header" style={fontStyle}>
-            {event.title}
-          </Text>
-          {event.hosted_by ? (
-            <Text variant="body" tone="secondary">
-              Hosted by {event.hosted_by}
-            </Text>
-          ) : null}
-          <View style={{ height: spacing.sm }} />
-          <TopActions top={top} centered={false} />
-        </View>
-      ) : null}
-
-      {cancelled && !event.image_url ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
-
-      {hasDetails ? (
         // A cancelled event's details stay, faded, so guests can tell which event it was.
-        <View style={[styles.card, { borderColor: theme.border, opacity: cancelled ? 0.6 : 1 }]}>
+        <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface, opacity: cancelled ? 0.6 : 1 }, box]}>
           {event.event_date ? (
-            <DetailRow icon="calendar">
+            <DetailRow
+              icon="calendar"
+              action={
+                calendarChoices.length > 0 ? (
+                  <RowButton
+                    icon="calendarAdd"
+                    label="Add to calendar"
+                    onPress={() =>
+                      calendarChoices.length === 1 ? Linking.openURL(calendarChoices[0].url) : setCalendarOpen(true)
+                    }
+                  />
+                ) : null
+              }
+            >
               <Text variant="callout" style={{ fontWeight: "600" }}>
                 {formatEventDate(event.event_date)}
               </Text>
@@ -246,20 +410,15 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
                   {time}
                 </Text>
               ) : null}
-              {calendarLink ? (
-                <Button
-                  title="Add to my calendar"
-                  icon="calendar"
-                  size="small"
-                  variant="secondary"
-                  style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
-                  onPress={() => Linking.openURL(calendarLink)}
-                />
-              ) : null}
             </DetailRow>
           ) : null}
           {event.location_name || event.location_address ? (
-            <DetailRow icon="location">
+            <DetailRow
+              icon="location"
+              action={
+                directions ? <RowButton icon="directions" label="Directions" onPress={() => Linking.openURL(directions)} /> : null
+              }
+            >
               {event.location_name ? (
                 <Text variant="callout" style={{ fontWeight: "600" }}>
                   {event.location_name}
@@ -269,16 +428,6 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
                 <Text variant="callout" tone="secondary">
                   {event.location_address}
                 </Text>
-              ) : null}
-              {directions ? (
-                <Button
-                  title="Directions"
-                  icon="location"
-                  size="small"
-                  variant="secondary"
-                  style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
-                  onPress={() => Linking.openURL(directions)}
-                />
               ) : null}
             </DetailRow>
           ) : null}
@@ -324,23 +473,19 @@ export function InvitationDetails({ page, colors, top }: { page: InvitationPageD
             </DetailRow>
           ) : null}
           <GiftsRow page={page} />
+          <ChoiceSheet
+            visible={calendarOpen}
+            onClose={() => setCalendarOpen(false)}
+            title="Add to calendar"
+            choices={calendarChoices.map((choice) => ({ label: choice.label, onPress: () => Linking.openURL(choice.url) }))}
+          />
         </View>
-      ) : null}
-
-      {event.message ? (
-        <Text variant="body" tone="secondary" style={{ lineHeight: 26 }}>
-          {event.message}
-        </Text>
-      ) : null}
-
-      {page.updates.length > 0 ? <HostUpdates page={page} /> : null}
-    </View>
   );
 }
 
 /**
- * Gifts, as one more detail of the event: the host's note, then a link to
- * each list they linked with how many gifts it still needs. On a guest's own
+ * Gifts, as one more detail of the event: the host's note, then a card for
+ * each list they linked, in its header's color and pattern. On a guest's own
  * link a list opens through the event, which tells the list who the guest
  * is. With no note and no list there's no row, and when everyone gives
  * everyone the lists are in everyone's wishlists instead. Like the website.
@@ -357,42 +502,34 @@ function GiftsRow({ page }: { page: InvitationPageData }) {
           {event.gift_note}
         </Text>
       ) : null}
-      {registries.map((linked) => {
-        const details = [
-          linked.honoree ? `${linked.honoree}'s registry` : null,
-          linked.itemsLeft !== undefined
-            ? linked.itemsLeft === 0
-              ? "Every gift is taken"
-              : `${linked.itemsLeft} ${linked.itemsLeft === 1 ? "gift" : "gifts"} available`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <Pressable
-            key={linked.slug}
-            accessibilityRole="link"
-            accessibilityLabel={`${linked.title}${details ? `, ${details}` : ""}`}
-            onPress={() => {
-              haptic();
-              openInvitationLink(invitationGiftPath(page.slug, page.guestToken, linked.slug));
-            }}
-            style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-              <Text variant="callout" style={{ fontWeight: "600", color: theme.tint, flexShrink: 1 }} numberOfLines={2}>
-                {linked.title}
-              </Text>
-              <Icon name="chevronRight" size={14} color={theme.tint} />
-            </View>
-            {details ? (
-              <Text variant="footnote" tone="tertiary">
-                {details}
-              </Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {/* Each list as a small card with its header's color and pattern, or its
+          photo. Only its title: the list's own screen says whose it is and
+          what's left. */}
+      {registries.map((linked, i) => (
+        <Pressable
+          key={linked.slug}
+          accessibilityRole="link"
+          accessibilityLabel={linked.title}
+          onPress={() => {
+            haptic();
+            openInvitationLink(invitationGiftPath(page.slug, page.guestToken, linked.slug));
+          }}
+          style={({ pressed }) => [
+            styles.listCard,
+            // Lined up with the gift icon when it's the row's first line.
+            i === 0 && !event.gift_note ? { marginTop: -6 } : null,
+            { borderColor: theme.border, backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <ListBand look={linked.look} />
+          <View style={styles.listCardBody}>
+            <Text variant="callout" style={{ fontWeight: "600", flex: 1 }}>
+              {linked.title}
+            </Text>
+            <Icon name="chevronRight" size={14} color={theme.textTertiary} />
+          </View>
+        </Pressable>
+      ))}
     </DetailRow>
   );
 }
@@ -401,62 +538,123 @@ function GiftsRow({ page }: { page: InvitationPageData }) {
  * What the host told guests after the invitation went out: their messages,
  * and a line for each new date, time or place.
  */
-function HostUpdates({ page }: { page: InvitationPageData }) {
+function UpdateItem({ update, timeZone, first }: { update: InvitationPageData["updates"][number]; timeZone: string | null; first: boolean }) {
   const theme = useTheme();
   return (
-    <View style={[styles.panel, { backgroundColor: theme.surfaceAlt }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-        <View style={[styles.circle, { backgroundColor: theme.surface }]}>
-          <Icon name="bell" size={17} color={theme.tint} />
-        </View>
-        <Text variant="headline" accessibilityRole="header">
+    <View
+      style={{
+        gap: 2,
+        paddingVertical: spacing.sm,
+        borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,
+        borderTopColor: theme.border,
+      }}
+    >
+      {update.kind === "message" ? (
+        <>
+          <Text variant="footnote" style={{ fontWeight: "600" }}>
+            {update.subject}
+          </Text>
+          <Text variant="footnote" tone="secondary">
+            {update.body}
+          </Text>
+        </>
+      ) : (
+        <Text variant="footnote" style={{ fontWeight: "600" }}>
+          {update.body}
+        </Text>
+      )}
+      <Text variant="caption" tone="tertiary">
+        {formatPosted(update.created_at, timeZone)}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * What the host told guests after the invitation went out: the website's
+ * HostUpdates (src/components/event-invitation.tsx). Kept small, since most
+ * are read once. Updates the guest saw on an earlier visit fold away behind
+ * one line.
+ */
+export function HostUpdates({ page }: { page: InvitationPageData }) {
+  const theme = useTheme();
+  const box = useSectionBox();
+  const [showEarlier, setShowEarlier] = useState(false);
+  if (page.updates.length === 0) return null;
+  const fresh = page.updates.filter((u) => !u.earlier);
+  const earlier = page.updates.filter((u) => u.earlier);
+  const timeZone = page.event.time_zone;
+  return (
+    <View style={[styles.updates, { borderColor: theme.border }, box]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
+        <Icon name="bell" size={14} color={theme.tint} />
+        <Text variant="footnote" tone="tertiary" accessibilityRole="header" style={{ fontWeight: "600" }}>
           Updates from the host
         </Text>
       </View>
-      <View style={{ backgroundColor: theme.surface, borderRadius: radius.md, paddingHorizontal: spacing.md }}>
-        {page.updates.map((update, index) => (
-          <View
-            key={update.id}
-            style={{
-              gap: 4,
-              paddingVertical: spacing.md,
-              borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
-              borderTopColor: theme.border,
+      {fresh.map((update, index) => (
+        <UpdateItem key={update.id} update={update} timeZone={timeZone} first={index === 0} />
+      ))}
+      {earlier.length > 0 ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showEarlier }}
+            onPress={() => {
+              haptic();
+              setShowEarlier((open) => !open);
             }}
+            style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 2, opacity: pressed ? 0.6 : 1 })}
           >
-            {update.kind === "message" ? (
-              <>
-                <Text variant="callout" style={{ fontWeight: "600" }}>
-                  {update.subject}
-                </Text>
-                <Text variant="callout" tone="secondary">
-                  {update.body}
-                </Text>
-              </>
-            ) : (
-              <Text variant="callout" style={{ fontWeight: "600" }}>
-                {update.body}
-              </Text>
-            )}
-            <Text variant="footnote" tone="tertiary">
-              {formatPosted(update.created_at, page.event.time_zone)}
+            <Text variant="footnote" tone="tertiary" style={{ fontWeight: "600" }}>
+              {earlier.length === 1 ? "1 earlier update" : `${earlier.length} earlier updates`}
             </Text>
-          </View>
-        ))}
-      </View>
+            <Icon name={showEarlier ? "chevronDown" : "chevronRight"} size={14} color={theme.textTertiary} />
+          </Pressable>
+          {showEarlier
+            ? earlier.map((update, index) => (
+                <UpdateItem key={update.id} update={update} timeZone={timeZone} first={index === 0} />
+              ))
+            : null}
+        </>
+      ) : null}
     </View>
   );
 }
 
 export const styles = StyleSheet.create({
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  rowButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  listCard: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    minHeight: 52,
+    marginTop: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  listCardBody: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.md,
+  },
   band: {
     alignItems: "center",
     gap: spacing.md,
-    borderRadius: radius.lg,
     paddingVertical: 40,
     paddingHorizontal: spacing.xl,
-    overflow: "hidden",
   },
   cancelled: {
     flexDirection: "row",
@@ -466,8 +664,14 @@ export const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   bandIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-  kind: { fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   panel: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },
+  updates: {
+    gap: spacing.xs,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
   card: { gap: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
   pill: {
     flexDirection: "row",

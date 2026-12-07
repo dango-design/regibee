@@ -15,11 +15,11 @@ import {
   giftPlanRows,
   giftPlansFor,
   listTint,
+  listNounFor,
   listTitleFor,
   occasionFor,
   offersGiftExchange,
   usuallyHasGifts,
-  planNeedsEvent,
   startingExchange,
   startingGiftPlan,
 } from "./occasions.ts";
@@ -94,8 +94,6 @@ test("gift plans fit who it's for", () => {
   assert.deepEqual(giftPlansFor("no_one", occasionFor("potluck")), ["signup", "link", "exchange", "no_gifts", "later"]);
   assert.equal(giftPlansFor("someone", occasionFor("meal_train"))[0], "signup");
   assert.ok(!giftPlansFor("someone", occasionFor("baby_shower")).includes("signup"));
-  assert.equal(planNeedsEvent("new_list"), false);
-  assert.equal(planNeedsEvent("ask"), true);
 });
 
 test("Christmas and a holiday party start with each guest linking their own wishlist", () => {
@@ -219,4 +217,13 @@ test("an invitation counts down to its day, and stops once it has passed", () =>
 test("every occasion is in exactly one of the picker's groups", () => {
   const grouped = OCCASION_GROUPS.flatMap((group) => group.ids);
   assert.deepEqual([...grouped].sort(), [...OCCASION_IDS].sort());
+});
+
+test("each kind of list has its own name", () => {
+  assert.equal(listNounFor("baby", null), "baby registry");
+  assert.equal(listNounFor("personal", "birthday"), "birthday wishlist");
+  assert.equal(listNounFor("personal", "christmas"), "Christmas list");
+  assert.equal(listNounFor("personal", "wedding"), "wedding registry");
+  assert.equal(listNounFor("personal", "other"), "wishlist");
+  assert.equal(listNounFor("personal", null), "wishlist");
 });

@@ -266,6 +266,11 @@ export interface WishlistSyncRequest {
 export interface WishlistSyncResponse {
   /** Items kept in sync before whose wish is no longer on the wishlist. */
   gone: { id: string; title: string }[];
+  /**
+   * Items this sync added, for wishes the list hadn't seen before. `key` is
+   * importItemKey's. Servers from before December 2026 leave it out.
+   */
+  added?: { id: string; title: string; key: string }[];
 }
 
 export interface WishlistStopRequest {

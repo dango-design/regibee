@@ -37,7 +37,7 @@ export const Default: Story = {};
 
 /** A new date and place, with "Everyone invited" chosen. */
 export const EveryoneInvited: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { change: { ...newTime, parts: ["date", "place"] } },
   play: async () => {
     const body = within(document.body);
@@ -48,7 +48,7 @@ export const EveryoneInvited: Story = {
 
 /** Past today's email limit, nothing is sent and the dialog says why. */
 export const OverTheLimit: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     sendAction: fn(async () => ({
       error: "This message would email 14 people, and you can send 3 more today. Try again tomorrow.",
@@ -58,6 +58,15 @@ export const OverTheLimit: Story = {
     const body = within(document.body);
     await userEvent.click(await body.findByRole("button", { name: "Send to 14 guests" }));
     await expect(await body.findByRole("alert")).toHaveTextContent("Try again tomorrow");
+  },
+};
+
+/** Two guests' addresses bounced twice in a row, so Regibee doesn't email them. */
+export const StoppedAddresses: Story = {
+  args: { change: { ...newTime, stopped: { going_maybe: 1, not_declined: 2, everyone: 2 } } },
+  play: async () => {
+    const body = within(document.body);
+    await expect(await body.findByText("2 more won't get it: their emails bounced twice.")).toBeInTheDocument();
   },
 };
 

@@ -9,6 +9,8 @@ import { localSupabase } from "./local-supabase";
 
 export const SITE_URL = "http://localhost:3100";
 export const CRON_SECRET = "e2e-cron-secret";
+/** Signs the Resend webhook calls tests send (rsvp-and-messages.spec.ts). Svix's format: "whsec_" and base64. */
+export const RESEND_WEBHOOK_SECRET = `whsec_${Buffer.from("e2e-resend-webhook-secret").toString("base64")}`;
 /** Where the site sends warnings about itself, such as auth-email-alerts.spec.ts checks. */
 export const ALERT_EMAIL = "site-alerts@example.com";
 
@@ -133,6 +135,41 @@ export async function waitForReact(locator: Locator) {
 }
 
 /**
+ * Opens the composer from a button on the guest list, such as "Send
+ * invitations", "Remind 1" or "Email 2" (src/components/event-send-composer.tsx).
+ * A click before React takes over the page opens nothing, so it tries again.
+ */
+export async function openComposer(page: Page, button: string | RegExp) {
+  const dialog = page.getByRole("dialog", { name: "Email guests" });
+  await expect(async () => {
+    await page.getByRole("button", { name: button }).first().click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  return dialog;
+}
+
+/**
+ * Sends what the composer holds, now. The page waits for Undo first
+ * (NEXT_PUBLIC_SEND_UNDO_SECONDS, 1 second in these tests), then sends.
+ * With `message`, it replaces the email's message first.
+ */
+export async function sendFromComposer(page: Page, opts: { message?: string } = {}) {
+  const dialog = page.getByRole("dialog", { name: "Email guests" });
+  if (opts.message !== undefined) await dialog.getByRole("textbox", { name: "Message" }).fill(opts.message);
+  await dialog.getByRole("button", { name: /^Send (invitation|save the date|reminder) to/ }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/**
+ * Saves the edit event page with the Save button that shows on the left once
+ * something changed. The tests' browser is wide enough to show it. The form's
+ * own Save changes button, at its end, has the same name.
+ */
+export async function saveEventEdits(page: Page) {
+  await page.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save changes" }).click();
+}
+
+/**
  * Picks an option in one of the site's dropdowns. They open their own list
  * instead of the browser's menu, so Playwright's selectOption can't use them.
  * The dropdown's button is named by its value and then its label, so a string
@@ -253,7 +290,7 @@ export async function joinExchange(page: Page, rsvpPath: string, wishlistUrl: st
   const going = page.getByRole("button", { name: "Going" });
   await waitForReact(going);
   await going.click();
-  await page.getByLabel("Your wishlist (optional)").fill(wishlistUrl);
+  await page.getByRole("textbox", { name: "Your wishlist", exact: true }).fill(wishlistUrl);
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByText("You're in the gift exchange.")).toBeVisible();
 }

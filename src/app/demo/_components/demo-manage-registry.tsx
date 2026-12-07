@@ -21,6 +21,7 @@ import {
   Pencil,
   Loader2,
   DollarSign,
+  ListChecks,
 } from "lucide-react";
 import { Link01 } from "@untitledui/icons";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
@@ -67,9 +68,9 @@ import { OwnerListTop } from "@/components/owner-list-top";
 import { ListHeaderPicker } from "@/components/list-header-picker";
 import { headerChoice, headerOccasion, listHeader, type HeaderChoice } from "@/lib/list-headers";
 import { clampProfileAudience, listVisibility, profileAudience, type ListVisibility, type ProfileAudience } from "@/lib/list-access";
-import { AddCashFundDialog } from "@/components/add-cash-fund-dialog";
 import { CashFundCard } from "@/components/cash-fund-card";
 import { PlainLinksNotice } from "@/components/plain-links-notice";
+import { ListItemsToolbar } from "@/components/list-items-toolbar";
 import { StorePerksCard } from "@/components/store-perks-card";
 import { ProgressCircle } from "@/components/ui/progress-circle";
 import { getChecklistProgress } from "@/lib/checklist-matching";
@@ -726,11 +727,16 @@ export function DemoCategoryManager({
   onAdd,
   onRename,
   onDelete,
+  open,
+  onOpenChange,
 }: {
   categories: { id: string; name: string; sort_order: number }[];
   onAdd: (name: string) => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
+  /** Opens the sheet from outside, with no button of its own. Pass with onOpenChange. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -749,15 +755,17 @@ export function DemoCategoryManager({
   };
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button variant="outline">
-          <span className="inline-flex items-center gap-1.5">
-            <FolderOpen className="h-4 w-4 shrink-0" />
-            Categories
-          </span>
-        </Button>
-      </SheetTrigger>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      {open === undefined && (
+        <SheetTrigger asChild>
+          <Button variant="outline">
+            <span className="inline-flex items-center gap-1.5">
+              <FolderOpen className="h-4 w-4 shrink-0" />
+              Categories
+            </span>
+          </Button>
+        </SheetTrigger>
+      )}
       <SheetContent>
         <SheetHeader>
           <SheetTitle>Manage Categories</SheetTitle>
@@ -971,6 +979,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
   if (!registry || registry.owner.public_id !== DEMO_ME.public_id) notFound();
   const [items, setItems] = useState<DemoItem[]>(registry.items);
   const [categories, setCategories] = useState(registry.categories);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [funds, setFunds] = useState(registry.cashFunds);
   const [purchases] = useState<DemoPurchase[]>(registry.purchases);
   const [editingItem, setEditingItem] = useState<DemoItem | null>(null);
@@ -1203,6 +1212,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
             ? { ...checklistProgress, href: `/demo/dashboard/registry/${registry.id}/checklist` }
             : null
         }
+        note={{ text: registry.description ?? null }}
         basePath="/demo"
         unlinkAction={unlinkEvent}
         dismissAction={dismissEventPrompt}
@@ -1218,37 +1228,50 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
           perksCount={readyPerkCount(perkRows)}
           itemsContent={
             <>
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold">Registry Items</h2>
-                <div className="flex flex-wrap justify-end gap-2">
-                  {copy.checklistAvailable && (
-                    <Button variant="outline" asChild>
-                      <Link href={`/demo/dashboard/registry/${registry.id}/checklist`}>
-                        <span className="inline-flex items-center gap-1.5">
-                          <ProgressCircle
-                            value={
-                              checklistProgress.total > 0
-                                ? (checklistProgress.matched / checklistProgress.total) * 100
-                                : 0
-                            }
-                            size={20}
-                            strokeWidth={2}
-                          />
-                          Checklist
-                        </span>
-                      </Link>
-                    </Button>
-                  )}
-                  <DemoCategoryManager
-                    categories={categories}
-                    onAdd={handleAddCategory}
-                    onRename={handleRenameCategory}
-                    onDelete={handleDeleteCategory}
-                  />
-                  <AddCashFundDialog registryId={registry.id} action={fundActions.add} />
-                  <DemoAddItemDialog categories={categories} onAdd={handleAddItem} />
-                </div>
-              </div>
+              <ListItemsToolbar
+                heading="Items"
+                actions={[
+                  ...(copy.checklistAvailable
+                    ? [
+                        {
+                          id: "checklist",
+                          label: "Checklist",
+                          icon: ListChecks,
+                          href: `/demo/dashboard/registry/${registry.id}/checklist`,
+                          button: (
+                            <Button variant="outline" asChild>
+                              <Link href={`/demo/dashboard/registry/${registry.id}/checklist`}>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <ProgressCircle
+                                    value={
+                                      checklistProgress.total > 0
+                                        ? (checklistProgress.matched / checklistProgress.total) * 100
+                                        : 0
+                                    }
+                                    size={20}
+                                    strokeWidth={2}
+                                  />
+                                  Checklist
+                                </span>
+                              </Link>
+                            </Button>
+                          ),
+                        },
+                      ]
+                    : []),
+                  { id: "categories", label: "Categories", icon: FolderOpen, onAction: () => setCategoriesOpen(true) },
+                ]}
+                fund={{ registryId: registry.id, action: fundActions.add }}
+                addItem={<DemoAddItemDialog categories={categories} onAdd={handleAddItem} />}
+              />
+              <DemoCategoryManager
+                categories={categories}
+                onAdd={handleAddCategory}
+                onRename={handleRenameCategory}
+                onDelete={handleDeleteCategory}
+                open={categoriesOpen}
+                onOpenChange={setCategoriesOpen}
+              />
 
               {plainLinkGroups.length > 0 && (
                 <div className="mb-6">

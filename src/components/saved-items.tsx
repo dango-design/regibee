@@ -25,6 +25,7 @@ import { addItemsToList, dismissWishlistPrompt, removeItemsFromList, startMyWish
 import { formatPrice } from "@/lib/money";
 import type { SavedItem, SavedList } from "@/lib/saved-items";
 import { cx } from "@/lib/utils/cx";
+import { ListSwatch } from "@/components/list-swatch";
 
 // The Saved tab: every item on every list you own, once each, with the lists
 // it's on. An item can be on several of your lists at once, and a gift
@@ -426,10 +427,13 @@ function ListOption({
         type="button"
         disabled={disabled}
         onClick={onPick}
-        className="w-full cursor-pointer rounded-lg px-2.5 py-2 text-left outline-focus-ring transition-colors hover:bg-primary_hover focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left outline-focus-ring transition-colors hover:bg-primary_hover focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
       >
-        <span className="block truncate text-sm font-medium text-primary">{list.title}</span>
-        <span className="block truncate text-xs text-tertiary">{hint}</span>
+        <ListSwatch look={list.look} size="sm" />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-primary">{list.title}</span>
+          <span className="block truncate text-xs text-tertiary">{hint}</span>
+        </span>
       </button>
     </li>
   );
@@ -765,6 +769,7 @@ export function SavedItems({
           categories: list.categories,
           registryType: list.registryType,
           eventType: list.eventType,
+          look: list.look,
         }))}
         onAdded={() => startRefresh(() => router.refresh())}
         trigger={

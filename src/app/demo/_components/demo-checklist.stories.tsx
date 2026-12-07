@@ -10,4 +10,4 @@ const meta: Meta<typeof DemoChecklistPage> = {
 export default meta;
 type Story = StoryObj<typeof DemoChecklistPage>;
 
-export const Default: Story = {};
+export const Default: Story = { parameters: { chromatic: { disableSnapshot: false } } };

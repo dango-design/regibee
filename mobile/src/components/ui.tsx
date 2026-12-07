@@ -73,6 +73,7 @@ export function Button({
   size = "large",
   style,
   accessibilityLabel,
+  colors: custom,
 }: {
   title: string;
   onPress?: () => void;
@@ -83,9 +84,11 @@ export function Button({
   size?: "large" | "medium" | "small";
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  /** Colors of its own, in place of the variant's, such as an invitation's accent. */
+  colors?: { bg: string; fg: string; border: string };
 }) {
   const theme = useTheme();
-  const colors = {
+  const colors = custom ?? {
     primary: { bg: theme.tint, fg: theme.onTint, border: theme.tint },
     secondary: { bg: theme.surface, fg: theme.text, border: theme.border },
     ghost: { bg: "transparent", fg: theme.tint, border: "transparent" },
@@ -128,6 +131,19 @@ export function Button({
   );
 }
 
+/**
+ * How far past its edges a control of this size answers a tap, so the area
+ * that answers is at least 44pt each way (Apple's and Google's smallest tap
+ * target), while it looks as big as it is.
+ */
+export function hitSlopFor(width: number, height = width) {
+  const x = Math.max(0, Math.ceil((MIN_TAP - width) / 2));
+  const y = Math.max(0, Math.ceil((MIN_TAP - height) / 2));
+  return { top: y, bottom: y, left: x, right: x };
+}
+
+const MIN_TAP = 44;
+
 export function IconButton({
   icon,
   onPress,
@@ -146,7 +162,8 @@ export function IconButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      hitSlop={10}
+      // At least 10pt past the edges, as before, and 44pt in all for a small icon.
+      hitSlop={Math.max(10, hitSlopFor(size + 12).top)}
       onPress={() => {
         haptic();
         onPress();
@@ -194,23 +211,42 @@ export function Pill({
   );
 }
 
+/**
+ * A pill that filters what's shown, such as "Still wanted" on Saved or a
+ * category on a list. The one that's on has a soft tint, not the solid teal of
+ * a main button, so it doesn't read as a button to press. A count shows after
+ * the label in a small badge, the same on every screen, as the website's
+ * Saved tab shows it.
+ *
+ * For a single choice someone rarely changes, use a row that opens a
+ * ChoiceSheet instead. For a label that's been added to something, use Tag.
+ * For something that happens when tapped, use Button.
+ */
 export function Chip({
   label,
   selected,
   onPress,
   icon,
+  count,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
   /** Shown before the label. */
   icon?: IconName;
+  /** How many things the filter shows, in a badge after the label. */
+  count?: number;
 }) {
   const theme = useTheme();
+  const fg = selected ? theme.tint : theme.text;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       accessibilityState={{ selected }}
+      // 36pt tall to look at, 44pt to tap. Chips are always wider than 44pt,
+      // so the tap area grows only up and down, not into the next chip.
+      hitSlop={{ top: (MIN_TAP - CHIP_HEIGHT) / 2, bottom: (MIN_TAP - CHIP_HEIGHT) / 2 }}
       onPress={() => {
         haptic();
         onPress();
@@ -218,15 +254,131 @@ export function Chip({
       style={({ pressed }) => [
         styles.chip,
         {
-          backgroundColor: selected ? theme.tint : theme.surface,
+          backgroundColor: selected ? theme.tintSoft : theme.surface,
           borderColor: selected ? theme.tint : theme.border,
-          opacity: pressed ? 0.8 : 1,
+          opacity: pressed ? 0.7 : 1,
         },
       ]}
     >
-      {icon ? <Icon name={icon} size={15} color={selected ? theme.onTint : theme.tint} /> : null}
-      <RNText style={{ color: selected ? theme.onTint : theme.text, fontSize: 15, fontWeight: "500" }}>{label}</RNText>
+      {icon ? <Icon name={icon} size={15} color={theme.tint} /> : null}
+      <RNText style={{ color: fg, fontSize: 15, fontWeight: selected ? "600" : "500" }}>{label}</RNText>
+      {count === undefined ? null : (
+        <View style={[styles.chipCount, { backgroundColor: selected ? theme.surface : theme.surfaceAlt }]}>
+          <RNText style={[styles.chipCountText, { color: selected ? theme.tint : theme.textSecondary }]}>{count}</RNText>
+        </View>
+      )}
     </Pressable>
+  );
+}
+
+const CHIP_HEIGHT = 36;
+
+/**
+ * Props for a sideways ScrollView of chips. A scroll view cuts off taps at its
+ * edges, so it gets room above and below for the chips' 44pt tap area, and a
+ * negative margin so it takes no more space than before.
+ * Use as `<ScrollView horizontal {...CHIP_ROW}>`.
+ */
+export const CHIP_ROW = {
+  style: { marginVertical: -(MIN_TAP - CHIP_HEIGHT) / 2 },
+  contentContainerStyle: { gap: spacing.sm, paddingVertical: (MIN_TAP - CHIP_HEIGHT) / 2 },
+} satisfies { style: ViewStyle; contentContainerStyle: ViewStyle };
+
+/**
+ * A label that's been added to something, such as a guest's tag or a thing
+ * someone likes. With `onRemove` it has an X, which answers taps over 44pt
+ * though it looks small. The website's guest tags look the same
+ * (src/components/guest-tags.tsx).
+ */
+export function Tag({
+  label,
+  icon,
+  onRemove,
+  removeLabel,
+  removing,
+}: {
+  label: string;
+  /** Shown before the label, such as "tag" for a guest's tag. */
+  icon?: IconName;
+  onRemove?: () => void;
+  /** What screen readers call the X. Defaults to "Remove" and the label. */
+  removeLabel?: string;
+  /** While the removal is saving. */
+  removing?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.tag,
+        { backgroundColor: theme.surfaceAlt, borderColor: theme.border, paddingRight: onRemove ? 2 : 8, opacity: removing ? 0.5 : 1 },
+      ]}
+    >
+      {icon ? <Icon name={icon} size={12} color={theme.textTertiary} /> : null}
+      <RNText style={[styles.tagText, { color: theme.textSecondary }]} numberOfLines={1}>
+        {label}
+      </RNText>
+      {onRemove ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={removeLabel ?? `Remove ${label}`}
+          disabled={removing}
+          hitSlop={hitSlopFor(TAG_REMOVE)}
+          onPress={() => {
+            haptic();
+            onRemove();
+          }}
+          style={({ pressed }) => [styles.tagRemove, { opacity: pressed ? 0.5 : 1 }]}
+        >
+          <Icon name="close" size={11} color={theme.textTertiary} weight="bold" />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const TAG_REMOVE = 22;
+
+/**
+ * The app has three heading levels, and only three:
+ *
+ * - A screen's or a card's title: `Text variant="title"`, in the display font.
+ * - A group heading, over a group of rows or fields: GroupHeading, 17pt semibold.
+ * - A field label, over one field or one control: FieldLabel, 13pt grey.
+ *
+ * A group heading must never look like a field label, or people can't tell
+ * which fields a setting under it covers.
+ */
+export function GroupHeading({
+  children,
+  trailing,
+  style,
+}: {
+  children: ReactNode;
+  /** Beside the heading, at the right, such as a "Who sees this" button. */
+  trailing?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const heading = (
+    <Text variant="headline" accessibilityRole="header" style={trailing ? { flex: 1 } : undefined}>
+      {children}
+    </Text>
+  );
+  if (!trailing) return <View style={style}>{heading}</View>;
+  return (
+    <View style={[{ flexDirection: "row", alignItems: "center", gap: spacing.sm }, style]}>
+      {heading}
+      {trailing}
+    </View>
+  );
+}
+
+/** The label over one field or control. See GroupHeading for the other levels. */
+export function FieldLabel({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  return (
+    <Text variant="footnote" tone="secondary" style={[{ fontWeight: "600" }, style]}>
+      {children}
+    </Text>
   );
 }
 
@@ -237,11 +389,7 @@ export const Field = forwardRef<
   const theme = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      {label ? (
-        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-          {label}
-        </Text>
-      ) : null}
+      {label ? <FieldLabel>{label}</FieldLabel> : null}
       <View
         style={[
           styles.field,
@@ -278,6 +426,7 @@ export function SwitchRow({
   value,
   onValueChange,
   icon,
+  leading,
   disabled,
 }: {
   label: string;
@@ -285,6 +434,8 @@ export function SwitchRow({
   value: boolean;
   onValueChange: (value: boolean) => void;
   icon?: IconName;
+  /** Drawn in place of the icon, such as a list's swatch (ListSwatch). */
+  leading?: ReactNode;
   /** While it's loading or saving. */
   disabled?: boolean;
 }) {
@@ -300,7 +451,7 @@ export function SwitchRow({
       }}
       style={styles.row}
     >
-      {icon ? <Icon name={icon} size={20} color={theme.tint} /> : null}
+      {leading ?? (icon ? <Icon name={icon} size={20} color={theme.tint} /> : null)}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="callout">{label}</Text>
         {description ? (
@@ -391,11 +542,8 @@ export function Section({ title, children, footer }: { title?: string; children:
   const theme = useTheme();
   return (
     <View style={{ gap: spacing.sm }}>
-      {title ? (
-        <Text variant="footnote" tone="secondary" style={{ fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4, marginLeft: 4 }}>
-          {title}
-        </Text>
-      ) : null}
+      {/* A group heading, not a small grey label, so it doesn't look like a field's label. */}
+      {title ? <GroupHeading style={{ marginLeft: 4 }}>{title}</GroupHeading> : null}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>{children}</View>
       {footer ? (
         <Text variant="footnote" tone="tertiary" style={{ marginLeft: 4 }}>
@@ -505,12 +653,27 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 6,
     paddingHorizontal: 14,
-    height: 36,
+    height: CHIP_HEIGHT,
     borderRadius: radius.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
+  chipCount: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
+  chipCountText: { fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  tag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingLeft: 8,
+    minHeight: 24,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+  },
+  tagText: { fontSize: 13, fontWeight: "500", flexShrink: 1 },
+  tagRemove: { width: TAG_REMOVE, height: TAG_REMOVE, alignItems: "center", justifyContent: "center" },
   field: {
     flexDirection: "row",
     alignItems: "center",

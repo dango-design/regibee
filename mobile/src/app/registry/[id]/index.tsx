@@ -29,6 +29,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatShortEventDate, eventTypeLabel } from "@shared/events";
+import { defaultEventIcon, eventPattern } from "@shared/event-design";
 import { LIST_ACCESS, PROFILE_AUDIENCE, listAccess, listVisibility, profileAudience } from "@shared/list-access";
 import { canShareItems, itemSharePath, itemShareMessage } from "@shared/item-share";
 import { headerChoice, listHeader, type ListHeader as BandHeader } from "@shared/list-headers";
@@ -38,6 +39,9 @@ import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
 
 import { BandPattern } from "@/components/band-pattern";
+import { useInvitationColors } from "@/components/invitation/colors";
+import { eventIconName } from "@/components/invitation/event-icon";
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon, type IconName } from "@/components/icon";
 import { ItemQuickActions } from "@/components/item-quick-actions";
 import { ItemReorderList } from "@/components/item-reorder-list";
@@ -46,6 +50,7 @@ import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import {
   Button,
   Chip,
+  CHIP_ROW,
   Divider,
   EmptyState,
   ErrorState,
@@ -58,6 +63,8 @@ import {
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
 import { ListSetupCard } from "@/components/list-setup-card";
+import { showToast } from "@/components/toast";
+import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import {
   errorMessage,
@@ -199,27 +206,33 @@ export default function RegistryScreen() {
       onError: (e) => Alert.alert("Couldn't sort the items", errorMessage(e)),
       onSuccess: ({ sorted, added, undo }) => {
         if (sorted === 0) {
-          Alert.alert(
-            count === 1 ? "We couldn't tell which category this item fits." : "We couldn't tell which categories these items fit."
-          );
+          // The website says this in a plain toast too.
+          showToast({
+            icon: "info",
+            message: count === 1 ? "We couldn't tell which category this item fits." : "We couldn't tell which categories these items fit.",
+          });
           return;
         }
         haptic("success");
         const left = count - sorted;
-        const message = [
+        const detail = [
           added === 0 ? null : added === 1 ? "Added 1 new category." : `Added ${added} new categories.`,
           left <= 0 ? null : left === 1 ? "1 item didn't fit one." : `${left} items didn't fit one.`,
         ]
           .filter(Boolean)
           .join(" ");
-        Alert.alert(sorted === 1 ? "Sorted 1 item into a category" : `Sorted ${sorted} items into categories`, message || undefined, [
-          {
-            text: "Undo",
-            style: "destructive",
-            onPress: () => undoSort.mutate(undo, { onError: (e) => Alert.alert("Couldn't undo the sort", errorMessage(e)) }),
+        showToast({
+          message: sorted === 1 ? "Sorted 1 item into a category" : `Sorted ${sorted} items into categories`,
+          detail: detail || undefined,
+          action: {
+            label: "Undo",
+            onPress: () =>
+              undoSort.mutate(undo, {
+                onError: (e) => Alert.alert("Couldn't undo the sort", errorMessage(e)),
+                onSuccess: () => showToast({ icon: "undo", message: "Put the items back." }),
+              }),
           },
-          { text: "OK", style: "cancel" },
-        ]);
+        });
       },
     });
   }
@@ -273,7 +286,7 @@ export default function RegistryScreen() {
           {
             label: "Plan an event",
             icon: "calendar" as const,
-            onPress: () => router.push({ pathname: "/event-form", params: { registryId: r.id } }),
+            onPress: () => router.push({ pathname: "/new", params: { registryId: r.id } }),
           },
         ]
       : []),
@@ -650,7 +663,8 @@ function CategoryChips({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: inset, gap: spacing.sm }}
+      style={CHIP_ROW.style}
+      contentContainerStyle={[CHIP_ROW.contentContainerStyle, { paddingHorizontal: inset }]}
     >
       <Chip label="All" selected={selected === "all"} onPress={() => onSelect("all")} />
       {categories.map((c) => (
@@ -685,38 +699,47 @@ function Band({ bleed, header, children }: { bleed: number; header: BandHeader; 
  */
 function HiddenGiftsButton({ detail, onSettings }: { detail: RegistryDetail; onSettings: () => void }) {
   const theme = useTheme();
+  const [open, setOpen] = useState(false);
   const text = reservationsHiddenText({
     revealedCount: detail.revealedCount,
     next: detail.nextReveal,
     turnedOnByExchange: detail.turnedOnByExchange,
   });
-  const explain = () =>
-    Alert.alert(text.title, [text.revealed, text.next, text.why].filter(Boolean).join("\n\n"), [
-      {
-        text: "Gift activity",
-        onPress: () => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } }),
-      },
-      { text: "Settings", onPress: onSettings },
-      { text: "OK", style: "cancel" },
-    ]);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Gifts hidden from you"
-      accessibilityHint="Explains what's hidden"
-      hitSlop={10}
-      onPress={() => {
-        haptic();
-        explain();
-      }}
-      style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}
-    >
-      {/* Neither SF Symbols nor Material has a crossed-out gift, so a line goes over it. */}
-      <View style={styles.giftOff}>
-        <Icon name="gift" size={20} color={theme.textTertiary} />
-        <View style={[styles.giftOffLine, { backgroundColor: theme.textTertiary }]} />
-      </View>
-    </Pressable>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Gifts hidden from you"
+        accessibilityHint="Explains what's hidden"
+        hitSlop={10}
+        onPress={() => {
+          haptic();
+          setOpen(true);
+        }}
+        style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}
+      >
+        {/* Neither SF Symbols nor Material has a crossed-out gift, so a line goes over it. */}
+        <View style={styles.giftOff}>
+          <Icon name="gift" size={20} color={theme.textTertiary} />
+          <View style={[styles.giftOffLine, { backgroundColor: theme.textTertiary }]} />
+        </View>
+      </Pressable>
+      <ChoiceSheet
+        visible={open}
+        onClose={() => setOpen(false)}
+        title={text.title}
+        message={[text.revealed, text.next, text.why].filter(Boolean).join("\n\n")}
+        cancelLabel="Close"
+        choices={[
+          {
+            key: "gifts",
+            label: "Gift activity",
+            onPress: () => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } }),
+          },
+          { key: "settings", label: "Settings", onPress: onSettings },
+        ]}
+      />
+    </>
   );
 }
 
@@ -731,6 +754,10 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   const id = r.id;
   const dismiss = useDismissEventPrompt(id);
   const unlink = useUnlinkEvent(id);
+  // The menu for a linked event someone else hosts: open it or unlink it.
+  const [eventMenu, setEventMenu] = useState<{ event: RegistryDetail["linkedEvents"][number]; when: string | null; open: () => void } | null>(
+    null
+  );
   // An item the owner bought counts as gifted only once guests cover it or the
   // owner marks it as gifted, as on the website (@shared/gifts).
   const progress = listProgress(detail.items, (i) => coveredQuantity(i.purchases));
@@ -754,49 +781,30 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
     rows.push({ key: "gifts", icon: "gift", label: "Gift activity", detail: plural(detail.gifts.length, "gift"), onPress: openGifts });
   }
 
-  for (const event of detail.linkedEvents) {
+  // Each event the list is on gets a bar across the top of the card, in the
+  // invitation's color, pattern and icon, as on the website.
+  const events = detail.linkedEvents.map((event) => {
     const hosted = event.canManage;
     const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
     const open = () =>
       hosted ? router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } }) : openSite(`/e/${event.slug}`);
-    rows.push({
-      key: `event-${event.id}`,
-      icon: "party",
-      // Says how the list and the event are linked, as on the website.
-      caption: event.guestList ? "Your wishlist for" : "On the invitation for",
-      label: event.title,
-      detail: when ?? undefined,
+    return {
+      event,
+      when,
       onPress:
         hosted || event.guestList
           ? open
           : // Someone else's event: the old banner's Unlink button lives here now.
-            () =>
-              Alert.alert(event.title, `${when ?? ""}${when ? " · " : ""}Hosted by someone else`, [
-                { text: "Open invitation", onPress: open },
-                {
-                  text: "Unlink from this list",
-                  style: "destructive",
-                  onPress: () =>
-                    Alert.alert(`Unlink “${event.title}”?`, "This list won't show on the event's invitation anymore.", [
-                      { text: "Keep it", style: "cancel" },
-                      {
-                        text: "Unlink",
-                        style: "destructive",
-                        onPress: () => unlink.mutate(event.id, { onError: (e) => Alert.alert("Couldn't unlink it", errorMessage(e)) }),
-                      },
-                    ]),
-                },
-                { text: "Close", style: "cancel" },
-              ]),
-    });
-  }
+            () => setEventMenu({ event, when, open }),
+    };
+  });
   if (detail.linkedEvents.length === 0 && detail.canPlanEvents && !detail.eventPromptDismissed) {
     rows.push({
       key: "plan",
       icon: "party",
       label: "Planning a party?",
       detail: "Plan an event",
-      onPress: () => router.push({ pathname: "/event-form", params: { registryId: id } }),
+      onPress: () => router.push({ pathname: "/new", params: { registryId: id } }),
       onDismiss: () => dismiss.mutate(undefined, { onError: (e) => Alert.alert("Couldn't dismiss it", errorMessage(e)) }),
     });
   }
@@ -840,10 +848,31 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   // Hidden gifts make the count wrong, so the guest page's progress line
   // only shows when the owner can see what's been gifted.
   const showProgress = total > 0 && !detail.reservationsHidden;
-  if (!showProgress && rows.length === 0) return <View style={{ height: 0, marginTop: -CARD_OVERLAP }} />;
+  // What guests see at the top of the list shows here too: the owner's note,
+  // and the person's sizes and likes as far as this viewer may see them.
+  const note = r.description?.trim();
+  const about = detail.giftProfile && hasGiftProfileDetails(detail.giftProfile) ? detail.giftProfile : null;
+  if (!note && !about && !showProgress && rows.length === 0 && events.length === 0)
+    return <View style={{ height: 0, marginTop: -CARD_OVERLAP }} />;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      {events.map(({ event, when, onPress }, index) => (
+        <View key={event.id}>
+          {index > 0 ? <Divider /> : null}
+          <EventBar event={event} when={when} onPress={onPress} />
+        </View>
+      ))}
+      {events.length > 0 && (note || showProgress || about || rows.length > 0) ? <Divider /> : null}
+      {note ? (
+        <View style={styles.progress}>
+          <Text variant="caption" tone="tertiary">
+            {detail.noteFrom ? `A note from ${detail.noteFrom}` : "A note"}
+          </Text>
+          <Text variant="subhead">{note}</Text>
+        </View>
+      ) : null}
+      {note && showProgress ? <Divider /> : null}
       {showProgress ? (
         <View style={styles.progress}>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
@@ -858,13 +887,105 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
           <ListProgressKey progress={progress} boughtLabel={boughtLabel} />
         </View>
       ) : null}
+      {about ? (
+        <>
+          {note || showProgress ? <Divider /> : null}
+          <View style={styles.progress}>
+            <GiftProfileDetails profile={about} name={detail.giftProfileName} showBirthday />
+          </View>
+        </>
+      ) : null}
       {rows.map(({ key, ...row }, index) => (
         <View key={key}>
-          {index > 0 || showProgress ? <Divider /> : null}
+          {index > 0 || showProgress || note || about ? <Divider /> : null}
           <SummaryRow {...row} />
         </View>
       ))}
+      <ChoiceSheet
+        visible={eventMenu !== null}
+        onClose={() => setEventMenu(null)}
+        title={eventMenu?.event.title ?? ""}
+        message={`${eventMenu?.when ? `${eventMenu.when} · ` : ""}Hosted by someone else`}
+        cancelLabel="Close"
+        choices={
+          eventMenu
+            ? [
+                { key: "open", label: "Open invitation", onPress: eventMenu.open },
+                {
+                  key: "unlink",
+                  label: "Unlink from this list",
+                  destructive: true,
+                  // Taking the list off the invitation still asks first.
+                  onPress: () => {
+                    const event = eventMenu.event;
+                    Alert.alert(`Unlink “${event.title}”?`, "This list won't show on the event's invitation anymore.", [
+                      { text: "Keep it", style: "cancel" },
+                      {
+                        text: "Unlink",
+                        style: "destructive",
+                        onPress: () =>
+                          unlink.mutate(event.id, {
+                            onError: (e) => Alert.alert("Couldn't unlink it", errorMessage(e)),
+                            onSuccess: () => showToast("Unlinked"),
+                          }),
+                      },
+                    ]);
+                  },
+                },
+              ]
+            : []
+        }
+      />
     </View>
+  );
+}
+
+/**
+ * An event the list is on, as a bar in the invitation's color, pattern and
+ * icon, as the website's list page draws it (EventBar in
+ * src/components/owner-list-top.tsx).
+ */
+function EventBar({ event, when, onPress }: { event: RegistryDetail["linkedEvents"][number]; when: string; onPress: () => void }) {
+  const theme = useTheme();
+  const colors = useInvitationColors(event.theme_color, event.event_type);
+  // Older servers send no icon: the occasion's. A host who chose none gets a calendar.
+  const iconId = event.icon === undefined ? defaultEventIcon(event.event_type) : event.icon;
+  // Says how the list and the event are linked, as on the website.
+  const caption = event.guestList ? "Your wishlist for" : "On the invitation for";
+  const who = event.canManage || event.guestList ? null : "hosted by someone else";
+  const detail = [when, who].filter(Boolean).join(" · ");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${caption} ${event.title}, ${detail}`}
+      onPress={() => {
+        haptic();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.eventBar, { backgroundColor: colors.fill, opacity: pressed ? 0.85 : 1 }]}
+    >
+      {/* White over the color, as on the invitation's band. */}
+      <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]} pointerEvents="none">
+        <BandPattern patternId={eventPattern(event.header_pattern).id} color="#FFFFFF" />
+      </View>
+      <View style={[styles.eventBarIcon, { backgroundColor: theme.surface }]}>
+        <Icon name={iconId ? eventIconName(iconId) : "calendar"} size={18} color={colors.ink} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text variant="caption" tone="secondary" numberOfLines={1}>
+          {caption}
+        </Text>
+        <Text variant="headline" numberOfLines={2}>
+          {event.title}
+        </Text>
+        <Text variant="caption" tone="secondary" numberOfLines={1}>
+          {detail}
+        </Text>
+      </View>
+      <View style={[styles.eventBarChevron, { backgroundColor: theme.surface }]}>
+        <Icon name="chevronRight" size={14} color={theme.text} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -1048,6 +1169,17 @@ const styles = StyleSheet.create({
   progress: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.md, minHeight: 48 },
   rowIcon: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  eventBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.md,
+    paddingVertical: spacing.md,
+    overflow: "hidden",
+  },
+  eventBarIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  eventBarChevron: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   sectionHeader: {
     ...column(PAGE_WIDTH, false),

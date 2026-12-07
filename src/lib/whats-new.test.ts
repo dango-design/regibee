@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ANDROID_BETA_EMAIL, POPUP_LIMITS, UPDATES, newestUpdateDate, popupUpdates, unseenUpdates, type Update } from "./whats-new.ts";
+import { ANDROID_BETA_EMAIL, POPUP_LIMITS, UPDATES, appUpdates, newestUpdateDate, popupUpdates, unseenUpdates, type Update } from "./whats-new.ts";
 
 test("each kind of update is newest first, with a real date", () => {
   for (const size of ["big", "small"] as const) {
@@ -71,4 +71,26 @@ test("the Android beta email goes to support with the request as its subject", (
     "mailto:support@regibee.com?subject=Request%20to%20join%20Regibee%20Android%20beta",
   );
   assert.ok(UPDATES.some((u) => u.link?.href === ANDROID_BETA_EMAIL));
+});
+
+test("appUpdates leaves out what the app can't do and uses the app's words", () => {
+  const updates: Update[] = [
+    { date: "2026-11-30", size: "big", icon: "extension", title: "Web only", body: "w", app: false },
+    { date: "2026-11-29", size: "big", icon: "event", title: "Both", body: "web words", app: { body: "app words" } },
+    { date: "2026-11-28", size: "small", title: "Drag it", app: { title: "Tap it" } },
+    { date: "2026-11-27", size: "small", title: "Same" },
+  ];
+  const shown = appUpdates(updates);
+  assert.deepEqual(shown.map((u) => u.title), ["Both", "Tap it", "Same"]);
+  assert.equal(shown[0].body, "app words");
+  assert.ok(shown.every((u) => !("app" in u)));
+});
+
+test("the app's wording keeps the website's rules for each kind", () => {
+  for (const u of UPDATES) {
+    if (!u.app) continue;
+    assert.ok(u.app.title || u.app.body, u.title);
+    if (u.size === "small") assert.equal(u.app.body, undefined, u.title);
+  }
+  assert.ok(!appUpdates(UPDATES).some((u) => u.link?.href === ANDROID_BETA_EMAIL));
 });

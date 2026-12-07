@@ -4,19 +4,25 @@
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@shared/events";
+import type { GroupPageMember } from "@shared/events-page-types";
+import { memberEmailsLine } from "@shared/family-emails";
 import { emailLabel } from "@shared/guest-emails";
 import { groupExchanges, memberCountLabel } from "@shared/groups";
+import { membersLine } from "@shared/households";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
+import { draftFromMember, FamilyMembersEditor, memberDraft, membersToSend, type MemberDraft } from "@/components/event/family-members";
+import { GuestRowsFields, useGuestRows } from "@/components/event/guest-rows";
 import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, ErrorState, Field, haptic, IconButton, LoadingState, Section, Text } from "@/components/ui";
+import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
 import { useGroupPage, useRunEventAction } from "@/lib/events-data";
@@ -33,8 +39,10 @@ export default function GroupScreen() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  // The add form: a person or a family on each row, as on the website.
+  const form = useGuestRows();
+  // The person being edited, and what's typed for them.
+  const [editing, setEditing] = useState<{ member: GroupPageMember; name: string; email: string; drafts: MemberDraft[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -47,12 +55,16 @@ export default function GroupScreen() {
     (pickedName, pickedEmail) => {
       setPasting(false);
       setNotice(null);
-      setName(pickedName);
-      setEmail(pickedEmail);
+      form.fill(pickedName, pickedEmail, null);
     },
     (text) => setNotice({ text, error: true })
   );
   const data = page.data;
+  // Leaving with a new name, a person typed but not added, or an edit not
+  // saved asks first, as on the website.
+  const unsaved =
+    (renaming !== null && !!data && renaming.trim() !== data.group.name) || form.dirty || Boolean(pasted.trim()) || editing !== null;
+  const leave = useUnsavedChangesWarning(unsaved);
 
   if (!data) {
     return page.isError ? <ErrorState message={errorMessage(page.error)} onRetry={() => page.refetch()} /> : <LoadingState />;
@@ -85,6 +97,7 @@ export default function GroupScreen() {
       await run("groups.deleteGroup", group.id);
       haptic("success");
       setConfirmingDelete(false);
+      leave();
       router.back();
     } catch (e) {
       setDeleteError(errorMessage(e));
@@ -96,22 +109,44 @@ export default function GroupScreen() {
   const addedText = (r: { added: number; alreadyListed: number }) =>
     `${r.added === 1 ? "Added 1 person" : `Added ${r.added} people`}${r.alreadyListed ? `. ${r.alreadyListed} already in the group.` : ""}`;
 
-  function addOne() {
+  function addTyped() {
+    const people = form.read();
+    if (!people) return;
+    attempt(
+      "add",
+      // A contact's phone number is for texting guests; a group doesn't keep it.
+      () => run<{ added: number; alreadyListed: number }>("groups.addGroupMembers", group.id, people.map(({ phone: _phone, ...person }) => person)),
+      (r) => {
+        form.reset();
+        return addedText(r);
+      }
+    );
+  }
+
+  function saveEdit() {
+    if (!editing) return;
+    const { member, name, email, drafts } = editing;
     if (!name.trim()) {
-      setNotice({ text: "Add the person's name.", error: true });
+      setNotice({ text: "Add a name.", error: true });
       return;
     }
-    if (email.trim() && !isEmail(email.trim())) {
+    if (!member.email_hidden && email.trim() && !isEmail(email.trim())) {
       setNotice({ text: "That email address doesn't look right.", error: true });
       return;
     }
+    const typed = drafts.filter((d) => d.name.trim());
     attempt(
-      "add",
-      () => run<{ added: number; alreadyListed: number }>("groups.addGroupMembers", group.id, [{ name: name.trim(), email: email.trim() || null }]),
-      (r) => {
-        setName("");
-        setEmail("");
-        return addedText(r);
+      `edit-${member.id}`,
+      () =>
+        run("groups.updateGroupMember", group.id, member.id, {
+          name: name.trim(),
+          // An email the owner isn't shown stays as it is.
+          ...(member.email_hidden ? {} : { email: email.trim() || null }),
+          members: typed.length >= 2 ? membersToSend(drafts) : [],
+        }),
+      () => {
+        setEditing(null);
+        return "Saved";
       }
     );
   }
@@ -174,7 +209,7 @@ export default function GroupScreen() {
             <Button title={pasting ? "Add one at a time" : "Paste a list"} size="small" variant="ghost" onPress={() => setPasting(!pasting)} />
           </View>
           <Text variant="footnote" tone="tertiary">
-            Everyone here with a Regibee account sees the lists you share with this group.
+            Invite everyone at once from any event&apos;s guest list.
           </Text>
           {pasting ? (
             <>
@@ -197,18 +232,7 @@ export default function GroupScreen() {
               <Button title="Add people" size="medium" loading={busy === "add"} onPress={addPasted} />
             </>
           ) : (
-            <>
-              <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
-              <Field
-                label="Email (optional)"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                onSubmitEditing={addOne}
-              />
-              <Button title="Add" icon="add" size="medium" loading={busy === "add"} onPress={addOne} />
+            <GuestRowsFields form={form} noun="person" busy={busy === "add"} onSubmit={addTyped}>
               {CAN_PICK_CONTACTS ? (
                 <Button
                   title="Add from contacts"
@@ -217,10 +241,9 @@ export default function GroupScreen() {
                   variant="secondary"
                   disabled={busy === "add"}
                   onPress={contacts.open}
-                  style={{ alignSelf: "flex-start" }}
                 />
               ) : null}
-            </>
+            </GuestRowsFields>
           )}
           {members.length === 0 ? (
             <Text variant="footnote" tone="tertiary">
@@ -230,6 +253,57 @@ export default function GroupScreen() {
           {members.map((member, index) => (
             <View key={member.id}>
               {index === 0 ? <Divider /> : null}
+              {editing?.member.id === member.id ? (
+                <View style={{ gap: spacing.sm, paddingVertical: spacing.sm }}>
+                  <Field
+                    label="Name"
+                    value={editing.name}
+                    onChangeText={(value) => setEditing({ ...editing, name: value })}
+                    autoCapitalize="words"
+                    maxLength={100}
+                    autoFocus
+                  />
+                  {member.email_hidden ? (
+                    <Text variant="footnote" tone="tertiary">
+                      {emailLabel(member)}. Private to them. Invitations still reach it.
+                    </Text>
+                  ) : (
+                    <Field
+                      label="Email (optional)"
+                      value={editing.email}
+                      onChangeText={(value) => setEditing({ ...editing, email: value })}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  )}
+                  {editing.drafts.length > 0 ? (
+                    <FamilyMembersEditor
+                      members={editing.drafts}
+                      onChange={(drafts) => setEditing({ ...editing, drafts })}
+                      label="People in this family"
+                    />
+                  ) : (
+                    <Button
+                      title="Add family members"
+                      icon="people"
+                      size="small"
+                      variant="ghost"
+                      style={{ alignSelf: "flex-start" }}
+                      onPress={() => setEditing({ ...editing, drafts: [memberDraft(editing.name.trim()), memberDraft()] })}
+                    />
+                  )}
+                  {editing.drafts.length > 0 && editing.drafts.filter((d) => d.name.trim()).length < 2 ? (
+                    <Text variant="footnote" tone="tertiary">
+                      Add two or more people to keep them together as a family.
+                    </Text>
+                  ) : null}
+                  <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end" }}>
+                    <Button title="Cancel" size="small" variant="ghost" onPress={() => setEditing(null)} />
+                    <Button title="Save" size="small" loading={busy === `edit-${member.id}`} onPress={saveEdit} />
+                  </View>
+                </View>
+              ) : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm }}>
                 <View
                   style={{
@@ -247,28 +321,63 @@ export default function GroupScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="subhead">{member.name}</Text>
+                  {member.members ? (
+                    <Text variant="caption" tone="secondary">
+                      {membersLine(member.members, "pending")}
+                    </Text>
+                  ) : null}
                   {member.email || member.email_hidden ? (
                     <Text variant="caption" tone="tertiary">
                       {emailLabel(member)}
                     </Text>
                   ) : null}
+                  {member.members && memberEmailsLine(member.members) ? (
+                    <Text variant="caption" tone="tertiary">
+                      {memberEmailsLine(member.members)}
+                    </Text>
+                  ) : null}
                 </View>
-                {/* In a menu, not a button on every row, as on the website. It
-                    doesn't ask first: nobody is emailed, and adding them back is quick. */}
+                {/* In a menu, not a button on every row, as on the website, and
+                    it asks first. Removing someone takes them off the group only:
+                    events keep them as guests. */}
                 <HeaderMenu
                   size="small"
                   accessibilityLabel={`More actions for ${member.name}`}
                   title={member.name}
                   choices={[
                     {
+                      label: "Edit",
+                      icon: "edit",
+                      onPress: () =>
+                        setEditing({
+                          member,
+                          name: member.name,
+                          email: member.email ?? "",
+                          drafts: (member.members ?? []).map(draftFromMember),
+                        }),
+                    },
+                    {
                       label: "Remove from group",
                       icon: "personRemove",
                       destructive: true,
-                      onPress: () => attempt(`remove-${member.id}`, () => run("groups.removeGroupMember", group.id, member.id)),
+                      onPress: () =>
+                        Alert.alert(
+                          `Remove ${member.name} from the group?`,
+                          "Events keep them as guests. Lists you share with the group won't be shared with them.",
+                          [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Remove",
+                              style: "destructive",
+                              onPress: () => attempt(`remove-${member.id}`, () => run("groups.removeGroupMember", group.id, member.id)),
+                            },
+                          ]
+                        ),
                     },
                   ]}
                 />
               </View>
+              )}
             </View>
           ))}
         </Card>
@@ -377,7 +486,7 @@ export default function GroupScreen() {
         ) : null}
 
         {sharedLists.length > 0 ? (
-          <Section title="Lists shared with this group">
+          <Section title="Lists shared with this group" footer="Everyone here with a Regibee account sees the lists you share.">
             {sharedLists.map((list, index) => (
               <View key={list.id}>
                 {index > 0 ? <Divider inset={52} /> : null}
@@ -390,7 +499,7 @@ export default function GroupScreen() {
           <View style={{ gap: spacing.xs }}>
             <Text variant="headline">Lists shared with this group</Text>
             <Text variant="footnote" tone="tertiary">
-              None yet. Share a wishlist from its Settings page.
+              None yet. Share a wishlist from its Settings page. Everyone here with a Regibee account sees the lists you share.
             </Text>
           </View>
         )}

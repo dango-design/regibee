@@ -81,13 +81,47 @@ test("a Christmas party for no one in particular links one of your own wishlists
   await page.getByRole("button", { name: "Next", exact: true }).click();
   // Wishlists come first, even with no one in particular getting gifts.
   await page.getByRole("button", { name: /Link a wishlist/ }).click();
-  await chooseOption(page, "Your lists", registry.title);
+  await page.getByRole("radiogroup", { name: "Your lists" }).getByRole("radio", { name: registry.title }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText(`Your list “${registry.title}”, linked to the invitation`)).toBeVisible();
   await page.getByRole("button", { name: "Make the event" }).click();
 
   const eventId = await eventIdFrom(page);
   expect((await linkedRegistries(eventId)).map((r) => r.id)).toEqual([registry.id]);
+});
+
+test("Plan an event on a list's page plans one for that list", async ({ page }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry } = await createWishlist(maya.id);
+
+  await signIn(page, maya);
+  await page.goto(`/dashboard/registry/${registry.id}`);
+  await page.getByRole("link", { name: /Planning a party\?/ }).click();
+  await page.waitForURL(`**/dashboard/new?registry=${registry.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Plan an event");
+  // Back goes to the list, and there's no offer to make another list.
+  await expect(page.getByRole("link", { name: registry.title })).toHaveAttribute("href", `/dashboard/registry/${registry.id}`);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["What's the occasion?"]);
+  await expect(page.getByRole("link", { name: "use the full event form" })).toHaveAttribute(
+    "href",
+    `/dashboard/events/new?registry=${registry.id}`,
+  );
+
+  // A holiday party for everyone skips the gifts question: the list is linked,
+  // and everyone still gives everyone.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Holiday party", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "What's the occasion?" })).toBeHidden({ timeout: 1000 });
+  }).toPass();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByLabel("Event name")).toHaveValue("Holiday Party");
+  await expect(page.getByText(`Your list “${registry.title}”, linked to the invitation`)).toBeVisible();
+  await page.getByRole("button", { name: "Make the event" }).click();
+
+  const eventId = await eventIdFrom(page);
+  expect((await linkedRegistries(eventId)).map((r) => r.id)).toEqual([registry.id]);
+  const { data: exchange } = await db.from("gift_exchanges").select("kind").eq("event_id", eventId).single();
+  expect(exchange).toEqual({ kind: "everyone" });
 });
 
 test("a holiday party starts with each guest linking their own wishlist", async ({ page }) => {
@@ -119,7 +153,6 @@ test("a kid's birthday makes the child's wishlist and the invitation together", 
   await page.getByLabel("Your child's name").fill("Jordan");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("button", { name: /Make their birthday wishlist/ }).click();
-  await expect(page.getByRole("checkbox", { name: "Also make an invitation" })).toBeChecked();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Date (optional)").fill("2027-03-14");
   await page.getByRole("button", { name: "Make the event" }).click();
@@ -159,6 +192,8 @@ test("asking the person it's for to make a list links it once they do", async ({
   await expect(page.getByText(`An email to ${remi.email} asking for a baby registry`)).toBeVisible();
   await page.getByRole("button", { name: "Make the event" }).click();
   const eventId = await eventIdFrom(page);
+  // The event's Gifts tab says who it's waiting for.
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Gifts" }).click();
   await expect(page.getByText(`Waiting for Remi to make their list. We emailed ${remi.email}.`)).toBeVisible();
 
   const email = await waitForEmail(remi.email, "Hal Host asked you to make a baby registry for Remi's Baby Shower");
@@ -246,7 +281,7 @@ test("a baby registry on its own asks nothing about an event, and its party prom
   // Planning one stays in the band's ⋯ menu.
   const planLink = page.getByRole("menuitem", { name: "Plan an event" });
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await expect(planLink).toHaveAttribute("href", `/dashboard/events/new?registry=${registryId}`);
+  await expect(planLink).toHaveAttribute("href", `/dashboard/new?registry=${registryId}`);
 
   // It stays dismissed.
   await page.reload();

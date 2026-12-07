@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filledGuestRows, readGuestRows } from "./guest-input.ts";
+import { filledGuestRows, parseGuestList, readGuestRows } from "./guest-input.ts";
 
 const row = (name: string, email = "") => ({ name, email });
 
@@ -53,4 +53,30 @@ test("asks for a name when nothing is filled in", () => {
 
 test("counts the rows with something typed in them", () => {
   assert.equal(filledGuestRows([row(""), row("Glinda"), row("", "nessa@example.com"), row(" ")]), 2);
+});
+
+test("a name for two or more people is one invitation for a family", () => {
+  assert.deepEqual(readGuestRows([row("Maria & Luis Garcia", "garcias@example.com")]), {
+    guests: [
+      {
+        name: "Maria & Luis Garcia",
+        email: "garcias@example.com",
+        members: [{ name: "Maria Garcia" }, { name: "Luis Garcia" }],
+      },
+    ],
+    error: null,
+  });
+  // People the host listed win over the name.
+  assert.deepEqual(
+    readGuestRows([{ name: "The Garcias", email: "", members: [{ name: "Maria" }, { name: " " }, { name: "Sofia", kid: true }] }]),
+    { guests: [{ name: "The Garcias", email: null, members: [{ name: "Maria" }, { name: "Sofia", kid: true }] }], error: null },
+  );
+  // Listing one person, or none, makes them a guest on their own.
+  assert.deepEqual(readGuestRows([{ name: "Maria & Luis", email: "", members: [{ name: "Maria" }] }]), {
+    guests: [{ name: "Maria & Luis", email: null }],
+    error: null,
+  });
+  assert.deepEqual(parseGuestList("Ana & Tom Lee <lees@example.com>").guests, [
+    { name: "Ana & Tom Lee", email: "lees@example.com", members: [{ name: "Ana Lee" }, { name: "Tom Lee" }] },
+  ]);
 });

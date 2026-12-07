@@ -4,7 +4,15 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isUntrackedPath, scrubEventProperties, scrubPath, scrubReferrer, scrubUrl } from "./analytics-urls.ts";
+import {
+  isUntrackedPath,
+  scrubAttribute,
+  scrubEventProperties,
+  scrubLinksInText,
+  scrubPath,
+  scrubReferrer,
+  scrubUrl,
+} from "./analytics-urls.ts";
 
 const ID = "3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90";
 
@@ -144,4 +152,50 @@ test("cleans address properties it hasn't seen before, by their names", () => {
     $referring_domain: "mail.google.com",
     count: 3,
   });
+});
+
+test("cleans secret links written in text", () => {
+  assert.equal(scrubLinksInText("Share https://regibee.com/r/baby-k3j9x2m1q8zt now"), "Share https://regibee.com/r/:slug now");
+  assert.equal(scrubLinksInText("regibee.com/invite/abcDEF123456"), "regibee.com/invite/:token");
+  assert.equal(scrubLinksInText("http://localhost:3000/e/party-k3j9x2m1q8zt?x=1"), "http://localhost:3000/e/:slug");
+  assert.equal(scrubLinksInText("/group-gift/abcDEF123456"), "/group-gift/:token");
+  assert.equal(scrubLinksInText("(see /r/baby-k3j9x2m1q8zt)"), "(see /r/:slug)");
+  assert.equal(scrubLinksInText("Two: /r/a-k3j9x2m1q8zt and /r/b-k3j9x2m1q8zt"), "Two: /r/:slug and /r/:slug");
+});
+
+test("leaves ordinary text alone", () => {
+  for (const text of ["Baby registry", "3/4 reserved", "and/or", "/events", "/dashboard/registry", "a/r/b"]) {
+    assert.equal(scrubLinksInText(text), text);
+  }
+});
+
+test("cleans link and image addresses for recordings", () => {
+  const origin = "https://regibee.com";
+  assert.equal(scrubAttribute("/r/baby-k3j9x2m1q8zt", origin), "/r/:slug");
+  assert.equal(scrubAttribute(`/dashboard/registry/${ID}?tab=items`, origin), "/dashboard/registry/:id");
+  assert.equal(scrubAttribute(`${origin}/invite/abcDEF123456`, origin), `${origin}/invite/:token`);
+  assert.equal(scrubAttribute(`${origin}/e/party-k3j9x2m1q8zt`, origin), `${origin}/e/:slug`);
+  // Next.js's own files keep their full address, so the recording can show them.
+  const image = "/_next/image?url=https%3A%2F%2Fexample.com%2Fa.jpg&w=640&q=75";
+  assert.equal(scrubAttribute(image, origin), image);
+  assert.equal(scrubAttribute(`${origin}${image}`, origin), `${origin}${image}`);
+  // Other sites, and attributes that aren't addresses.
+  assert.equal(scrubAttribute("https://www.amazon.com/dp/B0123", origin), "https://www.amazon.com/dp/B0123");
+  assert.equal(scrubAttribute("rounded-lg p-4", origin), "rounded-lg p-4");
+  assert.equal(scrubAttribute("Copy https://regibee.com/r/baby-k3j9x2m1q8zt", origin), "Copy https://regibee.com/r/:slug");
+});
+
+test("cleans the addresses heatmap data is keyed by", () => {
+  const clean = scrubEventProperties(
+    {
+      $heatmap_data: {
+        "https://regibee.com/r/a-k3j9x2m1q8zt?x=1": [{ x: 1 }],
+        "https://regibee.com/r/b-k3j9x2m1q8zt": [{ x: 2 }],
+        "https://regibee.com/dashboard/saved/ideas": [{ x: 3 }],
+        "https://regibee.com/support/users/abc": [{ x: 4 }],
+      },
+    },
+    "https://regibee.com",
+  );
+  assert.deepEqual(clean.$heatmap_data, { "https://regibee.com/r/:slug": [{ x: 1 }, { x: 2 }] });
 });

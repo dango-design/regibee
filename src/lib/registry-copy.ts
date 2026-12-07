@@ -1,7 +1,7 @@
 // What each kind of registry calls things. The mobile app uses this file too,
 // through its @shared/* path, so it imports only src/lib/occasions.ts, which
 // has no imports.
-import { LIST_OCCASION_OPTIONS, type ListOccasion } from "./occasions";
+import { LIST_OCCASION_OPTIONS, type ListOccasion } from "./occasions.ts";
 
 type RegistryType = "baby" | "personal";
 type PersonalEventType = ListOccasion;
@@ -45,7 +45,7 @@ const BABY: RegistryCopy = {
   registryNoun: "baby registry",
   registryNounPlural: "baby registries",
   eventDateLabel: "Due date",
-  honoreeLabel: "Parent Names",
+  honoreeLabel: "Parent names",
   honoreePlaceholder: 'e.g., "Denise & Brian"',
   titlePlaceholder: "The Smith Family Baby Registry",
   // A baby registry's parents often buy something before the shower, when
@@ -81,8 +81,8 @@ const PERSONAL_DEFAULTS: RegistryCopy = {
   selfPurchasedGuests: "Guests can pay you back instead.",
   selfPurchasedProgress: "bought by you",
   coverItemFlavor: (honoree) =>
-    `${honoree} found a deal for this one and now it's on its way.`,
-  coverItemAction: "Give it by sending them the money for it.",
+    `${honoree} already ordered this one, so there's no need to buy at a store.`,
+  coverItemAction: "Gift it by covering the cost directly to them.",
   emailFooterLine:
     "You're receiving this because someone interacted with your registry.",
   checklistAvailable: false,
@@ -91,7 +91,7 @@ const PERSONAL_DEFAULTS: RegistryCopy = {
 const PERSONAL_OVERRIDES: Record<PersonalEventType, Partial<RegistryCopy>> = {
   birthday: {
     eventDateLabel: "Birthday",
-    honoreeLabel: "Birthday Person",
+    honoreeLabel: "Birthday person",
     honoreePlaceholder: 'e.g., "Alex"',
     titlePlaceholder: "Alex's 30th Birthday",
   },
@@ -143,12 +143,23 @@ export function copyForRegistry(
   });
 }
 
+/**
+ * What guests' dialogs and emails call a list's owner when the list has no
+ * name for them. It starts a sentence. Use midSentence() anywhere else.
+ */
+export const LIST_OWNER = "The list's owner";
+
+/** A name from honoreeDisplayName, for the middle of a sentence. */
+export function midSentence(name: string): string {
+  return name === LIST_OWNER ? "the list's owner" : name;
+}
+
 export function honoreeDisplayName(
   registry:
     | Pick<Registry, "honoree_names" | "parent_names">
     | null
     | undefined,
-  fallback = "The Registry Owner",
+  fallback = LIST_OWNER,
 ): string {
   return (
     registry?.honoree_names?.trim() ||

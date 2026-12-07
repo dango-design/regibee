@@ -22,9 +22,15 @@ on:
       - "!extension/README.md"
       # The store listing's text, images and the scripts that make them.
       - "!extension/store-listing/**"
-      # The site files the extension is built from.
+      # The site files the extension is built from: every src/lib file it
+      # imports, directly or through another one. Add a file here when the
+      # extension starts importing it.
       - src/lib/extension.ts
+      - src/lib/gtin.ts
+      - src/lib/item-categories.ts
       - src/lib/retailers.ts
+      - src/lib/store-item-name.ts
+      - src/lib/wishlist-import.ts
       - src/app/icon.svg
       - .github/workflows/extension-publish.yml
   workflow_dispatch:

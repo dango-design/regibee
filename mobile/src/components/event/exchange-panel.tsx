@@ -12,7 +12,8 @@ import { exchangeKind, formatEventDate, MIN_EXCHANGE_PARTICIPANTS } from "@share
 import { addressAudience, addressSummary } from "@shared/exchange-addresses";
 
 import { Icon, type IconName } from "@/components/icon";
-import { Button, Card, Divider, haptic, IconButton, Text } from "@/components/ui";
+import { showToast } from "@/components/toast";
+import { Button, Card, Divider, GroupHeading, haptic, Tag, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -213,14 +214,14 @@ function DrawPanel({
     if (!result) return;
     haptic("success");
     const emailed = result.emailed ?? 0;
-    // The website says this in a toast: "Names drawn. 3 people were emailed their person."
-    Alert.alert("Names drawn", `${emailed === 1 ? "1 person was" : `${emailed} people were`} emailed their person.`);
+    // The website's toast says the same: "Names drawn. 3 people were emailed their person."
+    showToast({ message: "Names drawn", detail: `${emailed === 1 ? "1 person was" : `${emailed} people were`} emailed their person.` });
   }
 
   async function undo() {
     if (await act("undo", "events.undoExchangeDraw", eventId)) {
       haptic("success");
-      Alert.alert("The draw is undone.");
+      showToast("The draw is undone");
     }
   }
 
@@ -307,18 +308,25 @@ function DrawPanel({
         {participants.length > 0 ? (
           <View style={styles.chips}>
             {participants.map((g) => (
-              <View key={g.id} style={[styles.chip, { backgroundColor: theme.surface }, !drawn && styles.chipWithButton]}>
-                <Text variant="subhead">{g.name}</Text>
-                {!drawn ? (
-                  <IconButton
-                    icon="close"
-                    size={13}
-                    color={theme.textTertiary}
-                    accessibilityLabel={`Take ${g.name} out of the exchange`}
-                    onPress={() => act("participant", "events.setExchangeParticipant", eventId, g.id, false)}
-                  />
-                ) : null}
-              </View>
+              <Tag
+                key={g.id}
+                label={g.name}
+                removeLabel={`Take ${g.name} out of the exchange`}
+                onRemove={
+                  drawn
+                    ? undefined
+                    : () =>
+                        // Asks first. The X only shows before names are drawn.
+                        Alert.alert(`Take ${g.name} out of the gift exchange?`, "You can add them back before names are drawn.", [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Take out",
+                            style: "destructive",
+                            onPress: () => act("participant", "events.setExchangeParticipant", eventId, g.id, false),
+                          },
+                        ])
+                }
+              />
             ))}
           </View>
         ) : null}
@@ -349,23 +357,24 @@ function DrawPanel({
                 const a = nameOf.get(x.guest_a) ?? "Someone";
                 const b = nameOf.get(x.guest_b) ?? "someone";
                 return (
-                  <View
+                  <Tag
                     key={`${x.guest_a}-${x.guest_b}`}
-                    style={[styles.chip, { backgroundColor: theme.surface }, !drawn && styles.chipWithButton]}
-                  >
-                    <Text variant="subhead">
-                      {a} &amp; {b}
-                    </Text>
-                    {!drawn ? (
-                      <IconButton
-                        icon="close"
-                        size={13}
-                        color={theme.textTertiary}
-                        accessibilityLabel={`Let ${a} and ${b} draw each other`}
-                        onPress={() => act("exclusion", "events.removeExchangeExclusion", eventId, x.guest_a, x.guest_b)}
-                      />
-                    ) : null}
-                  </View>
+                    label={`${a} & ${b}`}
+                    removeLabel={`Let ${a} and ${b} draw each other`}
+                    onRemove={
+                      drawn
+                        ? undefined
+                        : () =>
+                            Alert.alert("Remove this pair?", `${a} and ${b} could draw each other.`, [
+                              { text: "Cancel", style: "cancel" },
+                              {
+                                text: "Remove pair",
+                                style: "destructive",
+                                onPress: () => act("exclusion", "events.removeExchangeExclusion", eventId, x.guest_a, x.guest_b),
+                              },
+                            ])
+                    }
+                  />
                 );
               })}
             </View>
@@ -451,12 +460,9 @@ function DrawPanel({
   );
 }
 
+/** A heading over a part of the panel, such as "Who's in". */
 function SubHeading({ children }: { children: ReactNode }) {
-  return (
-    <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }} accessibilityRole="header">
-      {children}
-    </Text>
-  );
+  return <GroupHeading>{children}</GroupHeading>;
 }
 
 /**
@@ -544,7 +550,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     minHeight: 32,
   },
-  chipWithButton: { paddingRight: 2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   warning: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm, borderRadius: radius.md, padding: spacing.md },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },

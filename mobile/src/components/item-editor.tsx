@@ -31,11 +31,11 @@ import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
+import { ListSwatch } from "@/components/list-swatch";
 import { PasteLinkButton } from "@/components/paste-link-button";
 import { ProductReader } from "@/components/product-reader";
 import {
   Button,
-  Chip,
   Divider,
   Field,
   haptic,
@@ -63,6 +63,7 @@ import {
 } from "@/lib/data";
 import { formatGiftDate, giftActivityTag } from "@shared/gifts";
 import { suggestCategory } from "@shared/item-categories";
+import { listLook } from "@shared/list-look";
 import { fiveDigitZip } from "@shared/list-setup";
 import { checklistEntry, countedEntry } from "@shared/checklist-matching";
 import { NavRow } from "@/components/nav-row";
@@ -98,9 +99,9 @@ interface Props {
   registries?: RegistrySummary[];
   onRegistryChange?: (id: string) => void;
   /**
-   * Offers Gift ideas after the registries in the "Add to" row, like one more
-   * list. Picking it calls this, which opens the gift idea form (src/app/idea.tsx)
-   * with the link.
+   * Offers "Save as a gift idea instead" under the lists in the "Add to"
+   * sheet. Picking it calls this, which opens the gift idea form
+   * (src/app/idea.tsx) with the link.
    */
   onChooseGiftIdea?: () => void;
   item?: Item;
@@ -224,7 +225,7 @@ export function ItemEditor({
   // Lists the item was added to since the form opened.
   const [addedTo, setAddedTo] = useState<{ id: string; title: string }[]>([]);
   // Which bottom sheet is open: photo options, the category picker, or the list to add or move the item to.
-  const [picker, setPicker] = useState<"photo" | "category" | "add" | "move" | null>(null);
+  const [picker, setPicker] = useState<"photo" | "category" | "add" | "move" | "list" | "condition" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const savedLink = item?.external_url ? normalizeLink(item.external_url) : null;
@@ -782,7 +783,46 @@ export function ItemEditor({
         choices={listsToOffer.map((list) => ({
           key: list.id,
           label: list.title,
+          detail: list.look?.kind,
+          leading: <ListSwatch look={list.look} />,
           onPress: () => (picker === "move" ? moveToAnotherList(list) : addToAnotherList(list)),
+        }))}
+      />
+      <ChoiceSheet
+        visible={picker === "list"}
+        onClose={() => setPicker(null)}
+        title="Add to"
+        choices={[
+          ...(registries ?? []).map((r) => {
+            const look = listLook(r);
+            return {
+              key: r.id,
+              label: r.title,
+              detail: look.kind,
+              leading: <ListSwatch look={look} />,
+              selected: r.id === registryId,
+              onPress: () => {
+                if (r.id === registryId) return;
+                onRegistryChange?.(r.id);
+                setCategoryId(null);
+                setConfirmedDuplicate(false);
+              },
+            };
+          }),
+          ...(onChooseGiftIdea
+            ? [{ key: "idea", label: "Save as a gift idea instead", detail: "Only you see gift ideas.", separate: true, onPress: onChooseGiftIdea }]
+            : []),
+        ]}
+      />
+      <ChoiceSheet
+        visible={picker === "condition"}
+        onClose={() => setPicker(null)}
+        title="Minimum condition"
+        choices={USED_CONDITIONS.map((c) => ({
+          key: c.id,
+          label: c.label,
+          selected: condition === c.id,
+          onPress: () => setCondition(c.id),
         }))}
       />
       <KeyboardScrollView
@@ -809,29 +849,18 @@ export function ItemEditor({
           </Text>
         ) : null}
 
+        {/* Which list it goes on, as a row like Category below. Its sheet
+            ends with saving it as a gift idea instead, which only the owner
+            sees (src/app/idea.tsx). */}
         {mode === "add" && registries && (registries.length > 1 || onChooseGiftIdea) ? (
-          <View style={{ gap: spacing.sm }}>
-            <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-              Add to
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-              {registries.map((r) => (
-                <Chip
-                  key={r.id}
-                  label={r.title}
-                  selected={r.id === registryId}
-                  onPress={() => {
-                    onRegistryChange?.(r.id);
-                    setCategoryId(null);
-                    setConfirmedDuplicate(false);
-                  }}
-                />
-              ))}
-              {onChooseGiftIdea ? (
-                <Chip label="Gift ideas" icon="sparkles" selected={false} onPress={onChooseGiftIdea} />
-              ) : null}
-            </ScrollView>
-          </View>
+          <Section>
+            <NavRow
+              icon="addToList"
+              label="Add to"
+              detail={registries.find((r) => r.id === registryId)?.title ?? "Choose a list"}
+              onPress={() => setPicker("list")}
+            />
+          </Section>
         ) : null}
 
         {/* The link, and what reading it found */}
@@ -1170,16 +1199,15 @@ export function ItemEditor({
             onValueChange={setOpenToUsed}
           />
           {openToUsed ? (
-            <View style={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
-              <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-                Minimum condition
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                {USED_CONDITIONS.map((c) => (
-                  <Chip key={c.id} label={c.label} selected={condition === c.id} onPress={() => setCondition(c.id)} />
-                ))}
-              </View>
-            </View>
+            <>
+              <Divider inset={52} />
+              <NavRow
+                icon="sparkles"
+                label="Minimum condition"
+                detail={USED_CONDITIONS.find((c) => c.id === condition)?.label ?? "Any"}
+                onPress={() => setPicker("condition")}
+              />
+            </>
           ) : null}
           {showPriceChecks ? (
             <>
@@ -1365,7 +1393,7 @@ function StoreLinkStatus({
           text: "Open Settings",
           onPress: () => {
             router.back();
-            router.push({ pathname: "/registry/[id]/settings", params: { id: registryId } });
+            router.push({ pathname: "/registry/[id]/settings/stores", params: { id: registryId } });
           },
         },
       ]);

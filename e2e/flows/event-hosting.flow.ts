@@ -117,7 +117,7 @@ test("event hosting flow", async ({ page, browser }) => {
     lane: "host",
     who: HOST,
     title: "New event: invitation",
-    note: "A picture and colors for the invitation. Maya skips it.",
+    note: "A small preview of the invitation, and a button that opens the designer. Maya skips it.",
   });
   await invitation.getByRole("button", { name: "Skip" }).click();
 
@@ -135,7 +135,7 @@ test("event hosting flow", async ({ page, browser }) => {
   await gifts.getByRole("button", { name: "Continue" }).click();
 
   const rsvps = page.getByRole("region", { name: /RSVPs/ });
-  await rsvps.getByRole("textbox", { name: /People per RSVP/ }).fill("2");
+  await chooseOption(rsvps, /People per RSVP/, "2");
   await flow.page(page, {
     id: "new-event-rsvps",
     via: "Continue",
@@ -235,7 +235,10 @@ test("event hosting flow", async ({ page, browser }) => {
 
   await answer(annPage, "Going");
   await annPage.getByRole("button", { name: /^Increase.*How many people, including you/ }).click();
-  await annPage.getByLabel("Note to the host (optional)").fill("Can't wait! Bringing my partner, Sam.");
+  // A public message goes to the comments. The private note is for the host.
+  await annPage.getByLabel("Share a public message (optional)").fill("Happy birthday! See you there.");
+  await annPage.getByRole("button", { name: "Add a private note to the host" }).click();
+  await annPage.getByLabel("Private note to the host (optional)").fill("Can't wait! Bringing my partner, Sam.");
   await flow.page(annPage, {
     id: "guest-rsvp-form",
     via: "Going",
@@ -277,7 +280,7 @@ test("event hosting flow", async ({ page, browser }) => {
   const benPage = await phone();
   await benPage.goto(linkFor("Ben Okafor"));
   await answer(benPage, "Can't go");
-  await benPage.getByLabel("Note to the host (optional)").fill("So sorry, I'm away that weekend. Happy birthday!");
+  await benPage.getByLabel("Share a public message (optional)").fill("So sorry, I'm away that weekend. Happy birthday!");
   await benPage.getByRole("button", { name: "Send RSVP" }).click();
   await expect(benPage.getByRole("button", { name: "Send RSVP" })).toBeHidden();
   await flow.page(benPage, {

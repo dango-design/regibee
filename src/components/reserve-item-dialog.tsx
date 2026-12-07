@@ -34,6 +34,7 @@ import {
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { ItemPhotoPanel } from "@/components/item-image";
 import { ReservedUntil } from "@/components/reserved-until";
+import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
 
 // Giving an item: the guest fills in their details and presses one button,
 // Reserve and buy. That holds the item for as long as the list chose. On the owners' own
@@ -178,7 +179,7 @@ export function CardClickLayer({ onClick }: { onClick: () => void }) {
 
 export function ReserveItemDialog({
   item,
-  parentName = "The Registry Owner",
+  parentName = LIST_OWNER,
   gift: giftProp = null,
   shippingAddress,
   registryStoreName,
@@ -443,7 +444,7 @@ export function ReserveItemDialog({
               <DialogTitle>Gift the {item.title}</DialogTitle>
               <DialogDescription>
                 {registryStoreName
-                  ? `It's on ${parentName}'s ${registryStoreName} registry, so the store has their address.`
+                  ? `It's on ${midSentence(parentName)}'s ${registryStoreName} registry, so the store has their address.`
                   : "Reserve it so nobody else buys it."}{" "}
                 No account required.
               </DialogDescription>
@@ -474,7 +475,7 @@ export function ReserveItemDialog({
         ) : (
           <div className="space-y-4">
             <DialogHeader className="pr-8">
-              <DialogTitle>Tell {parentName} you bought it</DialogTitle>
+              <DialogTitle>Tell {midSentence(parentName)} you bought it</DialogTitle>
               <DialogDescription>
                 They&apos;ll see it&apos;s from {fromWhom}. No account required.
               </DialogDescription>
@@ -571,7 +572,7 @@ export function ReserveItemDialog({
         )}
         <DialogHeader className={until ? undefined : "pr-8"}>
           <DialogTitle>
-            {registryStoreName || !address ? (shopName ? `Buy it at ${shopName}` : "Buy it") : `Ship it to ${parentName}`}
+            {registryStoreName || !address ? (shopName ? `Buy it at ${shopName}` : "Buy it") : `Ship it to ${midSentence(parentName)}`}
           </DialogTitle>
           {registryStoreName ? (
             <DialogDescription>
@@ -581,7 +582,7 @@ export function ReserveItemDialog({
             <DialogDescription>
               {prefill?.secretGiver
                 ? "No shipping address yet. Bring it to the gift exchange, or ask the host."
-                : `No shipping address yet. Ask ${parentName} where to send it.`}
+                : `No shipping address yet. Ask ${midSentence(parentName)} where to send it.`}
             </DialogDescription>
           ) : null}
         </DialogHeader>

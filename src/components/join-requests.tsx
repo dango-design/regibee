@@ -9,6 +9,7 @@ import { approveJoinRequest, declineJoinRequest } from "@/lib/actions/events";
 import type { EventGuest } from "@/lib/events";
 import { initialsFor } from "@/lib/initials";
 import { answerLabel, answerLines, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
+import { partyNames, storedParty } from "@/lib/rsvp-party";
 import { cx } from "@/lib/utils/cx";
 
 type ActionResult = { error: string | null };
@@ -110,7 +111,7 @@ export function JoinRequests({
           </div>
           {request.email && <p className="truncate text-sm text-tertiary">{request.email}</p>}
           {!isDeclined &&
-            answerLines(questions, storedAnswers(request.answers), request.name).map((line) => (
+            answerLines(questions, storedAnswers(request.answers), request.name, [], Array.isArray(request.party) ? partyNames(storedParty(request.party)) : null).map((line) => (
               <p key={line.label} className="mt-1 text-sm text-secondary">
                 <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}
               </p>

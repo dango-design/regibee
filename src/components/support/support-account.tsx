@@ -1,12 +1,14 @@
 // One account on the support pages (/support/users/[userId]). See "Support
 // view" in CLAUDE.md.
 
+import Link from "next/link";
 import { RSVP_LABELS, eventTypeLabel } from "@/lib/events";
 import { NO_RECIPIENT_LABEL } from "@/lib/gift-ideas";
 import { formatPrice } from "@/lib/money";
 import { LIST_ACCESS, listVisibility } from "@/lib/list-access";
 import { occasionLabel } from "@/lib/registry-copy";
 import type { SupportAccount, SupportList } from "@/lib/support";
+import { GroupGiftRows } from "./support-group-gift-rows";
 import {
   SupportFacts,
   SupportLinkRow,
@@ -61,6 +63,20 @@ export function SupportAccountView({ account }: { account: SupportAccount }) {
             {
               label: "Signs in with",
               value: account.signInMethods.map((m) => SIGN_IN_METHODS[m] ?? m).join(", ") || "—",
+            },
+            {
+              label: "Their pages",
+              value: (
+                <>
+                  <Link href={`/support/users/${account.id}/home`} className="underline underline-offset-2">
+                    Home
+                  </Link>
+                  {" · "}
+                  <Link href={`/support/users/${account.id}/settings`} className="underline underline-offset-2">
+                    Account page
+                  </Link>
+                </>
+              ),
             },
             { label: "Account level", value: account.level === "star" ? "Star" : "Basic" },
             {
@@ -126,6 +142,31 @@ export function SupportAccountView({ account }: { account: SupportAccount }) {
               </SupportLinkRow>
             ))}
           </SupportRows>
+        </SupportSection>
+      )}
+
+      {account.groups.length > 0 && (
+        <SupportSection title="Their groups" count={account.groups.length}>
+          <SupportRows empty="">
+            {account.groups.map((group) => (
+              <SupportLinkRow key={group.id} href={`/support/groups/${group.id}`}>
+                <span className="font-medium text-primary">{group.name}</span>
+                <p className="text-tertiary">{count(group.memberCount, "person", "people")}</p>
+              </SupportLinkRow>
+            ))}
+          </SupportRows>
+        </SupportSection>
+      )}
+
+      {account.organizedGroupGifts.length > 0 && (
+        <SupportSection title="Group gifts they started" count={account.organizedGroupGifts.length}>
+          <GroupGiftRows gifts={account.organizedGroupGifts} />
+        </SupportSection>
+      )}
+
+      {account.pledgedGroupGifts.length > 0 && (
+        <SupportSection title="Group gifts they chipped in on" count={account.pledgedGroupGifts.length}>
+          <GroupGiftRows gifts={account.pledgedGroupGifts} showOrganizer />
         </SupportSection>
       )}
 

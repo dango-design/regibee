@@ -23,7 +23,7 @@ test("a host adds several guests at once, one row each", async ({ page }) => {
   if (guestError) throw guestError;
 
   await signIn(page, host);
-  await page.goto(`/dashboard/events/${event.id}`);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
   // Glinda's on the list, so Add guests starts closed, below it.
   const open = page.getByRole("button", { name: "Add guests" });
   await waitForReact(open);

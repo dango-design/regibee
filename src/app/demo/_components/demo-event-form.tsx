@@ -6,6 +6,7 @@ import { ArrowLeft, Info } from "lucide-react";
 import { EventForm } from "@/components/event-form";
 import { findDemoEvent, isDemoHost } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
+import { listLook } from "@/lib/list-look";
 import { useDemoToday } from "../demo-today";
 import { DemoOwnerShell } from "./demo-shell";
 import { DEMO_NOT_SAVED } from "./demo-event-host";
@@ -37,19 +38,28 @@ function DemoNotice() {
  * The event form, new or editing a demo event. Like the pages in
  * src/app/(protected)/dashboard/events/new and [eventId]/edit.
  */
-export function DemoEventForm({ eventId, registryId }: { eventId?: string; registryId?: string }) {
+export function DemoEventForm({
+  eventId,
+  registryId,
+  openDesigner = false,
+}: {
+  eventId?: string;
+  registryId?: string;
+  /** "Change design" on the event's page opens the designer straight away. */
+  openDesigner?: boolean;
+}) {
   const today = useDemoToday();
   const event = eventId ? findDemoEvent(today, { id: eventId }) : null;
   // Only hosts edit an event, like the real site.
   if (eventId && (!event || !isDemoHost(event))) notFound();
-  const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title }));
+  const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title, look: listLook(r) }));
 
   return (
     <DemoOwnerShell>
       {/* Editing is as wide as the Account page, for the section navigation on the left from lg. */}
       <div className={cx("container mx-auto px-4 py-8", event ? "max-w-2xl lg:max-w-5xl" : "max-w-xl")}>
         <Link
-          href={event ? `/demo/dashboard/events/${event.id}` : "/demo/dashboard/events"}
+          href={event ? `/demo/dashboard/events/${event.id}?tab=settings` : "/demo/dashboard/events"}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary"
         >
           <ArrowLeft className="size-4" />
@@ -65,6 +75,7 @@ export function DemoEventForm({ eventId, registryId }: { eventId?: string; regis
               registries={registries}
               startRegistryId={event.registryId}
               exchange={event.exchange}
+              openDesigner={openDesigner}
               lookupAction={demoLookup(today)}
               updateAction={notSaved}
               setImageAction={notSaved}

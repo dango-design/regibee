@@ -202,6 +202,8 @@ test("a group gift started from an event's invitation shows to its other guests"
   await signIn(ozPage, oz);
   await ozPage.goto(`/e/${event.slug}/gifts?g=${ozGuest.token}&to=${registry.slug}`);
   await ozPage.waitForURL(new RegExp(`/r/${registry.slug}$`));
+  // The list links back to his own invitation.
+  await expect(ozPage.locator(`a[href="/e/${event.slug}?g=${ozGuest.token}"]`).first()).toBeVisible();
   const groupGift = ozPage.getByRole("button", { name: "Group gift" });
   await waitForReact(groupGift);
   await groupGift.click();

@@ -6,7 +6,7 @@
 //
 // The phone app shares this file, so it only imports other shared files.
 
-import { EXCHANGE_KINDS, formatEventTime } from "./events";
+import { EXCHANGE_KINDS, formatEventTime, MAX_PARTY_SIZE_LIMIT, peopleCount } from "./events";
 import { offersGiftExchange, usuallyHasGifts } from "./occasions";
 import { hidesAddressUntilSignup } from "./signups";
 import { formatStepDate, type StepInfo } from "./step-nav";
@@ -30,6 +30,11 @@ export interface EventStepValues {
   exchangeKind: string;
   budget: string;
   hasPicture: boolean;
+  /**
+   * The name of the invitation's style, or "Custom design" for a design of the
+   * host's own. Empty or missing for the default design. Older app builds don't send it.
+   */
+  lookLabel?: string;
   hostedBy: string;
   message: string;
   maxPartySize: number;
@@ -91,7 +96,7 @@ export function eventStepInfo(values: EventStepValues): Record<EventStepId, Step
     invitation: {
       complete: true,
       optional: true,
-      hasContent: values.hasPicture || Boolean(values.hostedBy.trim() || values.message.trim()),
+      hasContent: values.hasPicture || Boolean(values.lookLabel || values.hostedBy.trim() || values.message.trim()),
     },
     // The RSVP settings start with the occasion's own, so there's always something.
     rsvps: { complete: true, optional: false, hasContent: true },
@@ -128,9 +133,9 @@ export function eventStepSummaries(values: EventStepValues, occasionLabel: strin
           values.budget.trim() && `${values.budget.trim()} budget`,
         ])
       : "Skipped",
-    invitation: join([values.hasPicture && "Picture", values.hostedBy.trim() && `Hosted by ${values.hostedBy.trim()}`, values.message.trim()]) || "Skipped",
+    invitation: join([values.hasPicture ? "Picture" : values.lookLabel, values.hostedBy.trim() && `Hosted by ${values.hostedBy.trim()}`, values.message.trim()]) || "Skipped",
     rsvps: join([
-      `${people === 1 ? "1 person" : `${people} people`} per RSVP`,
+      people >= MAX_PARTY_SIZE_LIMIT ? "No limit on people per RSVP" : `${peopleCount(people)} per RSVP`,
       values.openRsvp ? (values.askToJoin ? "people ask to join" : "anyone with the link can RSVP") : "invited guests only",
       values.rsvpBy && `reply by ${formatStepDate(values.rsvpBy)}`,
     ]),

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Nav } from "@/components/nav";
-import { EventInvitation } from "@/components/event-invitation";
+import { EventInvitation, InvitationBackdrop } from "@/components/event-invitation";
+import { SaveTheDateNotice } from "@/components/save-the-date-notice";
 import { RsvpForm } from "@/components/rsvp-form";
 import { PoweredByFooter } from "@/components/site-footer";
 import { SecretSantaCard } from "@/components/secret-santa-card";
@@ -58,13 +59,15 @@ export default async function PublicEventPage({
   const { rsvp, santa, guestToken } = page;
 
   return (
-    <div className="min-h-screen bg-primary">
+    // The host's backdrop, or the page's own color.
+    <InvitationBackdrop event={page.event} className="min-h-screen">
       {/* The site's top bar. Logging in or signing up from it comes back to
           this invitation, on the guest's own link when they have one. */}
       <Nav returnTo={`/e/${page.slug}${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}`} />
 
       <main id="main-content" className="container mx-auto px-4 py-8 sm:py-12">
         <EventInvitation
+          belowNav
           event={page.event}
           registries={page.registries}
           exchange={page.exchange}
@@ -101,12 +104,16 @@ export default async function PublicEventPage({
                   This RSVP link no longer works. Ask the host for a new one.
                 </p>
               )}
+              {rsvp.waitingForInvitation ? (
+                <SaveTheDateNotice />
+              ) : (
               <RsvpForm
                 slug={page.slug}
                 token={guestToken}
                 guest={rsvp.guest}
                 openRsvp={rsvp.openRsvp}
                 askToJoin={rsvp.askToJoin}
+                publicMessage={rsvp.publicMessage}
                 maxPartySize={rsvp.maxPartySize}
                 askKids={rsvp.askKids}
                 exchange={rsvp.exchange}
@@ -119,6 +126,7 @@ export default async function PublicEventPage({
                 rsvpBy={page.event.rsvp_by}
                 spotsLeft={rsvp.spotsLeft}
               />
+              )}
             </>
           }
         >
@@ -127,6 +135,6 @@ export default async function PublicEventPage({
       </main>
 
       <PoweredByFooter />
-    </div>
+    </InvitationBackdrop>
   );
 }

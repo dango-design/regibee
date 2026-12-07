@@ -4,7 +4,9 @@
 // it through its @shared/* path.
 
 import type { EventType } from "./events";
+import type { GiftProfile } from "./gift-profile";
 import type { DetailField, ShownSide } from "./item-details";
+import type { PickableList } from "./list-look";
 import type { SetupStep } from "./list-setup";
 import type { RetailerRegistry, StoreId } from "./retailers";
 import type { StorePerksRow } from "./store-perks";
@@ -17,6 +19,15 @@ export interface ListPageEvent {
   title: string;
   event_date: string | null;
   event_type: EventType;
+  /**
+   * The invitation's color, pattern and band icon, so the list's page can
+   * draw the event in its own look. Missing from older servers' answers.
+   * theme_color and header_pattern null mean the defaults; icon null means
+   * the host chose none.
+   */
+  theme_color?: string | null;
+  header_pattern?: string | null;
+  icon?: string | null;
   /** Whether the viewer hosts it. Hosts open the event's dashboard; others see the guest page. */
   canManage: boolean;
   /**
@@ -170,7 +181,7 @@ export interface ListPageData {
    * They can add an item to one of them or move it there. Undefined for
    * co-managers.
    */
-  ownerLists?: { id: string; title: string }[];
+  ownerLists?: PickableList[];
   categories: ListPageCategory[];
   items: ListPageItem[];
   funds: ListPageFund[];
@@ -223,5 +234,15 @@ export interface ListPageData {
   canPlanEvents: boolean;
   eventPromptDismissed: boolean;
   showPlanEventButton: boolean;
+  /**
+   * What the guest page's card shows above the items, so the managers' page
+   * can show it too: the parts of the gift profile this viewer may see (null
+   * for a baby registry), whose it is ("About Dorothy"), and the owner's name
+   * that signs the note ("A note from Dorothy"), only while the list is on
+   * their profile. Missing from older servers' answers.
+   */
+  giftProfile?: GiftProfile | null;
+  giftProfileName?: string;
+  noteFrom?: string | null;
 }
 

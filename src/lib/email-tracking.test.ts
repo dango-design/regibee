@@ -1,0 +1,160 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  bareAddress,
+  deliveryChange,
+  guestEmailTags,
+  guestIdFromPixel,
+  invitationTags,
+  isForCurrentAddress,
+  openPixelUrl,
+  sendIdFromPixel,
+  withOpenPixel,
+} from "./email-tracking.ts";
+
+const guestId = "5b7f0d4e-2c1a-4b8e-9f3d-1a2b3c4d5e6f";
+
+function event(type: string, tags: unknown = { kind: "invitation", guest_id: guestId }) {
+  return {
+    type,
+    created_at: "2027-03-01T10:00:05Z",
+    data: { email_id: "e1", to: ["Glinda@Example.com"], tags },
+  };
+}
+
+test("the pixel's address names the guest's id, and reads back", () => {
+  const url = openPixelUrl("https://www.regibee.com/", guestId);
+  assert.equal(url, `https://www.regibee.com/api/email/open/${guestId}.gif`);
+  assert.equal(guestIdFromPixel(`${guestId}.gif`), guestId);
+  assert.equal(guestIdFromPixel(`${guestId.toUpperCase()}.GIF`), guestId);
+});
+
+test("the pixel ignores anything that isn't a guest id", () => {
+  for (const file of ["abc.gif", "", ".gif", "../x.gif", `${guestId}x.gif`]) {
+    assert.equal(guestIdFromPixel(file), null, file);
+  }
+});
+
+test("the pixel goes just before </body>, or last", () => {
+  assert.equal(withOpenPixel("<html><body><p>Hi</p></body></html>", "u").indexOf("<img"), "<html><body><p>Hi</p>".length);
+  assert.ok(withOpenPixel("<p>Hi</p>", "u").endsWith('opacity:0" />'));
+});
+
+test("invitation tags carry the kind and the guest", () => {
+  assert.deepEqual(invitationTags(guestId), [
+    { name: "kind", value: "invitation" },
+    { name: "guest_id", value: guestId },
+  ]);
+});
+
+test("a copy to a family person's address names the copy too", () => {
+  const copyId = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+  assert.deepEqual(invitationTags(guestId, copyId), [
+    { name: "kind", value: "invitation" },
+    { name: "guest_id", value: guestId },
+    { name: "copy_id", value: copyId },
+  ]);
+  const change = deliveryChange(event("email.delivered", { kind: "invitation", guest_id: guestId, copy_id: copyId.toUpperCase() }));
+  assert.equal(change?.kind === "invitation" && change.copyId, copyId);
+  // A copy id that isn't one is left out: the event is about the guest.
+  const plain = deliveryChange(event("email.delivered", { kind: "invitation", guest_id: guestId, copy_id: "nope" }));
+  assert.equal(plain?.kind === "invitation" && "copyId" in plain, false);
+});
+
+test("delivered, bounced, failed and suppressed change the guest", () => {
+  assert.deepEqual(deliveryChange(event("email.delivered")), {
+    kind: "invitation",
+    guestId,
+    to: ["glinda@example.com"],
+    status: "delivered",
+    at: "2027-03-01T10:00:05Z",
+    emailId: "e1",
+  });
+  for (const type of ["email.bounced", "email.failed", "email.suppressed"]) {
+    assert.equal(deliveryChange(event(type))?.status, "bounced", type);
+  }
+});
+
+test("Resend's own open counts as an open", () => {
+  assert.equal(deliveryChange(event("email.opened"))?.status, "opened");
+});
+
+test("other events and other emails change nothing", () => {
+  for (const type of ["email.sent", "email.clicked", "email.complained", "email.delivery_delayed"]) {
+    assert.equal(deliveryChange(event(type)), null, type);
+  }
+  assert.equal(deliveryChange(event("email.delivered", null)), null);
+  assert.equal(deliveryChange(event("email.delivered", { kind: "gift", guest_id: guestId })), null);
+  assert.equal(deliveryChange(event("email.delivered", { kind: "invitation", guest_id: "nope" })), null);
+  assert.equal(deliveryChange(null), null);
+  assert.equal(deliveryChange({ type: "email.delivered" }), null);
+});
+
+test("tags sent as a list of { name, value } work too", () => {
+  const tags = [
+    { name: "kind", value: "invitation" },
+    { name: "guest_id", value: guestId },
+  ];
+  const change = deliveryChange(event("email.delivered", tags));
+  assert.equal(change?.kind === "invitation" && change.guestId, guestId);
+});
+
+test("an event for an address the guest no longer has is skipped", () => {
+  const change = deliveryChange(event("email.bounced"))!;
+  assert.equal(isForCurrentAddress(change, "glinda@example.com"), true);
+  assert.equal(isForCurrentAddress(change, " GLINDA@example.com "), true);
+  assert.equal(isForCurrentAddress(change, "elphaba@example.com"), false);
+  assert.equal(isForCurrentAddress(change, null), false);
+  assert.equal(isForCurrentAddress(change, "elphaba@example.com", "test@example.com"), true);
+});
+
+const eventId = "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+
+test("other guest emails carry the kind and the event", () => {
+  assert.deepEqual(guestEmailTags(eventId), [
+    { name: "kind", value: "guest" },
+    { name: "event_id", value: eventId },
+  ]);
+});
+
+test("another guest email's delivery and bounce name the event and the address", () => {
+  const tags = { kind: "guest", event_id: eventId };
+  assert.deepEqual(deliveryChange(event("email.bounced", tags)), {
+    kind: "guest",
+    eventId,
+    to: ["glinda@example.com"],
+    status: "bounced",
+    at: "2027-03-01T10:00:05Z",
+    emailId: "e1",
+  });
+  assert.equal(deliveryChange(event("email.delivered", tags))?.status, "delivered");
+});
+
+test("an open of another guest email changes nothing, since only invitations carry the image", () => {
+  assert.equal(deliveryChange(event("email.opened", { kind: "guest", event_id: eventId })), null);
+  assert.equal(deliveryChange(event("email.bounced", { kind: "guest", event_id: "nope" })), null);
+});
+
+test("bareAddress takes the address out of a named one", () => {
+  assert.equal(bareAddress('"Glinda" <Glinda@Example.com>'), "glinda@example.com");
+  assert.equal(bareAddress(" a@b.com "), "a@b.com");
+});
+
+test("an email from a send names the send, in its tags and its image", () => {
+  const sendId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+  assert.deepEqual(invitationTags(guestId, undefined, sendId), [
+    { name: "kind", value: "invitation" },
+    { name: "guest_id", value: guestId },
+    { name: "send_id", value: sendId },
+  ]);
+  const change = deliveryChange(event("email.opened", { kind: "invitation", guest_id: guestId, send_id: sendId }));
+  assert.equal(change?.kind === "invitation" && change.sendId, sendId);
+  const plain = deliveryChange(event("email.opened", { kind: "invitation", guest_id: guestId, send_id: "x" }));
+  assert.equal(plain?.kind === "invitation" && "sendId" in plain, false);
+
+  const url = openPixelUrl("https://www.regibee.com", guestId, sendId);
+  assert.equal(url, `https://www.regibee.com/api/email/open/${guestId}.gif?s=${sendId}`);
+  assert.equal(sendIdFromPixel(url), sendId);
+  assert.equal(sendIdFromPixel(openPixelUrl("https://www.regibee.com", guestId)), null);
+  assert.equal(sendIdFromPixel(`/api/email/open/${guestId}.gif?s=nope`), null);
+});

@@ -1,6 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
 import { readBuildInfo } from "./scripts/build-info";
+import { googleServicesFile } from "./scripts/google-services";
 import productReader from "./src/generated/product-reader.json";
 
 // The Expo project that runs EAS builds and over-the-air updates.
@@ -48,6 +49,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: "com.regibee.app",
+    // Firebase's config for push notifications (scripts/google-services.js).
+    googleServicesFile: googleServicesFile(),
     adaptiveIcon: {
       backgroundColor: "#FAC515",
       foregroundImage: "./assets/images/android-icon-foreground.png",
