@@ -301,7 +301,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - The X hides the card for every manager (`settings.setup_dismissed`, saved by `setListSetup`). It also goes once every step is done.
 - The card has no step for the browser extension, because its store listing is still private to testers. Add one when it goes public.
 - A list with no zip code asks for one in the add and edit item dialogs, and the app's item form, when an item is marked as bought (`TaxZipPrompt`, `askForZip` from the loader). A full zip code is saved to the list (`saveTaxZip`) and adds estimated sales tax to the price. A list that has a zip code with tax turned off isn't asked.
-- Marking an item as bought in a dialog adds the tax to a price that's already filled in, and unmarking takes it off. The item card's "…" menu marks it without opening a dialog, so it adds no tax.
+- Marking an item as bought in a dialog adds the tax to a price that's already filled in, and unmarking takes it off. The item card's "…" menu, and the item's long-press card in the app, add it too: they pass `addTax` to `toggleParentPurchased`, which adds the list's tax on the server and returns what it added. Unmarking there passes that back as `removeTax`, which puts the old price back if nobody changed it since. The page or the app remembers what was added only until it reloads. A list with no zip code isn't asked from the menu; the dialogs ask.
 
 ## Baby checklist
 

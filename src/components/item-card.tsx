@@ -7,7 +7,7 @@ import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tag } from "@/components/ui/tag";
 import { UsedConditionTag } from "@/components/ui/used-condition-tag";
-import { setBoughtItemChoice, toggleParentPurchased } from "@/lib/actions/registry";
+import { setBoughtItemChoice, toggleParentPurchased, type BoughtTax } from "@/lib/actions/registry";
 import { EditItemDialog } from "@/components/edit-item-dialog";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
 import { MarkGiftedDialog } from "@/components/mark-gifted-dialog";
@@ -109,9 +109,18 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   // The action returns before the page's updated item arrives. In a
   // transition, `toggling` stays true until the new item is on screen, so the
   // card doesn't show the old button again in between.
+  // Marking it as bought here adds the list's estimated sales tax to the
+  // price, as the dialogs do, and unmarking it here takes that tax off again.
+  const [addedTax, setAddedTax] = useState<BoughtTax | null>(null);
   const handleToggleParentPurchased = () => {
     startToggle(async () => {
-      await toggleParentPurchased(item.id, registryId, !item.is_parent_purchased);
+      if (item.is_parent_purchased) {
+        const result = await toggleParentPurchased(item.id, registryId, false, { removeTax: addedTax });
+        if (!("error" in result)) setAddedTax(null);
+      } else {
+        const result = await toggleParentPurchased(item.id, registryId, true, { addTax: true });
+        setAddedTax("tax" in result && result.tax ? result.tax : null);
+      }
     });
   };
 
