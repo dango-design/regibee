@@ -15,7 +15,7 @@ BRING IN YOUR STORE REGISTRIES
 Open your registry on Amazon, Walmart, Target or Pottery Barn Kids, and Regibee shows the items that aren't on your Regibee list yet. Add them with one click, or let it add new ones for you. Each item keeps its store registry link, so gifts bought through Regibee still count toward your store registry.
 
 BRING IN AN ELFSTER WISHLIST
-Open a wishlist on elfster.com and click the Regibee button. Regibee lists the items that aren't on your Regibee list yet, each with its name, price, picture, note and the link to its shop. Pick the ones to add. Keep the list in sync, and gifts bought on Elfster show as taken to your Regibee guests, so nobody buys the same thing twice. Let it sync in the background, and it syncs each time you open the list on Regibee too.
+Open a wishlist on elfster.com and click the Regibee button. Regibee lists the items that aren't on your Regibee list yet, each with its name, price, picture, note and the link to its shop. Pick the ones to add. Keep the list in sync, and new wishes are added to your Regibee list, and gifts bought on Elfster show as taken to your Regibee guests, so nobody buys the same thing twice. Let it sync in the background, and it syncs each time you open the list on Regibee too.
 
 BRING IN A BABYLIST REGISTRY
 Open your registry on babylist.com and click the Regibee button. Regibee lists the items that aren't on your Regibee list yet, each with its name, price, picture, note and link. Pick the ones to add.
@@ -79,7 +79,7 @@ Adds products and store registry items to the user's Regibee gift lists while th
   ```
 - **Optional host permission (elfster.com):** the dashboard may not ask about it, since it's optional. If it does:
   ```
-  elfster.com, only if the user allows it from the popup, after keeping a Regibee list in sync with their Elfster wishlist. Then, when the user opens that list on regibee.com, at most once an hour, the extension opens a page on elfster.com in a background tab, reads that one wishlist through Elfster's API as the signed-in Elfster user (each item's name, price, picture, quantity, note, shop link, and how many have been bought or received), sends it to Regibee and closes the tab. Regibee uses the counts only to show those items as taken to the list's guests, and never shows them to the user. It reads nothing else on elfster.com.
+  elfster.com, only if the user allows it from the popup, after keeping a Regibee list in sync with their Elfster wishlist. Then, when the user opens that list on regibee.com, at most once an hour, the extension opens a page on elfster.com in a background tab, reads that one wishlist through Elfster's API as the signed-in Elfster user (each item's name, price, picture, quantity, note, shop link, and how many have been bought or received), sends it to Regibee and closes the tab. Regibee adds items that are new on the wishlist to the user's list, and uses the counts only to show those items as taken to the list's guests, and never shows them to the user. It reads nothing else on elfster.com.
   ```
 
 **Remote code:** No. All code is in the package. The extension only fetches JSON data from regibee.com.

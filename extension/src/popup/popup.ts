@@ -534,8 +534,9 @@ interface WishlistContext {
  *
  * A registry can be kept in sync with the wishlist (src/lib/wishlist-import.ts).
  * Then each visit here sends every wish to Regibee, so gifts bought or
- * received on Elfster show as taken to guests. Nothing here ever shows what's
- * been bought: Elfster keeps that from the owner, and so does Regibee.
+ * received on Elfster show as taken to guests, and wishes the list hasn't
+ * seen before are added to it. Nothing here ever shows what's been bought:
+ * Elfster keeps that from the owner, and so does Regibee.
  */
 async function showWishlist(ctx: WishlistContext) {
   const { user, wishlist, registries } = ctx;
@@ -564,17 +565,21 @@ async function showWishlist(ctx: WishlistContext) {
   if (!checked.ok) return handleFailure(checked, user, ctx.reload);
   const synced = Boolean(wishlistId && checked.data.synced);
 
-  // Kept in sync: send every wish, the received ones included.
+  // Kept in sync: send every wish, the received ones included. The server
+  // adds the wishes the list hasn't seen before.
   let gone: WishlistSyncResponse["gone"] = [];
+  let addedBySync: NonNullable<WishlistSyncResponse["added"]> = [];
   let syncFailed = false;
   if (synced && wishlistId) {
     const result = await ask<WishlistSyncResponse>({ type: "import-sync", registryId, wishlistId, items: wishlist.wishes });
-    if (result.ok) gone = result.data.gone;
-    else if (result.notConnected) return handleFailure(result, user, ctx.reload);
+    if (result.ok) {
+      gone = result.data.gone;
+      addedBySync = result.data.added ?? [];
+    } else if (result.notConnected) return handleFailure(result, user, ctx.reload);
     else syncFailed = true;
   }
 
-  const existing = new Set(checked.data.existing);
+  const existing = new Set([...checked.data.existing, ...addedBySync.map((a) => a.key)]);
   const fresh = items.filter((i) => !existing.has(i.key));
   const already = items.filter((i) => existing.has(i.key));
   const picked = new Set(fresh.map((i) => i.key));
@@ -595,12 +600,21 @@ async function showWishlist(ctx: WishlistContext) {
         ? "1 item you marked as received on Elfster is left out."
         : `${wishlist.received} items you marked as received on Elfster are left out.`
     );
-  // Who sees what a sync brings over, since the owner never does.
-  const syncHint = "Gifts bought on Elfster show as taken to your guests. You won't see them.";
+  // What a sync does. Who sees what it brings over, since the owner never does.
+  const syncHint = "New wishes are added to your list. Gifts bought on Elfster show as taken to your guests, not to you.";
 
   const syncRow = synced && wishlistId && syncedRow(user, registryId, wishlistId, () => showWishlist({ ...ctx, registryId }));
   const backgroundOffer = synced && !syncFailed ? await backgroundSyncOffer() : null;
   const syncProblem = syncFailed && h("p", { className: "warn" }, "Couldn't sync with this wishlist. Try again later.");
+  const addedNote =
+    addedBySync.length > 0 &&
+    h(
+      "p",
+      { className: "note" },
+      addedBySync.length === 1
+        ? `Added "${addedBySync[0].title}" to ${registryTitle()}.`
+        : `Added ${addedBySync.length} new items to ${registryTitle()}: ${addedBySync.map((a) => a.title).join(", ")}.`
+    );
   const goneNote =
     gone.length > 0 &&
     h(
@@ -645,6 +659,7 @@ async function showWishlist(ctx: WishlistContext) {
         syncRow,
         backgroundOffer,
         syncProblem,
+        addedNote,
         goneNote,
         h(
           "div",
@@ -781,6 +796,7 @@ async function showWishlist(ctx: WishlistContext) {
       syncRow,
       backgroundOffer,
       syncProblem,
+      addedNote,
       goneNote,
       syncBox,
       h(
