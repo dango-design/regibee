@@ -62,7 +62,9 @@ export function buildManifest(siteUrl: string, info: BuildInfo = {}) {
     version: fullVersion(info),
     // Left out when it's the same as the version.
     version_name: info.pr ? versionName(info) : undefined,
-    description: "Brings the items on your store registries into Regibee, with their registry links.",
+    // The Chrome Web Store shows this as the listing's summary, under the
+    // name. At most 132 characters.
+    description: "Add things to your Regibee gift lists from any shop, bring in your registries and wishlists, and save private gift ideas 🎁",
     icons,
     action: { default_popup: "popup.html", default_title: "Regibee", default_icon: icons },
     background: { service_worker: "background.js", type: "module" },
