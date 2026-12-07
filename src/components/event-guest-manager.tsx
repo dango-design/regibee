@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, ChevronDown, Copy, Download, ListChecks, Loader2, Mail, MessageSquareText, Pencil, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
+import { Bell, Check, ChevronDown, Copy, Download, Eye, ListChecks, Loader2, Mail, MessageSquareText, Pencil, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { SegmentedControl } from "@/components/segmented-control";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { ReadOnly } from "@/components/read-only";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { TightSelect } from "@/components/ui/tight-select";
 import { GuestTagChip, GuestTagPicker, GuestTagsField, ManageTagsDialog } from "@/components/guest-tags";
@@ -262,6 +263,13 @@ export interface EventGuestManagerProps {
    */
   readOnly?: boolean;
   /**
+   * The support team's copy (with `readOnly`): each guest's row opens their
+   * details to look at, with nothing in them that can be changed, and the
+   * row has no follow button, since it would follow from the support account.
+   * See "Support view" in CLAUDE.md.
+   */
+  inspect?: boolean;
+  /**
    * What the composer needs (src/lib/event-sends.ts). With it, sending opens
    * the composer for the guests picked. Without it, as in the demo, Send
    * invitations and Remind send at once.
@@ -453,6 +461,7 @@ export function EventGuestManager({
   hostedBy = null,
   tags = [],
   readOnly = false,
+  inspect = false,
   sendSetup,
   sends = [],
   sendActions,
@@ -947,7 +956,7 @@ export function EventGuestManager({
               </span>
             </Button>
           )}
-          {guests.length > 0 && (
+          {guests.length > 0 && !inspect && (
             <RowActionsMenu
               label="More guest list actions"
               actions={[
@@ -1102,7 +1111,8 @@ export function EventGuestManager({
                 signups={signups}
                 tags={tags}
                 followActions={followActions}
-                onEdit={readOnly ? undefined : () => setEditingId(guest.id)}
+                onEdit={readOnly && !inspect ? undefined : () => setEditingId(guest.id)}
+                onlyLook={inspect}
                 onMessage={!readOnly && canEmail(guest) && !guest.email_stopped ? () => setMessaging({ id: guest.id, name: guest.name }) : undefined}
                 selecting={selecting}
                 selected={selected.has(guest.id)}
@@ -1183,6 +1193,7 @@ export function EventGuestManager({
           hostedBy={hostedBy}
           actions={actions}
           tags={tags}
+          onlyLook={inspect}
           onClose={() => setEditingId(null)}
           onSaved={() => router.refresh()}
         />
@@ -1305,6 +1316,7 @@ function GuestRow({
   tags,
   followActions,
   onEdit,
+  onlyLook = false,
   onMessage,
   selecting,
   selected,
@@ -1320,6 +1332,8 @@ function GuestRow({
   followActions?: FollowActions;
   /** Left out for a co-host who can only view. */
   onEdit?: () => void;
+  /** On the support page: onEdit opens the guest's details to look at, and there's no follow button. */
+  onlyLook?: boolean;
   /** Writes to this guest by email. Left out for a guest with no email address, and for a co-host who can only view. */
   onMessage?: () => void;
   selecting: boolean;
@@ -1415,7 +1429,7 @@ function GuestRow({
       </div>
       {/* A guest with a Regibee account this host may be shown
           (src/lib/guest-follow-rules.ts). */}
-      {guest.follow && (
+      {guest.follow && !onlyLook && (
         <GuestFollowButton
           key={`${guest.follow.publicId}:${guest.follow.state}`}
           publicId={guest.follow.publicId}
@@ -1431,8 +1445,13 @@ function GuestRow({
         </Button>
       )}
       {onEdit && (
-        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
-          <Pencil className="size-4" />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
+          onClick={onEdit}
+        >
+          {onlyLook ? <Eye className="size-4" /> : <Pencil className="size-4" />}
         </Button>
       )}
     </li>
@@ -1859,6 +1878,7 @@ function GuestDialog({
   hostedBy,
   actions,
   tags,
+  onlyLook = false,
   onClose,
   onSaved,
 }: {
@@ -1870,6 +1890,8 @@ function GuestDialog({
   hostedBy: string | null;
   actions: GuestManagerActions;
   tags: GuestTag[];
+  /** The support team's copy: everything shows as the host sees it, but nothing can be clicked except Close. */
+  onlyLook?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -2011,6 +2033,7 @@ function GuestDialog({
           {seenState(guest) === "email_opened" && <p className="text-sm text-tertiary">{EMAIL_OPEN_HINT}</p>}
         </DialogHeader>
         <div className="flex flex-col gap-4">
+          <ReadOnly on={onlyLook} className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Name" value={name} onChange={setName} maxLength={100} />
             {guest.from_account ? (
@@ -2178,6 +2201,7 @@ function GuestDialog({
               </div>
             )}
           </div>
+          </ReadOnly>
 
           {error && (
             <p role="alert" className="text-sm text-error-primary">
@@ -2185,6 +2209,13 @@ function GuestDialog({
             </p>
           )}
 
+          {onlyLook ? (
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={onClose}>
+                Close
+              </Button>
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             {confirmRemove ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -2213,6 +2244,7 @@ function GuestDialog({
               </Button>
             </div>
           </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
