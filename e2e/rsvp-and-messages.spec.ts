@@ -98,8 +98,13 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
-  await expect(hostPage.getByText("Meal choice, for everyone going")).toBeVisible();
-  await expect(hostPage.getByText("Chicken: 1 · Fish: 1 · Vegetarian: 0")).toBeVisible();
+  const responses = hostPage.getByRole("region", { name: "Responses" });
+  await expect(responses.getByRole("heading", { name: "Meal choice" })).toBeVisible();
+  await expect(responses.getByRole("button", { name: /^Chicken/ })).toContainText("1");
+  await expect(responses.getByRole("button", { name: /^Vegetarian/ })).toContainText("0");
+  // Clicking an answer lists who gave it.
+  await responses.getByRole("button", { name: /^Chicken/ }).click();
+  await expect(responses.getByRole("button", { name: "Sam · Ann" })).toBeVisible();
   await expect(hostPage.getByText("Ann: Fish, Sam: Chicken")).toBeVisible();
   await expect(hostPage.getByText(`Sam: ${samEmail}`)).toBeVisible();
   await hostPage.context().close();

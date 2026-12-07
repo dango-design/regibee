@@ -71,6 +71,7 @@ import {
   type ExchangeKind,
 } from "@shared/events";
 import type { EventFormData } from "@shared/events-page-types";
+import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@shared/exchange-addresses";
 import {
   ANSWER_TYPES,
@@ -107,6 +108,7 @@ import { InvitationTopPreview } from "@/components/event/invitation-design-field
 import { InvitationDesigner } from "@/components/event/invitation-designer";
 import { InvitationStudio } from "@/components/event/invitation-studio";
 import { InvitationSectionsField } from "@/components/event/invitation-sections-field";
+import { HostedByField } from "@/components/event/hosted-by-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { Icon } from "@/components/icon";
@@ -301,11 +303,22 @@ function EventForm({
   const keyboardFooter = useKeyboardFooter();
   const { run } = useRunEventAction();
   const editing = Boolean(eventId);
-  const { registries, exchange } = data;
+  const { registries, exchange, hosts } = data;
 
   const [eventType, setEventType] = useState<EventType>(data.event?.event_type ?? "baby_shower");
   const [title, setTitle] = useState(data.event?.title ?? "");
-  const [hostedBy, setHostedBy] = useState(data.event?.hosted_by ?? "");
+  // "Hosted by": a list of people (src/lib/shown-hosts.ts) or, from an older
+  // server without `hosts`, the text box it used to be. A new event starts
+  // with whoever is making it, as on the website.
+  const [typedHostedBy, setHostedBy] = useState(data.event?.hosted_by ?? "");
+  const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
+    const start = startingShownHosts(data.event, new Set((hosts ?? []).map((h) => h.userId)));
+    if (start.length > 0 || editing) return start;
+    const you = hosts?.find((h) => h.isYou);
+    return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
+  });
+  const cleanHosts = readShownHosts(shownHosts) ?? [];
+  const hostedBy = hosts ? hostedByText(cleanHosts) : typedHostedBy;
   const [eventDate, setEventDate] = useState(data.event?.event_date ?? "");
   const [startTime, setStartTime] = useState(data.event?.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(data.event?.end_time?.slice(0, 5) ?? "");
@@ -493,15 +506,27 @@ function EventForm({
     }
   };
 
+  // Asks first either way. A new event's picture isn't saved yet, so it only
+  // comes off the form.
   const removePicture = () => {
     setImageError("");
     if (!eventId) {
-      setPicked(null);
-      setImageUrl(null);
+      Alert.alert("Remove the photo?", undefined, [
+        { text: "Keep it", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: () => {
+            setPicked(null);
+            setImageUrl(null);
+          },
+        },
+      ]);
       return;
     }
-    Alert.alert("Remove the invitation picture?", "Guests stop seeing it right away.", [
-      { text: "Cancel", style: "cancel" },
+    // An existing event's picture comes off now, not on save, so it says so.
+    Alert.alert("Remove the photo?", "Guests stop seeing it right away.", [
+      { text: "Keep it", style: "cancel" },
       {
         text: "Remove",
         style: "destructive",
@@ -593,6 +618,7 @@ function EventForm({
     eventType,
     title,
     hostedBy,
+    ...(hosts && { hostsShown: JSON.stringify(cleanHosts) }),
     eventDate,
     startTime,
     endTime,
@@ -888,6 +914,20 @@ function EventForm({
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview shows each change as it's made.
   const trimmedHost = hostedBy.trim();
+  const hostedByField = (hint?: string) =>
+    hosts ? (
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+    ) : (
+      <Field
+        label="Hosted by (optional)"
+        value={typedHostedBy}
+        onChangeText={setHostedBy}
+        maxLength={120}
+        placeholder='e.g., "Aunt Linda & Grandma Jo"'
+        hint={hint}
+        autoCapitalize="words"
+      />
+    );
   const invitationControls = (
     <InvitationDesigner
       eventType={eventType}
@@ -920,14 +960,7 @@ function EventForm({
       }
       wordsFields={
         <>
-          <Field
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChangeText={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            autoCapitalize="words"
-          />
+          {hostedByField()}
           <Field
             label="Message to guests (optional)"
             value={message}
@@ -954,7 +987,8 @@ function EventForm({
     imageUrl,
     picked,
     title,
-    hostedBy,
+    hostedBy: typedHostedBy,
+    shownHosts,
     message,
     showGuestList,
     allowComments,
@@ -980,6 +1014,7 @@ function EventForm({
     setTitle(start.title);
     if (start.title.trim()) setTitleError(false);
     setHostedBy(start.hostedBy);
+    setShownHosts(start.shownHosts);
     setMessage(start.message);
     setShowGuestList(start.showGuestList);
     setAllowComments(start.allowComments);
@@ -1012,6 +1047,7 @@ function EventForm({
             event_type: eventType,
             title,
             hosted_by: hostedBy.trim() || null,
+            hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
             event_date: eventDate || null,
             start_time: startTime || null,
             end_time: endTime || null,
@@ -1248,7 +1284,7 @@ function EventForm({
           />
         </Section>
       </View>
-      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} answerCounts={data.answerCounts ?? {}} />
     </>
   );
 
@@ -1576,15 +1612,7 @@ function EventForm({
             placeholder={typeOption.titlePlaceholder}
             autoCapitalize="words"
           />
-          <Field
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChangeText={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            hint="Emails to guests come from this name."
-            autoCapitalize="words"
-          />
+          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
         </Group>
 
         <Group
@@ -1730,11 +1758,34 @@ function questionTags(question: RsvpQuestion): string[] {
 }
 
 /**
+ * What "Remove this question?" says: what removing it does, and how many
+ * guests' answers stop showing. The website's removeQuestionText.
+ */
+function removeQuestionText(question: RsvpQuestion, answered: number): string {
+  const name = question.label.trim() ? `"${question.label.trim()}"` : "This question";
+  if (answered === 0) return `${name} comes off the RSVP form when you save.`;
+  return `${answered === 1 ? "1 guest has" : `${answered} guests have`} answered ${name}. Their answers won't show anymore once you save.`;
+}
+
+/**
  * The host's RSVP questions. Each is a short answer, choose one or choose
  * any, asked once per RSVP or for each person (@shared/rsvp-questions). One
  * question is open at a time. The website's src/components/rsvp-questions-editor.tsx.
+ *
+ * Removing a question or a choice with words in it asks first. Remove sits at
+ * the bottom of the open question, not on its row, so it's hard to hit by
+ * mistake. `answerCounts` is how many guests answered each question, by id.
+ * Older servers send none.
  */
-function RsvpQuestionsEditor({ questions, onChange }: { questions: RsvpQuestion[]; onChange: (questions: RsvpQuestion[]) => void }) {
+function RsvpQuestionsEditor({
+  questions,
+  onChange,
+  answerCounts,
+}: {
+  questions: RsvpQuestion[];
+  onChange: (questions: RsvpQuestion[]) => void;
+  answerCounts: Record<string, number>;
+}) {
   const theme = useTheme();
   const [openId, setOpenId] = useState<string | null>(() => questions.find((q) => !q.label)?.id ?? null);
   const update = (id: string, changes: Partial<RsvpQuestion>) =>
@@ -1747,6 +1798,31 @@ function RsvpQuestionsEditor({ questions, onChange }: { questions: RsvpQuestion[
       })
     );
   const remove = (id: string) => onChange(questions.filter((q) => q.id !== id));
+  const confirmRemove = (question: RsvpQuestion) =>
+    Alert.alert("Remove this question?", removeQuestionText(question, answerCounts[question.id] ?? 0), [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove question", style: "destructive", onPress: () => remove(question.id) },
+    ]);
+  const removeChoice = (question: RsvpQuestion, index: number) =>
+    update(question.id, { options: question.options.filter((_, j) => j !== index) });
+  // A choice with words in it asks before it goes. An empty one goes at once.
+  const confirmRemoveChoice = (question: RsvpQuestion, index: number) => {
+    const choice = (question.options[index] ?? "").trim();
+    if (!choice) {
+      removeChoice(question, index);
+      return;
+    }
+    Alert.alert(
+      "Remove this choice?",
+      (answerCounts[question.id] ?? 0) > 0
+        ? `Guests who picked "${choice}" keep their answer, but it shows as their own.`
+        : `"${choice}" comes off the RSVP form when you save.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove choice", style: "destructive", onPress: () => removeChoice(question, index) },
+      ]
+    );
+  };
   const add = (question: RsvpQuestion) => {
     onChange([...questions, question]);
     setOpenId(question.id);
@@ -1762,27 +1838,24 @@ function RsvpQuestionsEditor({ questions, onChange }: { questions: RsvpQuestion[
         const names = isNamesQuestion(question);
         return (
           <Card key={question.id} style={{ padding: spacing.md, borderColor: open ? theme.tint : undefined }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: open }}
-                onPress={() => setOpenId(open ? null : question.id)}
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44 }}
-              >
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text variant="callout" tone={question.label ? undefined : "tertiary"} style={{ fontWeight: "600" }} numberOfLines={1}>
-                    {name}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              onPress={() => setOpenId(open ? null : question.id)}
+              style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44 }}
+            >
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text variant="callout" tone={question.label ? undefined : "tertiary"} style={{ fontWeight: "600" }} numberOfLines={1}>
+                  {name}
+                </Text>
+                {!open ? (
+                  <Text variant="caption" tone="tertiary">
+                    {questionTags(question).join(" · ")}
                   </Text>
-                  {!open ? (
-                    <Text variant="caption" tone="tertiary">
-                      {questionTags(question).join(" · ")}
-                    </Text>
-                  ) : null}
-                </View>
-                <Icon name={open ? "chevronUp" : "chevronDown"} size={16} color={theme.textTertiary} />
-              </Pressable>
-              <IconButton icon="trash" size={18} color={theme.textTertiary} accessibilityLabel={`Remove "${name}"`} onPress={() => remove(question.id)} />
-            </View>
+                ) : null}
+              </View>
+              <Icon name={open ? "chevronUp" : "chevronDown"} size={16} color={theme.textTertiary} />
+            </Pressable>
             {open ? (
               <View style={{ gap: spacing.md }}>
                 <Field
@@ -1829,7 +1902,7 @@ function RsvpQuestionsEditor({ questions, onChange }: { questions: RsvpQuestion[
                                 size={16}
                                 color={theme.textTertiary}
                                 accessibilityLabel={`Remove ${option.trim() ? `"${option.trim()}"` : `choice ${i + 1}`}`}
-                                onPress={() => update(question.id, { options: question.options.filter((_, j) => j !== i) })}
+                                onPress={() => confirmRemoveChoice(question, i)}
                               />
                             ) : null}
                           </View>
@@ -1869,6 +1942,28 @@ function RsvpQuestionsEditor({ questions, onChange }: { questions: RsvpQuestion[
                   onValueChange={(required) => update(question.id, { required })}
                   padded={false}
                 />
+                <Divider />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove "${name}"`}
+                  onPress={() => {
+                    haptic();
+                    confirmRemove(question);
+                  }}
+                  style={({ pressed }) => ({
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    alignSelf: "flex-start",
+                    minHeight: 44,
+                    opacity: pressed ? 0.6 : 1,
+                  })}
+                >
+                  <Icon name="trash" size={16} color={theme.textTertiary} />
+                  <Text variant="subhead" tone="tertiary" style={{ fontWeight: "500" }}>
+                    Remove question
+                  </Text>
+                </Pressable>
               </View>
             ) : null}
           </Card>

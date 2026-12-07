@@ -4,7 +4,7 @@
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@shared/events";
@@ -337,8 +337,9 @@ export default function GroupScreen() {
                     </Text>
                   ) : null}
                 </View>
-                {/* In a menu, not a button on every row, as on the website. It
-                    doesn't ask first: nobody is emailed, and adding them back is quick. */}
+                {/* In a menu, not a button on every row, as on the website, and
+                    it asks first. Removing someone takes them off the group only:
+                    events keep them as guests. */}
                 <HeaderMenu
                   size="small"
                   accessibilityLabel={`More actions for ${member.name}`}
@@ -359,7 +360,19 @@ export default function GroupScreen() {
                       label: "Remove from group",
                       icon: "personRemove",
                       destructive: true,
-                      onPress: () => attempt(`remove-${member.id}`, () => run("groups.removeGroupMember", group.id, member.id)),
+                      onPress: () =>
+                        Alert.alert(
+                          `Remove ${member.name} from the group?`,
+                          "Events keep them as guests. Lists you share with the group won't be shared with them.",
+                          [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Remove",
+                              style: "destructive",
+                              onPress: () => attempt(`remove-${member.id}`, () => run("groups.removeGroupMember", group.id, member.id)),
+                            },
+                          ]
+                        ),
                     },
                   ]}
                 />

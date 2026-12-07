@@ -12,6 +12,7 @@ import {
   type PageSection,
 } from "@/components/section-nav";
 import { Button } from "@/components/ui/button";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { SavedStatus, useSavedFlash } from "@/components/saved-status";
@@ -265,6 +266,7 @@ export function AccountSettings({
   const [photoUrl, setPhotoUrl] = useState(profile.avatar_url ?? null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [confirmingPhoto, setConfirmingPhoto] = useState(false);
   const [photoSaved, flashPhotoSaved] = useSavedFlash();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -393,15 +395,25 @@ export function AccountSettings({
                         variant="ghost"
                         className="h-10"
                         disabled={removingPhoto}
-                        onClick={async () => {
-                          setRemovingPhoto(true);
-                          await savePhoto(null);
-                          setRemovingPhoto(false);
-                        }}
+                        onClick={() => setConfirmingPhoto(true)}
                       >
-                        {removingPhoto ? "Removing..." : "Remove"}
+                        Remove
                       </Button>
                     )}
+                    <ConfirmActionDialog
+                      open={confirmingPhoto}
+                      onOpenChange={setConfirmingPhoto}
+                      title="Remove your photo?"
+                      description="Your initials show instead."
+                      confirmLabel="Remove photo"
+                      working={removingPhoto}
+                      onConfirm={async () => {
+                        setRemovingPhoto(true);
+                        await savePhoto(null);
+                        setRemovingPhoto(false);
+                        setConfirmingPhoto(false);
+                      }}
+                    />
                     <SavedStatus show={photoSaved} />
                   </div>
                   {photoError && <p className="text-xs text-error-primary">{photoError}</p>}

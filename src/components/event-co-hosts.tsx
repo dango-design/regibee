@@ -86,6 +86,8 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
   // The co-host whose removal (or the viewer's own leaving) waits for a yes.
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
   const [removeError, setRemoveError] = useState("");
+  // The pending invitation "Cancel invitation" asks about.
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const leaving = removing?.userId === viewerId;
   // The co-host the owner is about to hand the event to.
   const [handingTo, setHandingTo] = useState<{ userId: string; name: string } | null>(null);
@@ -225,7 +227,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
                   label={`More actions for the invitation${pending.email ? ` to ${pending.email}` : ""}`}
                   disabled={busy}
                   actions={[{ id: "revoke", label: "Cancel invitation", icon: X, destructive: true }]}
-                  onAction={() => run(() => actions.revoke(eventId, pending.id))}
+                  onAction={() => setCancelling(pending.id)}
                 />
               )}
             </li>
@@ -293,6 +295,19 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
         working={busy}
         error={removeError}
         onConfirm={confirmRemove}
+      />
+      <ConfirmActionDialog
+        open={cancelling !== null}
+        onOpenChange={(open) => !open && setCancelling(null)}
+        title="Cancel this invitation?"
+        description="The link in it stops working."
+        confirmLabel="Cancel invitation"
+        cancelLabel="Keep it"
+        working={busy}
+        error={cancelling ? error : ""}
+        onConfirm={async () => {
+          if (cancelling && (await run(() => actions.revoke(eventId, cancelling)))) setCancelling(null);
+        }}
       />
       <ConfirmActionDialog
         open={handingTo !== null}

@@ -84,6 +84,8 @@ interface GiftDetailModalProps {
 export function GiftDetailModal({ open, onOpenChange, itemTitle, purchases, registryId, removeAction = cancelReservation }: GiftDetailModalProps) {
   const [removing, startRemove] = useTransition();
   const [removingId, setRemovingId] = useState<string | null>(null);
+  // The recorded gift whose Remove was clicked, asking to be sure.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   // A gift a manager marked can be taken back. It shows as cancelled, and
@@ -95,6 +97,7 @@ export function GiftDetailModal({ open, onOpenChange, itemTitle, purchases, regi
     startRemove(async () => {
       const result = await removeAction(purchaseId, registryId);
       if (result?.error) setError(result.error);
+      else setConfirmingId(null);
       setRemovingId(null);
     });
   };
@@ -146,14 +149,36 @@ export function GiftDetailModal({ open, onOpenChange, itemTitle, purchases, regi
                   </p>
                 )}
                 {purchase.recorded && registryId && purchase.status !== "cancelled" && (
-                  <button
-                    type="button"
-                    onClick={() => remove(purchase.id)}
-                    disabled={removing}
-                    className="text-sm font-medium text-error-primary underline-offset-2 hover:underline disabled:opacity-50"
-                  >
-                    {removingId === purchase.id ? "Removing..." : "Remove"}
-                  </button>
+                  confirmingId === purchase.id ? (
+                    <div role="group" aria-label="Remove this gift?" className="flex flex-wrap items-center gap-3 text-sm">
+                      <span className="text-primary">Remove this gift?</span>
+                      <button
+                        type="button"
+                        onClick={() => remove(purchase.id)}
+                        disabled={removing}
+                        className="font-medium text-error-primary underline-offset-2 hover:underline disabled:opacity-50"
+                      >
+                        {removingId === purchase.id ? "Removing..." : "Remove"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingId(null)}
+                        disabled={removing}
+                        className="font-medium text-tertiary underline-offset-2 hover:underline disabled:opacity-50"
+                      >
+                        Keep it
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingId(purchase.id)}
+                      disabled={removing}
+                      className="text-sm font-medium text-tertiary underline-offset-2 hover:text-error-primary hover:underline disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  )
                 )}
               </div>
             );

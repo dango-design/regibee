@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { SegmentedControl } from "@/components/segmented-control";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import {
   ANSWER_TYPES,
   ASK_PER,
@@ -45,14 +46,21 @@ function questionTags(question: RsvpQuestion): string[] {
  * one or choose any, asked once per RSVP or for each person
  * (src/lib/rsvp-questions.ts). One question is open at a time; the others
  * show their name and settings.
+ *
+ * Removing a question is at the bottom of the open question, and asks first,
+ * since guests' answers to it stop showing once the event is saved.
  */
 export function RsvpQuestionsEditor({
   questions,
   onChange,
+  answerCounts = {},
 }: {
   questions: RsvpQuestion[];
   onChange: (questions: RsvpQuestion[]) => void;
+  /** How many guests answered each question, by id. */
+  answerCounts?: Record<string, number>;
 }) {
+  const [removing, setRemoving] = useState<RsvpQuestion | null>(null);
   // A question with no name yet starts open, so a new one can be filled in.
   const [openId, setOpenId] = useState<string | null>(() => questions.find((q) => !q.label)?.id ?? null);
   const update = (id: string, changes: Partial<RsvpQuestion>) =>
@@ -112,22 +120,32 @@ export function RsvpQuestionsEditor({
                       className={cx("size-4 shrink-0 text-tertiary transition-transform", open && "rotate-180")}
                     />
                   </button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Remove "${name}"`}
-                    onClick={() => remove(question.id)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
                 </div>
-                {open && <QuestionSettings question={question} onChange={(changes) => update(question.id, changes)} />}
+                {open && (
+                  <QuestionSettings
+                    question={question}
+                    answered={answerCounts[question.id] ?? 0}
+                    onChange={(changes) => update(question.id, changes)}
+                    onRemove={() => setRemoving(question)}
+                  />
+                )}
               </li>
             );
           })}
         </ul>
       )}
+      <ConfirmDeleteDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title="Remove this question?"
+        description={removing ? removeQuestionText(removing, answerCounts[removing.id] ?? 0) : ""}
+        phrase={null}
+        confirmLabel="Remove question"
+        onConfirm={() => {
+          if (removing) remove(removing.id);
+          setRemoving(null);
+        }}
+      />
       {questions.length < MAX_QUESTIONS && (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-tertiary">Add a question</p>
@@ -169,17 +187,36 @@ export function RsvpQuestionsEditor({
   );
 }
 
-/** An open question: its wording, answer type, choices, who it's asked of and whether it's required. */
+/** What the dialog says before a question is removed. */
+function removeQuestionText(question: RsvpQuestion, answered: number): string {
+  const name = question.label.trim() ? `"${question.label.trim()}"` : "This question";
+  if (answered === 0) return `${name} comes off the RSVP form when you save.`;
+  return `${answered === 1 ? "1 guest has" : `${answered} guests have`} answered ${name}. Their answers won't show anymore once you save.`;
+}
+
+/**
+ * An open question: its wording, answer type, choices, who it's asked of and
+ * whether it's required, with Remove at the bottom.
+ */
 function QuestionSettings({
   question,
+  answered,
   onChange,
+  onRemove,
 }: {
   question: RsvpQuestion;
+  /** How many guests answered it. */
+  answered: number;
   onChange: (changes: Partial<RsvpQuestion>) => void;
+  onRemove: () => void;
 }) {
   const names = isNamesQuestion(question);
+  // A choice with words in it asks before it goes. An empty one goes at once.
+  const [removingChoice, setRemovingChoice] = useState<number | null>(null);
   const setOption = (index: number, value: string) =>
     onChange({ options: question.options.map((o, i) => (i === index ? value : o)) });
+  const removeChoice = (index: number) => onChange({ options: question.options.filter((_, j) => j !== index) });
+  const choiceToRemove = removingChoice === null ? "" : (question.options[removingChoice] ?? "").trim();
 
   return (
     <div className="flex flex-col gap-4 border-t border-secondary p-3">
@@ -219,7 +256,7 @@ function QuestionSettings({
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Remove ${option.trim() ? `"${option.trim()}"` : `choice ${i + 1}`}`}
-                      onClick={() => onChange({ options: question.options.filter((_, j) => j !== i) })}
+                      onClick={() => (option.trim() ? setRemovingChoice(i) : removeChoice(i))}
                     >
                       <X className="size-4" />
                     </Button>
@@ -257,6 +294,32 @@ function QuestionSettings({
         isSelected={question.required}
         onChange={(required) => onChange({ required })}
         label={<span className="font-normal">Guests must answer</span>}
+      />
+      <div className="border-t border-secondary pt-3">
+        <button
+          type="button"
+          onClick={onRemove}
+          className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-tertiary outline-none hover:text-error-primary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11"
+        >
+          <Trash2 aria-hidden="true" className="size-4" />
+          Remove question
+        </button>
+      </div>
+      <ConfirmDeleteDialog
+        open={removingChoice !== null}
+        onOpenChange={(open) => !open && setRemovingChoice(null)}
+        title="Remove this choice?"
+        description={
+          answered > 0
+            ? `Guests who picked "${choiceToRemove}" keep their answer, but it shows as their own.`
+            : `"${choiceToRemove}" comes off the RSVP form when you save.`
+        }
+        phrase={null}
+        confirmLabel="Remove choice"
+        onConfirm={() => {
+          if (removingChoice !== null) removeChoice(removingChoice);
+          setRemovingChoice(null);
+        }}
       />
     </div>
   );
