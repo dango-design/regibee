@@ -5,13 +5,20 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForEditor } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { track } from "@/lib/analytics-server";
-import { MAX_COMMENTS_PER_GUEST_PER_DAY, cleanComment } from "@/lib/event-guest-list";
+import { loadCommentReactions } from "@/lib/event-comments-server";
+import {
+  MAX_COMMENTS_PER_GUEST_PER_DAY,
+  cleanComment,
+  isCommentReaction,
+  type CommentReaction,
+} from "@/lib/event-guest-list";
 import type { EventDetails } from "@/lib/events";
 
 // The comment wall on an invitation (src/lib/event-guest-list.ts). A guest
 // posts from their own link, found by its token, so it needs no account. A
 // host posts from their account. Hosts can delete any comment, and anyone can
-// delete their own. Nobody is emailed about a comment.
+// delete their own. Anyone who can post can react to someone else's comment
+// with an emoji. Nobody is emailed about a comment or a reaction.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
@@ -141,4 +148,78 @@ export async function deleteEventComment(input: EventCommentInput & { commentId:
   if (error) return { error: "The comment wasn't deleted. Try again." };
   revalidate(event);
   return { error: null };
+}
+
+const COMMENT_ID = /^[0-9a-f-]{36}$/i;
+
+/**
+ * Adds the viewer's emoji to someone else's comment, or takes it away if
+ * they'd already added it. Anyone who can post can react: a guest on their
+ * own link, or a host who can edit. Hands back the comment's reactions as
+ * the viewer now sees them.
+ */
+export async function toggleCommentReaction(
+  input: EventCommentInput & { commentId: string; emoji: string },
+): Promise<Result<{ reactions: CommentReaction[] }>> {
+  if (typeof input.commentId !== "string" || !COMMENT_ID.test(input.commentId)) {
+    return { error: "That comment wasn't found." };
+  }
+  if (!isCommentReaction(input.emoji)) return { error: "Pick one of the emoji shown." };
+  const poster = await findPoster(input);
+  if ("error" in poster) return { error: poster.error };
+  if (poster.event.cancelled_at) return { error: "This event is cancelled." };
+
+  const { data: comment } = await supabaseAdmin
+    .from("event_comments")
+    .select("id, guest_id, author_id")
+    .eq("id", input.commentId)
+    .eq("event_id", poster.event.id)
+    .maybeSingle();
+  if (!comment) return { error: "That comment wasn't found." };
+  const own =
+    poster.kind === "guest" ? comment.guest_id === poster.guestId : comment.author_id === poster.userId;
+  if (own) return { error: "You can react to other people's comments." };
+
+  const who =
+    poster.kind === "guest"
+      ? { column: "guest_id", id: poster.guestId }
+      : { column: "author_id", id: poster.userId };
+  const { data: existing, error: readError } = await supabaseAdmin
+    .from("event_comment_reactions")
+    .select("id")
+    .eq("comment_id", comment.id)
+    .eq(who.column, who.id)
+    .eq("emoji", input.emoji)
+    .maybeSingle();
+  if (readError) {
+    console.error("[event comments] Failed to read a reaction:", readError);
+    return { error: "Your reaction wasn't saved. Try again." };
+  }
+
+  if (existing) {
+    const { error } = await supabaseAdmin.from("event_comment_reactions").delete().eq("id", existing.id);
+    if (error) {
+      console.error("[event comments] Failed to remove a reaction:", error);
+      return { error: "Your reaction wasn't removed. Try again." };
+    }
+  } else {
+    const { error } = await supabaseAdmin.from("event_comment_reactions").insert({
+      comment_id: comment.id,
+      guest_id: poster.kind === "guest" ? poster.guestId : null,
+      author_id: poster.kind === "host" ? poster.userId : null,
+      name: poster.name,
+      emoji: input.emoji,
+    });
+    // 23505: a second tap that raced the first already added it.
+    if (error && error.code !== "23505") {
+      console.error("[event comments] Failed to add a reaction:", error);
+      return { error: "Your reaction wasn't saved. Try again." };
+    }
+  }
+
+  const viewer =
+    poster.kind === "guest" ? { guestId: poster.guestId, hostId: null } : { guestId: null, hostId: poster.userId };
+  const reactions = await loadCommentReactions([comment.id], viewer);
+  revalidate(poster.event);
+  return { error: null, reactions: reactions?.get(comment.id) ?? [] };
 }

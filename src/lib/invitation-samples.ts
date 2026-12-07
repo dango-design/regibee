@@ -53,6 +53,10 @@ export function sampleComments(opts: {
       fromHost: false,
       mine: false,
       rsvp: opts.showGuestList ? ("yes" as const) : null,
+      reactions: [
+        { emoji: "❤️" as const, count: 2, mine: false, names: ["Priya", "Jordan"] },
+        { emoji: "🎉" as const, count: 1, mine: false, names: ["Alex"] },
+      ],
     },
     {
       id: "sample-2",
@@ -78,6 +82,7 @@ export function sampleComments(opts: {
     feed: buildFeed(comments, [...rsvps], { showTimes }),
     showTimes,
     canPost: true,
+    canReact: true,
     canModerate: false,
   };
 }

@@ -10,7 +10,9 @@
 // Comments show to guests on their own link and to hosts. Among them, a
 // short line says who answered (feed_rsvps), for the answers the guest list
 // lists, only to someone who may see the guest list. The host can hide when
-// things were posted (feed_times); the server then sends no times.
+// things were posted (feed_times); the server then sends no times. Anyone who
+// can post can react to someone else's comment with one of a few emoji
+// (COMMENT_REACTIONS).
 //
 // The website's invitation and the phone app's invitation screen both show
 // these. No imports, so the phone app can share it (@shared/event-guest-list).
@@ -296,6 +298,8 @@ export interface InvitationComment {
   mine: boolean;
   /** The answer the guest gave when they posted it with their RSVP, when the viewer may see it. */
   rsvp?: ShownAnswer | null;
+  /** Its emoji reactions, in COMMENT_REACTIONS order. Older servers send none. */
+  reactions?: CommentReaction[];
 }
 
 /** One guest's answer, as a line in the comments shows it. */
@@ -325,6 +329,8 @@ export interface InvitationComments {
   canPost: boolean;
   /** The viewer is a host, who can delete anyone's comment. */
   canModerate: boolean;
+  /** The viewer can react to other people's comments. Older servers send none. */
+  canReact?: boolean;
 }
 
 /** A comment's text as typed, cleaned up, or an error to show. */
@@ -413,4 +419,73 @@ export function feedRsvpSentences(rsvps: FeedRsvp[]): string[] {
 /** The small tag on a comment posted with an RSVP. */
 export function answerTag(status: ShownAnswer): string {
   return status === "yes" ? "Going" : status === "maybe" ? "Maybe" : "Can't go";
+}
+
+// ── Reactions ────────────────────────────────────────────────
+
+/** The emoji anyone who can comment can add to someone else's comment. */
+export const COMMENT_REACTIONS = ["❤️", "👍", "😂", "🎉", "😮", "😢"] as const;
+export type CommentReactionEmoji = (typeof COMMENT_REACTIONS)[number];
+
+/** Most names one reaction carries to the page. The label counts the rest. */
+export const REACTION_NAMES_SENT = 10;
+
+/** One emoji on a comment, with everyone who added it. */
+export interface CommentReaction {
+  emoji: CommentReactionEmoji;
+  /** How many people added it, the viewer included. */
+  count: number;
+  /** The viewer added it. */
+  mine: boolean;
+  /** The names of the other people who added it, first added first, at most REACTION_NAMES_SENT. */
+  names: string[];
+}
+
+export function isCommentReaction(value: unknown): value is CommentReactionEmoji {
+  return typeof value === "string" && (COMMENT_REACTIONS as readonly string[]).includes(value);
+}
+
+/**
+ * A comment's reaction rows as chips, in COMMENT_REACTIONS order. Rows with
+ * an emoji that's no longer offered are left out. Pass the rows oldest first.
+ */
+export function summarizeReactions(rows: { emoji: string; name: string; mine: boolean }[]): CommentReaction[] {
+  return COMMENT_REACTIONS.flatMap((emoji): CommentReaction[] => {
+    const these = rows.filter((row) => row.emoji === emoji);
+    if (these.length === 0) return [];
+    return [
+      {
+        emoji,
+        count: these.length,
+        mine: these.some((row) => row.mine),
+        names: these.filter((row) => !row.mine).map((row) => row.name).slice(0, REACTION_NAMES_SENT),
+      },
+    ];
+  });
+}
+
+/** "You, Maya and 3 others reacted with ❤️", for a chip's label. */
+export function reactionLabel(reaction: CommentReaction): string {
+  const named = reaction.mine ? ["You", ...reaction.names] : reaction.names;
+  const shown = named.slice(0, 2);
+  const rest = reaction.count - shown.length;
+  let who: string;
+  if (shown.length === 0) who = reaction.count === 1 ? "1 person" : `${reaction.count} people`;
+  else if (rest <= 0) who = shown.join(" and ");
+  else who = `${shown.join(", ")} and ${rest} ${rest === 1 ? "other" : "others"}`;
+  return `${who} reacted with ${reaction.emoji}`;
+}
+
+/**
+ * The comment's reactions with the viewer's own emoji added or taken away,
+ * to show a tap before the server answers.
+ */
+export function toggleReaction(reactions: CommentReaction[], emoji: CommentReactionEmoji): CommentReaction[] {
+  const current = reactions.find((r) => r.emoji === emoji);
+  const next: CommentReaction[] = current
+    ? reactions.map((r) => (r.emoji === emoji ? { ...r, mine: !r.mine, count: r.count + (r.mine ? -1 : 1) } : r))
+    : [...reactions, { emoji, count: 1, mine: true, names: [] }];
+  return next
+    .filter((r) => r.count > 0)
+    .sort((a, b) => COMMENT_REACTIONS.indexOf(a.emoji) - COMMENT_REACTIONS.indexOf(b.emoji));
 }

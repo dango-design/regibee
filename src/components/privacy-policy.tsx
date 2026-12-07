@@ -296,8 +296,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
-                invitation, and they all see each comment with the name of the person who posted it. Hosts can
-                delete any comment. You choose which answers the guest list shows, whether guests see it before
+                invitation, and they all see each comment with the name of the person who posted it. They can
+                also react to each other&apos;s comments with an emoji, shown with their name. Hosts can delete any
+                comment. You choose which answers the guest list shows, whether guests see it before
                 they reply, whether the comments say who replied, and whether they show when each was posted.
               </li>
               <li>
@@ -404,8 +405,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 you post on the invitation shows to the event&apos;s guests and hosts, with your name. A public message
                 you share with your RSVP is a comment too, shown with your answer. A private note to the host goes
                 only to the hosts. If the host shows the guest list, the comments can also say that you replied and
-                how, to the guests who can see the guest list. You can delete your own comments, and the hosts can
-                delete any.
+                how, to the guests who can see the guest list. An emoji you add to someone&apos;s comment shows to
+                the same people, with your name, until you take it away. You can delete your own comments, and the
+                hosts can delete any.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Sign-up sheets.</strong> If an event has one, you can

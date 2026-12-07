@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  COMMENT_REACTIONS,
+  REACTION_NAMES_SENT,
+  isCommentReaction,
+  reactionLabel,
+  summarizeReactions,
+  toggleReaction,
   buildFeed,
   cleanComment,
   commentAnswer,
@@ -215,4 +221,57 @@ test("Text invitations walks through guests with a number who haven't been invit
     textQueue(list).map((g) => g.id),
     ["a", "e"],
   );
+});
+
+test("only the offered emoji count as reactions", () => {
+  for (const emoji of COMMENT_REACTIONS) assert.equal(isCommentReaction(emoji), true);
+  assert.equal(isCommentReaction("💩"), false);
+  assert.equal(isCommentReaction("❤"), false);
+  assert.equal(isCommentReaction(""), false);
+  assert.equal(isCommentReaction(null), false);
+});
+
+test("reaction rows become one chip per emoji, in the offered order", () => {
+  const chips = summarizeReactions([
+    { emoji: "🎉", name: "Maya", mine: false },
+    { emoji: "❤️", name: "Leo", mine: false },
+    { emoji: "🎉", name: "Jo", mine: true },
+    { emoji: "🎉", name: "Sam", mine: false },
+    { emoji: "🦄", name: "Old", mine: false },
+  ]);
+  assert.deepEqual(chips, [
+    { emoji: "❤️", count: 1, mine: false, names: ["Leo"] },
+    { emoji: "🎉", count: 3, mine: true, names: ["Maya", "Sam"] },
+  ]);
+  const many = summarizeReactions(Array.from({ length: 15 }, (_, i) => ({ emoji: "👍", name: `G${i}`, mine: false })));
+  assert.equal(many[0].count, 15);
+  assert.equal(many[0].names.length, REACTION_NAMES_SENT);
+});
+
+test("a reaction's label names who added it", () => {
+  assert.equal(reactionLabel({ emoji: "❤️", count: 1, mine: true, names: [] }), "You reacted with ❤️");
+  assert.equal(reactionLabel({ emoji: "❤️", count: 2, mine: true, names: ["Maya"] }), "You and Maya reacted with ❤️");
+  assert.equal(reactionLabel({ emoji: "🎉", count: 1, mine: false, names: ["Maya"] }), "Maya reacted with 🎉");
+  assert.equal(
+    reactionLabel({ emoji: "🎉", count: 3, mine: false, names: ["Maya", "Leo", "Sam"] }),
+    "Maya, Leo and 1 other reacted with 🎉",
+  );
+  assert.equal(
+    reactionLabel({ emoji: "👍", count: 14, mine: true, names: ["Maya", "Leo"] }),
+    "You, Maya and 12 others reacted with 👍",
+  );
+  assert.equal(reactionLabel({ emoji: "👍", count: 2, mine: false, names: [] }), "2 people reacted with 👍");
+});
+
+test("toggling a reaction adds or takes away the viewer's own", () => {
+  const start = [{ emoji: "🎉" as const, count: 1, mine: false, names: ["Maya"] }];
+  const added = toggleReaction(start, "❤️");
+  assert.deepEqual(added.map((r) => [r.emoji, r.count, r.mine]), [
+    ["❤️", 1, true],
+    ["🎉", 1, false],
+  ]);
+  const joined = toggleReaction(added, "🎉");
+  assert.deepEqual(joined.find((r) => r.emoji === "🎉"), { emoji: "🎉", count: 2, mine: true, names: ["Maya"] });
+  const removed = toggleReaction(toggleReaction(joined, "🎉"), "❤️");
+  assert.deepEqual(removed, start);
 });
