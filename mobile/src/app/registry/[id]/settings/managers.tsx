@@ -6,9 +6,10 @@ import { useEffect, useState } from "react";
 import { Alert, Share, StyleSheet, View } from "react-native";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
+import { HeaderMenu } from "@/components/header-menu";
 import { ErrorText, ListSettingsScreen } from "@/components/list-settings";
 import { NavRow } from "@/components/nav-row";
-import { Button, Divider, Field, haptic, IconButton, LoadingState, Pill, Section, Text } from "@/components/ui";
+import { Button, Divider, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { initials } from "@/lib/format";
 import { useGenerateInviteLink, useInviteManager, useManagers, useRemoveManager, useRevokeInvite } from "@/lib/settings-data";
@@ -87,20 +88,28 @@ function Managers({ detail }: { detail: RegistryDetail }) {
                 </View>
                 <Pill label={m.role === "owner" ? "Owner" : "Manager"} tone={m.role === "owner" ? "accent" : "neutral"} />
                 {isOwner && m.role !== "owner" ? (
-                  <IconButton
-                    icon="personRemove"
-                    accessibilityLabel={`Remove ${m.name}`}
-                    color={theme.danger}
-                    onPress={() =>
-                      Alert.alert("Remove this manager?", "They will lose access to the list.", [
-                        { text: "Cancel", style: "cancel" },
-                        {
-                          text: "Remove",
-                          style: "destructive",
-                          onPress: () => removeManager.mutate(m.id, { onError: (e) => setError(errorMessage(e)) }),
-                        },
-                      ])
-                    }
+                  // In a "…" menu, as on the website, so nobody is removed by
+                  // a stray tap. It still asks first.
+                  <HeaderMenu
+                    size="small"
+                    accessibilityLabel={`More actions for ${m.name || m.email}`}
+                    title={m.name || m.email}
+                    choices={[
+                      {
+                        label: "Remove as manager",
+                        icon: "personRemove",
+                        destructive: true,
+                        onPress: () =>
+                          Alert.alert("Remove this manager?", "They will lose access to the list.", [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Remove",
+                              style: "destructive",
+                              onPress: () => removeManager.mutate(m.id, { onError: (e) => setError(errorMessage(e)) }),
+                            },
+                          ]),
+                      },
+                    ]}
                   />
                 ) : null}
               </View>

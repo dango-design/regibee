@@ -20,6 +20,7 @@ import {
   type InvitationComments,
 } from "@shared/event-guest-list";
 
+import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { Button, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -227,11 +228,19 @@ export function CommentWall({
                         <TextButton label="Delete" color={theme.danger} onPress={() => remove(comment.id)} />
                         <TextButton label="Keep" color={theme.textTertiary} onPress={() => setConfirming(null)} />
                       </View>
-                    ) : (
-                      <TextButton label="Delete" color={theme.textTertiary} onPress={() => setConfirming(comment.id)} />
-                    )
+                    ) : null
                   ) : null}
                 </View>
+                {/* Delete is in a "…" menu, as on the website, so it isn't one
+                    stray tap away. It still asks first, in the comment. */}
+                {comment.mine || wall.canModerate ? (
+                  <HeaderMenu
+                    size="small"
+                    accessibilityLabel={`More actions for the comment from ${comment.mine ? "you" : name}`}
+                    title="Comment"
+                    choices={[{ label: "Delete comment", icon: "trash", destructive: true, onPress: () => setConfirming(comment.id) }]}
+                  />
+                ) : null}
               </View>
             );
           })}

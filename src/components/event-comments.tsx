@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Loader2, MessageCircle } from "lucide-react";
+import { CalendarCheck, Loader2, MessageCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { deleteEventComment, postEventComment } from "@/lib/actions/event-comments";
 import {
@@ -241,16 +242,18 @@ export function EventComments({
                           Keep
                         </button>
                       </p>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirming(item.comment.id)}
-                        className="self-start cursor-pointer text-sm font-medium text-tertiary hover:text-secondary hover:underline max-sm:min-h-11"
-                      >
-                        Delete
-                      </button>
-                    ))}
+                    ) : null)}
                 </div>
+                {/* Delete is in a "…" menu, so it isn't one stray click away.
+                    It still asks first, in the comment. */}
+                {(item.comment.mine || wall.canModerate) && (
+                  <RowActionsMenu
+                    label={`More actions for the comment from ${item.comment.mine ? "you" : item.comment.name}`}
+                    className="-mt-1 shrink-0"
+                    actions={[{ id: "delete", label: "Delete comment", icon: Trash2, destructive: true }]}
+                    onAction={() => setConfirming(item.comment.id)}
+                  />
+                )}
               </li>
             ),
           )}

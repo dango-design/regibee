@@ -794,7 +794,9 @@ export const ManagingTags: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Edit tags" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Delete Family" }));
+    // Delete is in each tag's "…" menu.
+    await userEvent.click(dialog.getByRole("button", { name: "More actions for Family" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete tag" }));
     await expect(dialog.getByText("Delete “Family” from 3 guests?")).toBeInTheDocument();
   },
 };
