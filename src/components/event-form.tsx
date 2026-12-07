@@ -167,6 +167,8 @@ export interface EventFormProps {
    * the demo, "Hosted by" is a text box.
    */
   hosts?: EventFormHost[];
+  /** How many guests answered each RSVP question, for the warning before one is removed. */
+  answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
@@ -224,6 +226,7 @@ export function EventForm({
   exchange = null,
   hasSignup = false,
   hosts,
+  answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
@@ -1171,7 +1174,7 @@ export function EventForm({
           />
         </div>
       </fieldset>
-      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} answerCounts={answerCounts} />
     </>
   );
 

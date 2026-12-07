@@ -35,11 +35,28 @@ export function ClampedText({
   useEffect(() => {
     const el = ref.current;
     if (!el || open) return;
-    const measure = () => setCutOff(el.scrollHeight > el.clientHeight + 1);
+    let live = true;
+    const measure = () => {
+      if (live) setCutOff(el.scrollHeight > el.clientHeight + 1);
+    };
     measure();
+    // The clamped box stays the same height when its text reflows, so
+    // watching it alone misses a change in how many lines the text needs.
+    // Watch each paragraph too: its height follows its text.
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    for (const child of Array.from(el.children)) observer.observe(child);
+    // A web font that arrives after the first measure can change how many
+    // lines the text needs. Measure again once fonts have loaded, in case the
+    // observer missed it.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    fonts?.ready.then(measure);
+    fonts?.addEventListener("loadingdone", measure);
+    return () => {
+      live = false;
+      observer.disconnect();
+      fonts?.removeEventListener("loadingdone", measure);
+    };
   }, [open, text]);
 
   return (

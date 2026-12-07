@@ -150,6 +150,7 @@ export function RegistrySettingsView({
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [confirmingPhoto, setConfirmingPhoto] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
   const [dateDraft, setDateDraft] = useState("");
   const dateSave = useSaveStatus();
@@ -614,15 +615,25 @@ export function RegistrySettingsView({
                         variant="ghost"
                         className="h-10"
                         disabled={removingPhoto}
-                        onClick={async () => {
-                          setRemovingPhoto(true);
-                          await savePhoto(null);
-                          setRemovingPhoto(false);
-                        }}
+                        onClick={() => setConfirmingPhoto(true)}
                       >
-                        {removingPhoto ? "Removing..." : "Remove"}
+                        Remove
                       </Button>
                     )}
+                    <ConfirmActionDialog
+                      open={confirmingPhoto}
+                      onOpenChange={setConfirmingPhoto}
+                      title="Remove the photo?"
+                      description="It comes off the list for everyone."
+                      confirmLabel="Remove photo"
+                      working={removingPhoto}
+                      onConfirm={async () => {
+                        setRemovingPhoto(true);
+                        await savePhoto(null);
+                        setRemovingPhoto(false);
+                        setConfirmingPhoto(false);
+                      }}
+                    />
                   </div>
                   {photoError && <p className="text-xs text-error-primary">{photoError}</p>}
                 </div>

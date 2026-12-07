@@ -331,7 +331,7 @@ export function ListManageView({
     <div className="container mx-auto px-4 py-8">
 
       <RegistryTabs
-        totalItems={totalItems + allFunds.length}
+        totalItems={totalItems}
         purchaseCount={allPurchases.length}
         suggestionCount={pendingSuggestionCount}
         itemsContent={

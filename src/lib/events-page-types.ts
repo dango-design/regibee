@@ -236,6 +236,8 @@ export interface EventFormData {
   exchange: GiftExchange | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. Missing from older servers. */
   hasSignup?: boolean;
+  /** How many guests answered each RSVP question, by question id. Missing from older servers. */
+  answerCounts?: Record<string, number>;
 }
 
 export interface PlanPickerData {

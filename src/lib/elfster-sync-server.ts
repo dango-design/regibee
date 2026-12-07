@@ -2,14 +2,23 @@
 // has the rules). The extension's routes call these after checking that the
 // person manages the list. The tables (20261128070237_elfster_sync.sql) have
 // no access rules for any API role, so only this file reads or writes them,
-// with the service-role client.
+// with the service-role client. New items from new wishes are the exception:
+// they're added with the manager's own session.
 //
 // What's been given on Elfster is for guests only. Nothing here returns it.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { importItemKey } from "@/lib/extension";
+import { importItemKey, type WishlistSyncResponse } from "@/lib/extension";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
-import { ELFSTER_SYNC_EVERY_MS, planWishlistSync, type ImportItem, type SyncListItem } from "@/lib/wishlist-import";
+import {
+  ELFSTER_SYNC_EVERY_MS,
+  planNewWishes,
+  planWishlistSync,
+  type ImportItem,
+  type SyncListItem,
+} from "@/lib/wishlist-import";
+import { insertImportItems } from "@/lib/wishlist-import-server";
 
 // The rule for how a guest sees an item has no imports, so its tests can run it.
 export { withElfsterGifts } from "@/lib/wishlist-import";
@@ -50,16 +59,31 @@ export async function elfsterSyncsDue(registryId: string, userId: string): Promi
 /**
  * Starts keeping the list in sync with the wishlist, if it wasn't already,
  * and saves which item each wish is and how many have been given on Elfster.
- * Returns the items whose wish is no longer on the wishlist, so the
- * manager can decide what to do with them.
+ * Then adds the wishes the list hasn't seen before (planNewWishes), with
+ * `client`, the manager's own session, so the items record who added them.
+ * The first sync of a link only records the wishes as seen: the owner just
+ * picked from them.
+ *
+ * Returns the items it added, and the items whose wish is no longer on the
+ * wishlist, so the manager can decide what to do with them.
  */
 export async function syncWishlist(
+  client: SupabaseClient,
   registryId: string,
   wishlistId: string,
   userId: string,
   wishes: ImportItem[],
-): Promise<{ gone: { id: string; title: string }[] }> {
+): Promise<WishlistSyncResponse> {
   const now = new Date().toISOString();
+  const { data: link, error: linkReadError } = await supabaseAdmin
+    .from("elfster_wishlists")
+    .select("adds_new_wishes")
+    .eq("registry_id", registryId)
+    .eq("wishlist_id", wishlistId)
+    .maybeSingle();
+  if (linkReadError) throw new Error(`Couldn't read the Elfster sync: ${linkReadError.message}`);
+  const addsNew = link?.adds_new_wishes === true;
+
   const { error: linkError } = await supabaseAdmin
     .from("elfster_wishlists")
     .upsert({ registry_id: registryId, wishlist_id: wishlistId, linked_by: userId, synced_at: now }, {
@@ -92,9 +116,28 @@ export async function syncWishlist(
     importItemKey,
   );
 
-  if (plan.matched.length > 0) {
+  const { data: seenRows, error: seenError } = addsNew
+    ? await supabaseAdmin
+        .from("elfster_seen_wishes")
+        .select("wish_id")
+        .eq("registry_id", registryId)
+        .eq("wishlist_id", wishlistId)
+    : { data: [], error: null };
+  if (seenError) throw new Error(`Couldn't read the Elfster wishes: ${seenError.message}`);
+  const newWishes = planNewWishes(
+    wishes,
+    plan,
+    listItems,
+    new Set((seenRows ?? []).map((row) => row.wish_id as string)),
+    importItemKey,
+  );
+
+  const added = addsNew ? await addNewWishes(client, registryId, wishlistId, newWishes.add, now) : [];
+
+  const matched = [...plan.matched, ...added.map((a) => ({ itemId: a.id, wishId: a.wishId, given: a.given }))];
+  if (matched.length > 0) {
     const { error } = await supabaseAdmin.from("elfster_wishes").upsert(
-      plan.matched.map((m) => ({
+      matched.map((m) => ({
         item_id: m.itemId,
         wishlist_id: wishlistId,
         wish_id: m.wishId,
@@ -106,7 +149,84 @@ export async function syncWishlist(
     if (error) throw new Error(`Couldn't save the Elfster wishes: ${error.message}`);
   }
 
-  return { gone: plan.gone.map((item) => ({ id: item.id, title: item.title })) };
+  // Every wish on the wishlist now has been seen, so no later sync adds it.
+  await markSeen(registryId, wishlistId, newWishes.seen, now);
+  if (!addsNew) {
+    const { error } = await supabaseAdmin
+      .from("elfster_wishlists")
+      .update({ adds_new_wishes: true })
+      .eq("registry_id", registryId)
+      .eq("wishlist_id", wishlistId);
+    if (error) throw new Error(`Couldn't save the Elfster sync: ${error.message}`);
+  }
+
+  return {
+    gone: plan.gone.map((item) => ({ id: item.id, title: item.title })),
+    added: added.map((a) => ({ id: a.id, title: a.title, key: a.key })),
+  };
+}
+
+async function markSeen(registryId: string, wishlistId: string, wishIds: string[], now: string) {
+  if (wishIds.length === 0) return;
+  const { error } = await supabaseAdmin
+    .from("elfster_seen_wishes")
+    .upsert(
+      wishIds.map((wishId) => ({ registry_id: registryId, wishlist_id: wishlistId, wish_id: wishId, seen_at: now })),
+      { onConflict: "registry_id,wishlist_id,wish_id", ignoreDuplicates: true },
+    );
+  if (error) throw new Error(`Couldn't save the Elfster wishes: ${error.message}`);
+}
+
+/**
+ * Adds the new wishes as items. Each wish is claimed first, by recording it
+ * as seen, so two syncs running at once (the popup and the list's page) add
+ * it only once. If the items can't be added, the claims are taken back, so
+ * the next sync tries again.
+ */
+async function addNewWishes(
+  client: SupabaseClient,
+  registryId: string,
+  wishlistId: string,
+  wishes: (ImportItem & { wishId: string })[],
+  now: string,
+): Promise<{ id: string; title: string; key: string; wishId: string; given: number }[]> {
+  if (wishes.length === 0) return [];
+  const { data: claimed, error: claimError } = await supabaseAdmin
+    .from("elfster_seen_wishes")
+    .upsert(
+      wishes.map((w) => ({ registry_id: registryId, wishlist_id: wishlistId, wish_id: w.wishId, seen_at: now })),
+      { onConflict: "registry_id,wishlist_id,wish_id", ignoreDuplicates: true },
+    )
+    .select("wish_id");
+  if (claimError) throw new Error(`Couldn't save the Elfster wishes: ${claimError.message}`);
+  const ours = new Set((claimed ?? []).map((row) => row.wish_id as string));
+  const toAdd = wishes.filter((w) => ours.has(w.wishId));
+  if (toAdd.length === 0) return [];
+
+  let inserted;
+  try {
+    inserted = await insertImportItems(client, registryId, toAdd);
+  } catch (err) {
+    await supabaseAdmin
+      .from("elfster_seen_wishes")
+      .delete()
+      .eq("registry_id", registryId)
+      .eq("wishlist_id", wishlistId)
+      .in(
+        "wish_id",
+        toAdd.map((w) => w.wishId),
+      );
+    throw err;
+  }
+
+  // Match each new item to its wish by link or name: they're unique among the new wishes.
+  const byKey = new Map(toAdd.map((w) => [importItemKey(w), w]));
+  return inserted.flatMap((row) => {
+    const key = importItemKey({ url: row.external_url, title: row.title });
+    const wish = key ? byKey.get(key) : undefined;
+    if (!key || !wish) return [];
+    return [{ id: row.id, title: row.title, key, wishId: wish.wishId, given: Math.max(wish.given, wish.received) }];
+  });
 }
 
 /**

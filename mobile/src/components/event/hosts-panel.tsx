@@ -189,7 +189,16 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
                     label: "Cancel invitation",
                     icon: "close",
                     destructive: true,
-                    onPress: () => attempt(() => run("events.revokeCoHostInvite", event.id, pending.id)),
+                    // Asks first. Cancelling deletes the invitation, so its link stops working.
+                    onPress: () =>
+                      Alert.alert("Cancel this invitation?", "The link in it stops working.", [
+                        { text: "Keep it", style: "cancel" },
+                        {
+                          text: "Cancel invitation",
+                          style: "destructive",
+                          onPress: () => attempt(() => run("events.revokeCoHostInvite", event.id, pending.id)),
+                        },
+                      ]),
                   },
                 ]}
               />

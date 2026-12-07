@@ -116,8 +116,8 @@ function WordChoice({
 
 /**
  * The photo, first in the designer: a button to add one, or the photo with
- * Change and Remove. Where it goes (on top, behind it all or in a frame) is
- * picked under it, in the Cover row.
+ * Change and Remove. Remove asks first, right there. Where it goes (on top,
+ * behind it all or in a frame) is picked under it, in the Cover row.
  */
 function PhotoSlot({
   picture,
@@ -130,6 +130,7 @@ function PhotoSlot({
   onDrop: (file: File | undefined) => void;
   onRemove: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   if (!picture) {
     return (
       <button
@@ -157,17 +158,41 @@ function PhotoSlot({
       {/* eslint-disable-next-line @next/next/no-img-element -- a local preview or an uploaded picture */}
       <img src={picture} alt="Your photo" className="h-16 w-auto max-w-24 shrink-0 rounded-lg object-cover ring-1 ring-black/5" />
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-sm text-secondary">Your photo</p>
-        <div className="flex gap-3">
-          <button type="button" onClick={onAdd} className={link}>
-            <ImagePlus aria-hidden="true" className="size-4" />
-            Change
-          </button>
-          <button type="button" onClick={onRemove} className={cx(link, "text-tertiary")}>
-            <Trash2 aria-hidden="true" className="size-4" />
-            Remove
-          </button>
-        </div>
+        {confirming ? (
+          <>
+            <p className="text-sm text-primary">Remove the photo?</p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirming(false);
+                  onRemove();
+                }}
+                className={cx(link, "text-error-primary")}
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+                Remove
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} className={cx(link, "text-tertiary")}>
+                Keep it
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-secondary">Your photo</p>
+            <div className="flex gap-3">
+              <button type="button" onClick={onAdd} className={link}>
+                <ImagePlus aria-hidden="true" className="size-4" />
+                Change
+              </button>
+              <button type="button" onClick={() => setConfirming(true)} className={cx(link, "text-tertiary")}>
+                <Trash2 aria-hidden="true" className="size-4" />
+                Remove
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

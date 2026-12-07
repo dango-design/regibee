@@ -5,7 +5,7 @@
 
 import { Image } from "expo-image";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 
 import { copyFor } from "@shared/registry-copy";
 
@@ -108,7 +108,16 @@ function Details({ detail }: { detail: RegistryDetail }) {
                 title="Remove"
                 size="small"
                 variant="ghost"
-                onPress={() => savePhoto.mutate(null, { onError: (e) => setPhotoError(errorMessage(e)) })}
+                onPress={() =>
+                  Alert.alert("Remove the photo?", "It comes off the list for everyone.", [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Remove photo",
+                      style: "destructive",
+                      onPress: () => savePhoto.mutate(null, { onError: (e) => setPhotoError(errorMessage(e)) }),
+                    },
+                  ])
+                }
               />
             ) : null}
           </View>

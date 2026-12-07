@@ -14,7 +14,7 @@ import {
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
-import { defaultQuestions } from "@/lib/rsvp-questions";
+import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
 const ok = fn(async () => ({ error: null }));
@@ -348,22 +348,47 @@ export const WithSignups: Story = {
   },
 };
 
-/** A wedding's questions: meal counts for everyone going, and each guest's answers. */
+// A wedding's questions, with a short answer of the host's own, and answers
+// from two guests going and one maybe.
+const weddingQuestions = [
+  ...defaultQuestions(["plus_ones", "meal", "diet"]),
+  { ...newQuestion("text", "song"), label: "Song request" },
+];
+const answeredGuests = sampleGuests.map((g) =>
+  g.id === "g1"
+    ? { ...g, answers: { meal: ["Chicken", "Vegetarian"], plus_ones: ["Galinda"], diet: [[], ["No shellfish"]], song: "Dancing Queen" } }
+    : g.id === "g2"
+      ? { ...g, answers: { meal: ["Fish"], song: "September" } }
+      : g.id === "g5"
+        ? { ...g, answers: { meal: ["Fish"], diet: [["Gluten-free"]], song: "dancing queen" } }
+        : g,
+);
+
+/**
+ * Responses, by question: how many of the guests going gave each answer.
+ * Clicking an answer lists who gave it.
+ */
 export const WithAnswers: Story = {
-  args: {
-    maxPartySize: 2,
-    questions: defaultQuestions(["plus_ones", "meal", "diet"]),
-    guests: sampleGuests.map((g) =>
-      g.id === "g1"
-        ? { ...g, answers: { meal: ["Chicken", "Vegetarian"], plus_ones: ["Galinda"], diet: "No shellfish" } }
-        : g.id === "g5"
-          ? { ...g, answers: { meal: ["Fish"] } }
-          : g,
-    ),
-  },
+  args: { maxPartySize: 2, questions: weddingQuestions, guests: answeredGuests },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText("Chicken: 1 · Fish: 1 · Vegetarian: 1")).toBeVisible();
+    const responses = within(within(canvasElement).getByRole("region", { name: "Responses" }));
+    await expect(responses.getByText("3 of 3 people answered")).toBeVisible();
+    // Meal choice comes first. Dietary needs has a Vegetarian choice too.
+    await userEvent.click(responses.getAllByRole("button", { name: /^Vegetarian/ })[0]);
+    await expect(responses.getByRole("button", { name: "Galinda · Glinda Upland" })).toBeVisible();
+  },
+};
+
+/** Responses, by guest: each guest's answers side by side, with the maybes counted too. */
+export const AnswersByGuest: Story = {
+  args: { maxPartySize: 2, questions: weddingQuestions, guests: answeredGuests },
+  play: async ({ canvasElement }) => {
+    const responses = within(within(canvasElement).getByRole("region", { name: "Responses" }));
+    await userEvent.click(responses.getByRole("radio", { name: "By guest" }));
+    await userEvent.click(responses.getByRole("button", { name: /Whose answers$/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Going and maybe" }));
+    await expect(responses.getByRole("rowheader", { name: /Elphaba Thropp/ })).toBeVisible();
+    await expect(responses.getByRole("cell", { name: "September" })).toBeVisible();
   },
 };
 

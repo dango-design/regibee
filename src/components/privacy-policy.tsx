@@ -553,8 +553,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 Elfster: their names, prices, pictures, quantities, notes and the links to their shops. It compares
                 them with your Regibee registry and adds the ones you pick. If you keep a list in sync with the
                 wishlist, it also reads how many of each item have been bought or received on Elfster, and sends
-                those counts to Regibee each time you open the wishlist there. Regibee uses them only to show
-                those items as taken to your guests, and never shows them to you.
+                the wishlist and those counts to Regibee each time you open the wishlist there. Regibee adds
+                items that are new on the wishlist to your list. It uses the counts only to show those items as
+                taken to your guests, and never shows them to you.
               </li>
               <li>
                 <strong className="font-semibold text-primary">A Babylist registry, when you ask.</strong> When you

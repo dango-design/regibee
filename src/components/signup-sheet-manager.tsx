@@ -186,14 +186,8 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
     if (await run(() => actions.updateSheet(eventId, { title, note }))) setEditingSheet(false);
   };
 
-  // A row with nobody signed up goes on one click. Anything else asks first.
-  const removeRow = async (row: HostSignupRow) => {
-    if (row.claims.length > 0) {
-      ask({ kind: "row", row });
-      return;
-    }
-    await run(() => actions.removeRow(eventId, row.id));
-  };
+  // Removing a row always asks first. The dialog says who signed up for it.
+  const removeRow = (row: HostSignupRow) => ask({ kind: "row", row });
 
   const claimed = rows.reduce((sum, row) => sum + row.claims.length, 0);
   const dialog = !asking
@@ -211,7 +205,9 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
       : asking.kind === "row"
         ? {
             title: `Remove "${rowName(asking.row)}"?`,
-            description: `${asking.row.claims.map((c) => c.name).join(", ")} signed up for it. They aren't told.`,
+            description: asking.row.claims.length
+              ? `${asking.row.claims.map((c) => c.name).join(", ")} signed up for it. They aren't told.`
+              : "It comes off the sign-up sheet.",
             confirmLabel: "Remove row",
             work: () => actions.removeRow(eventId, asking.row.id),
             success: undefined,
