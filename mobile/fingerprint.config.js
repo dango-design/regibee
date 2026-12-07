@@ -15,6 +15,14 @@
 //   Android only. So an iPhone build keeps the reader it was built with for
 //   Safari shares until the next native change. Pasted links and shares from
 //   other apps use the app's own copy of the reader, which updates over the air.
+// - Whether google-services.json (Firebase's config for Android push) is in
+//   mobile/. It isn't in the repo: EAS builds copy it in, and the GitHub runner
+//   that publishes updates doesn't have it. If the fingerprint counted it, no
+//   update would ever match a build. So the fingerprint leaves the file out and
+//   always counts the app config as naming it, whether it's there or not.
+//   Builds made before Firebase was set up have a different fingerprint, so
+//   updates don't reach them. A change to the file's contents needs a new
+//   build by hand, since it doesn't change the fingerprint.
 //
 // Expo's default skips stay. To check that a change doesn't touch the native
 // code, compare `npx expo-updates fingerprint:generate --platform android`
@@ -23,32 +31,39 @@
 const { DEFAULT_SOURCE_SKIPS, SourceSkips } = require("expo/fingerprint");
 
 const READER_PLACEHOLDER = "product reader: left out of the fingerprint (fingerprint.config.js)";
+const GOOGLE_SERVICES_FILE = "./google-services.json";
 
-/** The app config without the product reader, as the fingerprint hashes it. */
-function withoutProductReader(contents) {
+/**
+ * The app config as the fingerprint hashes it: without the product reader, and
+ * always naming google-services.json.
+ */
+function forFingerprint(contents) {
   let config;
   try {
     config = JSON.parse(contents);
   } catch {
     return contents;
   }
-  let changed = false;
   for (const plugin of config.plugins ?? []) {
     if (Array.isArray(plugin) && plugin[0] === "expo-share-intent" && plugin[1]?.preprocessorInjectJS) {
       plugin[1].preprocessorInjectJS = READER_PLACEHOLDER;
-      changed = true;
     }
   }
-  return changed ? JSON.stringify(config) : contents;
+  if (config.android) {
+    // Deleted first, so the key lands in the same place either way.
+    delete config.android.googleServicesFile;
+    config.android.googleServicesFile = GOOGLE_SERVICES_FILE;
+  }
+  return JSON.stringify(config);
 }
 
 /** @type {import('expo/fingerprint').Config} */
 module.exports = {
   sourceSkips: DEFAULT_SOURCE_SKIPS | SourceSkips.ExpoConfigExtraSection,
-  ignorePaths: ["scripts/build-info.js"],
+  ignorePaths: ["scripts/build-info.js", "google-services.json"],
   fileHookTransform(source, chunk) {
     if (source.type === "contents" && source.id === "expoConfig" && typeof chunk === "string") {
-      return withoutProductReader(chunk);
+      return forFingerprint(chunk);
     }
     return chunk;
   },
