@@ -56,6 +56,11 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
+    size: "small",
+    title: "Change your account's email address on your Account page",
+  },
+  {
+    date: "2026-12-07",
     size: "big",
     icon: "event",
     title: "See your guests' answers at a glance",
@@ -101,11 +106,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-06",
     size: "small",
     title: "Guests can ask you to fix their email. You approve it on the guest list.",
-  },
-  {
-    date: "2026-12-06",
-    size: "small",
-    title: "Change your account's email address on your Account page",
   },
   {
     date: "2026-12-06",
