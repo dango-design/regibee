@@ -227,6 +227,8 @@ test("guests and hosts react to comments with an emoji, their own included, and 
   }).toPass();
   await hostComments.getByRole("button", { name: "React with 🎉" }).click();
   await expect(hostComments.getByRole("button", { name: "You reacted with 🎉" })).toBeVisible();
+  // The chip shows before the server saves it. Closing the page too soon cuts the save off.
+  await expect.poll(async () => (await reactionsOn()).data?.map((r) => r.name).sort()).toEqual(["Cy", "Hal Host"]);
   await hostPage.context().close();
 
   // Ann sees both on her own comment, and joins in on the party popper.
