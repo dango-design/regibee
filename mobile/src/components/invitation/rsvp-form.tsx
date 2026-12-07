@@ -59,6 +59,7 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { useSectionColors } from "./colors";
 import { WishlistStep } from "./wishlist-step";
+import { GuestIdentity } from "./guest-identity";
 import { useSectionBox } from "./section-surface";
 
 type Answer = "yes" | "maybe" | "no";
@@ -218,7 +219,16 @@ export function SaveTheDateCard() {
  * `onNewToken` gets the guest's own token after someone on the plain event
  * link RSVPs, so the screen can switch to their own link.
  */
-export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNewToken: (token: string) => void }) {
+export function RsvpForm({
+  page,
+  onNewToken,
+  onNotYou,
+}: {
+  page: InvitationPageData;
+  onNewToken: (token: string) => void;
+  /** "Not you?" on a guest's own link: opens the event's plain link. */
+  onNotYou: () => void;
+}) {
   const theme = useTheme();
   const mint = useSectionColors("mintSoft");
   const sunshine = useSectionColors("sunshineSoft");
@@ -691,6 +701,8 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         </Text>
       ) : null}
 
+      {/* On their own link, the guest's name and email show locked. */}
+      {guest ? <GuestIdentity slug={page.slug} token={token} guest={guest} onNotYou={onNotYou} /> : null}
       {!guest ? (
         <>
           <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" maxLength={100} />

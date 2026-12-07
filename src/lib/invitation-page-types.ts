@@ -85,6 +85,15 @@ export interface InvitationSignup {
 export interface RsvpGuest {
   name: string;
   /**
+   * The email the host has for them, shown locked on their own link. Anyone
+   * holding the link sees it. Missing from older servers.
+   */
+  email?: string | null;
+  /** The email came from their Regibee account, so they can't ask to change it (src/lib/guest-email-change.ts). */
+  emailFromAccount?: boolean;
+  /** A new email they asked for, waiting for a host. */
+  requestedEmail?: string | null;
+  /**
    * "requested" or "declined" on the link of someone who asked to join: they
    * see their request, and nothing only guests see.
    */

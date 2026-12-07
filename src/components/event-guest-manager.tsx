@@ -93,6 +93,7 @@ import { cx } from "@/lib/utils/cx";
 import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
 import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
+import { EmailChangeRequests, type EmailChangeActions } from "@/components/email-change-requests";
 import { markTextInvited } from "@/lib/actions/events";
 import { sendEventMessage } from "@/lib/actions/event-messages";
 import { MessageGuestsDialog, type SendMessageAction } from "@/components/guest-messages";
@@ -217,6 +218,8 @@ export interface EventGuestManagerProps {
   requests?: EventGuest[];
   /** Stand-ins for approving and declining requests, for stories and the demo. */
   requestActions?: Partial<JoinRequestActions>;
+  /** Stand-ins for answering guests' new emails, for stories and the demo. */
+  emailChangeActions?: Partial<EmailChangeActions>;
   maxPartySize: number;
   /** Where guests' replies to the email go: the signed-in host's address. */
   replyToEmail: string | null;
@@ -443,6 +446,7 @@ export function EventGuestManager({
   guests,
   requests = [],
   requestActions,
+  emailChangeActions,
   maxPartySize,
   replyToEmail,
   origin,
@@ -933,6 +937,8 @@ export function EventGuestManager({
         actions={requestActions}
         readOnly={readOnly}
       />
+
+      <EmailChangeRequests eventId={eventId} guests={guests} actions={emailChangeActions} readOnly={readOnly} />
 
       {/* The list */}
       <section aria-labelledby="guest-list-heading">

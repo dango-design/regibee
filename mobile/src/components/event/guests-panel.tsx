@@ -57,6 +57,7 @@ import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker
 import { InviteFollowed } from "@/components/event/invite-followed";
 import { ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
+import { EmailChangeRequests } from "@/components/event/email-change-requests";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { Button, Card, Chip, Divider, Field, haptic, Pill, Text } from "@/components/ui";
@@ -721,6 +722,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       {noticeByAdd ? null : notice}
 
       <JoinRequests data={data} viewOnly={viewOnly} />
+      <EmailChangeRequests data={data} viewOnly={viewOnly} />
 
       <View style={{ gap: spacing.md }}>
         {/* The heading keeps its line. Select is the one button beside it;
