@@ -57,6 +57,7 @@ async function openRsvp(page: Page, path: string, answer: string) {
 test("a wedding RSVP asks each person's meal and the plus-one's name, and the host sees the answers", async ({ page, browser }) => {
   const host = await createAccount("Hal Host");
   const annEmail = uniqueEmail("ann");
+  const samEmail = uniqueEmail("sam");
   const { event, guests } = await createEvent(
     host.id,
     { max_party_size: 2, rsvp_questions: WEDDING_QUESTIONS },
@@ -70,6 +71,8 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   await expect(page.getByRole("alert").filter({ hasText: 'Choose "Meal choice" for each person.' })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Name of guest 2" }).fill("Sam");
+  // Sam's own email gets copies of Ann's emails.
+  await page.getByRole("textbox", { name: "Email for Sam" }).fill(samEmail);
   await page.getByRole("group", { name: "Meal choice, for you" }).getByRole("button", { name: "Fish" }).click();
   await page.getByRole("group", { name: "Meal choice, for Sam" }).getByRole("button", { name: "Chicken" }).click();
   await page.getByLabel("Allergies or dietary needs").fill("No nuts");
@@ -79,11 +82,15 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   await expect(page.getByText("You: Fish, Sam: Chicken")).toBeVisible();
   const { data: saved } = await db.from("event_guests").select("answers, party").eq("id", guests[0].id).single();
   expect(saved?.answers).toEqual({ meal: ["Fish", "Chicken"], plus_ones: ["Sam"], diet: "No nuts" });
+  // The address isn't in the party, which pages for guests read.
   expect(saved?.party).toEqual([{ name: "Sam" }]);
+  const { data: copies } = await db.from("event_guest_emails").select("member_id, email").eq("guest_id", guests[0].id);
+  expect(copies).toEqual([{ member_id: "p0", email: samEmail }]);
 
   const confirmation = await waitForEmail(annEmail, `You're going to ${event.title}`);
   expect(confirmation.html).toContain("Your answers:");
   expect(confirmation.html).toContain("You: Fish, Sam: Chicken");
+  await waitForEmail(samEmail, `You're going to ${event.title}`);
   const notice = await waitForEmail(host.email, `Ann is going to ${event.title}`);
   expect(notice.html).toContain("Ann: Fish, Sam: Chicken");
 
@@ -94,7 +101,19 @@ test("a wedding RSVP asks each person's meal and the plus-one's name, and the ho
   await expect(hostPage.getByText("Meal choice, for everyone going")).toBeVisible();
   await expect(hostPage.getByText("Chicken: 1 · Fish: 1 · Vegetarian: 0")).toBeVisible();
   await expect(hostPage.getByText("Ann: Fish, Sam: Chicken")).toBeVisible();
+  await expect(hostPage.getByText(`Sam: ${samEmail}`)).toBeVisible();
   await hostPage.context().close();
+
+  // Ann sees Sam's email on her own link, and taking it away stops the copies.
+  await page.reload();
+  await page.getByRole("button", { name: "Change RSVP" }).click();
+  await expect(page.getByRole("textbox", { name: "Email for Sam" })).toHaveValue(samEmail);
+  await page.getByRole("textbox", { name: "Email for Sam" }).fill("");
+  await page.getByRole("button", { name: "Send RSVP" }).click();
+  await expect(page.getByRole("heading", { name: "You're going (2 people)" })).toBeVisible();
+  await expect
+    .poll(async () => (await db.from("event_guest_emails").select("id").eq("guest_id", guests[0].id)).data?.length)
+    .toBe(0);
 });
 
 test("the host adds a question of their own, and guests must answer it", async ({ page, browser }) => {

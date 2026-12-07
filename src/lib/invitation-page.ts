@@ -8,7 +8,8 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
-import { storedParty } from "./rsvp-party";
+import { partyWithEmails, storedParty } from "./rsvp-party";
+import { getPartyEmailRows } from "@/lib/family-emails-server";
 import { eventDesign, giftListsColor } from "@/lib/event-design";
 import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
@@ -161,7 +162,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
-  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost] = await Promise.all([
+  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, partyEmails] = await Promise.all([
     getEventRegistries(event.id, { withItems: true, managedByViewer, viewerId: viewer?.id }),
     getGiftExchange(event.id),
     getSignupSheet(event.id),
@@ -169,6 +170,11 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     getInvitationUpdates(event.id),
     guestRead,
     hostCheck,
+    // The addresses the guest gave the people they bring, back on their own
+    // form so they can change them (src/lib/rsvp-party.ts).
+    guestRead.then((g) =>
+      g && !isRequest(g.rsvp_status) && storedParty(g.party).length > 0 ? getPartyEmailRows(event.id, g.id) : [],
+    ),
   ]);
   // Someone who asked to join has a link of their own, but isn't a guest
   // until a host approves them: they see their request and nothing a guest
@@ -458,7 +464,10 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
             giftIdeas: linkGuest.gift_ideas,
             shippingAddress: linkGuest.shipping_address,
             answers: storedAnswers(linkGuest.answers),
-            ...(Array.isArray(linkGuest.party) ? { party: storedParty(linkGuest.party) } : {}),
+            ...(Array.isArray(linkGuest.party) ? { party: partyWithEmails(storedParty(linkGuest.party), partyEmails) } : {}),
+            // Only a guest with their own address can give the people they
+            // bring one: those get copies of the guest's emails.
+            hasEmail: Boolean(linkGuest.email),
             // A family picks who's coming (src/lib/households.ts).
             ...(household.length > 0 ? { members: household } : {}),
           }

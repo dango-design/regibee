@@ -101,10 +101,16 @@ export interface RsvpGuest {
   /** Their answers to the host's questions. */
   answers?: RsvpAnswers;
   /**
-   * The people they bring, by name (src/lib/rsvp-party.ts). Missing for an
-   * RSVP from before names were saved.
+   * The people they bring, by name (src/lib/rsvp-party.ts), each with the
+   * email address the guest gave them. Missing for an RSVP from before names
+   * were saved.
    */
   party?: PartyPerson[];
+  /**
+   * The guest has an email address of their own, so the people they bring
+   * can have one too. Missing from an older server.
+   */
+  hasEmail?: boolean;
   /**
    * A family's people, for picking who's coming (src/lib/households.ts).
    * Only on a family's own link.

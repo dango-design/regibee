@@ -197,6 +197,31 @@ export const AskingKids: Story = {
 };
 
 /**
+ * Each person the guest adds can have their own email, which gets the same
+ * emails the guest does. Only a guest with an email of their own is asked.
+ */
+export const BringingSomeoneWithEmail: Story = {
+  args: { guest: { name: "Fiyero", status: "pending", partySize: 1, note: null, hasEmail: true } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
+    // userEvent.type can lose the first keys while the new fields settle.
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Name of guest 2" }), { target: { value: "Elphaba" } });
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Email for Elphaba" }), {
+      target: { value: "Elphaba@Example.com" },
+    });
+    await expect(canvas.getByText("Anyone with an email gets the same updates you do.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await waitFor(() =>
+      expect(args.submitAction).toHaveBeenCalledWith(
+        expect.objectContaining({ partySize: 2, people: [{ name: "Elphaba", email: "elphaba@example.com" }] }),
+      ),
+    );
+  },
+};
+
+/**
  * A potluck. Going shows "I'll bring…" with each row's spots left and what
  * others are bringing. Dessert is full. Ticking a row opens a box for what
  * you're bringing.
@@ -296,7 +321,7 @@ export const ChoiceQuestions: Story = {
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({
           partySize: 2,
-          people: [{ name: "" }],
+          people: [{ name: "", email: "" }],
           answers: { ride: "Yes", diet: [["Gluten-free", "Nut allergy"], ["No shellfish"]] },
         }),
       ),
@@ -529,7 +554,7 @@ export const FamilyBringingOthers: Story = {
           partySize: 3,
           kidsCount: 0,
           going: ["m1", "m2"],
-          people: [{ name: "Glinda" }],
+          people: [{ name: "Glinda", email: "" }],
           answers: { plus_ones: ["Glinda"] },
         }),
       ),

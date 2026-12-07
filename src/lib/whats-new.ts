@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "The people guests bring can get updates too",
+    body: "When a guest adds someone to their RSVP, they can give that person's email. That person gets the same emails the guest does: the confirmation, reminders and your messages.",
+  },
+  {
     date: "2026-12-06",
     size: "big",
     icon: "event",

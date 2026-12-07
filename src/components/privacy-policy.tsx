@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 5, 2026",
+  effectiveDate: "December 7, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -390,7 +390,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 host&apos;s emails to your address bounce twice in a row, we stop sending them there, unless the host
                 chooses to keep trying. Nobody else sees this. If the host invites your family as one and adds your
                 own email address, you get a copy of each email to your family, with the family&apos;s one RSVP link,
-                and all of this applies to your address too. The rest of your family doesn&apos;t see it. Turning off images in your email app stops the image
+                and all of this applies to your address too. The rest of your family doesn&apos;t see it. When you
+                RSVP, you can give an email address for each person you bring. They then get a copy of each email
+                to you, with your RSVP link, and all of this applies to their address too. You, the host, their
+                co-hosts and our support team see those addresses, and so does anyone who opens your RSVP link,
+                since your form shows them so you can change them. If an address is already on the event&apos;s
+                guest list, we don&apos;t add it again. Saying you can&apos;t go, or taking someone off your RSVP,
+                stops their copies. Turning off images in your email app stops the image
                 from loading.
               </li>
               <li>

@@ -79,7 +79,7 @@ import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
-import { partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
+import { partyEmailCount, partyEmailsLine, partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
 import {
   answerLabel,
   answerLines,
@@ -350,7 +350,9 @@ function Stat({ label, value, detail }: { label: string; value: number; detail?:
 
 /** The people a guest brings, for the CSV: "Sam Ortiz; Leo (kid); Guest 4". */
 function partyCell(party: ReturnType<typeof storedParty>): string {
-  return party.map((p, i) => `${p.name.trim() || `Guest ${i + 2}`}${p.kid ? " (kid)" : ""}`).join("; ");
+  return party
+    .map((p, i) => `${p.name.trim() || `Guest ${i + 2}`}${p.email ? ` <${p.email}>` : ""}${p.kid ? " (kid)" : ""}`)
+    .join("; ");
 }
 
 function csvCell(value: string | number | null) {
@@ -1400,9 +1402,16 @@ function GuestRow({
         {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) && (
           <p className="text-sm text-secondary">{partyLine(storedParty(guest.party))}</p>
         )}
+        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) && (
+          <p className="text-xs break-words text-tertiary">
+            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
+          </p>
+        )}
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
-          {moreEmailsLabel(hostMembers(guest.members)) ? ` ${moreEmailsLabel(hostMembers(guest.members))}` : ""}
+          {moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))
+            ? ` ${moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))}`
+            : ""}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
           {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}

@@ -142,7 +142,7 @@ import {
   storedQuestions,
   type RsvpAnswers,
 } from "@/lib/rsvp-questions";
-import { cleanParty, partyKids, partyNames, storedParty, type PartyPerson } from "@/lib/rsvp-party";
+import { cleanParty, partyKids, partyNames, partyToSave, storedParty, type PartyPerson } from "@/lib/rsvp-party";
 import {
   notifyGiverOfWishlist,
   notifyRegistryLinked,
@@ -167,10 +167,18 @@ import {
   getFamilyEmailRows,
   rowsByGuest,
   saveFamilyEmails,
+  savePartyEmails,
   takenAddresses,
   withCopies,
 } from "@/lib/family-emails-server";
-import { addressCount, fitAddresses, memberEmailProblem, membersForHost, withoutFamilyEmail } from "@/lib/family-emails";
+import {
+  addressCount,
+  fitAddresses,
+  memberEmailProblem,
+  membersForHost,
+  partyEmailProblem,
+  withoutFamilyEmail,
+} from "@/lib/family-emails";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
@@ -1406,6 +1414,14 @@ export async function setGuestRsvp(
     .select("id");
   if (error) return { error: "The RSVP wasn't saved. Try again." };
   if (!saved || saved.length === 0) return { error: "Approve or decline this request instead." };
+  // The people still in the party keep their own addresses; the rest lose them.
+  await savePartyEmails({
+    eventId,
+    guestId,
+    guestEmail: null,
+    party: status === "yes" || status === "maybe" ? party : [],
+    keep: true,
+  });
   // Someone who isn't coming isn't bringing anything: free their spots.
   if (status === "no") await releaseSignups(eventId, guestId);
   // A host can set "yes" over the limit. Anything else may open a spot.
@@ -1518,7 +1534,7 @@ async function submitJoinRequest(
     requested_status: answer,
     party_size: request.partySize,
     kids_count: request.kidsCount,
-    party: request.party && request.party.length > 0 ? request.party : null,
+    party: request.party && request.party.length > 0 ? partyToSave(request.party) : null,
     rsvp_note: request.note,
     answers: request.answers,
     responded_at: new Date().toISOString(),
@@ -1825,8 +1841,13 @@ export interface RsvpInput {
    * family's people going (src/lib/rsvp-party.ts). When sent, it sets the
    * party size and the kids. Older app builds leave it out and send only
    * partySize and kidsCount.
+   *
+   * Each person can have their own `email`, which then gets a copy of every
+   * email the guest gets (src/lib/rsvp-party.ts). Send "" for none. App
+   * builds from before addresses send no `email` at all, which keeps the
+   * saved ones.
    */
-  people?: { name: string; kid?: boolean }[];
+  people?: { name: string; kid?: boolean; email?: string }[];
   /** A private note to the hosts. */
   note?: string;
   /**
@@ -2011,12 +2032,12 @@ export async function submitRsvp(
   // The guest as they are now, for their party limit and the exchange rules below.
   let existing: Pick<
     EventGuest,
-    "id" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status" | "max_party_size" | "members"
+    "id" | "email" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status" | "max_party_size" | "members"
   > | null = null;
   if (input.token) {
     const { data } = await supabaseAdmin
       .from("event_guests")
-      .select("id, in_exchange, wishlist_url, gift_ideas, rsvp_status, max_party_size, members")
+      .select("id, email, in_exchange, wishlist_url, gift_ideas, rsvp_status, max_party_size, members")
       .eq("event_id", event.id)
       .eq("token", input.token)
       .maybeSingle();
@@ -2068,7 +2089,15 @@ export async function submitRsvp(
     const baseKids = members && input.going ? goingMembers(members).filter((m) => m.kid).length : 0;
     // A family's own kids always count. The people added are kids only when the event asks.
     kidsCount = Math.min(baseKids + (event.ask_kids ? partyKids(party) : 0), partySize);
+    // Their own addresses get copies of the guest's emails, so they need the
+    // guest's own address to follow (src/lib/family-emails.ts).
+    const own = existing ? existing.email : (input.email?.trim().toLowerCase() ?? null);
+    const problem = own ? partyEmailProblem(party, own, base) : null;
+    if (problem) return { error: problem };
   }
+  // App builds from before addresses send names only: the saved addresses stay.
+  const keepPartyEmails =
+    Array.isArray(input.people) && input.people.every((p) => !p || typeof p !== "object" || !("email" in p));
   const named = members && input.going ? goingMembers(members).map((m) => m.name) : [];
   const note = input.note?.trim().slice(0, 1000) || null;
   // The public message is checked before anything is saved, and posted after.
@@ -2101,7 +2130,8 @@ export async function submitRsvp(
     responded_at: new Date().toISOString(),
     ...(members ? { members } : {}),
     // Saying no, or an older app build's totals, leaves no names to keep.
-    party: party && party.length > 0 ? party : null,
+    // Addresses never go in this column (savePartyEmails keeps them).
+    party: party && party.length > 0 ? partyToSave(party) : null,
   };
 
   // "Ask to join": someone on the plain link asks, and a host approves them.
@@ -2266,6 +2296,16 @@ export async function submitRsvp(
     guest = data;
     newGuest = true;
   }
+
+  // The people brought with their own address get copies of the guest's
+  // emails, starting with the confirmation below (src/lib/rsvp-party.ts).
+  await savePartyEmails({
+    eventId: event.id,
+    guestId: guest.id,
+    guestEmail: guest.email,
+    party: party ?? [],
+    keep: keepPartyEmails && Boolean(party),
+  });
 
   if (publicMessage) await postRsvpComment(event, guest, publicMessage, commentAnswer(savedStatus));
 
