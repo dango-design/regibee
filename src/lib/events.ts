@@ -104,8 +104,13 @@ export interface EventDetails {
   video_url?: string | null;
   /** Guests on their own link see who's coming (src/lib/event-guest-list.ts). */
   show_guest_list?: boolean;
-  /** Which answers the guest list shows: "going", "going_maybe" or "all" (src/lib/event-guest-list.ts). */
+  /**
+   * The single choice the guest list showed before guest_list_groups: "going",
+   * "going_maybe" or "all". Kept in step for older app builds (src/lib/event-guest-list.ts).
+   */
   guest_list_shows?: string | null;
+  /** The groups "Who's coming" lists (src/lib/event-guest-list.ts). Null before they existed. */
+  guest_list_groups?: string[] | null;
   /** Guests see the names only once they've answered. */
   guest_list_after_rsvp?: boolean;
   /** Guests on their own link can post comments on the invitation. */

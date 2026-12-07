@@ -39,6 +39,10 @@ test("planning an event from a registry goes step by step and saves each one", a
 
   const rsvps = page.getByRole("region", { name: /RSVPs/ });
   await rsvps.getByText("Ask how many kids are coming").click();
+  // The guest list starts on going, maybe and invited. Add can't go.
+  for (const group of ["Going", "Maybe", "Invited"]) await expect(rsvps.getByRole("checkbox", { name: group, exact: true })).toBeChecked();
+  await expect(rsvps.getByRole("checkbox", { name: "Can't go", exact: true })).not.toBeChecked();
+  await rsvps.getByText("Can't go", { exact: true }).click();
   await rsvps.getByRole("button", { name: "Done" }).click();
   // Every step closes with a summary.
   await expect(page.getByRole("button", { name: /Time and place/ })).toContainText("6 PM");
@@ -49,7 +53,9 @@ test("planning an event from a registry goes step by step and saves each one", a
   const eventId = page.url().split("/dashboard/events/")[1];
   const { data: event } = await db
     .from("events")
-    .select("owner_id, event_type, title, event_date, start_time, location_name, ask_kids, open_rsvp, remind_day_before")
+    .select(
+      "owner_id, event_type, title, event_date, start_time, location_name, ask_kids, open_rsvp, remind_day_before, guest_list_groups, guest_list_shows",
+    )
     .eq("id", eventId)
     .single();
   expect(event).toEqual({
@@ -62,6 +68,9 @@ test("planning an event from a registry goes step by step and saves each one", a
     ask_kids: true,
     open_rsvp: true,
     remind_day_before: true,
+    guest_list_groups: ["yes", "maybe", "no", "invited"],
+    // The nearest single choice, for older app builds.
+    guest_list_shows: "all",
   });
   const { data: links } = await db.from("event_registries").select("registry_id").eq("event_id", eventId);
   expect(links?.map((l) => l.registry_id)).toEqual([registry.id]);

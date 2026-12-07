@@ -8,7 +8,7 @@ import {
   MAX_COMMENTS_PER_GUEST_PER_DAY,
   RSVPS_SHOWN,
   buildFeed,
-  guestListShows,
+  guestListGroups,
   seesGuestNames,
   shownAnswers,
   type FeedRsvp,
@@ -44,6 +44,7 @@ export async function loadInvitationComments(
     | "cancelled_at"
     | "show_guest_list"
     | "guest_list_shows"
+    | "guest_list_groups"
     | "guest_list_after_rsvp"
     | "feed_rsvps"
     | "feed_times"
@@ -74,7 +75,7 @@ export async function loadInvitationComments(
       guestStatus: viewer.guestStatus ?? (viewer.guestId ? "pending" : null),
       afterRsvp: Boolean(event.guest_list_after_rsvp),
     });
-  const answers = shownAnswers(guestListShows(event));
+  const answers = shownAnswers(guestListGroups(event));
   const shown = (status: string | null | undefined): ShownAnswer | null =>
     seesNames && answers.includes(status as ShownAnswer) ? (status as ShownAnswer) : null;
   const withRsvps = seesNames && event.feed_rsvps !== false;

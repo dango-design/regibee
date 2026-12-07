@@ -1,6 +1,6 @@
 // Who's coming, on the invitation, when the host shows the guest list: the
 // website's EventGuestList (src/components/event-guest-list.tsx). It lists the
-// answers the host chose to show. Hosts and guests on their own link see
+// groups the host chose to show (going, maybe, can't go, invited). Hosts and guests on their own link see
 // names, unless the host shows them only after the guest answers. Anyone else
 // sees how many are going.
 
@@ -33,7 +33,7 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
   const box = useSectionBox();
   const theme = useTheme();
   const mint = useSectionColors("mint");
-  const { going, maybe, cantGo } = guestList;
+  const { going, maybe, cantGo, invited } = guestList;
   const counts = guestListCounts(guestList);
   return (
     <View style={[styles.box, { borderColor: theme.border }, box]}>
@@ -70,6 +70,14 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
             Can&apos;t go
           </Text>
           <NamePills entries={cantGo} fill={theme.surfaceAlt} ink={theme.textTertiary} label="Can't go" />
+        </View>
+      ) : null}
+      {invited && invited.length > 0 ? (
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+            Invited
+          </Text>
+          <NamePills entries={invited} fill={theme.surfaceAlt} ink={theme.textTertiary} label="Invited" />
         </View>
       ) : null}
       {going && going.length === 0 && (!maybe || maybe.length === 0) ? (

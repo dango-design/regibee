@@ -35,6 +35,7 @@ type SettingsEvent = Pick<
   | "video_url"
   | "show_guest_list"
   | "guest_list_shows"
+  | "guest_list_groups"
   | "guest_list_after_rsvp"
   | "allow_comments"
   | "feed_rsvps"
