@@ -442,8 +442,11 @@ export const LeavingTheDesigner: Story = {
  * the line with links.
  */
 export const EditingHostedBy: Story = {
-  parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
-  globals: { viewport: { value: "mobile1" } },
+  // On a computer, so the Save bar, which sticks to the bottom of a phone's
+  // screen, doesn't land on the field in the full-page picture. The field's
+  // phone layout is HostedByField's On Phone story.
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
   args: {
     eventId: sampleEvent.id,
     initial: { ...sampleEvent, hosted_by: "Dana, Ben & Sandra", hosts_shown: sampleShownHosts },
