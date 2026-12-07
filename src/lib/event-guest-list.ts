@@ -1,10 +1,11 @@
 // Who's coming, as the invitation shows it, and the comments under it.
 //
 // Both are the host's choice: events.show_guest_list and
-// events.allow_comments. With the guest list on, the host also picks which
-// answers it lists (guest_list_shows) and whether a guest sees the names
-// before they answer (guest_list_after_rsvp). Hosts always see the names.
-// Anyone on the plain event link sees only how many are going.
+// events.allow_comments. With the guest list on, the host also ticks which
+// groups it lists (guest_list_groups: going, maybe, can't go, and invited
+// guests who haven't replied) and whether a guest sees the names before they
+// answer (guest_list_after_rsvp). Hosts always see the names. Anyone on the
+// plain event link sees only the counts.
 //
 // Comments show to guests on their own link and to hosts. Among them, a
 // short line says who answered (feed_rsvps), for the answers the guest list
@@ -16,35 +17,103 @@
 
 // ── Who the guest list shows ─────────────────────────────────
 
-export type GuestListShows = "going" | "going_maybe" | "all";
+/**
+ * A group the guest list can list: guests going, maybe, can't go, or invited
+ * and not replied yet. "invited" counts a guest who hasn't answered only once
+ * the host sent the invitation (or marked it sent in person, by mail or by
+ * text) or the guest opened their link, so a guest the host added and hasn't
+ * invited yet never shows.
+ */
+export type GuestListGroup = "yes" | "maybe" | "no" | "invited";
 
-export const GUEST_LIST_SHOWS: { value: GuestListShows; label: string }[] = [
-  { value: "going", label: "Going" },
-  { value: "going_maybe", label: "Going and maybe" },
-  { value: "all", label: "Going, maybe and can't go" },
+export const GUEST_LIST_GROUPS: { value: GuestListGroup; label: string }[] = [
+  { value: "yes", label: "Going" },
+  { value: "maybe", label: "Maybe" },
+  { value: "no", label: "Can't go" },
+  { value: "invited", label: "Invited" },
 ];
+
+/** What a new event's guest list shows. */
+export const DEFAULT_GUEST_LIST_GROUPS: GuestListGroup[] = ["yes", "maybe", "invited"];
 
 export const GUEST_LIST_WHEN: { value: "before" | "after"; label: string }[] = [
   { value: "before", label: "Before and after they RSVP" },
   { value: "after", label: "Only after they RSVP" },
 ];
 
+/**
+ * The single choice events.guest_list_shows held before the groups. Older app
+ * builds still read and send it, so the server keeps it in step with the
+ * groups (legacyGuestListShows).
+ */
+export type GuestListShows = "going" | "going_maybe" | "all";
+
 export function isGuestListShows(value: unknown): value is GuestListShows {
   return value === "going" || value === "going_maybe" || value === "all";
 }
 
-/** Which answers the guest list shows. An event saved before the choice shows going and maybe. */
-export function guestListShows(event: { guest_list_shows?: string | null }): GuestListShows {
-  return isGuestListShows(event.guest_list_shows) ? event.guest_list_shows : "going_maybe";
+/** The groups an older single choice meant. */
+export function groupsFromShows(shows: GuestListShows): GuestListGroup[] {
+  if (shows === "going") return ["yes"];
+  if (shows === "going_maybe") return ["yes", "maybe"];
+  return ["yes", "maybe", "no"];
+}
+
+/** The nearest older single choice, for app builds that only know it. */
+export function legacyGuestListShows(groups: GuestListGroup[]): GuestListShows {
+  if (groups.includes("no")) return "all";
+  if (groups.includes("maybe")) return "going_maybe";
+  return "going";
+}
+
+/**
+ * The groups as a form sent them ("yes,maybe" or a list), in the order the
+ * guest list shows them, without repeats or unknown values. Null when none
+ * is left: the guest list always lists at least one group.
+ */
+export function cleanGuestListGroups(value: unknown): GuestListGroup[] | null {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  const wanted = new Set(raw.map((v) => String(v).trim()));
+  const groups = GUEST_LIST_GROUPS.map((g) => g.value).filter((g) => wanted.has(g));
+  return groups.length > 0 ? groups : null;
+}
+
+/**
+ * Which groups the guest list shows. An event saved before the groups uses
+ * its single choice, and one saved before that shows going and maybe.
+ */
+export function guestListGroups(event: {
+  guest_list_groups?: readonly string[] | null;
+  guest_list_shows?: string | null;
+}): GuestListGroup[] {
+  const groups = cleanGuestListGroups(event.guest_list_groups);
+  if (groups) return groups;
+  return groupsFromShows(isGuestListShows(event.guest_list_shows) ? event.guest_list_shows : "going_maybe");
+}
+
+/** "Going, maybe and invited", for the host's settings. */
+export function guestListGroupsLabel(groups: GuestListGroup[]): string {
+  const words = GUEST_LIST_GROUPS.filter((g) => groups.includes(g.value)).map((g, i) =>
+    i === 0 ? g.label : g.label.toLowerCase(),
+  );
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
 export type ShownAnswer = "yes" | "maybe" | "no";
 
-/** The answers the guest list names, for the host's choice. */
-export function shownAnswers(shows: GuestListShows): ShownAnswer[] {
-  if (shows === "going") return ["yes"];
-  if (shows === "going_maybe") return ["yes", "maybe"];
-  return ["yes", "maybe", "no"];
+/** The answers the guest list names, for the host's groups. Invited guests haven't answered, so they're not one. */
+export function shownAnswers(groups: GuestListGroup[]): ShownAnswer[] {
+  return groups.filter((g): g is ShownAnswer => g !== "invited");
+}
+
+/** Whether a guest who hasn't answered has the invitation: it was sent, or they opened their link. */
+export function isInvitedGuest(guest: {
+  rsvp_status: string;
+  invited_at?: string | null;
+  first_opened_at?: string | null;
+}): boolean {
+  return guest.rsvp_status === "pending" && Boolean(guest.invited_at || guest.first_opened_at);
 }
 
 /**
@@ -69,11 +138,12 @@ export function seesGuestNames(viewer: {
 /** "Going and maybe, only after they RSVP", for the host's settings. "Off" when the guest list is off. */
 export function guestListSummary(event: {
   show_guest_list?: boolean;
+  guest_list_groups?: readonly string[] | null;
   guest_list_shows?: string | null;
   guest_list_after_rsvp?: boolean;
 }): string {
   if (!event.show_guest_list) return "Off";
-  const shows = GUEST_LIST_SHOWS.find((choice) => choice.value === guestListShows(event))!.label;
+  const shows = guestListGroupsLabel(guestListGroups(event));
   return event.guest_list_after_rsvp ? `${shows}, after they RSVP` : shows;
 }
 
@@ -115,13 +185,28 @@ export interface InvitationGuestList {
   maybeCount?: number;
   /** How many guests can't go, when the host shows them. */
   cantGoCount?: number;
+  /**
+   * Invited guests who haven't replied, when the host shows them. Null when
+   * the viewer sees only counts. Older app builds don't show these.
+   */
+  invited?: GuestListEntry[] | null;
+  /** How many invited guests haven't replied, when the host shows them. */
+  invitedCount?: number;
   /** People on the waitlist, counting each party, when the event has a limit. */
   waitlistCount: number;
   /** The names show once this guest answers. */
   afterRsvp?: boolean;
 }
 
-type ListGuest = { id: string; name: string; rsvp_status: string; party_size: number };
+type ListGuest = {
+  id: string;
+  name: string;
+  rsvp_status: string;
+  party_size: number;
+  /** For the invited group (isInvitedGuest). */
+  invited_at?: string | null;
+  first_opened_at?: string | null;
+};
 
 /** The guest list to show, from the guests' answers. `you` is the viewer's own guest id. */
 export function invitationGuestList(
@@ -129,14 +214,13 @@ export function invitationGuestList(
   opts: {
     you: string | null;
     showNames: boolean;
-    /** Which answers to list. Going and maybe when left out. */
-    shows?: GuestListShows;
+    /** Which groups to list. The default when left out. */
+    groups?: GuestListGroup[];
     /** The viewer would see names once they answer. */
     afterRsvp?: boolean;
   },
 ): InvitationGuestList {
-  const shows = opts.shows ?? "going_maybe";
-  const answers = shownAnswers(shows);
+  const groups = opts.groups ?? DEFAULT_GUEST_LIST_GROUPS;
   const entry = (g: ListGuest): GuestListEntry => ({
     name: g.name,
     extra: Math.max(g.party_size - 1, 0),
@@ -148,14 +232,17 @@ export function invitationGuestList(
   const going = guests.filter((g) => g.rsvp_status === "yes");
   const maybe = guests.filter((g) => g.rsvp_status === "maybe");
   const cantGo = guests.filter((g) => g.rsvp_status === "no");
+  // The viewer on their own link has the invitation, even before their first open is saved.
+  const invited = guests.filter((g) => isInvitedGuest(g) || (g.id === opts.you && g.rsvp_status === "pending"));
   const waiting = guests.filter((g) => g.rsvp_status === "waitlist");
   const count = (list: ListGuest[]) => list.reduce((sum, g) => sum + Math.max(g.party_size, 1), 0);
   return {
     goingCount: count(going),
     going: names(going),
-    maybe: answers.includes("maybe") ? names(maybe) : null,
-    ...(answers.includes("maybe") && { maybeCount: count(maybe) }),
-    ...(answers.includes("no") && { cantGo: names(cantGo), cantGoCount: cantGo.length }),
+    maybe: groups.includes("maybe") ? names(maybe) : null,
+    ...(groups.includes("maybe") && { maybeCount: count(maybe) }),
+    ...(groups.includes("no") && { cantGo: names(cantGo), cantGoCount: cantGo.length }),
+    ...(groups.includes("invited") && { invited: names(invited), invitedCount: invited.length }),
     waitlistCount: count(waiting),
     ...(opts.afterRsvp && !opts.showNames && { afterRsvp: true }),
   };
@@ -167,7 +254,7 @@ export function guestListName(entry: Pick<GuestListEntry, "name" | "extra" | "is
   return entry.extra > 0 ? `${name} +${entry.extra}` : name;
 }
 
-/** "4 going · 2 maybe · 1 can't go · 2 on the waitlist", under the guest list's heading. */
+/** "4 going · 2 maybe · 1 can't go · 3 invited · 2 on the waitlist", under the guest list's heading. */
 export function guestListCounts(list: InvitationGuestList): string {
   // Older loaders sent no maybeCount, only the names.
   const maybe = list.maybeCount ?? list.maybe?.length ?? 0;
@@ -175,6 +262,7 @@ export function guestListCounts(list: InvitationGuestList): string {
     `${list.goingCount} going`,
     maybe > 0 ? `${maybe} maybe` : null,
     list.cantGoCount ? `${list.cantGoCount} can't go` : null,
+    list.invitedCount ? `${list.invitedCount} invited` : null,
     list.waitlistCount > 0 ? `${list.waitlistCount} on the waitlist` : null,
   ]
     .filter(Boolean)

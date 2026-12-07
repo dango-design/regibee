@@ -359,7 +359,7 @@ const openDesigner = async (canvasElement: HTMLElement) => {
 /**
  * The invitation designer fills the screen: the controls on the left, and on
  * the right the invitation as guests see it on a phone, with a sample guest.
- * It opens on the looks, with the photo first. "Change anything" lists the
+ * It opens on the designs, with the photo first. "Change anything" lists the
  * invitation's parts, and the preview outlines the one that's open.
  */
 export const DesigningTheInvitation: Story = {

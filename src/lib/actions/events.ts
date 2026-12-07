@@ -78,7 +78,14 @@ import {
 import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
-import { cleanComment, commentAnswer, isGuestListShows } from "@/lib/event-guest-list";
+import {
+  cleanComment,
+  cleanGuestListGroups,
+  commentAnswer,
+  groupsFromShows,
+  isGuestListShows,
+  legacyGuestListShows,
+} from "@/lib/event-guest-list";
 import { postRsvpComment } from "@/lib/event-comments-server";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
@@ -320,7 +327,13 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
   const allowComments = flag("allowComments");
   // Who the guest list shows and what the comments show
   // (src/lib/event-guest-list.ts). Older app builds don't send these, which
-  // keeps what's saved.
+  // keeps what's saved. The groups come as "yes,maybe,invited". An older
+  // build sends only the single choice, guestListShows, which createEvent
+  // and updateEvent turn into groups (guestListColumns). The single choice
+  // is kept in step with the groups, for older builds' forms.
+  const rawGroups = formData.get("guestListGroups");
+  const groups = rawGroups === null ? undefined : cleanGuestListGroups(String(rawGroups));
+  if (groups === null) return { error: "Pick at least one group for the guest list to show." };
   const rawShows = formData.get("guestListShows");
   const guestListAfterRsvp = flag("guestListAfterRsvp");
   const feedRsvps = flag("feedRsvps");
@@ -373,7 +386,9 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(closeAtRsvpBy !== undefined && { close_at_rsvp_by: closeAtRsvpBy }),
       ...(showGuestList !== undefined && { show_guest_list: showGuestList }),
       ...(allowComments !== undefined && { allow_comments: allowComments }),
-      ...(isGuestListShows(rawShows) && { guest_list_shows: rawShows }),
+      ...(groups
+        ? { guest_list_groups: groups, guest_list_shows: legacyGuestListShows(groups) }
+        : isGuestListShows(rawShows) && { guest_list_shows: rawShows }),
       ...(guestListAfterRsvp !== undefined && { guest_list_after_rsvp: guestListAfterRsvp }),
       ...(feedRsvps !== undefined && { feed_rsvps: feedRsvps }),
       ...(feedTimes !== undefined && { feed_times: feedTimes }),
@@ -382,6 +397,20 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(rawDesign !== null && { design: readEventDesign(String(rawDesign)) }),
     },
   };
+}
+
+/**
+ * The guest list's groups when an older app build saves the form. It sends
+ * only the single choice (guest_list_shows) and shows the nearest one to the
+ * saved groups, so a saved event keeps its groups unless the build changed
+ * the choice. A new event left on the build's default gets the database's
+ * default groups.
+ */
+function olderBuildGroups(fields: EventFields, saved: Pick<EventDetails, "guest_list_shows"> | null): Partial<EventFields> {
+  const shows = fields.guest_list_shows;
+  if (fields.guest_list_groups !== undefined || !isGuestListShows(shows)) return {};
+  if (saved ? saved.guest_list_shows === shows : shows === "going_maybe") return {};
+  return { guest_list_groups: groupsFromShows(shows) };
 }
 
 type ExchangeForm =
@@ -692,6 +721,7 @@ export async function createEvent(formData: FormData): Promise<Result<{ id: stri
     .from("events")
     .insert({
       ...form.fields,
+      ...olderBuildGroups(form.fields, null),
       rsvp_questions: questions,
       owner_id: user.id,
       slug: generateEventSlug(form.fields.title),
@@ -742,7 +772,7 @@ export async function updateEvent(
   const links = await readRegistryLinks(formData, access.user.id, linked);
   if ("error" in links) return { error: links.error };
 
-  const changes: Record<string, unknown> = { ...form.fields };
+  const changes: Record<string, unknown> = { ...form.fields, ...olderBuildGroups(form.fields, access.event) };
   // An older app build doesn't send the place id. If it changed the place,
   // the saved id points at the old one, so drop it.
   if (
@@ -3048,6 +3078,8 @@ async function copyEventForNextYear(
       ...(old.design && { design: old.design }),
       // Sent only when not the default, so a copy still works before the migration runs.
       ...(old.guest_list_shows && old.guest_list_shows !== "going_maybe" && { guest_list_shows: old.guest_list_shows }),
+      // Null keeps the single choice above.
+      guest_list_groups: old.guest_list_groups ?? null,
       ...(old.guest_list_after_rsvp && { guest_list_after_rsvp: true }),
       ...(old.feed_rsvps === false && { feed_rsvps: false }),
       ...(old.feed_times === false && { feed_times: false }),

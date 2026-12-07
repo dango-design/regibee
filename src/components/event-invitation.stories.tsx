@@ -737,6 +737,12 @@ const sampleGuestList = {
     { name: "Boq", extra: 1, isYou: false },
   ],
   maybe: [{ name: "Madame Morrible", extra: 0, isYou: false }],
+  maybeCount: 1,
+  invited: [
+    { name: "Dorothy", extra: 0, isYou: false },
+    { name: "Toto", extra: 0, isYou: false },
+  ],
+  invitedCount: 2,
   waitlistCount: 0,
 };
 
@@ -804,7 +810,7 @@ export const GuestListAfterRsvpAndNoTimes: Story = {
         { id: "g3", name: "Boq", rsvp_status: "maybe", party_size: 1 },
         { id: "g4", name: "Fiyero", rsvp_status: "no", party_size: 0 },
       ],
-      { you: "g5", showNames: false, shows: "all", afterRsvp: true },
+      { you: "g5", showNames: false, groups: ["yes", "maybe", "no"], afterRsvp: true },
     ),
   },
   render: (args) => (

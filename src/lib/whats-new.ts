@@ -64,6 +64,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
     size: "small",
+    title: "Pick any mix of Going, Maybe, Can't go and Invited for your event's guest list",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
     title: "Invitations show each linked gift list in its own header colors",
   },
   {
@@ -141,7 +146,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "An easier invitation designer",
-    body: "Add a photo and pick a look, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
+    body: "Add a photo and pick a design, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
   },
   {
     date: "2026-12-05",

@@ -38,7 +38,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, matchingStyle, type EventDesign } from "@shared/event-design";
 import { JOIN_MODES, MAX_CAPACITY, joinMode, type JoinMode } from "@shared/event-rsvp-rules";
-import { GUEST_LIST_SHOWS, GUEST_LIST_WHEN, guestListShows, type GuestListShows } from "@shared/event-guest-list";
+import {
+  DEFAULT_GUEST_LIST_GROUPS,
+  GUEST_LIST_GROUPS,
+  GUEST_LIST_WHEN,
+  guestListGroups,
+  type GuestListGroup,
+} from "@shared/event-guest-list";
 import {
   CHANGE_AUDIENCES,
   CHANGE_AUDIENCE_ORDER,
@@ -319,7 +325,7 @@ function EventForm({
   const savedPartySize = data.event?.max_party_size ?? 2;
   const [maxPartySize, setMaxPartySize] = useState(savedPartySize);
   // Which sheet of choices is open, for the rows that show a setting's value.
-  const [sheet, setSheet] = useState<"occasion" | "zone" | "party" | "join" | "shows" | "when" | null>(null);
+  const [sheet, setSheet] = useState<"occasion" | "zone" | "party" | "join" | "when" | null>(null);
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(
     joinMode({ open_rsvp: data.event?.open_rsvp ?? true, ask_to_join: data.event?.ask_to_join }),
@@ -352,7 +358,17 @@ function EventForm({
   const [showGuestList, setShowGuestList] = useState(data.event ? Boolean(data.event.show_guest_list) : true);
   const [allowComments, setAllowComments] = useState(data.event ? Boolean(data.event.allow_comments) : true);
   // Who the guest list shows, and what the comments show (src/lib/event-guest-list.ts).
-  const [shows, setShows] = useState<GuestListShows>(guestListShows(data.event ?? {}));
+  // A new event shows going, maybe and invited.
+  const [groups, setGroups] = useState<GuestListGroup[]>(
+    data.event ? guestListGroups(data.event) : DEFAULT_GUEST_LIST_GROUPS,
+  );
+  // The guest list always lists one group at least, so the last chosen chip stays chosen.
+  const toggleGroup = (group: GuestListGroup) =>
+    setGroups((current) => {
+      const on = !current.includes(group);
+      const next = GUEST_LIST_GROUPS.map((g) => g.value).filter((g) => (g === group ? on : current.includes(g)));
+      return next.length > 0 ? next : current;
+    });
   const [afterRsvp, setAfterRsvp] = useState(Boolean(data.event?.guest_list_after_rsvp));
   const [feedRsvps, setFeedRsvps] = useState(data.event?.feed_rsvps !== false);
   const [feedTimes, setFeedTimes] = useState(data.event?.feed_times !== false);
@@ -504,7 +520,7 @@ function EventForm({
     ]);
   };
 
-  // The look's name for the Invitation step and section: a style's, or "Custom look".
+  // The design's name for the Invitation step and section: a style's, or "Custom design".
   const look = { color: themeColor, pattern: headerPattern, font: titleFont };
   const chosenStyle = matchingStyle(look, layout);
   const defaultLook = eventDesign(null);
@@ -513,7 +529,7 @@ function EventForm({
     headerPattern !== DEFAULT_EVENT_PATTERN ||
     titleFont !== DEFAULT_TITLE_FONT ||
     (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
-  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom look" : "";
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
 
   // ── A new event's steps (@shared/event-steps) ────────────────
 
@@ -609,7 +625,7 @@ function EventForm({
     videoUrl,
     showGuestList: String(showGuestList),
     allowComments: String(allowComments),
-    guestListShows: shows,
+    guestListGroups: groups.join(","),
     guestListAfterRsvp: String(afterRsvp),
     feedRsvps: String(feedRsvps),
     feedTimes: String(feedTimes),
@@ -1036,7 +1052,7 @@ function EventForm({
           }}
           showGuestList={showGuestList}
           allowComments={allowComments}
-          guestListShows={shows}
+          guestListGroups={groups}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
@@ -1171,11 +1187,19 @@ function EventForm({
         </Section>
         {showGuestList ? (
           <View style={{ gap: 6 }}>
-            <ValueRow
-              label="Show"
-              value={GUEST_LIST_SHOWS.find((choice) => choice.value === shows)?.label ?? ""}
-              onPress={() => setSheet("shows")}
-            />
+            <View style={{ gap: spacing.sm, paddingBottom: spacing.xs }}>
+              <Label>Show</Label>
+              <View accessibilityLabel="Who the guest list shows" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+                {GUEST_LIST_GROUPS.map((group) => (
+                  <Chip
+                    key={group.value}
+                    label={group.label}
+                    selected={groups.includes(group.value)}
+                    onPress={() => toggleGroup(group.value)}
+                  />
+                ))}
+              </View>
+            </View>
             <ValueRow
               label="When"
               value={GUEST_LIST_WHEN.find((choice) => choice.value === (afterRsvp ? "after" : "before"))?.label ?? ""}
@@ -1265,17 +1289,6 @@ function EventForm({
           label: mode.label,
           selected: mode.value === join,
           onPress: () => setJoin(mode.value),
-        }))}
-      />
-      <ChoiceSheet
-        visible={sheet === "shows"}
-        onClose={() => setSheet(null)}
-        title="Who the guest list shows"
-        choices={GUEST_LIST_SHOWS.map((choice) => ({
-          key: choice.value,
-          label: choice.label,
-          selected: choice.value === shows,
-          onPress: () => setShows(choice.value),
         }))}
       />
       <ChoiceSheet
