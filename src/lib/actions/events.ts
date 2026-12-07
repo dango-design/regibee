@@ -106,6 +106,8 @@ import { getSessionUser } from "@/lib/viewer";
 import {
   confirmRsvpToGuest,
   joinRequestHeadline,
+  emailChangeHeadline,
+  notifyHostsOfEmailChange,
   notifyHostOfRsvp,
   notifyHostsOfJoinRequest,
   notifyJoinApproved,
@@ -172,6 +174,7 @@ import {
 } from "@/lib/family-emails-server";
 import { addressCount, fitAddresses, memberEmailProblem, membersForHost, withoutFamilyEmail } from "@/lib/family-emails";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
+import { canAskForEmailChange, emailChangeProblem, readRequestedEmail } from "@/lib/guest-email-change";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
@@ -1485,6 +1488,124 @@ export async function declineJoinRequest(eventId: string, guestId: string): Prom
     const guest = { name: declined.name, email: declined.email };
     after(() => notifyJoinDeclined({ allow, event, guest }));
   }
+  revalidateEvent(event);
+  return { error: null };
+}
+
+// ── Guests asking to change their email ──────────────────────
+// A guest on their own link can't change their email, since anyone holding
+// the link could. They send a new one, and a host approves or declines it
+// (src/lib/guest-email-change.ts).
+
+const STALE_LINK = "This RSVP link no longer works. Ask the host for a new one.";
+
+export interface EmailChangeInput {
+  slug: string;
+  /** The guest's own token, from their link. */
+  token: string;
+  email: string;
+}
+
+/**
+ * A guest on their own link asks for a new email. It waits on their row for
+ * a host. The first one tells the hosts; sending another in its place
+ * doesn't, so a guest fixing a typo doesn't email them twice.
+ */
+export async function requestEmailChange(input: EmailChangeInput): Promise<Result> {
+  if (typeof input?.slug !== "string") return { error: "This event wasn't found." };
+  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
+  if (!eventRow) return { error: "This event wasn't found." };
+  const event = eventRow as EventDetails;
+  if (event.cancelled_at) return { error: "This event is cancelled." };
+  if (typeof input.token !== "string" || !input.token) return { error: STALE_LINK };
+
+  const { data: found } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, name, email, profile_id, rsvp_status, requested_email")
+    .eq("event_id", event.id)
+    .eq("token", input.token)
+    .maybeSingle();
+  if (!found) return { error: STALE_LINK };
+  const guest = found as Pick<EventGuest, "id" | "name" | "email" | "profile_id" | "rsvp_status" | "requested_email">;
+  if (!canAskForEmailChange({ status: guest.rsvp_status, emailFromAccount: Boolean(guest.profile_id) })) {
+    return { error: "Get in touch with the host to change your email." };
+  }
+  const problem = emailChangeProblem(guest.email, input.email);
+  if (problem) return { error: problem };
+  const email = readRequestedEmail(input.email);
+  if (email === guest.requested_email) return { error: null };
+
+  const { error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ requested_email: email, email_requested_at: new Date().toISOString() })
+    .eq("id", guest.id);
+  if (error) {
+    console.error("[events] Failed to save an email change request:", error);
+    return { error: "Your request wasn't sent. Try again." };
+  }
+
+  if (!guest.requested_email) {
+    after(async () => {
+      const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+      const hostIds = await eventHostIds(event);
+      await Promise.all([
+        sendPush(hostIds, { title: emailChangeHeadline(guest.name), path: `/events/${event.id}` }),
+        notifyHostsOfEmailChange({ allow, event, hostIds, guestName: guest.name, oldEmail: guest.email, newEmail: email }),
+      ]);
+    });
+  }
+  revalidateEvent(event);
+  return { error: null };
+}
+
+/**
+ * A host makes the email a guest asked for their email. Changing it clears
+ * the request and the old address's delivery tracking, by trigger. Nobody is
+ * emailed: the guest's next email from the event goes to the new address.
+ */
+export async function approveEmailChange(eventId: string, guestId: string): Promise<Result<{ email: string }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const event = access.event;
+  const { data: found } = await supabaseAdmin
+    .from("event_guests")
+    .select("requested_email")
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .maybeSingle();
+  const email = (found?.requested_email as string | null | undefined) ?? null;
+  if (!email) return { error: "That request wasn't found. It may have been answered already." };
+
+  const { data: saved, error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ email })
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .eq("requested_email", email)
+    .select("id");
+  // The same unique error as adding a second guest with the address, from a
+  // guest or a family person's own address on the event.
+  if (error?.code === "23505") return { error: `Another guest on this event already has ${email}.` };
+  if (error) return { error: "The email wasn't changed. Try again." };
+  if (!saved || saved.length === 0) return { error: "That request wasn't found. It may have been answered already." };
+  revalidateEvent(event);
+  return { error: null, email };
+}
+
+/** A host turns down a guest's new email. The guest keeps the one they had, and isn't emailed. */
+export async function declineEmailChange(eventId: string, guestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const event = access.event;
+  const { data: saved, error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ requested_email: null, email_requested_at: null })
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .not("requested_email", "is", null)
+    .select("id");
+  if (error) return { error: "The request wasn't declined. Try again." };
+  if (!saved || saved.length === 0) return { error: "That request wasn't found. It may have been answered already." };
   revalidateEvent(event);
   return { error: null };
 }

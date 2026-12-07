@@ -1045,6 +1045,38 @@ export function joinRequestDeclinedHtml(opts: { guestName: string; eventTitle: s
   });
 }
 
+// ── A guest asks to change their email ───────────────────────
+// A guest on their own link can't change their email, but can send a new one
+// for a host to approve (src/lib/guest-email-change.ts).
+
+/** Tells a host that a guest asked to change their email. */
+export function emailChangeHostHtml(opts: {
+  hostName: string;
+  guestName: string;
+  /** The email the host has for them now, if any. */
+  oldEmail: string | null;
+  newEmail: string;
+  eventTitle: string;
+  manageUrl: string;
+}): string {
+  // Long addresses break anywhere, so they don't push the card wider on a phone.
+  const address = (email: string) => `<strong style="word-break:break-all;">${escapeHtml(email)}</strong>`;
+  const change = opts.oldEmail
+    ? `<p>They asked to change it from ${address(opts.oldEmail)} to ${address(opts.newEmail)}.</p>`
+    : `<p>They asked to add ${address(opts.newEmail)}.</p>`;
+  return emailLayout({
+    preheader: "Approve or decline it on your guest list.",
+    eyebrow: opts.eventTitle,
+    heading: `${opts.guestName} asked to change their email`,
+    body: `
+      <p>Hi ${escapeHtml(opts.hostName)},</p>
+      ${change}
+      <p>${opts.oldEmail ? "Emails keep going to the old address until you approve it." : "They get no emails until you approve it."}</p>
+      ${emailButton(opts.manageUrl, "Approve or decline")}`,
+    footer: `You're getting this because you host ${escapeHtml(opts.eventTitle)} on Regibee.`,
+  });
+}
+
 // ── Updates to guests (#100) ─────────────────────────────────
 
 /** A message the host wrote to some of their guests. */

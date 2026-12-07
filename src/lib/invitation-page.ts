@@ -100,6 +100,8 @@ type InvitationGuest = Pick<
   | "id"
   | "name"
   | "email"
+  | "profile_id"
+  | "requested_email"
   | "rsvp_status"
   | "requested_status"
   | "party_size"
@@ -136,7 +138,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, party, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
+            "id, name, email, profile_id, requested_email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, party, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -447,6 +449,9 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       guest: linkGuest
         ? {
             name: linkGuest.name,
+            email: linkGuest.email,
+            ...(linkGuest.profile_id ? { emailFromAccount: true } : {}),
+            requestedEmail: linkGuest.requested_email ?? null,
             status: linkGuest.rsvp_status,
             // A request shows the answer it asked with.
             ...(request ? { requestedStatus: linkGuest.requested_status === "maybe" ? "maybe" : "yes" } : {}),
