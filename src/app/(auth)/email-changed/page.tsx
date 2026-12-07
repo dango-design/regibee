@@ -12,16 +12,9 @@ export const metadata: Metadata = {
 export default async function EmailChangedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ failed?: string; here?: string }>;
+  searchParams: Promise<{ failed?: string }>;
 }) {
-  const [{ failed, here }, viewer] = await Promise.all([searchParams, getViewer()]);
-  return (
-    <EmailChangedCard
-      failed={Boolean(failed)}
-      // Only when the link signed this browser in: otherwise it may be
-      // signed in to another account.
-      address={here && viewer ? viewer.email : null}
-      signedIn={Boolean(viewer)}
-    />
-  );
+  const [{ failed }, viewer] = await Promise.all([searchParams, getViewer()]);
+  // The address isn't named: this browser may be signed in to another account.
+  return <EmailChangedCard failed={Boolean(failed)} signedIn={Boolean(viewer)} />;
 }

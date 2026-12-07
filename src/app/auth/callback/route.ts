@@ -16,22 +16,15 @@ export async function GET(request: Request) {
 
   // The link that confirms an account's new email address
   // (src/lib/account-email.ts). Supabase changed the address before it sent
-  // the browser here. The code only signs this browser in, and only works in
-  // the browser that asked for the change: opened anywhere else, or asked for
-  // from the phone app, the address has still changed. A link that ended or
-  // was cancelled comes with an error instead.
+  // the browser here, so there's nothing left to do but say so. The code
+  // isn't exchanged: Supabase's client forgets the key for it as soon as a
+  // signed-in account asks for the change (updateUser saves the session,
+  // which clears it), so it never works, and the browser that asked is
+  // signed in already. A link that ended or was cancelled comes with an
+  // error instead.
   if (next === EMAIL_CHANGED_PATH) {
-    let result = searchParams.get("error") || searchParams.get("error_code") ? "failed" : "";
-    if (!result && code) {
-      try {
-        const supabase = await createClient();
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (!error) result = "here";
-      } catch {
-        // Another browser. The address changed all the same.
-      }
-    }
-    return NextResponse.redirect(`${origin}${EMAIL_CHANGED_PATH}${result ? `?${result}=1` : ""}`);
+    const failed = Boolean(searchParams.get("error") || searchParams.get("error_code"));
+    return NextResponse.redirect(`${origin}${EMAIL_CHANGED_PATH}${failed ? "?failed=1" : ""}`);
   }
 
   if (code) {

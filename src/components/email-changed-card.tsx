@@ -13,13 +13,10 @@ import { Logo } from "@/components/logo";
  */
 export function EmailChangedCard({
   failed,
-  address,
   signedIn,
 }: {
   /** The link had ended, was cancelled or was used before. */
   failed?: boolean;
-  /** The account's address now, when the link signed this browser in to it. */
-  address?: string | null;
   signedIn: boolean;
 }) {
   // If Supabase is ever set to ask the old address too ("Secure email
@@ -35,9 +32,7 @@ export function EmailChangedCard({
     ? "It may have ended or been used already. You can ask for a new one on your Account page."
     : oneMore
       ? "Open the link we sent to your other address too."
-      : address
-        ? null
-        : "Sign in with your new address from now on.";
+      : "Sign in with your new address from now on.";
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
@@ -48,11 +43,7 @@ export function EmailChangedCard({
           </Link>
           <CardTitle className="text-2xl">{title}</CardTitle>
           <CardDescription>
-            {text ?? (
-              <>
-                You now sign in with <strong className="break-all">{address}</strong>.
-              </>
-            )}
+            {text}
           </CardDescription>
         </CardHeader>
         <CardContent className="text-center">

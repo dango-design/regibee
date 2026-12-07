@@ -83,9 +83,8 @@ test("someone changes their email address, signs in with it, and sees an invitat
   expect(confirm.html).toContain(account.email);
   expect(confirm.html).toContain(newEmail);
   await page.goto(linkIn(confirm, /\/auth\/v1\/verify\?.*type=email_change/));
-  await page.waitForURL(/\/email-changed\?here=1$/);
+  await page.waitForURL(/\/email-changed$/);
   await expect(page.getByText("Your email address was changed")).toBeVisible();
-  await expect(page.getByText(newEmail)).toBeVisible();
   expect(await accountEmailOf(account.id)).toBe(newEmail);
 
   // The old address hears about it.
@@ -154,7 +153,8 @@ test("another account's address is refused, and a cancelled change's link stops 
   const fresh = await browser.newContext();
   const freshPage = await fresh.newPage();
   await freshPage.goto(linkIn(confirm, /\/auth\/v1\/verify\?.*type=email_change/));
-  await freshPage.waitForURL(/\/email-changed\?failed=1$/);
+  // Supabase adds its error after a # too.
+  await freshPage.waitForURL(/\/email-changed\?failed=1(#|$)/);
   await expect(freshPage.getByText("That link didn't work")).toBeVisible();
   await expect(freshPage.getByRole("link", { name: "Sign in" })).toBeVisible();
   await fresh.close();

@@ -10,9 +10,9 @@ export default meta;
 
 type Story = StoryObj<typeof EmailChangedCard>;
 
-/** The link opened in the browser that asked for the change. */
+/** The link opened in a browser that's signed in. */
 export const Changed: Story = {
-  args: { address: "max.new@example.com", signedIn: true },
+  args: { signedIn: true },
 };
 
 /** Opened in a browser that isn't signed in, or after asking from the phone app. */
