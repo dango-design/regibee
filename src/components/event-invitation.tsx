@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import {
   Ban,
   CalendarDays,
-  CalendarPlus,
   ChevronRight,
   Clock,
   Gift,
@@ -58,6 +57,8 @@ import { videoHost } from "@/lib/event-rsvp-rules";
 import type { InvitationGuestList } from "@/lib/event-guest-list";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { EventGuestList } from "@/components/event-guest-list";
+import { AddToCalendarButton, OpenInMapsButton } from "@/components/event-detail-actions";
+import { ListBand } from "@/components/list-swatch";
 
 // The invitation's data types are shared with the phone app.
 export type { InvitationEvent, InvitationRegistry };
@@ -141,13 +142,23 @@ export interface EventInvitationProps {
   belowNav?: boolean;
 }
 
-function DetailRow({ icon: Icon, children }: { icon: typeof CalendarDays; children: React.ReactNode }) {
+function DetailRow({
+  icon: Icon,
+  action,
+  children,
+}: {
+  icon: typeof CalendarDays;
+  /** A round button at the end of the row, such as Add to calendar. */
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex gap-3">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary">
         <Icon aria-hidden="true" className="size-4.5 text-brand-tertiary" />
       </span>
-      <div className="min-w-0 pt-1.5 text-secondary">{children}</div>
+      <div className="min-w-0 flex-1 pt-1.5 text-secondary">{children}</div>
+      {action}
     </div>
   );
 }
@@ -362,41 +373,18 @@ export function EventInvitation({
         )}
       >
         {event.event_date && (
-          <DetailRow icon={CalendarDays}>
+          <DetailRow
+            icon={CalendarDays}
+            action={calendar && <AddToCalendarButton google={calendar.google} ics={calendar.ics} />}
+          >
             <p className="font-medium text-primary">{formatEventDate(event.event_date)}</p>
             {time && <p>{time}</p>}
-            {calendar && (
-              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm max-sm:gap-y-0">
-                <a
-                  href={calendar.google}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
-                >
-                  <CalendarPlus aria-hidden="true" className="size-3.5" />
-                  Google Calendar
-                </a>
-                <a href={calendar.ics} className="font-medium text-brand-tertiary hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
-                  Apple or Outlook (.ics)
-                </a>
-              </p>
-            )}
           </DetailRow>
         )}
         {(event.location_name || event.location_address) && (
-          <DetailRow icon={MapPin}>
+          <DetailRow icon={MapPin} action={map && <OpenInMapsButton href={map} />}>
             {event.location_name && <p className="font-medium text-primary">{event.location_name}</p>}
             {event.location_address && <p className="whitespace-pre-line">{event.location_address}</p>}
-            {map && (
-              <a
-                href={map}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-block text-sm font-medium text-brand-tertiary hover:underline max-sm:mt-0 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
-              >
-                Open in Maps
-              </a>
-            )}
           </DetailRow>
         )}
         {event.video_url && (
@@ -434,30 +422,25 @@ export function EventInvitation({
         {giftRow && (
           <DetailRow icon={Gift}>
             {event.gift_note && <p className="whitespace-pre-line">{event.gift_note}</p>}
-            {registries.map((linked) => {
-              const details = [
-                linked.honoree ? `${linked.honoree}'s registry` : null,
-                linked.itemsLeft !== undefined
-                  ? linked.itemsLeft === 0
-                    ? "Every gift is taken"
-                    : `${linked.itemsLeft} ${linked.itemsLeft === 1 ? "gift" : "gifts"} available`
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <a key={linked.slug} href={giftHref(linked.slug)} className="group mt-1 block first:mt-0 max-sm:py-1">
-                  <span className="inline-flex items-center gap-0.5 font-medium text-brand-tertiary group-hover:underline">
-                    {linked.title}
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-4 shrink-0 transition motion-safe:group-hover:translate-x-0.5"
-                    />
-                  </span>
-                  {details && <span className="block text-sm text-tertiary">{details}</span>}
-                </a>
-              );
-            })}
+            {/* Each list as a small card with its header's color and pattern, or
+                its photo, so it looks like the list it opens. Only its title:
+                the list's own page says whose it is and what's left. */}
+            {registries.map((linked) => (
+              <a
+                key={linked.slug}
+                href={giftHref(linked.slug)}
+                className="group mt-2 flex items-stretch overflow-hidden rounded-xl border border-secondary bg-primary transition duration-100 ease-linear first:mt-0 hover:bg-primary_hover"
+              >
+                <ListBand look={linked.look} />
+                <span className="flex min-w-0 flex-1 items-center gap-2 py-3 pr-3 pl-3.5">
+                  <span className="min-w-0 flex-1 font-medium break-words text-primary">{linked.title}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-fg-quaternary transition motion-safe:group-hover:translate-x-0.5"
+                  />
+                </span>
+              </a>
+            ))}
           </DetailRow>
         )}
       </div>
