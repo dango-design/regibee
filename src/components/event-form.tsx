@@ -399,7 +399,7 @@ export function EventForm({
   // The steps and what they say are shared with the phone app (src/lib/event-steps.ts).
   // Editing an event shows every section at once instead.
   const hidesAddress = hidesAddressUntilSignup(eventType);
-  // The look's name for the Invitation step and section: a style's, or "Custom look".
+  // The design's name for the Invitation step and section: a style's, or "Custom design".
   const look = { color: themeColor, ...design };
   const chosenStyle = matchingStyle(look, layout);
   const defaultLook = eventDesign(null);
@@ -408,7 +408,7 @@ export function EventForm({
     design.pattern !== DEFAULT_EVENT_PATTERN ||
     design.font !== DEFAULT_TITLE_FONT ||
     (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
-  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom look" : "";
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
   const stepValues: EventStepValues = {
     eventType,
     title,

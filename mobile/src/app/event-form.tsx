@@ -504,7 +504,7 @@ function EventForm({
     ]);
   };
 
-  // The look's name for the Invitation step and section: a style's, or "Custom look".
+  // The design's name for the Invitation step and section: a style's, or "Custom design".
   const look = { color: themeColor, pattern: headerPattern, font: titleFont };
   const chosenStyle = matchingStyle(look, layout);
   const defaultLook = eventDesign(null);
@@ -513,7 +513,7 @@ function EventForm({
     headerPattern !== DEFAULT_EVENT_PATTERN ||
     titleFont !== DEFAULT_TITLE_FONT ||
     (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
-  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom look" : "";
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
 
   // ── A new event's steps (@shared/event-steps) ────────────────
 

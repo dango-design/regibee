@@ -129,7 +129,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "An easier invitation designer",
-    body: "Add a photo and pick a look, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
+    body: "Add a photo and pick a design, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
   },
   {
     date: "2026-12-05",
