@@ -17,8 +17,8 @@ import type { EventDetails } from "@/lib/events";
 // The comment wall on an invitation (src/lib/event-guest-list.ts). A guest
 // posts from their own link, found by its token, so it needs no account. A
 // host posts from their account. Hosts can delete any comment, and anyone can
-// delete their own. Anyone who can post can react to someone else's comment
-// with an emoji. Nobody is emailed about a comment or a reaction.
+// delete their own. Anyone who can post can react to any comment, their own
+// included, with an emoji. Nobody is emailed about a comment or a reaction.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
@@ -153,7 +153,7 @@ export async function deleteEventComment(input: EventCommentInput & { commentId:
 const COMMENT_ID = /^[0-9a-f-]{36}$/i;
 
 /**
- * Adds the viewer's emoji to someone else's comment, or takes it away if
+ * Adds the viewer's emoji to a comment, their own included, or takes it away if
  * they'd already added it. Anyone who can post can react: a guest on their
  * own link, or a host who can edit. Hands back the comment's reactions as
  * the viewer now sees them.
@@ -176,9 +176,6 @@ export async function toggleCommentReaction(
     .eq("event_id", poster.event.id)
     .maybeSingle();
   if (!comment) return { error: "That comment wasn't found." };
-  const own =
-    poster.kind === "guest" ? comment.guest_id === poster.guestId : comment.author_id === poster.userId;
-  if (own) return { error: "You can react to other people's comments." };
 
   const who =
     poster.kind === "guest"

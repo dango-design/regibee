@@ -181,7 +181,7 @@ test("guests on their own link see who's coming and post comments; the host dele
   await hostPage.context().close();
 });
 
-test("guests and hosts react to other people's comments with an emoji, and take it away", async ({ page, browser }) => {
+test("guests and hosts react to comments with an emoji, their own included, and take it away", async ({ page, browser }) => {
   const host = await createAccount("Hal Host");
   const { event, guests } = await createEvent(host.id, { allow_comments: true }, [
     { name: "Ann", email: uniqueEmail("ann"), rsvp_status: "yes" },
@@ -229,19 +229,24 @@ test("guests and hosts react to other people's comments with an emoji, and take 
   await expect(hostComments.getByRole("button", { name: "You reacted with 🎉" })).toBeVisible();
   await hostPage.context().close();
 
-  // Ann sees both on her own comment, and can't react to it herself.
+  // Ann sees both on her own comment, and joins in on the party popper.
   const annPage = await (await browser.newContext()).newPage();
   await annPage.goto(guests[0].rsvpPath);
   const annComments = annPage.getByRole("region", { name: "Comments" });
-  await expect(annComments.getByRole("img", { name: "Cy reacted with ❤️" })).toBeVisible();
-  await expect(annComments.getByRole("img", { name: "Hal Host reacted with 🎉" })).toBeVisible();
-  await expect(annComments.getByRole("button", { name: "Add a reaction" })).toHaveCount(0);
+  await expect(annComments.getByRole("button", { name: "Cy reacted with ❤️" })).toBeVisible();
+  await expect(async () => {
+    if (!(await annComments.getByRole("button", { name: "You and Hal Host reacted with 🎉" }).isVisible())) {
+      await annComments.getByRole("button", { name: "Hal Host reacted with 🎉" }).click();
+    }
+    await expect(annComments.getByRole("button", { name: "You and Hal Host reacted with 🎉" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect.poll(async () => (await reactionsOn()).data?.map((r) => r.name).sort()).toEqual(["Ann", "Cy", "Hal Host"]);
   await annPage.context().close();
 
   // Cy taps the heart again to take it away.
   await comments.getByRole("button", { name: "You reacted with ❤️" }).click();
   await expect(comments.getByRole("button", { name: /reacted with ❤️/ })).toHaveCount(0);
-  await expect.poll(async () => (await reactionsOn()).data?.map((r) => r.emoji)).toEqual(["🎉"]);
+  await expect.poll(async () => (await reactionsOn()).data?.map((r) => r.emoji)).toEqual(["🎉", "🎉"]);
 
   // Deleting the comment takes its reactions with it.
   await db.from("event_comments").delete().eq("id", comment.id);

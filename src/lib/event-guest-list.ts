@@ -11,7 +11,7 @@
 // short line says who answered (feed_rsvps), for the answers the guest list
 // lists, only to someone who may see the guest list. The host can hide when
 // things were posted (feed_times); the server then sends no times. Anyone who
-// can post can react to someone else's comment with one of a few emoji
+// can post can react to any comment, their own included, with one of a few emoji
 // (COMMENT_REACTIONS).
 //
 // The website's invitation and the phone app's invitation screen both show
@@ -329,7 +329,7 @@ export interface InvitationComments {
   canPost: boolean;
   /** The viewer is a host, who can delete anyone's comment. */
   canModerate: boolean;
-  /** The viewer can react to other people's comments. Older servers send none. */
+  /** The viewer can react to comments. Older servers send none. */
   canReact?: boolean;
 }
 
@@ -423,7 +423,7 @@ export function answerTag(status: ShownAnswer): string {
 
 // ── Reactions ────────────────────────────────────────────────
 
-/** The emoji anyone who can comment can add to someone else's comment. */
+/** The emoji anyone who can comment can add to any comment. */
 export const COMMENT_REACTIONS = ["❤️", "👍", "😂", "🎉", "😮", "😢"] as const;
 export type CommentReactionEmoji = (typeof COMMENT_REACTIONS)[number];
 

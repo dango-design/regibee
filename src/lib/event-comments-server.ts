@@ -196,7 +196,7 @@ export async function loadInvitationComments(
     showTimes,
     canPost,
     canModerate: Boolean(viewer.hostId) && !viewer.readOnly,
-    // Whoever can post can react to other people's comments, once reactions can be saved.
+    // Whoever can post can react to any comment, once reactions can be saved.
     canReact: canPost && reactions !== null,
   };
 }

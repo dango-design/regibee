@@ -1,7 +1,7 @@
 -- Emoji reactions on an invitation's comments.
 --
 -- Anyone who can post a comment (a guest on their own link, or a host who can
--- edit) can react to someone else's comment with one of a few emoji
+-- edit) can react to any comment, their own included, with one of a few emoji
 -- (COMMENT_REACTIONS in src/lib/event-guest-list.ts). Each person can add
 -- each emoji once per comment. Reactions go with their comment, and with the
 -- guest or account that added them.

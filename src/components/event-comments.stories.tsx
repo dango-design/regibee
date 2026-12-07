@@ -75,8 +75,8 @@ type Story = StoryObj<typeof EventComments>;
 
 /**
  * A guest on their own link. Each chip says who reacted. They can tap a chip
- * to add or take away their own, or add a new one, on other people's
- * comments. Their own comment shows its reactions but takes none from them.
+ * to add or take away their own, or add a new one, on any comment, their
+ * own included.
  */
 export const WithReactions: Story = {};
 
@@ -97,9 +97,9 @@ export const AddAReaction: Story = {
       "aria-pressed",
       "true",
     );
-    // Their own comment has no button to react.
+    // Their own comment takes reactions too.
     const ownComment = canvas.getByText("I'll bring the cake!").parentElement!;
-    await expect(within(ownComment).queryByRole("button", { name: "Add a reaction" })).toBeNull();
-    await expect(within(ownComment).getByRole("img", { name: "Nessa reacted with 😂" })).toBeVisible();
+    await expect(within(ownComment).getByRole("button", { name: "Nessa reacted with 😂" })).toBeVisible();
+    await expect(within(ownComment).getByRole("button", { name: "Add a reaction" })).toBeVisible();
   },
 };

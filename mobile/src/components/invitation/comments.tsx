@@ -252,7 +252,7 @@ export function CommentWall({
                   </Text>
                   <CommentReactions
                     reactions={reacted[comment.id] ?? comment.reactions ?? []}
-                    canReact={Boolean(wall.canReact) && !comment.mine}
+                    canReact={Boolean(wall.canReact)}
                     onToggle={(emoji) => react(comment, emoji)}
                   />
                   {comment.mine || wall.canModerate ? (
@@ -285,8 +285,7 @@ export function CommentWall({
 
 /**
  * A comment's emoji reactions, and a button to add one. Each chip toggles the
- * viewer's own reaction. On their own comment, or when they can't react, the
- * chips only show.
+ * viewer's own reaction. When they can't react, the chips only show.
  */
 function CommentReactions({
   reactions,

@@ -72,8 +72,7 @@ function Avatar({ name, host }: { name: string; host: boolean }) {
 
 /**
  * A comment's emoji reactions, and a button to add one. Each chip toggles the
- * viewer's own reaction. On their own comment, or when they can't react, the
- * chips only show.
+ * viewer's own reaction. When they can't react, the chips only show.
  */
 function CommentReactions({
   reactions,
@@ -343,7 +342,7 @@ export function EventComments({
                   <p className="whitespace-pre-line text-secondary">{item.comment.body}</p>
                   <CommentReactions
                     reactions={reacted[item.comment.id] ?? item.comment.reactions ?? []}
-                    canReact={Boolean(wall.canReact) && !item.comment.mine}
+                    canReact={Boolean(wall.canReact)}
                     onToggle={(emoji) => react(item.comment, emoji)}
                   />
                   {(item.comment.mine || wall.canModerate) &&
