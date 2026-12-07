@@ -424,9 +424,12 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 
 ## Visual tests (Chromatic)
 
-- Chromatic snapshots about 40 stories: the pages and states that show the most of the app. The free plan's 5,000 snapshots a month used to run out in a few days, so Chromatic gives a review of the main screens, and the **Story screenshots** check tests every story (see "Story screenshots").
-- A story gets a Chromatic snapshot only when it sets `parameters: { chromatic: { disableSnapshot: false } }`. `.storybook/preview.ts` sets `disableSnapshot: true` for every other story. A story with no snapshot still shows in Storybook and in the Story screenshots check.
-- To add a story to Chromatic, it should show something none of the 40 shows: a new page, or a state many people reach. Take one out for each one you add. Prefer whole pages to single components, since a page covers every component on it.
+**Keep Chromatic at about 40 snapshots. Never let it grow past 45.** Writing many stories is good: every story shows in Storybook and is tested by the **Story screenshots** check, which has no limit (see "Story screenshots"). Chromatic is different. It tests a small, fixed set of about 40 stories that shows the main screens, and each one costs part of a snapshot on every build. The free plan has 5,000 snapshots a month. With 443 stories in Chromatic, a month used about 80,000.
+
+- A story gets a Chromatic snapshot only when it sets `parameters: { chromatic: { disableSnapshot: false } }`. `.storybook/preview.ts` sets `disableSnapshot: true` for every other story. A new story is left out of Chromatic unless you opt it in.
+- Don't opt a story in unless Brian asks. A new feature gets its testing from the Story screenshots check, not from Chromatic.
+- When Brian asks to add one, take one out in the same PR, so the count stays the same. Count with `git grep -o "disableSnapshot: false" -- src | wc -l` (41 on 2026-12-06). That counts stories; a story with two modes is two snapshots, so count it twice.
+- Choose stories that show something none of the others shows: a new page, or a state many people reach. Prefer whole pages to single components, since a page covers every component on it. Most of the 41 are pages; the rest are the main dialogs and forms and two emails.
 - Chromatic's accessibility tests are turned off on the project's Manage page, since 2026-11-24. They cost a second snapshot for every story. `@storybook/addon-a11y` is still installed, so the Accessibility panel works in local Storybook.
 
 ### When Chromatic runs
@@ -617,6 +620,7 @@ From Chromatic's billing docs (checked 2026-12-06):
 - If you changed `extension/`, `src/lib/retailers.ts` or `src/lib/extension.ts`, also run `npm run extension:build` and `npm run test:extension`. The tests skip when this computer has no saved store pages. See "Tests" in [extension/README.md](extension/README.md).
 - If you changed `mobile/`, `extension/src/product-reader.ts`, a file the app imports through `@shared/*`, or a loader or server action the app calls (see "Mobile app"), also run `npm run lint` and `npm run check` in `mobile/`.
 - If you changed components, stories or styles, the **Story screenshots** check will show what changed. You can't take its pictures locally (see "Story screenshots").
+- If you added stories, check that none sets `chromatic: { disableSnapshot: false }` unless Brian asked for it. Chromatic stays at about 40 snapshots (see "Visual tests (Chromatic)").
 - `npm run lint` fails right now. `eslint.config.mjs` imports `eslint-plugin-storybook`, which isn't in `package.json`.
 
 ## After opening a pull request
