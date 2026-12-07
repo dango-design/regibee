@@ -39,6 +39,7 @@ import {
   eventCancelledHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
+  emailChangeHostHtml,
   joinRequestApprovedHtml,
   joinRequestDeclinedHtml,
   giftRemovedBuyerHtml,
@@ -1346,6 +1347,51 @@ export async function notifyHostsOfJoinRequest(opts: {
       }
     }),
   );
+}
+
+/**
+ * Tells the event's hosts that a guest asked to change their email. It counts
+ * against the event's visitor limit, like a request to join.
+ */
+export async function notifyHostsOfEmailChange(opts: {
+  event: EventDetails;
+  hostIds: string[];
+  guestName: string;
+  oldEmail: string | null;
+  newEmail: string;
+} & Limited) {
+  await Promise.all(
+    opts.hostIds.map(async (hostId) => {
+      try {
+        const [{ data: userData }, { data: profile }] = await Promise.all([
+          supabaseAdmin.auth.admin.getUserById(hostId),
+          supabaseAdmin.from("profiles").select("full_name").eq("id", hostId).single(),
+        ]);
+        const email = userData?.user?.email;
+        if (!email || (await allowedCount(opts.allow, 1)) < 1) return;
+        await sendEmail({
+          from: FROM,
+          to: TEST_RECIPIENT_OVERRIDE || email,
+          subject: emailChangeHeadline(opts.guestName),
+          html: emailChangeHostHtml({
+            hostName: profile?.full_name?.trim() || "there",
+            guestName: opts.guestName,
+            oldEmail: opts.oldEmail,
+            newEmail: opts.newEmail,
+            eventTitle: opts.event.title,
+            manageUrl: `${siteUrl()}/dashboard/events/${opts.event.id}?tab=guests`,
+          }),
+        });
+      } catch (err) {
+        console.error("[email] Failed to tell a host about an email change:", err);
+      }
+    }),
+  );
+}
+
+/** "Maria asked to change their email", for the hosts' email and push. */
+export function emailChangeHeadline(guestName: string): string {
+  return `${guestName} asked to change their email`;
 }
 
 /** "Glinda asked to join Baby shower", for the hosts' email and push. */

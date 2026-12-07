@@ -28,6 +28,9 @@ export const GUEST_ACTIONS: readonly string[] = [
   // A guest on their own link fills in or changes answers to the host's
   // questions after they RSVP. It finds the guest by their token.
   "events.saveRsvpAnswers",
+  // A guest on their own link asks the host to change their email. It finds
+  // the guest by their token, and a host approves it.
+  "events.requestEmailChange",
   // A guest on their own link posts on the invitation's comment wall, and
   // deletes their own comments. Both find the guest by their token.
   "eventComments.postEventComment",

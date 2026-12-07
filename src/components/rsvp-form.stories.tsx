@@ -20,8 +20,9 @@ const meta: Meta<typeof RsvpForm> = {
   parameters: { layout: "padded" },
   args: {
     slug: sampleExchangeEvent.slug,
-    // Fiyero, from his invitation link, before he answers.
-    guest: { name: "Fiyero", status: "pending", partySize: 1, note: null },
+    // Fiyero, from his invitation link, before he answers. His name and
+    // email show locked.
+    guest: { name: "Fiyero", email: "fiyero@example.com", status: "pending", partySize: 1, note: null },
     token: "token-g4",
     openRsvp: true,
     maxPartySize: 4,
@@ -197,6 +198,27 @@ export const AskingKids: Story = {
 };
 
 /**
+ * Each person the guest adds can have their own email, which gets the same
+ * emails the guest does. Only a guest with an email of their own is asked.
+ */
+export const BringingSomeoneWithEmail: Story = {
+  args: { guest: { name: "Fiyero", status: "pending", partySize: 1, note: null, hasEmail: true } },
+  // Stops before Send RSVP, so the picture shows the email field. The
+  // end-to-end test in e2e/rsvp-and-messages.spec.ts checks what gets saved.
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
+    // userEvent.type can lose the first keys while the new fields settle.
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Name of guest 2" }), { target: { value: "Elphaba" } });
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Email for Elphaba" }), {
+      target: { value: "elphaba@example.com" },
+    });
+    await expect(canvas.getByText("Anyone with an email gets the same updates you do.")).toBeVisible();
+  },
+};
+
+/**
  * A potluck. Going shows "I'll bring…" with each row's spots left and what
  * others are bringing. Dessert is full. Ticking a row opens a box for what
  * you're bringing.
@@ -296,7 +318,7 @@ export const ChoiceQuestions: Story = {
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({
           partySize: 2,
-          people: [{ name: "" }],
+          people: [{ name: "", email: "" }],
           answers: { ride: "Yes", diet: [["Gluten-free", "Nut allergy"], ["No shellfish"]] },
         }),
       ),
@@ -372,6 +394,41 @@ export const ChangingAnswers: Story = {
     await expect(canvas.getByRole("button", { name: "Edit answers" })).toBeVisible();
     // Saving answers isn't a new RSVP, so there's no thanks line.
     await expect(canvas.queryByText(/The host has your answer/)).toBeNull();
+  },
+};
+
+/**
+ * A guest on their own link can't change their name or email. "Wrong email?"
+ * sends a new one for the host to approve, and the form says it's waiting.
+ * "Not you?" opens the event's plain link.
+ */
+export const WrongEmail: Story = {
+  args: {
+    requestEmailChangeAction: fn(async () => ({ error: null })),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("textbox", { name: "Your name" })).toBeDisabled();
+    await expect(canvas.getByRole("textbox", { name: "Email" })).toHaveValue("fiyero@example.com");
+    await expect(canvas.getByRole("link", { name: "Not you?" })).toHaveAttribute(
+      "href",
+      `/e/${sampleExchangeEvent.slug}/not-you`,
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Wrong email?" }));
+    // userEvent.type can't type into an email field, so set its value.
+    fireEvent.input(canvas.getByRole("textbox", { name: "New email" }), {
+      target: { value: "Fiyero.Tigelaar@example.com" },
+    });
+    await userEvent.click(canvas.getByRole("button", { name: "Send to host" }));
+    await waitFor(() =>
+      expect(args.requestEmailChangeAction).toHaveBeenCalledWith({
+        slug: sampleExchangeEvent.slug,
+        token: "token-g4",
+        email: "Fiyero.Tigelaar@example.com",
+      }),
+    );
+    await expect(canvas.getByText("fiyero.tigelaar@example.com")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Use a different email" })).toBeVisible();
   },
 };
 
@@ -529,7 +586,7 @@ export const FamilyBringingOthers: Story = {
           partySize: 3,
           kidsCount: 0,
           going: ["m1", "m2"],
-          people: [{ name: "Glinda" }],
+          people: [{ name: "Glinda", email: "" }],
           answers: { plus_ones: ["Glinda"] },
         }),
       ),

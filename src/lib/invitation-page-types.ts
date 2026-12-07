@@ -88,6 +88,15 @@ export interface InvitationSignup {
 export interface RsvpGuest {
   name: string;
   /**
+   * The email the host has for them, shown locked on their own link. Anyone
+   * holding the link sees it. Missing from older servers.
+   */
+  email?: string | null;
+  /** The email came from their Regibee account, so they can't ask to change it (src/lib/guest-email-change.ts). */
+  emailFromAccount?: boolean;
+  /** A new email they asked for, waiting for a host. */
+  requestedEmail?: string | null;
+  /**
    * "requested" or "declined" on the link of someone who asked to join: they
    * see their request, and nothing only guests see.
    */
@@ -104,10 +113,16 @@ export interface RsvpGuest {
   /** Their answers to the host's questions. */
   answers?: RsvpAnswers;
   /**
-   * The people they bring, by name (src/lib/rsvp-party.ts). Missing for an
-   * RSVP from before names were saved.
+   * The people they bring, by name (src/lib/rsvp-party.ts), each with the
+   * email address the guest gave them. Missing for an RSVP from before names
+   * were saved.
    */
   party?: PartyPerson[];
+  /**
+   * The guest has an email address of their own, so the people they bring
+   * can have one too. Missing from an older server.
+   */
+  hasEmail?: boolean;
   /**
    * A family's people, for picking who's coming (src/lib/households.ts).
    * Only on a family's own link.

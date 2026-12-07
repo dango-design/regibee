@@ -1045,3 +1045,23 @@ export const CombiningGuestsConfirmed: Story = {
     await expect(args.actions?.combineGuests).toHaveBeenCalledWith(sampleEvent.id, ["g6", "g7"]);
   },
 };
+
+/**
+ * A guest asked for a new email on their own link. It waits above the guest
+ * list with Approve and Decline. Neither emails the guest.
+ */
+export const WithEmailChange: Story = {
+  args: {
+    guests: sampleGuests.map((g) =>
+      g.id === "g2" ? { ...g, requested_email: "elphaba.thropp@example.com", email_requested_at: "2026-02-07T17:00:00Z" } : g,
+    ),
+    emailChangeActions: { approve: ok, decline: ok },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const changes = within(canvas.getByRole("region", { name: "New emails (1)" }));
+    await expect(changes.getByText("elphaba.thropp@example.com")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Approve Elphaba Thropp's new email" }));
+    await expect(args.emailChangeActions?.approve).toHaveBeenCalledWith(sampleEvent.id, "g2");
+  },
+};

@@ -65,6 +65,7 @@ export function InvitationBody({
   onReplyLayout,
   onSectionsLayout,
   onNewToken,
+  onNotYou = () => {},
   notice,
 }: {
   page: InvitationPageData;
@@ -78,6 +79,8 @@ export function InvitationBody({
   onSectionsLayout?: (event: LayoutChangeEvent) => void;
   /** The RSVP form got the guest their own link. */
   onNewToken: (token: string) => void;
+  /** "Not you?" on a guest's own link. The designer's preview leaves it out. */
+  onNotYou?: () => void;
   /** Shown under the top, such as a failed refresh. */
   notice?: ReactNode;
 }) {
@@ -127,6 +130,7 @@ export function InvitationBody({
             key={page.guestToken ?? "event-link"}
             page={page}
             onNewToken={onNewToken}
+            onNotYou={onNotYou}
           />
         )}
       </SectionGroup>

@@ -27,7 +27,7 @@ import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, choiceCounts, choiceSummary, storedAnswers, unansweredText } from "@shared/rsvp-questions";
-import { partyLine, partyNames, storedParty } from "@shared/rsvp-party";
+import { partyEmailsLine, partyLine, partyNames, storedParty } from "@shared/rsvp-party";
 import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
@@ -57,6 +57,7 @@ import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker
 import { InviteFollowed } from "@/components/event/invite-followed";
 import { ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
+import { EmailChangeRequests } from "@/components/event/email-change-requests";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { Button, Card, Chip, Divider, Field, haptic, Pill, Text } from "@/components/ui";
@@ -721,6 +722,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       {noticeByAdd ? null : notice}
 
       <JoinRequests data={data} viewOnly={viewOnly} />
+      <EmailChangeRequests data={data} viewOnly={viewOnly} />
 
       <View style={{ gap: spacing.md }}>
         {/* The heading keeps its line. Select is the one button beside it;
@@ -1193,6 +1195,12 @@ function GuestRow({
         {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) ? (
           <Text variant="footnote" tone="secondary">
             {partyLine(storedParty(guest.party))}
+          </Text>
+        ) : null}
+        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
+        partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) ? (
+          <Text variant="footnote" tone="tertiary">
+            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
           </Text>
         ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>

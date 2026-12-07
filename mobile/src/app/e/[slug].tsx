@@ -89,6 +89,7 @@ export default function InvitationScreen() {
           onReplyLayout={(event) => setReplyY(event.nativeEvent.layout.y)}
           onSectionsLayout={(event) => setSectionsY(event.nativeEvent.layout.y)}
           onNewToken={(next) => router.setParams({ g: next })}
+          onNotYou={() => router.replace(`/e/${slug}`)}
           notice={update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
         />
       </KeyboardScrollView>

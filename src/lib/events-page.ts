@@ -9,6 +9,7 @@ import { designCardUrl, getEventSends, senderName, sendContextFor } from "@/lib/
 import { eventEmailDetails } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { familyProgress, membersForHost, membersWithEmails } from "@/lib/family-emails";
+import { isPartyMemberId, partyWithEmails, storedParty } from "@/lib/rsvp-party";
 import { isHousehold } from "@/lib/households";
 import { getFamilyEmailRows, getGroupEmailRows, rowsByGroupMember, rowsByGuest } from "@/lib/family-emails-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -304,6 +305,8 @@ async function buildEventPage(
       return {
         ...(canEdit ? host : guestForViewer(host)),
         ...(rows.length > 0 && { members: membersForHost(g.members, rows, event) }),
+        // The people the guest brings, with the addresses the guest gave them (src/lib/rsvp-party.ts).
+        ...(rows.some((row) => isPartyMemberId(row.member_id)) && { party: partyWithEmails(storedParty(g.party), rows) }),
         follow: follows.get(g.id) ?? null,
         // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
         email_stopped: emailStopped(g, event),

@@ -29,6 +29,7 @@ import {
   eventCancelledHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
+  emailChangeHostHtml,
   joinRequestApprovedHtml,
   joinRequestDeclinedHtml,
   giftRemovedBuyerHtml,
@@ -1005,6 +1006,22 @@ export const JoinRequestHost: Story = {
       eventTitle: "Remi's Baby Shower",
       waiting: 3,
       manageUrl: "https://regibee.com/dashboard/events/abc",
+    }),
+  },
+};
+
+// A guest on their own link asked for a new email, and the host approves it.
+export const EmailChangeHost: Story = {
+  args: {
+    subject: "Elphaba asked to change their email",
+    to: "linda@example.com",
+    html: emailChangeHostHtml({
+      hostName: "Linda",
+      guestName: "Elphaba",
+      oldEmail: "elphaba@shiz.edu",
+      newEmail: "elphaba.thropp@example.com",
+      eventTitle: "Remi's Baby Shower",
+      manageUrl: "https://regibee.com/dashboard/events/abc?tab=guests",
     }),
   },
 };

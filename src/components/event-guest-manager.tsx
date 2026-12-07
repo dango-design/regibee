@@ -79,7 +79,7 @@ import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
-import { partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
+import { partyEmailCount, partyEmailsLine, partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
 import {
   answerLabel,
   answerLines,
@@ -93,6 +93,7 @@ import { cx } from "@/lib/utils/cx";
 import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
 import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
+import { EmailChangeRequests, type EmailChangeActions } from "@/components/email-change-requests";
 import { markTextInvited } from "@/lib/actions/events";
 import { sendEventMessage } from "@/lib/actions/event-messages";
 import { MessageGuestsDialog, type SendMessageAction } from "@/components/guest-messages";
@@ -217,6 +218,8 @@ export interface EventGuestManagerProps {
   requests?: EventGuest[];
   /** Stand-ins for approving and declining requests, for stories and the demo. */
   requestActions?: Partial<JoinRequestActions>;
+  /** Stand-ins for answering guests' new emails, for stories and the demo. */
+  emailChangeActions?: Partial<EmailChangeActions>;
   maxPartySize: number;
   /** Where guests' replies to the email go: the signed-in host's address. */
   replyToEmail: string | null;
@@ -350,7 +353,9 @@ function Stat({ label, value, detail }: { label: string; value: number; detail?:
 
 /** The people a guest brings, for the CSV: "Sam Ortiz; Leo (kid); Guest 4". */
 function partyCell(party: ReturnType<typeof storedParty>): string {
-  return party.map((p, i) => `${p.name.trim() || `Guest ${i + 2}`}${p.kid ? " (kid)" : ""}`).join("; ");
+  return party
+    .map((p, i) => `${p.name.trim() || `Guest ${i + 2}`}${p.email ? ` <${p.email}>` : ""}${p.kid ? " (kid)" : ""}`)
+    .join("; ");
 }
 
 function csvCell(value: string | number | null) {
@@ -441,6 +446,7 @@ export function EventGuestManager({
   guests,
   requests = [],
   requestActions,
+  emailChangeActions,
   maxPartySize,
   replyToEmail,
   origin,
@@ -932,6 +938,8 @@ export function EventGuestManager({
         readOnly={readOnly}
       />
 
+      <EmailChangeRequests eventId={eventId} guests={guests} actions={emailChangeActions} readOnly={readOnly} />
+
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
         {/* The heading keeps its line, even on a phone: Select is the one
@@ -1400,9 +1408,16 @@ function GuestRow({
         {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) && (
           <p className="text-sm text-secondary">{partyLine(storedParty(guest.party))}</p>
         )}
+        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) && (
+          <p className="text-xs break-words text-tertiary">
+            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
+          </p>
+        )}
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
-          {moreEmailsLabel(hostMembers(guest.members)) ? ` ${moreEmailsLabel(hostMembers(guest.members))}` : ""}
+          {moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))
+            ? ` ${moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))}`
+            : ""}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
           {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}
