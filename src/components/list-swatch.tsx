@@ -61,7 +61,7 @@ export function ListBand({ look, className }: { look?: ListLook | null; classNam
   return (
     <span
       aria-hidden="true"
-      className={cx("relative flex w-16 shrink-0 items-center justify-center overflow-hidden", !look?.photoUrl && HEADER_BAND, className)}
+      className={cx("relative flex w-16 shrink-0 items-center justify-center overflow-hidden max-sm:w-12", !look?.photoUrl && HEADER_BAND, className)}
       style={look?.photoUrl ? undefined : listHeaderVars(listHeader(look?.header), 0.75)}
     >
       {look?.photoUrl ? (

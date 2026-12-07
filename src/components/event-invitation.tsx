@@ -433,7 +433,7 @@ export function EventInvitation({
               >
                 <ListBand look={linked.look} />
                 <span className="flex min-w-0 flex-1 items-center gap-2 py-3 pr-3 pl-3.5">
-                  <span className="line-clamp-2 min-w-0 flex-1 font-medium break-words text-primary">{linked.title}</span>
+                  <span className="min-w-0 flex-1 font-medium break-words text-primary">{linked.title}</span>
                   <ChevronRight
                     aria-hidden="true"
                     className="size-4 shrink-0 text-fg-quaternary transition motion-safe:group-hover:translate-x-0.5"

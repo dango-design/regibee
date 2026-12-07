@@ -488,7 +488,7 @@ function GiftsRow({ page }: { page: InvitationPageData }) {
         >
           <ListBand look={linked.look} />
           <View style={styles.listCardBody}>
-            <Text variant="callout" style={{ fontWeight: "600", flex: 1 }} numberOfLines={2}>
+            <Text variant="callout" style={{ fontWeight: "600", flex: 1 }}>
               {linked.title}
             </Text>
             <Icon name="chevronRight" size={14} color={theme.textTertiary} />
