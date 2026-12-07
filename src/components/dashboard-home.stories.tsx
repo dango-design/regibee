@@ -272,7 +272,10 @@ export const CoHostInvitation: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
-    const link = canvas.getByRole("link", { name: /Priya Shah asked you to co-host Maya's baby shower/ });
+    // Testing Library's accessible name drops the spaces at the edges of the
+    // sentence's pieces, so find the link by the event and check its text.
+    const link = canvas.getByRole("link", { name: /Maya's baby shower/ });
+    await expect(link).toHaveTextContent("Priya Shah asked you to co-host Maya's baby shower");
     await expect(link).toHaveAttribute("href", "/host-invite/sample-host-invite-token");
   },
 };
