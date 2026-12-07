@@ -2,15 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Loader2, MessageCircle, Trash2 } from "lucide-react";
+import { CalendarCheck, Loader2, MessageCircle, SmilePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { TextArea } from "@/components/base/textarea/textarea";
-import { deleteEventComment, postEventComment } from "@/lib/actions/event-comments";
+import { deleteEventComment, postEventComment, toggleCommentReaction } from "@/lib/actions/event-comments";
 import {
+  COMMENT_REACTIONS,
   MAX_COMMENT_LENGTH,
   answerTag,
   feedRsvpSentences,
+  reactionLabel,
+  toggleReaction,
+  type CommentReaction,
+  type CommentReactionEmoji,
   type FeedItem,
   type InvitationComment,
   type InvitationComments,
@@ -30,6 +35,7 @@ export interface EventCommentsProps {
   audienceNote?: string;
   postAction?: typeof postEventComment;
   deleteAction?: typeof deleteEventComment;
+  reactAction?: typeof toggleCommentReaction;
 }
 
 /** "Mar 5, 2:14 PM", or "Mar 5" with `dayOnly`, where the event is. */
@@ -66,10 +72,101 @@ function Avatar({ name, host }: { name: string; host: boolean }) {
 }
 
 /**
+ * A comment's emoji reactions, and a button to add one. Each chip toggles the
+ * viewer's own reaction. When they can't react, the chips only show.
+ */
+function CommentReactions({
+  reactions,
+  canReact,
+  onToggle,
+}: {
+  reactions: CommentReaction[];
+  canReact: boolean;
+  onToggle: (emoji: CommentReactionEmoji) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  if (reactions.length === 0 && !canReact) return null;
+
+  const chip = "inline-flex h-7 items-center gap-1 rounded-full border px-2 text-sm max-sm:h-9";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {reactions.map((reaction) => {
+        const label = reactionLabel(reaction);
+        const look = reaction.mine
+          ? "border-brand bg-brand-primary text-brand-secondary"
+          : "border-secondary bg-primary text-secondary";
+        return canReact ? (
+          <button
+            key={reaction.emoji}
+            type="button"
+            aria-pressed={reaction.mine}
+            aria-label={label}
+            title={label}
+            onClick={() => onToggle(reaction.emoji)}
+            className={cx(chip, look, "cursor-pointer hover:border-primary")}
+          >
+            <span aria-hidden="true">{reaction.emoji}</span>
+            <span aria-hidden="true" className="font-medium tabular-nums">
+              {reaction.count}
+            </span>
+          </button>
+        ) : (
+          <span key={reaction.emoji} role="img" aria-label={label} title={label} className={cx(chip, look)}>
+            <span aria-hidden="true">{reaction.emoji}</span>
+            <span aria-hidden="true" className="font-medium tabular-nums">
+              {reaction.count}
+            </span>
+          </span>
+        );
+      })}
+      {canReact &&
+        (picking ? (
+          <div
+            role="group"
+            aria-label="Pick a reaction"
+            className="inline-flex items-center gap-0.5 rounded-full border border-secondary bg-primary p-0.5 shadow-xs"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setPicking(false);
+            }}
+          >
+            {COMMENT_REACTIONS.map((emoji, index) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`React with ${emoji}`}
+                autoFocus={index === 0}
+                onClick={() => {
+                  setPicking(false);
+                  // Picking one already added leaves it, rather than taking it away.
+                  if (!reactions.some((r) => r.emoji === emoji && r.mine)) onToggle(emoji);
+                }}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-full text-base hover:bg-secondary max-sm:size-10"
+              >
+                <span aria-hidden="true">{emoji}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-label="Add a reaction"
+            title="Add a reaction"
+            onClick={() => setPicking(true)}
+            className={cx(chip, "cursor-pointer border-transparent text-tertiary hover:border-secondary hover:text-secondary")}
+          >
+            <SmilePlus aria-hidden="true" className="size-4" />
+          </button>
+        ))}
+    </div>
+  );
+}
+
+/**
  * The comments on the invitation: guests on their own link and the event's
- * hosts read and post. Between the comments, one small line says who
- * answered, when the host shows that. Hosts can delete any comment, and
- * everyone their own. The host's page shows the same comments.
+ * hosts read and post, and react to each other's comments. Between the
+ * comments, one small line says who answered, when the host shows that. Hosts
+ * can delete any comment, and everyone their own. The host's page shows the
+ * same comments.
  */
 export function EventComments({
   slug,
@@ -79,6 +176,7 @@ export function EventComments({
   audienceNote = "Only guests and hosts see these.",
   postAction = postEventComment,
   deleteAction = deleteEventComment,
+  reactAction = toggleCommentReaction,
 }: EventCommentsProps) {
   const router = useRouter();
   const [body, setBody] = useState("");
@@ -88,6 +186,13 @@ export function EventComments({
   const [posted, setPosted] = useState<InvitationComment[]>([]);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Reactions changed here, by comment, shown until the refreshed page brings them back.
+  const [reacted, setReacted] = useState<Record<string, CommentReaction[]>>({});
+  const [reactedFor, setReactedFor] = useState(wall);
+  if (reactedFor !== wall) {
+    setReactedFor(wall);
+    setReacted({});
+  }
   const showTimes = wall.showTimes !== false;
 
   // An older server sent only the comments.
@@ -138,6 +243,19 @@ export function EventComments({
     }
     setDeleted((current) => new Set(current).add(id));
     router.refresh();
+  };
+
+  const react = async (comment: InvitationComment, emoji: CommentReactionEmoji) => {
+    const before = reacted[comment.id] ?? comment.reactions ?? [];
+    setError("");
+    setReacted((current) => ({ ...current, [comment.id]: toggleReaction(before, emoji) }));
+    const result = await reactAction({ slug, token, commentId: comment.id, emoji });
+    if (result.error !== null) {
+      setReacted((current) => ({ ...current, [comment.id]: before }));
+      setError(result.error);
+      return;
+    }
+    setReacted((current) => ({ ...current, [comment.id]: result.reactions }));
   };
 
   return (
@@ -223,6 +341,11 @@ export function EventComments({
                     )}
                   </div>
                   <p className="whitespace-pre-line text-secondary">{item.comment.body}</p>
+                  <CommentReactions
+                    reactions={reacted[item.comment.id] ?? item.comment.reactions ?? []}
+                    canReact={Boolean(wall.canReact)}
+                    onToggle={(emoji) => react(item.comment, emoji)}
+                  />
                   {(item.comment.mine || wall.canModerate) &&
                     (confirming === item.comment.id ? (
                       <p className="flex items-center gap-3 text-sm">

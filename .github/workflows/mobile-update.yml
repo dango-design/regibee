@@ -99,6 +99,7 @@ on:
       - src/lib/saved-items-types.ts
       - src/lib/shared-events.ts
       - src/lib/shared-link.ts
+      - src/lib/shown-hosts.ts
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts

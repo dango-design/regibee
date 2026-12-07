@@ -64,6 +64,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
     size: "small",
+    title: "Guests and hosts can react to each other's comments on an invitation with an emoji",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
     title: "An Elfster wishlist kept in sync now adds its new wishes to your list",
     // The sync runs in the Chrome extension, not on a phone.
     app: false,
@@ -77,6 +82,13 @@ export const UPDATES: Update[] = [
     date: "2026-12-07",
     size: "small",
     title: "Invitations show each linked gift list in its own header colors",
+  },
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "Choose who \"Hosted by\" names",
+    body: "Pick your co-hosts, yourself and anyone helping in person, in any order. Guests can tap a host's name to see their profile, unless you turn that off.",
   },
   {
     date: "2026-12-07",

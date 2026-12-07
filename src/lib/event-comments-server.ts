@@ -1,6 +1,6 @@
-// Reading an invitation's comments, on the server only. The rules for who
-// sees them are in src/lib/event-guest-list.ts, and posting and deleting are
-// in src/lib/actions/event-comments.ts.
+// Reading an invitation's comments and their reactions, on the server only.
+// The rules for who sees them are in src/lib/event-guest-list.ts, and
+// posting, deleting and reacting are in src/lib/actions/event-comments.ts.
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -9,6 +9,8 @@ import {
   RSVPS_SHOWN,
   buildFeed,
   guestListGroups,
+  summarizeReactions,
+  type CommentReaction,
   seesGuestNames,
   shownAnswers,
   type FeedRsvp,
@@ -17,6 +19,61 @@ import {
   type ShownAnswer,
 } from "@/lib/event-guest-list";
 import type { EventDetails } from "@/lib/events";
+
+interface ReactionRow {
+  comment_id: string;
+  guest_id: string | null;
+  author_id: string | null;
+  name: string;
+  emoji: string;
+}
+
+/** Who's looking: a guest on their own link, or a host's account. */
+export interface ReactionViewer {
+  guestId: string | null;
+  hostId: string | null;
+}
+
+/**
+ * The reactions on these comments, by comment id, as this viewer sees them.
+ * Null when they couldn't be read, such as before the migration has run.
+ * No guest or account ids leave the server: only names, counts and whether
+ * the viewer added each one.
+ */
+export async function loadCommentReactions(
+  commentIds: string[],
+  viewer: ReactionViewer,
+): Promise<Map<string, CommentReaction[]> | null> {
+  const byComment = new Map<string, CommentReaction[]>();
+  if (commentIds.length === 0) return byComment;
+  const { data, error } = await supabaseAdmin
+    .from("event_comment_reactions")
+    .select("comment_id, guest_id, author_id, name, emoji")
+    .in("comment_id", commentIds)
+    .order("created_at", { ascending: true });
+  if (error) {
+    // 42P01 and PGRST205: the table isn't there yet.
+    if (error.code !== "42P01" && error.code !== "PGRST205") {
+      console.error("[event comments] Failed to load reactions:", error);
+    }
+    return null;
+  }
+  const rows = (data || []) as ReactionRow[];
+  for (const id of commentIds) {
+    const these = rows
+      .filter((row) => row.comment_id === id)
+      .map((row) => ({
+        emoji: row.emoji,
+        name: row.name,
+        mine: Boolean(
+          (viewer.guestId && row.guest_id === viewer.guestId) || (viewer.hostId && row.author_id === viewer.hostId),
+        ),
+      }));
+    const reactions = summarizeReactions(these);
+    if (reactions.length > 0) byComment.set(id, reactions);
+  }
+  return byComment;
+}
 
 interface CommentRow {
   id: string;
@@ -106,6 +163,10 @@ export async function loadInvitationComments(
   if (guestRead.error) console.error("[event comments] Failed to load answers:", guestRead.error);
 
   const rows = (commentRead.data || []) as CommentRow[];
+  const reactions = await loadCommentReactions(
+    rows.map((row) => row.id),
+    { guestId: viewer.guestId, hostId: viewer.hostId },
+  );
   const comments: (InvitationComment & { created_at: string })[] = rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -116,6 +177,7 @@ export async function loadInvitationComments(
       (viewer.guestId && row.guest_id === viewer.guestId) || (viewer.hostId && row.author_id === viewer.hostId),
     ),
     rsvp: shown(row.rsvp_status),
+    reactions: reactions?.get(row.id) ?? [],
   }));
 
   // A guest whose comment already carries their answer gets no line of their own.
@@ -125,13 +187,17 @@ export async function loadInvitationComments(
     .filter((g) => !tagged.has(`${g.id}:${g.rsvp_status}`))
     .map((g) => ({ name: g.name, status: g.rsvp_status as ShownAnswer, isYou: g.id === viewer.guestId, at: g.responded_at }));
 
+  // A cancelled event's wall stays up to read, but takes no new comments or reactions.
+  const canPost = !event.cancelled_at && (Boolean(viewer.guestId) || !viewer.readOnly);
+
   return {
     comments: showTimes ? comments : comments.map((c) => ({ ...c, created_at: null })),
     feed: buildFeed(comments, rsvps, { showTimes }),
     showTimes,
-    // A cancelled event's wall stays up to read, but takes no new comments.
-    canPost: !event.cancelled_at && (Boolean(viewer.guestId) || !viewer.readOnly),
+    canPost,
     canModerate: Boolean(viewer.hostId) && !viewer.readOnly,
+    // Whoever can post can react to any comment, once reactions can be saved.
+    canReact: canPost && reactions !== null,
   };
 }
 

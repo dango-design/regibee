@@ -61,6 +61,9 @@ import {
 import { InvitationStudio } from "@/components/invitation-studio";
 import { InvitationPreview } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
+import { HostedByField } from "@/components/hosted-by-field";
+import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
+import type { EventFormHost } from "@/lib/events-page-types";
 import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
@@ -87,6 +90,7 @@ type Values = Pick<
   | "event_type"
   | "title"
   | "hosted_by"
+  | "hosts_shown"
   | "event_date"
   | "start_time"
   | "end_time"
@@ -157,6 +161,12 @@ export interface EventFormProps {
   exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. */
   hasSignup?: boolean;
+  /**
+   * The event's owner and co-hosts (for a new event, the person making it),
+   * whom "Hosted by" can name with a link to their profile. Without it, as in
+   * the demo, "Hosted by" is a text box.
+   */
+  hosts?: EventFormHost[];
   /** How many guests answered each RSVP question, for the warning before one is removed. */
   answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
@@ -215,6 +225,7 @@ export function EventForm({
   startRegistryId = null,
   exchange = null,
   hasSignup = false,
+  hosts,
   answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
@@ -229,7 +240,18 @@ export function EventForm({
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
   const [title, setTitle] = useState(initial.title ?? "");
-  const [hostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
+  // "Hosted by": a list of people (src/lib/shown-hosts.ts) or, without
+  // `hosts`, the text box it used to be. A new event starts with whoever is
+  // making it.
+  const [typedHostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
+  const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
+    const start = startingShownHosts(initial, new Set((hosts ?? []).map((h) => h.userId)));
+    if (start.length > 0 || editing) return start;
+    const you = hosts?.find((h) => h.isYou);
+    return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
+  });
+  const cleanHosts = readShownHosts(shownHosts) ?? [];
+  const hostedBy = hosts ? hostedByText(cleanHosts) : typedHostedBy;
   const [eventDate, setEventDate] = useState(initial.event_date ?? "");
   const [startTime, setStartTime] = useState(initial.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(initial.end_time?.slice(0, 5) ?? "");
@@ -488,6 +510,7 @@ export function EventForm({
     data.set("eventType", eventType);
     data.set("title", title);
     data.set("hostedBy", hostedBy);
+    if (hosts) data.set("hostsShown", JSON.stringify(cleanHosts));
     data.set("eventDate", eventDate);
     data.set("startTime", startTime);
     data.set("endTime", endTime);
@@ -786,6 +809,19 @@ export function EventForm({
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview beside them shows each change as it's made.
   const trimmedHost = hostedBy.trim();
+  const hostedByField = (hint?: string) =>
+    hosts ? (
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+    ) : (
+      <Input
+        label="Hosted by (optional)"
+        value={typedHostedBy}
+        onChange={setHostedBy}
+        maxLength={120}
+        placeholder='e.g., "Aunt Linda & Grandma Jo"'
+        hint={hint}
+      />
+    );
   const invitationControls = (
     <>
       {pictureInput}
@@ -821,13 +857,7 @@ export function EventForm({
         }
         wordsFields={
           <>
-            <Input
-              label="Hosted by (optional)"
-              value={hostedBy}
-              onChange={setHostedBy}
-              maxLength={120}
-              placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            />
+            {hostedByField()}
             <TextArea
               label="Message to guests (optional)"
               value={message}
@@ -851,6 +881,7 @@ export function EventForm({
     event_type: eventType,
     title,
     hosted_by: hostedBy.trim() || null,
+    hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
     event_date: eventDate || null,
     start_time: startTime || null,
     end_time: endTime || null,
@@ -878,7 +909,8 @@ export function EventForm({
     imageUrl,
     imageFile,
     title,
-    hostedBy,
+    hostedBy: typedHostedBy,
+    shownHosts,
     message,
     showGuestList,
     allowComments,
@@ -902,6 +934,7 @@ export function EventForm({
       setImageFile(designerStart.imageFile);
       setTitle(designerStart.title);
       setHostedBy(designerStart.hostedBy);
+      setShownHosts(designerStart.shownHosts);
       setMessage(designerStart.message);
       setShowGuestList(designerStart.showGuestList);
       setAllowComments(designerStart.allowComments);
@@ -1487,14 +1520,7 @@ export function EventForm({
             maxLength={120}
             placeholder={typeOption.titlePlaceholder}
           />
-          <Input
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChange={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            hint="Emails to guests come from this name."
-          />
+          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
         </Section>
 
         <Section id="invitation" title="Invitation">

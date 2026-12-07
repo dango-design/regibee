@@ -210,7 +210,24 @@ export interface SendSetup {
   gifts: { titles: string[]; note: string | null };
 }
 
+/** A host of the event, who the "Hosted by" line can name with a link to their profile (src/lib/shown-hosts.ts). */
+export interface EventFormHost {
+  userId: string;
+  /** Their profile name. */
+  name: string;
+  isOwner: boolean;
+  /** The person using the form. */
+  isYou: boolean;
+  /** Their profile's path (/u/…), for the invitation's preview. */
+  path: string;
+}
+
 export interface EventFormData {
+  /**
+   * The event's owner and co-hosts; for a new event, the viewer. Missing from
+   * older servers, where "Hosted by" is only text.
+   */
+  hosts?: EventFormHost[];
   /** Lists the viewer owns or manages, to link. */
   registries: PickableList[];
   /** The event being edited, or null for a new one. */

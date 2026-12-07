@@ -7,13 +7,14 @@
 
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 
 import { bandIcon, eventDesign, eventPattern, photoPlacement } from "@shared/event-design";
 import { accentColors, type AccentColors } from "@shared/event-colors";
 import { videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
-import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
+import { invitationGiftPath, type InvitationEvent, type InvitationPageData } from "@shared/invitation-page-types";
+import { joinedParts } from "@shared/shown-hosts";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon, type IconName } from "@/components/icon";
@@ -29,6 +30,40 @@ import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
 import { openInvitationLink } from "./sections";
 import { useSectionBox } from "./section-surface";
+
+/**
+ * "Hosted by" and the names, each host who asked for it linked to their
+ * profile (src/lib/shown-hosts.ts). Without links, the saved text. The
+ * names sit in the line's own text, so they wrap with it.
+ */
+function HostedByText({ event }: { event: InvitationEvent }) {
+  const people = event.hosted_by_people;
+  if (!people?.length) return <>Hosted by {event.hosted_by}</>;
+  return (
+    <>
+      Hosted by{" "}
+      {joinedParts(people).map((part, i) =>
+        typeof part === "string" ? (
+          part
+        ) : part.href ? (
+          <RNText
+            key={i}
+            accessibilityRole="link"
+            onPress={() => {
+              haptic();
+              openInvitationLink(part.href!);
+            }}
+            style={{ textDecorationLine: "underline" }}
+          >
+            {part.name}
+          </RNText>
+        ) : (
+          part.name
+        ),
+      )}
+    </>
+  );
+}
 
 /** An icon in a circle, then the row's text, then a round button such as Add to calendar. */
 function DetailRow({ icon, action, children }: { icon: IconName; action?: React.ReactNode; children: React.ReactNode }) {
@@ -208,7 +243,7 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
           {event.hosted_by ? (
             <PartOutline part="words">
               <Text variant="body" style={[{ textAlign: "center" }, ON_PHOTO, bodyStyle]}>
-                Hosted by {event.hosted_by}
+                <HostedByText event={event} />
               </Text>
             </PartOutline>
           ) : null}
@@ -248,7 +283,7 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
         {event.hosted_by ? (
           <PartOutline part="words">
             <Text variant="body" tone="secondary" style={[{ textAlign: "center" }, bodyStyle]}>
-              Hosted by {event.hosted_by}
+              <HostedByText event={event} />
             </Text>
           </PartOutline>
         ) : null}
@@ -286,7 +321,7 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
           {event.hosted_by ? (
             <PartOutline part="words">
               <Text variant="body" tone="secondary" style={bodyStyle}>
-                Hosted by {event.hosted_by}
+                <HostedByText event={event} />
               </Text>
             </PartOutline>
           ) : null}

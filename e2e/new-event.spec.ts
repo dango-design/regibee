@@ -26,8 +26,9 @@ test("planning an event from a registry goes step by step and saves each one", a
   await timeAndPlace.getByLabel("Place").fill("The Garden Room");
   await timeAndPlace.getByRole("button", { name: "Continue" }).click();
 
-  // The invitation comes next, then gifts.
-  await page.getByRole("region", { name: /Invitation/ }).getByRole("button", { name: "Skip" }).click();
+  // The invitation comes next, then gifts. It starts with the host on
+  // "Hosted by" (src/lib/shown-hosts.ts), so it isn't empty.
+  await page.getByRole("region", { name: /Invitation/ }).getByRole("button", { name: "Continue" }).click();
 
   // The registry it came from is already linked.
   const gifts = page.getByRole("region", { name: /Gifts(?! among)/ });
@@ -54,12 +55,15 @@ test("planning an event from a registry goes step by step and saves each one", a
   const { data: event } = await db
     .from("events")
     .select(
-      "owner_id, event_type, title, event_date, start_time, location_name, ask_kids, open_rsvp, remind_day_before, guest_list_groups, guest_list_shows",
+      "owner_id, event_type, title, hosted_by, hosts_shown, event_date, start_time, location_name, ask_kids, open_rsvp, remind_day_before, guest_list_groups, guest_list_shows",
     )
     .eq("id", eventId)
     .single();
   expect(event).toEqual({
     owner_id: host.id,
+    // A new event starts with its host on the "Hosted by" line (src/lib/shown-hosts.ts).
+    hosted_by: "Hal Host",
+    hosts_shown: [{ user_id: host.id, name: "Hal Host", link: true }],
     event_type: "birthday",
     title: "Maya's 30th",
     event_date: "2027-05-01",
