@@ -131,6 +131,13 @@ function ProfileCard({
     }
   }
 
+  function confirmRemovePhoto() {
+    Alert.alert("Remove your photo?", "Your initials show instead.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove photo", style: "destructive", onPress: removePhoto },
+    ]);
+  }
+
   async function removePhoto() {
     setPhotoError(null);
     setPhotoBusy("removing");
@@ -175,7 +182,7 @@ function ProfileCard({
                 size="small"
                 variant="ghost"
                 disabled={photoBusy !== null}
-                onPress={removePhoto}
+                onPress={confirmRemovePhoto}
               />
             ) : null}
             <SavedNote show={photoSaved} />

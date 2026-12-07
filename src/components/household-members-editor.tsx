@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Baby, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
@@ -51,6 +51,10 @@ const STATE_STYLES: Record<MemberEmailState, string> = {
  * each, whether they're a kid, their own email if they want a copy, and
  * buttons to add a person or a kid. The add guests form and the guest dialog
  * both use it (src/lib/households.ts, src/lib/family-emails.ts).
+ *
+ * Removing someone already saved on the guest asks first, in the row, since
+ * their answer and their address go with them. Someone just typed in goes at
+ * once.
  */
 export function HouseholdMembersEditor({
   members,
@@ -67,6 +71,11 @@ export function HouseholdMembersEditor({
   // The person just added gets the cursor.
   const focusKey = useRef<string | null>(focusFirst ? (members[0]?.key ?? null) : null);
   const full = members.length >= MAX_MEMBERS;
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const remove = (key: string) => {
+    setConfirmKey(null);
+    onChange(members.filter((m) => m.key !== key));
+  };
 
   const change = (key: string, patch: Partial<MemberDraft>) =>
     onChange(members.map((m) => (m.key === key ? { ...m, ...patch } : m)));
@@ -104,7 +113,7 @@ export function HouseholdMembersEditor({
                 variant="ghost"
                 size="icon"
                 aria-label={`Remove ${member.name.trim() || `person ${index + 1}`}`}
-                onClick={() => onChange(members.filter((m) => m.key !== member.key))}
+                onClick={() => (member.id ? setConfirmKey(member.key) : remove(member.key))}
                 className="size-10 shrink-0"
               >
                 <X className="size-4" />
@@ -121,6 +130,25 @@ export function HouseholdMembersEditor({
               maxLength={254}
               className="min-w-0"
             />
+            {confirmKey === member.key && (
+              <div role="group" aria-label={`Remove ${member.name.trim() || "this person"}?`} className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="text-primary">Remove {member.name.trim() || "this person"} from the invitation?</span>
+                <button
+                  type="button"
+                  onClick={() => remove(member.key)}
+                  className="cursor-pointer font-medium text-error-primary hover:underline max-sm:min-h-11"
+                >
+                  Remove
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmKey(null)}
+                  className="cursor-pointer font-medium text-tertiary hover:underline max-sm:min-h-11"
+                >
+                  Keep
+                </button>
+              </div>
+            )}
             {member.emailState && (
               <p className={cx("text-xs", STATE_STYLES[member.emailState])}>{MEMBER_EMAIL_LABELS[member.emailState]}</p>
             )}
