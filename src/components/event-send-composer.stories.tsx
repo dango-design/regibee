@@ -33,9 +33,9 @@ type Story = StoryObj<typeof EventSendComposer>;
 
 /** The invitation, with the uploaded picture on top, and why one guest is skipped. */
 export const Default: Story = {
-  parameters: leadsTo(
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "components-eventsendcomposer--sending", via: "Send invitation to 2 guests" },
-  ),
+  ) },
   play: async () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await waitFor(() => expect(dialog.getByText("1 has no email address. Text them their link instead.")).toBeVisible());
@@ -55,7 +55,7 @@ export const SaveTheDate: Story = {
 
 /** Sending later: a day and an hour. */
 export const Later: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await userEvent.click(dialog.getByRole("radio", { name: "Later" }));
@@ -67,7 +67,7 @@ export const Later: Story = {
 /** Send saves it with the host's choices, then the page waits for Undo. */
 export const Sending: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "email-templates--event-invitation-from-composer", via: "When the 10 seconds to undo are up", kind: "email" },
     ),

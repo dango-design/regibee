@@ -25,7 +25,7 @@ export const Open: Story = {
 
 /** Picking a color and a pattern, then saving. */
 export const PickAndSave: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Header" }));

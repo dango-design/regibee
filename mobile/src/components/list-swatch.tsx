@@ -56,6 +56,35 @@ export function ListSwatch({ look, size = 32 }: { look?: ListLook | null; size?:
 }
 
 /**
+ * A piece of a list's header for the left end of a link to it, such as a
+ * list linked on an invitation: its pattern, with the icon for its kind in a
+ * white circle, or its photo. It fills the height of the link. Like
+ * ListBand on the website.
+ */
+export function ListBand({ look }: { look?: ListLook | null }) {
+  const theme = useTheme();
+  const { header, tones } = useTones(look);
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.band, { backgroundColor: tones.bg }]}
+    >
+      {look?.photoUrl ? (
+        <Image source={{ uri: look.photoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={0} cachePolicy="memory-disk" />
+      ) : (
+        <>
+          <BandPattern patternId={header.pattern.id} color={tones.pattern} scale={0.75} />
+          <View style={[styles.bandDot, { backgroundColor: theme.surface }]}>
+            <Icon name={eventIconName(look?.icon ?? "gift")} size={16} color={tones.ink} />
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+/**
  * A list as a card to pick, for a form with room for a few: a strip of its
  * header, its title and its kind. A check marks the one picked.
  */
@@ -128,6 +157,8 @@ const styles = StyleSheet.create({
   swatch: { overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
   card: { borderRadius: radius.md, overflow: "hidden", borderWidth: 1.5 },
   strip: { height: 64, overflow: "hidden" },
+  band: { width: 64, alignSelf: "stretch", overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  bandDot: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   iconDot: {
     position: "absolute",
     left: spacing.md,

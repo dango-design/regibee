@@ -26,7 +26,7 @@ export const Empty: Story = {};
 // A zip code the tax estimate doesn't know.
 export const UnknownZip: Story = {
   args: { saveAction: async () => ({ error: "We don't know that zip code." }) },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // fireEvent.input sets the value the way React expects. user-event's typing doesn't reach it here.

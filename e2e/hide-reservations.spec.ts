@@ -3,6 +3,7 @@
 // reserved, on the dashboard, the registry page, its public page and in
 // emails. Guests and co-managers still see everything.
 
+import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 import {
   createAccount,
@@ -17,6 +18,7 @@ import {
   waitForReact,
 } from "./fixtures";
 import { emailsTo, linkIn, waitForEmail } from "./mailbox";
+import { localSupabase } from "./local-supabase";
 
 async function settingsOf(registryId: string) {
   const { data } = await db.from("registries").select("settings").eq("id", registryId).single();
@@ -147,7 +149,7 @@ test("a child's list, and a list someone else pasted, keep showing reservations"
   expect((await settingsOf(pats.registry.id)).hide_reservations).toBeUndefined();
 });
 
-test("an event's invitation doesn't show the owner what's been reserved on their list", async ({ browser }) => {
+test("an event's invitation doesn't show the owner what's been reserved on their list", async ({ request }) => {
   const hal = await createAccount("Hal Host");
   const { registry, item } = await createWishlist(hal.id, { settings: { hide_reservations: true } });
   // A second item, and a guest has given the first one.
@@ -156,18 +158,25 @@ test("an event's invitation doesn't show the owner what's been reserved on their
   const { event } = await createExchangeEvent(hal.id, [{ name: "Gus", email: uniqueEmail("gus") }]);
   await db.from("event_registries").insert({ event_id: event.id, registry_id: registry.id, linked_by: hal.id });
 
+  // The website's invitation shows no count of what's left. The loader still
+  // sends one with each list, and the phone app shows it, so check it there.
+  const itemsLeft = async (token: string | null) => {
+    const response = await request.post("/api/app/data", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      data: { loader: "invitationPage", args: [event.slug, null] },
+    });
+    expect(response.ok()).toBe(true);
+    const { data } = (await response.json()) as { data: { registries: { slug: string; itemsLeft?: number }[] } };
+    return data.registries.find((list) => list.slug === registry.slug)?.itemsLeft;
+  };
+
   // Guests see that one is taken.
-  const guest = await browser.newContext();
-  const guestPage = await guest.newPage();
-  await guestPage.goto(`/e/${event.slug}`);
-  await expect(guestPage.getByText("1 gift available")).toBeVisible();
-  await guest.close();
+  expect(await itemsLeft(null)).toBe(1);
 
   // Hal, the list's owner, sees both as still needed.
-  const host = await browser.newContext();
-  const hostPage = await host.newPage();
-  await signIn(hostPage, hal);
-  await hostPage.goto(`/e/${event.slug}`);
-  await expect(hostPage.getByText("2 gifts available")).toBeVisible();
-  await host.close();
+  const { apiUrl, anonKey } = localSupabase();
+  const app = createClient(apiUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: session, error } = await app.auth.signInWithPassword({ email: hal.email, password: hal.password });
+  if (error || !session.session) throw error ?? new Error("No session");
+  expect(await itemsLeft(session.session.access_token)).toBe(2);
 });

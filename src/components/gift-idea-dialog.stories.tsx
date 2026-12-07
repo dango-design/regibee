@@ -40,7 +40,7 @@ export const New: Story = {
 
 /** Changing an idea, with Delete. */
 export const Edit: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     trigger: <Button variant="outline">Edit</Button>,
     idea: {

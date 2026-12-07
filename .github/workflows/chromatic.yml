@@ -1,29 +1,102 @@
 name: Chromatic
 
-# Runs on push, not pull_request. Chromatic's docs advise this because a
-# pull_request run tests GitHub's temporary merge commit, which has no baseline.
-on: push
+# Chromatic runs about once per pull request, plus once a day on main, to stay
+# inside the free plan's 5,000 snapshots a month. See "Visual tests
+# (Chromatic)" in CLAUDE.md.
+#
+# - A pull request that changes what Storybook shows gets one build when it
+#   opens or leaves draft.
+# - Anyone can run it again on a branch: `gh workflow run chromatic.yml --ref <branch>`,
+#   or "Run workflow" on the Actions tab. A run on a branch whose files the
+#   stories don't use since its last build costs no snapshots (TurboSnap skips
+#   the whole build).
+# - Main gets one build a day, which accepts its own changes. Merges don't run
+#   it: a merge commit can never skip a build, so each one cost at least a fifth
+#   of a snapshot for every snapshotted story.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    # Files the stories can use. The ! lines are the src/ entries of
+    # `untraced` in chromatic.config.json, plus unit tests: a pull request that
+    # only changes those has nothing for Chromatic to look at.
+    paths:
+      - "src/**"
+      - ".storybook/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "chromatic.config.json"
+      - "!src/**/*.test.ts"
+      - "!src/lib/actions/**"
+      - "!src/lib/*-server.ts"
+      - "!src/lib/*-email.ts"
+      - "!src/lib/email.ts"
+      - "!src/lib/email-budget.ts"
+      - "!src/lib/mailer.ts"
+      - "!src/lib/supabase-admin.ts"
+      - "!src/lib/require-account.ts"
+      - "!src/lib/app-request.ts"
+      - "!src/utils/supabase/server.ts"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 11 * * *" # 11:17 UTC, early morning in California
 
-# A newer push to a branch stops that branch's older run. If the older run had
-# not sent its Storybook to Chromatic yet, its snapshots are never taken. Runs
-# on main are never stopped: each merge keeps its own build.
+# A newer run on a branch stops that branch's older run.
 concurrency:
-  group: chromatic-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: chromatic-${{ github.event_name == 'pull_request' && 'start' || 'build' }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  chromatic:
+  # Chromatic's docs say to build on push, not pull_request: a pull_request run
+  # tests GitHub's temporary merge commit, which has no baseline and breaks
+  # TurboSnap. So this job only starts a workflow_dispatch run on the PR's
+  # branch, which builds the branch's own head commit, as a push would.
+  # (A run started with GITHUB_TOKEN can't start other runs, except
+  # workflow_dispatch runs.)
+  start:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run chromatic.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+
+  chromatic:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # onlyChanged needs the full git history
+      # The daily run skips itself when nothing the stories use changed since
+      # main's last build.
+      - name: Check for changes since the last build on main
+        id: changes
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow chromatic.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null &&
+            [ -z "$(git diff --name-only "$last" HEAD -- src .storybook public package.json package-lock.json chromatic.config.json)" ]; then
+            echo "Nothing the stories use changed since $last."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v7
+        if: steps.changes.outputs.skip != 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: chromaui/action@v18.13.6
+        if: steps.changes.outputs.skip != 'true'
+      - uses: chromaui/action@v18.17.0
+        if: steps.changes.outputs.skip != 'true'
         with:
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
           # chromatic.config.json turns on onlyChanged (only snapshot stories the

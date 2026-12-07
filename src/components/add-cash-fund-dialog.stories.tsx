@@ -44,5 +44,5 @@ export const FromChecklist: Story = {
     paymentMethods: null,
     defaults: { title: "Diaper Fund", description: "Cash contribution toward the never-ending diaper supply." },
   },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };

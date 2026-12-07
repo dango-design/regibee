@@ -110,7 +110,7 @@ export const WithSharedEvents: Story = {
 
 // A profile with a photo, which shows instead of the initials.
 export const WithPhoto: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     photoUrl: "/hero/panda.svg",
     isOwnProfile: true,
@@ -156,7 +156,7 @@ export const OwnGiftProfile: Story = {
 // The owner's own page: "Edit profile" in place of the follow button, and a
 // link to choose registries in the empty state.
 export const OwnProfileNothingListed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { registries: [], isOwnProfile: true },
 };
 

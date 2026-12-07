@@ -73,29 +73,30 @@ function onTab(tab: string) {
 
 /** The owner's page as it opens: what needs them, the RSVPs, the latest replies and the invitation. */
 export const Overview: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: { data: ownerPage },
 };
 
 export const OverviewPhone: Story = {
   args: { data: ownerPage },
   globals: { viewport: { value: "mobile1" } },
-  parameters: { chromatic: { modes: PHONE_MODES } },
+  parameters: { chromatic: { modes: PHONE_MODES, disableSnapshot: false } },
 };
 
 export const GuestsTab: Story = {
   args: { data: ownerPage },
-  parameters: onTab("guests"),
+  parameters: { chromatic: { disableSnapshot: false }, ...onTab("guests") },
 };
 
 /** Every setting with its value. Each row opens its section of the edit page. */
 export const SettingsTab: Story = {
   args: { data: ownerPage },
-  parameters: onTab("settings"),
+  parameters: { chromatic: { disableSnapshot: false }, ...onTab("settings") },
 };
 
 export const GiftsTab: Story = {
   args: { data: { ...ownerPage, event: { ...ownerPage.event, gift_note: "Bring a favorite children's book instead of a card." } } },
-  parameters: { ...onTab("gifts"), chromatic: { disableSnapshot: true } },
+  parameters: { ...onTab("gifts"), storyScreenshot: { skip: true } },
 };
 
 /** A brand-new birthday with no guests or picture yet, in the host's own color. */
@@ -163,5 +164,5 @@ export const ViewOnlyCoHost: Story = {
 export const ViewOnlyCoHostPhone: Story = {
   args: { data: page },
   globals: { viewport: { value: "mobile1" } },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };

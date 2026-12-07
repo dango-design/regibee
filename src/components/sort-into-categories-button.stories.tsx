@@ -33,7 +33,7 @@ export const Default: Story = {};
 
 // After a click: what it did, with Undo.
 export const AfterSorting: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Sort into categories" }));
     const page = within(document.body);
