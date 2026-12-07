@@ -202,22 +202,18 @@ export const AskingKids: Story = {
  */
 export const BringingSomeoneWithEmail: Story = {
   args: { guest: { name: "Fiyero", status: "pending", partySize: 1, note: null, hasEmail: true } },
-  play: async ({ canvasElement, args }) => {
+  // Stops before Send RSVP, so the picture shows the email field. The
+  // end-to-end test in e2e/rsvp-and-messages.spec.ts checks what gets saved.
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     // userEvent.type can lose the first keys while the new fields settle.
     fireEvent.input(await canvas.findByRole("textbox", { name: "Name of guest 2" }), { target: { value: "Elphaba" } });
     fireEvent.input(await canvas.findByRole("textbox", { name: "Email for Elphaba" }), {
-      target: { value: "Elphaba@Example.com" },
+      target: { value: "elphaba@example.com" },
     });
     await expect(canvas.getByText("Anyone with an email gets the same updates you do.")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
-    await waitFor(() =>
-      expect(args.submitAction).toHaveBeenCalledWith(
-        expect.objectContaining({ partySize: 2, people: [{ name: "Elphaba", email: "elphaba@example.com" }] }),
-      ),
-    );
   },
 };
 
