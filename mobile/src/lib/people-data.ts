@@ -4,6 +4,7 @@
 // follow-invites.ts, profile.ts, gift-profile.ts). Follows and most profile
 // settings are only reachable from the website's server.
 
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { GiftProfile } from "@shared/gift-profile";
@@ -39,6 +40,23 @@ export function useFollowingTab() {
 export function useAccountPage() {
   const { userId } = useSession();
   return usePeoplePage<AccountPageData>(peopleKeys.account(userId), "accountPage");
+}
+
+/**
+ * Keeps the session's copy of the account's email address up to date. The
+ * address changes on Supabase's side when the link sent to the new one is
+ * opened, in a browser. The phone's saved session keeps the old address
+ * until its token is next refreshed, up to an hour later, and the app shows
+ * and prefills that copy. `address` is the one the Account page just loaded
+ * from the server: when it differs, the session is refreshed now.
+ */
+export function useSessionEmailSync(address: string | undefined) {
+  const { session } = useSession();
+  const known = session?.user.email;
+  useEffect(() => {
+    if (!address || !known || address.toLowerCase() === known.toLowerCase()) return;
+    supabase.auth.refreshSession().catch(() => {});
+  }, [address, known]);
 }
 
 /**

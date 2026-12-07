@@ -1,6 +1,6 @@
 /**
- * The two emails Supabase sends for accounts: confirming a new account's email
- * address, and resetting a password. Supabase sends these itself, through
+ * The emails Supabase sends for accounts: confirming a new account's email
+ * address, resetting a password, and confirming a new address for an account. Supabase sends these itself, through
  * Resend's SMTP server, so they don't go through src/lib/mailer.ts.
  *
  * Supabase puts in the link when it sends each email. `npm run auth-emails`
@@ -20,6 +20,14 @@ import { EMAIL_SMALL_STYLE, emailButton, emailLayout } from "./email-font.ts";
 /** Supabase replaces this with the email's link when it sends it. */
 export const SUPABASE_LINK = "{{ .ConfirmationURL }}";
 
+/** Supabase replaces these with the account's addresses when it sends an email. */
+export const SUPABASE_EMAIL = "{{ .Email }}";
+export const SUPABASE_NEW_EMAIL = "{{ .NewEmail }}";
+export const SUPABASE_OLD_EMAIL = "{{ .OldEmail }}";
+
+/** Where to write when an account was changed by someone else. */
+const CONTACT_EMAIL = "contact@regibee.com";
+
 // The links last as long as otp_expiry in supabase/config.toml, which is
 // 3600 seconds both locally and on production.
 const LINK_LIFETIME = "1 hour";
@@ -34,7 +42,7 @@ function copyLink(link: string): string {
 
 export interface AuthEmail {
   subject: string;
-  html: (link: string) => string;
+  html: (link: string, addresses?: { from: string; to: string }) => string;
 }
 
 export const AUTH_EMAILS = {
@@ -66,6 +74,24 @@ export const AUTH_EMAILS = {
         footer: "If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
       }),
   },
+  // Goes to the new address when someone changes their account's email
+  // (src/components/email-change-form.tsx). It names both addresses, so it
+  // also reads right at the old address if "Secure email change" is ever
+  // turned on in Supabase, which sends this to both.
+  email_change: {
+    subject: "Confirm your new email address for Regibee",
+    html: (link, addresses = { from: SUPABASE_EMAIL, to: SUPABASE_NEW_EMAIL }) =>
+      emailLayout({
+        preheader: "One click to change your account's email address.",
+        heading: "Confirm your new email address",
+        body: [
+          `<p style="margin:0;">Someone asked to change a Regibee account's email address from ${addresses.from} to ${addresses.to}. If that was you, confirm the change.</p>`,
+          emailButton(link, "Change email address"),
+          copyLink(link),
+        ].join("\n"),
+        footer: "If you didn't ask for this, you can ignore this email. The account's email address won't change.",
+      }),
+  },
 } satisfies Record<string, AuthEmail>;
 
 export type AuthEmailName = keyof typeof AUTH_EMAILS;
@@ -91,6 +117,20 @@ export const AUTH_NOTIFICATIONS = {
         footer: "You're getting this because the password changed on your Regibee account.",
       }),
   },
-} satisfies Record<string, { subject: string; html: () => string }>;
+  // Goes to the old address once the new one is confirmed.
+  email_changed: {
+    subject: "Your Regibee email address was changed",
+    html: (addresses = { from: SUPABASE_OLD_EMAIL, to: SUPABASE_EMAIL }) =>
+      emailLayout({
+        preheader: "If this wasn't you, write to us.",
+        heading: "Your email address was changed",
+        body: [
+          `<p style="margin:0;">The email address on your Regibee account was changed from ${addresses.from} to ${addresses.to}. You now sign in with the new address, and Regibee's emails go there.</p>`,
+          `<p>If you didn't do this, write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> from this address.</p>`,
+        ].join("\n"),
+        footer: "You're getting this because this was the email address on a Regibee account.",
+      }),
+  },
+} satisfies Record<string, { subject: string; html: (addresses?: { from: string; to: string }) => string }>;
 
 export type AuthNotificationName = keyof typeof AUTH_NOTIFICATIONS;

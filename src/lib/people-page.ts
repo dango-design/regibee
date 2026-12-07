@@ -5,6 +5,7 @@
 
 import { listFollowingFeed, listFollows } from "@/lib/follows";
 import { parseGiftEmails } from "./gift-emails";
+import { accountEmail, type AccountEmail } from "./account-email";
 import { listUpcomingBirthdays } from "@/lib/birthdays-server";
 import { listRegistriesSharedWithViewer } from "@/lib/groups-server";
 import { cleanPublicNote, parseGiftProfile } from "@/lib/gift-profile";
@@ -39,7 +40,9 @@ export async function loadAccountPage(): Promise<AccountPageData | null> {
   // Only real accounts have a profile.
   const [supabase, user] = await Promise.all([createClient(), getViewer()]);
   if (!user) return null;
-  return buildAccountPage(supabase, user.id);
+  // getViewer asks Supabase's auth server, so this is the address as it is
+  // now, not the one in the session's token.
+  return buildAccountPage(supabase, user.id, accountEmail(user));
 }
 
 /**
@@ -54,13 +57,15 @@ export async function loadAccountPageForSupport(userId: string): Promise<Account
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
   const { data: profile } = await supabaseAdmin.from("profiles").select("id").eq("id", userId).maybeSingle();
   if (!profile) return null;
-  return buildAccountPage(supabaseAdmin, userId);
+  const { data: account } = await supabaseAdmin.auth.admin.getUserById(userId);
+  return buildAccountPage(supabaseAdmin, userId, account.user ? accountEmail(account.user) : undefined);
 }
 
 /** The Account page for one account, with a client allowed to read its profile and lists. */
 async function buildAccountPage(
   supabase: Awaited<ReturnType<typeof createClient>> | typeof supabaseAdmin,
   userId: string,
+  email: AccountEmail | undefined,
 ): Promise<AccountPageData> {
   const user = { id: userId };
   const [{ data: profile }, { data: registries }, follows, giftRow, noteRow] = await Promise.all([
@@ -120,5 +125,6 @@ async function buildAccountPage(
     giftProfile: parseGiftProfile(gift?.gift_profile),
     birthdayEmails: gift?.email_birthday_reminders ?? true,
     giftEmails: parseGiftEmails(giftEmailsRow?.gift_emails),
+    email,
   };
 }

@@ -4,6 +4,7 @@
 
 import type { GiftProfile, UpcomingBirthday } from "./gift-profile";
 import type { GiftEmails } from "./gift-emails";
+import type { AccountEmail } from "./account-email";
 import type { ListedRegistry } from "./registry-listing";
 import type { PersonalEventType, RegistryType } from "./types";
 
@@ -67,4 +68,6 @@ export interface AccountPageData {
   birthdayEmails: boolean;
   /** How they hear about gifts on lists they manage. Missing from older servers. */
   giftEmails?: GiftEmails;
+  /** The account's email address and any change waiting. Missing from older servers. */
+  email?: AccountEmail;
 }
