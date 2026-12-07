@@ -174,13 +174,13 @@ function PhotoSlot({
 }
 
 /**
- * One ready-made look, drawn small: the top in its color and pattern with the
+ * One ready-made design, drawn small: the top in its color and pattern with the
  * event's name in its font, on its background. With a photo, it follows
  * where the photo goes: on top, the photo on its background in place of the
  * top; behind it all, the photo with the name on it; in a frame, the top
  * with the photo in a circle.
  */
-function LookTile({
+function DesignTile({
   style,
   eventType,
   title,
@@ -329,7 +329,7 @@ function PartRow({
 }
 
 /**
- * The invitation designer's controls. It opens on ready-made looks, with the
+ * The invitation designer's controls. It opens on ready-made designs, with the
  * photo first: one click and the invitation is done. "Change anything" opens
  * the invitation's parts in order, top to bottom (Cover, Title, Words,
  * Background and colors, Sections). Each says what it's set to, and the open one is
@@ -358,7 +358,7 @@ export function InvitationDesigner({
   readOnly = false,
 }: {
   eventType: EventType;
-  /** The event's name, for the looks and the summaries. */
+  /** The event's name, for the designs and the summaries. */
   title: string;
   value: InvitationDesign;
   onChange: (value: InvitationDesign) => void;
@@ -386,8 +386,8 @@ export function InvitationDesigner({
 }) {
   const chosenStyle = matchingStyle(value, design);
   // A design of the host's own opens on its parts, so they see what they picked.
-  const [view, setView] = useState<"looks" | "parts">(() =>
-    readOnly || (!chosenStyle && !isDefaultDesign(value, design)) ? "parts" : "looks",
+  const [view, setView] = useState<"designs" | "parts">(() =>
+    readOnly || (!chosenStyle && !isDefaultDesign(value, design)) ? "parts" : "designs",
   );
   const [open, setOpen] = useState<InvitationPart | null>("cover");
   const part = view === "parts" && !readOnly ? open : null;
@@ -441,19 +441,19 @@ export function InvitationDesigner({
     <PhotoSlot picture={picture} onAdd={onAddPicture} onDrop={onDropPicture} onRemove={onRemovePicture} />
   );
 
-  if (view === "looks") {
+  if (view === "designs") {
     const styles = stylesFor(eventType);
     return (
       <div className="flex flex-col gap-6">
         {photo}
         <div className="flex flex-col gap-3">
           <div>
-            <h3 className="text-md font-semibold text-primary">Pick a look</h3>
+            <h3 className="text-md font-semibold text-primary">Pick a design</h3>
             <p className="text-sm text-tertiary">You can change any part after.</p>
           </div>
-          <div role="group" aria-label="Looks" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div role="group" aria-label="Designs" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {styles.map((style) => (
-              <LookTile
+              <DesignTile
                 key={style.id}
                 style={style}
                 eventType={eventType}
@@ -706,9 +706,9 @@ export function InvitationDesigner({
     <div className="flex flex-col gap-4">
       {!readOnly && (
         <div className="flex items-center justify-between gap-3">
-          <button type="button" onClick={() => setView("looks")} className={cx(link, "-ml-1 pr-2")}>
+          <button type="button" onClick={() => setView("designs")} className={cx(link, "-ml-1 pr-2")}>
             <ChevronLeft aria-hidden="true" className="size-4" />
-            Looks
+            Designs
           </button>
           {chosenStyle && <span className="text-sm text-tertiary">{chosenStyle.label}</span>}
         </div>

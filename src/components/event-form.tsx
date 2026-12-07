@@ -35,11 +35,11 @@ import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/
 import { startingExchange } from "@/lib/occasions";
 import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
 import {
-  GUEST_LIST_SHOWS,
+  DEFAULT_GUEST_LIST_GROUPS,
+  GUEST_LIST_GROUPS,
   GUEST_LIST_WHEN,
-  guestListShows,
-  isGuestListShows,
-  type GuestListShows,
+  guestListGroups,
+  type GuestListGroup,
 } from "@/lib/event-guest-list";
 import { hidesAddressUntilSignup } from "@/lib/signups";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
@@ -118,6 +118,7 @@ type Values = Pick<
   | "video_url"
   | "show_guest_list"
   | "guest_list_shows"
+  | "guest_list_groups"
   | "guest_list_after_rsvp"
   | "allow_comments"
   | "feed_rsvps"
@@ -293,7 +294,14 @@ export function EventForm({
   const [showGuestList, setShowGuestList] = useState(eventId ? Boolean(initial.show_guest_list) : true);
   const [allowComments, setAllowComments] = useState(eventId ? Boolean(initial.allow_comments) : true);
   // Who the guest list shows, and what the comments show (src/lib/event-guest-list.ts).
-  const [shows, setShows] = useState<GuestListShows>(guestListShows(initial));
+  // A new event shows going, maybe and invited.
+  const [groups, setGroups] = useState<GuestListGroup[]>(eventId ? guestListGroups(initial) : DEFAULT_GUEST_LIST_GROUPS);
+  // The guest list always lists one group at least, so the last ticked box stays ticked.
+  const toggleGroup = (group: GuestListGroup, on: boolean) =>
+    setGroups((current) => {
+      const next = GUEST_LIST_GROUPS.map((g) => g.value).filter((g) => (g === group ? on : current.includes(g)));
+      return next.length > 0 ? next : current;
+    });
   const [afterRsvp, setAfterRsvp] = useState(Boolean(initial.guest_list_after_rsvp));
   const [feedRsvps, setFeedRsvps] = useState(initial.feed_rsvps !== false);
   const [feedTimes, setFeedTimes] = useState(initial.feed_times !== false);
@@ -421,7 +429,7 @@ export function EventForm({
   // The steps and what they say are shared with the phone app (src/lib/event-steps.ts).
   // Editing an event shows every section at once instead.
   const hidesAddress = hidesAddressUntilSignup(eventType);
-  // The look's name for the Invitation step and section: a style's, or "Custom look".
+  // The design's name for the Invitation step and section: a style's, or "Custom design".
   const look = { color: themeColor, ...design };
   const chosenStyle = matchingStyle(look, layout);
   const defaultLook = eventDesign(null);
@@ -430,7 +438,7 @@ export function EventForm({
     design.pattern !== DEFAULT_EVENT_PATTERN ||
     design.font !== DEFAULT_TITLE_FONT ||
     (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
-  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom look" : "";
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
   const stepValues: EventStepValues = {
     eventType,
     title,
@@ -532,7 +540,7 @@ export function EventForm({
     data.set("videoUrl", videoUrl);
     data.set("showGuestList", String(showGuestList));
     data.set("allowComments", String(allowComments));
-    data.set("guestListShows", shows);
+    data.set("guestListGroups", groups.join(","));
     data.set("guestListAfterRsvp", String(afterRsvp));
     data.set("feedRsvps", String(feedRsvps));
     data.set("feedTimes", String(feedTimes));
@@ -966,7 +974,7 @@ export function EventForm({
           }}
           showGuestList={showGuestList}
           allowComments={allowComments}
-          guestListShows={shows}
+          guestListGroups={groups}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={today}
@@ -1084,19 +1092,32 @@ export function EventForm({
             hint="Their names, to other guests on the list."
           />
           {showGuestList && (
-            <div className="grid gap-4 pl-7 sm:grid-cols-2">
-              <SelectField
-                label="Show"
-                value={shows}
-                onChange={(value) => setShows(isGuestListShows(value) ? value : "going_maybe")}
-                options={GUEST_LIST_SHOWS}
-              />
-              <SelectField
-                label="When"
-                value={afterRsvp ? "after" : "before"}
-                onChange={(value) => setAfterRsvp(value === "after")}
-                options={GUEST_LIST_WHEN}
-              />
+            <div className="flex flex-col gap-4 pl-7">
+              <fieldset>
+                <legend className="text-sm font-medium text-secondary">Show</legend>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                  {GUEST_LIST_GROUPS.map((group) => {
+                    const on = groups.includes(group.value);
+                    return (
+                      <Checkbox
+                        key={group.value}
+                        isSelected={on}
+                        isReadOnly={on && groups.length === 1}
+                        onChange={(checked) => toggleGroup(group.value, checked)}
+                        label={<span className="font-normal">{group.label}</span>}
+                      />
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <div className="sm:w-1/2 sm:pr-2">
+                <SelectField
+                  label="When"
+                  value={afterRsvp ? "after" : "before"}
+                  onChange={(value) => setAfterRsvp(value === "after")}
+                  options={GUEST_LIST_WHEN}
+                />
+              </div>
             </div>
           )}
           <Checkbox

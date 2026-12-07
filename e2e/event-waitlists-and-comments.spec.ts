@@ -188,7 +188,7 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
     {
       show_guest_list: true,
       allow_comments: true,
-      guest_list_shows: "all",
+      guest_list_groups: ["yes", "no", "invited"],
       guest_list_after_rsvp: true,
       feed_times: false,
     },
@@ -199,10 +199,11 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
     ],
   );
 
-  // Cy hasn't answered, so the guest list shows only counts.
+  // Cy hasn't answered, so the guest list shows only counts. Cy has the
+  // invitation, so Cy counts as invited.
   await page.goto(guests[2].rsvpPath);
   const whoIsComing = page.getByRole("region", { name: "Who's coming" });
-  await expect(whoIsComing.getByText("1 going · 1 can't go")).toBeVisible();
+  await expect(whoIsComing.getByText("1 going · 1 can't go · 1 invited")).toBeVisible();
   await expect(whoIsComing.getByText("RSVP to see who's coming.")).toBeVisible();
   await expect(whoIsComing.getByText("Ann")).toHaveCount(0);
   const comments = page.getByRole("region", { name: "Comments" });

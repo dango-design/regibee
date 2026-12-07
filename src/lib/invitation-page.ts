@@ -49,7 +49,7 @@ import {
   spotsLeft,
   withPrivateDetailsFor,
 } from "@/lib/event-rsvp-rules";
-import { guestListShows, invitationGuestList, seesGuestNames } from "@/lib/event-guest-list";
+import { guestListGroups, invitationGuestList, seesGuestNames } from "@/lib/event-guest-list";
 import { loadInvitationComments } from "@/lib/event-comments-server";
 import { dateIn, updateShowsTo, updatesForGuest } from "@/lib/event-updates";
 import { countsAsOpen } from "@/lib/guest-opens";
@@ -251,11 +251,20 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       ? Promise.all([
           supabaseAdmin
             .from("event_guests")
-            .select("id, name, rsvp_status, party_size")
+            .select("id, name, rsvp_status, party_size, invited_at, first_opened_at")
             .eq("event_id", event.id)
             .order("created_at")
             .then(({ data }) =>
-              ((data || []) as { id: string; name: string; rsvp_status: string; party_size: number }[]).filter(
+              (
+                (data || []) as {
+                  id: string;
+                  name: string;
+                  rsvp_status: string;
+                  party_size: number;
+                  invited_at: string | null;
+                  first_opened_at: string | null;
+                }[]
+              ).filter(
                 (row) => !isRequest(row.rsvp_status),
               ),
             ),
@@ -280,7 +289,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
             guestStatus: guest?.rsvp_status ?? null,
             afterRsvp: Boolean(event.guest_list_after_rsvp),
           }),
-          shows: guestListShows(event),
+          groups: guestListGroups(event),
           afterRsvp: Boolean(guest) && Boolean(event.guest_list_after_rsvp),
         })
       : null;

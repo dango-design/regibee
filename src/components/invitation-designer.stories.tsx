@@ -7,7 +7,7 @@ import { Input } from "@/components/base/input/input";
 import { DEFAULT_DESIGN, type EventDesign } from "@/lib/event-design";
 import { SAMPLE_INVITATION_URL } from "@/lib/event-sample-data";
 
-// The invitation designer's controls: ready-made looks with the photo first,
+// The invitation designer's controls: ready-made designs with the photo first,
 // and "Change anything", which lists the invitation's parts top to bottom.
 // The event form puts them beside the preview (InvitationStudio).
 
@@ -49,21 +49,21 @@ const meta: Meta<typeof InvitationDesigner> = {
 export default meta;
 type Story = StoryObj<typeof InvitationDesigner>;
 
-/** It opens on the looks, with the photo first. Picking one sets the color, pattern and fonts. */
-export const Looks: Story = {
+/** It opens on the designs, with the photo first. Picking one sets the color, pattern and fonts. */
+export const Designs: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const looks = within(canvas.getByRole("group", { name: "Looks" }));
-    // A birthday's looks come first.
-    await expect(looks.getAllByRole("button")[0]).toHaveAccessibleName("Confetti");
-    await userEvent.click(looks.getByRole("button", { name: "Confetti" }));
-    await expect(looks.getByRole("button", { name: "Confetti" })).toHaveAttribute("aria-pressed", "true");
+    const designs = within(canvas.getByRole("group", { name: "Designs" }));
+    // A birthday's designs come first.
+    await expect(designs.getAllByRole("button")[0]).toHaveAccessibleName("Confetti");
+    await userEvent.click(designs.getByRole("button", { name: "Confetti" }));
+    await expect(designs.getByRole("button", { name: "Confetti" })).toHaveAttribute("aria-pressed", "true");
     await expect(canvas.getByRole("button", { name: /Add a photo/ })).toBeVisible();
   },
 };
 
-/** With a photo, it's at the top, and every look shows with it. */
-export const LooksWithPhoto: Story = {
+/** With a photo, it's at the top, and every design shows with it. */
+export const DesignsWithPhoto: Story = {
   args: { picture: SAMPLE_INVITATION_URL, eventType: "baby_shower", title: "Remi's Baby Shower" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -80,13 +80,13 @@ export const LooksWithPhoto: Story = {
 export const Parts: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(within(canvas.getByRole("group", { name: "Looks" })).getByRole("button", { name: "Garden party" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Designs" })).getByRole("button", { name: "Garden party" }));
     await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
     // Cover is open first.
     await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAttribute("aria-expanded", "true");
     await expect(canvas.getByTestId("part")).toHaveTextContent("cover");
     await userEvent.click(within(canvas.getByRole("group", { name: "Pattern" })).getByRole("button", { name: "Dots" }));
-    // Changing a part leaves the look, and the Cover row says what it is now.
+    // Changing a part leaves the design, and the Cover row says what it is now.
     await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAccessibleName(/Dots/);
 
     await userEvent.click(canvas.getByRole("button", { name: /^Sections/ }));
@@ -132,7 +132,7 @@ export const PartsWithPhoto: Story = {
 };
 
 /**
- * The photo behind it all: the looks show the name on the photo, the
+ * The photo behind it all: the designs show the name on the photo, the
  * Background row says the photo fills it, and the sections' fill starts at 90%.
  */
 export const PhotoBehind: Story = {
@@ -143,8 +143,8 @@ export const PhotoBehind: Story = {
     await userEvent.click(within(canvas.getByRole("group", { name: "Where it goes" })).getByRole("button", { name: "Behind it all" }));
     await expect(canvas.getByRole("button", { name: /^Background/ })).toHaveAccessibleName(/Your photo/);
     await expect(canvas.getByRole("button", { name: /^Sections/ })).toHaveAccessibleName(/90% fill/);
-    await userEvent.click(canvas.getByRole("button", { name: /Looks/ }));
-    await expect(canvas.getByRole("group", { name: "Looks" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Designs/ }));
+    await expect(canvas.getByRole("group", { name: "Designs" })).toBeVisible();
   },
 };
 
@@ -155,6 +155,6 @@ export const ReadOnly: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: /^Sections/ })).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.queryByRole("button", { name: "Looks" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Designs" })).toBeNull();
   },
 };
