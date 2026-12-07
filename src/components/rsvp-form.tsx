@@ -61,6 +61,7 @@ import {
   type PartyPerson,
 } from "@/lib/rsvp-party";
 import { SECTION_CARD } from "@/lib/invitation-style";
+import { partyEmailProblem } from "@/lib/family-emails";
 
 type Answer = "yes" | "maybe" | "no";
 
@@ -487,6 +488,11 @@ export function RsvpForm({
   // The cards show when there's someone to pick, someone to add, or something to ask each person.
   const showPeople = !noParty && attending && (household || room > 0 || perPerson.length > 0);
   const partyLabels = party.map((p, i) => partyPersonLabel(p, i, base));
+  // The people brought can have their own email, for copies of the guest's
+  // emails (src/lib/rsvp-party.ts). Those copies follow the guest's own
+  // address, so a guest without one isn't asked. Not for someone asking to
+  // join: they add them once a host lets them in.
+  const askEmails = !asking && (!guest || Boolean(guest.hasEmail));
   // Who each answer is for, in the guest's words: "you", the family's people, then the others.
   const who = (i: number) => (i < base ? (household ? (named[i] ?? `guest ${i + 1}`) : "you") : partyLabels[i - base]);
   // Each person's key, in order, so their answers move with them when someone is added or taken off.
@@ -564,7 +570,19 @@ export function RsvpForm({
       setError("Pick who's coming, or choose Can't go.");
       return;
     }
-    const sentParty: PartyPerson[] = attending && !noParty ? party.map(({ key: _key, ...person }) => person) : [];
+    const sentParty: PartyPerson[] =
+      attending && !noParty
+        ? party.map(({ key: _key, email: personEmail, ...person }) => ({
+            ...person,
+            // Always sent, "" for none, so the server knows to remove one.
+            email: askEmails ? (personEmail ?? "").trim().toLowerCase() : "",
+          }))
+        : [];
+    const emailProblem = askEmails ? partyEmailProblem(sentParty, guest ? null : email, base) : null;
+    if (emailProblem) {
+      setError(emailProblem);
+      return;
+    }
     const partySize = noParty ? 1 : base + sentParty.length;
     // A family's own kids always count. The people added are kids only when the event asks.
     const kidsCount = attending && !noParty ? goingPeople.filter((m) => m.kid).length + (askKids ? partyKids(sentParty) : 0) : 0;
@@ -781,6 +799,20 @@ export function RsvpForm({
                     <X className="size-4" />
                   </Button>
                 </div>
+                {askEmails && (
+                  <Input
+                    type="email"
+                    aria-label={`Email for ${partyLabels[i]}`}
+                    placeholder={`${person.name.trim() ? `${person.name.trim()}'s` : "Their"} email`}
+                    value={person.email ?? ""}
+                    onChange={(value) => {
+                      setError("");
+                      setParty(party.map((p) => (p.key === person.key ? { ...p, email: value } : p)));
+                    }}
+                    autoComplete="off"
+                    maxLength={254}
+                  />
+                )}
                 {personQuestions(base + i)}
               </div>
             ))}
@@ -797,6 +829,9 @@ export function RsvpForm({
                 <Plus aria-hidden="true" className="size-4" />
                 Add a person
               </button>
+            )}
+            {askEmails && party.length > 0 && (
+              <p className="text-sm text-tertiary">Anyone with an email gets the same updates you do.</p>
             )}
           </fieldset>
         )}

@@ -27,7 +27,7 @@ import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, choiceCounts, choiceSummary, storedAnswers, unansweredText } from "@shared/rsvp-questions";
-import { partyLine, partyNames, storedParty } from "@shared/rsvp-party";
+import { partyEmailsLine, partyLine, partyNames, storedParty } from "@shared/rsvp-party";
 import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
@@ -1193,6 +1193,12 @@ function GuestRow({
         {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) ? (
           <Text variant="footnote" tone="secondary">
             {partyLine(storedParty(guest.party))}
+          </Text>
+        ) : null}
+        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
+        partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) ? (
+          <Text variant="footnote" tone="tertiary">
+            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
           </Text>
         ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
