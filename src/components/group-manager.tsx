@@ -102,6 +102,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removingMember, setRemovingMember] = useState<GroupPageMember | null>(null);
   // How a group's first exchange works. Later ones copy the last.
   const [kind, setKind] = useState<ExchangeKind>("draw");
 
@@ -296,8 +297,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                       )}
                     </span>
                     {/* In a menu, not a button on every row, so nobody is
-                        removed by a stray click. It doesn't ask first: nobody
-                        is emailed, and adding them back is quick. */}
+                        removed by a stray click, and it asks first. */}
                     <RowActionsMenu
                       label={`More actions for ${member.name}`}
                       disabled={busy !== null}
@@ -310,9 +310,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                           setEditing(member);
                           return;
                         }
-                        if (await run(`remove-${member.id}`, () => actions.removeMember(group.id, member.id))) {
-                          router.refresh();
-                        }
+                        setRemovingMember(member);
                       }}
                     />
                   </li>
@@ -458,6 +456,23 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
         working={busy === "delete"}
         error={confirmDelete ? error : ""}
         onConfirm={removeGroup}
+      />
+      <ConfirmDeleteDialog
+        open={removingMember !== null}
+        onOpenChange={(open) => !open && setRemovingMember(null)}
+        title={`Remove ${removingMember?.name ?? "them"} from the group?`}
+        description="Events keep them as guests. Lists you share with the group won't be shared with them."
+        phrase={null}
+        confirmLabel="Remove"
+        working={removingMember !== null && busy === `remove-${removingMember.id}`}
+        error={removingMember ? error : ""}
+        onConfirm={async () => {
+          if (!removingMember) return;
+          if (await run(`remove-${removingMember.id}`, () => actions.removeMember(group.id, removingMember.id))) {
+            setRemovingMember(null);
+            router.refresh();
+          }
+        }}
       />
       {editing && (
         <GroupMemberDialog

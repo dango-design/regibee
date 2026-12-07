@@ -7,6 +7,7 @@ import { AlertTriangle, Check, Loader2, Shuffle, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/base/select/select-field";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import {
   addExchangeExclusion,
   drawExchangeNames,
@@ -187,6 +188,10 @@ function DrawManager({
   const [pairA, setPairA] = useState("");
   const [pairB, setPairB] = useState("");
   const [error, setError] = useState("");
+  // Taking someone out, or letting a pair draw each other again, asks first.
+  const [removing, setRemoving] = useState<
+    { kind: "person"; id: string; name: string } | { kind: "pair"; a: string; b: string } | null
+  >(null);
 
   const drawn = Boolean(exchange.drawn_at);
   const participants = guests.filter((g) => g.in_exchange);
@@ -296,7 +301,7 @@ function DrawManager({
                     type="button"
                     disabled={busy}
                     aria-label={`Take ${g.name} out of the exchange`}
-                    onClick={() => run(() => actions.setParticipant(eventId, g.id, false))}
+                    onClick={() => setRemoving({ kind: "person", id: g.id, name: g.name })}
                     className="flex size-6 cursor-pointer items-center justify-center rounded-full text-tertiary hover:bg-secondary hover:text-primary max-sm:size-9"
                   >
                     <X aria-hidden="true" className="size-3.5" />
@@ -340,7 +345,7 @@ function DrawManager({
                       type="button"
                       disabled={busy}
                       aria-label={`Let ${nameOf.get(x.guest_a)} and ${nameOf.get(x.guest_b)} draw each other`}
-                      onClick={() => run(() => actions.removeExclusion(eventId, x.guest_a, x.guest_b))}
+                      onClick={() => setRemoving({ kind: "pair", a: x.guest_a, b: x.guest_b })}
                       className="flex size-6 cursor-pointer items-center justify-center rounded-full text-tertiary hover:bg-secondary hover:text-primary max-sm:size-9"
                     >
                       <X aria-hidden="true" className="size-3.5" />
@@ -451,6 +456,32 @@ function DrawManager({
           )}
         </div>
       )}
+      <ConfirmActionDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={
+          removing?.kind === "person" ? `Take ${removing.name} out of the gift exchange?` : "Remove this pair?"
+        }
+        description={
+          removing?.kind === "person"
+            ? "You can add them back before names are drawn."
+            : removing
+              ? `${nameOf.get(removing.a) ?? "They"} and ${nameOf.get(removing.b) ?? "someone"} could draw each other.`
+              : ""
+        }
+        confirmLabel={removing?.kind === "person" ? "Take out" : "Remove pair"}
+        working={busy}
+        onConfirm={async () => {
+          if (!removing) return;
+          const target = removing;
+          await run(() =>
+            target.kind === "person"
+              ? actions.setParticipant(eventId, target.id, false)
+              : actions.removeExclusion(eventId, target.a, target.b),
+          );
+          setRemoving(null);
+        }}
+      />
     </section>
   );
 }

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   answerLabel,
   answerLines,
+  answerCounts,
   answerRows,
   cleanQuestions,
   choiceCounts,
@@ -280,4 +281,16 @@ test("each person keeps their answers when someone before them stops coming", ()
   const answers = { meal: ["Fish", "Chicken", "Vegetarian"] };
   assert.deepEqual(movePersonAnswers([meal], answers, ["m1", "m2", "p1"], ["m1", "p1"]), { meal: ["Fish", "Vegetarian"] });
   assert.deepEqual(movePersonAnswers([meal], answers, ["m1", "m2", "p1"], ["m2", "p2"]), { meal: ["Chicken", ""] });
+});
+
+test("answerCounts counts the RSVPs that answered each question", () => {
+  assert.deepEqual(
+    answerCounts([
+      { meal: ["Fish", ""], song: "Dancing Queen" },
+      { meal: ["", ""], diet: [[], ["Vegan"]], song: "  " },
+      null,
+      { meal: "Chicken" },
+    ]),
+    { meal: 2, diet: 1, song: 1 },
+  );
 });

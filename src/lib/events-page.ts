@@ -51,7 +51,7 @@ import { displayName } from "@/lib/profile-link";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
-import { storedQuestions } from "@/lib/rsvp-questions";
+import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
@@ -368,6 +368,17 @@ async function hasSignupSheet(eventId: string): Promise<boolean> {
   return (count ?? 0) > 0;
 }
 
+/** How many guests answered each RSVP question, for the warning before one is removed. Requests don't count. */
+async function getAnswerCounts(eventId: string): Promise<Record<string, number>> {
+  const { data } = await supabaseAdmin
+    .from("event_guests")
+    .select("answers")
+    .eq("event_id", eventId)
+    .not("answers", "is", null)
+    .not("rsvp_status", "in", "(requested,declined)");
+  return answerCounts((data ?? []).map((row) => row.answers));
+}
+
 /**
  * The event form: the lists you could link, and for an existing event, its
  * details, linked lists and gift exchange. Null when you can't edit the event.
@@ -380,11 +391,12 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
   // The edit form is only for hosts who can change the event.
   const found = await getEventForEditor(eventId, viewer.id);
   if (!found) return null;
-  const [registries, linked, exchange, hasSignup] = await Promise.all([
+  const [registries, linked, exchange, hasSignup, answered] = await Promise.all([
     getManageableRegistries(viewer.id),
     getEventRegistries(found.event.id),
     getGiftExchange(found.event.id),
     hasSignupSheet(found.event.id),
+    getAnswerCounts(found.event.id),
   ]);
   return {
     registries,
@@ -392,6 +404,7 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
     exchange,
     hasSignup,
+    answerCounts: answered,
   };
 }
 
@@ -406,11 +419,12 @@ export async function loadEventFormForSupport(eventId: string): Promise<(EventFo
   const { data } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
   if (!data) return null;
   const event = data as EventDetails;
-  const [registries, linked, exchange, hasSignup] = await Promise.all([
+  const [registries, linked, exchange, hasSignup, answered] = await Promise.all([
     getManageableRegistries(event.owner_id),
     getEventRegistries(event.id),
     getGiftExchange(event.id),
     hasSignupSheet(event.id),
+    getAnswerCounts(event.id),
   ]);
   return {
     registries,
@@ -418,6 +432,7 @@ export async function loadEventFormForSupport(eventId: string): Promise<(EventFo
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
     exchange,
     hasSignup,
+    answerCounts: answered,
   };
 }
 

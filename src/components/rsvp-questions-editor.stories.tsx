@@ -1,14 +1,14 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, screen, userEvent, within } from "storybook/test";
 import { RsvpQuestionsEditor } from "./rsvp-questions-editor";
 import { defaultQuestions, type RsvpQuestion } from "@/lib/rsvp-questions";
 
 // The RSVP questions part of the event form, on its own.
 
-function Editor({ initial }: { initial: RsvpQuestion[] }) {
+function Editor({ initial, answerCounts }: { initial: RsvpQuestion[]; answerCounts?: Record<string, number> }) {
   const [questions, setQuestions] = useState(initial);
-  return <RsvpQuestionsEditor questions={questions} onChange={setQuestions} />;
+  return <RsvpQuestionsEditor questions={questions} onChange={setQuestions} answerCounts={answerCounts} />;
 }
 
 const meta: Meta<typeof Editor> = {
@@ -50,5 +50,21 @@ export const Empty: Story = {
     await expect(canvas.getByRole("textbox", { name: "Question" })).toBeVisible();
     await expect(canvas.getByRole("textbox", { name: "Choice 2" })).toBeVisible();
     await expect(canvas.getByRole("radio", { name: "Once per RSVP" })).toBeChecked();
+  },
+};
+
+/**
+ * Remove is at the bottom of an open question, not on its closed row, and it
+ * asks first. The dialog says how many guests answered it.
+ */
+export const RemovingAQuestion: Story = {
+  args: { initial: defaultQuestions(["meal", "diet"]), answerCounts: { meal: 12 } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Remove question" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: /^Meal choice/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove question" }));
+    const dialog = await screen.findByRole("dialog", { name: "Remove this question?" });
+    await expect(within(dialog).getByText(/12 guests have answered "Meal choice"/)).toBeVisible();
   },
 };

@@ -156,6 +156,8 @@ export interface EventFormProps {
   exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. */
   hasSignup?: boolean;
+  /** How many guests answered each RSVP question, for the warning before one is removed. */
+  answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
@@ -212,6 +214,7 @@ export function EventForm({
   startRegistryId = null,
   exchange = null,
   hasSignup = false,
+  answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
@@ -1117,7 +1120,7 @@ export function EventForm({
           />
         </div>
       </fieldset>
-      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} answerCounts={answerCounts} />
     </>
   );
 

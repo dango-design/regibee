@@ -591,3 +591,19 @@ export function movePersonAnswers(
   }
   return next;
 }
+
+/**
+ * How many guests answered each question, by question id: an RSVP counts
+ * once when anyone on it gave an answer. The event form uses it to warn
+ * before a question with answers is removed.
+ */
+export function answerCounts(answersByGuest: unknown[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const raw of answersByGuest) {
+    for (const [id, value] of Object.entries(storedAnswers(raw))) {
+      const given = Array.isArray(value) ? value.some((v) => entryText(v).trim()) : value.trim();
+      if (given) counts[id] = (counts[id] ?? 0) + 1;
+    }
+  }
+  return counts;
+}

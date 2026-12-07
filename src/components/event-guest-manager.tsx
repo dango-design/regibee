@@ -11,6 +11,7 @@ import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { SegmentedControl } from "@/components/segmented-control";
+import { EventResponses } from "@/components/event-responses";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
@@ -83,10 +84,7 @@ import { partyEmailCount, partyEmailsLine, partyLine, partyNames, storedParty } 
 import {
   answerLabel,
   answerLines,
-  choiceCounts,
-  choiceSummary,
   storedAnswers,
-  unansweredText,
   type RsvpQuestion,
 } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
@@ -633,10 +631,6 @@ export function EventGuestManager({
     router.refresh();
   };
 
-  const tallies = choiceCounts(
-    questions,
-    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers), party_size: g.party_size })),
-  );
   const kidsComing = guests
     .filter((g) => g.rsvp_status === "yes")
     .reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
@@ -817,15 +811,11 @@ export function EventGuestManager({
         />
       </div>
 
-      {tallies.map((tally) => (
-        <div key={tally.question.id} className="rounded-xl border border-secondary p-4 text-sm">
-          <p className="font-medium text-primary">{tally.question.label}, for everyone going</p>
-          <p className="mt-1 text-secondary">
-            {choiceSummary(tally)}
-            {unansweredText(tally) && <span className="text-tertiary"> · {unansweredText(tally)}</span>}
-          </p>
-        </div>
-      ))}
+      <EventResponses
+        questions={questions}
+        guests={guests}
+        onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
+      />
 
       {/* Sending */}
       {!readOnly && (notSent > 0 || remindable.length > 0) && (

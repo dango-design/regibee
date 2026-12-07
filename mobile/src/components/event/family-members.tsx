@@ -4,7 +4,7 @@
 // household-picker.tsx), with the same rules (src/lib/households.ts,
 // src/lib/family-emails.ts).
 
-import { Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { MAX_MEMBERS, MAX_MEMBER_NAME_LENGTH, type HouseholdMember } from "@shared/households";
 import { MEMBER_EMAIL_LABELS, type HostMember, type MemberEmailState } from "@shared/family-emails";
@@ -62,6 +62,19 @@ export function FamilyMembersEditor({
   const theme = useTheme();
   const full = members.length >= MAX_MEMBERS;
   const change = (key: string, patch: Partial<MemberDraft>) => onChange(members.map((m) => (m.key === key ? { ...m, ...patch } : m)));
+  const remove = (key: string) => onChange(members.filter((m) => m.key !== key));
+  // Like the website, a person already saved on the invitation (with an id)
+  // asks first. Someone just typed in goes at once.
+  const confirmRemove = (member: MemberDraft) => {
+    if (!member.id) {
+      remove(member.key);
+      return;
+    }
+    Alert.alert(`Remove ${member.name.trim() || "this person"} from the invitation?`, undefined, [
+      { text: "Keep", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => remove(member.key) },
+    ]);
+  };
   return (
     <View style={{ gap: spacing.sm }}>
       <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
@@ -86,7 +99,7 @@ export function FamilyMembersEditor({
               icon="close"
               size={18}
               accessibilityLabel={`Remove ${member.name.trim() || `person ${index + 1}`}`}
-              onPress={() => onChange(members.filter((m) => m.key !== member.key))}
+              onPress={() => confirmRemove(member)}
             />
           </View>
           <Field
