@@ -19,7 +19,7 @@ export function EventGiftsPanel({
   viewOnly,
   offerExchange,
 }: {
-  /** The linked lists, each with the link to its guest page. */
+  /** The linked lists, each with the link to its guest page (its support page on the support copy). */
   registries: { id: string; title: string; honoree: string | null; href: string }[];
   /** People asked to make a list for the event who haven't yet. */
   listRequests: { name: string; email: string }[];
@@ -55,7 +55,7 @@ export function EventGiftsPanel({
                       <Gift aria-hidden="true" className="size-5 text-brand-tertiary" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      {/* Opens the list as guests see it. */}
+                      {/* Opens the list as guests see it, or its support page on the support copy. */}
                       <a
                         href={registry.href}
                         target="_blank"

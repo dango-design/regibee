@@ -12,6 +12,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { ReadOnly } from "@/components/read-only";
 import { deleteEventUpdate, editEventUpdate, sendEventMessage } from "@/lib/actions/event-messages";
 import {
   MAX_MESSAGE_BODY_LENGTH,
@@ -277,6 +278,8 @@ export interface GuestMessagesProps {
   sendAction?: SendAction;
   editAction?: EditAction;
   deleteAction?: DeleteAction;
+  /** The support page: what went out shows, and the Change link works, but nothing can be sent, edited or deleted. */
+  readOnly?: boolean;
 }
 
 /**
@@ -300,6 +303,7 @@ export function GuestMessages({
   sendAction = sendEventMessage,
   editAction = editEventUpdate,
   deleteAction = deleteEventUpdate,
+  readOnly = false,
 }: GuestMessagesProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -376,12 +380,14 @@ export function GuestMessages({
             </p>
           </div>
         </div>
-        <Button variant="outline" onClick={() => setOpen(true)}>
-          <span className="inline-flex items-center gap-1.5">
-            <Send className="size-4" />
-            Message guests
-          </span>
-        </Button>
+        <ReadOnly on={readOnly} className="flex flex-col">
+          <Button variant="outline" onClick={() => setOpen(true)}>
+            <span className="inline-flex items-center gap-1.5">
+              <Send className="size-4" />
+              Message guests
+            </span>
+          </Button>
+        </ReadOnly>
         {messages.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-secondary pt-3">
             <p className="text-sm font-medium text-secondary">Sent</p>
@@ -398,6 +404,7 @@ export function GuestMessages({
                       </p>
                     </div>
                     {showsOnInvitation(message) && (
+                      <ReadOnly on={readOnly} className="contents">
                       <RowActionsMenu
                         label={`More actions for "${message.subject}"`}
                         className="-mt-1 -mr-1 max-sm:size-11"
@@ -415,6 +422,7 @@ export function GuestMessages({
                           }
                         }}
                       />
+                      </ReadOnly>
                     )}
                   </div>
                   {message.body?.trim() && (
