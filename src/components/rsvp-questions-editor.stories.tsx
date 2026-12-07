@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, screen, userEvent, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { RsvpQuestionsEditor } from "./rsvp-questions-editor";
 import { defaultQuestions, type RsvpQuestion } from "@/lib/rsvp-questions";
 
@@ -65,6 +65,7 @@ export const RemovingAQuestion: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /^Meal choice/ }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove question" }));
     const dialog = await screen.findByRole("dialog", { name: "Remove this question?" });
-    await expect(within(dialog).getByText(/12 guests have answered "Meal choice"/)).toBeVisible();
+    // The dialog fades in, so wait for its text to show.
+    await waitFor(() => expect(within(dialog).getByText(/12 guests have answered "Meal choice"/)).toBeVisible());
   },
 };
