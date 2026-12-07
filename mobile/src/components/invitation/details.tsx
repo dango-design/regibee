@@ -15,7 +15,9 @@ import { videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationPageData } from "@shared/invitation-page-types";
 
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon, type IconName } from "@/components/icon";
+import { ListBand } from "@/components/list-swatch";
 import { Button, haptic, Text } from "@/components/ui";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -28,8 +30,8 @@ import type { PanelColors } from "./colors";
 import { openInvitationLink } from "./sections";
 import { useSectionBox } from "./section-surface";
 
-/** An icon in a circle, then the row's text. */
-function DetailRow({ icon, children }: { icon: IconName; children: React.ReactNode }) {
+/** An icon in a circle, then the row's text, then a round button such as Add to calendar. */
+function DetailRow({ icon, action, children }: { icon: IconName; action?: React.ReactNode; children: React.ReactNode }) {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: spacing.md }}>
@@ -37,7 +39,29 @@ function DetailRow({ icon, children }: { icon: IconName; children: React.ReactNo
         <Icon name={icon} size={17} color={theme.tint} />
       </View>
       <View style={{ flex: 1, gap: 2, paddingTop: 6 }}>{children}</View>
+      {action}
     </View>
+  );
+}
+
+/** The round button at the end of the date or place row, as on the website. */
+function RowButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        haptic();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.rowButton,
+        { borderColor: theme.border, backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <Icon name={icon} size={18} color={theme.tint} />
+    </Pressable>
   );
 }
 
@@ -313,16 +337,36 @@ export function DetailsCard({ page }: { page: InvitationPageData }) {
   // The place in the phone's maps app: Apple Maps on iPhone, and whichever
   // app handles Google Maps links on Android. Like the host's event screen.
   const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
-  // iPhone's Calendar opens the .ics file. Android has no app for it, so it
-  // gets the website's Google Calendar link instead.
-  const calendarLink = page.calendar ? (Platform.OS === "ios" ? `${SITE_URL}${page.calendar.ics}` : page.calendar.google) : null;
+  // Add to calendar offers Google Calendar and the .ics file, which iPhone's
+  // Calendar opens, as the website does. Android has no app for the file, so
+  // the button opens Google Calendar straight away there.
+  const calendarChoices = page.calendar
+    ? [
+        { label: "Google Calendar", url: page.calendar.google },
+        ...(Platform.OS === "android" ? [] : [{ label: "Apple or Outlook", url: `${SITE_URL}${page.calendar.ics}` }]),
+      ]
+    : [];
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   if (!hasDetails) return null;
   return (
         // A cancelled event's details stay, faded, so guests can tell which event it was.
         <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface, opacity: cancelled ? 0.6 : 1 }, box]}>
           {event.event_date ? (
-            <DetailRow icon="calendar">
+            <DetailRow
+              icon="calendar"
+              action={
+                calendarChoices.length > 0 ? (
+                  <RowButton
+                    icon="calendarAdd"
+                    label="Add to calendar"
+                    onPress={() =>
+                      calendarChoices.length === 1 ? Linking.openURL(calendarChoices[0].url) : setCalendarOpen(true)
+                    }
+                  />
+                ) : null
+              }
+            >
               <Text variant="callout" style={{ fontWeight: "600" }}>
                 {formatEventDate(event.event_date)}
               </Text>
@@ -331,20 +375,15 @@ export function DetailsCard({ page }: { page: InvitationPageData }) {
                   {time}
                 </Text>
               ) : null}
-              {calendarLink ? (
-                <Button
-                  title="Add to my calendar"
-                  icon="calendar"
-                  size="small"
-                  variant="secondary"
-                  style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
-                  onPress={() => Linking.openURL(calendarLink)}
-                />
-              ) : null}
             </DetailRow>
           ) : null}
           {event.location_name || event.location_address ? (
-            <DetailRow icon="location">
+            <DetailRow
+              icon="location"
+              action={
+                directions ? <RowButton icon="directions" label="Directions" onPress={() => Linking.openURL(directions)} /> : null
+              }
+            >
               {event.location_name ? (
                 <Text variant="callout" style={{ fontWeight: "600" }}>
                   {event.location_name}
@@ -354,16 +393,6 @@ export function DetailsCard({ page }: { page: InvitationPageData }) {
                 <Text variant="callout" tone="secondary">
                   {event.location_address}
                 </Text>
-              ) : null}
-              {directions ? (
-                <Button
-                  title="Directions"
-                  icon="location"
-                  size="small"
-                  variant="secondary"
-                  style={{ alignSelf: "flex-start", marginTop: spacing.sm }}
-                  onPress={() => Linking.openURL(directions)}
-                />
               ) : null}
             </DetailRow>
           ) : null}
@@ -409,13 +438,19 @@ export function DetailsCard({ page }: { page: InvitationPageData }) {
             </DetailRow>
           ) : null}
           <GiftsRow page={page} />
+          <ChoiceSheet
+            visible={calendarOpen}
+            onClose={() => setCalendarOpen(false)}
+            title="Add to calendar"
+            choices={calendarChoices.map((choice) => ({ label: choice.label, onPress: () => Linking.openURL(choice.url) }))}
+          />
         </View>
   );
 }
 
 /**
- * Gifts, as one more detail of the event: the host's note, then a link to
- * each list they linked with how many gifts it still needs. On a guest's own
+ * Gifts, as one more detail of the event: the host's note, then a card for
+ * each list they linked, in its header's color and pattern. On a guest's own
  * link a list opens through the event, which tells the list who the guest
  * is. With no note and no list there's no row, and when everyone gives
  * everyone the lists are in everyone's wishlists instead. Like the website.
@@ -432,42 +467,34 @@ function GiftsRow({ page }: { page: InvitationPageData }) {
           {event.gift_note}
         </Text>
       ) : null}
-      {registries.map((linked) => {
-        const details = [
-          linked.honoree ? `${linked.honoree}'s registry` : null,
-          linked.itemsLeft !== undefined
-            ? linked.itemsLeft === 0
-              ? "Every gift is taken"
-              : `${linked.itemsLeft} ${linked.itemsLeft === 1 ? "gift" : "gifts"} available`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <Pressable
-            key={linked.slug}
-            accessibilityRole="link"
-            accessibilityLabel={`${linked.title}${details ? `, ${details}` : ""}`}
-            onPress={() => {
-              haptic();
-              openInvitationLink(invitationGiftPath(page.slug, page.guestToken, linked.slug));
-            }}
-            style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-              <Text variant="callout" style={{ fontWeight: "600", color: theme.tint, flexShrink: 1 }} numberOfLines={2}>
-                {linked.title}
-              </Text>
-              <Icon name="chevronRight" size={14} color={theme.tint} />
-            </View>
-            {details ? (
-              <Text variant="footnote" tone="tertiary">
-                {details}
-              </Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {/* Each list as a small card with its header's color and pattern, or its
+          photo. Only its title: the list's own screen says whose it is and
+          what's left. */}
+      {registries.map((linked, i) => (
+        <Pressable
+          key={linked.slug}
+          accessibilityRole="link"
+          accessibilityLabel={linked.title}
+          onPress={() => {
+            haptic();
+            openInvitationLink(invitationGiftPath(page.slug, page.guestToken, linked.slug));
+          }}
+          style={({ pressed }) => [
+            styles.listCard,
+            // Lined up with the gift icon when it's the row's first line.
+            i === 0 && !event.gift_note ? { marginTop: -6 } : null,
+            { borderColor: theme.border, backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <ListBand look={linked.look} />
+          <View style={styles.listCardBody}>
+            <Text variant="callout" style={{ fontWeight: "600", flex: 1 }} numberOfLines={2}>
+              {linked.title}
+            </Text>
+            <Icon name="chevronRight" size={14} color={theme.textTertiary} />
+          </View>
+        </Pressable>
+      ))}
     </DetailRow>
   );
 }
@@ -562,6 +589,32 @@ export function HostUpdates({ page }: { page: InvitationPageData }) {
 
 export const styles = StyleSheet.create({
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  rowButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  listCard: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    minHeight: 52,
+    marginTop: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  listCardBody: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.md,
+  },
   band: {
     alignItems: "center",
     gap: spacing.md,

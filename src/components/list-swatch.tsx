@@ -52,6 +52,30 @@ export function ListSwatch({
 }
 
 /**
+ * A piece of a list's header for the left end of a link to it, such as a
+ * list linked on an invitation: its pattern, with the icon for its kind in a
+ * white circle, or its photo. It fills the height of the link.
+ */
+export function ListBand({ look, className }: { look?: ListLook | null; className?: string }) {
+  const Icon = eventIconComponent(look?.icon ?? "gift");
+  return (
+    <span
+      aria-hidden="true"
+      className={cx("relative flex w-16 shrink-0 items-center justify-center overflow-hidden", !look?.photoUrl && HEADER_BAND, className)}
+      style={look?.photoUrl ? undefined : listHeaderVars(listHeader(look?.header), 0.75)}
+    >
+      {look?.photoUrl ? (
+        <img src={look.photoUrl} alt="" className="absolute inset-0 size-full object-cover" />
+      ) : (
+        <span className="flex size-8 items-center justify-center rounded-full bg-primary shadow-xs">
+          <Icon className={cx("size-4", HEADER_INK)} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
  * A list as a card to pick, for a form with room for a few: a strip of its
  * header, its title and its kind. A check marks the one picked.
  */

@@ -256,6 +256,7 @@ const [mainRegistry, bookRegistry] = sampleLinkedRegistries;
 const linkedRegistries: InvitationRegistry[] = [
   {
     ...mainRegistry,
+    look: { header: { color: "mint", pattern: "feet" }, kind: "Baby registry", icon: "baby", photoUrl: null },
     itemsLeft: 23,
     items: [
       { id: "i1", title: "Glass Baby Bottles, 4 Pack", image_url: "/hero/bottle.svg", price: 34.99 },
@@ -266,6 +267,7 @@ const linkedRegistries: InvitationRegistry[] = [
   },
   {
     ...bookRegistry,
+    look: { header: { color: "peach", pattern: "hearts" }, kind: "Baby registry", icon: "baby", photoUrl: null },
     itemsLeft: 1,
     // No picture, so a gift icon stands in. And no price.
     items: [{ id: "i5", title: "Goodnight Moon (Board Book)", image_url: null, price: null }],
@@ -274,8 +276,8 @@ const linkedRegistries: InvitationRegistry[] = [
 
 /**
  * The shower links two registries. Gifts are one of the event's details,
- * under the date and place: the host's note, then a link to each list with
- * how many gifts it still needs. This guest already replied.
+ * under the date and place: the host's note, then a card for each list in
+ * its header's color and pattern. This guest already replied.
  */
 export const WithRegistriesAndGiftNote: Story = {
   parameters: leadsTo({ to: "pages-public-registry-gift-giver-view--default", via: "Remi & Max's Baby Registry" }),
@@ -321,8 +323,8 @@ export const WithHostColor: Story = {
 };
 
 /**
- * The same gifts on a phone. Each list is a link with its name and how many
- * gifts are left. There's no separate Gifts section.
+ * The same gifts on a phone. Each list is a card with its header's pattern
+ * and its name. There's no separate Gifts section.
  */
 export const WithRegistriesPhone: Story = {
   ...WithRegistriesAndGiftNote,
@@ -332,11 +334,11 @@ export const WithRegistriesPhone: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("region", { name: "Gifts" })).toBeNull();
     await expect(canvas.getByText(/^Gifts are optional/)).toBeVisible();
-    const lists = canvas.getAllByRole("link", { name: /available$/ });
-    await expect(lists).toHaveLength(2);
-    await expect(lists[0]).toHaveAccessibleName(/23 gifts available$/);
-    await expect(lists[0]).toHaveAttribute("href", expect.stringContaining(`/e/${sampleEvent.slug}/gifts?g=token-g1`));
-    await expect(lists[1]).toHaveAccessibleName(/1 gift available$/);
+    const first = canvas.getByRole("link", { name: mainRegistry.title });
+    await expect(first).toHaveAttribute("href", expect.stringContaining(`/e/${sampleEvent.slug}/gifts?g=token-g1`));
+    await expect(canvas.getByRole("link", { name: bookRegistry.title })).toBeVisible();
+    // Only the list's name: not whose it is or how many gifts are left.
+    await expect(canvas.queryByText(/gifts? available/)).toBeNull();
   },
 };
 
