@@ -53,7 +53,7 @@ To check what a phone decided, run `adb shell pm get-app-links com.regibee.app`.
 ## Analytics
 
 - The app sends screen views and app opens to PostHog with `posthog-react-native` (`src/lib/analytics.ts`). What people create and give is counted on the website's server instead. See "Analytics" in the root CLAUDE.md for what may and may not be sent.
-- It reads `EXPO_PUBLIC_POSTHOG_KEY` from the build's EAS environment. Set it with `npx eas-cli@latest env:create`: the PostHog project's token in `production`, and nothing in `preview` (preview and testing builds) or `development`. PostHog's free plan has one project, and testers' use would mix with real users' in it. Without it, the app sends nothing.
+- It reads `EXPO_PUBLIC_POSTHOG_KEY` from the build's EAS environment. Set it with `npx eas-cli@latest env:create`: the PostHog project's token in `production` and, while testers are the app's only users, in `preview` (preview and testing builds) too, and nothing in `development`. PostHog's free plan has one project, so once the app is in the stores testers' use would mix with real users': take the key off `preview` then. Without it, the app sends nothing.
 - `posthog-react-native` brought native modules (`expo-localization`, `expo-file-system`), so it reaches phones in a new build, not an over-the-air update.
 
 ## Push notifications
