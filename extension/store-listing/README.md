@@ -6,33 +6,33 @@ The images in `images/` show the real popup with a made-up account and made-up s
 
 ## Store listing tab
 
-**Description:**
+**Description:** Keep it warm and friendly. Headings are in sentence case with one emoji each, never in capitals.
 
 ```
-Regibee keeps your gift lists in one place. This extension connects Chrome to your Regibee account, so you can add things to your lists while you shop.
+Regibee keeps all your gift lists in one happy place 🎁 This extension connects Chrome to your Regibee account, so you can add things to your lists while you shop.
 
-BRING IN YOUR STORE REGISTRIES
-Open your registry on Amazon, Walmart, Target or Pottery Barn Kids, and Regibee shows the items that aren't on your Regibee list yet. Add them with one click, or let it add new ones for you. Each item keeps its store registry link, so gifts bought through Regibee still count toward your store registry.
+🛍️ Bring in your store registries
+Open your registry on Amazon, Walmart, Target or Pottery Barn Kids, and Regibee shows you the items that aren't on your Regibee list yet. Add them with one click, or let Regibee add new ones for you. Each item keeps its store registry link, so gifts bought through Regibee still count toward your store registry.
 
-BRING IN AN ELFSTER WISHLIST
-Open a wishlist on elfster.com and click the Regibee button. Regibee lists the items that aren't on your Regibee list yet, each with its name, price, picture, note and the link to its shop. Pick the ones to add. Keep the list in sync, and new wishes are added to your Regibee list, and gifts bought on Elfster show as taken to your Regibee guests, so nobody buys the same thing twice. Let it sync in the background, and it syncs each time you open the list on Regibee too.
+🎄 Bring in an Elfster wishlist
+Open a wishlist on elfster.com and click the Regibee button. You'll see the items that aren't on your Regibee list yet, each with its name, price, picture, note and shop link. Pick the ones you want. Keep the list in sync, and new wishes join your Regibee list on their own. Gifts bought on Elfster show as taken to your Regibee guests, so nobody buys the same thing twice. Turn on background sync, and it also syncs each time you open the list on Regibee.
 
-BRING IN A BABYLIST REGISTRY
-Open your registry on babylist.com and click the Regibee button. Regibee lists the items that aren't on your Regibee list yet, each with its name, price, picture, note and link. Pick the ones to add.
+👶 Bring in a Babylist registry
+Open your registry on babylist.com and click the Regibee button. You'll see the items that aren't on your Regibee list yet, each with its name, price, picture, note and link. Pick the ones you want.
 
-ADD ANYTHING FROM ANY SHOP
-On a product page, click the Regibee button, choose "Add to Regibee" in the right-click menu, or press Alt+Shift+R. The name, price and pictures are filled in for you.
+✨ Add anything from any shop
+On a product page, click the Regibee button, choose "Add to Regibee" from the right-click menu, or press Alt+Shift+R. The name, price and pictures fill in for you.
 
-SAVE PRIVATE GIFT IDEAS
-Choose "Gift ideas" to save a product for someone else, like your mom or a friend. Only you can see gift ideas. The person they're for never does.
+💝 Save private gift ideas
+Found something perfect for your mom or a friend? Choose "Gift ideas" to save it for them. Only you can see your gift ideas, so the surprise stays a surprise.
 
-HELP ON REGIBEE.COM
-Some stores block Regibee's server. When you paste a link from Amazon, Walmart, Target or Pottery Barn Kids while adding an item on regibee.com, the extension reads the product for the site instead.
+🔗 A helping hand on regibee.com
+Some stores block Regibee's server. When you paste a link from Amazon, Walmart, Target or Pottery Barn Kids while adding an item on regibee.com, the extension reads the product for you instead.
 
-You need a free Regibee account: https://www.regibee.com
+Regibee is free. Make your account at https://www.regibee.com 💛
 
-PRIVACY
-The extension reads a page only when you open your own store registry, or when you click its button, its menu item or its shortcut. If you let it sync an Elfster wishlist in the background, it also reads that wishlist when you open its list on Regibee. It doesn't read any other pages or your browsing history. Full details: https://www.regibee.com/privacy
+🔒 Your privacy
+The extension reads a page only when you open your own store registry, or when you click its button, its menu item or its shortcut. If you turn on background sync for an Elfster wishlist, it also reads that wishlist when you open its list on Regibee. It never reads other pages or your browsing history. Full details: https://www.regibee.com/privacy
 ```
 
 - **Category:** Shopping (under Lifestyle)
