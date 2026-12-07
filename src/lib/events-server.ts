@@ -1,10 +1,11 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { bandIcon, eventDesign } from "@/lib/event-design";
-import { LIST_LOOK_COLUMNS, listLook, type PickableList } from "@/lib/list-look";
+import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
-import { displayName } from "@/lib/profile-link";
+import { displayName, profilePath } from "@/lib/profile-link";
+import { hostedByPeople, readShownHosts, type HostedByPerson } from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
   exchangeKind,
@@ -421,6 +422,8 @@ export interface EventRegistry extends LinkedRegistry {
   honoree: string | null;
   photo_url: string | null;
   linked_by: string | null;
+  /** Its header's color and pattern, the kind of list and its photo, for its link on the invitation. */
+  look?: ListLook;
   /** A few gifts that are still needed, for the preview. */
   items: InvitationItem[];
   /** How many items still need a giver. */
@@ -460,7 +463,7 @@ export async function getEventRegistries(
   const { data } = await supabaseAdmin
     .from("event_registries")
     .select(
-      "linked_by, sort_order, created_at, registries(id, title, slug, honoree_names, parent_names, photo_url, owner_id, listed_on_profile)",
+      `linked_by, sort_order, created_at, registries(id, title, slug, honoree_names, parent_names, owner_id, listed_on_profile, ${LIST_LOOK_COLUMNS})`,
     )
     .eq("event_id", eventId)
     .order("sort_order")
@@ -476,6 +479,9 @@ export async function getEventRegistries(
       photo_url: string | null;
       owner_id: string;
       listed_on_profile: boolean | null;
+      registry_type: string | null;
+      event_type: string | null;
+      settings: unknown;
     } | null;
   }[]).filter((row) => row.registries);
 
@@ -485,6 +491,7 @@ export async function getEventRegistries(
     slug: row.registries!.slug,
     honoree: row.registries!.honoree_names?.trim() || row.registries!.parent_names?.trim() || null,
     photo_url: row.registries!.photo_url,
+    look: listLook(row.registries!),
     linked_by: row.linked_by,
     items: [],
     itemsLeft: 0,
@@ -608,6 +615,8 @@ export interface EventHost {
   isOwner: boolean;
   /** "owner" for the owner, or the co-host's role. */
   role: EventHostRole;
+  /** Their profile's path (/u/…), for the "Hosted by" line (src/lib/shown-hosts.ts). */
+  path: string;
 }
 
 /** The owner and co-hosts, owner first. */
@@ -623,14 +632,32 @@ export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">
     [event.owner_id, "owner"],
     ...coHosts.map((r) => [r.user_id as string, readCoHostRole(r.role)] as [string, EventHostRole]),
   ]);
-  const { data: profiles } = await supabaseAdmin.from("profiles").select("id, full_name").in("id", ids);
-  const names = new Map((profiles || []).map((p) => [p.id as string, (p.full_name as string | null)?.trim() || "Someone"]));
-  return ids.map((id) => ({
-    userId: id,
-    name: names.get(id) ?? "Someone",
-    isOwner: id === event.owner_id,
-    role: roles.get(id) ?? "edit",
-  }));
+  const { data: profiles } = await supabaseAdmin.from("profiles").select("id, public_id, full_name").in("id", ids);
+  const byId = new Map((profiles || []).map((p) => [p.id as string, p as { public_id: string; full_name: string | null }]));
+  return ids.map((id) => {
+    const profile = byId.get(id);
+    return {
+      userId: id,
+      name: profile?.full_name?.trim() || "Someone",
+      isOwner: id === event.owner_id,
+      role: roles.get(id) ?? "edit",
+      path: profile ? profilePath(profile) : "",
+    };
+  });
+}
+
+/**
+ * The invitation's "Hosted by" line with links to the profiles of the hosts
+ * who asked for one (src/lib/shown-hosts.ts). Only accounts that still host
+ * the event link. Null when nobody links: the invitation shows hosted_by.
+ */
+export async function getHostedByPeople(
+  event: Pick<EventDetails, "id" | "owner_id" | "hosts_shown">,
+): Promise<HostedByPerson[] | null> {
+  const shown = readShownHosts(event.hosts_shown);
+  if (!shown?.some((h) => h.user_id && h.link !== false)) return null;
+  const hosts = await getEventHosts(event);
+  return hostedByPeople(shown, new Map(hosts.filter((h) => h.path).map((h) => [h.userId, h.path])));
 }
 
 export interface HostInvite {

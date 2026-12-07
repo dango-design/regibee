@@ -71,7 +71,7 @@ export function SettingsPanel({
     {
       title: "Invitation",
       rows: [
-        { label: "Look", value: event.image_url ? "Your picture" : "Color and pattern", section: "invitation" },
+        { label: "Design", value: event.image_url ? "Your picture" : "Color and pattern", section: "invitation" },
         { label: "Message to guests", value: event.message ? "Added" : "None", section: "message" },
       ],
     },

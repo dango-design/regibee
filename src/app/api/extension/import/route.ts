@@ -4,7 +4,7 @@ import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@
 import { importItemKey, isUuid, MAX_ITEMS_PER_REQUEST, type ImportResponse } from "@/lib/extension";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
 import { parseImportItem, type ImportItem } from "@/lib/wishlist-import";
-import { categoriesForNewItems, removeUnusedCategories } from "@/lib/new-item-categories-server";
+import { insertImportItems } from "@/lib/wishlist-import-server";
 
 // POST { registryId, items } → adds the items of a wishlist from another
 // site (Elfster) that aren't on the registry yet. Unlike POST
@@ -60,35 +60,20 @@ export async function POST(request: Request) {
     return NextResponse.json(empty);
   }
 
-  const categories = await categoriesForNewItems(supabase, registryId, toAdd);
-  const { data: inserted, error } = await supabase
-    .from("registry_items")
-    .insert(
-      toAdd.map((item, index) => ({
-        registry_id: registryId,
-        title: item.title,
-        external_url: item.url,
-        image_url: item.imageUrl,
-        price: item.price,
-        quantity_needed: item.quantity,
-        quantity_fulfilled: 0,
-        is_essential: item.isEssential,
-        notes: item.notes,
-        category_id: categories.ids[index],
-      }))
-    )
-    .select("id, title, external_url");
-  if (error) {
-    await removeUnusedCategories(supabase, registryId, categories.added);
+  let inserted;
+  try {
+    inserted = await insertImportItems(supabase, registryId, toAdd);
+  } catch (err) {
+    console.error("[extension] Import failed:", err);
     return jsonError("Couldn't add the items.", 500);
   }
 
   revalidatePath(`/dashboard/registry/${registryId}`);
   const response: ImportResponse = {
-    added: (inserted ?? []).map((row) => ({
-      id: row.id as string,
-      title: row.title as string,
-      key: importItemKey({ url: row.external_url as string | null, title: row.title as string }) ?? "",
+    added: inserted.map((row) => ({
+      id: row.id,
+      title: row.title,
+      key: importItemKey({ url: row.external_url, title: row.title }) ?? "",
     })),
     skipped,
   };

@@ -5,6 +5,7 @@ import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries } from "@/lib/e
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
 
 const registries = [
   {
@@ -51,6 +52,7 @@ const meta: Meta<typeof EventForm> = {
   },
   args: {
     registries,
+    hosts: sampleFormHosts,
     createAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     updateAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     setImageAction: fn(async () => ({ error: null })),
@@ -98,12 +100,13 @@ const openStep = async (canvasElement: HTMLElement, name: RegExp) => {
 
 /** The first step: what the event is. Picking an occasion moves on to its name. */
 export const NewEvent: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: newEvent,
 };
 
 /** Picking an occasion closes its step and puts the cursor in the name. */
 export const NewEventName: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -121,7 +124,7 @@ export const NewEventTimeAndPlace: Story = {
 
 /** "Plan an event" on a registry's page starts with that registry linked. */
 export const NewEventGifts: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { ...newEvent, startRegistryId: SAMPLE_REGISTRY_ID },
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /^\d?\s*Gifts(?! among)/);
@@ -151,7 +154,7 @@ export const NewEventGiftExchange: Story = {
 };
 
 export const NewEventInvitation: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => openStep(canvasElement, /Invitation/),
 };
@@ -190,11 +193,11 @@ export const NewEventMissingName: Story = {
 
 /**
  * The whole flow: keep the baby shower, name it, add a start time and a
- * place, skip the invitation and gifts, and keep the RSVP settings. Every
+ * place, keep the invitation as it starts, skip gifts, and keep the RSVP settings. Every
  * step ends up closed with a summary, and the cursor is on Create.
  */
 export const NewEventAllStepsDone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -213,7 +216,8 @@ export const NewEventAllStepsDone: Story = {
     await userEvent.click(step(/Time and place/).getByRole("button", { name: "Continue" }));
 
     await waitFor(() => isOpen(canvasElement, /Invitation/));
-    await userEvent.click(step(/Invitation/).getByRole("button", { name: "Skip" }));
+    // It starts with the host on "Hosted by", so it isn't empty.
+    await userEvent.click(step(/Invitation/).getByRole("button", { name: "Continue" }));
     await waitFor(() => isOpen(canvasElement, /^\d?\s*Gifts(?! among)/));
     await userEvent.click(step(/^\d?\s*Gifts(?! among)/).getByRole("button", { name: "Skip" }));
     await waitFor(() => isOpen(canvasElement, /RSVPs/));
@@ -306,7 +310,7 @@ export const LeavingWithUnsavedChanges: Story = {
  * title, so Tab goes on to the upload button.
  */
 export const EditingFromAddYourInvitation: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries },
   beforeEach: withSectionInUrl("invitation"),
@@ -358,11 +362,11 @@ const openDesigner = async (canvasElement: HTMLElement) => {
 /**
  * The invitation designer fills the screen: the controls on the left, and on
  * the right the invitation as guests see it on a phone, with a sample guest.
- * It opens on the looks, with the photo first. "Change anything" lists the
+ * It opens on the designs, with the photo first. "Change anything" lists the
  * invitation's parts, and the preview outlines the one that's open.
  */
 export const DesigningTheInvitation: Story = {
-  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES, disableSnapshot: false } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
   beforeEach: oneScreenTall,
@@ -384,7 +388,7 @@ export const DesigningTheInvitation: Story = {
 
 /** The preview's other switch shows the invitation as a computer's window does: the band on the left. */
 export const DesigningOnComputer: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
   beforeEach: oneScreenTall,
@@ -429,6 +433,32 @@ export const LeavingTheDesigner: Story = {
     await expect(ask.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
     await expect(ask.getByRole("button", { name: "Leave" })).toBeInTheDocument();
     await settle();
+  },
+};
+
+/**
+ * "Hosted by" names a co-host, someone helping in person and the host who
+ * made the event, in the order they read. The invitation's preview shows
+ * the line with links.
+ */
+export const EditingHostedBy: Story = {
+  // On a computer, so the Save bar, which sticks to the bottom of a phone's
+  // screen, doesn't land on the field in the full-page picture. The field's
+  // phone layout is HostedByField's On Phone story.
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  globals: { viewport: { value: "desktop" } },
+  args: {
+    eventId: sampleEvent.id,
+    initial: { ...sampleEvent, hosted_by: "Dana, Ben & Sandra", hosts_shown: sampleShownHosts },
+    linkedRegistries,
+  },
+  play: async ({ canvas }) => {
+    const group = within(canvas.getByRole("group", { name: "Hosted by (optional)" }));
+    await expect(group.getByRole("textbox", { name: "Name shown for Dana Reyes" })).toHaveValue("Dana");
+    await expect(group.getByRole("textbox", { name: "Name" })).toHaveValue("Ben");
+    // Everyone who hosts is on the line, so the only button adds someone else.
+    await expect(group.getByRole("button", { name: "Someone else" })).toBeInTheDocument();
+    await expect(group.queryByRole("button", { name: /Sandra Okafor/ })).toBeNull();
   },
 };
 
@@ -518,7 +548,7 @@ export const EditingEveryoneMailed: Story = {
 
 /** A wedding asks each person's meal, the names of plus-ones, and any dietary needs. */
 export const EditingWeddingQuestions: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   args: {
     eventId: sampleEvent.id,
     initial: {
@@ -534,7 +564,7 @@ export const EditingWeddingQuestions: Story = {
 
 /** Saving a new place asks afterward whether to email guests, and whom. */
 export const ChangingThePlace: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   args: {
     eventId: sampleEvent.id,
     initial: { ...sampleEvent, image_url: null },

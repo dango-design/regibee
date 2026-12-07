@@ -4,7 +4,9 @@
 // Server-only: these read with the service-role client and check nothing.
 // Call them only after checking the caller hosts the event, or to send the
 // family its emails. Never send the addresses to a guest's page, another
-// guest, PostHog or GitHub.
+// guest, PostHog or GitHub. The one exception: the addresses a guest typed
+// for the people they bring go back to that guest's own RSVP form
+// (getPartyEmailRows).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -18,6 +20,7 @@ import {
   type GuestCopy,
 } from "@/lib/family-emails";
 import type { HouseholdMember } from "@/lib/households";
+import { isPartyMemberId, partyMemberId, type PartyPerson } from "@/lib/rsvp-party";
 
 const COLUMNS = "id, guest_id, member_id, email, email_delivered_at, email_bounced_at, email_opened_at, email_bounces";
 
@@ -106,8 +109,12 @@ export async function saveFamilyEmails(
     console.error("[family-emails] Failed to read family members' emails:", readError.message);
     return { error: "The family's emails weren't saved. Try again." };
   }
-  // Before the table exists, a family with no addresses still saves.
-  const saved = (readError ? [] : data || []) as { id: string; member_id: string; email: string }[];
+  // Before the table exists, a family with no addresses still saves. The
+  // addresses of people the guest brings ("p0") aren't the family's: they
+  // stay (savePartyEmails).
+  const saved = ((readError ? [] : data || []) as { id: string; member_id: string; email: string }[]).filter(
+    (row) => !isPartyMemberId(row.member_id),
+  );
   // Gone or changed first, so two people can swap addresses.
   const stale = saved.filter((row) => wanted.get(row.member_id) !== row.email).map((row) => row.id);
   if (stale.length > 0) {
@@ -167,12 +174,99 @@ async function insertCopies(toEventId: string, candidates: CopyRow[]): Promise<v
 export async function copyFamilyEmails(fromEventId: string, toEventId: string, newIds: Map<string, string>): Promise<void> {
   if (newIds.size === 0) return;
   const rows = await getFamilyEmailRows(fromEventId, [...newIds.keys()]);
+  // The people a guest brings are their answer, which isn't copied.
   await insertCopies(
     toEventId,
     rows
-      .filter((row) => newIds.has(row.guest_id))
+      .filter((row) => newIds.has(row.guest_id) && !isPartyMemberId(row.member_id))
       .map((row) => ({ guest_id: newIds.get(row.guest_id)!, member_id: row.member_id, email: row.email })),
   );
+}
+
+// ── People a guest brings ────────────────────────────────────
+// A guest can give the people they bring their own address on the RSVP form
+// (src/lib/rsvp-party.ts). These rows have member ids "p0", "p1", … by place
+// in event_guests.party.
+
+/**
+ * The addresses of the people a guest brings, by member id. Unlike a family
+ * person's, these were typed by the guest, so the guest's own link may show
+ * them back on their RSVP form. Nobody else's page gets them but the hosts'.
+ */
+export async function getPartyEmailRows(eventId: string, guestId: string): Promise<{ member_id: string; email: string }[]> {
+  return (await getFamilyEmailRows(eventId, [guestId])).filter((row) => isPartyMemberId(row.member_id));
+}
+
+/**
+ * Saves the addresses of the people a guest brings, as `party` has them, by
+ * place. Someone no longer in the party, or without an address, loses theirs.
+ * Check them first with partyEmailProblem.
+ *
+ * `keep` keeps the saved addresses as far as the party still reaches, and
+ * ignores the party's own: for an older phone app build, which sends names
+ * but no addresses, and for a host changing the party size.
+ *
+ * An address that's already on the event (another guest's, or another
+ * person's) is skipped without a word: the guest mustn't learn who else is
+ * invited, and that person already gets the event's emails. A guest with no
+ * address of their own gets no copies, so nothing is saved. A failure only
+ * logs: the RSVP is already saved.
+ */
+export async function savePartyEmails(opts: {
+  eventId: string;
+  guestId: string;
+  guestEmail: string | null;
+  party: readonly PartyPerson[];
+  keep?: boolean;
+}): Promise<void> {
+  const { eventId, guestId, party } = opts;
+  const own = opts.guestEmail?.trim().toLowerCase() || null;
+  const { data, error } = await supabaseAdmin
+    .from("event_guest_emails")
+    .select("id, member_id, email")
+    .eq("guest_id", guestId)
+    .eq("event_id", eventId);
+  if (error) {
+    console.error("[family-emails] Failed to read party emails:", error.message);
+    return;
+  }
+  const rows = (data || []) as { id: string; member_id: string; email: string }[];
+  const saved = rows.filter((row) => isPartyMemberId(row.member_id));
+  const wanted = new Map<string, string>();
+  if (opts.keep) {
+    const reach = new Set(party.map((_, i) => partyMemberId(i)));
+    for (const row of saved) if (reach.has(row.member_id)) wanted.set(row.member_id, row.email);
+  } else if (own) {
+    party.forEach((person, i) => {
+      if (person.email && person.email !== own) wanted.set(partyMemberId(i), person.email);
+    });
+  }
+  const stale = saved.filter((row) => wanted.get(row.member_id) !== row.email).map((row) => row.id);
+  if (stale.length > 0) {
+    const { error: deleteError } = await supabaseAdmin.from("event_guest_emails").delete().in("id", stale);
+    if (deleteError) {
+      console.error("[family-emails] Failed to remove party emails:", deleteError.message);
+      return;
+    }
+  }
+  const kept = new Set(saved.filter((row) => !stale.includes(row.id)).map((row) => row.member_id));
+  const fresh = [...wanted].filter(([memberId]) => !kept.has(memberId));
+  if (fresh.length === 0) return;
+  // Every other address on the event, this guest's family's people's included.
+  const taken = await takenAddresses(eventId, guestId);
+  for (const row of rows) if (!isPartyMemberId(row.member_id)) taken.add(row.email);
+  for (const row of saved) if (!stale.includes(row.id)) taken.add(row.email);
+  const insert = fresh.filter(([, email]) => !taken.has(email));
+  if (insert.length === 0) return;
+  // One at a time, so an address someone took meanwhile skips only itself.
+  for (const [memberId, email] of insert) {
+    const { error: insertError } = await supabaseAdmin
+      .from("event_guest_emails")
+      .insert({ event_id: eventId, guest_id: guestId, member_id: memberId, email });
+    if (insertError && insertError.code !== "23505") {
+      console.error("[family-emails] Failed to save a party email:", insertError.message);
+    }
+  }
 }
 
 // ── Families in groups ───────────────────────────────────────

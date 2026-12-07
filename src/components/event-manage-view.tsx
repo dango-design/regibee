@@ -9,9 +9,12 @@
 // one. Settings lists every setting with its value, and each row opens its
 // section of the edit page.
 //
-// With `readOnly`, everything is shown but nothing can be clicked
-// (src/components/read-only.tsx), except the tabs, Preview, and the Settings
-// rows, which open the support copy of the edit page.
+// With `readOnly`, everything is shown and the support team can look through
+// all of it, but nothing that changes the event can be clicked
+// (src/components/read-only.tsx). What stays live: the tabs, Preview, the
+// Overview's links, the guest list's filters and each guest's details (shown
+// read-only), the emails sent, the linked lists (their support pages), and
+// every link to the edit page, which opens its support copy.
 //
 // A co-host who can only view (data.role "view", src/lib/event-host-roles.ts)
 // gets the same page read-only too, with a few differences: the guest list
@@ -142,7 +145,8 @@ export function EventManageView({
         spotsLeft={spotsLeft(event.capacity, guests)}
         hostedBy={event.hosted_by}
         tags={data.tags ?? []}
-        readOnly={viewOnly}
+        readOnly={viewOnly || readOnly}
+        inspect={readOnly}
         sendSetup={readOnly ? undefined : data.sendSetup}
         sends={data.sends}
       />
@@ -161,6 +165,7 @@ export function EventManageView({
         )}
         <ReadOnly on={viewOnly}>
           <GuestMessages
+            readOnly={readOnly}
             eventId={event.id}
             eventTitle={event.title}
             counts={audienceCounts}
@@ -176,13 +181,19 @@ export function EventManageView({
       </div>
     ),
     signups: signupSheet && (
-      <ReadOnly on={viewOnly}>
+      <ReadOnly on={viewOnly || readOnly}>
         <SignupSheetManager eventId={event.id} sheet={signupSheet.sheet} rows={signupSheet.rows} mealTrain={mealTrain} />
       </ReadOnly>
     ),
     gifts: (
       <EventGiftsPanel
-        registries={registries.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree, href: `/r/${r.slug}` }))}
+        registries={registries.map((r) => ({
+          id: r.id,
+          title: r.title,
+          honoree: r.honoree,
+          // The support team opens the list's support page, as its owner sees it.
+          href: readOnly ? `/support/lists/${r.id}` : `/r/${r.slug}`,
+        }))}
         listRequests={listRequests}
         giftNote={event.gift_note}
         editPath={editPath}
@@ -191,7 +202,7 @@ export function EventManageView({
       />
     ),
     exchange: exchange && status && (
-      <ReadOnly on={viewOnly}>
+      <ReadOnly on={viewOnly || readOnly}>
         <ExchangeManager
           eventId={event.id}
           exchange={exchange}
@@ -203,7 +214,7 @@ export function EventManageView({
       </ReadOnly>
     ),
     comments: comments && (
-      <div className="max-w-2xl">
+      <ReadOnly on={readOnly} className="max-w-2xl">
         <EventComments
           slug={event.slug}
           token={null}
@@ -211,7 +222,7 @@ export function EventManageView({
           timeZone={event.time_zone}
           audienceNote="On the invitation, for guests on their own link."
         />
-      </div>
+      </ReadOnly>
     ),
     settings: (
       <EventSettingsPanel
@@ -291,14 +302,13 @@ export function EventManageView({
           </>
         }
       />
-      {/* The tabs and the Settings rows stay live on the support page; the rest doesn't. */}
       <EventTabs
         top={notices.length > 0 ? notices : null}
         panels={tabs.map((id) => ({
           id,
           count: id === "guests" ? guests.length : id === "comments" ? comments?.comments.length : undefined,
           alert: id === "guests" && waiting > 0 ? (waiting === 1 ? "1 asked to join" : `${waiting} asked to join`) : undefined,
-          content: <div inert={(readOnly && id !== "settings") || undefined}>{content[id]}</div>,
+          content: content[id],
         }))}
       />
     </div>

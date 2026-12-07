@@ -14,7 +14,7 @@ import {
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
-import { defaultQuestions } from "@/lib/rsvp-questions";
+import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
 const ok = fn(async () => ({ error: null }));
@@ -138,7 +138,7 @@ export const AddingMoreGuests: Story = {
 
 /** Send invitations opens the composer with the guests not sent anything yet (src/lib/event-sends.ts). */
 export const SendInvitationsOpensComposer: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { sendSetup: sampleSendSetup, sends: sampleSends },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -198,7 +198,7 @@ export const TextingInvitations: Story = {
 /** After Messages opened: the guest counts as invited only once the host says it went. */
 export const TextingInvitationsSent: Story = {
   ...TextingInvitations,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async (context) => {
     await TextingInvitations.play?.(context);
     const dialog = within(await screen.findByRole("dialog"));
@@ -215,7 +215,7 @@ export const TextingInvitationsSent: Story = {
 
 /** A guest's Edit button: their details, their RSVP, and their own link. */
 export const EditingGuest: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
@@ -322,7 +322,7 @@ export const KidsAndGiftExchange: Story = {
 
 /** "Save as a group" names a group made of everyone on the list. */
 export const SavingAsGroup: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // It's in the "…" menu beside Select.
@@ -348,22 +348,47 @@ export const WithSignups: Story = {
   },
 };
 
-/** A wedding's questions: meal counts for everyone going, and each guest's answers. */
+// A wedding's questions, with a short answer of the host's own, and answers
+// from two guests going and one maybe.
+const weddingQuestions = [
+  ...defaultQuestions(["plus_ones", "meal", "diet"]),
+  { ...newQuestion("text", "song"), label: "Song request" },
+];
+const answeredGuests = sampleGuests.map((g) =>
+  g.id === "g1"
+    ? { ...g, answers: { meal: ["Chicken", "Vegetarian"], plus_ones: ["Galinda"], diet: [[], ["No shellfish"]], song: "Dancing Queen" } }
+    : g.id === "g2"
+      ? { ...g, answers: { meal: ["Fish"], song: "September" } }
+      : g.id === "g5"
+        ? { ...g, answers: { meal: ["Fish"], diet: [["Gluten-free"]], song: "dancing queen" } }
+        : g,
+);
+
+/**
+ * Responses, by question: how many of the guests going gave each answer.
+ * Clicking an answer lists who gave it.
+ */
 export const WithAnswers: Story = {
-  args: {
-    maxPartySize: 2,
-    questions: defaultQuestions(["plus_ones", "meal", "diet"]),
-    guests: sampleGuests.map((g) =>
-      g.id === "g1"
-        ? { ...g, answers: { meal: ["Chicken", "Vegetarian"], plus_ones: ["Galinda"], diet: "No shellfish" } }
-        : g.id === "g5"
-          ? { ...g, answers: { meal: ["Fish"] } }
-          : g,
-    ),
-  },
+  args: { maxPartySize: 2, questions: weddingQuestions, guests: answeredGuests },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText("Chicken: 1 · Fish: 1 · Vegetarian: 1")).toBeVisible();
+    const responses = within(within(canvasElement).getByRole("region", { name: "Responses" }));
+    await expect(responses.getByText("3 of 3 people answered")).toBeVisible();
+    // Meal choice comes first. Dietary needs has a Vegetarian choice too.
+    await userEvent.click(responses.getAllByRole("button", { name: /^Vegetarian/ })[0]);
+    await expect(responses.getByRole("button", { name: "Galinda · Glinda Upland" })).toBeVisible();
+  },
+};
+
+/** Responses, by guest: each guest's answers side by side, with the maybes counted too. */
+export const AnswersByGuest: Story = {
+  args: { maxPartySize: 2, questions: weddingQuestions, guests: answeredGuests },
+  play: async ({ canvasElement }) => {
+    const responses = within(within(canvasElement).getByRole("region", { name: "Responses" }));
+    await userEvent.click(responses.getByRole("radio", { name: "By guest" }));
+    await userEvent.click(responses.getByRole("button", { name: /Whose answers$/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Going and maybe" }));
+    await expect(responses.getByRole("rowheader", { name: /Elphaba Thropp/ })).toBeVisible();
+    await expect(responses.getByRole("cell", { name: "September" })).toBeVisible();
   },
 };
 
@@ -380,7 +405,7 @@ const followedPeople = [
  * other.
  */
 export const InvitingPeopleYouFollow: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { followedPeople },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -400,7 +425,7 @@ export const InvitingPeopleYouFollow: Story = {
  * shows. Neither email can be changed from here.
  */
 export const PrivateEmail: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     followedPeople,
     guests: [
@@ -472,7 +497,7 @@ export const AddingSeveralGuests: Story = {
 
 /** A row with an email but no name: nothing is added, and that row's name is marked. */
 export const FixingAGuestRow: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { actions: { addGuests: fn(async () => ({ error: null, added: 2, alreadyListed: 0 })) } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -495,7 +520,7 @@ export const FixingAGuestRow: Story = {
  * with no account, like the last ones here, get none.
  */
 export const FollowingGuests: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     followActions: { requestAction: fn(async () => ({ success: true })), cancelAction: fn(async () => ({ success: true })) },
     guests: sampleGuests.map((guest, index) => ({
@@ -602,7 +627,7 @@ export const HowFarTheyGot: Story = {
 
 /** Only the guests whose email bounced. */
 export const EmailBounced: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: nudgeGuests },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -642,7 +667,7 @@ export const WithTags: Story = {
  */
 export const ViewOnlyWithTags: Story = {
   args: { guests: taggedGuests, tags: sampleTags, readOnly: true },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByText("Family").length).toBeGreaterThan(0);
@@ -692,7 +717,7 @@ export const RemindingEveryone: Story = {
 
 /** Sending the reminder sends the host's note. */
 export const SendingReminders: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: nudgeGuests },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -706,7 +731,7 @@ export const SendingReminders: Story = {
 
 /** The envelope on a guest's row writes to that guest alone. */
 export const MessagingOneGuest: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     guests: nudgeGuests,
     actions: { ...meta.args?.actions, sendMessage: fn(async () => ({ error: null, sent: 1 })) },
@@ -748,7 +773,7 @@ export const EditingGuestTags: Story = {
 
 /** Select: choose several guests, then tag them all at once. */
 export const TaggingSeveralGuests: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: taggedGuests, tags: sampleTags },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -763,13 +788,15 @@ export const TaggingSeveralGuests: Story = {
 
 /** Edit tags: rename or delete a tag for every guest who has it. */
 export const ManagingTags: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: taggedGuests, tags: sampleTags },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Edit tags" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Delete Family" }));
+    // Delete is in each tag's "…" menu.
+    await userEvent.click(dialog.getByRole("button", { name: "More actions for Family" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete tag" }));
     await expect(dialog.getByText("Delete “Family” from 3 guests?")).toBeInTheDocument();
   },
 };
@@ -852,7 +879,7 @@ export const AddingAFamily: Story = {
 
 /** Adding the family sends one guest with its people. */
 export const AddingAFamilySaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await typeAFamily(canvas);
@@ -915,7 +942,7 @@ export const FamilyMemberEmails: Story = {
 
 /** Saving sends each person's own email, and null for the ones without. */
 export const FamilyMemberEmailsSaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -955,7 +982,7 @@ export const StartingAFamily: Story = {
 
 /** Adding it sends one guest named after its people. */
 export const StartingAFamilySaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await openAdd(canvas);
@@ -1003,7 +1030,7 @@ export const AddingToAGroup: Story = {
 
 /** Add sends the selected guests and the group. */
 export const AddingToAGroupSaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: groupArgs,
   play: async ({ canvasElement, args }) => {
     const dialog = await openAddToGroup(within(canvasElement));
@@ -1037,11 +1064,31 @@ export const CombiningGuests: Story = {
 
 /** Combine sends the selected guests. */
 export const CombiningGuestsConfirmed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: combineArgs,
   play: async ({ canvasElement, args }) => {
     const dialog = await openCombine(within(canvasElement));
     await userEvent.click(dialog.getByRole("button", { name: "Combine" }));
     await expect(args.actions?.combineGuests).toHaveBeenCalledWith(sampleEvent.id, ["g6", "g7"]);
+  },
+};
+
+/**
+ * A guest asked for a new email on their own link. It waits above the guest
+ * list with Approve and Decline. Neither emails the guest.
+ */
+export const WithEmailChange: Story = {
+  args: {
+    guests: sampleGuests.map((g) =>
+      g.id === "g2" ? { ...g, requested_email: "elphaba.thropp@example.com", email_requested_at: "2026-02-07T17:00:00Z" } : g,
+    ),
+    emailChangeActions: { approve: ok, decline: ok },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const changes = within(canvas.getByRole("region", { name: "New emails (1)" }));
+    await expect(changes.getByText("elphaba.thropp@example.com")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Approve Elphaba Thropp's new email" }));
+    await expect(args.emailChangeActions?.approve).toHaveBeenCalledWith(sampleEvent.id, "g2");
   },
 };

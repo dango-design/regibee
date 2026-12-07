@@ -191,8 +191,25 @@ test("the support team sees any account and list, read only, and each look is re
   // The tabs still work.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: /^Guests/ }).click();
   await expect(page.getByText("Gus Guest", { exact: true })).toBeVisible();
-  await expect(page.locator("[inert]").getByText("Send invitations").first()).toBeAttached();
+  // The guest list's filters work, and nothing that sends or adds is there.
+  const noReply = page.getByRole("group", { name: "Show" }).getByRole("button", { name: /^No reply/ });
+  await noReply.click();
+  await expect(noReply).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Send invitations")).toHaveCount(0);
   expect(await liveEditButtons(page)).toEqual([]);
+  // A guest's details open as the host sees them, with nothing to change.
+  await page.getByRole("button", { name: "See Gus Guest" }).click();
+  const details = page.getByRole("dialog", { name: "Gus Guest" });
+  await expect(details.locator('input[value="Gus Guest"]')).toBeAttached();
+  await expect(details.getByText("Remove guest")).toHaveCount(0);
+  await expect(details.locator("[inert]").getByText("Their invitation")).toBeVisible();
+  expect(await liveEditButtons(page)).toEqual([]);
+  await details.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(details).toHaveCount(0);
+  // The Overview's links switch tabs too.
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: /^Overview/ }).click();
+  await page.getByRole("link", { name: "See all guests" }).click();
+  await expect(page.getByText("Gus Guest", { exact: true })).toBeVisible();
 
   // The event's edit page opens from its support page, with the host's
   // choices, and nothing on it can be changed or saved.

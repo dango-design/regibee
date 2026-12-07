@@ -54,6 +54,7 @@ const ICONS = {
   camera: { ios: "camera", android: "photo_camera" },
   unlink: { ios: "minus.circle", android: "link_off" },
   chat: { ios: "bubble.left", android: "chat_bubble" },
+  addReaction: { ios: "face.smiling", android: "add_reaction" },
   sparkles: { ios: "sparkles", android: "auto_awesome" },
   cake: { ios: "birthday.cake", android: "cake" },
   list: { ios: "list.bullet", android: "list" },
@@ -100,6 +101,8 @@ const ICONS = {
   games: { ios: "dice", android: "casino" },
   sun: { ios: "sun.max", android: "wb_sunny" },
   leaf: { ios: "leaf", android: "eco" },
+  calendarAdd: { ios: "calendar.badge.plus", android: "calendar_add_on" },
+  directions: { ios: "location", android: "near_me" },
 } as const satisfies Record<string, { ios: string; android: string }>;
 
 export type IconName = keyof typeof ICONS;

@@ -19,7 +19,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, Copy, Check, Globe, Link2, Lock, MapPin, X, Users, Mail, LinkIcon, ImageIcon } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Check, Globe, Link2, Lock, MapPin, Users, Mail, LinkIcon, ImageIcon, UserMinus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
@@ -47,6 +47,7 @@ import {
 } from "@/lib/actions/registry";
 import { CategoryManager } from "@/components/category-manager";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { DeleteRegistryCard } from "@/components/delete-registry-card";
 import { ProfileListingField } from "@/components/profile-listing-field";
 import {
@@ -150,6 +151,7 @@ export function RegistrySettingsView({
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [confirmingPhoto, setConfirmingPhoto] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
   const [dateDraft, setDateDraft] = useState("");
   const dateSave = useSaveStatus();
@@ -614,15 +616,25 @@ export function RegistrySettingsView({
                         variant="ghost"
                         className="h-10"
                         disabled={removingPhoto}
-                        onClick={async () => {
-                          setRemovingPhoto(true);
-                          await savePhoto(null);
-                          setRemovingPhoto(false);
-                        }}
+                        onClick={() => setConfirmingPhoto(true)}
                       >
-                        {removingPhoto ? "Removing..." : "Remove"}
+                        Remove
                       </Button>
                     )}
+                    <ConfirmActionDialog
+                      open={confirmingPhoto}
+                      onOpenChange={setConfirmingPhoto}
+                      title="Remove the photo?"
+                      description="It comes off the list for everyone."
+                      confirmLabel="Remove photo"
+                      working={removingPhoto}
+                      onConfirm={async () => {
+                        setRemovingPhoto(true);
+                        await savePhoto(null);
+                        setRemovingPhoto(false);
+                        setConfirmingPhoto(false);
+                      }}
+                    />
                   </div>
                   {photoError && <p className="text-xs text-error-primary">{photoError}</p>}
                 </div>
@@ -998,16 +1010,15 @@ export function RegistrySettingsView({
                           {m.role === "owner" ? "Owner" : "Manager"}
                         </Badge>
                       </div>
+                      {/* In a "…" menu, not a button on every row, so nobody is
+                          removed by a stray click. It still asks first. */}
                       {isOwner && m.role !== "owner" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => askToRemoveManager(m.id)}
-                          aria-label={`Remove ${m.name}`}
-                          className="text-error-primary hover:text-error-primary shrink-0 max-sm:min-w-11"
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
+                        <RowActionsMenu
+                          label={`More actions for ${m.name}`}
+                          className="shrink-0"
+                          actions={[{ id: "remove", label: "Remove as manager", icon: UserMinus, destructive: true }]}
+                          onAction={() => askToRemoveManager(m.id)}
+                        />
                       )}
                     </div>
                   ))}

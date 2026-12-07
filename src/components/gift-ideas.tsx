@@ -279,8 +279,10 @@ export function GiftIdeas({ ideas, openWithLink, saveAction, deleteAction, setBo
     />
   );
 
+  // ph-no-capture: PostHog's session recordings show this as a blank box. They
+  // also stop on this page (src/instrumentation-client.ts); this is a second guard.
   return (
-    <div className="container mx-auto px-4 pt-6 pb-8">
+    <div className="ph-no-capture container mx-auto px-4 pt-6 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="sr-only">Gift ideas</h1>

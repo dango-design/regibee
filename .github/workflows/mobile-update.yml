@@ -56,6 +56,7 @@ on:
       - src/lib/host-todos.ts
       - src/lib/groups.ts
       - src/lib/guest-emails.ts
+      - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
       - src/lib/guest-input.ts
       - src/lib/email-bounces.ts
@@ -95,9 +96,11 @@ on:
       - src/lib/retailers.ts
       - src/lib/rsvp-party.ts
       - src/lib/rsvp-questions.ts
+      - src/lib/rsvp-responses.ts
       - src/lib/saved-items-types.ts
       - src/lib/shared-events.ts
       - src/lib/shared-link.ts
+      - src/lib/shown-hosts.ts
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts

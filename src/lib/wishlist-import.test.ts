@@ -8,6 +8,8 @@ import {
   isElfsterUrl,
   isElfsterWishlistUrl,
   parseImportItem,
+  MAX_NEW_WISHES,
+  planNewWishes,
   planWishlistSync,
   takenForGuests,
   titleKey,
@@ -257,6 +259,57 @@ test("an item whose wish left the wishlist is listed as gone", () => {
 test("a wish with no id is skipped", () => {
   const plan = planWishlistSync([wish("w1", { wishId: null })], [{ id: "i1", title: "w1", url: null }], [], keyOf);
   assert.deepEqual(plan.matched, []);
+});
+
+function newWishes(wishes: ImportItem[], items: { id: string; title: string; url: string | null }[], seen: string[] = []) {
+  const plan = planWishlistSync(wishes, items, [], keyOf);
+  return planNewWishes(wishes, plan, items, new Set(seen), keyOf);
+}
+
+test("a sync adds wishes the list has never seen", () => {
+  const result = newWishes(
+    [wish("w1", { title: "Scarf" }), wish("w2", { title: "Board game", url: "https://shop.example.com/p/2", given: 1 })],
+    [{ id: "i1", title: "Scarf", url: null }],
+  );
+  assert.deepEqual(result.add.map((w) => w.wishId), ["w2"]);
+  // Both are seen now, the matched one too.
+  assert.deepEqual(result.seen, ["w1", "w2"]);
+});
+
+test("a wish seen before is never added again", () => {
+  // The owner left it out at import, or deleted its item.
+  const result = newWishes([wish("w1", { title: "Scarf" })], [], ["w1"]);
+  assert.deepEqual(result.add, []);
+  assert.deepEqual(result.seen, ["w1"]);
+});
+
+test("a sync doesn't add a wish marked as received, a repeat, or one with no id", () => {
+  const result = newWishes(
+    [
+      wish("w1", { title: "Mug", quantity: 2, received: 2 }),
+      wish("w2", { title: "Socks" }),
+      wish("w3", { title: "socks" }),
+      wish("w4", { title: "Hat", wishId: null }),
+      wish("w5", { title: "Gloves", quantity: 2, received: 1 }),
+    ],
+    [],
+  );
+  assert.deepEqual(result.add.map((w) => w.wishId), ["w2", "w5"]);
+  assert.deepEqual(result.seen, ["w1", "w2", "w3", "w5"]);
+});
+
+test("a wish whose link is on the list already isn't added, even when another wish took that item", () => {
+  const items = [{ id: "i1", title: "Socks", url: null }];
+  const result = newWishes([wish("w1", { title: "Socks" }), wish("w2", { title: "Socks" })], items);
+  assert.deepEqual(result.add, []);
+});
+
+test("a sync adds at most so many wishes, and leaves the rest unseen for the next one", () => {
+  const wishes = Array.from({ length: MAX_NEW_WISHES + 2 }, (_, i) => wish(`w${i}`));
+  const result = newWishes(wishes, []);
+  assert.equal(result.add.length, MAX_NEW_WISHES);
+  assert.equal(result.seen.length, MAX_NEW_WISHES);
+  assert.equal(result.seen.includes(`w${MAX_NEW_WISHES}`), false);
 });
 
 test("guests see what's been given on Elfster as taken, up to how many are wanted", () => {

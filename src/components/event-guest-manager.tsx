@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, ChevronDown, Copy, Download, ListChecks, Loader2, Mail, MessageSquareText, Pencil, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
+import { Bell, Check, ChevronDown, Copy, Download, Eye, ListChecks, Loader2, Mail, MessageSquareText, Pencil, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +11,9 @@ import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { SegmentedControl } from "@/components/segmented-control";
+import { EventResponses } from "@/components/event-responses";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { ReadOnly } from "@/components/read-only";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { TightSelect } from "@/components/ui/tight-select";
 import { GuestTagChip, GuestTagPicker, GuestTagsField, ManageTagsDialog } from "@/components/guest-tags";
@@ -78,20 +80,18 @@ import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
 import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
-import { partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
+import { partyEmailCount, partyEmailsLine, partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
 import {
   answerLabel,
   answerLines,
-  choiceCounts,
-  choiceSummary,
   storedAnswers,
-  unansweredText,
   type RsvpQuestion,
 } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
 import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
 import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
+import { EmailChangeRequests, type EmailChangeActions } from "@/components/email-change-requests";
 import { markTextInvited } from "@/lib/actions/events";
 import { sendEventMessage } from "@/lib/actions/event-messages";
 import { MessageGuestsDialog, type SendMessageAction } from "@/components/guest-messages";
@@ -216,6 +216,8 @@ export interface EventGuestManagerProps {
   requests?: EventGuest[];
   /** Stand-ins for approving and declining requests, for stories and the demo. */
   requestActions?: Partial<JoinRequestActions>;
+  /** Stand-ins for answering guests' new emails, for stories and the demo. */
+  emailChangeActions?: Partial<EmailChangeActions>;
   maxPartySize: number;
   /** Where guests' replies to the email go: the signed-in host's address. */
   replyToEmail: string | null;
@@ -261,6 +263,13 @@ export interface EventGuestManagerProps {
    * add, send, text or edit.
    */
   readOnly?: boolean;
+  /**
+   * The support team's copy (with `readOnly`): each guest's row opens their
+   * details to look at, with nothing in them that can be changed, and the
+   * row has no follow button, since it would follow from the support account.
+   * See "Support view" in CLAUDE.md.
+   */
+  inspect?: boolean;
   /**
    * What the composer needs (src/lib/event-sends.ts). With it, sending opens
    * the composer for the guests picked. Without it, as in the demo, Send
@@ -342,7 +351,9 @@ function Stat({ label, value, detail }: { label: string; value: number; detail?:
 
 /** The people a guest brings, for the CSV: "Sam Ortiz; Leo (kid); Guest 4". */
 function partyCell(party: ReturnType<typeof storedParty>): string {
-  return party.map((p, i) => `${p.name.trim() || `Guest ${i + 2}`}${p.kid ? " (kid)" : ""}`).join("; ");
+  return party
+    .map((p, i) => `${p.name.trim() || `Guest ${i + 2}`}${p.email ? ` <${p.email}>` : ""}${p.kid ? " (kid)" : ""}`)
+    .join("; ");
 }
 
 function csvCell(value: string | number | null) {
@@ -433,6 +444,7 @@ export function EventGuestManager({
   guests,
   requests = [],
   requestActions,
+  emailChangeActions,
   maxPartySize,
   replyToEmail,
   origin,
@@ -453,6 +465,7 @@ export function EventGuestManager({
   hostedBy = null,
   tags = [],
   readOnly = false,
+  inspect = false,
   sendSetup,
   sends = [],
   sendActions,
@@ -622,10 +635,6 @@ export function EventGuestManager({
     router.refresh();
   };
 
-  const tallies = choiceCounts(
-    questions,
-    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers), party_size: g.party_size })),
-  );
   const kidsComing = guests
     .filter((g) => g.rsvp_status === "yes")
     .reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
@@ -806,15 +815,11 @@ export function EventGuestManager({
         />
       </div>
 
-      {tallies.map((tally) => (
-        <div key={tally.question.id} className="rounded-xl border border-secondary p-4 text-sm">
-          <p className="font-medium text-primary">{tally.question.label}, for everyone going</p>
-          <p className="mt-1 text-secondary">
-            {choiceSummary(tally)}
-            {unansweredText(tally) && <span className="text-tertiary"> · {unansweredText(tally)}</span>}
-          </p>
-        </div>
-      ))}
+      <EventResponses
+        questions={questions}
+        guests={guests}
+        onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
+      />
 
       {/* Sending */}
       {!readOnly && (notSent > 0 || remindable.length > 0) && (
@@ -923,6 +928,8 @@ export function EventGuestManager({
         readOnly={readOnly}
       />
 
+      <EmailChangeRequests eventId={eventId} guests={guests} actions={emailChangeActions} readOnly={readOnly} />
+
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
         {/* The heading keeps its line, even on a phone: Select is the one
@@ -947,7 +954,7 @@ export function EventGuestManager({
               </span>
             </Button>
           )}
-          {guests.length > 0 && (
+          {guests.length > 0 && !inspect && (
             <RowActionsMenu
               label="More guest list actions"
               actions={[
@@ -1102,7 +1109,8 @@ export function EventGuestManager({
                 signups={signups}
                 tags={tags}
                 followActions={followActions}
-                onEdit={readOnly ? undefined : () => setEditingId(guest.id)}
+                onEdit={readOnly && !inspect ? undefined : () => setEditingId(guest.id)}
+                onlyLook={inspect}
                 onMessage={!readOnly && canEmail(guest) && !guest.email_stopped ? () => setMessaging({ id: guest.id, name: guest.name }) : undefined}
                 selecting={selecting}
                 selected={selected.has(guest.id)}
@@ -1183,6 +1191,7 @@ export function EventGuestManager({
           hostedBy={hostedBy}
           actions={actions}
           tags={tags}
+          onlyLook={inspect}
           onClose={() => setEditingId(null)}
           onSaved={() => router.refresh()}
         />
@@ -1305,6 +1314,7 @@ function GuestRow({
   tags,
   followActions,
   onEdit,
+  onlyLook = false,
   onMessage,
   selecting,
   selected,
@@ -1320,6 +1330,8 @@ function GuestRow({
   followActions?: FollowActions;
   /** Left out for a co-host who can only view. */
   onEdit?: () => void;
+  /** On the support page: onEdit opens the guest's details to look at, and there's no follow button. */
+  onlyLook?: boolean;
   /** Writes to this guest by email. Left out for a guest with no email address, and for a co-host who can only view. */
   onMessage?: () => void;
   selecting: boolean;
@@ -1386,9 +1398,16 @@ function GuestRow({
         {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) && (
           <p className="text-sm text-secondary">{partyLine(storedParty(guest.party))}</p>
         )}
+        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) && (
+          <p className="text-xs break-words text-tertiary">
+            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
+          </p>
+        )}
         <p className="truncate text-sm text-tertiary">
           {emailLabel(guest)}
-          {moreEmailsLabel(hostMembers(guest.members)) ? ` ${moreEmailsLabel(hostMembers(guest.members))}` : ""}
+          {moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))
+            ? ` ${moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))}`
+            : ""}
           {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
           {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
           {" · "}
@@ -1415,7 +1434,7 @@ function GuestRow({
       </div>
       {/* A guest with a Regibee account this host may be shown
           (src/lib/guest-follow-rules.ts). */}
-      {guest.follow && (
+      {guest.follow && !onlyLook && (
         <GuestFollowButton
           key={`${guest.follow.publicId}:${guest.follow.state}`}
           publicId={guest.follow.publicId}
@@ -1431,8 +1450,13 @@ function GuestRow({
         </Button>
       )}
       {onEdit && (
-        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${guest.name}`} onClick={onEdit}>
-          <Pencil className="size-4" />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
+          onClick={onEdit}
+        >
+          {onlyLook ? <Eye className="size-4" /> : <Pencil className="size-4" />}
         </Button>
       )}
     </li>
@@ -1859,6 +1883,7 @@ function GuestDialog({
   hostedBy,
   actions,
   tags,
+  onlyLook = false,
   onClose,
   onSaved,
 }: {
@@ -1870,6 +1895,8 @@ function GuestDialog({
   hostedBy: string | null;
   actions: GuestManagerActions;
   tags: GuestTag[];
+  /** The support team's copy: everything shows as the host sees it, but nothing can be clicked except Close. */
+  onlyLook?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -2011,6 +2038,7 @@ function GuestDialog({
           {seenState(guest) === "email_opened" && <p className="text-sm text-tertiary">{EMAIL_OPEN_HINT}</p>}
         </DialogHeader>
         <div className="flex flex-col gap-4">
+          <ReadOnly on={onlyLook} className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Name" value={name} onChange={setName} maxLength={100} />
             {guest.from_account ? (
@@ -2178,6 +2206,7 @@ function GuestDialog({
               </div>
             )}
           </div>
+          </ReadOnly>
 
           {error && (
             <p role="alert" className="text-sm text-error-primary">
@@ -2185,6 +2214,13 @@ function GuestDialog({
             </p>
           )}
 
+          {onlyLook ? (
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={onClose}>
+                Close
+              </Button>
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             {confirmRemove ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -2213,6 +2249,7 @@ function GuestDialog({
               </Button>
             </div>
           </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

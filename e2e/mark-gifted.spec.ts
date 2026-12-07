@@ -69,6 +69,8 @@ test("an owner marks an item as gifted, says who gave it, and can remove it", as
   await tag.click();
   const gifts = page.getByRole("dialog", { name: /^Gifts for / });
   await gifts.getByRole("button", { name: "Remove" }).click();
+  // It asks first.
+  await gifts.getByRole("group", { name: "Remove this gift?" }).getByRole("button", { name: "Remove" }).click();
   await expect(async () => {
     const { data } = await db.from("purchases").select("status").eq("id", gift!.id).single();
     expect(data?.status).toBe("cancelled");

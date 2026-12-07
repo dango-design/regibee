@@ -17,6 +17,7 @@ import {
   getEventForEditor,
   getEventForManager,
   getEventGuests,
+  getEventHosts,
   getEventRegistries,
   getExchangeExclusions,
   getGiftExchange,
@@ -78,7 +79,14 @@ import {
 import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
-import { cleanComment, commentAnswer, isGuestListShows } from "@/lib/event-guest-list";
+import {
+  cleanComment,
+  cleanGuestListGroups,
+  commentAnswer,
+  groupsFromShows,
+  isGuestListShows,
+  legacyGuestListShows,
+} from "@/lib/event-guest-list";
 import { postRsvpComment } from "@/lib/event-comments-server";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
@@ -106,6 +114,8 @@ import { getSessionUser } from "@/lib/viewer";
 import {
   confirmRsvpToGuest,
   joinRequestHeadline,
+  emailChangeHeadline,
+  notifyHostsOfEmailChange,
   notifyHostOfRsvp,
   notifyHostsOfJoinRequest,
   notifyJoinApproved,
@@ -142,7 +152,7 @@ import {
   storedQuestions,
   type RsvpAnswers,
 } from "@/lib/rsvp-questions";
-import { cleanParty, partyKids, partyNames, storedParty, type PartyPerson } from "@/lib/rsvp-party";
+import { cleanParty, partyKids, partyNames, partyToSave, storedParty, type PartyPerson } from "@/lib/rsvp-party";
 import {
   notifyGiverOfWishlist,
   notifyRegistryLinked,
@@ -167,11 +177,21 @@ import {
   getFamilyEmailRows,
   rowsByGuest,
   saveFamilyEmails,
+  savePartyEmails,
   takenAddresses,
   withCopies,
 } from "@/lib/family-emails-server";
-import { addressCount, fitAddresses, memberEmailProblem, membersForHost, withoutFamilyEmail } from "@/lib/family-emails";
+import {
+  addressCount,
+  fitAddresses,
+  memberEmailProblem,
+  membersForHost,
+  partyEmailProblem,
+  withoutFamilyEmail,
+} from "@/lib/family-emails";
+import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
+import { canAskForEmailChange, emailChangeProblem, readRequestedEmail } from "@/lib/guest-email-change";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
@@ -245,9 +265,25 @@ type EventFields = Omit<
   "id" | "owner_id" | "slug" | "image_url" | "repeated_from" | "created_at" | "updated_at" | "cancelled_at" | "cancel_note"
 >;
 
-function readEventForm(formData: FormData): { fields: EventFields } | { error: string } {
+function readEventForm(
+  formData: FormData,
+): { fields: EventFields; hostsShown: ShownHost[] | null } | { error: string } {
   const title = text(formData, "title", 120);
   if (!title) return { error: "Give your event a name." };
+
+  // Who the "Hosted by" line names (src/lib/shown-hosts.ts). Older app builds
+  // send only the line as text, in hostedBy (shownHostsColumns).
+  let hostsShown: ShownHost[] | null = null;
+  const rawHosts = formData.get("hostsShown");
+  if (rawHosts !== null) {
+    try {
+      hostsShown = readShownHosts(JSON.parse(String(rawHosts))) ?? [];
+    } catch {
+      return { error: "Hosted by didn't come through. Try again." };
+    }
+    const problem = shownHostsProblem(hostsShown);
+    if (problem) return { error: problem };
+  }
 
   // The RSVP questions, when the form sent them. Missing leaves them as they are.
   let questions: EventFields["rsvp_questions"];
@@ -309,7 +345,13 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
   const allowComments = flag("allowComments");
   // Who the guest list shows and what the comments show
   // (src/lib/event-guest-list.ts). Older app builds don't send these, which
-  // keeps what's saved.
+  // keeps what's saved. The groups come as "yes,maybe,invited". An older
+  // build sends only the single choice, guestListShows, which createEvent
+  // and updateEvent turn into groups (guestListColumns). The single choice
+  // is kept in step with the groups, for older builds' forms.
+  const rawGroups = formData.get("guestListGroups");
+  const groups = rawGroups === null ? undefined : cleanGuestListGroups(String(rawGroups));
+  if (groups === null) return { error: "Pick at least one group for the guest list to show." };
   const rawShows = formData.get("guestListShows");
   const guestListAfterRsvp = flag("guestListAfterRsvp");
   const feedRsvps = flag("feedRsvps");
@@ -332,6 +374,7 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
     : 2;
 
   return {
+    hostsShown,
     fields: {
       event_type: isEventType(rawType) ? rawType : "other",
       title,
@@ -362,7 +405,9 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(closeAtRsvpBy !== undefined && { close_at_rsvp_by: closeAtRsvpBy }),
       ...(showGuestList !== undefined && { show_guest_list: showGuestList }),
       ...(allowComments !== undefined && { allow_comments: allowComments }),
-      ...(isGuestListShows(rawShows) && { guest_list_shows: rawShows }),
+      ...(groups
+        ? { guest_list_groups: groups, guest_list_shows: legacyGuestListShows(groups) }
+        : isGuestListShows(rawShows) && { guest_list_shows: rawShows }),
       ...(guestListAfterRsvp !== undefined && { guest_list_after_rsvp: guestListAfterRsvp }),
       ...(feedRsvps !== undefined && { feed_rsvps: feedRsvps }),
       ...(feedTimes !== undefined && { feed_times: feedTimes }),
@@ -371,6 +416,20 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
       ...(rawDesign !== null && { design: readEventDesign(String(rawDesign)) }),
     },
   };
+}
+
+/**
+ * The guest list's groups when an older app build saves the form. It sends
+ * only the single choice (guest_list_shows) and shows the nearest one to the
+ * saved groups, so a saved event keeps its groups unless the build changed
+ * the choice. A new event left on the build's default gets the database's
+ * default groups.
+ */
+function olderBuildGroups(fields: EventFields, saved: Pick<EventDetails, "guest_list_shows"> | null): Partial<EventFields> {
+  const shows = fields.guest_list_shows;
+  if (fields.guest_list_groups !== undefined || !isGuestListShows(shows)) return {};
+  if (saved ? saved.guest_list_shows === shows : shows === "going_maybe") return {};
+  return { guest_list_groups: groupsFromShows(shows) };
 }
 
 type ExchangeForm =
@@ -677,10 +736,14 @@ export async function createEvent(formData: FormData): Promise<Result<{ id: stri
 
   // A form that didn't send questions gets the occasion's.
   const questions = form.fields.rsvp_questions ?? defaultQuestions(occasionDefaults(form.fields.event_type)?.questions);
+  // A new event has one host: whoever made it. Anyone else on the line is a name.
+  const sentHosts = form.hostsShown && keepOnlyHosts(form.hostsShown, new Set([user.id]));
   const { data, error } = await supabaseAdmin
     .from("events")
     .insert({
       ...form.fields,
+      ...shownHostsColumns(sentHosts, form.fields.hosted_by, null),
+      ...olderBuildGroups(form.fields, null),
       rsvp_questions: questions,
       owner_id: user.id,
       slug: generateEventSlug(form.fields.title),
@@ -731,7 +794,15 @@ export async function updateEvent(
   const links = await readRegistryLinks(formData, access.user.id, linked);
   if ("error" in links) return { error: links.error };
 
-  const changes: Record<string, unknown> = { ...form.fields };
+  // Only the event's hosts stay on the "Hosted by" line as accounts.
+  const sentHosts =
+    form.hostsShown &&
+    keepOnlyHosts(form.hostsShown, new Set((await getEventHosts(access.event)).map((h) => h.userId)));
+  const changes: Record<string, unknown> = {
+    ...form.fields,
+    ...olderBuildGroups(form.fields, access.event),
+    ...shownHostsColumns(sentHosts, form.fields.hosted_by, access.event.hosts_shown),
+  };
   // An older app build doesn't send the place id. If it changed the place,
   // the saved id points at the old one, so drop it.
   if (
@@ -1406,6 +1477,14 @@ export async function setGuestRsvp(
     .select("id");
   if (error) return { error: "The RSVP wasn't saved. Try again." };
   if (!saved || saved.length === 0) return { error: "Approve or decline this request instead." };
+  // The people still in the party keep their own addresses; the rest lose them.
+  await savePartyEmails({
+    eventId,
+    guestId,
+    guestEmail: null,
+    party: status === "yes" || status === "maybe" ? party : [],
+    keep: true,
+  });
   // Someone who isn't coming isn't bringing anything: free their spots.
   if (status === "no") await releaseSignups(eventId, guestId);
   // A host can set "yes" over the limit. Anything else may open a spot.
@@ -1489,6 +1568,124 @@ export async function declineJoinRequest(eventId: string, guestId: string): Prom
   return { error: null };
 }
 
+// ── Guests asking to change their email ──────────────────────
+// A guest on their own link can't change their email, since anyone holding
+// the link could. They send a new one, and a host approves or declines it
+// (src/lib/guest-email-change.ts).
+
+const STALE_LINK = "This RSVP link no longer works. Ask the host for a new one.";
+
+export interface EmailChangeInput {
+  slug: string;
+  /** The guest's own token, from their link. */
+  token: string;
+  email: string;
+}
+
+/**
+ * A guest on their own link asks for a new email. It waits on their row for
+ * a host. The first one tells the hosts; sending another in its place
+ * doesn't, so a guest fixing a typo doesn't email them twice.
+ */
+export async function requestEmailChange(input: EmailChangeInput): Promise<Result> {
+  if (typeof input?.slug !== "string") return { error: "This event wasn't found." };
+  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
+  if (!eventRow) return { error: "This event wasn't found." };
+  const event = eventRow as EventDetails;
+  if (event.cancelled_at) return { error: "This event is cancelled." };
+  if (typeof input.token !== "string" || !input.token) return { error: STALE_LINK };
+
+  const { data: found } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, name, email, profile_id, rsvp_status, requested_email")
+    .eq("event_id", event.id)
+    .eq("token", input.token)
+    .maybeSingle();
+  if (!found) return { error: STALE_LINK };
+  const guest = found as Pick<EventGuest, "id" | "name" | "email" | "profile_id" | "rsvp_status" | "requested_email">;
+  if (!canAskForEmailChange({ status: guest.rsvp_status, emailFromAccount: Boolean(guest.profile_id) })) {
+    return { error: "Get in touch with the host to change your email." };
+  }
+  const problem = emailChangeProblem(guest.email, input.email);
+  if (problem) return { error: problem };
+  const email = readRequestedEmail(input.email);
+  if (email === guest.requested_email) return { error: null };
+
+  const { error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ requested_email: email, email_requested_at: new Date().toISOString() })
+    .eq("id", guest.id);
+  if (error) {
+    console.error("[events] Failed to save an email change request:", error);
+    return { error: "Your request wasn't sent. Try again." };
+  }
+
+  if (!guest.requested_email) {
+    after(async () => {
+      const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+      const hostIds = await eventHostIds(event);
+      await Promise.all([
+        sendPush(hostIds, { title: emailChangeHeadline(guest.name), path: `/events/${event.id}` }),
+        notifyHostsOfEmailChange({ allow, event, hostIds, guestName: guest.name, oldEmail: guest.email, newEmail: email }),
+      ]);
+    });
+  }
+  revalidateEvent(event);
+  return { error: null };
+}
+
+/**
+ * A host makes the email a guest asked for their email. Changing it clears
+ * the request and the old address's delivery tracking, by trigger. Nobody is
+ * emailed: the guest's next email from the event goes to the new address.
+ */
+export async function approveEmailChange(eventId: string, guestId: string): Promise<Result<{ email: string }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const event = access.event;
+  const { data: found } = await supabaseAdmin
+    .from("event_guests")
+    .select("requested_email")
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .maybeSingle();
+  const email = (found?.requested_email as string | null | undefined) ?? null;
+  if (!email) return { error: "That request wasn't found. It may have been answered already." };
+
+  const { data: saved, error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ email })
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .eq("requested_email", email)
+    .select("id");
+  // The same unique error as adding a second guest with the address, from a
+  // guest or a family person's own address on the event.
+  if (error?.code === "23505") return { error: `Another guest on this event already has ${email}.` };
+  if (error) return { error: "The email wasn't changed. Try again." };
+  if (!saved || saved.length === 0) return { error: "That request wasn't found. It may have been answered already." };
+  revalidateEvent(event);
+  return { error: null, email };
+}
+
+/** A host turns down a guest's new email. The guest keeps the one they had, and isn't emailed. */
+export async function declineEmailChange(eventId: string, guestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const event = access.event;
+  const { data: saved, error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ requested_email: null, email_requested_at: null })
+    .eq("id", guestId)
+    .eq("event_id", event.id)
+    .not("requested_email", "is", null)
+    .select("id");
+  if (error) return { error: "The request wasn't declined. Try again." };
+  if (!saved || saved.length === 0) return { error: "That request wasn't found. It may have been answered already." };
+  revalidateEvent(event);
+  return { error: null };
+}
+
 /**
  * Someone asking to join from the plain link, or changing a request they
  * already sent (with its token). Saves the answer they asked with, their
@@ -1518,7 +1715,7 @@ async function submitJoinRequest(
     requested_status: answer,
     party_size: request.partySize,
     kids_count: request.kidsCount,
-    party: request.party && request.party.length > 0 ? request.party : null,
+    party: request.party && request.party.length > 0 ? partyToSave(request.party) : null,
     rsvp_note: request.note,
     answers: request.answers,
     responded_at: new Date().toISOString(),
@@ -1825,8 +2022,13 @@ export interface RsvpInput {
    * family's people going (src/lib/rsvp-party.ts). When sent, it sets the
    * party size and the kids. Older app builds leave it out and send only
    * partySize and kidsCount.
+   *
+   * Each person can have their own `email`, which then gets a copy of every
+   * email the guest gets (src/lib/rsvp-party.ts). Send "" for none. App
+   * builds from before addresses send no `email` at all, which keeps the
+   * saved ones.
    */
-  people?: { name: string; kid?: boolean }[];
+  people?: { name: string; kid?: boolean; email?: string }[];
   /** A private note to the hosts. */
   note?: string;
   /**
@@ -2011,12 +2213,12 @@ export async function submitRsvp(
   // The guest as they are now, for their party limit and the exchange rules below.
   let existing: Pick<
     EventGuest,
-    "id" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status" | "max_party_size" | "members"
+    "id" | "email" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status" | "max_party_size" | "members"
   > | null = null;
   if (input.token) {
     const { data } = await supabaseAdmin
       .from("event_guests")
-      .select("id, in_exchange, wishlist_url, gift_ideas, rsvp_status, max_party_size, members")
+      .select("id, email, in_exchange, wishlist_url, gift_ideas, rsvp_status, max_party_size, members")
       .eq("event_id", event.id)
       .eq("token", input.token)
       .maybeSingle();
@@ -2068,7 +2270,15 @@ export async function submitRsvp(
     const baseKids = members && input.going ? goingMembers(members).filter((m) => m.kid).length : 0;
     // A family's own kids always count. The people added are kids only when the event asks.
     kidsCount = Math.min(baseKids + (event.ask_kids ? partyKids(party) : 0), partySize);
+    // Their own addresses get copies of the guest's emails, so they need the
+    // guest's own address to follow (src/lib/family-emails.ts).
+    const own = existing ? existing.email : (input.email?.trim().toLowerCase() ?? null);
+    const problem = own ? partyEmailProblem(party, own, base) : null;
+    if (problem) return { error: problem };
   }
+  // App builds from before addresses send names only: the saved addresses stay.
+  const keepPartyEmails =
+    Array.isArray(input.people) && input.people.every((p) => !p || typeof p !== "object" || !("email" in p));
   const named = members && input.going ? goingMembers(members).map((m) => m.name) : [];
   const note = input.note?.trim().slice(0, 1000) || null;
   // The public message is checked before anything is saved, and posted after.
@@ -2101,7 +2311,8 @@ export async function submitRsvp(
     responded_at: new Date().toISOString(),
     ...(members ? { members } : {}),
     // Saying no, or an older app build's totals, leaves no names to keep.
-    party: party && party.length > 0 ? party : null,
+    // Addresses never go in this column (savePartyEmails keeps them).
+    party: party && party.length > 0 ? partyToSave(party) : null,
   };
 
   // "Ask to join": someone on the plain link asks, and a host approves them.
@@ -2266,6 +2477,16 @@ export async function submitRsvp(
     guest = data;
     newGuest = true;
   }
+
+  // The people brought with their own address get copies of the guest's
+  // emails, starting with the confirmation below (src/lib/rsvp-party.ts).
+  await savePartyEmails({
+    eventId: event.id,
+    guestId: guest.id,
+    guestEmail: guest.email,
+    party: party ?? [],
+    keep: keepPartyEmails && Boolean(party),
+  });
 
   if (publicMessage) await postRsvpComment(event, guest, publicMessage, commentAnswer(savedStatus));
 
@@ -2857,6 +3078,8 @@ async function copyEventForNextYear(
       event_type: old.event_type,
       title: old.title,
       hosted_by: old.hosted_by,
+      // Someone on it who doesn't host the copy shows by name, with no link (src/lib/shown-hosts.ts).
+      hosts_shown: old.hosts_shown ?? null,
       event_date: nextYear(old.event_date),
       start_time: old.start_time,
       end_time: old.end_time,
@@ -2887,6 +3110,8 @@ async function copyEventForNextYear(
       ...(old.design && { design: old.design }),
       // Sent only when not the default, so a copy still works before the migration runs.
       ...(old.guest_list_shows && old.guest_list_shows !== "going_maybe" && { guest_list_shows: old.guest_list_shows }),
+      // Null keeps the single choice above.
+      guest_list_groups: old.guest_list_groups ?? null,
       ...(old.guest_list_after_rsvp && { guest_list_after_rsvp: true }),
       ...(old.feed_rsvps === false && { feed_rsvps: false }),
       ...(old.feed_times === false && { feed_times: false }),

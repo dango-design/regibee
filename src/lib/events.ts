@@ -30,7 +30,14 @@ export interface EventDetails {
   slug: string;
   event_type: EventType;
   title: string;
+  /** The "Hosted by" line as text, made from hosts_shown on each save (src/lib/shown-hosts.ts). */
   hosted_by: string | null;
+  /**
+   * Who the "Hosted by" line names, in order (src/lib/shown-hosts.ts). Null
+   * for an event from before the list. It holds account ids, so it never
+   * goes to guests. Missing from older servers.
+   */
+  hosts_shown?: unknown;
   /** YYYY-MM-DD */
   event_date: string | null;
   /** HH:MM or HH:MM:SS, in the event's time zone. */
@@ -104,8 +111,13 @@ export interface EventDetails {
   video_url?: string | null;
   /** Guests on their own link see who's coming (src/lib/event-guest-list.ts). */
   show_guest_list?: boolean;
-  /** Which answers the guest list shows: "going", "going_maybe" or "all" (src/lib/event-guest-list.ts). */
+  /**
+   * The single choice the guest list showed before guest_list_groups: "going",
+   * "going_maybe" or "all". Kept in step for older app builds (src/lib/event-guest-list.ts).
+   */
   guest_list_shows?: string | null;
+  /** The groups "Who's coming" lists (src/lib/event-guest-list.ts). Null before they existed. */
+  guest_list_groups?: string[] | null;
   /** Guests see the names only once they've answered. */
   guest_list_after_rsvp?: boolean;
   /** Guests on their own link can post comments on the invitation. */
@@ -203,6 +215,12 @@ export interface EventGuest {
   email_hidden?: boolean;
   /** On the host's page: the email came from the guest's account, so the host can't change it. */
   from_account?: boolean;
+  /**
+   * A new email the guest asked for on their own link, and when, waiting for
+   * a host to approve or decline it (src/lib/guest-email-change.ts).
+   */
+  requested_email?: string | null;
+  email_requested_at?: string | null;
   /**
    * On the host's page: the guest has a Regibee account this host may follow,
    * and how they follow it now (src/lib/guest-follow-rules.ts).

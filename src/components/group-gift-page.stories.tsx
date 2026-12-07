@@ -104,10 +104,10 @@ type Story = StoryObj<typeof GroupGiftPage>;
 
 /** The organizer: the link to share, everyone's amounts, Paid ticks, and the buttons to finish. */
 export const Organizer: Story = {
-  parameters: leadsTo(
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "pages-groupgift--new-visitor-on-a-phone", via: "A friend opens the link you shared" },
     { to: "pages-groupgift--bought", via: "I bought it" },
-  ),
+  ) },
   args: { view: balloonRide, viewer: organizer },
 };
 
@@ -123,7 +123,7 @@ export const Pledger: Story = {
 export const NewVisitorOnAPhone: Story = {
   args: { view: asVisitor, viewer: visitor },
   parameters: {
-    chromatic: { modes: PHONE_MODES },
+    chromatic: { modes: PHONE_MODES, disableSnapshot: false },
     ...leadsTo(
       { to: "pages-groupgift--pledger", via: "Chip in" },
       { to: "email-templates-group-gifts--pledged", via: "Chip in", kind: "email" },
@@ -143,13 +143,13 @@ export const Bought: Story = {
 
 /** The organizer called it off and sees whom they'd marked paid. */
 export const CalledOff: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { view: { ...balloonRide, status: "ended" }, viewer: organizer },
 };
 
 /** No goal: just the total so far. Nobody's in yet. */
 export const NoGoalYet: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     view: { ...asVisitor, goalAmount: null, pledged: 0, pledges: [], paybackNote: null, event: null },
     viewer: { ...visitor, signedIn: true, prefill: { name: "Tin Man", email: "tin@example.com" } },

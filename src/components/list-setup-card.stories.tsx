@@ -46,5 +46,5 @@ export const NewPrivateList: Story = {
     steps: setupSteps({ ...facts, itemCount: 0, isPrivate: true, boughtLabel: "Already bought" }),
     boughtItemId: null,
   },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };

@@ -28,12 +28,20 @@
 //   family's, another person's or another guest's (memberEmailProblem). The
 //   database refuses it too.
 //
+// The people a guest brings (src/lib/rsvp-party.ts) can have their own
+// address too, which the guest gives on the RSVP form. They're kept in the
+// same table, with member ids "p0", "p1", … by place in the party, and get
+// copies the same way. Only family people's rows ("m1") are copied to other
+// events and groups: the party is the guest's answer, and answers aren't
+// copied.
+//
 // The website, the server and the phone app share this file
 // (@shared/family-emails), so it imports only other shared files.
 
 import { emailStopped } from "./email-bounces.ts";
 import { isEmail } from "./guest-input.ts";
 import { firstName, storedMembers, type HouseholdMember } from "./households.ts";
+import { partyPersonLabel, type PartyPerson } from "./rsvp-party.ts";
 
 /** A copy of the family's emails to one person's own address. */
 export interface GuestCopy {
@@ -174,6 +182,26 @@ export function memberEmailProblem(
   return null;
 }
 
+/**
+ * What's wrong with the addresses a guest gave the people they bring, or
+ * null. `own` is the guest's own address, which already gets everything.
+ * `base` is how many people come before the party, for naming them.
+ */
+export function partyEmailProblem(party: readonly PartyPerson[], own: string | null, base = 1): string | null {
+  const mine = own?.trim().toLowerCase() || null;
+  const seen = new Map<string, string>();
+  for (const [i, person] of party.entries()) {
+    if (!person.email) continue;
+    const label = partyPersonLabel(person, i, base);
+    if (!isEmail(person.email)) return `${label}'s email doesn't look right.`;
+    if (person.email === mine) return `${label}'s email is the same as yours. Leave it empty: you'll get everything.`;
+    const other = seen.get(person.email);
+    if (other) return `${other} and ${label} have the same email.`;
+    seen.set(person.email, label);
+  }
+  return null;
+}
+
 /** How many emails a send to these guests makes: each one's address and its copies. */
 export function addressCount(guests: { copies?: readonly unknown[] }[]): number {
   return guests.reduce((total, g) => total + 1 + (g.copies?.length ?? 0), 0);
@@ -228,9 +256,12 @@ export function memberEmailsLine(members: HouseholdMember[]): string {
     .join(" · ");
 }
 
-/** "+2 emails", after the family's address on its row, or "". */
-export function moreEmailsLabel(members: HouseholdMember[]): string {
-  const count = membersWithEmail(members).length;
+/**
+ * "+2 emails", after the guest's address on their row, or "": their family's
+ * people's own addresses, plus `others` for the people they bring.
+ */
+export function moreEmailsLabel(members: HouseholdMember[], others = 0): string {
+  const count = membersWithEmail(members).length + others;
   if (count === 0) return "";
   return `+${count} ${count === 1 ? "email" : "emails"}`;
 }

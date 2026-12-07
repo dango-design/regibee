@@ -35,6 +35,7 @@ type SettingsEvent = Pick<
   | "video_url"
   | "show_guest_list"
   | "guest_list_shows"
+  | "guest_list_groups"
   | "guest_list_after_rsvp"
   | "allow_comments"
   | "feed_rsvps"
@@ -97,7 +98,7 @@ export function EventSettingsPanel({
     {
       title: "Invitation",
       rows: [
-        { label: "Look", value: event.image_url ? "Your picture" : "Color and pattern", section: "invitation" },
+        { label: "Design", value: event.image_url ? "Your picture" : "Color and pattern", section: "invitation" },
         { label: "Message to guests", value: event.message ? "Added" : "None", section: "message" },
       ],
     },
@@ -185,8 +186,8 @@ export function EventSettingsPanel({
                     </div>
                   ) : (
                     <Link
-                      // The look opens the invitation designer itself.
-                      href={row.label === "Look" ? designerHref(editPath) : editSectionHref(editPath, row.section)}
+                      // The Design row opens the invitation designer itself.
+                      href={row.label === "Design" ? designerHref(editPath) : editSectionHref(editPath, row.section)}
                       className="flex min-h-13 items-center gap-3 px-4 py-3 outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2"
                     >
                       <RowText row={row} />

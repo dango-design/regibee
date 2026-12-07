@@ -25,7 +25,7 @@ type Story = StoryObj<typeof GiftProfileForm>;
 
 // Nothing filled in yet: the birthday row asks for one.
 export const Empty: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { initial: {} },
 };
 
@@ -59,7 +59,7 @@ export const BirthdayAudience: Story = {
 
 // Picking a choice saves it straight away and says so.
 export const AudienceSaves: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: Filled.args,
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Who sees your sizes: Only me" }));
@@ -85,7 +85,7 @@ export const BirthdayDialog: Story = {
 
 // Text waits for Save, which turns on once something changes.
 export const TextWaitsForSave: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: Filled.args,
   play: async ({ canvas }) => {
     const save = canvas.getByRole("button", { name: "Save" });
@@ -101,7 +101,7 @@ export const TextWaitsForSave: Story = {
 // On the settings page of a list kept for a child: the headings name Toto,
 // and there are no choices of who sees each part.
 export const ForAChild: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     child: { name: "Toto" },
     initial: {

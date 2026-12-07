@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { defaultSendSubject, sendKindLabel, type EventSendSummary } from "@/lib/event-sends";
@@ -76,6 +77,8 @@ export function EventOutbox({
   const [composing, setComposing] = useState<ComposerStart | null>(null);
   const [viewing, setViewing] = useState<EventSendSummary | null>(null);
   const [working, setWorking] = useState(false);
+  // The draft "Delete draft" asks about.
+  const [deleting, setDeleting] = useState<EventSendSummary | null>(null);
 
   // The scheduled and the drafts first, since they still need the host.
   const ordered = useMemo(() => {
@@ -175,7 +178,7 @@ export function EventOutbox({
                         else if (id === "open") {
                           setComposing({ kind: send.kind, guestIds: send.guestIds, content: send.content, draftId: send.id });
                         } else if (id === "delete") {
-                          await run(() => actions.deleteDraft(eventId, send.id), "Draft deleted");
+                          setDeleting(send);
                         } else if (id === "unschedule") {
                           await run(() => actions.cancel(eventId, send.id), "It won't go. It's a draft now.");
                         }
@@ -188,6 +191,21 @@ export function EventOutbox({
           </ul>
         )}
       </CardContent>
+
+      <ConfirmDeleteDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title="Delete this draft?"
+        description="It won't be sent."
+        phrase={null}
+        confirmLabel="Delete draft"
+        working={working}
+        onConfirm={async () => {
+          if (!deleting) return;
+          await run(() => actions.deleteDraft(eventId, deleting.id), "Draft deleted");
+          setDeleting(null);
+        }}
+      />
 
       {composing && (
         <EventSendComposer

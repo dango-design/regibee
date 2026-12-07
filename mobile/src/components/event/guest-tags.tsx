@@ -16,6 +16,7 @@ import {
   type GuestTag,
 } from "@shared/guest-tags";
 
+import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { Button, Chip, Field, haptic, IconButton, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -281,17 +282,25 @@ export function ManageTags({
             <Text variant="footnote" tone="tertiary" style={{ flex: 1 }}>
               {count === 1 ? "1 guest" : `${count} guests`}
             </Text>
-            <IconButton
-              icon="edit"
-              size={18}
-              accessibilityLabel={`Rename ${tag.name}`}
-              onPress={() => {
-                setEditingId(tag.id);
-                setDraft(tag.name);
-                setError(null);
-              }}
+            {/* Rename and Delete are in one "…" menu, as on the website, so
+                Delete isn't one stray tap away. Delete still asks first. */}
+            <HeaderMenu
+              size="small"
+              accessibilityLabel={`More actions for ${tag.name}`}
+              title={tag.name}
+              choices={[
+                {
+                  label: "Rename",
+                  icon: "edit",
+                  onPress: () => {
+                    setEditingId(tag.id);
+                    setDraft(tag.name);
+                    setError(null);
+                  },
+                },
+                { label: "Delete tag", icon: "trash", destructive: true, onPress: () => confirmDelete(tag) },
+              ]}
             />
-            <IconButton icon="trash" size={18} color={theme.danger} accessibilityLabel={`Delete ${tag.name}`} onPress={() => confirmDelete(tag)} />
           </View>
         );
       })}

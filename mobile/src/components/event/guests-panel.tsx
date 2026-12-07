@@ -26,8 +26,8 @@ import { canEmail, emailLabel } from "@shared/guest-emails";
 import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
-import { answerLabel, answerLines, choiceCounts, choiceSummary, storedAnswers, unansweredText } from "@shared/rsvp-questions";
-import { partyLine, partyNames, storedParty } from "@shared/rsvp-party";
+import { answerLabel, answerLines, storedAnswers } from "@shared/rsvp-questions";
+import { partyEmailsLine, partyLine, partyNames, storedParty } from "@shared/rsvp-party";
 import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
@@ -57,6 +57,8 @@ import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker
 import { InviteFollowed } from "@/components/event/invite-followed";
 import { ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
+import { EmailChangeRequests } from "@/components/event/email-change-requests";
+import { ResponsesCard } from "@/components/event/responses-card";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { Button, Card, Chip, Divider, Field, haptic, Pill, Text } from "@/components/ui";
@@ -239,10 +241,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   );
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
-  const tallies = choiceCounts(
-    data.questions,
-    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers), party_size: g.party_size }))
-  );
+  // Opens a guest's details, as tapping their row does. A co-host who can
+  // only view has no details screen to open, so names don't open anything.
+  const openGuest = viewOnly
+    ? undefined
+    : (guestId: string) => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId } });
   const kidsComing = guests.filter((g) => g.rsvp_status === "yes").reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
   const everyoneGives = exchangeKind(data.exchange) === "everyone";
 
@@ -601,17 +604,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         <Stat label="Can't go" value={allSummary.no} />
         <Stat label="No reply" value={allSummary.pending} detail={`${allSummary.invited} of ${allSummary.guests} invited`} />
       </View>
-      {tallies.map((tally) => (
-        <Card key={tally.question.id}>
-          <Text variant="subhead" style={{ fontWeight: "600" }}>
-            {tally.question.label}, for everyone going
-          </Text>
-          <Text variant="footnote" tone="secondary">
-            {choiceSummary(tally)}
-            {unansweredText(tally) ? ` · ${unansweredText(tally)}` : ""}
-          </Text>
-        </Card>
-      ))}
+      <ResponsesCard questions={data.questions} guests={guests} onOpenGuest={openGuest} />
 
       {texting ? (
         <TextInvitesCard
@@ -721,6 +714,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       {noticeByAdd ? null : notice}
 
       <JoinRequests data={data} viewOnly={viewOnly} />
+      <EmailChangeRequests data={data} viewOnly={viewOnly} />
 
       <View style={{ gap: spacing.md }}>
         {/* The heading keeps its line. Select is the one button beside it;
@@ -900,11 +894,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                   data={data}
                   guest={guest}
                   everyoneGives={everyoneGives}
-                  onEdit={
-                    viewOnly
-                      ? undefined
-                      : () => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId: guest.id } })
-                  }
+                  onEdit={openGuest ? () => openGuest(guest.id) : undefined}
                   selecting={selecting}
                   selected={selected.has(guest.id)}
                   onSelect={() =>
@@ -1193,6 +1183,12 @@ function GuestRow({
         {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) ? (
           <Text variant="footnote" tone="secondary">
             {partyLine(storedParty(guest.party))}
+          </Text>
+        ) : null}
+        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
+        partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) ? (
+          <Text variant="footnote" tone="tertiary">
+            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
           </Text>
         ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>

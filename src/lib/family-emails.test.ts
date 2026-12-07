@@ -10,6 +10,7 @@ import {
   groupEmailRows,
   hostMembers,
   memberEmailProblem,
+  partyEmailProblem,
   memberEmailState,
   memberEmailsCell,
   memberEmailsLine,
@@ -219,4 +220,23 @@ test("shows a group's family with each person's address, and nobody's answer", (
     ],
   );
   assert.deepEqual(membersWithEmails(null, []), []);
+});
+
+test("checks the addresses a guest gives the people they bring", () => {
+  assert.equal(partyEmailProblem([{ name: "Sam" }, { name: "", email: "leo@example.com" }], "maya@example.com"), null);
+  assert.equal(partyEmailProblem([{ name: "Sam", email: "sam@" }], null), "Sam's email doesn't look right.");
+  assert.equal(
+    partyEmailProblem([{ name: "", email: "maya@example.com" }], "Maya@Example.com"),
+    "Guest 2's email is the same as yours. Leave it empty: you'll get everything.",
+  );
+  assert.equal(
+    partyEmailProblem([{ name: "Sam", email: "a@example.com" }, { name: "Leo", email: "a@example.com" }], null, 2),
+    "Sam and Leo have the same email.",
+  );
+});
+
+test("the +N emails label counts the people brought too", () => {
+  assert.equal(moreEmailsLabel([], 0), "");
+  assert.equal(moreEmailsLabel([], 1), "+1 email");
+  assert.equal(moreEmailsLabel([{ id: "m1", name: "Luis", email: "luis@example.com" }], 1), "+2 emails");
 });

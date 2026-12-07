@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { EventForm } from "@/components/event-form";
-import { getManageableRegistries } from "@/lib/events-server";
+import { loadEventForm } from "@/lib/events-page";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata = { title: "New event | Regibee" };
@@ -16,7 +16,10 @@ export default async function NewEventPage({
   if (!viewer) redirect("/login");
 
   const { registry } = await searchParams;
-  const registries = await getManageableRegistries(viewer.id);
+  // The phone app loads the same data (src/lib/events-page.ts).
+  const data = await loadEventForm(null);
+  if (!data) redirect("/login");
+  const { registries, hosts } = data;
   // "Plan an event" on a registry's page links here with that registry.
   const fromList = registries.find((r) => r.id === registry) ?? null;
   const linked = fromList?.id ?? null;
@@ -33,7 +36,7 @@ export default async function NewEventPage({
       </Link>
       <h1 className="mt-4 text-3xl font-bold">Plan an event</h1>
       <div className="mt-6">
-        <EventForm registries={registries} startRegistryId={linked} />
+        <EventForm registries={registries} hosts={hosts} startRegistryId={linked} />
       </div>
     </div>
   );

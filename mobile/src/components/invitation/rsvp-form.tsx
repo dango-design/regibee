@@ -12,6 +12,7 @@ import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import type { InvitationPageData } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
+import { partyEmailProblem } from "@shared/family-emails";
 import {
   MAX_PARTY_NAME_LENGTH,
   initialParty,
@@ -58,6 +59,7 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { useSectionColors } from "./colors";
 import { WishlistStep } from "./wishlist-step";
+import { GuestIdentity } from "./guest-identity";
 import { useSectionBox } from "./section-surface";
 
 type Answer = "yes" | "maybe" | "no";
@@ -217,7 +219,16 @@ export function SaveTheDateCard() {
  * `onNewToken` gets the guest's own token after someone on the plain event
  * link RSVPs, so the screen can switch to their own link.
  */
-export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNewToken: (token: string) => void }) {
+export function RsvpForm({
+  page,
+  onNewToken,
+  onNotYou,
+}: {
+  page: InvitationPageData;
+  onNewToken: (token: string) => void;
+  /** "Not you?" on a guest's own link: opens the event's plain link. */
+  onNotYou: () => void;
+}) {
   const theme = useTheme();
   const mint = useSectionColors("mintSoft");
   const sunshine = useSectionColors("sunshineSoft");
@@ -486,6 +497,10 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
   // The cards show when there's someone to pick, someone to add, or something to ask each person.
   const showPeople = !noParty && attending && (household || room > 0 || perPerson.length > 0);
   const partyLabels = party.map((p, i) => partyPersonLabel(p, i, base));
+  // The people brought can have their own email, for copies of the guest's
+  // emails (@shared/rsvp-party). Those copies follow the guest's own address,
+  // so a guest without one isn't asked, and nor is someone asking to join.
+  const askEmails = !asking && (!guest || Boolean(guest.hasEmail));
   // Who each answer is for: "you" or the family's people, then the others.
   const who = (i: number) => (i < base ? (household ? (named[i] ?? `guest ${i + 1}`) : "you") : partyLabels[i - base]);
   // Each person's key, in order, so their answers move with them when someone is added or taken off.
@@ -561,7 +576,19 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
       setError("Pick who's coming, or choose Can't go.");
       return;
     }
-    const sentParty: PartyPerson[] = attending && !noParty ? party.map(({ key: _key, ...person }) => person) : [];
+    const sentParty: PartyPerson[] =
+      attending && !noParty
+        ? party.map(({ key: _key, email: personEmail, ...person }) => ({
+            ...person,
+            // Always sent, "" for none, so the server knows to remove one.
+            email: askEmails ? (personEmail ?? "").trim().toLowerCase() : "",
+          }))
+        : [];
+    const emailProblem = askEmails ? partyEmailProblem(sentParty, guest ? null : email, base) : null;
+    if (emailProblem) {
+      setError(emailProblem);
+      return;
+    }
     const partySize = noParty ? 1 : base + sentParty.length;
     // A family's own kids always count. The people added are kids only when the event asks.
     const kidsCount = attending && !noParty ? goingPeople.filter((m) => m.kid).length + (askKids ? partyKids(sentParty) : 0) : 0;
@@ -674,6 +701,8 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
         </Text>
       ) : null}
 
+      {/* On their own link, the guest's name and email show locked. */}
+      {guest ? <GuestIdentity slug={page.slug} token={token} guest={guest} onNotYou={onNotYou} /> : null}
       {!guest ? (
         <>
           <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" maxLength={100} />
@@ -782,6 +811,22 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
                   onPress={() => changePeople(going, party.filter((p) => p.key !== person.key))}
                 />
               </View>
+              {askEmails ? (
+                <Field
+                  accessibilityLabel={`Email for ${partyLabels[i]}`}
+                  placeholder={`${person.name.trim() ? `${person.name.trim()}'s` : "Their"} email`}
+                  value={person.email ?? ""}
+                  onChangeText={(value) => {
+                    setError("");
+                    setParty(party.map((p) => (p.key === person.key ? { ...p, email: value } : p)));
+                  }}
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={254}
+                />
+              ) : null}
               {personQuestions(base + i)}
             </View>
           ))}
@@ -801,6 +846,11 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
                 Add a person
               </Text>
             </Pressable>
+          ) : null}
+          {askEmails && party.length > 0 ? (
+            <Text variant="footnote" tone="tertiary">
+              Anyone with an email gets the same updates you do.
+            </Text>
           ) : null}
         </View>
       ) : null}
@@ -823,11 +873,11 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
             <Text variant="callout" style={{ fontWeight: "600" }}>
               {mealTrain ? "Pick a day" : "I'll bring…"}
             </Text>
-            <Text variant="footnote" tone="tertiary">
-              {mealTrain
-                ? "You'll see the drop-off address once you send."
-                : "Optional."}
-            </Text>
+            {mealTrain ? (
+              <Text variant="footnote" tone="tertiary">
+                You&apos;ll see the drop-off address once you send.
+              </Text>
+            ) : null}
           </View>
           {rows.length === 0 ? (
             <Text variant="footnote" tone="tertiary">
@@ -868,7 +918,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
                         value={picks.get(row.id) ?? ""}
                         onChangeText={(value) => setPicks((now) => new Map(now).set(row.id, value))}
                         maxLength={MAX_CLAIM_NOTE_LENGTH}
-                        placeholder={mealTrain ? "What you're making (optional)" : "What you're bringing (optional)"}
+                        placeholder={mealTrain ? "What you're making" : "What you're bringing"}
                       />
                     </View>
                   ) : null}
@@ -921,7 +971,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
           {inExchange ? (
             <View style={{ gap: spacing.md, paddingHorizontal: canChooseJoin ? spacing.lg : 0 }}>
               <Field
-                label="Your wishlist (optional)"
+                label="Your wishlist"
                 value={wishlistUrl}
                 onChangeText={setWishlistUrl}
                 placeholder="regibee.com/r/your-wishlist or any store's list"
@@ -931,7 +981,7 @@ export function RsvpForm({ page, onNewToken }: { page: InvitationPageData; onNew
                 hint="Only the person who draws you sees it."
               />
               <Field
-                label="Gift ideas (optional)"
+                label="Gift ideas"
                 value={giftIdeas}
                 onChangeText={setGiftIdeas}
                 multiline

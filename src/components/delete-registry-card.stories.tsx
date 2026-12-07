@@ -42,7 +42,7 @@ export const NewRegistry: Story = {
 
 // The sentence is typed, so the button is on.
 export const ReadyToDelete: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async (context) => {
     await open(context);
     await context.userEvent.type(
@@ -54,7 +54,7 @@ export const ReadyToDelete: Story = {
 
 // The server said no. The dialog stays open with the reason.
 export const Failed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { deleteAction: async () => ({ error: "The registry wasn't deleted. Try again." }) },
   play: async (context) => {
     await open(context);

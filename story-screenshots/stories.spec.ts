@@ -43,6 +43,9 @@ const UNSTABLE: Record<string, string> = {
   "components-missingdetailsnotice--reading":
     "The notice's rounded corners differ by a few pixels from run to run.",
   "components-edititemdialog--picking-a-list": "Its menu differs from run to run, like the photo menu.",
+  "components-invitationsectionsfield--arranging": "A few pixels of the open list differ from run to run.",
+  "components-eventcomments--add-a-reaction":
+    "A pixel differs from run to run after its play function picks an emoji. With Reactions shows the same look.",
 };
 
 // What the page reports about the story once Storybook has finished with it.
@@ -52,7 +55,8 @@ type StoryState = {
   error: string;
   // Errors thrown by the play function, or left unhandled while it ran.
   playErrors: string[];
-  disableSnapshot: boolean;
+  // The story sets storyScreenshot: { skip: true }.
+  skip: boolean;
   viewport?: string;
   // The size of that viewport, from parameters.viewport.options in
   // .storybook/preview.ts, the same list Chromatic reads.
@@ -131,8 +135,8 @@ async function openStory(page: Page, id: string): Promise<StoryState> {
       phase?: string;
       story?: {
         parameters?: {
+          storyScreenshot?: { skip?: boolean };
           chromatic?: {
-            disableSnapshot?: boolean;
             modes?: Record<string, { viewport?: number | string; disable?: boolean }>;
           };
           viewport?: { options?: Record<string, { styles?: { width: string; height: string } }> };
@@ -154,7 +158,7 @@ async function openStory(page: Page, id: string): Promise<StoryState> {
       failed: failed || render?.phase === "errored",
       error: document.querySelector(".sb-errordisplay")?.textContent?.trim().slice(0, 2000) ?? "",
       playErrors: [...((window as unknown as { __PLAY_ERRORS__?: string[] }).__PLAY_ERRORS__ ?? [])],
-      disableSnapshot: render?.story?.parameters?.chromatic?.disableSnapshot === true,
+      skip: render?.story?.parameters?.storyScreenshot?.skip === true,
       viewport,
       viewportSize: viewport ? render?.story?.parameters?.viewport?.options?.[viewport]?.styles : undefined,
       modeWidths: Object.values(render?.story?.parameters?.chromatic?.modes ?? {})
@@ -185,8 +189,9 @@ for (const story of stories()) {
 
     let state = await openStory(page, story.id);
 
-    // The same stories Chromatic skips (see "Visual tests" in CLAUDE.md).
-    test.skip(state.disableSnapshot, "The story sets chromatic.disableSnapshot");
+    // Chromatic snapshots only a few stories (chromatic.disableSnapshot), but
+    // this check takes every story that doesn't opt out here.
+    test.skip(state.skip, "The story sets storyScreenshot.skip");
 
     // Storybook's own page resizes the story for a viewport. Here the story
     // is the whole page, so resize the page and load the story again.

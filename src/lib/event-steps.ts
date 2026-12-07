@@ -31,8 +31,8 @@ export interface EventStepValues {
   budget: string;
   hasPicture: boolean;
   /**
-   * The name of the invitation's style, or "Custom look" for a look of the
-   * host's own. Empty or missing for the default look. Older app builds don't send it.
+   * The name of the invitation's style, or "Custom design" for a design of the
+   * host's own. Empty or missing for the default design. Older app builds don't send it.
    */
   lookLabel?: string;
   hostedBy: string;

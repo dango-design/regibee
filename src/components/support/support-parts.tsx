@@ -41,7 +41,7 @@ export function SupportPage({
         <p className="text-secondary">
           <span className="font-semibold text-primary">Support view.</span> Read only: nothing here changes the
           account or sends anyone an email.
-          {wide && ` The buttons on the ${shownAs}’s page below don’t respond.`}
+          {wide && ` On the ${shownAs}’s page below, you can look through everything, but buttons that would change something don’t respond.`}
           {recorded && " Opening this page was recorded."}
         </p>
       </div>

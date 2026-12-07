@@ -108,6 +108,7 @@ test("adding, changing and removing a profile photo", async ({ page }) => {
 
   // Removing it goes back to initials and deletes the file.
   await card.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog", { name: "Remove your photo?" }).getByRole("button", { name: "Remove photo" }).click();
   await expect(card.getByRole("button", { name: "Upload photo" })).toBeVisible();
   await expect(card.getByText("RP", { exact: true })).toBeVisible();
   await expect.poll(async () => (await storedPhotos(publicId)).length).toBe(0);

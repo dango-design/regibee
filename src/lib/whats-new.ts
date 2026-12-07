@@ -55,6 +55,54 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "See your guests' answers at a glance",
+    body: "The Guests tab has a Responses section: how many gave each answer, and who. Switch to By guest to see each guest's answers side by side.",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Guests and hosts can react to each other's comments on an invitation with an emoji",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "An Elfster wishlist kept in sync now adds its new wishes to your list",
+    // The sync runs in the Chrome extension, not on a phone.
+    app: false,
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Pick any mix of Going, Maybe, Can't go and Invited for your event's guest list",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Invitations show each linked gift list in its own header colors",
+  },
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "Choose who \"Hosted by\" names",
+    body: "Pick your co-hosts, yourself and anyone helping in person, in any order. Guests can tap a host's name to see their profile, unless you turn that off.",
+  },
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "The people guests bring can get updates too",
+    body: "When a guest adds someone to their RSVP, they can give that person's email. That person gets the same emails the guest does: the confirmation, reminders and your messages.",
+  },
+  {
+    date: "2026-12-06",
+    size: "small",
+    title: "Guests can ask you to fix their email. You approve it on the guest list.",
+  },
+  {
     date: "2026-12-06",
     size: "small",
     title: "Change your account's email address on your Account page",
@@ -122,7 +170,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "An easier invitation designer",
-    body: "Add a photo and pick a look, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
+    body: "Add a photo and pick a design, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
   },
   {
     date: "2026-12-05",

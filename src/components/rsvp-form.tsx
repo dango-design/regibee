@@ -41,6 +41,8 @@ import {
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
+import { RsvpGuestIdentity } from "@/components/rsvp-guest-identity";
+import type { EmailChangeInput } from "@/lib/actions/events";
 import {
   comingLine,
   extraSpots,
@@ -61,6 +63,7 @@ import {
   type PartyPerson,
 } from "@/lib/rsvp-party";
 import { SECTION_CARD } from "@/lib/invitation-style";
+import { partyEmailProblem } from "@/lib/family-emails";
 
 type Answer = "yes" | "maybe" | "no";
 
@@ -180,6 +183,8 @@ export interface RsvpFormProps {
     input: RsvpInput,
   ) => Promise<{ error: string | null; token?: string; waitlisted?: boolean; requested?: boolean }>;
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
+  /** For stories: sends a guest's new email to the host. */
+  requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
 }
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
@@ -207,6 +212,7 @@ export function RsvpForm({
   spotsLeft = null,
   submitAction = submitRsvp,
   saveAnswersAction = saveRsvpAnswers,
+  requestEmailChangeAction,
 }: RsvpFormProps) {
   const router = useRouter();
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
@@ -487,6 +493,11 @@ export function RsvpForm({
   // The cards show when there's someone to pick, someone to add, or something to ask each person.
   const showPeople = !noParty && attending && (household || room > 0 || perPerson.length > 0);
   const partyLabels = party.map((p, i) => partyPersonLabel(p, i, base));
+  // The people brought can have their own email, for copies of the guest's
+  // emails (src/lib/rsvp-party.ts). Those copies follow the guest's own
+  // address, so a guest without one isn't asked. Not for someone asking to
+  // join: they add them once a host lets them in.
+  const askEmails = !asking && (!guest || Boolean(guest.hasEmail));
   // Who each answer is for, in the guest's words: "you", the family's people, then the others.
   const who = (i: number) => (i < base ? (household ? (named[i] ?? `guest ${i + 1}`) : "you") : partyLabels[i - base]);
   // Each person's key, in order, so their answers move with them when someone is added or taken off.
@@ -564,7 +575,19 @@ export function RsvpForm({
       setError("Pick who's coming, or choose Can't go.");
       return;
     }
-    const sentParty: PartyPerson[] = attending && !noParty ? party.map(({ key: _key, ...person }) => person) : [];
+    const sentParty: PartyPerson[] =
+      attending && !noParty
+        ? party.map(({ key: _key, email: personEmail, ...person }) => ({
+            ...person,
+            // Always sent, "" for none, so the server knows to remove one.
+            email: askEmails ? (personEmail ?? "").trim().toLowerCase() : "",
+          }))
+        : [];
+    const emailProblem = askEmails ? partyEmailProblem(sentParty, guest ? null : email, base) : null;
+    if (emailProblem) {
+      setError(emailProblem);
+      return;
+    }
     const partySize = noParty ? 1 : base + sentParty.length;
     // A family's own kids always count. The people added are kids only when the event asks.
     const kidsCount = attending && !noParty ? goingPeople.filter((m) => m.kid).length + (askKids ? partyKids(sentParty) : 0) : 0;
@@ -696,6 +719,10 @@ export function RsvpForm({
         </div>
         {spotsText && <p className="-mt-2 text-sm text-tertiary">{spotsText}</p>}
 
+        {/* On their own link, the guest's name and email show locked. */}
+        {guest && (
+          <RsvpGuestIdentity slug={slug} token={token} guest={guest} requestAction={requestEmailChangeAction} />
+        )}
         {!guest && (
           <div className="flex flex-col gap-4">
             <Input label="Your name" name="name" value={name} onChange={setName} isRequired autoComplete="name" />
@@ -781,6 +808,20 @@ export function RsvpForm({
                     <X className="size-4" />
                   </Button>
                 </div>
+                {askEmails && (
+                  <Input
+                    type="email"
+                    aria-label={`Email for ${partyLabels[i]}`}
+                    placeholder={`${person.name.trim() ? `${person.name.trim()}'s` : "Their"} email`}
+                    value={person.email ?? ""}
+                    onChange={(value) => {
+                      setError("");
+                      setParty(party.map((p) => (p.key === person.key ? { ...p, email: value } : p)));
+                    }}
+                    autoComplete="off"
+                    maxLength={254}
+                  />
+                )}
                 {personQuestions(base + i)}
               </div>
             ))}
@@ -797,6 +838,9 @@ export function RsvpForm({
                 <Plus aria-hidden="true" className="size-4" />
                 Add a person
               </button>
+            )}
+            {askEmails && party.length > 0 && (
+              <p className="text-sm text-tertiary">Anyone with an email gets the same updates you do.</p>
             )}
           </fieldset>
         )}
@@ -818,11 +862,7 @@ export function RsvpForm({
             <legend className="sr-only">{signup.title}</legend>
             <div>
               <p className="font-medium text-primary">{mealTrain ? "Pick a day" : "I'll bring…"}</p>
-              <p className="text-sm text-tertiary">
-                {mealTrain
-                  ? "You'll see the drop-off address once you send."
-                  : "Optional."}
-              </p>
+              {mealTrain && <p className="text-sm text-tertiary">You&apos;ll see the drop-off address once you send.</p>}
             </div>
             {rows.length === 0 ? (
               <p className="text-sm text-tertiary">The host hasn&apos;t added anything to sign up for yet.</p>
@@ -850,7 +890,7 @@ export function RsvpForm({
                             value={picks.get(row.id) ?? ""}
                             onChange={(value) => setPicks((current) => new Map(current).set(row.id, value))}
                             maxLength={MAX_CLAIM_NOTE_LENGTH}
-                            placeholder={mealTrain ? "What you're making (optional)" : "What you're bringing (optional)"}
+                            placeholder={mealTrain ? "What you're making" : "What you're bringing"}
                           />
                         </div>
                       )}
@@ -900,14 +940,14 @@ export function RsvpForm({
             {inExchange && (
               <>
                 <Input
-                  label="Your wishlist (optional)"
+                  label="Your wishlist"
                   value={wishlistUrl}
                   onChange={setWishlistUrl}
                   placeholder="regibee.com/r/your-wishlist or any store's list"
                   hint="Only the person who draws you sees it."
                 />
                 <TextArea
-                  label="Gift ideas (optional)"
+                  label="Gift ideas"
                   value={giftIdeas}
                   onChange={setGiftIdeas}
                   rows={2}
