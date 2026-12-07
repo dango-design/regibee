@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
     size: "small",
+    title: "Pick any mix of Going, Maybe, Can't go and Invited for your event's guest list",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
     title: "Invitations show each linked gift list in its own header colors",
   },
   {
