@@ -138,7 +138,7 @@ export const AddingMoreGuests: Story = {
 
 /** Send invitations opens the composer with the guests not sent anything yet (src/lib/event-sends.ts). */
 export const SendInvitationsOpensComposer: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { sendSetup: sampleSendSetup, sends: sampleSends },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -198,7 +198,7 @@ export const TextingInvitations: Story = {
 /** After Messages opened: the guest counts as invited only once the host says it went. */
 export const TextingInvitationsSent: Story = {
   ...TextingInvitations,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async (context) => {
     await TextingInvitations.play?.(context);
     const dialog = within(await screen.findByRole("dialog"));
@@ -215,7 +215,7 @@ export const TextingInvitationsSent: Story = {
 
 /** A guest's Edit button: their details, their RSVP, and their own link. */
 export const EditingGuest: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
@@ -322,7 +322,7 @@ export const KidsAndGiftExchange: Story = {
 
 /** "Save as a group" names a group made of everyone on the list. */
 export const SavingAsGroup: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // It's in the "…" menu beside Select.
@@ -380,7 +380,7 @@ const followedPeople = [
  * other.
  */
 export const InvitingPeopleYouFollow: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { followedPeople },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -400,7 +400,7 @@ export const InvitingPeopleYouFollow: Story = {
  * shows. Neither email can be changed from here.
  */
 export const PrivateEmail: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     followedPeople,
     guests: [
@@ -472,7 +472,7 @@ export const AddingSeveralGuests: Story = {
 
 /** A row with an email but no name: nothing is added, and that row's name is marked. */
 export const FixingAGuestRow: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { actions: { addGuests: fn(async () => ({ error: null, added: 2, alreadyListed: 0 })) } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -495,7 +495,7 @@ export const FixingAGuestRow: Story = {
  * with no account, like the last ones here, get none.
  */
 export const FollowingGuests: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     followActions: { requestAction: fn(async () => ({ success: true })), cancelAction: fn(async () => ({ success: true })) },
     guests: sampleGuests.map((guest, index) => ({
@@ -602,7 +602,7 @@ export const HowFarTheyGot: Story = {
 
 /** Only the guests whose email bounced. */
 export const EmailBounced: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: nudgeGuests },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -642,7 +642,7 @@ export const WithTags: Story = {
  */
 export const ViewOnlyWithTags: Story = {
   args: { guests: taggedGuests, tags: sampleTags, readOnly: true },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByText("Family").length).toBeGreaterThan(0);
@@ -692,7 +692,7 @@ export const RemindingEveryone: Story = {
 
 /** Sending the reminder sends the host's note. */
 export const SendingReminders: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: nudgeGuests },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -706,7 +706,7 @@ export const SendingReminders: Story = {
 
 /** The envelope on a guest's row writes to that guest alone. */
 export const MessagingOneGuest: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     guests: nudgeGuests,
     actions: { ...meta.args?.actions, sendMessage: fn(async () => ({ error: null, sent: 1 })) },
@@ -748,7 +748,7 @@ export const EditingGuestTags: Story = {
 
 /** Select: choose several guests, then tag them all at once. */
 export const TaggingSeveralGuests: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: taggedGuests, tags: sampleTags },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -763,7 +763,7 @@ export const TaggingSeveralGuests: Story = {
 
 /** Edit tags: rename or delete a tag for every guest who has it. */
 export const ManagingTags: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: taggedGuests, tags: sampleTags },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -852,7 +852,7 @@ export const AddingAFamily: Story = {
 
 /** Adding the family sends one guest with its people. */
 export const AddingAFamilySaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await typeAFamily(canvas);
@@ -915,7 +915,7 @@ export const FamilyMemberEmails: Story = {
 
 /** Saving sends each person's own email, and null for the ones without. */
 export const FamilyMemberEmailsSaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -955,7 +955,7 @@ export const StartingAFamily: Story = {
 
 /** Adding it sends one guest named after its people. */
 export const StartingAFamilySaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await openAdd(canvas);
@@ -1003,7 +1003,7 @@ export const AddingToAGroup: Story = {
 
 /** Add sends the selected guests and the group. */
 export const AddingToAGroupSaved: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: groupArgs,
   play: async ({ canvasElement, args }) => {
     const dialog = await openAddToGroup(within(canvasElement));
@@ -1037,7 +1037,7 @@ export const CombiningGuests: Story = {
 
 /** Combine sends the selected guests. */
 export const CombiningGuestsConfirmed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: combineArgs,
   play: async ({ canvasElement, args }) => {
     const dialog = await openCombine(within(canvasElement));

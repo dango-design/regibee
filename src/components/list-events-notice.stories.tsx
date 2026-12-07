@@ -66,7 +66,7 @@ export const FourEvents: Story = {
 
 /** One event says "Event", not "Events". */
 export const OneEvent: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     events: [
       {

@@ -66,7 +66,7 @@ const graph = buildGraph([
 const meta: Meta<typeof FlowCanvas> = {
   title: "Flows/Canvas",
   component: FlowCanvas,
-  parameters: { layout: "fullscreen", chromatic: { disableSnapshot: true } },
+  parameters: { layout: "fullscreen", storyScreenshot: { skip: true } },
 };
 export default meta;
 type Story = StoryObj<typeof FlowCanvas>;

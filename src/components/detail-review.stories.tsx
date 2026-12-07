@@ -137,7 +137,7 @@ export const NewPrices: Story = {
 // Saves that take a second: each click shows at once, nothing is ignored while
 // a save runs, and "Looks good" stays clickable, waiting for the saves first.
 export const SlowSaves: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   render: () => (
     <Interactive
       saveMs={1000}

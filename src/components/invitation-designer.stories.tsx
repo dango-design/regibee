@@ -150,7 +150,7 @@ export const PhotoBehind: Story = {
 
 /** The support pages: every part open, to look at. */
 export const ReadOnly: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { readOnly: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

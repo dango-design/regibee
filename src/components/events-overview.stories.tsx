@@ -37,6 +37,7 @@ export default meta;
 type Story = StoryObj<typeof EventsOverview>;
 
 export const WithEvents: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: {
     upcoming: [
       {
@@ -142,7 +143,7 @@ export const WithEvents: Story = {
  * Invited, not the "Plan your first event" card.
  */
 export const InvitedOnly: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     upcoming: [],
     past: [],

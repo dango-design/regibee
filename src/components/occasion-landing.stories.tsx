@@ -19,6 +19,7 @@ export default meta;
 type Story = StoryObj<typeof OccasionLanding>;
 
 export const BabyRegistry: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: { page: occasionPage("/baby-registry") },
 };
 
@@ -32,15 +33,15 @@ export const BabyRegistryOnPhone: Story = {
 // words, so Chromatic doesn't snapshot them.
 export const Wishlist: Story = {
   args: { page: occasionPage("/wishlist") },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };
 
 export const Invitations: Story = {
   args: { page: occasionPage("/invitations") },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };
 
 export const GiftExchange: Story = {
   args: { page: occasionPage("/gift-exchange") },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };

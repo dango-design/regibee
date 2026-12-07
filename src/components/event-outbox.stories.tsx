@@ -44,7 +44,7 @@ export const SeeTheEmail: Story = {
 
 /** A scheduled send can go back to being a draft. */
 export const KeepAsDraft: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /More actions for "Reminder/ }));
@@ -55,6 +55,6 @@ export const KeepAsDraft: Story = {
 
 /** A co-host who can only view sees the list, and can only look at what was sent. */
 export const ViewOnly: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { readOnly: true },
 };

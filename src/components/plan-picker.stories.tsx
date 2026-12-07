@@ -21,9 +21,9 @@ type Story = StoryObj<typeof PlanPicker>;
  * registry form with no event questions.
  */
 export const ListsAndEvents: Story = {
-  parameters: leadsTo(
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "components-createregistryform--started-as-baby-registry", via: "Baby registry" },
-  ),
+  ) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: /Baby registry/ })).toHaveAttribute(
@@ -75,7 +75,7 @@ export const GiftsForAParty: Story = {
  * RSVP. The host can pick Draw names instead, or unpick it and skip.
  */
 export const HolidayParty: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Holiday party" }));
@@ -93,7 +93,7 @@ export const HolidayParty: Story = {
  * about gifts.
  */
 export const SkipGifts: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     initial: { step: "gifts", occasion: "wedding", audience: "us", name: "Alex & Sam" },
   },
@@ -136,7 +136,7 @@ export const UseAListYouHave: Story = {
 
 /** Someone else's shower: link their list, or ask them to make one. */
 export const GiftsForSomeoneElse: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     initial: { step: "gifts", occasion: "baby_shower", audience: "someone", name: "Remi", gifts: "ask", askEmail: "remi@example.com" },
   },
@@ -145,7 +145,7 @@ export const GiftsForSomeoneElse: Story = {
 /** A child's birthday: make their wishlist and an invitation together. */
 export const GiftsForMyChild: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "components-planpicker--name-it", via: "Next" },
     ),

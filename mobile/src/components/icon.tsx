@@ -100,6 +100,8 @@ const ICONS = {
   games: { ios: "dice", android: "casino" },
   sun: { ios: "sun.max", android: "wb_sunny" },
   leaf: { ios: "leaf", android: "eco" },
+  calendarAdd: { ios: "calendar.badge.plus", android: "calendar_add_on" },
+  directions: { ios: "location", android: "near_me" },
 } as const satisfies Record<string, { ios: string; android: string }>;
 
 export type IconName = keyof typeof ICONS;
