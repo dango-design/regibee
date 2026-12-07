@@ -1059,8 +1059,8 @@ export function emailChangeHostHtml(opts: {
   eventTitle: string;
   manageUrl: string;
 }): string {
-  // Long addresses break anywhere, so they don't push the card wider on a phone.
-  const address = (email: string) => `<strong style="word-break:break-all;">${escapeHtml(email)}</strong>`;
+  // A long address moves to its own line, and breaks only if it still does not fit, so it never pushes the card wider on a phone.
+  const address = (email: string) => `<strong style="overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(email)}</strong>`;
   const change = opts.oldEmail
     ? `<p>They asked to change it from ${address(opts.oldEmail)} to ${address(opts.newEmail)}.</p>`
     : `<p>They asked to add ${address(opts.newEmail)}.</p>`;
