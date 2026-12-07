@@ -98,6 +98,10 @@ export function track<E extends keyof AnalyticsEvents>(
       platform,
       // PostHog's library name, so its charts can tell server events apart.
       $lib: "regibee-server",
+      // These come from Vercel's server, so PostHog's location lookup would
+      // place every one in Portland and move signed-in people there. The
+      // browser's and the app's events carry the real rough location.
+      $geoip_disable: true,
       ...("guest" in actor ? { $process_person_profile: false } : {}),
     },
   });
