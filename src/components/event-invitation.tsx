@@ -134,6 +134,11 @@ export interface EventInvitationProps {
    * form's preview passes it to show the phone layout in a narrow pane.
    */
   stacked?: boolean;
+  /**
+   * The page has the site's sticky top bar (Nav, 4rem tall). On a wide
+   * screen the cover then stops below it instead of sliding under it.
+   */
+  belowNav?: boolean;
 }
 
 function DetailRow({ icon: Icon, children }: { icon: typeof CalendarDays; children: React.ReactNode }) {
@@ -291,6 +296,7 @@ export function EventInvitation({
   children,
   basePath = "",
   stacked = false,
+  belowNav = false,
 }: EventInvitationProps) {
   const registries: InvitationRegistry[] = registryList ?? (registry ? [registry] : []);
   const giftHref = (slug: string) =>
@@ -322,6 +328,9 @@ export function EventInvitation({
   // Where the host's photo goes: on top in place of the cover, behind it all,
   // or in a frame on the cover. Null without a photo.
   const placement = photoPlacement(design, event.image_url);
+  // On a wide screen the cover stays put while the sections scroll by. It
+  // stops 1.5rem from the top of the window, or 1.5rem below the top bar.
+  const stickyCover = stacked ? null : belowNav ? "lg:sticky lg:top-[5.5rem]" : "lg:sticky lg:top-6";
   // The host's accent: the RSVP buttons and the countdown pill. Null for Regibee's own.
   const accentHex = accentColor(design);
   const accent = accentHex ? accentColors(accentHex) : null;
@@ -530,12 +539,17 @@ export function EventInvitation({
       style={accentScope(accent).style}
     >
       {placement === "top" ? (
-        <div data-invitation-part="cover" className={cx(!stacked && "lg:sticky lg:top-6")}>
+        <div data-invitation-part="cover" className={cx(stickyCover)}>
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
           <img
             src={event.image_url!}
             alt={`${event.title} invitation`}
-            className="mx-auto block h-auto max-h-[80vh] w-auto max-w-full rounded-2xl shadow-lg ring-1 ring-black/5 dark:ring-white/10"
+            // Below the top bar, a short window can't fit 80vh under it, so
+            // the photo shrinks to keep its bottom in the window.
+            className={cx(
+              "mx-auto block h-auto max-h-[80vh] w-auto max-w-full rounded-2xl shadow-lg ring-1 ring-black/5 dark:ring-white/10",
+              !stacked && belowNav && "lg:max-h-[min(80vh,calc(100svh-7rem))]",
+            )}
           />
         </div>
       ) : placement === "behind" ? (
@@ -547,7 +561,8 @@ export function EventInvitation({
           data-invitation-part="cover"
           className={cx(
             "relative isolate px-2 py-8 text-center text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5),0_2px_16px_rgb(0_0_0/0.4)]",
-            !stacked && "sm:py-12 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
+            !stacked && "sm:py-12 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
+            stickyCover,
           )}
         >
           <div className="relative flex flex-col items-center gap-3">
@@ -595,7 +610,8 @@ export function EventInvitation({
           className={cx(
             // Stacked keeps a phone's sizes on a wider screen too.
             "relative overflow-hidden px-6 py-10 text-center",
-            !stacked && "sm:py-14 lg:sticky lg:top-6 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
+            !stacked && "sm:py-14 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
+            stickyCover,
             bandShapeClass(design.shape),
             design.shape === "arch" && (stacked ? "pt-20" : BAND_ARCH_PADDING),
             colors ? HOST_FILL : theme.bg,

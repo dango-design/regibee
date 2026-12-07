@@ -67,6 +67,7 @@ export default async function PublicEventPage({
 
       <main id="main-content" className="container mx-auto px-4 py-8 sm:py-12">
         <EventInvitation
+          belowNav
           event={page.event}
           registries={page.registries}
           exchange={page.exchange}
