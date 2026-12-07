@@ -32,7 +32,7 @@ export const OnAWishList: Story = {};
 
 // What the people Dorothy follows, who follow her back, see on her profile.
 export const ForFollowers: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { showBirthday: true },
 };
 

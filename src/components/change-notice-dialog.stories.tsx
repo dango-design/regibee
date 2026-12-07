@@ -37,7 +37,7 @@ export const Default: Story = {};
 
 /** A new date and place, with "Everyone invited" chosen. */
 export const EveryoneInvited: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { change: { ...newTime, parts: ["date", "place"] } },
   play: async () => {
     const body = within(document.body);
@@ -48,7 +48,7 @@ export const EveryoneInvited: Story = {
 
 /** Past today's email limit, nothing is sent and the dialog says why. */
 export const OverTheLimit: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     sendAction: fn(async () => ({
       error: "This message would email 14 people, and you can send 3 more today. Try again tomorrow.",

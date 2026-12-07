@@ -77,7 +77,7 @@ export const ChoosingARole: Story = {
 
 /** The owner's "…" menu on a co-host who can edit: view only, make owner, remove. */
 export const CoHostMenu: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: OwnerViewing.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -102,7 +102,7 @@ export const HandingOff: Story = {
 
 /** The venue can only view: it sees the hosts and can leave, with nothing to invite. */
 export const ViewOnlyCoHost: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     viewerId: "user-venue",
     hosts,

@@ -41,6 +41,8 @@ import {
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
+import { RsvpGuestIdentity } from "@/components/rsvp-guest-identity";
+import type { EmailChangeInput } from "@/lib/actions/events";
 import {
   comingLine,
   extraSpots,
@@ -181,6 +183,8 @@ export interface RsvpFormProps {
     input: RsvpInput,
   ) => Promise<{ error: string | null; token?: string; waitlisted?: boolean; requested?: boolean }>;
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
+  /** For stories: sends a guest's new email to the host. */
+  requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
 }
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
@@ -208,6 +212,7 @@ export function RsvpForm({
   spotsLeft = null,
   submitAction = submitRsvp,
   saveAnswersAction = saveRsvpAnswers,
+  requestEmailChangeAction,
 }: RsvpFormProps) {
   const router = useRouter();
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
@@ -714,6 +719,10 @@ export function RsvpForm({
         </div>
         {spotsText && <p className="-mt-2 text-sm text-tertiary">{spotsText}</p>}
 
+        {/* On their own link, the guest's name and email show locked. */}
+        {guest && (
+          <RsvpGuestIdentity slug={slug} token={token} guest={guest} requestAction={requestEmailChangeAction} />
+        )}
         {!guest && (
           <div className="flex flex-col gap-4">
             <Input label="Your name" name="name" value={name} onChange={setName} isRequired autoComplete="name" />

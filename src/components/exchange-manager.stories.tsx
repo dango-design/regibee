@@ -80,7 +80,7 @@ const boqRemoved: EventGuest[] = sampleDrawnExchangeGuests
 
 /** Someone left after the draw, so the panel asks the host to draw again. */
 export const DrawIsOutOfDate: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     exchange: sampleDrawnExchange,
     status: exchangeStatus(boqRemoved, sampleDrawnExchange),
@@ -105,7 +105,7 @@ export const EveryoneGivesEveryone: Story = {
 
 /** Gifts are mailed, and only givers see addresses. One guest still needs to add theirs. */
 export const EveryoneGivesEveryoneMailed: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     ...EveryoneGivesEveryone.args,
     exchange: { ...sampleEveryoneExchange, mailed: true, address_audience: "givers" },
@@ -119,7 +119,7 @@ export const EveryoneGivesEveryoneMailed: Story = {
 };
 
 export const EveryoneGivesEveryonePhone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   ...EveryoneGivesEveryone,
   globals: { viewport: { value: "mobile1" } },
 };

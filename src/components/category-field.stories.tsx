@@ -41,7 +41,7 @@ type Story = StoryObj<typeof Field>;
 
 // The edit item dialog's stories already show the field like this.
 export const Chosen: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };
 
 // A click opens the list of categories, with the chosen one checked.

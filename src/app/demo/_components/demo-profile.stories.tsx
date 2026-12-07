@@ -15,9 +15,9 @@ type Story = StoryObj<typeof DemoProfile>;
 // Someone Remi & Max follow, so her followers-only registry shows.
 export const Followed: Story = {
   args: { segment: "glinda-upland-g4n8r2wd6h" },
-  parameters: leadsTo(
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "email-templates--birthday-reminder", via: "Before their birthday", kind: "later" },
-  ),
+  ) },
 };
 
 // The same profile in dark mode.
