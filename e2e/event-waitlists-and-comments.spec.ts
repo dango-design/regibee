@@ -167,10 +167,12 @@ test("guests on their own link see who's coming and post comments; the host dele
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}?tab=comments`);
   await expect(hostPage.getByText("Who's bringing snacks?")).toBeVisible();
-  // The first click asks. Before the page's scripts load it does nothing, so try until it asks.
+  // Delete is in the comment's "…" menu, and it asks first. Before the page's
+  // scripts load the menu doesn't open, so try until it asks.
   await expect(async () => {
     if (!(await hostPage.getByText("Delete this comment?").isVisible())) {
-      await hostPage.getByRole("button", { name: "Delete", exact: true }).first().click();
+      await hostPage.getByRole("button", { name: /^More actions for the comment from/ }).first().click();
+      await hostPage.getByRole("menuitem", { name: "Delete comment" }).click({ timeout: 1000 });
     }
     await expect(hostPage.getByText("Delete this comment?")).toBeVisible({ timeout: 1000 });
   }).toPass();
