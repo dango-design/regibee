@@ -737,8 +737,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and
                 stores what it collects in the United States. It gets events such as &ldquo;made a registry&rdquo;,
                 &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo; or &ldquo;opened a page&rdquo;, with your
-                account&apos;s ID if you&apos;re signed in, the kind of device and browser, which website or app it
-                came from, and which store a product came from. These counts never include your name, your email,
+                account&apos;s ID if you&apos;re signed in, the kind of device and browser, your rough location (country,
+                region and city), which website or app it came from, and which store a product came from. These counts never include your name, your email,
                 messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
                 invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted
                 without any ID that ties them to each other or to a person. On the website, PostHog also gets where
@@ -747,8 +747,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 can show the names of registries, items and people, and messages and comments that were on the
                 screen. It never shows what you type into a field, your gift ideas or the support team&apos;s pages,
                 and the private part of every registry&apos;s and invitation&apos;s link is hidden. Recordings
-                aren&apos;t tied to your account. The app isn&apos;t recorded. PostHog doesn&apos;t keep IP
-                addresses.
+                aren&apos;t tied to your account. The app isn&apos;t recorded. PostHog works out the rough location
+                from your IP address when an event arrives, then throws the address away without keeping it.
               </li>
             </List>
             <P>
