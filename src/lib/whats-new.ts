@@ -57,6 +57,13 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
     size: "small",
+    title: "An Elfster wishlist kept in sync now adds its new wishes to your list",
+    // The sync runs in the Chrome extension, not on a phone.
+    app: false,
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
     title: "Invitations show each linked gift list in its own header colors",
   },
   {

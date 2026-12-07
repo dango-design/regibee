@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { extensionCanSyncElfster, syncElfsterWithExtension } from "@/lib/elfster-sync-client";
 import { cn } from "@/lib/utils";
@@ -30,8 +31,10 @@ const START_AFTER_MS = 3000;
  *
  * It shows a line while the extension reads, because the tab opens next to
  * the owner's. Nothing else: the owner never sees what's been bought on
- * Elfster, and the page never learns it. It runs once each time the page
- * opens, and the server asks for each wishlist at most once an hour.
+ * Elfster, and the page never learns it. A sync can add wishes new on
+ * Elfster as items, so the page loads its items again after one. It runs
+ * once each time the page opens, and the server asks for each wishlist at
+ * most once an hour.
  */
 export function ElfsterSync({
   registryId,
@@ -41,6 +44,7 @@ export function ElfsterSync({
   sync = syncElfsterWithExtension,
   className,
 }: ElfsterSyncProps) {
+  const router = useRouter();
   const [syncing, setSyncing] = useState(false);
   const started = useRef(false);
   const left = useRef(false);
@@ -53,20 +57,23 @@ export function ElfsterSync({
     const timer = setTimeout(async () => {
       if (left.current || started.current) return;
       started.current = true;
+      let synced = false;
       for (const wishlistId of queue.current) {
         if (left.current) break;
         if (!(await canSync(registryId, wishlistId).catch(() => false))) continue;
         setSyncing(true);
-        await sync(registryId, wishlistId).catch(() => false);
+        if (await sync(registryId, wishlistId).catch(() => false)) synced = true;
       }
       setSyncing(false);
+      // The extension only says whether it synced, not whether it added anything.
+      if (synced && !left.current) router.refresh();
     }, startAfterMs);
     return () => {
       // Leaving the page stops it after the read under way.
       left.current = true;
       clearTimeout(timer);
     };
-  }, [registryId, startAfterMs, canSync, sync]);
+  }, [registryId, startAfterMs, canSync, sync, router]);
 
   if (!syncing) return null;
   return (
