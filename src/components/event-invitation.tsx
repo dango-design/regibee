@@ -57,6 +57,7 @@ import { videoHost } from "@/lib/event-rsvp-rules";
 import type { InvitationGuestList } from "@/lib/event-guest-list";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { EventGuestList } from "@/components/event-guest-list";
+import { joinedParts } from "@/lib/shown-hosts";
 import { AddToCalendarButton, OpenInMapsButton } from "@/components/event-detail-actions";
 import { ListBand } from "@/components/list-swatch";
 
@@ -140,6 +141,35 @@ export interface EventInvitationProps {
    * screen the cover then stops below it instead of sliding under it.
    */
   belowNav?: boolean;
+}
+
+/**
+ * "Hosted by" and the names, each host who asked for it linked to their
+ * profile (src/lib/shown-hosts.ts). Without links, the saved text.
+ */
+function HostedBy({ event }: { event: InvitationEvent }) {
+  const people = event.hosted_by_people;
+  if (!people?.length) return <>Hosted by {event.hosted_by}</>;
+  return (
+    <>
+      Hosted by{" "}
+      {joinedParts(people).map((part, i) =>
+        typeof part === "string" ? (
+          <Fragment key={i}>{part}</Fragment>
+        ) : part.href ? (
+          <a
+            key={i}
+            href={part.href}
+            className="underline decoration-1 underline-offset-[3px] outline-focus-ring hover:decoration-2 focus-visible:outline-2"
+          >
+            {part.name}
+          </a>
+        ) : (
+          <Fragment key={i}>{part.name}</Fragment>
+        ),
+      )}
+    </>
+  );
 }
 
 function DetailRow({
@@ -572,7 +602,7 @@ export function EventInvitation({
             )}
             {event.hosted_by && (
               <p data-invitation-part="words" className="text-lg" style={bodyStyle}>
-                Hosted by {event.hosted_by}
+                <HostedBy event={event} />
               </p>
             )}
             {(countdown || replyCta) && (
@@ -644,7 +674,7 @@ export function EventInvitation({
             </h1>
             {event.hosted_by && (
               <p data-invitation-part="words" className="text-lg text-secondary" style={bodyStyle}>
-                Hosted by {event.hosted_by}
+                <HostedBy event={event} />
               </p>
             )}
             {(countdown || replyCta) && (
@@ -670,7 +700,7 @@ export function EventInvitation({
             </h1>
             {event.hosted_by && (
               <p data-invitation-part="words" className="mt-2 text-lg text-secondary" style={bodyStyle}>
-                Hosted by {event.hosted_by}
+                <HostedBy event={event} />
               </p>
             )}
             {(countdown || replyCta) && (

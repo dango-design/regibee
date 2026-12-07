@@ -15,6 +15,7 @@ import type { EventGroupGift } from "./group-gifts";
 import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
 import type { HouseholdMember } from "./households";
+import type { HostedByPerson } from "./shown-hosts";
 import type { ListLook } from "./list-look";
 
 /**
@@ -49,7 +50,14 @@ export type InvitationEvent = Pick<
       | "location_place_id"
       | "design"
     >
-  >;
+  > & {
+    /**
+     * The "Hosted by" line, each person with a link to their profile or none
+     * (src/lib/shown-hosts.ts). Missing when nobody on it links, and from
+     * older servers: then hosted_by is the line.
+     */
+    hosted_by_people?: HostedByPerson[] | null;
+  };
 
 /** A registry linked to the event, as the invitation shows it. */
 export interface InvitationRegistry extends LinkedRegistry {

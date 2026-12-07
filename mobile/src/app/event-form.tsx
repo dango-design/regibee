@@ -71,6 +71,7 @@ import {
   type ExchangeKind,
 } from "@shared/events";
 import type { EventFormData } from "@shared/events-page-types";
+import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@shared/exchange-addresses";
 import {
   ANSWER_TYPES,
@@ -107,6 +108,7 @@ import { InvitationTopPreview } from "@/components/event/invitation-design-field
 import { InvitationDesigner } from "@/components/event/invitation-designer";
 import { InvitationStudio } from "@/components/event/invitation-studio";
 import { InvitationSectionsField } from "@/components/event/invitation-sections-field";
+import { HostedByField } from "@/components/event/hosted-by-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { Icon } from "@/components/icon";
@@ -301,11 +303,22 @@ function EventForm({
   const keyboardFooter = useKeyboardFooter();
   const { run } = useRunEventAction();
   const editing = Boolean(eventId);
-  const { registries, exchange } = data;
+  const { registries, exchange, hosts } = data;
 
   const [eventType, setEventType] = useState<EventType>(data.event?.event_type ?? "baby_shower");
   const [title, setTitle] = useState(data.event?.title ?? "");
-  const [hostedBy, setHostedBy] = useState(data.event?.hosted_by ?? "");
+  // "Hosted by": a list of people (src/lib/shown-hosts.ts) or, from an older
+  // server without `hosts`, the text box it used to be. A new event starts
+  // with whoever is making it, as on the website.
+  const [typedHostedBy, setHostedBy] = useState(data.event?.hosted_by ?? "");
+  const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
+    const start = startingShownHosts(data.event, new Set((hosts ?? []).map((h) => h.userId)));
+    if (start.length > 0 || editing) return start;
+    const you = hosts?.find((h) => h.isYou);
+    return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
+  });
+  const cleanHosts = readShownHosts(shownHosts) ?? [];
+  const hostedBy = hosts ? hostedByText(cleanHosts) : typedHostedBy;
   const [eventDate, setEventDate] = useState(data.event?.event_date ?? "");
   const [startTime, setStartTime] = useState(data.event?.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(data.event?.end_time?.slice(0, 5) ?? "");
@@ -605,6 +618,7 @@ function EventForm({
     eventType,
     title,
     hostedBy,
+    ...(hosts && { hostsShown: JSON.stringify(cleanHosts) }),
     eventDate,
     startTime,
     endTime,
@@ -900,6 +914,20 @@ function EventForm({
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview shows each change as it's made.
   const trimmedHost = hostedBy.trim();
+  const hostedByField = (hint?: string) =>
+    hosts ? (
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+    ) : (
+      <Field
+        label="Hosted by (optional)"
+        value={typedHostedBy}
+        onChangeText={setHostedBy}
+        maxLength={120}
+        placeholder='e.g., "Aunt Linda & Grandma Jo"'
+        hint={hint}
+        autoCapitalize="words"
+      />
+    );
   const invitationControls = (
     <InvitationDesigner
       eventType={eventType}
@@ -932,14 +960,7 @@ function EventForm({
       }
       wordsFields={
         <>
-          <Field
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChangeText={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            autoCapitalize="words"
-          />
+          {hostedByField()}
           <Field
             label="Message to guests (optional)"
             value={message}
@@ -966,7 +987,8 @@ function EventForm({
     imageUrl,
     picked,
     title,
-    hostedBy,
+    hostedBy: typedHostedBy,
+    shownHosts,
     message,
     showGuestList,
     allowComments,
@@ -992,6 +1014,7 @@ function EventForm({
     setTitle(start.title);
     if (start.title.trim()) setTitleError(false);
     setHostedBy(start.hostedBy);
+    setShownHosts(start.shownHosts);
     setMessage(start.message);
     setShowGuestList(start.showGuestList);
     setAllowComments(start.allowComments);
@@ -1024,6 +1047,7 @@ function EventForm({
             event_type: eventType,
             title,
             hosted_by: hostedBy.trim() || null,
+            hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
             event_date: eventDate || null,
             start_time: startTime || null,
             end_time: endTime || null,
@@ -1588,15 +1612,7 @@ function EventForm({
             placeholder={typeOption.titlePlaceholder}
             autoCapitalize="words"
           />
-          <Field
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChangeText={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            hint="Emails to guests come from this name."
-            autoCapitalize="words"
-          />
+          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
         </Group>
 
         <Group
