@@ -36,5 +36,5 @@ export const Default: Story = {
 
 /** In dark mode. */
 export const Dark: Story = {
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };

@@ -15,6 +15,7 @@ import type { EventGroupGift } from "./group-gifts";
 import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
 import type { HouseholdMember } from "./households";
+import type { ListLook } from "./list-look";
 
 /**
  * The event as its invitation shows it. Only these fields leave the server:
@@ -54,6 +55,8 @@ export type InvitationEvent = Pick<
 export interface InvitationRegistry extends LinkedRegistry {
   /** Whose list it is: "Remi & Max". */
   honoree?: string | null;
+  /** Its header's color and pattern, kind and photo, drawn beside its link. Older servers send none. */
+  look?: ListLook;
   /** A few gifts still needed. The invitation shows up to three of their pictures. */
   items?: { id: string; title: string; image_url: string | null; price: number | null }[];
   /** How many items still need a giver. */

@@ -47,7 +47,7 @@ export const AllStates: Story = {
 // Unfollowing asks first. When it fails, the dialog stays open and shows why.
 // It looks like the edit item dialog's confirm, which has the snapshot.
 export const UnfollowFails: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   render: () => (
     <FollowButton
       publicId="k7m2p9qx4t"

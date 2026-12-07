@@ -46,6 +46,7 @@ type Story = StoryObj<typeof EventInvitation>;
  * The button under the title jumps to the form.
  */
 export const WithPicture: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: { replyCta: "RSVP" },
   render: (args) => (
     <EventInvitation
@@ -137,7 +138,7 @@ export const GetTogether: Story = {
 /** A guest from their invitation link picks Going, so the party size shows. */
 export const ChoosingGoing: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "pages-event-invitation-guest-view--with-registries-and-gift-note", via: "Send RSVP" },
       { to: "email-templates--rsvp-guest-confirmation", via: "Send RSVP", kind: "email" },
@@ -172,7 +173,7 @@ export const ChoosingGoing: Story = {
 
 /** The host turned off open RSVPs, and this visitor has no personal link. */
 export const InviteOnly: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { event: { ...sampleEvent, image_url: null }, registry: null },
   render: (args) => (
     <EventInvitation
@@ -256,6 +257,7 @@ const [mainRegistry, bookRegistry] = sampleLinkedRegistries;
 const linkedRegistries: InvitationRegistry[] = [
   {
     ...mainRegistry,
+    look: { header: { color: "mint", pattern: "feet" }, kind: "Baby registry", icon: "baby", photoUrl: null },
     itemsLeft: 23,
     items: [
       { id: "i1", title: "Glass Baby Bottles, 4 Pack", image_url: "/hero/bottle.svg", price: 34.99 },
@@ -266,6 +268,7 @@ const linkedRegistries: InvitationRegistry[] = [
   },
   {
     ...bookRegistry,
+    look: { header: { color: "peach", pattern: "hearts" }, kind: "Baby registry", icon: "baby", photoUrl: null },
     itemsLeft: 1,
     // No picture, so a gift icon stands in. And no price.
     items: [{ id: "i5", title: "Goodnight Moon (Board Book)", image_url: null, price: null }],
@@ -274,8 +277,8 @@ const linkedRegistries: InvitationRegistry[] = [
 
 /**
  * The shower links two registries. Gifts are one of the event's details,
- * under the date and place: the host's note, then a link to each list with
- * how many gifts it still needs. This guest already replied.
+ * under the date and place: the host's note, then a card for each list in
+ * its header's color and pattern. This guest already replied.
  */
 export const WithRegistriesAndGiftNote: Story = {
   parameters: leadsTo({ to: "pages-public-registry-gift-giver-view--default", via: "Remi & Max's Baby Registry" }),
@@ -321,22 +324,22 @@ export const WithHostColor: Story = {
 };
 
 /**
- * The same gifts on a phone. Each list is a link with its name and how many
- * gifts are left. There's no separate Gifts section.
+ * The same gifts on a phone. Each list is a card with its header's pattern
+ * and its name. There's no separate Gifts section.
  */
 export const WithRegistriesPhone: Story = {
   ...WithRegistriesAndGiftNote,
-  parameters: { ...WithRegistriesAndGiftNote.parameters, chromatic: { modes: PHONE_MODES } },
+  parameters: { ...WithRegistriesAndGiftNote.parameters, chromatic: { modes: PHONE_MODES, disableSnapshot: false } },
   globals: { viewport: { value: "mobile1" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("region", { name: "Gifts" })).toBeNull();
     await expect(canvas.getByText(/^Gifts are optional/)).toBeVisible();
-    const lists = canvas.getAllByRole("link", { name: /available$/ });
-    await expect(lists).toHaveLength(2);
-    await expect(lists[0]).toHaveAccessibleName(/23 gifts available$/);
-    await expect(lists[0]).toHaveAttribute("href", expect.stringContaining(`/e/${sampleEvent.slug}/gifts?g=token-g1`));
-    await expect(lists[1]).toHaveAccessibleName(/1 gift available$/);
+    const first = canvas.getByRole("link", { name: mainRegistry.title });
+    await expect(first).toHaveAttribute("href", expect.stringContaining(`/e/${sampleEvent.slug}/gifts?g=token-g1`));
+    await expect(canvas.getByRole("link", { name: bookRegistry.title })).toBeVisible();
+    // Only the list's name: not whose it is or how many gifts are left.
+    await expect(canvas.queryByText(/gifts? available/)).toBeNull();
   },
 };
 
@@ -391,6 +394,7 @@ const potluckRows = signupRowsForGuest(samplePotluckSheet, "g1", SAMPLE_TODAY);
  * shows what everyone's bringing, but not who.
  */
 export const PotluckWithSignupSheet: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: {
     event: samplePotluckEvent,
     registry: null,
@@ -422,7 +426,7 @@ const mealTrainRows = signupRowsForGuest(sampleMealTrainSheet, "g4", SAMPLE_TODA
  * stays hidden until they pick a day.
  */
 export const MealTrainBeforeSigningUp: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: withAddressFor(sampleMealTrainEvent, false),
     registry: null,
@@ -622,7 +626,7 @@ export const EveryoneGivesEveryoneMailed: Story = {
  * the RSVP card and everyone's wishlists, which have no fill without one.
  */
 export const EveryoneGivesEveryoneWithHostColor: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   ...EveryoneGivesEveryone,
   args: {
     ...EveryoneGivesEveryone.args,
@@ -632,7 +636,7 @@ export const EveryoneGivesEveryoneWithHostColor: Story = {
 };
 
 export const EveryoneGivesEveryonePhone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   ...EveryoneGivesEveryone,
   play: undefined,
   globals: { viewport: { value: "mobile1" } },
@@ -643,7 +647,7 @@ export const EveryoneGivesEveryonePhone: Story = {
  * exchange works and the host's list, but not the guests' lists.
  */
 export const EveryoneGivesEveryoneVisitor: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     ...EveryoneGivesEveryone.args,
     wishLists: null,
@@ -682,7 +686,7 @@ export const EveryoneGivesEveryoneVisitor: Story = {
 export const DarkWithHostColor: Story = {
   ...NoPictureAlreadyReplied,
   args: { event: { ...NoPictureAlreadyReplied.args!.event!, theme_color: "#a0e4d4" } },
-  parameters: { theme: "dark" },
+  parameters: { chromatic: { disableSnapshot: false }, theme: "dark" },
 };
 
 // ── Designs, guest lists, comments and cancelling ───────────
@@ -747,6 +751,7 @@ const sampleGuestList = {
  * name. A guest on their own link sees who's coming and the comments.
  */
 export const DesignedWithGuestListAndComments: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: {
     event: {
       ...sampleEvent,
@@ -913,7 +918,7 @@ export const ArchedOnBackdropPhone: Story = {
 /** In dark mode, the background is the dark page with a hint of its color. */
 export const ArchedOnBackdropDark: Story = {
   ...ArchedOnBackdrop,
-  parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { layout: "fullscreen", theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /**
@@ -959,7 +964,7 @@ const photoReply = (
  * The name and the rest sit under it.
  */
 export const PhotoOnTop: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { event: { ...photoEvent, design: { photo_placement: "top" } }, replyCta: "RSVP" },
   render: (args) => <EventInvitation {...args} reply={photoReply} />,
 };
@@ -988,7 +993,7 @@ export const PhotoOnTopWithAccent: Story = {
  * stay on the left.
  */
 export const PhotoBehind: Story = {
-  parameters: { layout: "fullscreen" },
+  parameters: { chromatic: { disableSnapshot: false }, layout: "fullscreen" },
   args: { event: { ...photoEvent, design: { photo_placement: "behind" } }, replyCta: "RSVP" },
   render: (args) => (
     <InvitationBackdrop event={args.event} className="min-h-screen px-4 py-8">
@@ -1013,7 +1018,7 @@ export const PhotoBehindPhone: Story = {
 /** In dark mode, the photo's wash is darker and the sections take the dark fill. */
 export const PhotoBehindDark: Story = {
   ...PhotoBehind,
-  parameters: { layout: "fullscreen", theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { layout: "fullscreen", theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /**
@@ -1040,12 +1045,12 @@ export const PhotoInFrame: Story = {
 /** The photo in a frame in dark mode. */
 export const PhotoInFrameDark: Story = {
   ...PhotoInFrame,
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /** The host turned off the countdown. */
 export const NoCountdown: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: { ...sampleEvent, image_url: null, event_type: "birthday", title: "Max Turns 30", design: { countdown: false } },
   },
@@ -1056,7 +1061,7 @@ export const NoCountdown: Story = {
 
 /** A script font and flowers, for a bridal shower. */
 export const ScriptFontAndFlowers: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: {
       ...sampleEvent,
@@ -1099,7 +1104,7 @@ export const PicnicLook: Story = {
 
 /** The Poster font, the Games pattern and a dotted frame on a square band. */
 export const PosterFontAndGames: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: {
       ...sampleEvent,
@@ -1150,7 +1155,7 @@ export const Cancelled: Story = {
 
 /** An event online only: the link to join shows with the details, and the event is full. */
 export const OnlineAndFull: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     event: {
       ...sampleEvent,

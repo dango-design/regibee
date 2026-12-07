@@ -5,6 +5,7 @@ import { useState } from "react";
 import { notFound } from "next/navigation";
 import { EventGroupGifts } from "@/components/event-group-gifts";
 import { EventInvitation, type InvitationRegistry } from "@/components/event-invitation";
+import { listLook } from "@/lib/list-look";
 import { RsvpForm } from "@/components/rsvp-form";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import type { RsvpInput } from "@/lib/actions/events";
@@ -44,6 +45,7 @@ function invitationRegistry(registry: DemoRegistry): InvitationRegistry {
     title: registry.title,
     slug: registry.slug,
     honoree: registry.honoree_names,
+    look: listLook(registry),
     itemsLeft: open.length,
     items: [...open]
       .sort((a, b) => Number(Boolean(b.image_url)) - Number(Boolean(a.image_url)))

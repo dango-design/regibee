@@ -327,12 +327,13 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   // list. The owner's id and account name stay on the server.
   // Only the fields the invitation shows: not who linked the list.
   const invitationRegistries: InvitationRegistry[] = await Promise.all(
-    registries.map(async ({ owner, id, title, slug, honoree, items, itemsLeft }) => {
+    registries.map(async ({ owner, id, title, slug, honoree, look, items, itemsLeft }) => {
       const list: InvitationRegistry = {
         id,
         title,
         slug,
         honoree,
+        look,
         items: items?.map((item) => ({ id: item.id, title: item.title, image_url: item.image_url, price: item.price })),
         itemsLeft,
       };

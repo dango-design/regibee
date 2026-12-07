@@ -41,14 +41,14 @@ export const Confirm: Story = { play: open };
 // A new account with nothing in it yet: only the profile and sign-in go, and
 // there's nothing to type.
 export const NewAccount: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { loadSummary: async () => ({ deleted: [], handedOver: [], leaving: [], events: 0 }) },
   play: open,
 };
 
 // The sentence is typed, so the button is on.
 export const ReadyToDelete: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async (context) => {
     await open(context);
     await context.userEvent.type(screen.getByRole("textbox", { name: /to confirm/i }), "I want to delete my account");

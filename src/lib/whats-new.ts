@@ -61,6 +61,11 @@ export const UPDATES: Update[] = [
   },
   {
     date: "2026-12-07",
+    size: "small",
+    title: "Invitations show each linked gift list in its own header colors",
+  },
+  {
+    date: "2026-12-07",
     size: "big",
     icon: "event",
     title: "The people guests bring can get updates too",

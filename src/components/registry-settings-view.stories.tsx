@@ -72,7 +72,7 @@ export const ChristmasList: Story = {
       registry: { ...data.registry, title: "The Chens' Christmas", registry_type: "personal", event_type: "christmas", event_date: null },
     },
   },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
 };
 
 // Change on "Who can open it", then Private: the warning waits for a confirm.

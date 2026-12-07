@@ -20,7 +20,7 @@ export const EachGift: Story = { args: { initial: "instant" } };
 
 // Saving failed, so the choice goes back and says why.
 export const SaveFails: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     initial: "daily",
     action: async () => ({ error: "We couldn't save that. Try again in a moment." }),

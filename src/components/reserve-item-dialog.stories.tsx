@@ -77,18 +77,18 @@ const openWith =
 // the address. "See it" opens the store page.
 export const Reserve: Story = {
   args: { item: soundMachine },
-  parameters: leadsTo(
+  parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "components-reserveitemdialog--buy", via: "Reserve and buy" },
     { to: "email-templates--buyer-item-reserved", via: "Reserve and buy", kind: "email" },
     { to: "components-reserveitemdialog--already-bought", via: "Already bought it?" },
-  ),
+  ) },
   play: openWith(/gift this/i),
 };
 
 // An item with a photo keeps showing it in the dialog, with the price and
 // store under it.
 export const ReserveWithPhoto: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     item: {
       id: "5",
@@ -122,7 +122,7 @@ export const ReserveOnStoreRegistry: Story = {
 
 // Needs more than one, so the form adds a quantity field. No store link.
 export const ReserveMultiQuantity: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     item: {
       id: "2",
@@ -139,7 +139,7 @@ export const ReserveMultiQuantity: Story = {
 // The guest bought it before coming to the registry.
 export const AlreadyBought: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "components-reserveitemdialog--gift-details", via: "Mark as bought, then View your gift" },
       { to: "email-templates--buyer-item-given", via: "Mark as bought", kind: "email" },
@@ -170,7 +170,7 @@ export const Buy: Story = {
 // On the owners' store registry there's no address to copy.
 export const BuyOnStoreRegistry: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo({ to: "components-reserveitemdialog--confirm", via: "Buy at Amazon, then come back" }),
   },
   args: { item: wrap, registryStoreName: "Amazon", gift: reserved, shippingAddress: ADDRESS },
@@ -180,7 +180,7 @@ export const BuyOnStoreRegistry: Story = {
 // Cancel reservation asks first, and Keep it goes back to the buy step.
 export const CancelFromBuy: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "components-reserveitemdialog--buy", via: "Keep it" },
       { to: "pages-public-registry-gift-giver-view--default", via: "Release gift" },
@@ -212,7 +212,7 @@ export const Confirm: Story = {
 // "Not yet": the reservation stays until its end date.
 export const NotYet: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "email-templates--buyer-item-reservation-reminder", via: "The hold is two thirds over", kind: "later" },
       { to: "components-reserveitemdialog--release", via: "I'm not getting it" },
@@ -228,7 +228,7 @@ export const NotYet: Story = {
 // The card's Release button, or "I'm not getting it".
 export const Release: Story = {
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo({ to: "pages-public-registry-gift-giver-view--default", via: "Release gift" }),
   },
   args: { item: soundMachine, gift: reserved },
