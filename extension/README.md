@@ -166,7 +166,7 @@ Only one version can wait for review. If a merge lands while an older version is
 
 Versions the workflow sends publish as soon as they pass review. A version submitted by hand in the developer dashboard can be set to wait instead. After it passes review, the dashboard shows it as "Ready to publish", and the store refuses any new upload until someone clicks **Publish**. The workflow then fails and says so. Publish that version in the dashboard, then click **Run workflow** to send the newer one.
 
-Merges that change only `extension/test/`, `extension/store-listing/` or this README don't publish anything. A change to `src/lib/extension.ts` or `src/lib/retailers.ts` does, since the extension is built from them.
+Merges that change only `extension/test/`, `extension/store-listing/` or this README don't publish anything. A change to one of the site files the extension is built from does: `src/lib/extension.ts`, `gtin.ts`, `item-categories.ts`, `retailers.ts`, `store-item-name.ts` and `wishlist-import.ts`. When the extension starts importing another site file, add it to the workflow's `paths`.
 
 ### Versions
 
