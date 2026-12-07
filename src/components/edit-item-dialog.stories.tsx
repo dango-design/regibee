@@ -46,11 +46,11 @@ type Story = StoryObj<typeof EditItemDialog>;
 
 // The details came from the link, so it sits on one line with Change link.
 // It's a registry link, so the line says so.
-export const RegistryLink: Story = {};
+export const RegistryLink: Story = { parameters: { chromatic: { disableSnapshot: false } } };
 
 // No link yet, so the big box for pasting one leads.
 export const NoLink: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     item: { ...meta.args!.item!, external_url: null },
   },
@@ -186,7 +186,7 @@ export const ConfirmingRemove: Story = {
 
 // With no other list to put it on, as for a co-manager, only removing is left.
 export const OnlyRemove: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async () => {
     const body = within(document.body);
     await userEvent.click(await body.findByRole("button", { name: "More actions" }));

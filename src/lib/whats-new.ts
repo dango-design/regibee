@@ -56,6 +56,11 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
+    size: "small",
+    title: "Invitations show each linked gift list in its own header colors",
+  },
+  {
+    date: "2026-12-07",
     size: "big",
     icon: "event",
     title: "Choose who \"Hosted by\" names",
@@ -67,6 +72,11 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "The people guests bring can get updates too",
     body: "When a guest adds someone to their RSVP, they can give that person's email. That person gets the same emails the guest does: the confirmation, reminders and your messages.",
+  },
+  {
+    date: "2026-12-06",
+    size: "small",
+    title: "Guests can ask you to fix their email. You approve it on the guest list.",
   },
   {
     date: "2026-12-06",

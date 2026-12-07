@@ -56,6 +56,7 @@ on:
       - src/lib/host-todos.ts
       - src/lib/groups.ts
       - src/lib/guest-emails.ts
+      - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
       - src/lib/guest-input.ts
       - src/lib/email-bounces.ts

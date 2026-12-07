@@ -56,7 +56,7 @@ export const Empty: Story = {
 
 /** A line longer than the invitation can hold says so. */
 export const TooLong: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: {
     start: [
       { name: "Grandma Josephine Whitfield-Anderson" },

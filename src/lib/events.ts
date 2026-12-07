@@ -211,6 +211,12 @@ export interface EventGuest {
   /** On the host's page: the email came from the guest's account, so the host can't change it. */
   from_account?: boolean;
   /**
+   * A new email the guest asked for on their own link, and when, waiting for
+   * a host to approve or decline it (src/lib/guest-email-change.ts).
+   */
+  requested_email?: string | null;
+  email_requested_at?: string | null;
+  /**
    * On the host's page: the guest has a Regibee account this host may follow,
    * and how they follow it now (src/lib/guest-follow-rules.ts).
    */

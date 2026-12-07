@@ -103,7 +103,7 @@ export const NoteAndGiftProfile: Story = {
 
 export const NoteAndGiftProfileOnPhone: Story = {
   ...NoteAndGiftProfile,
-  parameters: { chromatic: { modes: PHONE_MODES, disableSnapshot: true } },
+  parameters: { chromatic: { modes: PHONE_MODES }, storyScreenshot: { skip: true } },
   globals: { viewport: { value: "mobile1" } },
 };
 
@@ -126,7 +126,7 @@ export const HiddenGifts: Story = {
 
 export const HiddenGiftsExplained: Story = {
   ...HiddenGifts,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Gifts hidden from you" }));
@@ -160,7 +160,7 @@ async function choose(panel: ReturnType<typeof within>, field: RegExp, option: s
 export const ShareOpen: Story = {
   ...Wishlist,
   parameters: {
-    chromatic: { disableSnapshot: true },
+    storyScreenshot: { skip: true },
     ...leadsTo(
       { to: "email-templates--owner-item-given", via: "A guest gives a gift", kind: "later" },
     ),
@@ -180,7 +180,7 @@ export const ShareOpen: Story = {
 /** Picking who sees it on the profile saves at once, with no warning. */
 export const ShareChangeProfile: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const panel = await openShare(canvasElement);
     await choose(panel, /On your profile/, "Followers");
@@ -209,7 +209,7 @@ export const SharePrivateWarning: Story = {
 /** Confirming makes it private, and the panel drops the link. */
 export const SharePrivateConfirmed: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const panel = await openShare(canvasElement);
     await choose(panel, /Who can open it/, "Private");
@@ -224,7 +224,7 @@ export const SharePrivateConfirmed: Story = {
 /** A private list has no link to hand out, so Share says so. */
 export const SharePrivate: Story = {
   args: { access: { visibility: "private", audience: "hidden", href: "#settings" } },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const panel = await openShare(canvasElement);
     await expect(panel.getByText("This list is private")).toBeVisible();
@@ -236,7 +236,7 @@ export const SharePrivate: Story = {
 export const ShareAsManager: Story = {
   ...Wishlist,
   args: { ...Wishlist.args, manager: true },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const panel = await openShare(canvasElement);
     await expect(panel.getByRole("button", { name: /Who can open it/ })).toBeVisible();
@@ -248,7 +248,7 @@ export const ShareAsManager: Story = {
 /** Preview, Plan an event and Settings live in the ⋯ menu. */
 export const MoreMenu: Story = {
   ...Wishlist,
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "More" }));
@@ -277,7 +277,7 @@ export const BoughtAndCovered: Story = {
 
 export const BoughtAndCoveredDark: Story = {
   ...BoughtAndCovered,
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /**
@@ -320,7 +320,7 @@ export const OnPhone: Story = {
 /** No events yet: a small "Planning a party?" part that goes away when dismissed. */
 export const PlanPrompt: Story = {
   args: { planPrompt: true, links: { preview: "/r/x", settings: "#settings", plan: null } },
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Planning a party?")).toBeInTheDocument();
@@ -332,7 +332,7 @@ export const PlanPrompt: Story = {
 
 export const Dark: Story = {
   ...EverythingShowing,
-  parameters: { theme: "dark", chromatic: { disableSnapshot: true } },
+  parameters: { theme: "dark", storyScreenshot: { skip: true } },
 };
 
 /** A baby registry with a header the owner picked. */

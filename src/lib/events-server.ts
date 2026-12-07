@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { bandIcon, eventDesign } from "@/lib/event-design";
-import { LIST_LOOK_COLUMNS, listLook, type PickableList } from "@/lib/list-look";
+import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
@@ -422,6 +422,8 @@ export interface EventRegistry extends LinkedRegistry {
   honoree: string | null;
   photo_url: string | null;
   linked_by: string | null;
+  /** Its header's color and pattern, the kind of list and its photo, for its link on the invitation. */
+  look?: ListLook;
   /** A few gifts that are still needed, for the preview. */
   items: InvitationItem[];
   /** How many items still need a giver. */
@@ -461,7 +463,7 @@ export async function getEventRegistries(
   const { data } = await supabaseAdmin
     .from("event_registries")
     .select(
-      "linked_by, sort_order, created_at, registries(id, title, slug, honoree_names, parent_names, photo_url, owner_id, listed_on_profile)",
+      `linked_by, sort_order, created_at, registries(id, title, slug, honoree_names, parent_names, owner_id, listed_on_profile, ${LIST_LOOK_COLUMNS})`,
     )
     .eq("event_id", eventId)
     .order("sort_order")
@@ -477,6 +479,9 @@ export async function getEventRegistries(
       photo_url: string | null;
       owner_id: string;
       listed_on_profile: boolean | null;
+      registry_type: string | null;
+      event_type: string | null;
+      settings: unknown;
     } | null;
   }[]).filter((row) => row.registries);
 
@@ -486,6 +491,7 @@ export async function getEventRegistries(
     slug: row.registries!.slug,
     honoree: row.registries!.honoree_names?.trim() || row.registries!.parent_names?.trim() || null,
     photo_url: row.registries!.photo_url,
+    look: listLook(row.registries!),
     linked_by: row.linked_by,
     items: [],
     itemsLeft: 0,

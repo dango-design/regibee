@@ -100,12 +100,13 @@ const openStep = async (canvasElement: HTMLElement, name: RegExp) => {
 
 /** The first step: what the event is. Picking an occasion moves on to its name. */
 export const NewEvent: Story = {
+  parameters: { chromatic: { disableSnapshot: false } },
   args: newEvent,
 };
 
 /** Picking an occasion closes its step and puts the cursor in the name. */
 export const NewEventName: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -123,7 +124,7 @@ export const NewEventTimeAndPlace: Story = {
 
 /** "Plan an event" on a registry's page starts with that registry linked. */
 export const NewEventGifts: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { ...newEvent, startRegistryId: SAMPLE_REGISTRY_ID },
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /^\d?\s*Gifts(?! among)/);
@@ -153,7 +154,7 @@ export const NewEventGiftExchange: Story = {
 };
 
 export const NewEventInvitation: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => openStep(canvasElement, /Invitation/),
 };
@@ -196,7 +197,7 @@ export const NewEventMissingName: Story = {
  * step ends up closed with a summary, and the cursor is on Create.
  */
 export const NewEventAllStepsDone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: newEvent,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -309,7 +310,7 @@ export const LeavingWithUnsavedChanges: Story = {
  * title, so Tab goes on to the upload button.
  */
 export const EditingFromAddYourInvitation: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries },
   beforeEach: withSectionInUrl("invitation"),
@@ -365,7 +366,7 @@ const openDesigner = async (canvasElement: HTMLElement) => {
  * invitation's parts, and the preview outlines the one that's open.
  */
 export const DesigningTheInvitation: Story = {
-  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES, disableSnapshot: false } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
   beforeEach: oneScreenTall,
@@ -387,7 +388,7 @@ export const DesigningTheInvitation: Story = {
 
 /** The preview's other switch shows the invitation as a computer's window does: the band on the left. */
 export const DesigningOnComputer: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
   beforeEach: oneScreenTall,
@@ -544,7 +545,7 @@ export const EditingEveryoneMailed: Story = {
 
 /** A wedding asks each person's meal, the names of plus-ones, and any dietary needs. */
 export const EditingWeddingQuestions: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   args: {
     eventId: sampleEvent.id,
     initial: {
@@ -560,7 +561,7 @@ export const EditingWeddingQuestions: Story = {
 
 /** Saving a new place asks afterward whether to email guests, and whom. */
 export const ChangingThePlace: Story = {
-  parameters: { ...editPage, chromatic: { disableSnapshot: true } },
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
   args: {
     eventId: sampleEvent.id,
     initial: { ...sampleEvent, image_url: null },

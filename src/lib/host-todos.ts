@@ -8,9 +8,10 @@
 import type { EventTab } from "./event-tabs";
 import { canEmail } from "./guest-emails.ts";
 import { remindableGuests } from "./event-updates.ts";
+import { emailChangeRequests, emailChangeTodo } from "./guest-email-change.ts";
 
 export interface HostTodo {
-  id: "add_guests" | "requests" | "send" | "remind" | "gifts" | "draw_again";
+  id: "add_guests" | "requests" | "email_changes" | "send" | "remind" | "gifts" | "draw_again";
   text: string;
   /** The tab where the host does it. */
   tab: EventTab;
@@ -24,6 +25,9 @@ interface TodoGuest {
   rsvp_status: string;
   invited_at: string | null;
   reminded_at: string | null;
+  /** A new email the guest asked for, waiting for a host (src/lib/guest-email-change.ts). */
+  requested_email?: string | null;
+  email_requested_at?: string | null;
 }
 
 function guests(count: number): string {
@@ -49,6 +53,9 @@ export function hostTodos(input: {
       tab: "guests",
     });
   }
+
+  const emailChanges = emailChangeTodo(emailChangeRequests(input.guests));
+  if (emailChanges) todos.push({ id: "email_changes", text: emailChanges, tab: "guests" });
 
   if (input.guests.length === 0) {
     todos.push({ id: "add_guests", text: "Add your guests", tab: "guests" });

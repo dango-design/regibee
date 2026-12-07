@@ -122,3 +122,17 @@ test("a tab the event doesn't have opens Overview", () => {
   assert.equal(readEventTab(undefined, tabs), "overview");
   assert.equal(readEventTab(["guests"], tabs), "overview");
 });
+
+test("hostTodos lists guests who asked to change their email", () => {
+  const todos = hostTodos({
+    guests: [guest({ invited_at: "2026-02-01T00:00:00Z", requested_email: "new@example.com", email_requested_at: "2026-02-28T00:00:00Z" })],
+    requests: [],
+    needsGifts: false,
+    drawStale: false,
+    now: NOW,
+  });
+  assert.deepEqual(
+    todos.find((t) => t.id === "email_changes"),
+    { id: "email_changes", text: "Glinda asked to change their email", tab: "guests" },
+  );
+});

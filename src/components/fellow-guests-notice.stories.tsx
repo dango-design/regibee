@@ -25,11 +25,11 @@ export const OnAGuestsList: Story = {};
 
 /** On a list the event links that names nobody. */
 export const NoOwnerName: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { ownerName: null },
 };
 
 export const Phone: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   globals: { viewport: { value: "mobile1" } },
 };

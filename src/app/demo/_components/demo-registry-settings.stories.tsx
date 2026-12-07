@@ -27,7 +27,7 @@ type Story = StoryObj<typeof DemoRegistrySettings>;
 // listed on the left like the Account page.
 export const Default: Story = {
   args: { registryId: "baby" },
-  parameters: { chromatic: { modes: DESKTOP_MODES } },
+  parameters: { chromatic: { modes: DESKTOP_MODES, disableSnapshot: false } },
   globals: { viewport: { value: "desktop" } },
 };
 
@@ -36,7 +36,7 @@ export const Default: Story = {
  * opens there, with that section current and focus on its title.
  */
 export const LandingOnStoreRegistries: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { registryId: "baby" },
   globals: { viewport: { value: "desktop" } },
   beforeEach: withSectionInUrl("store-registries"),

@@ -16,6 +16,7 @@ import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
 import type { HouseholdMember } from "./households";
 import type { HostedByPerson } from "./shown-hosts";
+import type { ListLook } from "./list-look";
 
 /**
  * The event as its invitation shows it. Only these fields leave the server:
@@ -62,6 +63,8 @@ export type InvitationEvent = Pick<
 export interface InvitationRegistry extends LinkedRegistry {
   /** Whose list it is: "Remi & Max". */
   honoree?: string | null;
+  /** Its header's color and pattern, kind and photo, drawn beside its link. Older servers send none. */
+  look?: ListLook;
   /** A few gifts still needed. The invitation shows up to three of their pictures. */
   items?: { id: string; title: string; image_url: string | null; price: number | null }[];
   /** How many items still need a giver. */
@@ -92,6 +95,15 @@ export interface InvitationSignup {
 /** The guest on a personal RSVP link, as the RSVP form shows them. */
 export interface RsvpGuest {
   name: string;
+  /**
+   * The email the host has for them, shown locked on their own link. Anyone
+   * holding the link sees it. Missing from older servers.
+   */
+  email?: string | null;
+  /** The email came from their Regibee account, so they can't ask to change it (src/lib/guest-email-change.ts). */
+  emailFromAccount?: boolean;
+  /** A new email they asked for, waiting for a host. */
+  requestedEmail?: string | null;
   /**
    * "requested" or "declined" on the link of someone who asked to join: they
    * see their request, and nothing only guests see.

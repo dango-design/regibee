@@ -24,20 +24,20 @@ export const Default: Story = {
 };
 
 // A personal registry: Max's birthday wishlist, linked to his birthday dinner.
-export const BirthdayWishlist: Story = { args: { registryId: "wishlist" } };
+export const BirthdayWishlist: Story = { parameters: { chromatic: { disableSnapshot: false } }, args: { registryId: "wishlist" } };
 
 // A phone-sized screen. The items' heading has its own line, with Add item
 // under it and the other actions in a "…" menu.
 export const Phone: Story = {
   args: { registryId: "baby" },
-  parameters: { chromatic: { modes: PHONE_MODES } },
+  parameters: { chromatic: { modes: PHONE_MODES, disableSnapshot: false } },
   globals: { viewport: { value: "mobile1" } },
 };
 
 // The "…" menu beside Add item on a phone, open.
 export const PhoneMoreActions: Story = {
   args: { registryId: "baby" },
-  parameters: { chromatic: { modes: PHONE_MODES, disableSnapshot: true } },
+  parameters: { chromatic: { modes: PHONE_MODES }, storyScreenshot: { skip: true } },
   globals: { viewport: { value: "mobile1" } },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "More actions" }));

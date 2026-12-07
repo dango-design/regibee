@@ -12,4 +12,4 @@ export default meta;
 type Story = StoryObj<typeof DemoFollowingPage>;
 
 // Registries from people Remi & Max follow, and one request still waiting.
-export const Default: Story = {};
+export const Default: Story = { parameters: { chromatic: { disableSnapshot: false } } };

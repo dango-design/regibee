@@ -66,7 +66,7 @@ export const Default: Story = {
 
 /** A new registry: nothing added yet. */
 export const Empty: Story = {
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { storyScreenshot: { skip: true } },
   args: { data: pageWith([]) },
 };
 
