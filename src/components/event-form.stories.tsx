@@ -5,6 +5,7 @@ import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries } from "@/lib/e
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
 
 const registries = [
   {
@@ -51,6 +52,7 @@ const meta: Meta<typeof EventForm> = {
   },
   args: {
     registries,
+    hosts: sampleFormHosts,
     createAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     updateAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     setImageAction: fn(async () => ({ error: null })),
@@ -190,7 +192,7 @@ export const NewEventMissingName: Story = {
 
 /**
  * The whole flow: keep the baby shower, name it, add a start time and a
- * place, skip the invitation and gifts, and keep the RSVP settings. Every
+ * place, keep the invitation as it starts, skip gifts, and keep the RSVP settings. Every
  * step ends up closed with a summary, and the cursor is on Create.
  */
 export const NewEventAllStepsDone: Story = {
@@ -213,7 +215,8 @@ export const NewEventAllStepsDone: Story = {
     await userEvent.click(step(/Time and place/).getByRole("button", { name: "Continue" }));
 
     await waitFor(() => isOpen(canvasElement, /Invitation/));
-    await userEvent.click(step(/Invitation/).getByRole("button", { name: "Skip" }));
+    // It starts with the host on "Hosted by", so it isn't empty.
+    await userEvent.click(step(/Invitation/).getByRole("button", { name: "Continue" }));
     await waitFor(() => isOpen(canvasElement, /^\d?\s*Gifts(?! among)/));
     await userEvent.click(step(/^\d?\s*Gifts(?! among)/).getByRole("button", { name: "Skip" }));
     await waitFor(() => isOpen(canvasElement, /RSVPs/));
@@ -429,6 +432,29 @@ export const LeavingTheDesigner: Story = {
     await expect(ask.getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
     await expect(ask.getByRole("button", { name: "Leave" })).toBeInTheDocument();
     await settle();
+  },
+};
+
+/**
+ * "Hosted by" names a co-host, someone helping in person and the host who
+ * made the event, in the order they read. The invitation's preview shows
+ * the line with links.
+ */
+export const EditingHostedBy: Story = {
+  parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  args: {
+    eventId: sampleEvent.id,
+    initial: { ...sampleEvent, hosted_by: "Dana, Ben & Sandra", hosts_shown: sampleShownHosts },
+    linkedRegistries,
+  },
+  play: async ({ canvas }) => {
+    const group = within(canvas.getByRole("group", { name: "Hosted by (optional)" }));
+    await expect(group.getByRole("textbox", { name: "Name shown for Dana Reyes" })).toHaveValue("Dana");
+    await expect(group.getByRole("textbox", { name: "Name" })).toHaveValue("Ben");
+    // Everyone who hosts is on the line, so the only button adds someone else.
+    await expect(group.getByRole("button", { name: "Someone else" })).toBeInTheDocument();
+    await expect(group.queryByRole("button", { name: /Sandra Okafor/ })).toBeNull();
   },
 };
 

@@ -23,6 +23,7 @@ import { changeNotice, type InvitationUpdate } from "@/lib/event-updates";
 import { buildFeed, invitationGuestList, type InvitationComments } from "@/lib/event-guest-list";
 import { formatEventDate, formatEventTime } from "@/lib/events";
 import { PHONE_MODES } from "@/stories/viewports";
+import { sampleHostedByPeople } from "@/stories/sample-hosts";
 
 // The public event page (src/app/e/[slug]/page.tsx) without its header and
 // footer. The page reads the event on the server, which Storybook can't render.
@@ -84,6 +85,27 @@ export const NoPictureAlreadyReplied: Story = {
       }
     />
   ),
+};
+
+/**
+ * "Hosted by" names a co-host, someone helping in person and the host who
+ * made the event. The hosts who asked for it link to their profiles.
+ */
+export const HostedByWithProfileLinks: Story = {
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      hosted_by: "Dana, Ben & Sandra",
+      hosted_by_people: sampleHostedByPeople,
+    },
+    registry: null,
+    calendar: null,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Dana" })).toHaveAttribute("href", "/u/dana-reyes-h3j8w2rn5v");
+    await expect(canvas.queryByRole("link", { name: "Ben" })).toBeNull();
+  },
 };
 
 /**

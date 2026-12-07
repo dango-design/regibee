@@ -18,6 +18,7 @@ import { groupGiftsForEvent, listsOfViewer } from "@/lib/group-gifts-server";
 import {
   getEventForManager,
   getEventRegistries,
+  getHostedByPeople,
   getGifteeFor,
   getGiftExchange,
   getGuestWishLists,
@@ -162,7 +163,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
-  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, partyEmails] = await Promise.all([
+  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, partyEmails, hostedBy] = await Promise.all([
     getEventRegistries(event.id, { withItems: true, managedByViewer, viewerId: viewer?.id }),
     getGiftExchange(event.id),
     getSignupSheet(event.id),
@@ -175,6 +176,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     guestRead.then((g) =>
       g && !isRequest(g.rsvp_status) && storedParty(g.party).length > 0 ? getPartyEmailRows(event.id, g.id) : [],
     ),
+    // The "Hosted by" line's links to hosts' profiles (src/lib/shown-hosts.ts).
+    getHostedByPeople(event),
   ]);
   // Someone who asked to join has a link of their own, but isn't a guest
   // until a host approves them: they see their request and nothing a guest
@@ -420,7 +423,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
 
   return {
     slug: event.slug,
-    event: invitationEvent(shown),
+    event: { ...invitationEvent(shown), ...(hostedBy && { hosted_by_people: hostedBy }) },
     registries: invitationRegistries,
     exchange: exchange
       ? {

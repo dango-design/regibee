@@ -47,7 +47,7 @@ import {
 } from "@/lib/events-server";
 import { getGroupForOwner, getGroupMembers, listGroupEvents, listGroupRegistries, listGroupsForOwner } from "@/lib/groups-server";
 import { listFollowedAccounts, mutualFollowIds } from "@/lib/follows";
-import { displayName } from "@/lib/profile-link";
+import { displayName, profilePath } from "@/lib/profile-link";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
@@ -59,6 +59,7 @@ import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHos
 import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
 import type {
   EventFormData,
+  EventFormHost,
   EventPageData,
   EventsTabCard,
   EventsTabData,
@@ -369,24 +370,52 @@ async function hasSignupSheet(eventId: string): Promise<boolean> {
 }
 
 /**
+ * Who the form's "Hosted by" can name as accounts: the event's owner and
+ * co-hosts, or for a new event, the person making it.
+ */
+async function formHosts(event: EventDetails | null, viewerId: string): Promise<EventFormHost[]> {
+  if (event) {
+    return (await getEventHosts(event)).map((h) => ({
+      userId: h.userId,
+      name: h.name,
+      isOwner: h.isOwner,
+      isYou: h.userId === viewerId,
+      path: h.path,
+    }));
+  }
+  const { data: profile } = await supabaseAdmin
+    .from("profiles")
+    .select("public_id, full_name")
+    .eq("id", viewerId)
+    .maybeSingle();
+  if (!profile) return [];
+  return [{ userId: viewerId, name: displayName(profile), isOwner: true, isYou: true, path: profilePath(profile) }];
+}
+
+/**
  * The event form: the lists you could link, and for an existing event, its
  * details, linked lists and gift exchange. Null when you can't edit the event.
  */
 export async function loadEventForm(eventId?: string | null): Promise<EventFormData | null> {
   const viewer = await getViewer();
   if (!viewer) return null;
-  if (!eventId) return { registries: await getManageableRegistries(viewer.id), event: null, linkedRegistries: [], exchange: null };
+  if (!eventId) {
+    const [registries, hosts] = await Promise.all([getManageableRegistries(viewer.id), formHosts(null, viewer.id)]);
+    return { registries, hosts, event: null, linkedRegistries: [], exchange: null };
+  }
 
   // The edit form is only for hosts who can change the event.
   const found = await getEventForEditor(eventId, viewer.id);
   if (!found) return null;
-  const [registries, linked, exchange, hasSignup] = await Promise.all([
+  const [registries, linked, exchange, hasSignup, hosts] = await Promise.all([
     getManageableRegistries(viewer.id),
     getEventRegistries(found.event.id),
     getGiftExchange(found.event.id),
     hasSignupSheet(found.event.id),
+    formHosts(found.event, viewer.id),
   ]);
   return {
+    hosts,
     registries,
     event: found.event,
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
@@ -406,13 +435,16 @@ export async function loadEventFormForSupport(eventId: string): Promise<(EventFo
   const { data } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
   if (!data) return null;
   const event = data as EventDetails;
-  const [registries, linked, exchange, hasSignup] = await Promise.all([
+  const [registries, linked, exchange, hasSignup, hosts] = await Promise.all([
     getManageableRegistries(event.owner_id),
     getEventRegistries(event.id),
     getGiftExchange(event.id),
     hasSignupSheet(event.id),
+    // As the owner sees it.
+    formHosts(event, event.owner_id),
   ]);
   return {
+    hosts,
     registries,
     event,
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),

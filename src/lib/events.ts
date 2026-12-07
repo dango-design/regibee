@@ -30,7 +30,14 @@ export interface EventDetails {
   slug: string;
   event_type: EventType;
   title: string;
+  /** The "Hosted by" line as text, made from hosts_shown on each save (src/lib/shown-hosts.ts). */
   hosted_by: string | null;
+  /**
+   * Who the "Hosted by" line names, in order (src/lib/shown-hosts.ts). Null
+   * for an event from before the list. It holds account ids, so it never
+   * goes to guests. Missing from older servers.
+   */
+  hosts_shown?: unknown;
   /** YYYY-MM-DD */
   event_date: string | null;
   /** HH:MM or HH:MM:SS, in the event's time zone. */

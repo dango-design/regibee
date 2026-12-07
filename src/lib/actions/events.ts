@@ -17,6 +17,7 @@ import {
   getEventForEditor,
   getEventForManager,
   getEventGuests,
+  getEventHosts,
   getEventRegistries,
   getExchangeExclusions,
   getGiftExchange,
@@ -179,6 +180,7 @@ import {
   partyEmailProblem,
   withoutFamilyEmail,
 } from "@/lib/family-emails";
+import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
@@ -253,9 +255,25 @@ type EventFields = Omit<
   "id" | "owner_id" | "slug" | "image_url" | "repeated_from" | "created_at" | "updated_at" | "cancelled_at" | "cancel_note"
 >;
 
-function readEventForm(formData: FormData): { fields: EventFields } | { error: string } {
+function readEventForm(
+  formData: FormData,
+): { fields: EventFields; hostsShown: ShownHost[] | null } | { error: string } {
   const title = text(formData, "title", 120);
   if (!title) return { error: "Give your event a name." };
+
+  // Who the "Hosted by" line names (src/lib/shown-hosts.ts). Older app builds
+  // send only the line as text, in hostedBy (shownHostsColumns).
+  let hostsShown: ShownHost[] | null = null;
+  const rawHosts = formData.get("hostsShown");
+  if (rawHosts !== null) {
+    try {
+      hostsShown = readShownHosts(JSON.parse(String(rawHosts))) ?? [];
+    } catch {
+      return { error: "Hosted by didn't come through. Try again." };
+    }
+    const problem = shownHostsProblem(hostsShown);
+    if (problem) return { error: problem };
+  }
 
   // The RSVP questions, when the form sent them. Missing leaves them as they are.
   let questions: EventFields["rsvp_questions"];
@@ -340,6 +358,7 @@ function readEventForm(formData: FormData): { fields: EventFields } | { error: s
     : 2;
 
   return {
+    hostsShown,
     fields: {
       event_type: isEventType(rawType) ? rawType : "other",
       title,
@@ -685,10 +704,13 @@ export async function createEvent(formData: FormData): Promise<Result<{ id: stri
 
   // A form that didn't send questions gets the occasion's.
   const questions = form.fields.rsvp_questions ?? defaultQuestions(occasionDefaults(form.fields.event_type)?.questions);
+  // A new event has one host: whoever made it. Anyone else on the line is a name.
+  const sentHosts = form.hostsShown && keepOnlyHosts(form.hostsShown, new Set([user.id]));
   const { data, error } = await supabaseAdmin
     .from("events")
     .insert({
       ...form.fields,
+      ...shownHostsColumns(sentHosts, form.fields.hosted_by, null),
       rsvp_questions: questions,
       owner_id: user.id,
       slug: generateEventSlug(form.fields.title),
@@ -739,7 +761,14 @@ export async function updateEvent(
   const links = await readRegistryLinks(formData, access.user.id, linked);
   if ("error" in links) return { error: links.error };
 
-  const changes: Record<string, unknown> = { ...form.fields };
+  // Only the event's hosts stay on the "Hosted by" line as accounts.
+  const sentHosts =
+    form.hostsShown &&
+    keepOnlyHosts(form.hostsShown, new Set((await getEventHosts(access.event)).map((h) => h.userId)));
+  const changes: Record<string, unknown> = {
+    ...form.fields,
+    ...shownHostsColumns(sentHosts, form.fields.hosted_by, access.event.hosts_shown),
+  };
   // An older app build doesn't send the place id. If it changed the place,
   // the saved id points at the old one, so drop it.
   if (
@@ -2897,6 +2926,8 @@ async function copyEventForNextYear(
       event_type: old.event_type,
       title: old.title,
       hosted_by: old.hosted_by,
+      // Someone on it who doesn't host the copy shows by name, with no link (src/lib/shown-hosts.ts).
+      hosts_shown: old.hosts_shown ?? null,
       event_date: nextYear(old.event_date),
       start_time: old.start_time,
       end_time: old.end_time,
