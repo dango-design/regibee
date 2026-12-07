@@ -105,9 +105,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 can make it better.
               </li>
               <li>
-                There are no ads and no tracking cookies. We count things like how many lists are made and which
-                pages are opened, with PostHog, without your name, your email or anything about your gift ideas.
-                Our emails record whether they&apos;re opened and clicked. We don&apos;t sell your information or
+                There are no ads and no tracking cookies. With PostHog, we count things like how many lists are made
+                and which pages are opened, without your name, your email or anything about your gift ideas. We also
+                record some visits to the website to see how people use its pages. A recording shows what was on the
+                page and where you clicked, but never what you type into a field, your gift ideas or the private part
+                of a link. Our emails record whether they&apos;re opened and clicked. We don&apos;t sell your information or
                 share it for advertising.
               </li>
               <li>Regibee never handles money. Guests pay owners directly, with Venmo, PayPal, Zelle or however the owner asks.</li>
@@ -676,19 +678,19 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 There are no advertising or tracking cookies. The website runs PostHog&apos;s script to count which
-                pages are opened (see{" "}
+                pages are opened, see where people click and scroll, and record some visits (see{" "}
                 <a href="#sharing" className={linkClass}>
                   who else handles it
                 </a>
-                ). It stores nothing in your browser: PostHog tells visits apart with a code made from your IP
-                address and browser, which changes every day. Our fonts load from regibee.com itself.
+                ). It keeps a random visitor ID and visit ID in your browser&apos;s session storage, which your
+                browser clears when you close the tab. Our fonts load from regibee.com itself.
               </li>
             </List>
             <P>The app and the extension keep the things listed in their sections above.</P>
             <P>
               Regibee doesn&apos;t follow you across other sites, and doesn&apos;t let advertising companies collect
               information about you on Regibee. If your browser sends &ldquo;Do Not Track&rdquo;, the website&apos;s
-              PostHog script doesn&apos;t count your page visits.
+              PostHog script doesn&apos;t count or record your visits.
             </P>
           </Section>
 
@@ -733,13 +735,20 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and
-                stores the counts in the United States. It gets events such as &ldquo;made a registry&rdquo;,
+                stores what it collects in the United States. It gets events such as &ldquo;made a registry&rdquo;,
                 &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo; or &ldquo;opened a page&rdquo;, with your
                 account&apos;s ID if you&apos;re signed in, the kind of device and browser, which website or app it
-                came from, and which store a product came from. It never gets your name, your email, messages, what
-                a registry holds, the words of a comment, the private part of a registry&apos;s or invitation&apos;s
-                link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted without any ID that ties them to each other
-                or to a person. PostHog doesn&apos;t keep IP addresses.
+                came from, and which store a product came from. These counts never include your name, your email,
+                messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
+                invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted
+                without any ID that ties them to each other or to a person. On the website, PostHog also gets where
+                people click and scroll on each page, and records some visits: the page as it looked, how it changed,
+                and where the mouse moved and clicked. A recording shows the words and pictures on the page, so it
+                can show the names of registries, items and people, and messages and comments that were on the
+                screen. It never shows what you type into a field, your gift ideas or the support team&apos;s pages,
+                and the private part of every registry&apos;s and invitation&apos;s link is hidden. Recordings
+                aren&apos;t tied to your account. The app isn&apos;t recorded. PostHog doesn&apos;t keep IP
+                addresses.
               </li>
             </List>
             <P>
@@ -821,9 +830,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               each birthday email we send for 60 days, so the same one is never sent twice. Deleted information can
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
-              until they expire on those providers&apos; own schedules. Usage counts stay in PostHog until its
-              plan&apos;s retention period removes them, and those under your account&apos;s ID are deleted with
-              your account.
+              until they expire on those providers&apos; own schedules. Usage counts and recordings stay in PostHog
+              until its plan&apos;s retention period removes them. Counts under your account&apos;s ID are deleted
+              with your account. Recordings aren&apos;t tied to an account, so they stay until that period ends.
             </P>
           </Section>
 

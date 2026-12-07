@@ -7,5 +7,7 @@ export const metadata: Metadata = { title: "Support | Regibee", robots: { index:
 
 export default async function SupportLayout({ children }: { children: React.ReactNode }) {
   await requireSupport();
-  return children;
+  // ph-no-capture keeps these pages out of PostHog's session recordings, as a
+  // second guard: recording also stops on them (src/instrumentation-client.ts).
+  return <div className="ph-no-capture contents">{children}</div>;
 }

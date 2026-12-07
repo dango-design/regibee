@@ -82,6 +82,56 @@ export function scrubReferrer(referrer: string, ownOrigin: string): string {
   }
 }
 
+// An address with a secret, written inside text or an attribute: our own
+// "https://regibee.com/r/<slug>", "regibee.com/r/<slug>" or just
+// "/invite/<token>". The first group is what comes before the path: an origin,
+// a domain, the start, or a space, quote or similar.
+// (No lookbehind, since older Safari can't parse one.)
+const SECRET_LINK = new RegExp(
+  `(https?://[^\\s/"'<>]+|[\\w-]+(?:\\.[\\w-]+)+(?::\\d+)?|^|[\\s"'(=,;])(/(?:demo/)?(?:${Object.keys(SECRET_SEGMENTS).join("|")})/[^\\s"'<>)]+)`,
+  "g",
+);
+
+/**
+ * Text with every secret address in it cleaned: "Share regibee.com/r/<slug>"
+ * keeps its words and loses the slug. Session recordings run every word on the
+ * page through this, so a list's link shown as text never reaches PostHog.
+ */
+export function scrubLinksInText(text: string): string {
+  if (!text.includes("/")) return text;
+  return text.replace(SECRET_LINK, (_match, before: string, path: string) => `${before}${scrubPath(path)}`);
+}
+
+/**
+ * A page element's attribute, cleaned for a session recording. Links and image
+ * addresses on our own site lose their slugs, tokens and ids, like any page
+ * address. Next.js's own files (/_next/...) are left alone, since a recording
+ * needs their full address to show the page's styles and photos. Anything else
+ * only has secret addresses inside it cleaned.
+ */
+export function scrubAttribute(value: string, ownOrigin: string): string {
+  const path = value.startsWith(ownOrigin + "/") ? value.slice(ownOrigin.length) : value;
+  if (path.startsWith("/") && !path.startsWith("//")) {
+    if (path.startsWith("/_next/")) return value;
+    return path === value ? scrubPath(value) : `${ownOrigin}${scrubPath(path)}`;
+  }
+  return scrubLinksInText(value);
+}
+
+/**
+ * Heatmap data is keyed by the page's full address. Clean each key, drop
+ * pages that send nothing, and merge pages that clean to the same address.
+ */
+export function scrubHeatmapData(data: Record<string, unknown>): Record<string, unknown[]> {
+  const clean: Record<string, unknown[]> = {};
+  for (const [url, points] of Object.entries(data)) {
+    const key = scrubUrl(url);
+    if (!key || pointsAtUntrackedPage(key) || !Array.isArray(points)) continue;
+    clean[key] = [...(clean[key] ?? []), ...points];
+  }
+  return clean;
+}
+
 /**
  * Pages that send nothing at all. Gift ideas must stay secret, even that
  * someone keeps them, and the support pages show other people's accounts.
@@ -113,7 +163,8 @@ const DROPPED_PROPERTIES = new Set(["title", "$title"]);
  * $current_url, $initial_pathname or $prev_pageview_url, and add more over
  * time. So this goes by the name: anything with "url" in it is cleaned as an
  * address, "pathname" or "screen_name" as a path, and "referrer" as a
- * referrer. The $set and $set_once objects get the same treatment.
+ * referrer. The $set and $set_once objects get the same treatment, and
+ * heatmap data is keyed by address, so its keys are cleaned too.
  */
 export function scrubEventProperties(
   properties: Record<string, unknown>,
@@ -125,6 +176,8 @@ export function scrubEventProperties(
     const name = key.toLowerCase();
     if ((key === "$set" || key === "$set_once") && value && typeof value === "object" && !Array.isArray(value)) {
       clean[key] = scrubEventProperties(value as Record<string, unknown>, ownOrigin);
+    } else if (key === "$heatmap_data" && value && typeof value === "object" && !Array.isArray(value)) {
+      clean[key] = scrubHeatmapData(value as Record<string, unknown>);
     } else if (typeof value !== "string") {
       clean[key] = value;
     } else if (name.includes("referrer")) {
