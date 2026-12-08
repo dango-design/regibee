@@ -32,6 +32,7 @@ import {
   type MyItemGift,
 } from "@/lib/gifts";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
+import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { ItemPhotoPanel } from "@/components/item-image";
 import { ReservedUntil } from "@/components/reserved-until";
 import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
@@ -195,6 +196,11 @@ export function ReserveItemDialog({
   const prefill = useGuestPrefill();
   // Who the owners see the gift is from.
   const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
+  // Signed out: the thank-you step offers a free account. Not for a secret
+  // giver, whose gift is saved without their email, so no account finds it.
+  const accountOffer = useAccountOffer();
+  const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
+  const [giverEmail, setGiverEmail] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("reserve");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
@@ -287,6 +293,7 @@ export function ReserveItemDialog({
     formData.set("itemId", item.id);
     if (hold) formData.set("listId", hold.listId);
     if (step === "already") formData.set("alreadyBought", "1");
+    setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
 
     const result = await act.reserve(formData);
     setLoading(false);
@@ -691,6 +698,14 @@ export function ReserveItemDialog({
           {parentName} will see the {item.title} is from {fromWhom}. We emailed you a copy. ❤️
         </p>
         <Button onClick={close}>Done</Button>
+        {offerAccount && (
+          <AccountPrompt
+            variant="compact"
+            context="gift"
+            returnTo={offerAccount.returnTo}
+            email={giverEmail ?? prefill?.email}
+          />
+        )}
       </div>
     );
   } else if (step === "release") {

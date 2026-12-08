@@ -11,6 +11,7 @@ import { EventComments } from "@/components/event-comments";
 import { getEventBySlug, loadInvitationPage } from "@/lib/invitation-page";
 import { formatEventDate, invitationReplyCta } from "@/lib/events";
 import { dateIn } from "@/lib/event-updates";
+import { getViewer } from "@/lib/viewer";
 
 // What the invitation shows, and to whom, is in loadInvitationPage
 // (src/lib/invitation-page.ts). The phone app's invitation screen shows the
@@ -54,7 +55,8 @@ export default async function PublicEventPage({
   searchParams: Promise<{ g?: string }>;
 }) {
   const [{ slug }, { g: token }] = await Promise.all([params, searchParams]);
-  const page = await loadInvitationPage(slug, token ?? null);
+  // loadInvitationPage reads the viewer too, and getViewer is cached per request.
+  const [page, viewer] = await Promise.all([loadInvitationPage(slug, token ?? null), getViewer()]);
   if (!page) notFound();
   const { rsvp, santa, guestToken } = page;
 
@@ -125,6 +127,7 @@ export default async function PublicEventPage({
                 closed={rsvp.closed === "passed" ? null : rsvp.closed}
                 rsvpBy={page.event.rsvp_by}
                 spotsLeft={rsvp.spotsLeft}
+                offerAccount={!viewer}
               />
               )}
             </>

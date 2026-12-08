@@ -40,6 +40,7 @@ import {
 } from "@/lib/rsvp-questions";
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
+import { AccountPrompt } from "@/components/account-prompt";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
 import { RsvpGuestIdentity } from "@/components/rsvp-guest-identity";
 import type { EmailChangeInput } from "@/lib/actions/events";
@@ -185,6 +186,11 @@ export interface RsvpFormProps {
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
   /** For stories: sends a guest's new email to the host. */
   requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
+  /**
+   * The viewer is signed out: once they've answered, a card under the RSVP
+   * offers a free account (src/components/account-prompt.tsx).
+   */
+  offerAccount?: boolean;
 }
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
@@ -213,6 +219,7 @@ export function RsvpForm({
   submitAction = submitRsvp,
   saveAnswersAction = saveRsvpAnswers,
   requestEmailChangeAction,
+  offerAccount = false,
 }: RsvpFormProps) {
   const router = useRouter();
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
@@ -360,7 +367,7 @@ export function RsvpForm({
         : signup && current.status !== "no"
           ? "Change RSVP or sign-ups"
           : "Change RSVP";
-    return (
+    const answered = (
       <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         {/* Changing an answer is rare, so it's a small pencil beside the heading, not a button in the card. */}
         <div className="flex items-start justify-between gap-3">
@@ -450,6 +457,23 @@ export function RsvpForm({
           <RsvpWishlistStep slug={slug} token={token ?? newToken ?? ""} {...wishlist} />
         )}
       </section>
+    );
+    // An account finds the event by the guest's email, so a guest the host
+    // added without one isn't offered it.
+    const guestEmail = guest ? (guest.email ?? null) : email.trim() || null;
+    if (!offerAccount || !guestEmail) return answered;
+    // Signing up comes back to the guest's own link, where their answer shows.
+    const ownLink = token ?? newToken;
+    return (
+      <>
+        {answered}
+        <AccountPrompt
+          context="rsvp"
+          returnTo={ownLink ? `/e/${slug}?g=${encodeURIComponent(ownLink)}` : `/e/${slug}`}
+          email={guestEmail}
+          className={SECTION_CARD}
+        />
+      </>
     );
   }
 

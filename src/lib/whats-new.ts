@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-08",
+    size: "small",
+    title: "See the gifts you've given under Saved → Given",
+    // The app's Saved tab doesn't have it yet.
+    app: false,
+  },
+  {
     date: "2026-12-07",
     size: "small",
     title: "Change your account's email address on your Account page",

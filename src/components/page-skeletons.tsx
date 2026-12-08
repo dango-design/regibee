@@ -273,6 +273,26 @@ export function GiftIdeasSkeleton() {
   );
 }
 
+/** Matches GiftsGiven in src/components/gifts-given.tsx. */
+export function GiftsGivenSkeleton() {
+  return (
+    <div className="container mx-auto px-4 pt-6 pb-8" aria-busy="true">
+      <LoadingMessage>Loading the gifts you&apos;ve given</LoadingMessage>
+      <h1 className="sr-only">Gifts you&apos;ve given</h1>
+      <p className="text-tertiary">Gifts you&apos;ve given on Regibee.</p>
+
+      <section className="mt-6">
+        <Skeleton className="h-6 w-40" />
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <GiftIdeaCardSkeleton key={i} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function FieldSkeleton() {
   return (
     <div className="space-y-1.5">

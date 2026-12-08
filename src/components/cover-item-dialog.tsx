@@ -26,6 +26,7 @@ import {
 import { paymentNote } from "@/lib/payment-links";
 import { SECRET_GIVER_NAME, type MyItemGift } from "@/lib/gifts";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
+import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { ItemPhotoPanel } from "@/components/item-image";
 import type { PaymentMethods } from "@/lib/types";
 import { formatPrice } from "@/lib/money";
@@ -97,6 +98,11 @@ export function CoverItemDialog({
   const act: CoverActions = { ...SERVER_ACTIONS, ...actions };
   // A guest from an event invitation: their name and email start filled in.
   const prefill = useGuestPrefill();
+  // Signed out: the thank-you step offers a free account. Not for a secret
+  // giver, whose gift is saved without their email, so no account finds it.
+  const accountOffer = useAccountOffer();
+  const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
+  const [giverEmail, setGiverEmail] = useState<string | null>(null);
   // Who the owners see the gift is from.
   const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
   const [open, setOpen] = useState(false);
@@ -172,6 +178,7 @@ export function CoverItemDialog({
     setError("");
     formData.set("itemId", item.id);
     formData.set("quantity", String(quantity));
+    setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
 
     const result = await act.give(formData);
     setLoading(false);
@@ -334,6 +341,14 @@ export function CoverItemDialog({
           We emailed you a copy. ❤️
         </p>
         <Button onClick={close}>Done</Button>
+        {offerAccount && (
+          <AccountPrompt
+            variant="compact"
+            context="gift"
+            returnTo={offerAccount.returnTo}
+            email={giverEmail ?? prefill?.email}
+          />
+        )}
       </div>
     );
   } else if (step === "details") {
