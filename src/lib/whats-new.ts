@@ -64,6 +64,13 @@ export const UPDATES: Update[] = [
     app: false,
   },
   {
+    date: "2026-12-08",
+    size: "small",
+    title: "See the gifts you've given under Saved → Given",
+    // The app's Saved tab doesn't have it yet.
+    app: false,
+  },
+  {
     date: "2026-12-07",
     size: "small",
     title: "Change your account's email address on your Account page",

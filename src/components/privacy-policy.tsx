@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 7, 2026",
+  effectiveDate: "December 8, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -448,6 +448,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 ID with no name or email attached. A cookie also remembers which gifts you gave from that browser,
                 so the registry can show you your own gifts.
               </li>
+              <li>
+                If you have an account with a confirmed email address, its Saved tab lists the gifts given and the
+                group gifts chipped in to with that email address, on any list. Only you see that list.
+              </li>
             </List>
           </Section>
 
@@ -518,7 +522,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 invitation, or gives a gift on your registry. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
-                your phone&apos;s settings. Signing out or turning them off deletes the token.
+                your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification
+                we send you, we keep a record of what kind it was, such as a new RSVP, and whether Expo delivered it,
+                not what it said, so we can check that notifications work.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Usage counts.</strong> The app tells PostHog which
@@ -673,6 +679,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 What&apos;s new box on, so the box shows only once.
               </li>
               <li>
+                If you close the box that suggests making an account after you RSVP or give a gift, your browser
+                remembers it, so the box stays closed. It stays in your browser and isn&apos;t sent to us.
+              </li>
+              <li>
                 In the Regibee app, a cookie tells a regibee.com page that it&apos;s showing inside the app, so the
                 page leaves out the website&apos;s top bar.
               </li>
@@ -792,7 +802,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                   Account page
                 </Link>
                 , or on the Account tab in the app. That deletes your sign-in and profile, your follows, follow
-                requests and blocks, your groups, your gift ideas, your phones&apos; notification tokens, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
+                requests and blocks, your groups, your gift ideas, your phones&apos; notification tokens and the records of notifications sent to them, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
                 the website, the app and the extension.
               </li>
               <li>
@@ -827,7 +837,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               the item or cash fund it was for. A group gift and the pledges on it stay until the registry is deleted
               or the person who started it deletes their account, and so does its reservation of the item, even if
               the owner deletes the item. We keep a note of
-              each birthday email we send for 60 days, so the same one is never sent twice. Deleted information can
+              each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
+              notification we send for 30 days. Deleted information can
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
               until they expire on those providers&apos; own schedules. Usage counts and recordings stay in PostHog
@@ -839,8 +850,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           <Section id="security">
             <P>
               Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
-              they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks and the
-              notes of birthday emails sent can be read only by our server. Our support team can access the
+              they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
+              notes of birthday emails sent and the records of notifications sent can be read only by our server. Our support team can access the
               information in your account, including private registries and gift ideas, when they need to help with
               a problem. No system
               is perfectly secure, so if you find a problem, please email us at <ContactEmail />.

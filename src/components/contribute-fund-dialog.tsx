@@ -22,6 +22,7 @@ import { CelebrationDialog } from "@/components/celebration-dialog";
 import type { PaymentMethods } from "@/lib/types";
 import { formatDollars, formatPrice } from "@/lib/money";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
+import { useAccountOffer } from "@/components/account-prompt";
 import { LIST_OWNER } from "@/lib/registry-copy";
 
 type DialogAction = (formData: FormData) => Promise<{ error: string } | undefined>;
@@ -57,6 +58,11 @@ export function ContributeFundDialog({
 }: ContributeFundDialogProps) {
   // A guest from an event invitation: their name and email start filled in.
   const prefill = useGuestPrefill();
+  // Signed out: the thank-you offers a free account. Not for a secret giver,
+  // whose gift is saved without their email, so no account finds it.
+  const accountOffer = useAccountOffer();
+  const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
+  const [giverEmail, setGiverEmail] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -80,6 +86,7 @@ export function ContributeFundDialog({
     setLoading(true);
     setError("");
     formData.set("fundId", fund.id);
+    setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
 
     const result = await (action ?? contributeToCashFund)(formData);
     if (result?.error) {
@@ -138,6 +145,7 @@ export function ContributeFundDialog({
         amount={contributedAmount}
         paymentMethods={paymentMethods}
         demo={demo}
+        account={offerAccount ? { returnTo: offerAccount.returnTo, email: giverEmail ?? prefill?.email ?? null } : null}
       />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showCloseButton={false}>

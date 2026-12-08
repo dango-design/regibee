@@ -10,6 +10,7 @@ import {
 import { signupRowsForGuest } from "@/lib/signups";
 import { defaultQuestions, newQuestion, storedQuestions } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { ACCOUNT_PROMPT_CLOSED_KEY, accountSignupHref } from "@/lib/account-prompt";
 
 // The RSVP box on its own, for the questions that only some events ask. The
 // Event Invitation stories show it inside the whole page.
@@ -606,5 +607,35 @@ export const FamilyAnswered: Story = {
       note: null,
       members: tiggulars.map((m) => ({ ...m, going: m.id !== "m4" })),
     },
+  },
+};
+
+/**
+ * A signed-out guest who has answered. Under their RSVP, a card offers a free
+ * account, with what it gets them (account-prompt.tsx).
+ */
+export const AnsweredSignedOut: Story = {
+  args: {
+    guest: { name: "Fiyero", email: "fiyero@example.com", status: "yes", partySize: 1, note: null },
+    offerAccount: true,
+  },
+  // On the invitation, the RSVP and the card sit apart like the other sections.
+  decorators: [
+    (Story) => (
+      <div className="flex flex-col gap-6">
+        <Story />
+      </div>
+    ),
+  ],
+  // Closing the card is saved in the browser, so it starts open here.
+  beforeEach: () => {
+    localStorage.removeItem(ACCOUNT_PROMPT_CLOSED_KEY);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("link", { name: "Make a free account" })).toHaveAttribute(
+      "href",
+      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com"),
+    );
   },
 };
