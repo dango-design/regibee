@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 7, 2026",
+  effectiveDate: "December 8, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -448,6 +448,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 ID with no name or email attached. A cookie also remembers which gifts you gave from that browser,
                 so the registry can show you your own gifts.
               </li>
+              <li>
+                If you have an account with a confirmed email address, its Saved tab lists the gifts given and the
+                group gifts chipped in to with that email address, on any list. Only you see that list.
+              </li>
             </List>
           </Section>
 
@@ -673,6 +677,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 When you&apos;re signed in, your browser remembers the date of the newest update you closed the
                 What&apos;s new box on, so the box shows only once.
+              </li>
+              <li>
+                If you close the box that suggests making an account after you RSVP or give a gift, your browser
+                remembers it, so the box stays closed. It stays in your browser and isn&apos;t sent to us.
               </li>
               <li>
                 In the Regibee app, a cookie tells a regibee.com page that it&apos;s showing inside the app, so the

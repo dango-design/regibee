@@ -24,7 +24,9 @@ function SignupForm() {
   const redirectTo = searchParams.get("redirect") || "/dashboard";
   const [fullName, setFullName] = useState("");
   const [findable, setFindable] = useState(true);
-  const [email, setEmail] = useState("");
+  // A guest coming from their RSVP or gift has their email filled in
+  // (src/lib/account-prompt.ts), so the account finds what they did.
+  const [email, setEmail] = useState(() => searchParams.get("email")?.trim() ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);

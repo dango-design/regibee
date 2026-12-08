@@ -352,6 +352,22 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - The table has access rules for the signed-in owner, so the website, the extension and the phone app can read and write it as that user. Prefer that over the service-role client. Checks and grouping are in `src/lib/gift-ideas.ts`, which has no imports.
 - Wherever someone picks a list to add a product to, offer Gift ideas too, after their registries: the extension's "Add to" picker, the phone app's "Add to" row (`onChooseGiftIdea` in `mobile/src/components/item-editor.tsx`, which opens `mobile/src/app/idea.tsx` with the link), and the website's share page. Someone with no registry can still save a gift idea.
 
+## Offering guests an account
+
+- A signed-out guest is offered a free account after they RSVP or give a gift (`AccountPrompt`, `src/components/account-prompt.tsx`). On the invitation it's a card under their answered RSVP (`offerAccount` on `RsvpForm`). On a list, it's in the thank-you step of the reserve, cover and gift fund dialogs, and a card under the reservation banner once the guest has a gift on that list. The list's page turns it on with `AccountOfferProvider`, for signed-out visitors only.
+- It shows on every visit until the guest closes it. Closing saves `regibee_account_prompt_closed` in the browser's localStorage, and it doesn't show again in that browser. The thank-you steps have no X and stay hidden once it's closed. The server draws it hidden, so it never flashes for someone who closed it.
+- Its words are in `src/lib/account-prompt.ts`. Each benefit it names must work for an account made with the email the guest gave: the event on the Events tab (matched by confirmed email, `listInvitedEventsForUser`), the gifts on Saved → Given (below), following people with birthday reminders, and their own wishlist. Don't add a benefit that doesn't. The sign-up link fills in that email (`/signup?email=`).
+- A secret giver's gifts are saved without their email, so no account finds them: the dialogs and the list's card leave the offer out for them.
+
+## Gifts you've given
+
+- Saved → Given (`/dashboard/saved/given`, `GiftsGiven` in `src/components/gifts-given.tsx`) lists the gifts an account has given, by list. `loadGiftsGiven` (`src/lib/gifts-given-server.ts`) loads them; the rules and their tests are in `src/lib/gifts-given.ts`.
+- `purchases` has no account id, so a gift is the account's when its `buyer_email` matches the account's confirmed email, without case, like invitations on the Events tab. It reads with the service-role client and keeps only those rows (`isGiftGivenBy`): never gifts a manager recorded (`recorded_by`), released gifts or reservations that ran out. The database narrows the rows with `ilike` first (`emailLikePattern`), which can match a little more than the email, so always check each row after.
+- Group gifts show once each, as the group gift, for the account that started it (`organizer_id`) or chipped in (`group_gift_pledges.user_id`, or its email). The organizer's reservation that holds the item doesn't show on its own.
+- An account that changes its email stops seeing gifts given with the old one, since `buyer_email` keeps the address the guest typed.
+- A gift on a list that's private now shows without a link. Each other gift opens its item on the list (`itemSharePath`).
+- The phone app's Saved tab doesn't have Given yet.
+
 ## Account levels
 
 - Every account is basic unless its email address is in `star_emails`. Then it's star. Star is for people we know, like testers. Nobody can buy it, and the site never shows anyone their level (only the support pages show it, to the support team). Keep it that way: a level people pay for would bring the app stores' in-app purchase rules into the phone app.

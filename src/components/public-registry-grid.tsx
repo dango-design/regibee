@@ -16,6 +16,8 @@ import {
   type OpenGift,
 } from "@/components/reserve-item-dialog";
 import { ReservationBanner, type ReservationBannerEntry } from "@/components/reservation-banner";
+import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
+import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { guestItemStatus, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
 import { CoverItemDialog, type CoverActions } from "@/components/cover-item-dialog";
 import { ContributeFundDialog } from "@/components/contribute-fund-dialog";
@@ -185,6 +187,8 @@ export function PublicRegistryGrid({
   sharedItemId,
 }: Props) {
   const [search, setSearch] = useState("");
+  const accountOffer = useAccountOffer();
+  const prefill = useGuestPrefill();
   const shared = findSharedItem(items, sharedItemId);
   const sharedRef = useRef<HTMLElement>(null);
   // On a phone the list's header can push the shared item off the screen, so
@@ -363,6 +367,12 @@ export function PublicRegistryGrid({
 
   const showCategoryNav = navItems.length >= 1;
 
+  // Signed out, with a gift on this list: the account card (account-prompt.tsx).
+  // A secret giver's gifts are saved without their email, so no account finds them.
+  const hasGivenHere =
+    !prefill?.secretGiver &&
+    (Object.keys(myItemGifts).length > 0 || Object.keys(myGifts.funds ?? {}).length > 0);
+
   // Reservations this visitor hasn't confirmed yet, for the banner.
   const openReservations: ReservationBannerEntry[] = items
     .filter((item) => !item.is_parent_purchased && myItemGifts[item.id]?.status === "reserved")
@@ -390,6 +400,12 @@ export function PublicRegistryGrid({
           shippingAddress={shippingAddress}
           className=""
         />
+
+        {/* Once a signed-out guest has given on this list, the card stays
+            on the page until they close it. */}
+        {accountOffer && hasGivenHere && (
+          <AccountPrompt context="gift" returnTo={accountOffer.returnTo} email={prefill?.email} />
+        )}
 
         {/* From an item's link: that item first, with the same card and
             buttons as in its category below. */}
