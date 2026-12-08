@@ -62,6 +62,7 @@ on:
       - src/lib/email-bounces.ts
       - src/lib/guest-opens.ts
       - src/lib/guest-tags.ts
+      - src/lib/guest-table.ts
       - src/lib/households.ts
       - src/lib/family-emails.ts
       - src/lib/in-app.ts

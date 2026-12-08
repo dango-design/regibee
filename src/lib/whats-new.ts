@@ -60,8 +60,10 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "A guest list you can scan",
     body: "The Guests tab is now a table you can sort and search, with families grouped together. It opens on what needs you, and the Emails view shows which email each guest got and whether it arrived.",
-    // The phone app's guest list hasn't changed yet.
-    app: false,
+    // The app's guest list is a list, not a table.
+    app: {
+      body: "The guest list now sorts and searches, with families grouped together. It opens on what needs you, and the Emails view shows which email each guest got and whether it arrived.",
+    },
   },
   {
     date: "2026-12-08",

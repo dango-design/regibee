@@ -3,7 +3,7 @@
 // view, which has one column per email the host sent.
 //
 // Only relative imports of files with no imports of their own, so the phone
-// app can share it later.
+// app shares it (mobile/src/components/event/guests-panel.tsx).
 
 import { canEmail } from "./guest-emails.ts";
 import { remindableGuests } from "./event-updates.ts";
