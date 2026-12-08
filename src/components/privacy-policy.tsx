@@ -518,7 +518,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 invitation, or gives a gift on your registry. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
-                your phone&apos;s settings. Signing out or turning them off deletes the token.
+                your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification
+                we send you, we keep a record of what kind it was, such as a new RSVP, and whether Expo delivered it,
+                not what it said, so we can check that notifications work.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Usage counts.</strong> The app tells PostHog which
@@ -792,7 +794,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                   Account page
                 </Link>
                 , or on the Account tab in the app. That deletes your sign-in and profile, your follows, follow
-                requests and blocks, your groups, your gift ideas, your phones&apos; notification tokens, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
+                requests and blocks, your groups, your gift ideas, your phones&apos; notification tokens and the records of notifications sent to them, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
                 the website, the app and the extension.
               </li>
               <li>
@@ -827,7 +829,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               the item or cash fund it was for. A group gift and the pledges on it stay until the registry is deleted
               or the person who started it deletes their account, and so does its reservation of the item, even if
               the owner deletes the item. We keep a note of
-              each birthday email we send for 60 days, so the same one is never sent twice. Deleted information can
+              each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
+              notification we send for 30 days. Deleted information can
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
               until they expire on those providers&apos; own schedules. Usage counts and recordings stay in PostHog
@@ -839,8 +842,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           <Section id="security">
             <P>
               Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
-              they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks and the
-              notes of birthday emails sent can be read only by our server. Our support team can access the
+              they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
+              notes of birthday emails sent and the records of notifications sent can be read only by our server. Our support team can access the
               information in your account, including private registries and gift ideas, when they need to help with
               a problem. No system
               is perfectly secure, so if you find a problem, please email us at <ContactEmail />.

@@ -1625,7 +1625,7 @@ export async function requestEmailChange(input: EmailChangeInput): Promise<Resul
       const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
       const hostIds = await eventHostIds(event);
       await Promise.all([
-        sendPush(hostIds, { title: emailChangeHeadline(guest.name), path: `/events/${event.id}` }),
+        sendPush(hostIds, { title: emailChangeHeadline(guest.name), path: `/events/${event.id}` }, "email_change"),
         notifyHostsOfEmailChange({ allow, event, hostIds, guestName: guest.name, oldEmail: guest.email, newEmail: email }),
       ]);
     });
@@ -1774,7 +1774,7 @@ async function submitJoinRequest(
           title: joinRequestHeadline(event, guest.name),
           body: request.partySize > 1 && !hidesAddressUntilSignup(event.event_type) ? `${request.partySize} people` : undefined,
           path: `/events/${event.id}`,
-        }),
+        }, "join_request"),
         notifyHostsOfJoinRequest({
           allow,
           event,
@@ -2543,7 +2543,7 @@ export async function submitRsvp(
         body:
           input.status !== "no" && partySize > 1 && !hidesAddressUntilSignup(event.event_type) ? `${partySize} people` : undefined,
         path: `/events/${event.id}`,
-      }),
+      }, "rsvp"),
     );
     if (event.email_host_on_rsvp) {
       const summary = summarizeRsvps(await getEventGuests(event.id));
