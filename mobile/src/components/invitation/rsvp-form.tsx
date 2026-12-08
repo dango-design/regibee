@@ -52,6 +52,7 @@ import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsL
 
 import { Icon, type IconName } from "@/components/icon";
 import { useAccentButton } from "@/components/invitation/accent";
+import { AccountPrompt } from "@/components/account-prompt";
 import { Button, Chip, Field, haptic, IconButton, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -230,6 +231,7 @@ export function RsvpForm({
   onNotYou: () => void;
 }) {
   const theme = useTheme();
+  const box = useSectionBox();
   const mint = useSectionColors("mintSoft");
   const sunshine = useSectionColors("sunshineSoft");
   const { run } = useRunEventAction();
@@ -362,7 +364,7 @@ export function RsvpForm({
         : signup && current.status !== "no"
           ? "Change RSVP or sign-ups"
           : "Change RSVP";
-    return (
+    const answered = (
       <RsvpBox
         // Changing an answer is rare, so it's a small pencil beside the heading, not a button in the card.
         action={
@@ -454,6 +456,23 @@ export function RsvpForm({
         {/* The wishlist comes after the RSVP, as its own quieter part. */}
         {everyone && current.status !== "no" && rsvp.wishlist && token ? <WishlistStep page={page} wishlist={rsvp.wishlist} token={token} /> : null}
       </RsvpBox>
+    );
+    // Signed out, the guest is offered a free account (AccountPrompt shows
+    // only then). An account finds the event by the guest's email, so a guest
+    // the host added without one isn't offered it.
+    const guestEmail = guest ? (guest.email ?? null) : email.trim() || null;
+    if (!guestEmail) return answered;
+    // Signing up comes back to the guest's own link, where their answer shows.
+    return (
+      <>
+        {answered}
+        <AccountPrompt
+          context="rsvp"
+          returnTo={token ? `/e/${page.slug}?g=${encodeURIComponent(token)}` : `/e/${page.slug}`}
+          email={guestEmail}
+          style={box}
+        />
+      </>
     );
   }
 
