@@ -13,6 +13,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 
 import { ToastHost } from "@/components/toast";
 import { useAnalyticsAccount, useScreenViews } from "@/lib/analytics";
+import { useReturnAfterSignIn } from "@/lib/account-return";
 import { AuthProvider, useSession } from "@/lib/auth";
 import { useOpenTappedNotification } from "@/lib/notifications";
 import { usePlayUpdateChecks } from "@/lib/play-update";
@@ -57,6 +58,9 @@ function RootNavigator({ ready }: { ready: boolean }) {
   const signedIn = Boolean(session) || demo;
   useScreenViews();
   useAnalyticsAccount(session?.user.id ?? null);
+  // After signing up or logging in from the account offer on a guest page,
+  // opens that page again.
+  useReturnAfterSignIn(session?.user.id ?? null, isReady);
   // Waits for the navigator below to be on screen.
   useOpenTappedNotification(Boolean(session) && ready && isReady);
   // Asks Google Play whether a newer build is out (Android only).

@@ -3,13 +3,11 @@ import { Gift, HandCoins, Users } from "lucide-react";
 import { ItemImage } from "@/components/item-image";
 import { Tag } from "@/components/ui/tag";
 import { formatReservedUntil } from "@/lib/gifts";
-import { givenGiftLine, type GivenGift, type GivenList } from "@/lib/gifts-given";
+import { GIFTS_GIVEN_INTRO, givenEmptyMessage, givenGiftLine, type GivenGift, type GivenList } from "@/lib/gifts-given";
 import { cx } from "@/lib/utils/cx";
 
 // Saved → Given: the gifts you've given, by list. The data and how gifts are
 // matched to an account are in src/lib/gifts-given-server.ts.
-
-export const GIFTS_GIVEN_INTRO = "Gifts you've given on Regibee.";
 
 export function GiftsGiven({ email, lists }: { email: string | null; lists: GivenList[] }) {
   return (
@@ -23,12 +21,7 @@ export function GiftsGiven({ email, lists }: { email: string | null; lists: Give
             <Gift aria-hidden="true" className="size-6 text-brand-tertiary" />
           </span>
           <h2 className="mt-3 font-semibold text-primary">No gifts yet</h2>
-          {/* Gifts are matched by email, so say which one. */}
-          <p className="mt-1 max-w-md text-sm text-secondary">
-            {email
-              ? `Gifts you give with ${email} show here.`
-              : "Confirm your email address, and the gifts you give with it show here."}
-          </p>
+          <p className="mt-1 max-w-md text-sm text-secondary">{givenEmptyMessage(email)}</p>
         </div>
       ) : (
         <div className="mt-6 space-y-11">

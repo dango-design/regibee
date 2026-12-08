@@ -4,6 +4,7 @@
 // app's user (src/lib/app-request.ts). Return null for "not found".
 
 import { loadDashboard } from "@/lib/dashboard-page";
+import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
 import { loadInvitationPage } from "@/lib/invitation-page";
 import { loadListPage } from "@/lib/list-page";
@@ -22,6 +23,8 @@ export const APP_LOADERS = {
   dashboard: () => loadDashboard(),
   listPage: (registryId: unknown) => (typeof registryId === "string" ? loadListPage(registryId) : null),
   saved: () => forViewer(loadSavedItems),
+  // Saved → Given: the gifts the account has given, matched by its confirmed email.
+  giftsGiven: () => loadGiftsGiven(),
   eventsTab: () => loadEventsTab(),
   eventPage: (eventId: unknown) => (typeof eventId === "string" ? loadEventPage(eventId) : null),
   eventForm: (eventId: unknown) => loadEventForm(typeof eventId === "string" ? eventId : null),
