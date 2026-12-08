@@ -79,6 +79,22 @@ export interface GivenList {
   gifts: GivenGift[];
 }
 
+/** What the Given page loads (loadGiftsGiven in src/lib/gifts-given-server.ts). */
+export interface GiftsGivenData {
+  /** The confirmed email gifts are matched by, or null before it's confirmed. */
+  email: string | null;
+  lists: GivenList[];
+}
+
+export const GIFTS_GIVEN_INTRO = "Gifts you've given on Regibee.";
+
+/** The empty page's line. Gifts are matched by email, so it says which one. */
+export function givenEmptyMessage(email: string | null): string {
+  return email
+    ? `Gifts you give with ${email} show here.`
+    : "Confirm your email address, and the gifts you give with it show here.";
+}
+
 /** Lists with the newest gift first, and each list's gifts newest first. */
 export function sortGivenLists(lists: GivenList[]): GivenList[] {
   const byNewest = (a: GivenGift, b: GivenGift) => b.createdAt.localeCompare(a.createdAt);

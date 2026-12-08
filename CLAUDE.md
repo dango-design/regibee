@@ -366,6 +366,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - It shows on every visit until the guest closes it. Closing saves `regibee_account_prompt_closed` in the browser's localStorage, and it doesn't show again in that browser. The thank-you steps have no X and stay hidden once it's closed. The server draws it hidden, so it never flashes for someone who closed it.
 - Its words are in `src/lib/account-prompt.ts`. Each benefit it names must work for an account made with the email the guest gave: the event on the Events tab (matched by confirmed email, `listInvitedEventsForUser`), the gifts on Saved → Given (below), following people with birthday reminders, and their own wishlist. Don't add a benefit that doesn't. The sign-up link fills in that email (`/signup?email=`).
 - A secret giver's gifts are saved without their email, so no account finds them: the dialogs and the list's card leave the offer out for them.
+- The phone app shows the same card, signed out only, in the same places: under the answered RSVP on its invitation screen, under the reservation banners on its list screen, and in the thank-you step of its gift, cover and gift fund sheets (`AccountPrompt`, `mobile/src/components/account-prompt.tsx`). Closing it saves the same key on the phone. Its buttons open the app's sign-up and sign-in screens with the guest's email filled in, and save the page to come back to (`mobile/src/lib/account-return.ts`). The root navigator opens that page again after the next sign-in, within a day. The sign-up's confirmation email opens that page on the website too.
 
 ## Gifts you've given
 
@@ -374,7 +375,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - Group gifts show once each, as the group gift, for the account that started it (`organizer_id`) or chipped in (`group_gift_pledges.user_id`, or its email). The organizer's reservation that holds the item doesn't show on its own.
 - An account that changes its email stops seeing gifts given with the old one, since `buyer_email` keeps the address the guest typed.
 - A gift on a list that's private now shows without a link. Each other gift opens its item on the list (`itemSharePath`).
-- The phone app's Saved tab doesn't have Given yet.
+- The phone app's Saved tab has the same view, as its third segment (`GiftsGiven` in `mobile/src/app/(tabs)/saved/index.tsx`), from the same loader (`giftsGiven` in `src/lib/app-loaders.ts`).
 
 ## Account levels
 

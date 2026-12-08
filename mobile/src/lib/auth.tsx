@@ -1,4 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
+
+import { safeAppPath } from "@shared/in-app";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { DEMO_USER_ID, setDemoActive } from "@/lib/demo";
@@ -114,9 +116,12 @@ export async function signIn(email: string, password: string) {
 /**
  * Creates an account the same way the website's sign-up page does. When the
  * project asks people to confirm their email address, there's no session yet
- * and this returns "confirm".
+ * and this returns "confirm". The link in that email opens the website at
+ * `next`, a path on it: the guest page the account offer was on, or the
+ * dashboard.
  */
-export async function signUp(input: { fullName: string; email: string; password: string; findable: boolean }) {
+export async function signUp(input: { fullName: string; email: string; password: string; findable: boolean; next?: string }) {
+  const next = safeAppPath(input.next);
   const { data, error } = await supabase.auth.signUp({
     email: input.email.trim(),
     password: input.password,
@@ -126,7 +131,7 @@ export async function signUp(input: { fullName: string; email: string; password:
         // Read by the handle_new_user trigger (017_profile_links_and_email_search.sql).
         findable: input.findable,
       },
-      emailRedirectTo: `${SITE_URL}/auth/callback?next=${encodeURIComponent("/dashboard")}`,
+      emailRedirectTo: `${SITE_URL}/auth/callback?next=${encodeURIComponent(next === "/" ? "/dashboard" : next)}`,
     },
   });
   if (error) throw error;
