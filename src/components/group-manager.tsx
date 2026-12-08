@@ -11,11 +11,11 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GuestRowsForm } from "@/components/guest-rows-form";
 import {
-  draftFromMember,
   HouseholdMembersEditor,
   memberDraft,
   membersToSend,
@@ -27,20 +27,25 @@ import {
   removeGroupMember,
   renameGroup,
   updateGroupMember,
+  addToGroupFamily,
+  leaveGroupFamily,
 } from "@/lib/actions/groups";
 import { startGroupExchange } from "@/lib/actions/events";
 import { deletePhrase } from "@/lib/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@/lib/events";
 import { emailLabel } from "@/lib/guest-emails";
-import { memberEmailsLine } from "@/lib/family-emails";
-import { membersLine, type HouseholdMember } from "@/lib/households";
+import { familiesTogether, familyOf, householdKey, householdName, type MemberInput } from "@/lib/households";
 import { groupExchanges, memberCountLabel, type GroupEvent, type GroupMember, type Person } from "@/lib/groups";
 import { initialsFor } from "@/lib/initials";
 import { cx } from "@/lib/utils/cx";
 
 type ActionResult = { error: string | null };
 
-type GroupPageMember = Pick<GroupMember, "id" | "name" | "email"> & { email_hidden?: boolean; members?: HouseholdMember[] };
+type GroupPageMember = Pick<GroupMember, "id" | "name" | "email"> & {
+  email_hidden?: boolean;
+  household_id?: string | null;
+  is_kid?: boolean;
+};
 
 export interface GroupManagerActions {
   rename: (groupId: string, name: string) => Promise<ActionResult>;
@@ -50,8 +55,12 @@ export interface GroupManagerActions {
   updateMember: (
     groupId: string,
     memberId: string,
-    input: { name: string; email?: string | null; members?: unknown },
+    input: { name: string; email?: string | null; kid?: boolean },
   ) => Promise<ActionResult>;
+  /** Adds people to someone's family in the group. */
+  addToFamily: (groupId: string, memberId: string, people: MemberInput[]) => Promise<ActionResult & { added?: number }>;
+  /** Takes someone out of their family. */
+  leaveFamily: (groupId: string, memberId: string) => Promise<ActionResult>;
   startExchange: (groupId: string, kind?: ExchangeKind) => Promise<ActionResult & { id?: string }>;
 }
 
@@ -61,15 +70,17 @@ const DEFAULT_ACTIONS: GroupManagerActions = {
   addMembers: addGroupMembers,
   removeMember: removeGroupMember,
   updateMember: updateGroupMember,
+  addToFamily: addToGroupFamily,
+  leaveFamily: leaveGroupFamily,
   startExchange: startGroupExchange,
 };
 
 export interface GroupManagerProps {
   group: { id: string; name: string };
   /**
-   * email_hidden: someone added from a follow whose email the owner isn't
-   * shown (src/lib/guest-emails.ts). members: a family's people, each with
-   * their own email when they have one (src/lib/family-emails.ts).
+   * Each person, with their family (src/lib/households.ts). email_hidden:
+   * someone added from a follow whose email the owner isn't shown
+   * (src/lib/guest-emails.ts).
    */
   members: GroupPageMember[];
   events: GroupEvent[];
@@ -275,8 +286,18 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
               <p className="text-sm text-tertiary">Nobody in this group yet.</p>
             ) : (
               <ul className="divide-y divide-secondary rounded-xl border border-secondary">
-                {members.map((member) => (
-                  <li key={member.id} className="flex items-center gap-3 px-3 py-2">
+                {familiesTogether(members).map((member, index, ordered) => {
+                  const family = member.household_id ? familyOf(member, members) : [member];
+                  const startsFamily = family.length >= 2 && ordered.findIndex((m) => householdKey(m) === householdKey(member)) === index;
+                  return (
+                  <li key={member.id} className="flex flex-col">
+                    {startsFamily && (
+                      <span className="flex items-center gap-1.5 bg-secondary_subtle px-3 pt-2 pb-1 text-xs font-medium text-tertiary">
+                        <Users aria-hidden="true" className="size-3.5" />
+                        {householdName(family)}
+                      </span>
+                    )}
+                  <div className={cx("flex items-center gap-3 px-3 py-2", family.length >= 2 && "pl-6")}>
                     <span
                       aria-hidden="true"
                       className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-primary text-xs font-semibold text-brand-secondary"
@@ -286,15 +307,9 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
                         <span className="truncate">{member.name}</span>
-                        {member.members && <Users aria-label="Family" className="size-3.5 shrink-0 text-tertiary" />}
+                        {member.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Kid</span>}
                       </span>
-                      {member.members && (
-                        <span className="block truncate text-xs text-secondary">{membersLine(member.members, "pending")}</span>
-                      )}
                       <span className="block truncate text-xs text-tertiary">{emailLabel(member)}</span>
-                      {member.members && memberEmailsLine(member.members) && (
-                        <span className="block text-xs break-words text-tertiary">{memberEmailsLine(member.members)}</span>
-                      )}
                     </span>
                     {/* In a menu, not a button on every row, so nobody is
                         removed by a stray click, and it asks first. */}
@@ -313,8 +328,10 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                         setRemovingMember(member);
                       }}
                     />
+                  </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </CardContent>
@@ -478,6 +495,16 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
         <GroupMemberDialog
           key={editing.id}
           member={editing}
+          family={editing.household_id ? familyOf(editing, members).filter((m) => m.id !== editing.id) : []}
+          onAddToFamily={(people) => actions.addToFamily(group.id, editing.id, people)}
+          onLeaveFamily={async () => {
+            const result = await actions.leaveFamily(group.id, editing.id);
+            if (!result.error) {
+              setEditing(null);
+              router.refresh();
+            }
+            return result;
+          }}
           onClose={() => setEditing(null)}
           onSave={async (input) => {
             const result = await actions.updateMember(group.id, editing.id, input);
@@ -495,25 +522,33 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
 }
 
 /**
- * Edits one person in a group: their name and email, or a family's name,
- * email and people, each with their own email (src/lib/households.ts,
- * src/lib/family-emails.ts). Like the guest dialog on an event.
+ * Edits one person in a group: their name, email and whether they're a kid,
+ * and their family: adding people to it, or taking them out of it
+ * (src/lib/households.ts). Like the guest dialog on an event.
  */
 function GroupMemberDialog({
   member,
+  family,
   onClose,
   onSave,
+  onAddToFamily,
+  onLeaveFamily,
 }: {
   member: GroupPageMember;
+  /** The rest of their family in the group. */
+  family: GroupPageMember[];
   onClose: () => void;
-  onSave: (input: { name: string; email?: string | null; members: unknown }) => Promise<ActionResult>;
+  onSave: (input: { name: string; email?: string | null; kid: boolean }) => Promise<ActionResult>;
+  onAddToFamily: (people: MemberInput[]) => Promise<ActionResult>;
+  onLeaveFamily: () => Promise<ActionResult>;
 }) {
   const [name, setName] = useState(member.name);
   const [email, setEmail] = useState(member.email ?? "");
-  const [drafts, setDrafts] = useState<MemberDraft[]>(() => (member.members ?? []).map(draftFromMember));
+  const [kid, setKid] = useState(Boolean(member.is_kid));
+  const [drafts, setDrafts] = useState<MemberDraft[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const typed = drafts.filter((d) => d.name.trim());
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -531,8 +566,23 @@ function GroupMemberDialog({
       name: name.trim(),
       // An email the owner isn't shown stays as it is.
       ...(member.email_hidden ? {} : { email: email.trim() || null }),
-      members: typed.length >= 2 ? membersToSend(drafts) : [],
+      kid,
     });
+    if (!result.error && membersToSend(drafts).length > 0) {
+      const added = await onAddToFamily(membersToSend(drafts));
+      if (added.error) {
+        setBusy(false);
+        setError(added.error);
+        return;
+      }
+    }
+    setBusy(false);
+    if (result.error) setError(result.error);
+  };
+
+  const leave = async () => {
+    setBusy(true);
+    const result = await onLeaveFamily();
     setBusy(false);
     if (result.error) setError(result.error);
   };
@@ -551,25 +601,39 @@ function GroupMemberDialog({
           ) : (
             <Input label="Email (optional)" type="email" value={email} onChange={setEmail} autoComplete="off" />
           )}
-          {drafts.length > 0 ? (
-            <HouseholdMembersEditor members={drafts} onChange={setDrafts} label="People in this family" />
-          ) : (
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className="self-start"
-              onClick={() => setDrafts([memberDraft(name.trim()), memberDraft()])}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Users className="size-4" />
-                Add family members
-              </span>
-            </Button>
-          )}
-          {drafts.length > 0 && typed.length < 2 && (
-            <p className="-mt-2 text-sm text-tertiary">Add two or more people to keep them together as a family.</p>
-          )}
+          <Checkbox isSelected={kid} onChange={setKid} label="Kid" />
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-secondary">Family</p>
+            {family.length > 0 && (
+              <p className="text-sm text-primary">{family.map((m) => `${m.name}${m.is_kid ? " (kid)" : ""}`).join(", ")}</p>
+            )}
+            {drafts.length > 0 ? (
+              <HouseholdMembersEditor members={drafts} onChange={setDrafts} label="Add to their family" />
+            ) : (
+              <Button type="button" variant="link" size="sm" className="self-start" onClick={() => setDrafts([memberDraft()])}>
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="size-4" />
+                  {family.length > 0 ? "Add someone to their family" : "Add family members"}
+                </span>
+              </Button>
+            )}
+            {family.length > 0 &&
+              (confirmLeave ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-secondary">Take {member.name} out of the family?</span>
+                  <Button type="button" variant="outline" size="sm" onClick={leave} disabled={busy}>
+                    Take out
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmLeave(false)}>
+                    Keep
+                  </Button>
+                </div>
+              ) : (
+                <Button type="button" variant="link" size="sm" className="self-start" onClick={() => setConfirmLeave(true)}>
+                  Take out of the family
+                </Button>
+              ))}
+          </div>
           {error && (
             <p role="alert" className="text-sm text-error-primary">
               {error}

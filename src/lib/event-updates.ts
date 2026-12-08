@@ -5,7 +5,10 @@
 // in src/lib/email.ts, the actions in src/lib/actions/event-messages.ts and
 // updateEvent, and the daily job in src/lib/event-reminders-server.ts.
 //
-// This file has no imports, so the browser, the server and tests can all use it.
+// It imports only src/lib/households.ts, which has no imports, so the
+// browser, the server, the phone app and tests can all use it.
+
+import { reachFamilies, reachGreeting } from "./households.ts";
 
 export type MessageAudience =
   | "going"
@@ -80,6 +83,30 @@ export function messageAudience<T extends AudienceGuest>(guests: T[], audience: 
 
 type EmailGuest = { email: string | null; email_stopped?: boolean | null };
 
+/** A guest as reaching their family needs them (src/lib/households.ts). */
+type FamilyGuest = { id: string; name: string; household_id?: string | null; unnamed?: boolean | null };
+
+/**
+ * One email to a guest's address, for them and any of their family with no
+ * address of their own. `greeting` names everyone it's for, and `covers`
+ * lists them, for marking them sent or reminded.
+ */
+export type FamilyEmail<T> = T & { email: string; greeting: string; covers: T[] };
+
+/**
+ * The emails that reach some guests: one for each who gets email, and for a
+ * guest who doesn't, one through each person in their family who does
+ * (reachFamilies). `all` is every guest on the event.
+ */
+export function familyEmails<T extends EmailGuest & FamilyGuest>(picked: T[], all: T[]): FamilyEmail<T>[] {
+  return reachFamilies(picked, all, getsEmail).reached.map((reach) => ({
+    ...reach.to,
+    email: reach.to.email as string,
+    greeting: reachGreeting(reach),
+    covers: reach.covers,
+  }));
+}
+
 /**
  * Whether a guest gets an email: they have an address, and Regibee hasn't
  * stopped emailing it after it bounced (`email_stopped`, from withStopped in
@@ -104,7 +131,7 @@ export function skippedForBounces<G extends EmailGuest>(guests: G[], recipients:
  * For each audience: how many guests are in it, how many of them will get
  * the message, and how many have an address Regibee stopped emailing.
  */
-export function audienceCounts<T extends AudienceGuest & EmailGuest>(
+export function audienceCounts<T extends AudienceGuest & EmailGuest & FamilyGuest>(
   guests: T[],
 ): Record<MessageAudience, { total: number; emailed: number; stopped: number }> {
   return Object.fromEntries(
@@ -114,7 +141,7 @@ export function audienceCounts<T extends AudienceGuest & EmailGuest>(
         a,
         {
           total: members.length,
-          emailed: members.filter(getsEmail).length,
+          emailed: familyEmails(members, guests).length,
           stopped: members.filter((g) => g.email && g.email_stopped).length,
         },
       ];
@@ -353,14 +380,15 @@ export function someoneHasInvitation<T extends { email: string | null; rsvp_stat
 }
 
 /**
- * The guests a message goes to: those in the audience with an email address
- * Regibee still sends to.
+ * The emails a message sends: one to each guest in the audience with an
+ * address Regibee still sends to, and one through their family for each
+ * who has none (familyEmails).
  */
-export function messageRecipients<T extends AudienceGuest & EmailGuest>(
+export function messageRecipients<T extends AudienceGuest & EmailGuest & FamilyGuest>(
   guests: T[],
   audience: MessageAudience,
-): (T & { email: string })[] {
-  return messageAudience(guests, audience).filter((g): g is T & { email: string } => getsEmail(g));
+): FamilyEmail<T>[] {
+  return familyEmails(messageAudience(guests, audience), guests);
 }
 
 // ── Telling guests about a new date, time or place ──────────
@@ -403,20 +431,23 @@ function inChangeAudience(guest: { rsvp_status: string; invited_at: string | nul
 }
 
 /**
- * The guests with an email who hear that the date, time or place changed.
+ * The emails that tell guests the date, time or place changed (familyEmails).
  * With no audience, as for an older app build that never asks, it's
  * everyone who said yes or maybe, is on the waitlist, or was invited and
  * hasn't answered.
  */
-export function changeRecipients<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
+export function changeRecipients<T extends EmailGuest & FamilyGuest & { rsvp_status: string; invited_at: string | null }>(
   guests: T[],
   audience: ChangeAudience = DEFAULT_CHANGE_AUDIENCE,
-): (T & { email: string })[] {
-  return guests.filter((g): g is T & { email: string } => getsEmail(g) && inChangeAudience(g, audience));
+): FamilyEmail<T>[] {
+  return familyEmails(
+    guests.filter((g) => inChangeAudience(g, audience)),
+    guests,
+  );
 }
 
 /** How many guests each change audience emails. */
-export function changeAudienceCounts<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
+export function changeAudienceCounts<T extends EmailGuest & FamilyGuest & { rsvp_status: string; invited_at: string | null }>(
   guests: T[],
 ): Record<ChangeAudience, number> {
   return {
@@ -427,7 +458,7 @@ export function changeAudienceCounts<T extends EmailGuest & { rsvp_status: strin
 }
 
 /** How many guests each change audience leaves out because Regibee stopped emailing them. */
-export function changeAudienceStopped<T extends EmailGuest & { rsvp_status: string; invited_at: string | null }>(
+export function changeAudienceStopped<T extends EmailGuest & FamilyGuest & { rsvp_status: string; invited_at: string | null }>(
   guests: T[],
 ): Record<ChangeAudience, number> {
   return {
@@ -593,24 +624,26 @@ export function isDaysBefore(
 // ── Cancelling an event ─────────────────────────────────────
 
 /**
- * Who gets the "cancelled" email when the owner cancels or deletes an event:
- * guests with an email address who haven't said no, and who were sent the
+ * The "cancelled" emails when the owner cancels or deletes an event: to
+ * guests who haven't said no (through their family for one with no address), and who were sent the
  * invitation or answered it (someone who RSVPed from the event link was
  * never sent it). Requests to join are left out. Nobody, for an event whose
  * day has passed.
  */
 export function cancellationRecipients<
-  G extends EmailGuest & { invited_at: string | null; rsvp_status: string; responded_at?: string | null },
->(event: { event_date: string | null; time_zone: string | null }, guests: G[], now: Date = new Date()): G[] {
+  G extends EmailGuest & FamilyGuest & { invited_at: string | null; rsvp_status: string; responded_at?: string | null },
+>(event: { event_date: string | null; time_zone: string | null }, guests: G[], now: Date = new Date()): FamilyEmail<G>[] {
   if (event.event_date && event.event_date < dateIn(event.time_zone, now)) return [];
   // A request to join isn't a guest, even one waiting for a host.
-  return guests.filter(
-    (g) =>
-      getsEmail(g) &&
-      (g.invited_at || g.responded_at) &&
-      g.rsvp_status !== "no" &&
-      g.rsvp_status !== "requested" &&
-      g.rsvp_status !== "declined",
+  return familyEmails(
+    guests.filter(
+      (g) =>
+        (g.invited_at || g.responded_at) &&
+        g.rsvp_status !== "no" &&
+        g.rsvp_status !== "requested" &&
+        g.rsvp_status !== "declined",
+    ),
+    guests,
   );
 }
 

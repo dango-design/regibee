@@ -12,6 +12,8 @@ import { seenState, type SeenState } from "./guest-opens.ts";
 /** The fields of a guest the table reads. EventGuest has them all. */
 export interface TableGuest {
   id: string;
+  /** Their family (src/lib/households.ts): a guest with no address is reached through it. */
+  household_id?: string | null;
   name: string;
   email: string | null;
   email_hidden?: boolean;
@@ -215,7 +217,12 @@ export function guestTodos<G extends TableGuest>(guests: readonly G[], now: numb
   const pending = guests.filter((g) => g.rsvp_status === "pending");
   const isBounced = (g: G) => Boolean(g.email_stopped) || (Boolean(g.invited_at) && seenState(g) === "bounced");
   const notSent = pending.filter((g) => !g.invited_at && !method(g) && !g.added_by_guest);
-  const emailable = (g: G) => canEmail(g) && !g.email_stopped;
+  const ownAddress = (g: G) => canEmail(g) && !g.email_stopped;
+  // A guest with no address of their own, like a kid, is reached through
+  // their family's addresses (familyEmails in src/lib/event-updates.ts).
+  const emailable = (g: G) =>
+    ownAddress(g) ||
+    (Boolean(g.household_id) && guests.some((o) => o.id !== g.id && o.household_id === g.household_id && ownAddress(o)));
   return {
     toEmail: notSent.filter(emailable),
     toText: notSent.filter((g) => !emailable(g) && Boolean(g.phone)),

@@ -65,7 +65,7 @@ on:
       - src/lib/guest-opens.ts
       - src/lib/guest-tags.ts
       - src/lib/households.ts
-      - src/lib/family-emails.ts
+      - src/lib/household-legacy.ts
       - src/lib/in-app.ts
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts

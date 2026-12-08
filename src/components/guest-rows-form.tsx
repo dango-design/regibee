@@ -13,7 +13,7 @@ interface Row {
   id: number;
   name: string;
   email: string;
-  /** The people on a family's invitation, once the host opens them. Null reads them from the name. */
+  /** A family's people, once the host opens them. Each becomes a guest. Null reads them from the name. */
   members: MemberDraft[] | null;
   /** Started with "Add a family": the cursor goes to the first person. */
   family?: boolean;
@@ -194,7 +194,7 @@ export function GuestRowsForm({
             </div>
             {named.length >= 2 && (
               <p className="text-sm text-tertiary">
-                One invitation for {new Intl.ListFormat("en", { type: "conjunction" }).format(named)}.{" "}
+                A family: {new Intl.ListFormat("en", { type: "conjunction" }).format(named)}.{" "}
                 <button
                   type="button"
                   onClick={() => openFamily(row)}

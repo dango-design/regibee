@@ -1,7 +1,6 @@
 import { getMailer, sendEmail } from "./mailer";
 import { supabaseAdmin } from "./supabase-admin";
-import { withoutStoppedCopies } from "./email-bounces-server";
-import { withCopies } from "./family-emails-server";
+import { withoutStopped } from "./email-bounces-server";
 import { guestEmailTags } from "./email-tracking";
 import { formatEventDate, type EventDetails, type EventGuest, type GiftExchange } from "./events";
 import { coHostInviteHtml, eventHandedOffHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "./event-email-templates";
@@ -166,8 +165,8 @@ const BATCH_SIZE = 100;
 
 /**
  * Emails each giver the person they drew. Replies go to the host. A giver
- * that's a family also emails its people's own addresses
- * (src/lib/family-emails.ts).
+ * with no address of their own, like a kid, comes with a family member's
+ * address in `email` and keeps their own link (the draw does this).
  */
 export async function sendExchangeAssignments(opts: {
   event: EventDetails;
@@ -201,16 +200,9 @@ export async function sendExchangeAssignments(opts: {
 
   // An address that bounced too often is skipped (src/lib/email-bounces.ts).
   // The giver still sees their name on their own invitation link.
-  const copiesByGiver = new Map(
-    (await withCopies(opts.event, opts.pairs.map(({ giver }) => giver))).map((g) => [g.id, g.copies]),
-  );
-  const pairs = await withoutStoppedCopies(
-    opts.event,
-    opts.pairs.map((pair) => ({ ...pair, copies: copiesByGiver.get(pair.giver.id) ?? [] })),
-    ({ giver }) => giver.email,
-  );
-  const emails = pairs.flatMap(({ giver, giftee, copies }) =>
-    [giver.email, ...copies.map((c) => c.email)].map((to) => ({
+  const pairs = await withoutStopped(opts.event, opts.pairs, ({ giver }) => giver.email);
+  const emails = pairs.flatMap(({ giver, giftee }) =>
+    [giver.email].map((to) => ({
       from: fromHost(opts.hostName),
       tags: guestEmailTags(opts.event.id),
       to: TEST_RECIPIENT_OVERRIDE || to,

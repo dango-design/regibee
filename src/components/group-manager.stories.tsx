@@ -25,6 +25,8 @@ const meta: Meta<typeof GroupManager> = {
       rename: ok,
       remove: ok,
       addMembers: fn(async () => ({ error: null, added: 1, alreadyListed: 0 })),
+      addToFamily: fn(async () => ({ error: null, added: 1 })),
+      leaveFamily: ok,
       removeMember: ok,
       updateMember: ok,
       startExchange: fn(async () => ({ error: null, id: "event-1" })),
@@ -134,43 +136,23 @@ export const PrivateEmail: Story = {
   },
 };
 
-/**
- * Saved from a guest list with a family on one invitation. Two of its people
- * have their own email, which their invitations copy (src/lib/family-emails.ts).
- * Only the group's owner sees them.
- */
+// A family: each person is their own entry, and they share a household id
+// (src/lib/households.ts). Each can have their own email.
+const garcias = [
+  { id: "m5", name: "Maria Garcia", email: "maria@example.com", household_id: "fam" },
+  { id: "m6", name: "Luis Garcia", email: "luis@example.com", household_id: "fam" },
+  { id: "m7", name: "Sofia Garcia", email: null, household_id: "fam", is_kid: true },
+];
+
+/** Saved from a guest list with a family in it: the family's people sit together under its name. */
 export const WithFamily: Story = {
-  args: {
-    members: [
-      ...members.slice(0, 2),
-      {
-        id: "m5",
-        name: "Maria & Luis Garcia",
-        email: "garcias@example.com",
-        members: [
-          { id: "m1", name: "Maria Garcia", email: "maria@example.com" },
-          { id: "m2", name: "Luis Garcia", email: "luis@example.com" },
-          { id: "m3", name: "Sofia Garcia", kid: true },
-        ],
-      },
-    ],
-  },
+  args: { members: [...members.slice(0, 2), ...garcias] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Maria, Luis, Sofia (kid)")).toBeVisible();
-    await expect(canvas.getByText("Maria: maria@example.com · Luis: luis@example.com")).toBeVisible();
+    await expect(canvas.getByText("The Garcia family")).toBeVisible();
+    await expect(canvas.getByText("Sofia Garcia")).toBeVisible();
+    await expect(canvas.getByText("luis@example.com")).toBeVisible();
   },
-};
-
-const garcias = {
-  id: "m5",
-  name: "Maria & Luis Garcia",
-  email: "garcias@example.com",
-  members: [
-    { id: "m1", name: "Maria Garcia", email: "maria@example.com" },
-    { id: "m2", name: "Luis Garcia" },
-    { id: "m3", name: "Sofia Garcia", kid: true },
-  ],
 };
 
 /** "Add a family" on the group's page, as on an event's guest list. */
@@ -187,38 +169,39 @@ export const AddingAFamily: Story = {
   },
 };
 
-/** Editing a family in a group: its name, email, and its people with their own emails. */
+/** Editing someone in a family: their own details, and their family below. */
 export const EditingAFamily: Story = {
-  args: { members: [...members.slice(0, 2), garcias] },
+  args: { members: [...members.slice(0, 2), ...garcias] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "More actions for Maria & Luis Garcia" }));
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for Sofia Garcia" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByRole("textbox", { name: "Person 3 name" })).toHaveValue("Sofia Garcia");
-    await expect(dialog.getByRole("textbox", { name: "Person 1 email" })).toHaveValue("maria@example.com");
+    await expect(dialog.getByRole("checkbox", { name: "Kid" })).toBeChecked();
+    await expect(dialog.getByText("Maria Garcia, Luis Garcia")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Take out of the family" })).toBeVisible();
   },
 };
 
-/** Save sends the family's people, each with their own email. */
+/** Adding someone to a family from a person's dialog. */
 export const EditingAFamilySaved: Story = {
   parameters: { storyScreenshot: { skip: true } },
-  args: { members: [...members.slice(0, 2), garcias] },
+  args: { members: [...members.slice(0, 2), ...garcias] },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "More actions for Maria & Luis Garcia" }));
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for Maria Garcia" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const dialog = within(await screen.findByRole("dialog"));
-    fireEvent.input(dialog.getByRole("textbox", { name: "Person 2 email" }), { target: { value: "luis@example.com" } });
+    await userEvent.click(dialog.getByRole("button", { name: "Add someone to their family" }));
+    fireEvent.input(dialog.getByRole("textbox", { name: "Person 1 name" }), { target: { value: "Leo Garcia" } });
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.actions?.updateMember).toHaveBeenCalledWith("group-1", "m5", {
-      name: "Maria & Luis Garcia",
-      email: "garcias@example.com",
-      members: [
-        { id: "m1", name: "Maria Garcia", kid: false, email: "maria@example.com" },
-        { id: "m2", name: "Luis Garcia", kid: false, email: "luis@example.com" },
-        { id: "m3", name: "Sofia Garcia", kid: true, email: null },
-      ],
+      name: "Maria Garcia",
+      email: "maria@example.com",
+      kid: false,
     });
+    await expect(args.actions?.addToFamily).toHaveBeenCalledWith("group-1", "m5", [
+      { id: undefined, name: "Leo Garcia", kid: false, email: null },
+    ]);
   },
 };

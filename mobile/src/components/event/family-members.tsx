@@ -1,13 +1,13 @@
-// A family's invitation on the host's guest screen: the people on it, each
-// one's own email, and who's going. The website's HouseholdMembersEditor and
-// HouseholdPicker (src/components/household-members-editor.tsx,
-// household-picker.tsx), with the same rules (src/lib/households.ts,
-// src/lib/family-emails.ts).
+// A family's people on the host's add guests form: a name each, whether
+// they're a kid and their own email. Each becomes a guest of their own
+// (src/lib/households.ts). The website's HouseholdMembersEditor
+// (src/components/household-members-editor.tsx). FamilyPicker reads a family
+// the old way (src/lib/household-legacy.ts) until the app's next update.
 
 import { Alert, Pressable, View } from "react-native";
 
-import { MAX_MEMBERS, MAX_MEMBER_NAME_LENGTH, type HouseholdMember } from "@shared/households";
-import { MEMBER_EMAIL_LABELS, type HostMember, type MemberEmailState } from "@shared/family-emails";
+import { MAX_FAMILY as MAX_MEMBERS, MAX_PERSON_NAME_LENGTH as MAX_MEMBER_NAME_LENGTH } from "@shared/households";
+import type { HouseholdMember } from "@shared/household-legacy";
 
 import { Icon } from "@/components/icon";
 import { Button, Chip, Field, haptic, IconButton, Text } from "@/components/ui";
@@ -19,21 +19,19 @@ export interface MemberDraft {
   id?: string;
   name: string;
   kid: boolean;
-  /** Their own email address, or "" (src/lib/family-emails.ts). */
+  /** Their own email address, or "". */
   email: string;
-  /** How their saved address is doing, until the host changes it. */
-  emailState?: MemberEmailState | null;
 }
 
 let draftKey = 0;
-export function memberDraft(name = "", kid = false, id?: string, email = "", emailState: MemberEmailState | null = null): MemberDraft {
+export function memberDraft(name = "", kid = false, id?: string, email = ""): MemberDraft {
   draftKey += 1;
-  return { key: `d${draftKey}`, id, name, kid, email, emailState };
+  return { key: `d${draftKey}`, id, name, kid, email };
 }
 
 /** A saved person as a draft, with their own address. */
-export function draftFromMember(member: HostMember): MemberDraft {
-  return memberDraft(member.name, Boolean(member.kid), member.id, member.email ?? "", member.email_state ?? null);
+export function draftFromMember(member: HouseholdMember): MemberDraft {
+  return memberDraft(member.name, Boolean(member.kid), member.id, member.email ?? "");
 }
 
 /** The people as the server takes them, each with their own address or null. */
@@ -59,7 +57,6 @@ export function FamilyMembersEditor({
   focusFirst?: boolean;
   label?: string;
 }) {
-  const theme = useTheme();
   const full = members.length >= MAX_MEMBERS;
   const change = (key: string, patch: Partial<MemberDraft>) => onChange(members.map((m) => (m.key === key ? { ...m, ...patch } : m)));
   const remove = (key: string) => onChange(members.filter((m) => m.key !== key));
@@ -107,33 +104,18 @@ export function FamilyMembersEditor({
             placeholder="Their own email (optional)"
             value={member.email}
             // A new address hasn't been sent anything yet.
-            onChangeText={(email) => change(member.key, { email, emailState: null })}
+            onChangeText={(email) => change(member.key, { email })}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="emailAddress"
             maxLength={254}
           />
-          {member.emailState ? (
-            <Text
-              variant="footnote"
-              style={{
-                color:
-                  member.emailState === "bounced" || member.emailState === "stopped"
-                    ? theme.danger
-                    : member.emailState === "opened"
-                      ? theme.success
-                      : theme.textTertiary,
-              }}
-            >
-              {MEMBER_EMAIL_LABELS[member.emailState]}
-            </Text>
-          ) : null}
         </View>
       ))}
       {members.some((m) => m.email.trim()) ? (
         <Text variant="footnote" tone="tertiary">
-          Each of these gets a copy of every email to the family.
+          Each gets their own invitation updates.
         </Text>
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>

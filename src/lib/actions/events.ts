@@ -65,6 +65,7 @@ import {
 import { isAddressAudience, type AddressAudience } from "@/lib/exchange-addresses";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
 import {
+  admitFamily,
   admitRsvp,
   approvedStatus,
   cleanVideoUrl,
@@ -92,21 +93,10 @@ import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
-import { newGuestIds, newPeople, personKey, type GroupMember, type Person } from "@/lib/groups";
-import {
-  cleanMembers,
-  membersToStore,
-  extraSpots,
-  goingMembers,
-  householdLimit,
-  householdParty,
-  isHousehold,
-  planCombine,
-  storedMembers,
-  withGoing,
-  type HouseholdMember,
-  type MemberInput,
-} from "@/lib/households";
+import { newGuestIds, newHouseholdIds, newPeople, personKey, type GroupMember, type Person } from "@/lib/groups";
+import { MAX_FAMILY, familyLimit, familyOf, householdKey, planCombine, type MemberInput } from "@/lib/households";
+import { legacyEntries, planFamilyRsvp, type FamilyEntry, type FamilyPlan, type PlannedPerson } from "@/lib/family-rsvp";
+import { splitEventFamilies } from "@/lib/household-split-server";
 import { addPeopleToGroup, createGroupFor, getGroupForOwner, getGroupMembers, listGroupEvents } from "@/lib/groups-server";
 import { listFollowedAccounts } from "@/lib/follows";
 import { displayName } from "@/lib/profile-link";
@@ -136,6 +126,7 @@ import {
   changeSummary,
   changedParts,
   cleanReminderNote,
+  familyEmails,
   isChangeAudience,
   readWhenAndWhere,
   remindableGuests,
@@ -149,10 +140,10 @@ import {
   defaultQuestions,
   isNamesQuestion,
   readAnswers,
+  storedAnswers,
   storedQuestions,
   type RsvpAnswers,
 } from "@/lib/rsvp-questions";
-import { cleanParty, partyKids, partyNames, partyToSave, storedParty, type PartyPerson } from "@/lib/rsvp-party";
 import {
   notifyGiverOfWishlist,
   notifyRegistryLinked,
@@ -171,24 +162,6 @@ import {
   type GiftPlan,
 } from "@/lib/occasions";
 import { insertRegistry } from "@/lib/registry-create";
-import {
-  copyFamilyEmails,
-  copyGroupFamilyEmails,
-  getFamilyEmailRows,
-  rowsByGuest,
-  saveFamilyEmails,
-  savePartyEmails,
-  takenAddresses,
-  withCopies,
-} from "@/lib/family-emails-server";
-import {
-  addressCount,
-  fitAddresses,
-  memberEmailProblem,
-  membersForHost,
-  partyEmailProblem,
-  withoutFamilyEmail,
-} from "@/lib/family-emails";
 import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 import { canAskForEmailChange, emailChangeProblem, readRequestedEmail } from "@/lib/guest-email-change";
@@ -223,17 +196,50 @@ function revalidateEvent(event: Pick<EventDetails, "id" | "slug">) {
  * someone invited from a follow (src/lib/guest-emails.ts), so the email
  * stays private on the copy too.
  */
-function guestRow(eventId: string, person: Person) {
-  const members = storedMembers(person.members);
+function guestRow(eventId: string, person: Person, households: Map<string, string> = new Map()) {
   return {
     event_id: eventId,
     name: person.name,
     email: person.email,
     token: generateGuestToken(),
     ...(person.profile_id ? { profile_id: person.profile_id } : {}),
-    // A family stays one invitation, with nobody's answer carried over.
-    ...(isHousehold(members) ? { members: members.map(({ going: _going, ...m }) => m) } : {}),
+    // A family stays together, with a household id of its own (newHouseholdIds).
+    household_id: (person.household && households.get(person.household)) || null,
+    is_kid: Boolean(person.is_kid),
   };
+}
+
+/** Every guest address on the event, in lower case. */
+async function takenAddresses(eventId: string): Promise<Set<string>> {
+  const { data } = await supabaseAdmin.from("event_guests").select("email").eq("event_id", eventId).not("email", "is", null);
+  return new Set(((data || []) as { email: string }[]).map((g) => g.email.trim().toLowerCase()));
+}
+
+/** A guest to copy somewhere else: their name, address, account and family. */
+function asPerson(guest: Pick<EventGuest, "name" | "email" | "profile_id" | "household_id" | "is_kid">): Person {
+  return {
+    name: guest.name,
+    email: guest.email,
+    ...(guest.profile_id ? { profile_id: guest.profile_id } : {}),
+    household: guest.household_id ?? null,
+    is_kid: Boolean(guest.is_kid),
+  };
+}
+
+/** Someone in a saved group, to put on a guest list: with their family. */
+function groupPerson(member: Pick<GroupMember, "name" | "email" | "profile_id" | "household_id" | "is_kid">): Person {
+  return {
+    name: member.name,
+    email: member.email,
+    ...(member.profile_id ? { profile_id: member.profile_id } : {}),
+    household: member.household_id ?? null,
+    is_kid: Boolean(member.is_kid),
+  };
+}
+
+/** A new household id, for a family copied or made now. */
+function newHouseholdId(): string {
+  return crypto.randomUUID();
 }
 
 // ── Reading the event form ───────────────────────────────────
@@ -442,6 +448,8 @@ type ExchangeForm =
       mailed: boolean;
       /** Everyone gives everyone, with mailed gifts: who sees each address. */
       address_audience?: AddressAudience;
+      /** A name draw: whether people in one family can draw each other. Missing keeps it. */
+      family_can_draw?: boolean;
     };
 
 // The gift exchange settings. Missing fields mean the form didn't include
@@ -457,6 +465,7 @@ function readExchangeForm(formData: FormData): ExchangeForm | null | { error: st
   // Everyone gives everyone has no draw. Either kind can mail its gifts.
   const mailed = formData.get("exchangeMailed") === "true";
   const rawAudience = formData.get("exchangeAddresses");
+  const familyCanDraw = formData.get("exchangeFamilyCanDraw");
   return {
     enabled: true,
     kind,
@@ -464,6 +473,8 @@ function readExchangeForm(formData: FormData): ExchangeForm | null | { error: st
     draw_by: kind === "draw" ? drawBy : null,
     mailed,
     ...(kind === "everyone" && mailed && isAddressAudience(rawAudience) ? { address_audience: rawAudience } : {}),
+    // Older app builds don't send it, which keeps what's saved.
+    ...(familyCanDraw !== null ? { family_can_draw: familyCanDraw === "true" } : {}),
   };
 }
 
@@ -617,6 +628,7 @@ async function saveExchange(eventId: string, form: ExchangeForm): Promise<{ erro
     // Only sent when the host chose it, so other saves work on a database
     // the 20261129093316 migration hasn't reached yet.
     ...(form.address_audience ? { address_audience: form.address_audience } : {}),
+    ...(form.family_can_draw !== undefined ? { family_can_draw: form.family_can_draw } : {}),
   };
   const { error } = existing
     ? await supabaseAdmin.from("gift_exchanges").update(values).eq("event_id", eventId)
@@ -945,17 +957,20 @@ async function admitFromWaitlist(event: EventDetails) {
     return;
   }
   const movedIds = new Set((moved || []).map((row) => row.id as string));
-  const toEmail = admitted.filter((g) => movedIds.has(g.id) && g.email);
+  // Each person admitted hears it, a kid with no address through their family.
+  const toEmail = familyEmails(
+    admitted.filter((g) => movedIds.has(g.id)),
+    guests,
+  );
   if (toEmail.length === 0) return;
   const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
   after(async () => {
-    // A family's people with their own address hear it too (src/lib/family-emails.ts).
-    for (const guest of await withCopies(event, toEmail)) {
+    for (const email of toEmail) {
       await notifyWaitlistAdmitted({
         allow,
         event,
-        guest: { name: guest.name, email: guest.email!, token: guest.token, copies: guest.copies },
-        partySize: guest.party_size,
+        guest: { name: email.greeting, email: email.email, token: email.token },
+        partySize: email.covers.length,
       });
     }
   });
@@ -989,23 +1004,18 @@ export async function cancelEvent(eventId: string, note: string): Promise<Result
   }
 
   const [guests, hostName] = await Promise.all([getEventGuests(eventId), hostNameFor(access.event, access.user.id)]);
-  // A family's people with their own address hear it too (src/lib/family-emails.ts).
-  const toTell = await withCopies(access.event, cancellationRecipients(access.event, withStopped(guests, access.event)));
+  // A kid with no address hears through their family (familyEmails).
+  const toTell = cancellationRecipients(access.event, withStopped(guests, access.event));
   let emailed = 0;
   if (toTell.length > 0) {
     // Addresses the host typed count against the host's daily allowance. Past
     // it, the event is still cancelled, and its page says so.
-    const reservation = await reserveEmails(access.user.id, "cancellation", addressCount(toTell));
+    const reservation = await reserveEmails(access.user.id, "cancellation", toTell.length);
     const { sent, emails } = await sendEventCancelledEmails({
       event: { ...access.event, cancel_note: cancelNote },
       hostName,
       replyTo: access.user.email ?? null,
-      guests: fitAddresses(toTell, reservation.granted).map((g) => ({
-        name: g.name,
-        email: g.email!,
-        token: g.token,
-        copies: g.copies,
-      })),
+      guests: toTell.slice(0, reservation.granted).map((g) => ({ name: g.greeting, email: g.email, token: g.token })),
       pageStaysUp: true,
     });
     await settleEmails(reservation, emails);
@@ -1054,9 +1064,9 @@ async function sendChangeNotice(
     hostNameFor(nextEvent, sender.id),
   ]);
   const signedUp = sheet ? claimsByGuest(sheet) : new Map();
-  // A family's people with their own address get it too (src/lib/family-emails.ts).
-  let recipients = await withCopies(nextEvent, changeRecipients(withStopped(guests, nextEvent), audience));
-  const emailCount = addressCount(recipients);
+  // A kid with no address hears through their family (familyEmails).
+  let recipients = changeRecipients(withStopped(guests, nextEvent), audience);
+  const emailCount = recipients.length;
   const reservation = await reserveEmails(sender.id, "change", emailCount, { allOrNothing: true });
   if (reservation.granted === 0 && recipients.length > 0) {
     if (overLimit === "refuse") {
@@ -1078,11 +1088,10 @@ async function sendChangeNotice(
           hostName,
           replyTo: sender.email,
           guests: recipients.map((g) => ({
-            name: g.name,
+            name: g.greeting,
             email: g.email,
             token: g.token,
-            signedUp: signedUp.has(g.id),
-            copies: g.copies,
+            signedUp: g.covers.some((c) => signedUp.has(c.id)),
           })),
         })
       : { sent: 0, emails: 0, error: null };
@@ -1135,11 +1144,8 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
     getEventGuests(eventId),
     hostNameFor(access.event, access.user.id),
   ]);
-  // A cancelled event already told them. A family's people with their own
-  // address hear it too, read now since they go with the event.
-  const toTell = access.event.cancelled_at
-    ? []
-    : await withCopies(access.event, cancellationRecipients(access.event, withStopped(guests, access.event)));
+  // A cancelled event already told them.
+  const toTell = access.event.cancelled_at ? [] : cancellationRecipients(access.event, withStopped(guests, access.event));
 
   const { error } = await supabaseAdmin.from("events").delete().eq("id", eventId);
   if (error) return { error: "The event wasn't deleted. Try again." };
@@ -1147,13 +1153,8 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
   if (toTell.length > 0) {
     // These are addresses the host typed, so they count against the host's
     // daily allowance. Past it, the event is still deleted.
-    const reservation = await reserveEmails(access.user.id, "cancellation", addressCount(toTell));
-    const recipients = fitAddresses(toTell, reservation.granted).map((g) => ({
-      name: g.name,
-      email: g.email!,
-      token: g.token,
-      copies: g.copies,
-    }));
+    const reservation = await reserveEmails(access.user.id, "cancellation", toTell.length);
+    const recipients = toTell.slice(0, reservation.granted).map((g) => ({ name: g.greeting, email: g.email, token: g.token }));
     const { emails } = await sendEventCancelledEmails({
       event: access.event,
       hostName,
@@ -1177,42 +1178,58 @@ export async function addEventGuests(
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
 
-  const cleaned: { name: string; email: string | null; phone: string | null; members: HouseholdMember[] }[] = [];
+  // Each person is a guest. A family typed as one ("Maria & Luis Garcia",
+  // or with "Add a family") is a guest for each of its people, who share a
+  // household id (src/lib/households.ts). The family's address goes to its
+  // first person without one of their own.
+  type NewGuest = { name: string; email: string | null; phone: string | null; kid: boolean; family: number | null };
+  const cleaned: NewGuest[] = [];
+  let families = 0;
   for (const guest of guests.slice(0, MAX_GUESTS_PER_EVENT)) {
     const name = typeof guest.name === "string" ? guest.name.trim().slice(0, 100) : "";
     const email = typeof guest.email === "string" && guest.email.trim() ? guest.email.trim().toLowerCase() : null;
     // A number from the phone's contacts, for texting the guest their link.
     const phone = cleanPhone(guest.phone);
+    if (phone === "invalid") return { error: `${name || "A guest"}'s phone number doesn't look right.` };
+    const people = (Array.isArray(guest.members) ? guest.members : [])
+      .map((m: MemberInput) => ({
+        name: typeof m?.name === "string" ? m.name.trim().slice(0, 100) : "",
+        email: typeof m?.email === "string" && m.email.trim() ? m.email.trim().toLowerCase() : null,
+        kid: m?.kid === true,
+      }))
+      .filter((m) => m.name);
+    if (people.length >= 2) {
+      if (people.length > MAX_FAMILY) return { error: `A family can have up to ${MAX_FAMILY} people.` };
+      const family = families++;
+      let familyEmail = email && !people.some((p) => p.email === email) ? email : null;
+      for (const [i, person] of people.entries()) {
+        if (person.email && !isEmail(person.email)) return { error: `${person.name}'s email doesn't look right.` };
+        const own = person.email ?? (!person.kid && familyEmail ? familyEmail : null);
+        if (own === familyEmail) familyEmail = null;
+        cleaned.push({ name: person.name, email: own, phone: i === 0 ? phone : null, kid: person.kid, family });
+      }
+      continue;
+    }
     if (!name) continue;
     if (email && !isEmail(email)) return { error: `"${email}" isn't an email address.` };
-    if (phone === "invalid") return { error: `${name}'s phone number doesn't look right.` };
-    // A family: one invitation naming each person (src/lib/households.ts),
-    // and any person's own address (src/lib/family-emails.ts).
-    const members = cleanMembers(Array.isArray(guest.members) ? guest.members : null);
-    if ("error" in members) return { error: members.error };
-    cleaned.push({ name, email, phone, members: withoutFamilyEmail(members.members, email) });
+    cleaned.push({ name, email, phone, kid: false, family: null });
   }
   if (cleaned.length === 0) return { error: "Add a name for each guest." };
 
   // Someone who asked to join already has a row with their email: the host
-  // approves them in Requests instead. A family person's own address counts
-  // as on the list too.
-  const [existing, familyRows] = await Promise.all([getEventGuests(eventId, { withRequests: true }), getFamilyEmailRows(eventId)]);
-  const knownEmails = new Set(
-    [...existing.map((g) => g.email?.toLowerCase()), ...familyRows.map((row) => row.email)].filter((e): e is string => Boolean(e)),
-  );
-  const toAdd: ((typeof cleaned)[number] & { token: string })[] = [];
+  // approves them in Requests instead.
+  const existing = await getEventGuests(eventId, { withRequests: true });
+  const knownEmails = new Set(existing.map((g) => g.email?.toLowerCase()).filter((e): e is string => Boolean(e)));
+  const toAdd: NewGuest[] = [];
   let alreadyListed = 0;
   for (const guest of cleaned) {
     if (guest.email && knownEmails.has(guest.email)) {
+      // Someone in a family who's already on the list stays where they are.
       alreadyListed += 1;
       continue;
     }
-    const problem = memberEmailProblem(guest.members, guest.email, knownEmails);
-    if (problem) return { error: problem };
     if (guest.email) knownEmails.add(guest.email);
-    for (const m of guest.members) if (m.email) knownEmails.add(m.email);
-    toAdd.push({ ...guest, token: generateGuestToken() });
+    toAdd.push(guest);
   }
 
   if (existing.length + toAdd.length > MAX_GUESTS_PER_EVENT) {
@@ -1220,31 +1237,26 @@ export async function addEventGuests(
   }
 
   if (toAdd.length > 0) {
-    const { data: added, error } = await supabaseAdmin
-      .from("event_guests")
-      .insert(
-        toAdd.map((guest) => ({
-          event_id: eventId,
-          name: guest.name,
-          email: guest.email,
-          // Sent only when there is one, so adding guests still works on a
-          // database the 20261129072350 migration hasn't reached.
-          ...(guest.phone ? { phone: guest.phone } : {}),
-          ...(guest.members.length > 0 ? { members: membersToStore(guest.members) } : {}),
-          token: guest.token,
-        })),
-      )
-      .select("id, token");
+    // A family with only one person left to add is someone on their own.
+    const sizes = new Map<number, number>();
+    for (const g of toAdd) if (g.family !== null) sizes.set(g.family, (sizes.get(g.family) ?? 0) + 1);
+    const householdIds = new Map([...sizes].filter(([, n]) => n >= 2).map(([family]) => [family, newHouseholdId()]));
+    const { error } = await supabaseAdmin.from("event_guests").insert(
+      toAdd.map((guest) => ({
+        event_id: eventId,
+        name: guest.name,
+        email: guest.email,
+        // Sent only when there is one, so adding guests still works on a
+        // database the 20261129072350 migration hasn't reached.
+        ...(guest.phone ? { phone: guest.phone } : {}),
+        is_kid: guest.kid,
+        household_id: guest.family !== null ? (householdIds.get(guest.family) ?? null) : null,
+        token: generateGuestToken(),
+      })),
+    );
     if (error) {
       console.error("[events] Failed to add guests:", error);
       return { error: "The guests weren't added. Try again." };
-    }
-    const idByToken = new Map(((added || []) as { id: string; token: string }[]).map((g) => [g.token, g.id]));
-    for (const guest of toAdd) {
-      const guestId = idByToken.get(guest.token);
-      if (!guestId || !guest.members.some((m) => m.email)) continue;
-      const saved = await saveFamilyEmails(eventId, guestId, guest.members);
-      if (saved.error) return { error: `${guest.name} was added, but not everyone's email. Open them to try again.` };
     }
   }
 
@@ -1277,8 +1289,7 @@ export async function inviteFollowedPeople(
   const [existing, accounts, knownEmails] = await Promise.all([
     getEventGuests(eventId, { withRequests: true }),
     Promise.all(people.map((person) => supabaseAdmin.auth.admin.getUserById(person.id))),
-    // Guests' addresses and their family's people's (src/lib/family-emails.ts).
-    takenAddresses(eventId, null),
+    takenAddresses(eventId),
   ]);
   const knownAccounts = new Set(existing.map((g) => g.profile_id).filter(Boolean));
   const toAdd: Person[] = [];
@@ -1316,12 +1327,17 @@ export async function updateEventGuest(
     name: string;
     email: string | null;
     phone?: string | null;
-    /** How many people this guest can RSVP for. Null uses the event's limit. */
-    maxPartySize?: number | null;
     /**
-     * The people on a family's invitation (src/lib/households.ts), with the
-     * ids they came with. Null or fewer than two makes it one guest again.
-     * Missing, as from an older phone app, keeps them.
+     * How many people the guest's family can grow to on the RSVP form. Null
+     * uses the family's size, or the event's limit for someone on their own.
+     * It's the whole family's, so it saves on everyone in it.
+     */
+    maxPartySize?: number | null;
+    /** The guest is a child. Missing keeps it. */
+    kid?: boolean;
+    /**
+     * Older phone app builds send a family's people here, from when a family
+     * was one guest. Each person is their own guest now, so it's ignored.
      */
     members?: MemberInput[] | null;
   },
@@ -1343,67 +1359,134 @@ export async function updateEventGuest(
   // but not change or see it (src/lib/guest-emails.ts).
   const { data: current } = await supabaseAdmin
     .from("event_guests")
-    .select(changes.members === undefined ? "profile_id, email" : "profile_id, email, members, rsvp_status, party_size, kids_count")
+    .select("profile_id, email, name, unnamed, household_id, rsvp_status")
     .eq("id", guestId)
     .eq("event_id", eventId)
     .maybeSingle();
-  const saved = current as unknown as Pick<EventGuest, "profile_id" | "email" | "members" | "rsvp_status" | "party_size" | "kids_count"> | null;
-  // A family's people keep their answers when renamed. Someone taken off
-  // who said they're going takes their place in the party with them.
-  let household: Record<string, unknown> = {};
-  // The family's people as saved, with their own addresses (src/lib/family-emails.ts).
-  let familyMembers: HouseholdMember[] | null = null;
-  if (changes.members !== undefined && saved) {
-    const rows = await getFamilyEmailRows(eventId, [guestId]);
-    const emailOf = new Map(rows.map((row) => [row.member_id, row.email]));
-    const before = storedMembers(saved.members).map((m) => (emailOf.has(m.id) ? { ...m, email: emailOf.get(m.id) } : m));
-    const cleaned = cleanMembers(changes.members, before);
-    if ("error" in cleaned) return { error: cleaned.error };
-    // A person whose address is the family's gets everything already.
-    const familyEmail = saved.profile_id ? saved.email : email;
-    const after = withoutFamilyEmail(cleaned.members, familyEmail);
-    if (after.some((m) => m.email)) {
-      const problem = memberEmailProblem(after, familyEmail, await takenAddresses(eventId, guestId));
-      if (problem) return { error: problem };
-    }
-    familyMembers = after;
-    household = { members: after.length > 0 ? membersToStore(after) : null };
-    const counted = saved.rsvp_status === "yes" || saved.rsvp_status === "maybe" || saved.rsvp_status === "waitlist";
-    if (counted && before.some((m) => typeof m.going === "boolean")) {
-      const extras = Math.max(saved.party_size - goingMembers(before).length, 0);
-      const extraKids = Math.max(saved.kids_count - goingMembers(before).filter((m) => m.kid).length, 0);
-      const party = after.length > 0 ? householdParty(after, extras, extraKids) : { partySize: Math.max(extras, 1), kidsCount: extraKids };
-      household.party_size = Math.max(party.partySize, 1);
-      household.kids_count = Math.min(party.kidsCount, household.party_size as number);
-    }
-  }
-  const fromAccount = Boolean(saved?.profile_id);
+  const saved = current as Pick<EventGuest, "profile_id" | "email" | "name" | "unnamed" | "household_id" | "rsvp_status"> | null;
+  if (!saved) return { error: "That guest isn't on the list anymore." };
+  const fromAccount = Boolean(saved.profile_id);
   // A new address hasn't been sent anything, so what the old one's emails
   // did no longer applies (src/lib/guest-opens.ts).
-  const newAddress = !fromAccount && Boolean(saved) && (saved?.email ?? null) !== email;
+  const newAddress = !fromAccount && (saved.email ?? null) !== email;
   if (!fromAccount && email && !isEmail(email)) return { error: "That email address doesn't look right." };
+  const kid = typeof changes.kid === "boolean" ? changes.kid : undefined;
+  const coming = ["yes", "maybe", "waitlist", "requested"].includes(saved.rsvp_status);
 
-  const saveGuest = async (): Promise<{ error: string | null }> => {
-    const { error } = await supabaseAdmin
+  const { error } = await supabaseAdmin
+    .from("event_guests")
+    .update({
+      ...(fromAccount ? { name } : { name, email }),
+      // A host who names someone added without a name gives them one.
+      ...(saved.unnamed && name !== saved.name ? { unnamed: false } : {}),
+      ...(newAddress && { email_delivered_at: null, email_bounced_at: null, email_opened_at: null }),
+      ...(phone !== undefined && { phone }),
+      ...(kid !== undefined && { is_kid: kid, kids_count: kid && coming ? 1 : 0 }),
+      ...(partyLimit !== undefined && !saved.household_id && { max_party_size: partyLimit }),
+    })
+    .eq("id", guestId)
+    .eq("event_id", eventId);
+  if (error) {
+    return { error: error.code === "23505" ? "Another guest already has that email address." : "The guest wasn't saved. Try again." };
+  }
+  // The family's limit is the same on everyone in it.
+  if (partyLimit !== undefined && saved.household_id) {
+    await supabaseAdmin
       .from("event_guests")
-      .update({
-        ...(fromAccount ? { name } : { name, email }),
-        ...(newAddress && { email_delivered_at: null, email_bounced_at: null, email_opened_at: null }),
-        ...(phone !== undefined && { phone }),
-        ...(partyLimit !== undefined && { max_party_size: partyLimit }),
-        ...household,
-      })
-      .eq("id", guestId)
-      .eq("event_id", eventId);
-    if (!error) return { error: null };
-    return {
-      error: error.code === "23505" ? "Another guest already has that email address." : "The guest wasn't saved. Try again.",
-    };
-  };
-  // The people's own addresses save around the guest's, so one can move
-  // between a person and the family in one save.
-  const { error } = familyMembers ? await saveFamilyEmails(eventId, guestId, familyMembers, saveGuest) : await saveGuest();
-  if (error) return { error };
+      .update({ max_party_size: partyLimit })
+      .eq("event_id", eventId)
+      .eq("household_id", saved.household_id);
+  }
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/**
+ * Adds people to a guest's family: new guests who can answer for each other
+ * (src/lib/households.ts). A guest on their own becomes a family. Each person
+ * can have their own email. Sends nothing.
+ */
+export async function addToFamily(eventId: string, guestId: string, people: MemberInput[]): Promise<Result<{ added: number }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const { data: found } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, household_id, invited_at, invite_method, max_party_size, rsvp_status")
+    .eq("id", guestId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!found) return { error: "That guest isn't on the list anymore." };
+  if (isRequest(found.rsvp_status as string)) return { error: "Approve or decline this request first." };
+  const cleaned = (Array.isArray(people) ? people : [])
+    .map((p) => ({
+      name: typeof p?.name === "string" ? p.name.trim().slice(0, 100) : "",
+      email: typeof p?.email === "string" && p.email.trim() ? p.email.trim().toLowerCase() : null,
+      kid: p?.kid === true,
+    }))
+    .filter((p) => p.name);
+  if (cleaned.length === 0) return { error: "Add a name for each person." };
+  for (const p of cleaned) if (p.email && !isEmail(p.email)) return { error: `${p.name}'s email doesn't look right.` };
+
+  const all = await getEventGuests(eventId, { withRequests: true });
+  const householdId = (found.household_id as string | null) ?? guestId;
+  const familySize = all.filter((g) => householdKey(g) === householdId || g.id === guestId).length;
+  if (familySize + cleaned.length > MAX_FAMILY) return { error: `A family can have up to ${MAX_FAMILY} people.` };
+  if (all.length + cleaned.length > MAX_GUESTS_PER_EVENT) return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
+  const taken = new Set(all.map((g) => g.email?.toLowerCase()).filter(Boolean));
+  for (const p of cleaned) {
+    if (p.email && taken.has(p.email)) return { error: `${p.email} is already on the guest list.` };
+    if (p.email) taken.add(p.email);
+  }
+  if (!found.household_id) {
+    await supabaseAdmin.from("event_guests").update({ household_id: householdId }).eq("id", guestId);
+  }
+  const { error } = await supabaseAdmin.from("event_guests").insert(
+    cleaned.map((p) => ({
+      event_id: eventId,
+      name: p.name,
+      email: p.email,
+      is_kid: p.kid,
+      household_id: householdId,
+      token: generateGuestToken(),
+      // They're invited the way their family was, so nobody shows as not invited yet.
+      invited_at: found.invited_at ?? null,
+      invite_method: found.invite_method ?? null,
+      max_party_size: found.max_party_size ?? null,
+    })),
+  );
+  if (error) {
+    console.error("[events] Failed to add people to a family:", error);
+    return { error: error.code === "23505" ? "Someone's email is already on the guest list." : "They weren't added. Try again." };
+  }
+  revalidateEvent(access.event);
+  return { error: null, added: cleaned.length };
+}
+
+/**
+ * Takes a guest out of their family: they stay on the guest list, with their
+ * own link and answer, and can no longer answer for the others. A family left
+ * with one person is someone on their own again.
+ */
+export async function leaveFamily(eventId: string, guestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const { data: found } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, household_id")
+    .eq("id", guestId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!found?.household_id) return { error: null };
+  const householdId = found.household_id as string;
+  await supabaseAdmin.from("event_guests").update({ household_id: null }).eq("id", guestId);
+  const { data: rest } = await supabaseAdmin
+    .from("event_guests")
+    .select("id")
+    .eq("event_id", eventId)
+    .eq("household_id", householdId);
+  if ((rest || []).length === 1) {
+    await supabaseAdmin.from("event_guests").update({ household_id: null }).eq("id", rest![0].id);
+  }
   revalidateEvent(access.event);
   return { error: null };
 }
@@ -1415,76 +1498,42 @@ function readPartyLimit(value: unknown): number | null | "invalid" {
   return Number.isInteger(limit) && limit >= 1 && limit <= MAX_PARTY_SIZE_LIMIT ? limit : "invalid";
 }
 
-/** For a host who heard back by phone or in person. Sends no email. */
+/**
+ * For a host who heard back by phone or in person: one guest's answer. Sends
+ * no email. Each person in a family is their own guest, so a host sets each
+ * one's answer. Older phone app builds also send a party size and, for a
+ * family saved the old way, who's going; neither applies any more.
+ */
 export async function setGuestRsvp(
   eventId: string,
   guestId: string,
   status: RsvpStatus,
-  partySize: number,
-  /**
-   * For a family: the ids of the people going. partySize then counts them
-   * and any others. Missing, as from an older phone app, keeps who's going.
-   */
-  goingIds?: string[] | null,
+  _partySize?: number,
+  _goingIds?: string[] | null,
 ): Promise<Result> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   if (!["pending", "yes", "no", "maybe"].includes(status)) return { error: "Choose an answer." };
 
-  let size =
-    status === "no" ? 0 : Math.min(Math.max(Math.round(partySize) || 1, 1), MAX_PARTY_SIZE_LIMIT);
-  // A family: who's going decides the party. A host can still add others.
-  const household: Record<string, unknown> = {};
-  const { data: current } = await supabaseAdmin
-    .from("event_guests")
-    .select("members, kids_count, party")
-    .eq("id", guestId)
-    .eq("event_id", eventId)
-    .maybeSingle();
-  const members = storedMembers((current as { members?: unknown } | null)?.members);
-  if (isHousehold(members)) {
-    const ids = Array.isArray(goingIds) ? goingIds.filter((id): id is string => typeof id === "string") : null;
-    const after = withGoing(members, ids, status);
-    if ((status === "yes" || status === "maybe") && ids && goingMembers(after).length === 0) {
-      return { error: "Pick who's coming, or choose Can't go." };
-    }
-    household.members = after;
-    if ((status === "yes" || status === "maybe") && ids) {
-      const going = goingMembers(after);
-      const party = householdParty(after, Math.max(size - going.length, 0), 0);
-      size = Math.min(Math.max(party.partySize, 1), MAX_PARTY_SIZE_LIMIT);
-      household.kids_count = Math.min(party.kidsCount, size);
-    }
-  }
-  // The people the guest named stay, as far as the new size has room for them
-  // (src/lib/rsvp-party.ts).
-  const base = Array.isArray(household.members) ? Math.max(goingMembers(household.members as HouseholdMember[]).length, 1) : 1;
-  const party = storedParty((current as { party?: unknown } | null)?.party).slice(0, Math.max(size - base, 0));
   // A request to join is approved or declined, never set by hand: approving
   // tells the person they're in.
   const { data: saved, error } = await supabaseAdmin
     .from("event_guests")
     .update({
       rsvp_status: status,
-      party_size: status === "pending" ? 1 : size,
+      party_size: status === "no" ? 0 : 1,
       responded_at: status === "pending" ? null : new Date().toISOString(),
-      party: status === "yes" || status === "maybe" ? (party.length > 0 ? party : null) : null,
-      ...household,
     })
     .eq("id", guestId)
     .eq("event_id", eventId)
     .not("rsvp_status", "in", "(requested,declined)")
-    .select("id");
+    .select("id, is_kid");
   if (error) return { error: "The RSVP wasn't saved. Try again." };
   if (!saved || saved.length === 0) return { error: "Approve or decline this request instead." };
-  // The people still in the party keep their own addresses; the rest lose them.
-  await savePartyEmails({
-    eventId,
-    guestId,
-    guestEmail: null,
-    party: status === "yes" || status === "maybe" ? party : [],
-    keep: true,
-  });
+  await supabaseAdmin
+    .from("event_guests")
+    .update({ kids_count: saved[0].is_kid && status !== "no" ? 1 : 0 })
+    .eq("id", guestId);
   // Someone who isn't coming isn't bringing anything: free their spots.
   if (status === "no") await releaseSignups(eventId, guestId);
   // A host can set "yes" over the limit. Anything else may open a spot.
@@ -1509,39 +1558,63 @@ export async function approveJoinRequest(eventId: string, guestId: string): Prom
 
   const { data: row } = await supabaseAdmin
     .from("event_guests")
-    .select("id, name, email, token, rsvp_status, requested_status, party_size, responded_at")
+    .select("id, name, email, token, rsvp_status, requested_status, party_size, responded_at, household_id")
     .eq("id", guestId)
     .eq("event_id", event.id)
     .maybeSingle();
   if (!row || !isRequest(row.rsvp_status as string)) return { error: "That request wasn't found. It may have been answered already." };
-  const request = row as Pick<EventGuest, "id" | "name" | "email" | "token" | "rsvp_status" | "requested_status" | "party_size">;
+  const request = row as Pick<EventGuest, "id" | "name" | "email" | "token" | "rsvp_status" | "requested_status" | "party_size" | "household_id">;
 
-  const [guests, exchange] = await Promise.all([getEventGuests(event.id), getGiftExchange(event.id)]);
-  const status = approvedStatus({ capacity: event.capacity, guests, request });
-  const update: Record<string, unknown> = { rsvp_status: status, responded_at: new Date().toISOString() };
+  // A request is for everyone the person asked for: their family's requests too.
+  const [all, exchange] = await Promise.all([getEventGuests(event.id, { withRequests: true }), getGiftExchange(event.id)]);
+  const family = all.filter(
+    (g) => g.id === request.id || (request.household_id && g.household_id === request.household_id && isRequest(g.rsvp_status)),
+  );
+  const familyIds = new Set(family.map((g) => g.id));
+  const others = all.filter((g) => !familyIds.has(g.id) && !isRequest(g.rsvp_status));
+  const statuses = admitFamily({
+    capacity: event.capacity,
+    others,
+    people: family.map((g) => ({ status: g.requested_status === "maybe" ? "maybe" : "yes", current: null })),
+  });
+  const now = new Date().toISOString();
   // Everyone gives everyone: every guest who's coming takes part.
-  if (exchange && exchangeKind(exchange) === "everyone") update.in_exchange = true;
-  const { data: saved, error } = await supabaseAdmin
-    .from("event_guests")
-    .update(update)
-    .eq("id", request.id)
-    .in("rsvp_status", ["requested", "declined"])
-    .select("id");
-  if (error || !saved || saved.length === 0) return { error: "The request wasn't approved. Try again." };
-
-  if (request.email) {
-    const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
-    const guest = { name: request.name, email: request.email, token: request.token };
-    after(() => notifyJoinApproved({ allow, event, guest, status, partySize: request.party_size }));
+  const inExchange = exchange && exchangeKind(exchange) === "everyone" ? { in_exchange: true } : {};
+  for (const [i, guest] of family.entries()) {
+    await supabaseAdmin
+      .from("event_guests")
+      .update({ rsvp_status: statuses[i], responded_at: now, ...inExchange })
+      .eq("id", guest.id)
+      .in("rsvp_status", ["requested", "declined"]);
   }
+  const status = statuses[family.findIndex((g) => g.id === request.id)] as "yes" | "maybe" | "waitlist";
+
+  // Each person with an address hears it, a kid with none through their family.
+  const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+  const toTell = familyEmails(
+    family.map((g, i) => ({ ...g, rsvp_status: statuses[i] })),
+    family.map((g, i) => ({ ...g, rsvp_status: statuses[i] })),
+  );
+  after(async () => {
+    for (const email of toTell) {
+      const first = email.covers[0];
+      await notifyJoinApproved({
+        allow,
+        event,
+        guest: { name: email.greeting, email: email.email, token: email.token },
+        status: statuses[family.findIndex((g) => g.id === first.id)] as "yes" | "maybe" | "waitlist",
+        partySize: email.covers.length,
+      });
+    }
+  });
   revalidateEvent(event);
   return { error: null, status };
 }
 
 /**
- * A host turns down a request to join. The row stays as 'declined', so the
- * same email can't ask again and a host can still approve it later. Sends
- * the person a short email.
+ * A host turns down a request to join, with everyone it asked for. The rows
+ * stay as 'declined', so the same email can't ask again and a host can still
+ * approve it later. Sends the person a short email.
  */
 export async function declineJoinRequest(eventId: string, guestId: string): Promise<Result> {
   const access = await requireEventManager(eventId);
@@ -1553,10 +1626,18 @@ export async function declineJoinRequest(eventId: string, guestId: string): Prom
     .eq("id", guestId)
     .eq("event_id", event.id)
     .eq("rsvp_status", "requested")
-    .select("name, email");
+    .select("name, email, household_id");
   if (error) return { error: "The request wasn't declined. Try again." };
-  const declined = saved?.[0] as { name: string; email: string | null } | undefined;
+  const declined = saved?.[0] as { name: string; email: string | null; household_id: string | null } | undefined;
   if (!declined) return { error: "That request wasn't found. It may have been answered already." };
+  if (declined.household_id) {
+    await supabaseAdmin
+      .from("event_guests")
+      .update({ rsvp_status: "declined" })
+      .eq("event_id", event.id)
+      .eq("household_id", declined.household_id)
+      .eq("rsvp_status", "requested");
+  }
 
   // A cancelled event already says so on its page: no second email.
   if (declined.email && !event.cancelled_at) {
@@ -1697,38 +1778,39 @@ async function submitJoinRequest(
   event: EventDetails,
   input: RsvpInput,
   request: {
-    existingId: string | null;
-    partySize: number;
-    kidsCount: number;
-    party: PartyPerson[] | null;
+    existing: FamilyRow | null;
+    plan: FamilyPlan;
     note: string | null;
-    answers: RsvpAnswers;
     questions: ReturnType<typeof storedQuestions>;
   },
 ): Promise<Result<{ token: string; requested: true }>> {
-  if (input.status === "no") {
-    return { error: request.existingId ? "Your request is with the host. Get in touch with them to take it back." : "Choose an answer." };
+  const { existing, plan } = request;
+  const mine = plan.people.find((p) => p.id === (existing?.id ?? ""))!;
+  const others = plan.people.filter((p) => p !== mine);
+  if (mine.status === "no") {
+    return { error: existing ? "Your request is with the host. Get in touch with them to take it back." : "Choose an answer." };
   }
-  const answer = input.status;
-  const row = {
-    rsvp_status: "requested",
-    requested_status: answer,
-    party_size: request.partySize,
-    kids_count: request.kidsCount,
-    party: request.party && request.party.length > 0 ? partyToSave(request.party) : null,
-    rsvp_note: request.note,
-    answers: request.answers,
-    responded_at: new Date().toISOString(),
-  };
+  const now = new Date().toISOString();
+  // Everyone the request is for waits for a host, each with the answer they asked with.
+  const rowFor = (person: PlannedPerson) => ({
+    rsvp_status: person.status === "no" ? "no" : "requested",
+    requested_status: person.status === "no" ? null : person.status,
+    party_size: person.status === "no" ? 0 : 1,
+    kids_count: person.status !== "no" && person.kid ? 1 : 0,
+    is_kid: person.kid,
+    answers: person.answers,
+    responded_at: now,
+  });
+  const row = { ...rowFor(mine), rsvp_note: request.note };
 
-  let guest: { id: string; name: string; token: string };
-  if (request.existingId) {
+  let guest: { id: string; name: string; token: string; household_id: string | null };
+  if (existing) {
     const { data, error } = await supabaseAdmin
       .from("event_guests")
       .update(row)
-      .eq("id", request.existingId)
+      .eq("id", existing.id)
       .eq("rsvp_status", "requested")
-      .select("id, name, token")
+      .select("id, name, token, household_id")
       .maybeSingle();
     if (error || !data) return { error: "Your request wasn't saved. Try again." };
     guest = data;
@@ -1741,13 +1823,13 @@ async function submitJoinRequest(
       .from("event_guests")
       .select("id", { count: "exact", head: true })
       .eq("event_id", event.id);
-    if ((count ?? 0) >= MAX_GUESTS_PER_EVENT) {
+    if ((count ?? 0) + others.length >= MAX_GUESTS_PER_EVENT) {
       return { error: "This guest list is full. Get in touch with the host." };
     }
     const { data, error } = await supabaseAdmin
       .from("event_guests")
       .insert({ ...row, event_id: event.id, name, email, token: generateGuestToken(), added_by_guest: true })
-      .select("id, name, token")
+      .select("id, name, token, household_id")
       .single();
     if (error?.code === "23505") {
       return {
@@ -1759,8 +1841,38 @@ async function submitJoinRequest(
     guest = data;
   }
 
+  // The people the request brings, as part of the guest's family.
+  const householdId = guest.household_id ?? guest.id;
+  for (const person of others.filter((o) => o.id)) {
+    await supabaseAdmin
+      .from("event_guests")
+      .update({ ...rowFor(person), name: person.name, unnamed: person.unnamed, ...(person.email !== undefined ? { email: person.email } : {}) })
+      .eq("id", person.id!)
+      .eq("event_id", event.id)
+      .eq("rsvp_status", "requested");
+  }
+  const newPeople = others.filter((o) => !o.id);
+  if (newPeople.length > 0) {
+    await insertFamilyPeople(
+      event.id,
+      newPeople.map((person) => ({ ...rowFor(person), household_id: householdId, name: person.name, unnamed: person.unnamed, email: person.email ?? null })),
+    );
+  }
+  if (plan.removeIds.length > 0) {
+    await supabaseAdmin
+      .from("event_guests")
+      .delete()
+      .eq("event_id", event.id)
+      .in("id", plan.removeIds)
+      .eq("rsvp_status", "requested");
+  }
+  if (!guest.household_id && others.length > 0) {
+    await supabaseAdmin.from("event_guests").update({ household_id: householdId }).eq("id", guest.id);
+  }
+
   // Only a new request tells the hosts. Changing one that's waiting doesn't.
-  if (!request.existingId) {
+  const coming = plan.people.filter((p) => p.status !== "no").length;
+  if (!existing) {
     after(async () => {
       const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
       const hostIds = await eventHostIds(event);
@@ -1772,7 +1884,7 @@ async function submitJoinRequest(
       await Promise.all([
         sendPush(hostIds, {
           title: joinRequestHeadline(event, guest.name),
-          body: request.partySize > 1 && !hidesAddressUntilSignup(event.event_type) ? `${request.partySize} people` : undefined,
+          body: coming > 1 && !hidesAddressUntilSignup(event.event_type) ? `${coming} people` : undefined,
           path: `/events/${event.id}`,
         }, "join_request"),
         notifyHostsOfJoinRequest({
@@ -1780,11 +1892,16 @@ async function submitJoinRequest(
           event,
           hostIds,
           guestName: guest.name,
-          answer,
-          partySize: request.partySize,
+          answer: mine.status as "yes" | "maybe",
+          partySize: coming,
           note: request.note,
           waiting: waiting ?? 1,
-          answers: answerLines(request.questions, request.answers, guest.name, [], request.party ? partyNames(request.party) : null),
+          answers: plan.people.flatMap((person) =>
+            answerLines(request.questions, person.answers).map((line) => ({
+              ...line,
+              label: plan.people.length > 1 ? `${person.name}: ${line.label}` : line.label,
+            })),
+          ),
         }),
       ]);
     });
@@ -1836,13 +1953,10 @@ export async function removeEventGuest(eventId: string, guestId: string): Promis
 // ── Sending ──────────────────────────────────────────────────
 
 /**
- * "Combine into one invitation": makes one family out of guests the host
- * picked (planCombine in src/lib/households.ts). The family keeps one guest's
- * row, with its link, answer and tags, and gets the others' tags and people.
- * The others are removed, so a link one of them was sent stops working; the
- * page says so before the host confirms. Everyone's address comes along: a
- * removed guest's becomes their person's own (src/lib/family-emails.ts).
- * Sends nothing.
+ * "Make a family": puts guests the host picked in one family
+ * (planCombine in src/lib/households.ts), so any of them can answer for all
+ * of them. Each keeps their own link, answer, address and tags. A guest
+ * already in a family brings it along. Sends nothing.
  */
 export async function combineGuests(eventId: string, guestIds: string[]): Promise<Result<{ guestId: string }>> {
   const access = await requireEventManager(eventId);
@@ -1850,65 +1964,23 @@ export async function combineGuests(eventId: string, guestIds: string[]): Promis
   const ids = [...new Set((Array.isArray(guestIds) ? guestIds : []).filter((id) => isUuid(id)))];
   if (ids.length < 2) return { error: "Pick two or more guests to combine." };
 
-  const { data } = await supabaseAdmin
-    .from("event_guests")
-    .select("id, name, email, rsvp_status, invited_at, in_exchange, members, created_at")
-    .eq("event_id", eventId)
-    .in("id", ids)
-    .order("created_at");
-  const guests = (data || []) as (Pick<EventGuest, "id" | "name" | "email" | "rsvp_status" | "invited_at" | "in_exchange" | "members">)[];
-  if (guests.length !== ids.length) return { error: "Some of those guests were removed. Reload the page and try again." };
-  const familyRows = rowsByGuest(await getFamilyEmailRows(eventId, ids));
-  const plan = planCombine(
-    guests.map((g) => ({
-      ...g,
-      memberEmails: Object.fromEntries((familyRows.get(g.id) ?? []).map((row) => [row.member_id, row.email])),
-    })),
-  );
+  const all = await getEventGuests(eventId, { withRequests: true });
+  const picked = all.filter((g) => ids.includes(g.id));
+  if (picked.length !== ids.length) return { error: "Some of those guests were removed. Reload the page and try again." };
+  const plan = planCombine(picked, all);
   if (plan.error !== null) return { error: plan.error };
 
-  // The others' tags move to the family before their rows go.
-  const { data: tagRows } = await supabaseAdmin
-    .from("event_guest_tags")
-    .select("tag_id")
-    .eq("event_id", eventId)
-    .in("guest_id", plan.removeIds);
-  const moved = [...new Set((tagRows || []).map((row) => row.tag_id as string))];
-  if (moved.length > 0) {
-    await supabaseAdmin
-      .from("event_guest_tags")
-      .upsert(
-        moved.map((tagId) => ({ guest_id: plan.keepId, tag_id: tagId, event_id: eventId })),
-        { onConflict: "guest_id,tag_id", ignoreDuplicates: true },
-      );
-  }
-
-  const { error: removeError } = await supabaseAdmin
+  const { error } = await supabaseAdmin
     .from("event_guests")
-    .delete()
+    .update({ household_id: plan.householdId })
     .eq("event_id", eventId)
-    .in("id", plan.removeIds);
-  if (removeError) return { error: "The guests weren't combined. Try again." };
-
-  const kept = guests.find((g) => g.id === plan.keepId)!;
-  const saveFamily = async (): Promise<{ error: string | null }> => {
-    const { error } = await supabaseAdmin
-      .from("event_guests")
-      .update({
-        name: plan.name,
-        members: membersToStore(plan.members),
-        // An address that came from a removed guest hasn't been sent anything yet.
-        ...(plan.email !== kept.email ? { email: plan.email, email_delivered_at: null, email_bounced_at: null, email_opened_at: null } : {}),
-      })
-      .eq("id", plan.keepId)
-      .eq("event_id", eventId);
-    if (error) console.error("[events] Failed to save a combined family:", error);
-    return { error: error ? "The guests weren't combined. Try again." : null };
-  };
-  const { error } = await saveFamilyEmails(eventId, plan.keepId, plan.members, saveFamily);
-  if (error) return { error };
+    .in("id", plan.ids);
+  if (error) {
+    console.error("[events] Failed to combine guests:", error);
+    return { error: "The guests weren't combined. Try again." };
+  }
   revalidateEvent(access.event);
-  return { error: null, guestId: plan.keepId };
+  return { error: null, guestId: picked[0].id };
 }
 
 async function hostNameFor(event: EventDetails, userId: string): Promise<string> {
@@ -1937,7 +2009,7 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
   const picked = guests.filter((g) =>
     chosen ? chosen.has(g.id) : !g.invited_at && !g.invite_method && g.rsvp_status === "pending",
   );
-  const audience = sendAudience("invitation", picked);
+  const audience = sendAudience("invitation", picked, Date.now(), guests);
   if (audience.send.length === 0) {
     const stopped = audience.skipped.stopped;
     return {
@@ -1999,6 +2071,9 @@ export async function sendEventReminders(
 
 // ── RSVPs from guests ────────────────────────────────────────
 
+/** One person on a family's RSVP, with their own gift exchange choice. */
+export type FamilyEntryInput = FamilyEntry & { exchange?: RsvpInput["exchange"] };
+
 export interface RsvpInput {
   slug: string;
   /** The guest's personal token, from their invitation link. */
@@ -2006,28 +2081,27 @@ export interface RsvpInput {
   /** Name and email, for someone RSVPing from the event link without a token. */
   name?: string;
   email?: string;
+  /**
+   * The answer of the guest whose link it is. With `family`, it's their
+   * entry's answer, and the server reads that.
+   */
   status: "yes" | "no" | "maybe";
-  partySize: number;
-  /** Of partySize, how many are kids. Read only when the event asks. */
+  /**
+   * One answer for each person in the guest's family, the guest first
+   * (src/lib/family-rsvp.ts). The guest's entry has their own id, or "" for
+   * someone new from the event link. People being added have no id. Anyone
+   * in the family left out keeps their answer, except people the family
+   * added, who are taken off. Older app builds leave it out and send
+   * `going`, `people` or `partySize` instead.
+   */
+  family?: FamilyEntryInput[];
+  /** Older app builds: how many people are coming. */
+  partySize?: number;
+  /** Older app builds: of partySize, how many are kids. */
   kidsCount?: number;
-  /**
-   * For a family's invitation: the ids of its people who are going
-   * (src/lib/households.ts). partySize then counts them plus any others they
-   * bring, and kidsCount the kids among the others. Older app builds leave it
-   * out and send only partySize.
-   */
+  /** Older app builds: for a family, the ids of its people who are going. */
   going?: string[];
-  /**
-   * The people the guest brings, by name, after the guest themselves or the
-   * family's people going (src/lib/rsvp-party.ts). When sent, it sets the
-   * party size and the kids. Older app builds leave it out and send only
-   * partySize and kidsCount.
-   *
-   * Each person can have their own `email`, which then gets a copy of every
-   * email the guest gets (src/lib/rsvp-party.ts). Send "" for none. App
-   * builds from before addresses send no `email` at all, which keeps the
-   * saved ones.
-   */
+  /** Older app builds: the people the guest brings, by name. */
   people?: { name: string; kid?: boolean; email?: string }[];
   /** A private note to the hosts. */
   note?: string;
@@ -2050,7 +2124,11 @@ export interface RsvpInput {
    * guest's sign-ups as they are.
    */
   signups?: { itemId: string; note?: string }[];
-  /** Answers to the event's RSVP questions, by question id (src/lib/rsvp-questions.ts). */
+  /**
+   * Answers to the event's RSVP questions asked once, by question id
+   * (src/lib/rsvp-questions.ts). Older app builds send everyone's answers
+   * here, with a list for each question asked for each person.
+   */
   answers?: RsvpAnswers;
 }
 
@@ -2179,6 +2257,126 @@ async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, guestEm
   revalidatePath(`/dashboard/registry/${registry.id}`);
 }
 
+/** A family's people as the RSVP reads them. */
+const FAMILY_COLUMNS =
+  "id, name, email, token, unnamed, is_kid, rsvp_status, added_by_guest, household_id, max_party_size, in_exchange, wishlist_url, gift_ideas, shipping_address, invited_at, responded_at, answers";
+
+type FamilyRow = Pick<
+  EventGuest,
+  | "id"
+  | "name"
+  | "email"
+  | "token"
+  | "unnamed"
+  | "is_kid"
+  | "rsvp_status"
+  | "added_by_guest"
+  | "household_id"
+  | "max_party_size"
+  | "in_exchange"
+  | "wishlist_url"
+  | "gift_ideas"
+  | "shipping_address"
+  | "invited_at"
+  | "responded_at"
+  | "answers"
+>;
+
+/** Everyone in a guest's family, them first. */
+async function familyRows(eventId: string, guest: FamilyRow): Promise<FamilyRow[]> {
+  if (!guest.household_id) return [guest];
+  const { data } = await supabaseAdmin
+    .from("event_guests")
+    .select(FAMILY_COLUMNS)
+    .eq("event_id", eventId)
+    .eq("household_id", guest.household_id)
+    .order("created_at");
+  const rows = (data || []) as FamilyRow[];
+  return [guest, ...rows.filter((r) => r.id !== guest.id)];
+}
+
+type ExchangeChoice = NonNullable<RsvpInput["exchange"]>;
+
+/**
+ * What one person's RSVP saves about the gift exchange: whether they're in
+ * it, with their wishlist, gift ideas and (when gifts are mailed) shipping
+ * address. Empty when the event has no exchange or the RSVP didn't say.
+ */
+async function exchangeFields(
+  exchange: GiftExchange | null,
+  status: "yes" | "no" | "maybe",
+  given: ExchangeChoice | undefined,
+  existing: Pick<EventGuest, "in_exchange"> | null,
+): Promise<{ fields: Record<string, unknown> } | { error: string }> {
+  if (!exchange || !given) return { fields: {} };
+  const fields: Record<string, unknown> = {};
+  // Everyone gives everyone: every guest who's coming takes part, with no
+  // draw to close it. A draw: guests choose, until names are drawn.
+  const everyone = exchangeKind(exchange) === "everyone";
+  const wantsIn = everyone ? status !== "no" : exchange.mailed ? status === "yes" : given.join && status !== "no";
+  const inExchange = !everyone && exchange.drawn_at ? Boolean(existing?.in_exchange) : wantsIn;
+  if (everyone || !exchange.drawn_at) fields.in_exchange = inExchange;
+  // A wishlist here is a Regibee list, added after the RSVP, so it takes
+  // an account. A Secret Santa's can still be any link.
+  if (everyone && (given.wishlistUrl?.trim() || given.giftIdeas?.trim())) return { error: ACCOUNT_FOR_WISH_LIST };
+  // When everyone gives everyone, guests add their wishlist after they
+  // RSVP (saveEventWishlist), so an RSVP without one keeps what's saved.
+  if (inExchange && (!everyone || given.wishlistUrl !== undefined)) {
+    const wishlist = readWishlistUrl(given.wishlistUrl);
+    if ("error" in wishlist) return { error: wishlist.error };
+    fields.wishlist_url = wishlist.url;
+    fields.wishlist_registry_id = await wishlistRegistryId(wishlist.url);
+  }
+  if (inExchange && (!everyone || given.giftIdeas !== undefined)) {
+    fields.gift_ideas = given.giftIdeas?.trim().slice(0, 1000) || null;
+  }
+  // Everyone gives everyone, with mailed gifts: the address comes with the
+  // RSVP. Older app builds don't send one, so a missing one keeps what's saved.
+  if (inExchange && everyone && exchange.mailed && given.shippingAddress !== undefined) {
+    const address = given.shippingAddress.trim().slice(0, 300) || null;
+    if (!address) return { error: "Add a shipping address, so the others can mail your gifts." };
+    fields.shipping_address = address;
+  }
+  if (inExchange && !everyone) {
+    const address = given.shippingAddress?.trim().slice(0, 300) || null;
+    if (exchange.mailed && !address) return { error: "Add a shipping address, so your Secret Santa can mail your gift." };
+    fields.shipping_address = exchange.mailed ? address : null;
+  }
+  return { fields };
+}
+
+/**
+ * Adds people a family's RSVP added, in their family. An address another
+ * guest on the event already has is dropped without a word, so a guest
+ * can't find out who else is invited.
+ */
+async function insertFamilyPeople(
+  eventId: string,
+  rows: Record<string, unknown>[],
+): Promise<{ id: string; name: string; email: string | null; token: string }[]> {
+  const added: { id: string; name: string; email: string | null; token: string }[] = [];
+  for (const row of rows) {
+    let { data, error } = await supabaseAdmin
+      .from("event_guests")
+      .insert({ ...row, event_id: eventId, token: generateGuestToken(), added_by_guest: true })
+      .select("id, name, email, token")
+      .single();
+    if (error?.code === "23505" && row.email) {
+      ({ data, error } = await supabaseAdmin
+        .from("event_guests")
+        .insert({ ...row, email: null, event_id: eventId, token: generateGuestToken(), added_by_guest: true })
+        .select("id, name, email, token")
+        .single());
+    }
+    if (error || !data) {
+      console.error("[events] Failed to add someone to a family:", error);
+      continue;
+    }
+    added.push(data);
+  }
+  return added;
+}
+
 /**
  * A guest's RSVP. Needs no account: a guest with a personal link is found by
  * its token, and anyone else can add themselves when the host left open RSVPs
@@ -2186,7 +2384,13 @@ async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, guestEm
  * event set to "Ask to join", someone on the plain link sends a request
  * instead (submitJoinRequest), and `requested` says so.
  *
- * With a gift exchange, the RSVP also says whether the guest is in it, with
+ * Anyone in a family answers for all of them (src/lib/family-rsvp.ts): the
+ * form sends `family`, one answer for each person, and can add people to the
+ * family or take off people the family added. Each person is their own guest,
+ * with their own answer and answers to the questions. Older app builds send
+ * one answer with `going`, `people` or `partySize`, which legacyEntries reads.
+ *
+ * With a gift exchange, the RSVP also says whether each person is in it, with
  * their wishlist, gift ideas and (when gifts are mailed) shipping address.
  * Once names are drawn, nobody joins or leaves from here; the host handles
  * that. Guests can still update their wishlist and address.
@@ -2194,8 +2398,6 @@ async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, guestEm
 export async function submitRsvp(
   input: RsvpInput,
 ): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean }>> {
-  if (!["yes", "no", "maybe"].includes(input.status)) return { error: "Choose an answer." };
-
   const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
   if (!eventRow) return { error: "This event wasn't found." };
   const event = eventRow as EventDetails;
@@ -2209,77 +2411,85 @@ export async function submitRsvp(
   const [exchange, sheet] = await Promise.all([getGiftExchange(event.id), getSignupSheet(event.id)]);
   // A meal train has no get-together either: "yes" means "I can help".
   const mealTrain = hidesAddressUntilSignup(event.event_type);
+  // A mailed exchange has no get-together: nobody brings anyone.
+  const noParty = Boolean(exchange?.mailed) || mealTrain;
 
-  // The guest as they are now, for their party limit and the exchange rules below.
-  let existing: Pick<
-    EventGuest,
-    "id" | "email" | "in_exchange" | "wishlist_url" | "gift_ideas" | "rsvp_status" | "max_party_size" | "members"
-  > | null = null;
+  // The guest as they are now, and their family.
+  let existing: FamilyRow | null = null;
   if (input.token) {
+    await splitEventFamilies(event.id);
     const { data } = await supabaseAdmin
       .from("event_guests")
-      .select("id, email, in_exchange, wishlist_url, gift_ideas, rsvp_status, max_party_size, members")
+      .select(FAMILY_COLUMNS)
       .eq("event_id", event.id)
       .eq("token", input.token)
       .maybeSingle();
     if (!data) return { error: "This RSVP link no longer works. Ask the host for a new one." };
-    existing = data;
+    existing = data as FamilyRow;
   }
+  if (existing?.rsvp_status === "declined") return { error: "The host couldn't add you to this event." };
+  const family = existing ? await familyRows(event.id, existing) : [];
+  // Someone new from the plain link stands in as themselves until they're saved.
+  const newName = input.name?.trim().slice(0, 100) ?? "";
+  const owner: FamilyRow =
+    existing ??
+    ({
+      id: "",
+      name: newName || "You",
+      email: null,
+      token: "",
+      unnamed: false,
+      is_kid: false,
+      rsvp_status: "pending",
+      added_by_guest: true,
+      household_id: null,
+      max_party_size: null,
+      in_exchange: false,
+      wishlist_url: null,
+      gift_ideas: null,
+      shipping_address: null,
+      invited_at: null,
+      responded_at: null,
+    } as FamilyRow);
+  const people = existing ? family : [owner];
 
-  // A mailed exchange has no get-together: "yes" means "I'm in", for one person.
-  // A host can give one guest a limit of their own (partyLimitFor), and a
-  // family can answer for its people (householdLimit).
-  const noParty = Boolean(exchange?.mailed) || mealTrain;
-  const savedMembers = noParty ? [] : storedMembers(existing?.members);
-  const household = isHousehold(savedMembers);
-  const limit = householdLimit(event.max_party_size, existing?.max_party_size, household ? savedMembers.length : 0);
-  let partySize =
-    input.status === "no"
-      ? 0
-      : noParty
-        ? 1
-        : Math.min(Math.max(Math.round(Number(input.partySize)) || 1, 1), limit);
-  let kidsCount =
-    event.ask_kids && input.status !== "no"
-      ? Math.min(Math.max(Math.round(Number(input.kidsCount)) || 0, 0), partySize)
-      : 0;
-  // A family picks who's coming. The people picked, plus any others the host
-  // lets them bring, make the party, and the kids among them count as kids.
-  let members: HouseholdMember[] | null = null;
-  if (household) {
-    const ids = Array.isArray(input.going) ? input.going.filter((id): id is string => typeof id === "string") : null;
-    members = withGoing(savedMembers, ids, input.status);
-    if (input.status !== "no" && ids) {
-      const going = goingMembers(members);
-      if (going.length === 0) return { error: "Pick who's coming, or choose Can't go." };
-      const extras = Math.min(Math.max(partySize - going.length, 0), extraSpots(limit, savedMembers.length));
-      const extraKids = event.ask_kids ? Math.max((Math.round(Number(input.kidsCount)) || 0) - going.filter((m) => m.kid).length, 0) : 0;
-      const party = householdParty(members, extras, extraKids);
-      partySize = party.partySize;
-      kidsCount = party.kidsCount;
-    }
-  }
-  // The people brought, by name. They set the party size and the kids: the
-  // guest or the family's people going come first, then these.
-  let party: PartyPerson[] | null = null;
-  if (input.status !== "no" && !noParty && input.people !== undefined) {
-    const base = members && input.going ? goingMembers(members).length : 1;
-    const room = household ? extraSpots(limit, savedMembers.length) : limit - 1;
-    party = cleanParty(input.people, Math.max(room, 0)) ?? [];
-    partySize = base + party.length;
-    const baseKids = members && input.going ? goingMembers(members).filter((m) => m.kid).length : 0;
-    // A family's own kids always count. The people added are kids only when the event asks.
-    kidsCount = Math.min(baseKids + (event.ask_kids ? partyKids(party) : 0), partySize);
-    // Their own addresses get copies of the guest's emails, so they need the
-    // guest's own address to follow (src/lib/family-emails.ts).
-    const own = existing ? existing.email : (input.email?.trim().toLowerCase() ?? null);
-    const problem = own ? partyEmailProblem(party, own, base) : null;
-    if (problem) return { error: problem };
-  }
-  // App builds from before addresses send names only: the saved addresses stay.
-  const keepPartyEmails =
-    Array.isArray(input.people) && input.people.every((p) => !p || typeof p !== "object" || !("email" in p));
-  const named = members && input.going ? goingMembers(members).map((m) => m.name) : [];
+  // Each person's answer, the new way or an older build's.
+  const questions = storedQuestions(event.rsvp_questions);
+  const sent = Array.isArray(input.family)
+    ? input.family.map((e) => (e && typeof e === "object" && e.id === null ? { ...e, id: undefined } : e))
+    : null;
+  if (!sent && !["yes", "no", "maybe"].includes(input.status)) return { error: "Choose an answer." };
+  const entries: FamilyEntry[] = sent
+    ? sent.map((e) => (e?.id === "" ? { ...e, id: owner.id } : e)) as FamilyEntry[]
+    : legacyEntries({
+        owner,
+        family: people,
+        status: input.status,
+        going: input.going,
+        people: input.people,
+        partySize: input.partySize,
+        kidsCount: input.kidsCount,
+        answers: input.answers,
+        questions,
+      });
+  const plan = planFamilyRsvp({
+    owner,
+    family: people,
+    entries,
+    answers: input.answers,
+    questions,
+    eventLimit: event.max_party_size,
+    askKids: Boolean(event.ask_kids),
+    noParty,
+  });
+  if ("error" in plan) return { error: plan.error };
+  const mine = plan.people.find((p) => p.id === owner.id)!;
+  const status = mine.status;
+  const others = plan.people.filter((p) => p !== mine);
+  const exchangeOf = (entry: FamilyEntry | undefined) => (entry as FamilyEntryInput | undefined)?.exchange;
+  const entryFor = (person: (typeof plan.people)[number]) =>
+    person.id ? entries.find((e) => e.id === person.id) : entries.filter((e) => e.id === undefined)[others.filter((o) => !o.id).indexOf(person)];
+
   const note = input.note?.trim().slice(0, 1000) || null;
   // The public message is checked before anything is saved, and posted after.
   let publicMessage: string | null = null;
@@ -2288,120 +2498,67 @@ export async function submitRsvp(
     if ("error" in cleaned) return { error: cleaned.error };
     publicMessage = event.allow_comments && !event.cancelled_at ? cleaned.body : null;
   }
-  // Someone who can't come answers no questions. Everyone else answers the
-  // host's, with a meal for each person coming and a name for each plus-one.
-  const questions = storedQuestions(event.rsvp_questions);
-  let answers: RsvpAnswers = {};
-  if (input.status !== "no" && questions.length > 0) {
-    // An event that asks for plus-ones' names gets them from the party, so
-    // older app builds showing the names question still see them.
-    const namesQuestion = questions.find(isNamesQuestion);
-    const given =
-      party && namesQuestion ? { ...(input.answers ?? {}), [namesQuestion.id]: partyNames(party) } : input.answers;
-    const read = readAnswers(questions, given, partySize, named);
-    if ("error" in read) return { error: read.error };
-    answers = read.answers;
-  }
-  const response: Record<string, unknown> = {
-    rsvp_status: input.status,
-    party_size: partySize,
-    kids_count: kidsCount,
-    rsvp_note: note,
-    answers,
-    responded_at: new Date().toISOString(),
-    ...(members ? { members } : {}),
-    // Saying no, or an older app build's totals, leaves no names to keep.
-    // Addresses never go in this column (savePartyEmails keeps them).
-    party: party && party.length > 0 ? partyToSave(party) : null,
-  };
 
   // "Ask to join": someone on the plain link asks, and a host approves them.
   // A guest with their own link isn't affected, unless that link is their
   // request's.
-  if (existing?.rsvp_status === "declined") return { error: "The host couldn't add you to this event." };
   if (existing ? existing.rsvp_status === "requested" : joinMode(event) === "ask") {
     if (!existing && exchange?.drawn_at && exchange.mailed) {
       return { error: "Names for the gift exchange have been drawn, so it's closed to new people. Ask the host." };
     }
-    return submitJoinRequest(event, input, {
-      existingId: existing?.id ?? null,
-      partySize,
-      kidsCount,
-      party,
-      note,
-      answers,
-      questions,
-    });
+    return submitJoinRequest(event, input, { existing, plan, note, questions });
   }
 
-  // With a limit on how many come, a "yes" that doesn't fit waits for a spot
-  // (src/lib/event-rsvp-rules.ts). Someone already waiting keeps their place
-  // in line when they answer again.
-  if (event.capacity && input.status === "yes") {
-    const admitted = admitRsvp({
-      capacity: event.capacity,
-      guests: await getEventGuests(event.id),
-      guestId: existing?.id ?? null,
-      status: input.status,
-      partySize,
-    });
-    if ("error" in admitted) return { error: admitted.error };
-    response.rsvp_status = admitted.status;
-    if (admitted.status === "waitlist" && existing?.rsvp_status === "waitlist") delete response.responded_at;
-  }
-  const savedStatus = response.rsvp_status as "yes" | "no" | "maybe" | "waitlist";
+  // With a limit on how many come, a family's "yes" answers fit together or
+  // wait together (src/lib/event-rsvp-rules.ts). Someone already waiting
+  // keeps their place in line when they answer again.
+  const familyIds = new Set(people.map((p) => p.id).filter(Boolean));
+  const statuses = event.capacity
+    ? admitFamily({
+        capacity: event.capacity,
+        others: (await getEventGuests(event.id)).filter((g) => !familyIds.has(g.id)),
+        people: plan.people.map((p) => ({ status: p.status, current: people.find((r) => r.id === p.id)?.rsvp_status ?? null })),
+      })
+    : plan.people.map((p) => p.status);
+  const savedStatusOf = (person: (typeof plan.people)[number]) => statuses[plan.people.indexOf(person)];
+  const savedStatus = savedStatusOf(mine);
   const waitlisted = savedStatus === "waitlist";
 
-  // Sign-ups are checked before anything is saved. A guest who sent none
-  // keeps theirs, unless they can't go.
+  // Sign-ups are the RSVP's, on the guest whose link it is. They're checked
+  // before anything is saved. A guest who sent none keeps theirs, unless they
+  // can't go.
   const signups =
-    sheet && (input.signups !== undefined || input.status === "no")
-      ? readSignups(input, sheet, existing?.id ?? null, event.event_type)
+    sheet && (input.signups !== undefined || status === "no")
+      ? readSignups({ ...input, status }, sheet, existing?.id ?? null, event.event_type)
       : null;
   if (signups && "error" in signups) return { error: signups.error };
 
-  if (exchange && input.exchange) {
-    // Everyone gives everyone: every guest who's coming takes part, with no
-    // draw to close it. A draw: guests choose, until names are drawn.
-    const everyone = exchangeKind(exchange) === "everyone";
-    const wantsIn = everyone
-      ? input.status !== "no"
-      : exchange.mailed
-        ? input.status === "yes"
-        : input.exchange.join && input.status !== "no";
-    const inExchange = !everyone && exchange.drawn_at ? Boolean(existing?.in_exchange) : wantsIn;
-    if (everyone || !exchange.drawn_at) response.in_exchange = inExchange;
-    // A wishlist here is a Regibee list, added after the RSVP, so it takes
-    // an account. A Secret Santa's can still be any link.
-    if (everyone && (input.exchange.wishlistUrl?.trim() || input.exchange.giftIdeas?.trim())) {
-      return { error: ACCOUNT_FOR_WISH_LIST };
-    }
-    // When everyone gives everyone, guests add their wishlist after they
-    // RSVP (saveEventWishlist), so an RSVP without one keeps what's saved.
-    if (inExchange && (!everyone || input.exchange.wishlistUrl !== undefined)) {
-      const wishlist = readWishlistUrl(input.exchange.wishlistUrl);
-      if ("error" in wishlist) return { error: wishlist.error };
-      response.wishlist_url = wishlist.url;
-      response.wishlist_registry_id = await wishlistRegistryId(wishlist.url);
-    }
-    if (inExchange && (!everyone || input.exchange.giftIdeas !== undefined)) {
-      response.gift_ideas = input.exchange.giftIdeas?.trim().slice(0, 1000) || null;
-    }
-    // Everyone gives everyone, with mailed gifts: the address comes with the
-    // RSVP. Older app builds don't send one, so a missing one keeps what's saved.
-    if (inExchange && everyone && exchange.mailed && input.exchange.shippingAddress !== undefined) {
-      const address = input.exchange.shippingAddress.trim().slice(0, 300) || null;
-      if (!address) return { error: "Add a shipping address, so the others can mail your gifts." };
-      response.shipping_address = address;
-    }
-    if (inExchange && !everyone) {
-      const address = input.exchange.shippingAddress?.trim().slice(0, 300) || null;
-      if (exchange.mailed && !address) {
-        return { error: "Add a shipping address, so your Secret Santa can mail your gift." };
-      }
-      response.shipping_address = exchange.mailed ? address : null;
-    }
+  // The gift exchange, for each person. The guest whose link it is may send
+  // it the older way, as `exchange`.
+  const exchangeByPerson = new Map<(typeof plan.people)[number], Record<string, unknown>>();
+  for (const person of plan.people) {
+    const given = exchangeOf(entryFor(person)) ?? (person === mine ? input.exchange : undefined);
+    const saved = people.find((r) => r.id === person.id) ?? null;
+    const read = await exchangeFields(exchange, person.status, given, saved);
+    if ("error" in read) return { error: plan.people.length > 1 ? `${read.error} (${person.name})` : read.error };
+    exchangeByPerson.set(person, read.fields);
   }
+
+  const now = new Date().toISOString();
+  const rowFor = (person: (typeof plan.people)[number]): Record<string, unknown> => {
+    const saved = savedStatusOf(person);
+    const before = people.find((r) => r.id === person.id);
+    return {
+      rsvp_status: saved,
+      party_size: saved === "no" ? 0 : 1,
+      kids_count: saved !== "no" && person.kid ? 1 : 0,
+      is_kid: person.kid,
+      answers: person.answers,
+      // Someone already waiting keeps their place in line.
+      ...(saved === "waitlist" && before?.rsvp_status === "waitlist" ? {} : { responded_at: now }),
+      ...exchangeByPerson.get(person),
+    };
+  };
 
   // Everything else is checked. A guest with a link takes their spots before
   // their answer is saved, so a row that filled up meanwhile stops the whole
@@ -2411,23 +2568,15 @@ export async function submitRsvp(
     if (problem) return { error: problem };
   }
 
-  let guest: {
-    id: string;
-    name: string;
-    email: string | null;
-    token: string;
-    in_exchange: boolean;
-    wishlist_url: string | null;
-    gift_ideas: string | null;
-  };
+  let guest: { id: string; name: string; email: string | null; token: string; in_exchange: boolean; wishlist_url: string | null; gift_ideas: string | null };
   let newGuest = false;
+  const response: Record<string, unknown> = { ...rowFor(mine), rsvp_note: note };
 
-  if (input.token) {
+  if (existing) {
     const { data, error } = await supabaseAdmin
       .from("event_guests")
       .update(response)
-      .eq("event_id", event.id)
-      .eq("token", input.token)
+      .eq("id", existing.id)
       .select("id, name, email, token, in_exchange, wishlist_url, gift_ideas")
       .maybeSingle();
     if (error || !data) return { error: "This RSVP link no longer works. Ask the host for a new one." };
@@ -2440,22 +2589,21 @@ export async function submitRsvp(
     if (exchange?.drawn_at && exchange.mailed) {
       return { error: "Names for the gift exchange have been drawn, so it's closed to new people. Ask the host." };
     }
-    const name = input.name?.trim().slice(0, 100) ?? "";
     const email = input.email?.trim().toLowerCase() ?? "";
-    if (!name) return { error: "Add your name." };
+    if (!newName) return { error: "Add your name." };
     if (!isEmail(email)) return { error: "Add your email address, so the host can reach you." };
 
     const { count } = await supabaseAdmin
       .from("event_guests")
       .select("id", { count: "exact", head: true })
       .eq("event_id", event.id);
-    if ((count ?? 0) >= MAX_GUESTS_PER_EVENT) {
+    if ((count ?? 0) + others.length >= MAX_GUESTS_PER_EVENT) {
       return { error: "This guest list is full. Get in touch with the host." };
     }
 
     const { data, error } = await supabaseAdmin
       .from("event_guests")
-      .insert({ ...response, event_id: event.id, name, email, token: generateGuestToken(), added_by_guest: true })
+      .insert({ ...response, event_id: event.id, name: newName, email, token: generateGuestToken(), added_by_guest: true })
       .select("id, name, email, token, in_exchange, wishlist_url, gift_ideas")
       .single();
     if (error?.code === "23505") {
@@ -2478,15 +2626,56 @@ export async function submitRsvp(
     newGuest = true;
   }
 
-  // The people brought with their own address get copies of the guest's
-  // emails, starting with the confirmation below (src/lib/rsvp-party.ts).
-  await savePartyEmails({
-    eventId: event.id,
-    guestId: guest.id,
-    guestEmail: guest.email,
-    party: party ?? [],
-    keep: keepPartyEmails && Boolean(party),
-  });
+  // The rest of the family: each person's own answer, the people added and
+  // the people taken off (src/lib/family-rsvp.ts).
+  const householdId = existing?.household_id ?? guest.id;
+  const total = people.length - plan.removeIds.length + others.filter((o) => !o.id).length;
+  const limit = familyLimit(event.max_party_size, owner.max_party_size, people.length);
+  const familyColumns = total >= 2 ? { household_id: householdId, max_party_size: limit > total ? limit : null } : {};
+  for (const person of others.filter((o) => o.id)) {
+    const editable = people.find((r) => r.id === person.id)?.added_by_guest;
+    const { error } = await supabaseAdmin
+      .from("event_guests")
+      .update({
+        ...rowFor(person),
+        ...familyColumns,
+        ...(editable ? { name: person.name, unnamed: person.unnamed } : {}),
+        ...(editable && person.email !== undefined ? { email: person.email } : {}),
+      })
+      .eq("id", person.id!)
+      .eq("event_id", event.id);
+    // An address another guest has already is dropped: see insertFamilyPeople.
+    if (error?.code === "23505" && editable) {
+      await supabaseAdmin
+        .from("event_guests")
+        .update({ ...rowFor(person), ...familyColumns, name: person.name, unnamed: person.unnamed })
+        .eq("id", person.id!);
+    } else if (error) {
+      console.error("[events] Failed to save a family member's RSVP:", error);
+    }
+  }
+  const added = await insertFamilyPeople(
+    event.id,
+    others
+      .filter((o) => !o.id)
+      .map((person) => ({
+        ...rowFor(person),
+        ...familyColumns,
+        household_id: householdId,
+        name: person.name,
+        unnamed: person.unnamed,
+        email: person.email ?? null,
+        // They came with the family's invitation.
+        invited_at: existing?.invited_at ?? null,
+      })),
+  );
+  if (plan.removeIds.length > 0) {
+    await supabaseAdmin.from("event_guests").delete().eq("event_id", event.id).in("id", plan.removeIds);
+  }
+  // The guest whose link it is joins the family too, and its limit.
+  if (total >= 2 && (!existing?.household_id || familyColumns.max_party_size !== owner.max_party_size)) {
+    await supabaseAdmin.from("event_guests").update(familyColumns).eq("id", guest.id);
+  }
 
   if (publicMessage) await postRsvpComment(event, guest, publicMessage, commentAnswer(savedStatus));
 
@@ -2503,33 +2692,45 @@ export async function submitRsvp(
     );
   }
 
-  // A guest who was going and isn't now, or brings fewer people, may open a
+  // Someone who was going and isn't now, or a person taken off, may open a
   // spot for someone waiting.
-  if (event.capacity && existing?.rsvp_status === "yes") await admitFromWaitlist(event);
+  const wasGoing = people.some(
+    (r) => r.rsvp_status === "yes" && (plan.removeIds.includes(r.id) || plan.people.find((p) => p.id === r.id && savedStatusOf(p) !== "yes")),
+  );
+  if (event.capacity && wasGoing) await admitFromWaitlist(event);
 
+  const coming = plan.people.filter((p) => savedStatusOf(p) !== "no").length;
   after(async () => {
     const savedSheet = await getSignupSheet(event.id);
-    // Both emails count against the event's visitor email limit.
+    // Every email counts against the event's visitor email limit.
     const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
     // What the guest signed up for, as it stands after this RSVP.
     const claims: GuestClaim[] = savedSheet ? (claimsByGuest(savedSheet).get(guest.id) ?? []) : [];
     const tasks: Promise<void>[] = [];
-    if (guest.email) {
-      // A family shares one link, so its people with their own address get
-      // the confirmation too (src/lib/family-emails.ts).
-      const [{ copies }] = await withCopies(event, [guest]);
+    // Each person with an address hears what was saved for them: the guest
+    // who answered, and anyone in the family they answered for.
+    const toConfirm = [
+      ...(guest.email ? [{ person: mine, row: guest }] : []),
+      ...others.flatMap((person) => {
+        const row = person.id ? people.find((r) => r.id === person.id) : added[others.filter((o) => !o.id).indexOf(person)];
+        const email = person.email !== undefined ? person.email : row?.email;
+        return row && email && row.token ? [{ person, row: { ...row, email } }] : [];
+      }),
+    ];
+    for (const { person, row } of toConfirm) {
+      const fields = exchangeByPerson.get(person) ?? {};
       tasks.push(
         confirmRsvpToGuest({
           allow,
           event,
           exchange,
-          inExchange: guest.in_exchange,
-          hasWishlist: Boolean(guest.wishlist_url || guest.gift_ideas),
-          guest: { name: guest.name, email: guest.email, token: guest.token, copies },
-          status: savedStatus,
-          partySize,
-          signups: savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,
-          answers: answerLines(questions, answers, "You", named, party ? partyNames(party) : null),
+          inExchange: fields.in_exchange === true || (person === mine && guest.in_exchange),
+          hasWishlist: Boolean(fields.wishlist_url || fields.gift_ideas || (person === mine && (guest.wishlist_url || guest.gift_ideas))),
+          guest: { name: person.name, email: row.email as string, token: row.token },
+          status: savedStatusOf(person),
+          partySize: 1,
+          signups: person === mine && savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,
+          answers: answerLines(questions, person.answers),
         }),
       );
     }
@@ -2539,9 +2740,8 @@ export async function submitRsvp(
     tasks.push(
       sendPush(hostIds, {
         title: rsvpHeadline(event, guest.name, savedStatus),
-        // A meal train's helpers don't bring a party.
-        body:
-          input.status !== "no" && partySize > 1 && !hidesAddressUntilSignup(event.event_type) ? `${partySize} people` : undefined,
+        // A meal train's helpers don't bring anyone.
+        body: coming > 1 && !mealTrain ? `${coming} people` : undefined,
         path: `/events/${event.id}`,
       }, "rsvp"),
     );
@@ -2554,13 +2754,18 @@ export async function submitRsvp(
           hostIds,
           guestName: guest.name,
           status: savedStatus,
-          partySize,
+          partySize: Math.max(coming, savedStatus === "no" ? 0 : 1),
           note,
           attending: summary.attending,
           pending: summary.pending,
           newGuest,
           signups: claims.map(describeClaim),
-          answers: answerLines(questions, answers, guest.name, named, party ? partyNames(party) : null),
+          answers: plan.people.flatMap((person) =>
+            answerLines(questions, person.answers).map((line) => ({
+              ...line,
+              label: plan.people.length > 1 ? `${person.name}: ${line.label}` : line.label,
+            })),
+          ),
         }),
       );
     }
@@ -2576,16 +2781,28 @@ export interface RsvpAnswersInput {
   slug: string;
   /** The guest's personal token, from their invitation link or their RSVP. */
   token: string;
-  /** Every answer, by question id. Questions left out are cleared. */
+  /**
+   * Answers to the questions asked once, by question id. For the guest
+   * themselves, also their answers to the questions asked for each person,
+   * as a list of one (as older app builds send them). Questions left out are
+   * cleared.
+   */
   answers: RsvpAnswers;
+  /**
+   * Each person's own answers to the questions asked for each person, by
+   * their guest id: the guest themselves and anyone in their family who's
+   * coming. Older app builds leave it out.
+   */
+  people?: { id: string; answers: RsvpAnswers }[];
 }
 
 /**
- * A guest's answers to the host's RSVP questions, changed after they RSVP'd:
+ * A family's answers to the host's RSVP questions, changed after they RSVP'd:
  * ones they skipped, ones the host added later, or a different meal. Only the
- * answers change. The guest's RSVP, party size and place on the waitlist stay
- * as they are, and nobody is emailed: hosts see the new answers on the guest
- * list. The guest is found by their token, like submitRsvp.
+ * answers change. Each person's RSVP and place on the waitlist stay as they
+ * are, and nobody is emailed: hosts see the new answers on the guest list.
+ * The guest is found by their token, like submitRsvp, and can answer for
+ * anyone in their family who's coming.
  */
 export async function saveRsvpAnswers(input: RsvpAnswersInput): Promise<Result> {
   const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
@@ -2602,28 +2819,55 @@ export async function saveRsvpAnswers(input: RsvpAnswersInput): Promise<Result> 
     return { error: "This RSVP link no longer works. Ask the host for a new one." };
   }
 
-  const { data: guest } = await supabaseAdmin
+  const { data: found } = await supabaseAdmin
     .from("event_guests")
-    .select("id, rsvp_status, party_size, members")
+    .select(FAMILY_COLUMNS)
     .eq("event_id", event.id)
     .eq("token", input.token)
     .maybeSingle();
-  if (!guest) return { error: "This RSVP link no longer works. Ask the host for a new one." };
-  // A family's meals are for its people going, by name.
-  const named = goingMembers(storedMembers(guest.members)).map((m) => m.name);
+  if (!found) return { error: "This RSVP link no longer works. Ask the host for a new one." };
+  const guest = found as FamilyRow;
+  const isComing = (status: string) => ["yes", "maybe", "waitlist"].includes(status);
   // Someone who can't come, or hasn't answered yet, has no questions to answer.
-  if (!["yes", "maybe", "waitlist"].includes(guest.rsvp_status)) {
-    return { error: "RSVP first, then answer the questions." };
-  }
+  if (!isComing(guest.rsvp_status)) return { error: "RSVP first, then answer the questions." };
 
   const questions = storedQuestions(event.rsvp_questions);
-  const read = readAnswers(questions, input.answers, Math.max(guest.party_size ?? 1, 1), named);
-  if ("error" in read) return { error: read.error };
-
-  const { error } = await supabaseAdmin.from("event_guests").update({ answers: read.answers }).eq("id", guest.id);
-  if (error) {
-    console.error("[events] Failed to save RSVP answers:", error);
-    return { error: "Your answers weren't saved. Try again." };
+  const once = readAnswers(
+    questions.filter((q) => q.per !== "person"),
+    input.answers,
+    1,
+  );
+  if ("error" in once) return { error: once.error };
+  const family = (await familyRows(event.id, guest)).filter((r) => isComing(r.rsvp_status));
+  const given = new Map((Array.isArray(input.people) ? input.people : []).map((p) => [p?.id, p?.answers]));
+  for (const person of family) {
+    // The guest's own answers can come the older way, with the rest.
+    const raw = given.get(person.id) ?? (person.id === guest.id ? input.answers : undefined);
+    if (raw === undefined && person.id !== guest.id) {
+      // Someone not sent keeps their own answers, with the family's new ones to the questions asked once.
+      const keep = Object.fromEntries(
+        Object.entries(storedAnswers(person.answers)).filter(([id]) => questions.find((q) => q.id === id)?.per === "person"),
+      );
+      await supabaseAdmin
+        .from("event_guests")
+        .update({ answers: { ...once.answers, ...keep } })
+        .eq("id", person.id);
+      continue;
+    }
+    const own = readAnswers(
+      questions.filter((q) => q.per === "person"),
+      raw,
+      1,
+    );
+    if ("error" in own) return { error: family.length > 1 ? `${own.error.replace(/\.$/, "")} for ${person.name}.` : own.error };
+    const { error } = await supabaseAdmin
+      .from("event_guests")
+      .update({ answers: { ...once.answers, ...own.answers } })
+      .eq("id", person.id);
+    if (error) {
+      console.error("[events] Failed to save RSVP answers:", error);
+      return { error: "Your answers weren't saved. Try again." };
+    }
   }
   revalidateEvent(event);
   return { error: null };
@@ -3009,10 +3253,10 @@ export async function copyGuestsFromEvent(
   if (!(await getEventForEditor(sourceEventId, access.user.id))) {
     return { error: "You can only copy guests from an event you host." };
   }
-  const source = await getEventGuests(sourceEventId);
+  // Someone a guest added without a name was their answer, not a guest to invite again.
+  const source = (await getEventGuests(sourceEventId)).filter((g) => !g.unnamed);
   const existing = await getEventGuests(eventId, { withRequests: true });
-  // A family person's own address on this event counts as on the list (src/lib/family-emails.ts).
-  const emails = await takenAddresses(eventId, null);
+  const emails = await takenAddresses(eventId);
   const names = new Set(existing.filter((g) => !g.email).map((g) => g.name.toLowerCase()));
   const accounts = new Set(existing.map((g) => g.profile_id).filter(Boolean));
 
@@ -3027,9 +3271,12 @@ export async function copyGuestsFromEvent(
     return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
   }
   if (toAdd.length > 0) {
+    // Families stay families, each with a new household id.
+    const people = toAdd.map(asPerson);
+    const households = newHouseholdIds(people, newHouseholdId);
     const { data: inserted, error } = await supabaseAdmin
       .from("event_guests")
-      .insert(toAdd.map((g) => guestRow(eventId, g)))
+      .insert(people.map((g) => guestRow(eventId, g, households)))
       .select("id");
     if (error) return { error: "The guests weren't added. Try again." };
     // Copied guests keep their tags (src/lib/guest-tags.ts). Rows come back
@@ -3037,8 +3284,6 @@ export async function copyGuestsFromEvent(
     const newIds = new Map<string, string>();
     (inserted || []).forEach((row, index) => toAdd[index] && newIds.set(toAdd[index].id, row.id as string));
     await copyGuestTags(sourceEventId, eventId, newIds);
-    // And each family person's own address (src/lib/family-emails.ts).
-    await copyFamilyEmails(sourceEventId, eventId, newIds);
   }
   revalidateEvent(access.event);
   return { error: null, added: toAdd.length, alreadyListed: source.length - toAdd.length };
@@ -3135,20 +3380,19 @@ async function copyEventForNextYear(
 
   // The new guest ids for the old guests, to carry exclusions over. Copied
   // guests match by position. A new list matches by email, or by name.
-  const people: Person[] = opts.guests
-    ? newPeople([], opts.guests)
-    : oldGuests.map((g) => ({ name: g.name, email: g.email, profile_id: g.profile_id, members: g.members }));
+  // Someone a guest added without a name was their answer, not a guest to invite again.
+  const carried = oldGuests.filter((g) => !g.unnamed);
+  const people: Person[] = opts.guests ? newPeople([], opts.guests.map(groupPerson)) : carried.map(asPerson);
   const newIds = new Map<string, string>();
   if (people.length > 0) {
+    // Families stay families, each with a new household id.
+    const households = newHouseholdIds(people, newHouseholdId);
     const { data: inserted } = await supabaseAdmin
       .from("event_guests")
-      .insert(people.map((g) => guestRow(copy.id, g)))
+      .insert(people.map((g) => guestRow(copy.id, g, households)))
       .select("id, name, email");
     const rows = (inserted || []) as { id: string; name: string; email: string | null }[];
     if (opts.guests) {
-      // A group's families keep the addresses saved with the group first
-      // (src/lib/family-emails.ts). Last time's fill in for groups saved before.
-      if (opts.groupId) await copyGroupFamilyEmails(opts.groupId, copy.id, newGuestIds(opts.guests, rows));
       const byKey = new Map(rows.map((row) => [personKey(row), row.id]));
       for (const guest of oldGuests) {
         const id = byKey.get(personKey(guest));
@@ -3156,11 +3400,9 @@ async function copyEventForNextYear(
       }
     } else {
       // Rows come back in insert order.
-      rows.forEach((row, index) => newIds.set(oldGuests[index].id, row.id));
+      rows.forEach((row, index) => newIds.set(carried[index].id, row.id));
     }
   }
-  // A family's people keep their own addresses (src/lib/family-emails.ts).
-  await copyFamilyEmails(old.id, copy.id, newIds);
   const newIdFor = (oldId: string) => newIds.get(oldId);
   // The guests who carry over keep their tags (src/lib/guest-tags.ts).
   await copyGuestTags(old.id, copy.id, newIds);
@@ -3188,6 +3430,7 @@ async function copyEventForNextYear(
       budget: exchange.budget,
       draw_by: nextYear(exchange.draw_by),
       mailed: exchange.mailed,
+      ...(exchange.family_can_draw ? { family_can_draw: true } : {}),
       ...(exchange.kind ? { kind: exchange.kind } : {}),
       ...(exchange.address_audience ? { address_audience: exchange.address_audience } : {}),
     });
@@ -3242,7 +3485,7 @@ export async function saveGuestListAsGroup(
     if (guests.length === 0) return { error: "Nobody has that tag." };
   }
   if (guests.length === 0) return { error: "Add guests first." };
-  const created = await createGroupFor(access.user.id, name, await guestsAsPeople(eventId, guests, access.event));
+  const created = await createGroupFor(access.user.id, name, guestsAsPeople(guests));
   if (created.error !== null) return { error: created.error };
   revalidatePath(`/dashboard/groups/${created.id}`);
   // The event remembers the group only when its owner made it, so a
@@ -3255,28 +3498,13 @@ export async function saveGuestListAsGroup(
 }
 
 /**
- * Guests as people for a group. A family keeps its people and each one's own
- * address (src/lib/family-emails.ts). Each guest's account link comes along,
- * so an email the host can't see on the guest list stays private on the
- * group's page too.
+ * Guests as people for a group, each with their family and own address.
+ * People added without a name stay behind: they were a guest's answer.
+ * Each guest's account link comes along, so an email the host can't see on
+ * the guest list stays private on the group's page too.
  */
-async function guestsAsPeople(
-  eventId: string,
-  guests: EventGuest[],
-  event: { retry_bounced_emails?: boolean | null },
-): Promise<Person[]> {
-  const familyRows = rowsByGuest(
-    await getFamilyEmailRows(
-      eventId,
-      guests.filter((g) => isHousehold(storedMembers(g.members))).map((g) => g.id),
-    ),
-  );
-  return guests.map((g) => ({
-    name: g.name,
-    email: g.email,
-    profile_id: g.profile_id,
-    members: membersForHost(g.members, familyRows.get(g.id) ?? [], event),
-  }));
+function guestsAsPeople(guests: EventGuest[]): Person[] {
+  return guests.filter((g) => !g.unnamed).map(asPerson);
 }
 
 /**
@@ -3297,7 +3525,7 @@ export async function addGuestsToGroup(
   const wanted = new Set(Array.isArray(guestIds) ? guestIds.filter((id) => typeof id === "string") : []);
   const guests = (await getEventGuests(eventId)).filter((g) => wanted.has(g.id));
   if (guests.length === 0) return { error: "Choose guests first." };
-  const people = await guestsAsPeople(eventId, guests, access.event);
+  const people = guestsAsPeople(guests);
 
   if (typeof groupId === "string" && groupId) {
     const group = await getGroupForOwner(groupId, access.user.id);
@@ -3327,24 +3555,16 @@ export async function inviteGroupToEvent(
   const group = await getGroupForOwner(groupId, access.user.id);
   if (!group) return { error: "You can only invite your own groups." };
 
-  const [members, existing, familyRows] = await Promise.all([
-    getGroupMembers(groupId),
-    getEventGuests(eventId, { withRequests: true }),
-    getFamilyEmailRows(eventId),
-  ]);
-  // A family person's own address counts as on the list (src/lib/family-emails.ts).
-  const toAdd = newPeople([...existing, ...familyRows.map((row) => ({ name: "", email: row.email }))], members);
+  const [members, existing] = await Promise.all([getGroupMembers(groupId), getEventGuests(eventId, { withRequests: true })]);
+  const toAdd = newPeople(existing, members.map(groupPerson));
   if (existing.length + toAdd.length > MAX_GUESTS_PER_EVENT) {
     return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
   }
   if (toAdd.length > 0) {
-    const { data: inserted, error } = await supabaseAdmin
-      .from("event_guests")
-      .insert(toAdd.map((g) => guestRow(eventId, g)))
-      .select("id, name, email");
+    // Families stay families, each with a new household id.
+    const households = newHouseholdIds(toAdd, newHouseholdId);
+    const { error } = await supabaseAdmin.from("event_guests").insert(toAdd.map((g) => guestRow(eventId, g, households)));
     if (error) return { error: "The guests weren't added. Try again." };
-    // A family's people keep their own addresses (src/lib/family-emails.ts).
-    await copyGroupFamilyEmails(groupId, eventId, newGuestIds(members, inserted || []));
   }
   if (!access.event.group_id && access.event.owner_id === access.user.id) {
     await supabaseAdmin.from("events").update({ group_id: groupId }).eq("id", eventId);
@@ -3411,12 +3631,9 @@ export async function startGroupExchange(groupId: string, kind?: unknown): Promi
   await supabaseAdmin
     .from("gift_exchanges")
     .insert({ event_id: event.id, ...(kind === "everyone" ? { kind: "everyone" } : {}) });
-  const { data: inserted } = await supabaseAdmin
-    .from("event_guests")
-    .insert(newPeople([], members).map((m) => guestRow(event.id, m)))
-    .select("id, name, email");
-  // A family's people keep their own addresses (src/lib/family-emails.ts).
-  await copyGroupFamilyEmails(groupId, event.id, newGuestIds(members, inserted || []));
+  const people = newPeople([], members.map(groupPerson));
+  const households = newHouseholdIds(people, newHouseholdId);
+  await supabaseAdmin.from("event_guests").insert(people.map((m) => guestRow(event.id, m, households)));
   revalidatePath("/dashboard/events");
   revalidatePath(`/dashboard/groups/${groupId}`);
   return { error: null, id: event.id };
@@ -3528,6 +3745,14 @@ export async function drawExchangeNames(
   const exclusions = (await getExchangeExclusions(eventId))
     .filter((x) => ids.has(x.guest_a) && ids.has(x.guest_b))
     .map((x) => [x.guest_a, x.guest_b] as Pair);
+  // People in one family don't draw each other, unless the host lets them.
+  if (!access.exchange.family_can_draw) {
+    for (const a of participants) {
+      for (const b of participants) {
+        if (a.id < b.id && a.household_id && a.household_id === b.household_id) exclusions.push([a.id, b.id]);
+      }
+    }
+  }
   const result = drawNames({
     people: participants.map((g) => g.id),
     exclusions,
@@ -3543,9 +3768,17 @@ export async function drawExchangeNames(
   }
 
   // Everyone with an email gets theirs, or nobody does: a half-emailed draw
-  // leaves some people without a name to buy for.
-  // A family's people with their own address get a copy (src/lib/family-emails.ts).
-  const withEmail = addressCount(await withCopies(access.event, participants.filter((g) => g.email)));
+  // leaves some people without a name to buy for. A kid with no address gets
+  // theirs at each address in their family, with their own link.
+  const live = withStopped(guests, access.event);
+  const sendTo = participants.flatMap((giver) => {
+    const self = live.find((g) => g.id === giver.id);
+    if (self?.email && !self.email_stopped) return [{ giver, email: self.email }];
+    return familyOf(giver, live)
+      .filter((g) => g.id !== giver.id && g.email && !g.email_stopped)
+      .map((g) => ({ giver, email: g.email as string }));
+  });
+  const withEmail = sendTo.length;
   const reservation = await reserveEmails(access.user.id, "exchange", withEmail, { allOrNothing: true });
   if (withEmail > 0 && reservation.granted === 0) {
     return {
@@ -3586,9 +3819,11 @@ export async function drawExchangeNames(
   }
 
   const byId = new Map(participants.map((g) => [g.id, g]));
-  const recipients = participants
-    .filter((g): g is EventGuest & { email: string } => Boolean(g.email))
-    .map((giver) => ({ giver, giftee: byId.get(result.matches.get(giver.id)!)! }));
+  const recipients = sendTo.map(({ giver, email }) => ({
+    giver: { ...giver, email },
+    giftee: byId.get(result.matches.get(giver.id)!)!,
+  }));
+  const reached = new Set(sendTo.map((r) => r.giver.id));
   const exchange = { ...access.exchange, drawn_at: new Date().toISOString() } as GiftExchange;
   const hostName = await hostNameFor(access.event, access.user.id);
   after(() =>
@@ -3603,7 +3838,7 @@ export async function drawExchangeNames(
   );
 
   revalidateEvent(access.event);
-  return { error: null, emailed: recipients.length, withoutEmail: participants.length - recipients.length };
+  return { error: null, emailed: reached.size, withoutEmail: participants.length - reached.size };
 }
 
 /** Clears the draw, so the host can change who's in and draw again. */

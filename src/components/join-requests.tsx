@@ -9,7 +9,7 @@ import { approveJoinRequest, declineJoinRequest } from "@/lib/actions/events";
 import type { EventGuest } from "@/lib/events";
 import { initialsFor } from "@/lib/initials";
 import { answerLabel, answerLines, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
-import { partyNames, storedParty } from "@/lib/rsvp-party";
+import { byHousehold, firstName } from "@/lib/households";
 import { cx } from "@/lib/utils/cx";
 
 type ActionResult = { error: string | null };
@@ -55,8 +55,12 @@ export function JoinRequests({
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const [busy, setBusy] = useState<string | null>(null);
   const [showDeclined, setShowDeclined] = useState(false);
-  const waiting = requests.filter((r) => r.rsvp_status === "requested");
-  const declined = requests.filter((r) => r.rsvp_status === "declined");
+  // A family asks together: one card each, for the person who asked (src/lib/households.ts).
+  const firstOfEach = (list: EventGuest[]) => byHousehold(list).map((family) => family[0]);
+  const waiting = firstOfEach(requests.filter((r) => r.rsvp_status === "requested"));
+  const declined = firstOfEach(requests.filter((r) => r.rsvp_status === "declined"));
+  const othersIn = (request: EventGuest) =>
+    request.household_id ? requests.filter((r) => r.id !== request.id && r.household_id === request.household_id) : [];
   if (requests.length === 0) return null;
 
   const approve = async (request: EventGuest) => {
@@ -85,9 +89,10 @@ export function JoinRequests({
 
   const row = (request: EventGuest) => {
     const answer = request.requested_status === "maybe" ? "Maybe" : "Going";
-    const party = maxPartySize > 1 && request.party_size > 1 ? ` · ${request.party_size}` : "";
-    const kids =
-      askKids && request.kids_count > 0 ? ` (${request.kids_count} ${request.kids_count === 1 ? "kid" : "kids"})` : "";
+    const others = othersIn(request);
+    const party = others.length > 0 ? ` · ${others.length + 1}` : "";
+    const kidCount = [request, ...others].filter((r) => r.is_kid).length;
+    const kids = askKids && kidCount > 0 ? ` (${kidCount} ${kidCount === 1 ? "kid" : "kids"})` : "";
     const isDeclined = request.rsvp_status === "declined";
     return (
       <li key={request.id} className="flex flex-wrap items-start gap-3 p-4">
@@ -110,12 +115,23 @@ export function JoinRequests({
             </span>
           </div>
           {request.email && <p className="truncate text-sm text-tertiary">{request.email}</p>}
+          {others.length > 0 && (
+            <p className="mt-1 text-sm text-secondary">
+              With {others.map((r) => `${r.unnamed ? r.name : firstName(r.name)}${r.is_kid ? " (kid)" : ""}`).join(", ")}
+            </p>
+          )}
           {!isDeclined &&
-            answerLines(questions, storedAnswers(request.answers), request.name, [], Array.isArray(request.party) ? partyNames(storedParty(request.party)) : null).map((line) => (
-              <p key={line.label} className="mt-1 text-sm text-secondary">
-                <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}
-              </p>
-            ))}
+            [request, ...others].flatMap((person) =>
+              answerLines(questions, storedAnswers(person.answers)).map((line) => (
+                <p key={`${person.id}:${line.label}`} className="mt-1 text-sm text-secondary">
+                  <span className="font-medium text-primary">
+                    {others.length > 0 ? `${firstName(person.name)}: ` : ""}
+                    {answerLabel(line.label)}
+                  </span>{" "}
+                  {line.value}
+                </p>
+              )),
+            )}
           {!isDeclined && request.rsvp_note && (
             <p className="mt-1 text-sm whitespace-pre-line text-secondary">“{request.rsvp_note}”</p>
           )}

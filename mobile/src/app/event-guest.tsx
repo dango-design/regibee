@@ -26,14 +26,8 @@ import { canEmail } from "@shared/guest-emails";
 import { EMAIL_OPEN_HINT, guestTimeline, seenState } from "@shared/guest-opens";
 import { bounceNote } from "@shared/email-bounces";
 import { partyLimitFor } from "@shared/event-rsvp-rules";
-import {
-  extraSpots,
-  goingMembers,
-  householdLimit,
-  householdLimitOptions,
-  initialGoing,
-  isHousehold,
-} from "@shared/households";
+import { extraSpots, goingMembers, householdLimit, initialGoing, isHousehold, type HouseholdMember } from "@shared/household-legacy";
+import { familyLimitOptions } from "@shared/households";
 import { INVITE_METHODS, readInviteMethod } from "@shared/event-sends";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
 import type { GuestTag } from "@shared/guest-tags";
@@ -49,7 +43,6 @@ import {
   membersToSend,
   type MemberDraft,
 } from "@/components/event/family-members";
-import { hostMembers } from "@shared/family-emails";
 import { GuestTagsEditor } from "@/components/event/guest-tags";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
@@ -125,9 +118,10 @@ function GuestForm({
   // How many people this guest can RSVP for: null uses the event's limit.
   const [ownLimit, setOwnLimit] = useState<number | null>(guest.max_party_size ?? null);
   const eventLimit = data.event.max_party_size || 1;
-  // A family's people (src/lib/households.ts): as saved, and as the host edits them.
-  // Each person's own address comes from the host's loader (src/lib/family-emails.ts).
-  const saved = hostMembers(guest.members);
+  // Each person in a family is their own guest now (src/lib/households.ts),
+  // with a row of their own. Editing a family here comes with the app's next
+  // update, so this screen edits one person.
+  const saved: HouseholdMember[] = [];
   const family = isHousehold(saved);
   const [drafts, setDrafts] = useState<MemberDraft[]>(() => (family ? saved.map(draftFromMember) : []));
   const typedMembers = membersToSend(drafts);
@@ -136,7 +130,7 @@ function GuestForm({
     JSON.stringify(saved.map((m) => [m.id, m.name, Boolean(m.kid), m.email ?? null]));
   const limit = family ? householdLimit(eventLimit, ownLimit, saved.length) : partyLimitFor(eventLimit, ownLimit);
   const limitOptions = family
-    ? householdLimitOptions(saved.length, guest.max_party_size, MAX_PARTY_SIZE_LIMIT)
+    ? familyLimitOptions(saved.length, guest.max_party_size, MAX_PARTY_SIZE_LIMIT)
     : guestPartyLimitOptions(eventLimit, guest.max_party_size);
   // Who's going, and the others they bring.
   const [going, setGoing] = useState<string[]>(() => initialGoing(saved));

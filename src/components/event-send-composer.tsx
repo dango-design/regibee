@@ -18,8 +18,7 @@ import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { SegmentedControl } from "@/components/segmented-control";
 import { eventInvitationHtml } from "@/lib/email-templates";
-import { storedMembers } from "@/lib/households";
-import { hostMembers } from "@/lib/family-emails";
+import { familyEmails } from "@/lib/event-updates";
 import {
   MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
@@ -203,9 +202,11 @@ export function EventSendComposer({
 
   const picked = guests.filter((g) => start.guestIds.includes(g.id));
   const included = picked.filter((g) => chosen.has(g.id));
-  const audience = sendAudience(kind, included);
-  // A family's people with their own address each get a copy (src/lib/family-emails.ts).
-  const emails = audience.send.reduce((sum, g) => sum + 1 + hostMembers(g.members).filter((m) => m.email).length, 0);
+  const audience = sendAudience(kind, included, undefined, guests);
+  // One email per address. A guest with none, like a kid, is reached through
+  // their family (familyEmails). An address the host isn't shown still counts.
+  const countable = (list: EventGuest[]) => list.map((g) => (g.email_hidden && !g.email ? { ...g, email: "private" } : g));
+  const emails = familyEmails(countable(audience.send), countable(guests)).length;
   const already =
     kind === "invitation"
       ? audience.send.filter((g) => g.invited_at).length
@@ -227,7 +228,7 @@ export function EventSendComposer({
         send: {
           kind,
           content,
-          greeting: sample ? greetingName(sample.name, storedMembers(sample.members)) : "Alex",
+          greeting: sample ? greetingName(sample.name) : "Alex",
           designUrl: setup.designUrl,
           gifts: setup.gifts,
         },
@@ -313,7 +314,7 @@ export function EventSendComposer({
           <DialogTitle>Email guests</DialogTitle>
           <DialogDescription>
             {plural(count, "1 guest gets", "# guests get")} this
-            {emails > count ? ` (${plural(emails, "1 email", "# emails")} with family copies)` : ""}.
+            {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
             {replyToEmail ? ` Replies go to ${replyToEmail}.` : ""}
           </DialogDescription>
         </DialogHeader>

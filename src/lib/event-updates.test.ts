@@ -266,7 +266,7 @@ test("a reminder note is trimmed, cut to length, and empty means none", () => {
 });
 
 test("a cancellation skips requests to join, waiting or declined", () => {
-  const guest = (rsvp_status: string) => ({ email: `${rsvp_status}@example.com`, invited_at: null, responded_at: "2027-03-01T10:00:00Z", rsvp_status });
+  const guest = (rsvp_status: string) => ({ id: rsvp_status, name: rsvp_status, email: `${rsvp_status}@example.com`, invited_at: null, responded_at: "2027-03-01T10:00:00Z", rsvp_status });
   const sent = cancellationRecipients({ event_date: null, time_zone: null }, [
     guest("yes"),
     guest("no"),
@@ -282,10 +282,10 @@ test("a cancellation skips requests to join, waiting or declined", () => {
 
 test("guests whose address Regibee stopped emailing get no message, change notice or cancellation, and are counted apart", () => {
   const guests = [
-    { id: "a", email: "a@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
-    { id: "b", email: "b@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
-    { id: "c", email: null, rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
-    { id: "d", email: "d@example.com", rsvp_status: "no", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
+    { id: "a", name: "A", email: "a@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "b", name: "B", email: "b@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
+    { id: "c", name: "C", email: null, rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "d", name: "D", email: "d@example.com", rsvp_status: "no", invited_at: "2027-01-01T00:00:00Z", email_stopped: true },
   ];
   assert.deepEqual(
     messageRecipients(guests, "going").map((g) => g.id),
@@ -304,4 +304,21 @@ test("guests whose address Regibee stopped emailing get no message, change notic
   assert.equal(skippedForBounces(guests, (list) => cancellationRecipients(event, list)), 1);
   // Without email_stopped, as before, everyone with an address counts.
   assert.equal(skippedForBounces([{ email: "x@example.com" }], (list) => list), 0);
+});
+
+test("a guest with no address hears through their family, in one email for both", () => {
+  const family = [
+    { id: "maria", name: "Maria Garcia", household_id: "f", email: "m@example.com", rsvp_status: "pending", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "sofia", name: "Sofia Garcia", household_id: "f", email: null, rsvp_status: "pending", invited_at: "2027-01-01T00:00:00Z" },
+    { id: "luis", name: "Luis Garcia", household_id: "f", email: "l@example.com", rsvp_status: "yes", invited_at: "2027-01-01T00:00:00Z" },
+  ];
+  const sent = messageRecipients(family, "pending");
+  assert.deepEqual(
+    sent.map((e) => [e.id, e.greeting, e.covers.map((c) => c.id)]),
+    [
+      ["maria", "Maria & Sofia", ["maria", "sofia"]],
+      ["luis", "Luis & Sofia", ["sofia"]],
+    ],
+  );
+  assert.deepEqual(audienceCounts(family).pending, { total: 2, emailed: 2, stopped: 0 });
 });
