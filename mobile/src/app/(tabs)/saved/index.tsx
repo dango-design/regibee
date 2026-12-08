@@ -1,7 +1,9 @@
-// The Saved tab, in the website's two views (src/components/saved-views.tsx):
+// The Saved tab, in the website's three views (src/components/saved-views.tsx):
 // "For me", every item on every list you own, once each, with the lists it's
-// on (src/components/saved-items.tsx); and "Gift ideas", gifts you might give
-// other people, which only you can see (src/components/gift-ideas.tsx).
+// on (src/components/saved-items.tsx); "Gift ideas", gifts you might give
+// other people, which only you can see (src/components/gift-ideas.tsx); and
+// "Given", the gifts you've given on other people's lists
+// (src/components/gifts-given.tsx).
 
 import { router, Stack } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -9,6 +11,8 @@ import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import { groupByRecipient, groupHeading, groupName, ideaCount, type GiftIdea } from "@shared/gift-ideas";
+import { formatReservedUntil } from "@shared/gifts";
+import { GIFTS_GIVEN_INTRO, givenEmptyMessage, givenGiftLine, type GivenGift, type GivenList } from "@shared/gifts-given";
 import type { SavedItem, SavedList } from "@shared/saved-items-types";
 
 import { Icon } from "@/components/icon";
@@ -24,6 +28,7 @@ import {
   storeDomain,
   useDismissWishlistPrompt,
   useGiftIdeas,
+  useGiftsGiven,
   useSavedItems,
   useSavedNotice,
   useSetIdeaBought,
@@ -31,8 +36,11 @@ import {
 } from "@/lib/saved-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
+import { openSite } from "@/lib/web";
 
-type View_ = "items" | "ideas";
+type View_ = "items" | "ideas" | "given";
+
+const VIEW_LABELS: Record<View_, string> = { items: "For me", ideas: "Gift ideas", given: "Given" };
 
 export default function SavedScreen() {
   const { demo } = useSession();
@@ -57,7 +65,8 @@ export default function SavedScreen() {
     <>
       <Stack.Screen
         options={{
-          headerRight: () => (
+          // Given has nothing to add: a gift is given on someone else's list.
+          headerRight: view === "given" ? () => null : () => (
             <IconButton
               icon="add"
               accessibilityLabel={view === "items" ? "Save an item" : "Save a gift idea"}
@@ -72,6 +81,8 @@ export default function SavedScreen() {
       />
       {view === "items" ? (
         <SavedItems view={view} onView={setView} />
+      ) : view === "given" ? (
+        <GiftsGiven view={view} onView={setView} />
       ) : (
         <GiftIdeas
           view={view}
@@ -91,7 +102,7 @@ function ViewSwitch({ view, onView }: { view: View_; onView: (view: View_) => vo
   const theme = useTheme();
   return (
     <View style={[styles.segments, { backgroundColor: theme.surfaceAlt }]}>
-      {(["items", "ideas"] as const).map((v) => {
+      {(["items", "ideas", "given"] as const).map((v) => {
         const selected = view === v;
         return (
           <Pressable
@@ -105,7 +116,7 @@ function ViewSwitch({ view, onView }: { view: View_; onView: (view: View_) => vo
             style={[styles.segment, selected && { backgroundColor: theme.surface }]}
           >
             <Text variant="subhead" style={{ fontWeight: selected ? "600" : "500", color: selected ? theme.text : theme.textSecondary }}>
-              {v === "items" ? "For me" : "Gift ideas"}
+              {VIEW_LABELS[v]}
             </Text>
           </Pressable>
         );
@@ -638,6 +649,134 @@ function IdeaCard({ idea, saving, onBought }: { idea: GiftIdea; saving: boolean;
   );
 }
 
+// ---------------------------------------------------------------------------
+// Given
+// ---------------------------------------------------------------------------
+
+function GiftsGiven({ view, onView }: { view: View_; onView: (view: View_) => void }) {
+  const theme = useTheme();
+  const given = useGiftsGiven();
+  const pull = usePullToRefresh(given.refetch);
+  const update = useUpdateStatus(given, pull.refreshing);
+  const data = given.data;
+
+  return (
+    <FlatList
+      data={data?.lists ?? []}
+      keyExtractor={(list) => list.id}
+      contentInsetAdjustmentBehavior="automatic"
+      style={{ backgroundColor: theme.background }}
+      contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120, flexGrow: 1 })}
+      refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
+      ListHeaderComponent={
+        <View style={{ gap: spacing.md }}>
+          <Stack.Screen options={updatingHeader(update, theme.textSecondary, { largeTitle: true })} />
+          <ViewSwitch view={view} onView={onView} />
+          {update === "failed" ? <UpdateFailedNotice onRetry={() => given.refetch()} /> : null}
+          <Text variant="subhead" tone="secondary">
+            {GIFTS_GIVEN_INTRO}
+          </Text>
+        </View>
+      }
+      renderItem={({ item: list }) => <GivenListSection list={list} />}
+      ListEmptyComponent={
+        given.isPending ? (
+          <LoadingState />
+        ) : given.isError ? (
+          <ErrorState message={errorMessage(given.error)} onRetry={() => given.refetch()} />
+        ) : (
+          <EmptyState icon="gift" title="No gifts yet" message={givenEmptyMessage(data?.email ?? null)} />
+        )
+      }
+    />
+  );
+}
+
+function GivenListSection({ list }: { list: GivenList }) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {/* A list that's private now has no link. */}
+      {list.href ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Open ${list.title}`}
+          hitSlop={4}
+          onPress={() => {
+            haptic();
+            openSite(list.href!);
+          }}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {list.title}
+          </Text>
+          <Icon name="chevronRight" size={13} color={theme.textTertiary} />
+        </Pressable>
+      ) : (
+        <Text variant="headline" numberOfLines={1}>
+          {list.title}
+        </Text>
+      )}
+      {list.gifts.map((gift) => (
+        <GivenGiftRow key={gift.id} gift={gift} />
+      ))}
+    </View>
+  );
+}
+
+function GivenGiftRow({ gift }: { gift: GivenGift }) {
+  const theme = useTheme();
+  const line = givenGiftLine(gift);
+  const body = (
+    <>
+      {gift.kind === "fund" ? (
+        <View style={[styles.fundTile, { backgroundColor: theme.tintSoft }]}>
+          <Icon name="fund" size={26} color={theme.tint} />
+        </View>
+      ) : (
+        <ItemImage uri={gift.imageUrl} size={56} />
+      )}
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text variant="subhead" numberOfLines={2} style={{ fontWeight: "500" }}>
+          {gift.title}
+        </Text>
+        {line ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {gift.kind === "group" ? <Icon name="people" size={13} color={theme.textTertiary} /> : null}
+            <Text variant="footnote" tone="tertiary" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {line}
+            </Text>
+          </View>
+        ) : null}
+        {gift.reservedUntil ? (
+          <View style={{ flexDirection: "row" }}>
+            <Pill label={`Reserved until ${formatReservedUntil(gift.reservedUntil, "short")}`} tone="accent" />
+          </View>
+        ) : null}
+      </View>
+    </>
+  );
+  // A gift on a list that's private now opens nothing.
+  if (!gift.href) {
+    return <View style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.border }]}>{body}</View>;
+  }
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityHint={gift.kind === "group" ? "Opens the group gift" : "Opens it on the list"}
+      onPress={() => {
+        haptic();
+        openSite(gift.href!);
+      }}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surfaceAlt : theme.surface, borderColor: theme.border }]}
+    >
+      {body}
+      <Icon name="chevronRight" size={14} color={theme.textTertiary} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   segments: { flexDirection: "row", borderRadius: radius.md, padding: 3 },
   segment: { flex: 1, height: 36, borderRadius: radius.sm + 1, alignItems: "center", justifyContent: "center" },
@@ -650,6 +789,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  fundTile: { width: 56, height: 56, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   listChip: { maxWidth: 160, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   toolbar: {
     position: "absolute",

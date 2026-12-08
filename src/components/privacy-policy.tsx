@@ -494,7 +494,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 copy of what you last saw, such as your registries and events, so the app opens quickly, the
                 registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
                 they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
-                new on, so it shows only once. With notifications on, it also keeps the phone&apos;s notification token
+                new on, so it shows only once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
+                show again, and while you sign up or log in from the offer, it keeps the page to go back to, for up to a day. With notifications on, it also keeps the phone&apos;s notification token
                 and whether you turned notifications off. Signing out removes the session, the copy and the token. Deleting the app removes everything it kept.
               </li>
               <li>
