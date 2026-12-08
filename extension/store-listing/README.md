@@ -6,6 +6,8 @@ The images in `images/` show the real popup with a made-up account and made-up s
 
 ## Store listing tab
 
+**Summary:** the manifest's `description` in `src/manifest.ts`, at most 132 characters. The dashboard shows it as "Summary from package" and can't change it.
+
 **Description:** Keep it warm and friendly. Headings are in sentence case with one emoji each, never in capitals.
 
 ```
