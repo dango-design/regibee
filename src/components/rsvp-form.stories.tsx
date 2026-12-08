@@ -576,7 +576,8 @@ export const Family: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: /Hi Fiyero, Elphaba, Liir & Nor/ })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    // The guest's own answer: each family card has a Going of its own.
+    await userEvent.click(within(canvas.getByRole("group", { name: "Your answer" })).getByRole("button", { name: "Going" }));
     const liir = within(canvas.getByRole("group", { name: "Answer for Liir" }));
     await expect(liir.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(canvas.getByRole("group", { name: "Answer for Nor" })).getByRole("button", { name: "Can't go" }));
@@ -599,7 +600,8 @@ export const FamilyBringingOthers: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    // The guest's own answer: each family card has a Going of its own.
+    await userEvent.click(within(canvas.getByRole("group", { name: "Your answer" })).getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     // userEvent.type can lose the first keys while the new fields settle.
     fireEvent.input(await canvas.findByRole("textbox", { name: "Name of Fiyero's guest" }), { target: { value: "Glinda" } });
