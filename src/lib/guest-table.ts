@@ -1,0 +1,277 @@
+// The host's guest list as a table (src/components/guest-table.tsx): what its
+// columns say, how they sort, the to-dos above it (GuestTodos), and the Emails
+// view, which has one column per email the host sent.
+//
+// Only relative imports of files with no imports of their own, so the phone
+// app can share it later.
+
+import { canEmail } from "./guest-emails.ts";
+import { remindableGuests } from "./event-updates.ts";
+import { seenState, type SeenState } from "./guest-opens.ts";
+
+/** The fields of a guest the table reads. EventGuest has them all. */
+export interface TableGuest {
+  id: string;
+  name: string;
+  email: string | null;
+  email_hidden?: boolean;
+  phone?: string | null;
+  rsvp_status: string;
+  party_size: number;
+  kids_count: number;
+  invited_at: string | null;
+  reminded_at: string | null;
+  save_the_date_at?: string | null;
+  invite_method?: string | null;
+  added_by_guest?: boolean;
+  responded_at?: string | null;
+  first_opened_at?: string | null;
+  email_delivered_at?: string | null;
+  email_bounced_at?: string | null;
+  email_opened_at?: string | null;
+  email_stopped?: boolean;
+  created_at?: string;
+}
+
+function method(guest: TableGuest): "mail" | "in_person" | null {
+  return guest.invite_method === "mail" || guest.invite_method === "in_person" ? guest.invite_method : null;
+}
+
+function time(at: string | null | undefined): number {
+  const t = at ? Date.parse(at) : NaN;
+  return Number.isFinite(t) ? t : 0;
+}
+
+// ── Last sent ────────────────────────────────────────────────
+
+/** What the guest got last, for the "Last sent" column. */
+export interface LastSent {
+  label: string;
+  at: string | null;
+  /** Nothing has gone to them yet. */
+  none: boolean;
+}
+
+/**
+ * "Reminder", "Invitation", "Save the date", "Text", "By mail", "In person",
+ * "From the event link" or "Not sent", with its date when there is one.
+ */
+export function lastSent(guest: TableGuest): LastSent {
+  const how = method(guest);
+  if (how) return { label: how === "mail" ? "By mail" : "In person", at: null, none: false };
+  if (guest.invited_at && guest.reminded_at && time(guest.reminded_at) > time(guest.invited_at)) {
+    return { label: "Reminder", at: guest.reminded_at, none: false };
+  }
+  if (guest.invited_at) {
+    // markTextInvited sets invited_at with no email, so a guest with only a phone was texted.
+    const texted = !canEmail(guest) && Boolean(guest.phone);
+    return { label: texted ? "Text" : "Invitation", at: guest.invited_at, none: false };
+  }
+  if (guest.added_by_guest) return { label: "From the event link", at: null, none: false };
+  if (guest.save_the_date_at) return { label: "Save the date", at: guest.save_the_date_at, none: false };
+  return { label: "Not sent", at: null, none: true };
+}
+
+// ── How the email went ───────────────────────────────────────
+
+export type ProgressTone = "strong" | "medium" | "light" | "outline" | "error" | "done";
+
+export interface Progress {
+  label: string;
+  tone: ProgressTone;
+  /** For "Replied": when. */
+  at: string | null;
+}
+
+/**
+ * The "Email" column: how far a guest who hasn't replied got (seenState), or
+ * "Replied" for one who has. Null when there's nothing to say.
+ */
+export function guestProgress(guest: TableGuest, labels: Record<SeenState, string>, stoppedLabel: string): Progress | null {
+  if (guest.rsvp_status !== "pending") {
+    return guest.added_by_guest || !guest.responded_at ? null : { label: "Replied", tone: "done", at: guest.responded_at };
+  }
+  const state = seenState(guest);
+  if (!state) return null;
+  const tone: ProgressTone =
+    state === "opened" ? "strong" : state === "email_opened" ? "medium" : state === "delivered" ? "light" : state === "bounced" ? "error" : "outline";
+  return { label: state === "bounced" && guest.email_stopped ? stoppedLabel : labels[state], tone, at: null };
+}
+
+// ── Sorting ──────────────────────────────────────────────────
+
+export type SortKey = "name" | "rsvp" | "people" | "sent" | "email";
+export interface Sort {
+  key: SortKey;
+  dir: "asc" | "desc";
+}
+
+/** Going first, then maybe, waiting, no reply and can't go. */
+const RSVP_ORDER: Record<string, number> = { yes: 0, maybe: 1, waitlist: 2, pending: 3, no: 4 };
+/** Furthest first: viewed, opened, delivered, not opened, bounced, then nothing sent. */
+const PROGRESS_ORDER: Record<string, number> = { opened: 0, email_opened: 1, delivered: 2, not_opened: 3, bounced: 4 };
+
+/** How many people a guest's row counts: those coming, or none. */
+export function peopleComing(guest: TableGuest): number {
+  return guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist" ? guest.party_size : 0;
+}
+
+function sortValue(guest: TableGuest, key: SortKey): number | string {
+  switch (key) {
+    case "name":
+      return guest.name.toLocaleLowerCase();
+    case "rsvp":
+      return RSVP_ORDER[guest.rsvp_status] ?? 9;
+    case "people":
+      return peopleComing(guest);
+    case "sent":
+      return time(lastSent(guest).at);
+    case "email": {
+      if (guest.rsvp_status !== "pending") return -1;
+      const state = seenState(guest);
+      return state ? PROGRESS_ORDER[state] : 9;
+    }
+  }
+}
+
+/**
+ * The guests in the order a column asks for. Ties keep the order they came
+ * in. Without a sort, the list is as it came.
+ */
+export function sortGuests<G extends TableGuest>(guests: readonly G[], sort: Sort | null): G[] {
+  if (!sort) return [...guests];
+  const sign = sort.dir === "asc" ? 1 : -1;
+  return guests
+    .map((guest, index) => ({ guest, index, value: sortValue(guest, sort.key) }))
+    .sort((a, b) => {
+      if (a.value < b.value) return -sign;
+      if (a.value > b.value) return sign;
+      return a.index - b.index;
+    })
+    .map((row) => row.guest);
+}
+
+/** Clicking a column's heading: sort by it, then the other way, then back to the list's own order. */
+export function nextSort(current: Sort | null, key: SortKey): Sort | null {
+  // Dates and counts read best biggest first.
+  const first: Sort["dir"] = key === "sent" || key === "people" ? "desc" : "asc";
+  if (!current || current.key !== key) return { key, dir: first };
+  if (current.dir === first) return { key, dir: first === "asc" ? "desc" : "asc" };
+  return null;
+}
+
+// ── The People column ────────────────────────────────────────
+
+/**
+ * "4 · 2 kids" for people coming, "2 of 3" when some of a family can't come,
+ * "—" for someone who can't go, and how many are invited for no reply yet.
+ */
+export function peopleText(guest: TableGuest, invited: number, askKids: boolean): string {
+  if (guest.rsvp_status === "no") return "—";
+  const coming = peopleComing(guest);
+  if (!coming) return String(invited);
+  const of = invited > 1 && coming < invited ? ` of ${invited}` : "";
+  const kids = askKids && guest.kids_count > 0 ? ` · ${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"}` : "";
+  return `${coming}${of}${kids}`;
+}
+
+// ── To-dos ───────────────────────────────────────────────────
+
+/** What on the guest list needs the host, each list in the guests' order. */
+export interface GuestTodos<G> {
+  /** Not invited, with an email Regibee can send to. */
+  toEmail: G[];
+  /** Not invited, with no email but a phone number. */
+  toText: G[];
+  /** Not invited, with neither: the host copies their link. */
+  noWay: G[];
+  /** No reply, and Regibee stopped emailing their address or the last email bounced. */
+  bounced: G[];
+  /**
+   * Invited by email, no reply, and not reminded in the last day: the guests
+   * Remind reaches (remindableGuests). An address that bounced once is still
+   * emailed, so it can be here and under `bounced` too.
+   */
+  remind: G[];
+  /** Invited in person or by mail, no reply: the host sets their answer. */
+  offline: G[];
+}
+
+export function guestTodos<G extends TableGuest>(guests: readonly G[], now: number = Date.now()): GuestTodos<G> {
+  const pending = guests.filter((g) => g.rsvp_status === "pending");
+  const isBounced = (g: G) => Boolean(g.email_stopped) || (Boolean(g.invited_at) && seenState(g) === "bounced");
+  const notSent = pending.filter((g) => !g.invited_at && !method(g) && !g.added_by_guest);
+  const emailable = (g: G) => canEmail(g) && !g.email_stopped;
+  return {
+    toEmail: notSent.filter(emailable),
+    toText: notSent.filter((g) => !emailable(g) && Boolean(g.phone)),
+    noWay: notSent.filter((g) => !emailable(g) && !g.phone && !g.email_stopped),
+    bounced: pending.filter(isBounced),
+    remind: remindableGuests(guests as G[], now, emailable),
+    offline: pending.filter((g) => method(g) !== null),
+  };
+}
+
+// ── The Emails view ──────────────────────────────────────────
+
+/** How one send went for one guest, as event_send_guests keeps it. */
+export type SendResult = "sent" | "delivered" | "opened" | "bounced";
+
+/** The fields of a send the Emails view reads. EventSendSummary has them all. */
+export interface GridSend {
+  id: string;
+  kind: string;
+  status: string;
+  guestIds: string[];
+  sendAt: string | null;
+  sentAt: string | null;
+  automatic: boolean;
+  /** By guest id: how it went for each guest it reached. Older servers leave it out. */
+  results?: Record<string, SendResult>;
+}
+
+/** The sends that get a column: those sent or waiting to go, oldest first. Drafts don't. */
+export function gridSends<S extends GridSend>(sends: readonly S[]): S[] {
+  const when = (s: S) => time(s.sentAt ?? s.sendAt);
+  return sends.filter((s) => s.status === "sent" || s.status === "scheduled" || s.status === "sending").sort((a, b) => when(a) - when(b));
+}
+
+export type SendCell = SendResult | "skipped" | "scheduled" | null;
+
+/**
+ * One guest's cell under one send: how it went, "scheduled" for a send still
+ * to go, "skipped" when the send picked them but didn't reach them (no email,
+ * or their address stopped), or null when it wasn't for them.
+ */
+export function sendCell(send: GridSend, guestId: string): SendCell {
+  if (send.status === "scheduled" || send.status === "sending") return send.guestIds.includes(guestId) ? "scheduled" : null;
+  const result = send.results?.[guestId];
+  if (result) return result;
+  return send.guestIds.includes(guestId) ? "skipped" : null;
+}
+
+/** Keeps the furthest a send got for a guest: bounced, then opened, delivered and sent. */
+export function sendResult(row: { delivered_at: string | null; opened_at: string | null; bounced_at: string | null }): SendResult {
+  if (row.bounced_at) return "bounced";
+  if (row.opened_at) return "opened";
+  if (row.delivered_at) return "delivered";
+  return "sent";
+}
+
+export const SEND_CELL_LABELS: Record<Exclude<SendCell, null>, string> = {
+  opened: "Opened",
+  delivered: "Delivered",
+  sent: "Sent",
+  bounced: "Bounced",
+  skipped: "Skipped",
+  scheduled: "Scheduled",
+};
+
+// ── Search ───────────────────────────────────────────────────
+
+/** Whether a guest matches what the host typed: any word of their name, their email, or a family person's name. */
+export function matchesSearch(guest: TableGuest, query: string, memberNames: readonly string[] = []): boolean {
+  const q = query.trim().toLocaleLowerCase();
+  if (!q) return true;
+  return [guest.name, guest.email ?? "", ...memberNames].some((text) => text.toLocaleLowerCase().includes(q));
+}

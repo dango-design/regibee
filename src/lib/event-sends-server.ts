@@ -20,6 +20,7 @@ import { partlySentMessage } from "@/lib/account-levels";
 import { track } from "@/lib/analytics-server";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { storedMembers } from "@/lib/households";
+import { sendResult } from "@/lib/guest-table";
 import {
   cleanSendContent,
   isSendKind,
@@ -392,6 +393,41 @@ export async function processDueSends(now: Date = new Date()): Promise<{ sends: 
   return totals;
 }
 
+type HistoryRow = {
+  send_id: string;
+  guest_id: string;
+  delivered_at: string | null;
+  opened_at: string | null;
+  bounced_at: string | null;
+};
+
+// Supabase's API returns at most this many rows for one request, so longer
+// histories are read a page at a time.
+const HISTORY_PAGE = 1000;
+
+/**
+ * Every guest's row for these sends, from event_send_guests. A few sends to
+ * a big guest list pass the API's 1,000-row limit, so it reads pages, in
+ * primary-key order so no row is skipped or read twice.
+ */
+async function sendHistory(sendIds: string[]): Promise<HistoryRow[]> {
+  const rows: HistoryRow[] = [];
+  for (let from = 0; ; from += HISTORY_PAGE) {
+    const { data, error } = await supabaseAdmin
+      .from("event_send_guests")
+      .select("send_id, guest_id, delivered_at, opened_at, bounced_at")
+      .in("send_id", sendIds)
+      .order("send_id")
+      .order("guest_id")
+      .range(from, from + HISTORY_PAGE - 1);
+    if (error) break;
+    const page = (data || []) as HistoryRow[];
+    rows.push(...page);
+    if (page.length < HISTORY_PAGE) break;
+  }
+  return rows;
+}
+
 /** The event's sends for the Messages tab, newest first, with how each one went. */
 export async function getEventSends(eventId: string, context: SendContext, limit = 30): Promise<EventSendSummary[]> {
   const { data } = await supabaseAdmin
@@ -403,22 +439,17 @@ export async function getEventSends(eventId: string, context: SendContext, limit
   const rows = ((data || []) as SendRow[]).filter((r) => isSendKind(r.kind));
   const sentIds = rows.filter((r) => r.status === "sent").map((r) => r.id);
   const counts = new Map<string, { delivered: number; opened: number; bounced: number }>();
+  const results = new Map<string, NonNullable<EventSendSummary["results"]>>();
   if (sentIds.length > 0) {
-    const { data: history } = await supabaseAdmin
-      .from("event_send_guests")
-      .select("send_id, delivered_at, opened_at, bounced_at")
-      .in("send_id", sentIds);
-    for (const row of (history || []) as {
-      send_id: string;
-      delivered_at: string | null;
-      opened_at: string | null;
-      bounced_at: string | null;
-    }[]) {
+    for (const row of await sendHistory(sentIds)) {
       const c = counts.get(row.send_id) ?? { delivered: 0, opened: 0, bounced: 0 };
       if (row.delivered_at) c.delivered++;
       if (row.opened_at) c.opened++;
       if (row.bounced_at) c.bounced++;
       counts.set(row.send_id, c);
+      const byGuest = results.get(row.send_id) ?? {};
+      byGuest[row.guest_id] = sendResult(row);
+      results.set(row.send_id, byGuest);
     }
   }
   return rows.map((r) => ({
@@ -435,6 +466,7 @@ export async function getEventSends(eventId: string, context: SendContext, limit
     error: r.error,
     automatic: r.automatic,
     ...(counts.get(r.id) ?? { delivered: 0, opened: 0, bounced: 0 }),
+    results: results.get(r.id) ?? {},
   }));
 }
 

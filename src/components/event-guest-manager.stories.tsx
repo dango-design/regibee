@@ -86,7 +86,8 @@ const meta: Meta<typeof EventGuestManager> = {
   },
   decorators: [
     (Story) => (
-      <div className="max-w-3xl">
+      // About as wide as the Guests tab on a laptop, so the table has room.
+      <div className="max-w-6xl">
         <Story />
       </div>
     ),
@@ -133,6 +134,40 @@ export const AddingMoreGuests: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Copy guests from another event" }));
     await expect(canvas.getByText("Copy guests from another event…")).toBeInTheDocument();
     await expect(args.actions?.copyGuests).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * The Emails view: a column for each email the host sent or scheduled, and how
+ * it went for each guest (src/lib/guest-table.ts).
+ */
+export const EmailsView: Story = {
+  args: { sendSetup: sampleSendSetup, sends: sampleSends },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("radio", { name: "Emails" }));
+    await expect(await canvas.findByRole("columnheader", { name: /Save the date/ })).toBeInTheDocument();
+  },
+};
+
+/** Sorting by RSVP puts the guests going first. */
+export const SortedByRsvp: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "RSVP" }));
+    await expect(canvas.getByRole("columnheader", { name: /RSVP/ })).toHaveAttribute("aria-sort", "ascending");
+  },
+};
+
+/** Searching finds a guest by name or email. */
+export const Searching: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByRole("searchbox", { name: "Search guests" }), "nessa");
+    await expect(canvas.getByText("Nessa Thropp")).toBeInTheDocument();
+    await expect(canvas.queryByText("Glinda Upland")).not.toBeInTheDocument();
   },
 };
 
@@ -689,8 +724,10 @@ export const FilteredByTag: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /Tag$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Family (3)" }));
     await expect(canvas.getByRole("button", { name: "All (3)" })).toBeInTheDocument();
-    await expect(canvas.getByText("Elphaba Thropp")).toBeInTheDocument();
-    await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
+    // "Needs you" still names everyone; the table shows only the tag's guests.
+    const table = within(canvas.getByRole("table"));
+    await expect(table.getByText("Elphaba Thropp")).toBeInTheDocument();
+    await expect(table.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
   },
 };
 

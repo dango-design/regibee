@@ -76,9 +76,11 @@ test("a host combines two guests into one family invitation", async ({ page }) =
     .single();
   if (error) throw error;
   const ana = uniqueEmail("ana");
+  // The family names its people in the order the guests were added, so Ana
+  // is added a second before Tom. Added at the same moment, either could come first.
   const { error: guestError } = await db.from("event_guests").insert([
-    { event_id: event.id, name: "Ana Lee", email: ana, token: randomUUID().replace(/-/g, "") },
-    { event_id: event.id, name: "Tom Lee", email: null, token: randomUUID().replace(/-/g, "") },
+    { event_id: event.id, name: "Ana Lee", email: ana, token: randomUUID().replace(/-/g, ""), created_at: new Date(Date.now() - 1000).toISOString() },
+    { event_id: event.id, name: "Tom Lee", email: null, token: randomUUID().replace(/-/g, ""), created_at: new Date().toISOString() },
   ]);
   if (guestError) throw guestError;
 
@@ -94,7 +96,8 @@ test("a host combines two guests into one family invitation", async ({ page }) =
   await expect(dialog.getByText(`Invitations go to ${ana}.`)).toBeVisible();
   await dialog.getByRole("button", { name: "Combine", exact: true }).click();
 
-  await expect(page.getByText("Ana & Tom Lee", { exact: true })).toBeVisible();
+  // "Needs you" names them too, so look in the table.
+  await expect(page.getByRole("table").getByText("Ana & Tom Lee", { exact: true })).toBeVisible();
   const { data: guests } = await db.from("event_guests").select("name, email, members").eq("event_id", event.id);
   expect(guests).toEqual([
     {

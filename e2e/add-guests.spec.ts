@@ -43,8 +43,10 @@ test("a host adds several guests at once, one row each", async ({ page }) => {
   await page.getByRole("button", { name: "Add 3 guests" }).click();
 
   await expect(page.getByText("Added 2 guests. 1 already on the list.")).toBeVisible();
-  await expect(page.getByText("Fiyero Tigelaar", { exact: true })).toBeVisible();
-  await expect(page.getByText("Boq Woodsman", { exact: true })).toBeVisible();
+  // "Needs you" names new guests too, so look in the table.
+  const table = page.getByRole("table");
+  await expect(table.getByText("Fiyero Tigelaar", { exact: true })).toBeVisible();
+  await expect(table.getByText("Boq Woodsman", { exact: true })).toBeVisible();
   // The form goes back to one empty row for the next guest.
   await expect(page.getByRole("textbox", { name: "Guest 2 name" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
