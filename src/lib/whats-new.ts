@@ -55,6 +55,15 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-08",
+    size: "big",
+    icon: "event",
+    title: "A guest list you can scan",
+    body: "The Guests tab is now a table you can sort and search, with families grouped together. It opens on what needs you, and the Emails view shows which email each guest got and whether it arrived.",
+    // The phone app's guest list hasn't changed yet.
+    app: false,
+  },
+  {
     date: "2026-12-07",
     size: "small",
     title: "Change your account's email address on your Account page",

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, ChevronDown, Copy, Download, Eye, ListChecks, Loader2, Mail, MessageSquareText, Pencil, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, ListChecks, Loader2, MessageSquareText, Search, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,11 +12,12 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { SegmentedControl } from "@/components/segmented-control";
 import { EventResponses } from "@/components/event-responses";
+import { GuestTable, type GuestTableView } from "@/components/guest-table";
+import { GuestTodos } from "@/components/guest-todos";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
-import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { TightSelect } from "@/components/ui/tight-select";
-import { GuestTagChip, GuestTagPicker, GuestTagsField, ManageTagsDialog } from "@/components/guest-tags";
+import { GuestTagPicker, GuestTagsField, ManageTagsDialog } from "@/components/guest-tags";
 import {
   Dialog,
   DialogContent,
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { GuestRowsForm } from "@/components/guest-rows-form";
 import { InviteFollowedDialog } from "@/components/invite-followed-dialog";
-import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
+import type { FollowActions } from "@/components/follow-button";
 import {
   addEventGuests,
   combineGuests,
@@ -42,7 +43,6 @@ import {
   updateEventGuest,
 } from "@/lib/actions/events";
 import {
-  guestPartyLimitNote,
   guestPartyLimitOptions,
   hostRsvpChoices,
   parseGuestList,
@@ -72,23 +72,20 @@ import {
   membersToSend,
   type MemberDraft,
 } from "@/components/household-members-editor";
-import { hostMembers, memberEmailsCell, moreEmailsLabel } from "@/lib/family-emails";
+import { hostMembers, memberEmailsCell } from "@/lib/family-emails";
 import { HouseholdPicker } from "@/components/household-picker";
-import { canEmail, emailLabel } from "@/lib/guest-emails";
-import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
-import { STOPPED_LABEL, bounceNote, stoppedNotice } from "@/lib/email-bounces";
+import { canEmail } from "@/lib/guest-emails";
+import { bounceNote, stoppedNotice } from "@/lib/email-bounces";
 import type { InvitablePerson } from "@/lib/events-page-types";
-import { initialsFor } from "@/lib/initials";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
-import { partyEmailCount, partyEmailsLine, partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
+import { storedParty } from "@/lib/rsvp-party";
 import {
-  answerLabel,
-  answerLines,
   storedAnswers,
   type RsvpQuestion,
 } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
-import { formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
+import { gridSends, guestTodos, matchesSearch, nextSort, sortGuests, type Sort } from "@/lib/guest-table";
+import { smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
 import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
 import { EmailChangeRequests, type EmailChangeActions } from "@/components/email-change-requests";
@@ -105,7 +102,7 @@ import { EMAIL_OPEN_HINT, SEEN_LABELS, SEEN_STATES, guestTimeline, seenCounts as
 import { deleteGuestTag, renameGuestTag, tagGuests, untagGuests } from "@/lib/actions/guest-tags";
 import { setGuestInviteMethod } from "@/lib/actions/event-sends";
 import { EventSendComposer, type ComposerStart, type SendActions } from "@/components/event-send-composer";
-import { INVITE_METHODS, guestSendState, readInviteMethod, type EventSendSummary, type SendContent, type SendKind } from "@/lib/event-sends";
+import { INVITE_METHODS, readInviteMethod, type EventSendSummary, type SendContent, type SendKind } from "@/lib/event-sends";
 import type { SendSetup } from "@/lib/events-page-types";
 import {
   ALL_TAGS,
@@ -113,7 +110,6 @@ import {
   liveTagFilter,
   tagFilterOptions,
   tagsCsvCell,
-  tagsOf,
   tagsOnGuests,
   type GuestTag,
   type TagFilter,
@@ -291,62 +287,17 @@ function latestContent(sends: EventSendSummary[]): Partial<Record<SendKind, Send
   return latest;
 }
 
-type Filter = "all" | RsvpStatus;
+type Filter = "all" | RsvpStatus | "not_sent";
 
 
 function formatShortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-// The further a guest got, the stronger the pill. A bounce needs the host to
-// fix the address, so it stands out.
-const SEEN_STYLES: Record<SeenState, string> = {
-  opened: "bg-secondary text-secondary",
-  email_opened: "bg-secondary text-tertiary",
-  delivered: "text-tertiary ring-1 ring-inset ring-secondary",
-  not_opened: "text-tertiary ring-1 ring-inset ring-secondary",
-  bounced: "bg-error-primary text-error-primary",
-};
-
-/**
- * Everything that has happened with the guest's invitation, in one line:
- * "Invited Dec 1 · Delivered Dec 1 · Opened email Dec 2 · Viewed invite Dec 2".
- */
-/** What the guest was sent: "Not sent yet", "Save the date sent Oct 15", "Invited Nov 15, reminded Dec 1" or "Invited in person". */
-function sentLine(guest: EventGuest): string {
-  const state = guestSendState(guest);
-  const at = state.at ? ` ${formatShortDate(state.at)}` : "";
-  const reminded = guest.invited_at && guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : "";
-  return `${state.label}${at}${reminded}`;
-}
-
 function guestSteps(guest: EventGuest): string {
   const steps = guestTimeline(guest).map((step) => `${step.label} ${formatShortDate(step.at)}`);
   if (steps.length === 0) return guest.invited_at ? "No reply yet" : "Not invited yet";
   return guest.rsvp_status === "pending" ? `${steps.join(" · ")} · No reply yet` : steps.join(" · ");
-}
-
-/** The pill's tooltip: every step so far with its date, and the open hint where it applies. */
-function seenTitle(guest: EventGuest, state: SeenState): string | undefined {
-  const steps = guestTimeline(guest).map((step) => `${step.label} ${formatShortDate(step.at)}`);
-  if (guest.first_opened_at && guest.last_opened_at && formatShortDate(guest.last_opened_at) !== formatShortDate(guest.first_opened_at)) {
-    steps.push(`Last viewed ${formatShortDate(guest.last_opened_at)}`);
-  }
-  if (state === "email_opened") steps.push(EMAIL_OPEN_HINT);
-  if (state === "bounced") steps.push(bounceNote(guest) ?? "Check the email address, then send it again.");
-  return steps.length > 0 ? steps.join("\n") : undefined;
-}
-
-function Stat({ label, value, detail }: { label: string; value: number; detail?: string }) {
-  return (
-    <Card className="py-0">
-      <CardContent className="p-4">
-        <p className="text-sm text-tertiary">{label}</p>
-        <p className="text-2xl font-bold">{value}</p>
-        {detail && <p className="text-xs text-tertiary">{detail}</p>}
-      </CardContent>
-    </Card>
-  );
 }
 
 /** The people a guest brings, for the CSV: "Sam Ortiz; Leo (kid); Guest 4". */
@@ -473,6 +424,10 @@ export function EventGuestManager({
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...actionOverrides };
   const [filter, setFilter] = useState<Filter>("all");
+  // The table (src/components/guest-table.tsx): its view, sort and search.
+  const [view, setView] = useState<GuestTableView>("answers");
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [search, setSearch] = useState("");
   // Guest tags (src/lib/guest-tags.ts): the tag filter, and choosing several
   // guests to tag at once.
   const [chosenTag, setTagFilter] = useState<TagFilter>(ALL_TAGS);
@@ -521,13 +476,20 @@ export function EventGuestManager({
   const remindable = remindableGuests(guests, now, emailable);
   const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
   const unremindable = unremindableGuests(guests, canEmail).length;
-  const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
-  // Everyone not sent the invitation yet, by email or by text.
-  const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
-  const shown = (filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter)).filter(
-    (g) => filter !== "pending" || seen === "all" || seenState(g) === seen,
-  );
+  // What needs the host, above the list (src/lib/guest-table.ts).
+  const todos = guestTodos(guests, now);
+  // Not sent anything that counts as an invitation, among the guests the tag filter shows.
+  const taggedTodos = guestTodos(tagged, now);
+  const notSentIds = new Set([...taggedTodos.toEmail, ...taggedTodos.toText, ...taggedTodos.noWay].map((g) => g.id));
+  const notSentCount = notSentIds.size;
+  // The Emails view: a column for each email sent or waiting to go.
+  const columns = gridSends(sends);
+  const byFilter =
+    filter === "all" ? tagged : filter === "not_sent" ? tagged.filter((g) => notSentIds.has(g.id)) : tagged.filter((g) => g.rsvp_status === filter);
+  const shown = byFilter
+    .filter((g) => filter !== "pending" || seen === "all" || seenState(g) === seen)
+    .filter((g) => matchesSearch(g, search, storedMembers(g.members).map((m) => m.name)));
   // How far each guest got, among the guests the tag filter shows.
   const seenCounts = countSeen(tagged);
   const seenTotal = SEEN_STATES.reduce((sum, state) => sum + seenCounts[state], 0);
@@ -788,132 +750,69 @@ export function EventGuestManager({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat
-          label={capacity ? `Going, of ${capacity}` : "Going"}
-          value={allSummary.attending}
-          detail={[
-            `${allSummary.yes === 1 ? "1 RSVP" : `${allSummary.yes} RSVPs`}${
-              askKids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
-            }`,
+      {/* The counts, in one line: people going first, since that's what a host plans for. */}
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <p className="text-2xl font-bold">
+          {allSummary.attending} going{capacity ? <span className="text-base font-medium text-tertiary"> of {capacity}</span> : null}
+        </p>
+        <p className="text-sm text-tertiary">
+          {[
+            askKids && kidsComing > 0 ? `${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : null,
             spotsLeft === 0 ? "Full" : null,
             allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
+            `${allSummary.maybeHeadcount} maybe`,
+            `${allSummary.no} can't go`,
+            `${allSummary.pending} no reply`,
+            `${allSummary.invited} of ${allSummary.guests} invited`,
           ]
             .filter(Boolean)
             .join(" · ")}
-        />
-        <Stat
-          label="Maybe"
-          value={allSummary.maybeHeadcount}
-          detail={allSummary.maybe === 1 ? "1 RSVP" : `${allSummary.maybe} RSVPs`}
-        />
-        <Stat label="Can't go" value={allSummary.no} />
-        <Stat
-          label="No reply"
-          value={allSummary.pending}
-          detail={`${allSummary.invited} of ${allSummary.guests} invited`}
-        />
+        </p>
       </div>
 
-      <EventResponses
-        questions={questions}
-        guests={guests}
-        onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
-      />
-
-      {/* Sending */}
-      {!readOnly && (notSent > 0 || remindable.length > 0) && (
-        <div className="rounded-2xl bg-brand-primary p-4">
-          {confirming ? (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-medium text-primary">
-                  {`Email the invitation to ${confirmCount === 1 ? "1 guest" : `${confirmCount} guests`} now?`}
-                </p>
-                {replyToEmail && <p className="text-sm text-tertiary">Replies go to {replyToEmail}.</p>}
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button onClick={sendInvites} disabled={sending}>
-                  <span className="inline-flex items-center gap-1.5">
-                    {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                    {sending ? "Sending…" : "Send"}
-                  </span>
-                </Button>
-                <Button variant="outline" onClick={() => setConfirming(null)} disabled={sending}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
-                  <Mail aria-hidden="true" className="size-4.5 text-brand-tertiary" />
-                </span>
-                <div>
-                  <p className="font-medium text-primary">
-                    {notSent > 0
-                      ? `${notSent === 1 ? "1 guest hasn't" : `${notSent} guests haven't`} been sent the invitation`
-                      : `${remindable.length === 1 ? "1 guest hasn't" : `${remindable.length} guests haven't`} replied yet`}
-                  </p>
-                  {notSent === 0 && (
-                    <p className="text-sm text-tertiary">Each guest gets at most one a day.</p>
-                  )}
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
-                {uninvited.length > 0 && (
-                  <Button
-                    onClick={() =>
-                      sendSetup
-                        ? // Stopped addresses go in too, so the composer says why they're skipped.
-                          setComposing({
-                            kind: "invitation",
-                            guestIds: guests
-                              .filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending")
-                              .map((g) => g.id),
-                          })
-                        : setConfirming("invite")
-                    }
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Send className="size-4" />
-                      Send invitations
-                    </span>
-                  </Button>
-                )}
-                {textable.length > 0 && (
-                  <Button
-                    variant={uninvited.length > 0 ? "outline" : "default"}
-                    onClick={() =>
-                      setTexting(textable.map((g) => ({ id: g.id, name: g.name, phone: g.phone as string })))
-                    }
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <MessageSquareText className="size-4" />
-                      Text {textable.length}
-                    </span>
-                  </Button>
-                )}
-                {remindable.length > 0 && (
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      sendSetup
-                        ? setComposing({ kind: "reminder", guestIds: remindableGuests(guests, now, canEmail).map((g) => g.id) })
-                        : setReminding(true)
-                    }
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Bell className="size-4" />
-                      Remind {remindable.length}
-                    </span>
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
+      {!readOnly && confirming && (
+        <div className="flex flex-col gap-3 rounded-2xl bg-brand-primary p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-medium text-primary">
+              {`Email the invitation to ${confirmCount === 1 ? "1 guest" : `${confirmCount} guests`} now?`}
+            </p>
+            {replyToEmail && <p className="text-sm text-tertiary">Replies go to {replyToEmail}.</p>}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button onClick={sendInvites} disabled={sending}>
+              <span className="inline-flex items-center gap-1.5">
+                {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                {sending ? "Sending…" : "Send"}
+              </span>
+            </Button>
+            <Button variant="outline" onClick={() => setConfirming(null)} disabled={sending}>
+              Cancel
+            </Button>
+          </div>
         </div>
+      )}
+
+      {!readOnly && !confirming && (
+        <GuestTodos
+          todos={todos}
+          textCount={textable.length}
+          onSendInvitations={() =>
+            sendSetup
+              ? // Stopped addresses go in too, so the composer says why they're skipped.
+                setComposing({
+                  kind: "invitation",
+                  guestIds: guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending").map((g) => g.id),
+                })
+              : setConfirming("invite")
+          }
+          onText={() => setTexting(textable.map((g) => ({ id: g.id, name: g.name, phone: g.phone as string })))}
+          onRemind={() =>
+            sendSetup
+              ? setComposing({ kind: "reminder", guestIds: remindableGuests(guests, now, canEmail).map((g) => g.id) })
+              : setReminding(true)
+          }
+          onOpen={setEditingId}
+        />
       )}
 
       {!readOnly && addFirst && addSection}
@@ -932,12 +831,25 @@ export function EventGuestManager({
 
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
-        {/* The heading keeps its line, even on a phone: Select is the one
-            button beside it, and the rest are in the "…" menu, as in the app. */}
+        {/* The heading keeps its line, even on a phone: the view switch and
+            Select sit beside it, and the rest are in the "…" menu. */}
         <div className="flex items-center gap-2">
           <h2 id="guest-list-heading" className="min-w-0 flex-1 truncate text-xl font-semibold">
             Guest list
           </h2>
+          {guests.length > 0 && columns.length > 0 && (
+            <SegmentedControl<GuestTableView>
+              label="Columns"
+              hideLabel
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "answers", label: "Answers" },
+                { value: "emails", label: "Emails" },
+              ]}
+              className="w-44 max-sm:w-36"
+            />
+          )}
           {guests.length > 0 && !readOnly && (
             <Button
               variant={selecting ? "default" : "outline"}
@@ -971,9 +883,31 @@ export function EventGuestManager({
 
         {guests.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label className="relative w-full sm:w-56">
+              <span className="sr-only">Search guests</span>
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-quaternary" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search guests"
+                className="h-9 w-full rounded-lg border border-primary bg-primary pr-3 pl-9 text-sm text-primary shadow-xs outline-none placeholder:text-placeholder focus:ring-2 focus:ring-brand-solid max-sm:h-11"
+              />
+            </label>
             <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
-              {(["all", "yes", "maybe", ...(summary.waitlist > 0 ? ["waitlist"] : []), "no", "pending"] as Filter[]).map((value) => {
-                const count = value === "all" ? tagged.length : value === "declined" ? 0 : summary[value];
+              {(
+                [
+                  "all",
+                  "yes",
+                  "maybe",
+                  ...(summary.waitlist > 0 ? ["waitlist"] : []),
+                  "no",
+                  "pending",
+                  ...(notSentCount > 0 || filter === "not_sent" ? ["not_sent"] : []),
+                ] as Filter[]
+              ).map((value) => {
+                const count =
+                  value === "all" ? tagged.length : value === "not_sent" ? notSentCount : value === "declined" ? 0 : summary[value];
                 return (
                   <button
                     key={value}
@@ -990,7 +924,7 @@ export function EventGuestManager({
                         : "border-secondary text-secondary hover:border-primary",
                     )}
                   >
-                    {value === "all" ? "All" : RSVP_LABELS[value]} ({count})
+                    {value === "all" ? "All" : value === "not_sent" ? "Not sent" : RSVP_LABELS[value]} ({count})
                   </button>
                 );
               })}
@@ -1095,47 +1029,46 @@ export function EventGuestManager({
             </CardContent>
           </Card>
         ) : shown.length === 0 ? (
-          <p className="mt-4 text-sm text-tertiary">No guests here yet.</p>
+          <p className="mt-4 text-sm text-tertiary">{search.trim() ? "No guests match." : "No guests here yet."}</p>
         ) : (
-          <ul className="mt-4 divide-y divide-secondary rounded-xl border border-secondary">
-            {shown.map((guest) => (
-              <GuestRow
-                key={guest.id}
-                guest={guest}
-                askKids={askKids}
-                hasExchange={hasExchange}
-                everyoneGives={everyoneGives}
-                questions={questions}
-                signups={signups}
-                tags={tags}
-                followActions={followActions}
-                onEdit={readOnly && !inspect ? undefined : () => setEditingId(guest.id)}
-                onlyLook={inspect}
-                onMessage={!readOnly && canEmail(guest) && !guest.email_stopped ? () => setMessaging({ id: guest.id, name: guest.name }) : undefined}
-                selecting={selecting}
-                selected={selected.has(guest.id)}
-                onSelect={(on) =>
-                  setSelected((current) => {
-                    const next = new Set(current);
-                    if (on) next.add(guest.id);
-                    else next.delete(guest.id);
-                    return next;
-                  })
-                }
-              />
-            ))}
-          </ul>
-        )}
-
-        {!readOnly && withoutEmail > 0 && (
-          <p className="mt-3 text-sm text-tertiary">
-            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, text
-            or copy their RSVP link from Edit.
-          </p>
+          <GuestTable
+            guests={sortGuests(shown, sort)}
+            view={columns.length > 0 ? view : "answers"}
+            sort={sort}
+            onSort={(key) => setSort(nextSort(sort, key))}
+            sends={columns}
+            askKids={askKids}
+            questions={questions}
+            signups={signups}
+            hasExchange={hasExchange}
+            everyoneGives={everyoneGives}
+            tags={tags}
+            followActions={followActions}
+            onOpen={readOnly && !inspect ? undefined : setEditingId}
+            onlyLook={inspect}
+            onMessage={readOnly ? undefined : (guest) => setMessaging({ id: guest.id, name: guest.name })}
+            canMessage={(guest) => canEmail(guest) && !guest.email_stopped}
+            selecting={selecting}
+            selected={selected}
+            onSelect={(id, on) =>
+              setSelected((current) => {
+                const next = new Set(current);
+                if (on) next.add(id);
+                else next.delete(id);
+                return next;
+              })
+            }
+          />
         )}
       </section>
 
       {!readOnly && !addFirst && addSection}
+
+      <EventResponses
+        questions={questions}
+        guests={guests}
+        onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
+      />
 
       {combining && (
         <CombineDialog
@@ -1300,166 +1233,6 @@ export function EventGuestManager({
         />
       )}
     </div>
-  );
-}
-
-/** One guest on the host's list, with their RSVP, answers and an Edit button. */
-function GuestRow({
-  guest,
-  askKids,
-  hasExchange,
-  everyoneGives,
-  questions,
-  signups,
-  tags,
-  followActions,
-  onEdit,
-  onlyLook = false,
-  onMessage,
-  selecting,
-  selected,
-  onSelect,
-}: {
-  guest: EventGuest;
-  askKids: boolean;
-  hasExchange: boolean;
-  everyoneGives: boolean;
-  questions: RsvpQuestion[];
-  signups?: Record<string, string[]>;
-  tags: GuestTag[];
-  followActions?: FollowActions;
-  /** Left out for a co-host who can only view. */
-  onEdit?: () => void;
-  /** On the support page: onEdit opens the guest's details to look at, and there's no follow button. */
-  onlyLook?: boolean;
-  /** Writes to this guest by email. Left out for a guest with no email address, and for a co-host who can only view. */
-  onMessage?: () => void;
-  selecting: boolean;
-  selected: boolean;
-  onSelect: (selected: boolean) => void;
-}) {
-  const opened = seenState(guest);
-  const guestTags = tagsOf(guest, tags);
-  // A family: one invitation naming its people (src/lib/households.ts).
-  const members = storedMembers(guest.members);
-  const family = isHousehold(members);
-  return (
-    <li className={cx("flex items-start gap-3 p-4", selected && "bg-brand-primary")}>
-      {selecting && (
-        <Checkbox
-          aria-label={`Select ${guest.name}`}
-          size="md"
-          isSelected={selected}
-          onChange={onSelect}
-          className="mt-2 max-sm:p-1"
-        />
-      )}
-      <span
-        aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary"
-      >
-        {family ? <Users className="size-4" /> : initialsFor(guest.name)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-medium text-primary">{guest.name}</span>
-          <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
-            {RSVP_LABELS[guest.rsvp_status]}
-            {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist") &&
-            guest.party_size > 1
-              ? ` · ${guest.party_size}`
-              : ""}
-            {askKids && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && guest.kids_count > 0
-              ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})`
-              : ""}
-          </span>
-          {opened && (
-            <span
-              className={cx("rounded-full px-2 py-0.5 text-xs font-medium", SEEN_STYLES[opened])}
-              title={seenTitle(guest, opened)}
-            >
-              {opened === "bounced" && guest.email_stopped ? STOPPED_LABEL : SEEN_LABELS[opened]}
-            </span>
-          )}
-          {hasExchange && guest.in_exchange && (
-            <span className="rounded-full bg-mint-50 dark:bg-mint-500/10 px-2 py-0.5 text-xs font-medium text-mint-800 dark:text-mint-300">
-              {everyoneGives
-                ? guest.wishlist_url
-                  ? "Wishlist added"
-                  : "No wishlist yet"
-                : `Gift exchange${guest.wishlist_url || guest.gift_ideas ? " · wishlist added" : ""}`}
-            </span>
-          )}
-          {guestTags.map((tag) => (
-            <GuestTagChip key={tag.id} name={tag.name} />
-          ))}
-        </div>
-        {family && <p className="text-sm text-secondary">{membersLine(members, guest.rsvp_status)}</p>}
-        {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) && (
-          <p className="text-sm text-secondary">{partyLine(storedParty(guest.party))}</p>
-        )}
-        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) && (
-          <p className="text-xs break-words text-tertiary">
-            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
-          </p>
-        )}
-        <p className="truncate text-sm text-tertiary">
-          {emailLabel(guest)}
-          {moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))
-            ? ` ${moreEmailsLabel(hostMembers(guest.members), partyEmailCount(storedParty(guest.party)))}`
-            : ""}
-          {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-          {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
-          {" · "}
-          {guest.added_by_guest ? "RSVPed from the event link" : sentLine(guest)}
-        </p>
-        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
-          answerLines(
-            questions,
-            storedAnswers(guest.answers),
-            guest.name,
-            goingMembers(members).map((m) => m.name),
-            Array.isArray(guest.party) ? partyNames(storedParty(guest.party)) : null,
-          ).map((line) => (
-            <p key={line.label} className="mt-1 text-sm text-secondary">
-              <span className="font-medium text-primary">{answerLabel(line.label)}</span> {line.value}
-            </p>
-          ))}
-        {signups?.[guest.id] && signups[guest.id].length > 0 && (
-          <p className="mt-1 text-sm text-secondary">
-            <span className="font-medium text-primary">Signed up for:</span> {signups[guest.id].join(" · ")}
-          </p>
-        )}
-        {guest.rsvp_note && <p className="mt-1 text-sm whitespace-pre-line text-secondary">“{guest.rsvp_note}”</p>}
-      </div>
-      {/* A guest with a Regibee account this host may be shown
-          (src/lib/guest-follow-rules.ts). */}
-      {guest.follow && !onlyLook && (
-        <GuestFollowButton
-          key={`${guest.follow.publicId}:${guest.follow.state}`}
-          publicId={guest.follow.publicId}
-          name={guest.name}
-          state={guest.follow.state}
-          followsYou={guest.follow.followsYou}
-          {...followActions}
-        />
-      )}
-      {onMessage && (
-        <Button variant="ghost" size="icon-sm" aria-label={`Message ${guest.name}`} onClick={onMessage}>
-          <Mail className="size-4" />
-        </Button>
-      )}
-      {onEdit && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
-          onClick={onEdit}
-        >
-          {onlyLook ? <Eye className="size-4" /> : <Pencil className="size-4" />}
-        </Button>
-      )}
-    </li>
   );
 }
 

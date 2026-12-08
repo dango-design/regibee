@@ -287,6 +287,12 @@ export interface EventSendSummary {
   delivered: number;
   opened: number;
   bounced: number;
+  /**
+   * By guest id, how it went for each guest it reached, furthest first:
+   * bounced, opened, delivered or sent (sendResult in src/lib/guest-table.ts).
+   * The guest list's Emails view reads it. Older servers leave it out.
+   */
+  results?: Record<string, "sent" | "delivered" | "opened" | "bounced">;
 }
 
 /** Why a time picked for a scheduled send won't do, or null. */

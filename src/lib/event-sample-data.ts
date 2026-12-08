@@ -469,6 +469,7 @@ export const sampleSends: EventSendSummary[] = [
     delivered: 4,
     opened: 3,
     bounced: 0,
+    results: { g1: "opened", g2: "opened", g3: "opened", g4: "delivered" },
   },
   {
     id: "s1",
@@ -486,5 +487,6 @@ export const sampleSends: EventSendSummary[] = [
     delivered: 2,
     opened: 2,
     bounced: 0,
+    results: { g2: "opened", g3: "opened" },
   },
 ];

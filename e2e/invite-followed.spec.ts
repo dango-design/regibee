@@ -120,7 +120,7 @@ test("a host can rename a guest from a follow, but not change their email", asyn
   await expect(dialog.getByText("Private to them. Invitations still reach it.")).toBeVisible();
   await dialog.getByRole("textbox", { name: "Name" }).fill("Uncle Oz");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Uncle Oz")).toBeVisible();
+  await expect(page.getByRole("table").getByText("Uncle Oz")).toBeVisible();
 
   const { data: guest } = await db.from("event_guests").select("name, email").eq("event_id", event.id).single();
   expect(guest).toEqual({ name: "Uncle Oz", email: oz.email });

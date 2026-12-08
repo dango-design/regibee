@@ -735,11 +735,12 @@ test("a guest opening their own link shows as opened, and the host's own visit d
   await waitForReact(noReply);
   await noReply.click();
   await page.getByRole("button", { name: "Not opened yet (1)" }).click();
-  const list = page.getByRole("list").filter({ hasText: "Waiting" });
+  const list = page.getByRole("table").filter({ hasText: "Waiting" });
   await expect(list.getByText("Not opened yet")).toBeVisible();
-  await expect(page.getByText("Opener", { exact: true })).toHaveCount(0);
+  // "Needs you" names everyone who hasn't replied, so look in the table.
+  await expect(list.getByText("Opener", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Viewed invite (1)" }).click();
-  await expect(page.getByText("Opener", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table").getByText("Opener", { exact: true })).toBeVisible();
 });
 
 test("the image in an invitation email marks it opened, and a new address starts over", async ({ page }) => {
@@ -861,8 +862,9 @@ test("Resend's webhook shows hosts which invitations were delivered and which bo
   await noReply.click();
   await expect(page.getByRole("button", { name: "Delivered (1)" })).toBeVisible();
   await page.getByRole("button", { name: "Email bounced (1)" }).click();
-  await expect(page.getByText("Bounces", { exact: true })).toBeVisible();
-  await expect(page.getByText("Gets it", { exact: true })).toHaveCount(0);
+  const table = page.getByRole("table");
+  await expect(table.getByText("Bounces", { exact: true })).toBeVisible();
+  await expect(table.getByText("Gets it", { exact: true })).toHaveCount(0);
 });
 
 test("after an address bounces twice in a row, Regibee stops emailing it unless the host keeps trying", async ({ page }) => {

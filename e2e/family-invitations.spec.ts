@@ -94,7 +94,8 @@ test("a host combines two guests into one family invitation", async ({ page }) =
   await expect(dialog.getByText(`Invitations go to ${ana}.`)).toBeVisible();
   await dialog.getByRole("button", { name: "Combine", exact: true }).click();
 
-  await expect(page.getByText("Ana & Tom Lee", { exact: true })).toBeVisible();
+  // "Needs you" names them too, so look in the table.
+  await expect(page.getByRole("table").getByText("Ana & Tom Lee", { exact: true })).toBeVisible();
   const { data: guests } = await db.from("event_guests").select("name, email, members").eq("event_id", event.id);
   expect(guests).toEqual([
     {

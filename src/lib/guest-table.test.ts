@@ -1,0 +1,148 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  gridSends,
+  guestProgress,
+  guestTodos,
+  lastSent,
+  matchesSearch,
+  nextSort,
+  peopleText,
+  sendCell,
+  sendResult,
+  sortGuests,
+  type GridSend,
+  type TableGuest,
+} from "./guest-table.ts";
+import { SEEN_LABELS } from "./guest-opens.ts";
+
+const nov3 = "2026-11-03T10:00:00Z";
+const nov24 = "2026-11-24T10:00:00Z";
+const dec5 = "2026-12-05T10:00:00Z";
+const now = Date.parse("2026-12-08T10:00:00Z");
+
+function guest(over: Partial<TableGuest> & { name: string }): TableGuest {
+  return {
+    id: over.name,
+    email: `${over.name.toLowerCase()}@example.com`,
+    rsvp_status: "pending",
+    party_size: 1,
+    kids_count: 0,
+    invited_at: null,
+    reminded_at: null,
+    ...over,
+  };
+}
+
+test("last sent names the latest thing a guest got, with its date", () => {
+  assert.deepEqual(lastSent(guest({ name: "A" })), { label: "Not sent", at: null, none: true });
+  assert.equal(lastSent(guest({ name: "A", save_the_date_at: nov3 })).label, "Save the date");
+  assert.deepEqual(lastSent(guest({ name: "A", save_the_date_at: nov3, invited_at: nov24 })), { label: "Invitation", at: nov24, none: false });
+  assert.deepEqual(lastSent(guest({ name: "A", invited_at: nov24, reminded_at: dec5 })), { label: "Reminder", at: dec5, none: false });
+  assert.equal(lastSent(guest({ name: "A", email: null, phone: "5035550142", invited_at: nov24 })).label, "Text");
+  assert.equal(lastSent(guest({ name: "A", invite_method: "mail", invited_at: nov24 })).label, "By mail");
+  assert.equal(lastSent(guest({ name: "A", added_by_guest: true, rsvp_status: "yes" })).label, "From the event link");
+});
+
+test("the email column follows how far a guest who hasn't replied got, and says Replied after", () => {
+  assert.equal(guestProgress(guest({ name: "A" }), SEEN_LABELS, "Email stopped"), null);
+  assert.deepEqual(guestProgress(guest({ name: "A", invited_at: nov24, first_opened_at: nov24 }), SEEN_LABELS, "Email stopped"), {
+    label: "Viewed invite",
+    tone: "strong",
+    at: null,
+  });
+  assert.equal(
+    guestProgress(guest({ name: "A", invited_at: nov24, email_bounced_at: nov24, email_stopped: true }), SEEN_LABELS, "Email stopped")?.label,
+    "Email stopped",
+  );
+  assert.deepEqual(guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, responded_at: dec5 }), SEEN_LABELS, "Email stopped"), {
+    label: "Replied",
+    tone: "done",
+    at: dec5,
+  });
+  assert.equal(guestProgress(guest({ name: "A", rsvp_status: "yes", added_by_guest: true, responded_at: dec5 }), SEEN_LABELS, "x"), null);
+});
+
+test("sorting by a column keeps ties in the list's order, and a third click goes back to it", () => {
+  const list = [
+    guest({ name: "Cy", rsvp_status: "no" }),
+    guest({ name: "Al", rsvp_status: "yes", party_size: 2 }),
+    guest({ name: "Bo", rsvp_status: "pending" }),
+    guest({ name: "Di", rsvp_status: "yes", party_size: 4 }),
+  ];
+  assert.deepEqual(sortGuests(list, { key: "name", dir: "asc" }).map((g) => g.name), ["Al", "Bo", "Cy", "Di"]);
+  assert.deepEqual(sortGuests(list, { key: "rsvp", dir: "asc" }).map((g) => g.name), ["Al", "Di", "Bo", "Cy"]);
+  assert.deepEqual(sortGuests(list, { key: "people", dir: "desc" }).map((g) => g.name), ["Di", "Al", "Cy", "Bo"]);
+  assert.deepEqual(sortGuests(list, null).map((g) => g.name), ["Cy", "Al", "Bo", "Di"]);
+
+  assert.deepEqual(nextSort(null, "name"), { key: "name", dir: "asc" });
+  assert.deepEqual(nextSort({ key: "name", dir: "asc" }, "name"), { key: "name", dir: "desc" });
+  assert.equal(nextSort({ key: "name", dir: "desc" }, "name"), null);
+  assert.deepEqual(nextSort({ key: "name", dir: "asc" }, "sent"), { key: "sent", dir: "desc" });
+});
+
+test("the people column counts who's coming, and how many of a family", () => {
+  assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, true), "4 · 2 kids");
+  assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, false), "4");
+  assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 2 }), 3, true), "2 of 3");
+  assert.equal(peopleText(guest({ name: "A", rsvp_status: "no" }), 3, true), "—");
+  assert.equal(peopleText(guest({ name: "A" }), 3, true), "3");
+});
+
+test("to-dos sort guests who need the host into what to do about them", () => {
+  const list = [
+    guest({ name: "Email" }),
+    guest({ name: "Phone", email: null, phone: "5035550142" }),
+    guest({ name: "Nothing", email: null }),
+    guest({ name: "Bounced", invited_at: nov24, email_bounced_at: nov24 }),
+    guest({ name: "Stopped", invited_at: nov24, email_bounced_at: dec5, email_stopped: true }),
+    guest({ name: "Waiting", invited_at: nov24 }),
+    guest({ name: "Reminded", invited_at: nov24, reminded_at: "2026-12-08T08:00:00Z" }),
+    guest({ name: "Mail", invite_method: "mail" }),
+    guest({ name: "Going", rsvp_status: "yes", invited_at: nov24 }),
+    guest({ name: "Linked", rsvp_status: "pending", added_by_guest: true }),
+  ];
+  const todos = guestTodos(list, now);
+  const names = (gs: TableGuest[]) => gs.map((g) => g.name);
+  assert.deepEqual(names(todos.toEmail), ["Email"]);
+  assert.deepEqual(names(todos.toText), ["Phone"]);
+  assert.deepEqual(names(todos.noWay), ["Nothing"]);
+  assert.deepEqual(names(todos.bounced), ["Bounced", "Stopped"]);
+  // Bounced once is still emailed, so Remind reaches them. A stopped address isn't.
+  assert.deepEqual(names(todos.remind), ["Bounced", "Waiting"]);
+  assert.deepEqual(names(todos.offline), ["Mail"]);
+});
+
+test("the emails view has a column per send that went or will go, and a cell per guest", () => {
+  const sends: GridSend[] = [
+    { id: "r", kind: "reminder", status: "sent", guestIds: ["a", "b"], sendAt: null, sentAt: dec5, automatic: false, results: { a: "opened" } },
+    { id: "d", kind: "invitation", status: "draft", guestIds: ["a"], sendAt: null, sentAt: null, automatic: false },
+    { id: "s", kind: "save_the_date", status: "sent", guestIds: ["a"], sendAt: null, sentAt: nov3, automatic: false, results: { a: "bounced" } },
+    { id: "auto", kind: "reminder", status: "scheduled", guestIds: ["b"], sendAt: "2026-12-31T10:00:00Z", sentAt: null, automatic: true },
+  ];
+  const columns = gridSends(sends);
+  assert.deepEqual(columns.map((s) => s.id), ["s", "r", "auto"]);
+  assert.equal(sendCell(columns[1], "a"), "opened");
+  assert.equal(sendCell(columns[1], "b"), "skipped");
+  assert.equal(sendCell(columns[1], "c"), null);
+  assert.equal(sendCell(columns[2], "b"), "scheduled");
+  assert.equal(sendCell(columns[2], "a"), null);
+  // An older server sends no results: every guest it picked reads as skipped.
+  assert.equal(sendCell({ ...columns[0], results: undefined }, "a"), "skipped");
+});
+
+test("a send's row for a guest keeps the furthest it got", () => {
+  assert.equal(sendResult({ delivered_at: null, opened_at: null, bounced_at: null }), "sent");
+  assert.equal(sendResult({ delivered_at: nov24, opened_at: null, bounced_at: null }), "delivered");
+  assert.equal(sendResult({ delivered_at: nov24, opened_at: nov24, bounced_at: null }), "opened");
+  assert.equal(sendResult({ delivered_at: null, opened_at: null, bounced_at: nov24 }), "bounced");
+});
+
+test("search matches a name, an email or a family person's name", () => {
+  const g = guest({ name: "Garcia family", email: "maria@example.com" });
+  assert.equal(matchesSearch(g, "garc"), true);
+  assert.equal(matchesSearch(g, "MARIA@"), true);
+  assert.equal(matchesSearch(g, "luis"), false);
+  assert.equal(matchesSearch(g, "luis", ["Luis Garcia"]), true);
+  assert.equal(matchesSearch(g, "  "), true);
+});
