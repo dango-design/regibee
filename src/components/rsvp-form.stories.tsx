@@ -276,7 +276,7 @@ export const WeddingQuestions: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Name of guest 2" }), "Elphaba");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name of Fiyero's guest" }), "Elphaba");
     await expect(canvas.getByRole("group", { name: "Meal choice, for Elphaba" })).toBeVisible();
   },
 };

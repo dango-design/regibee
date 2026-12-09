@@ -387,19 +387,34 @@ export const WithSignups: Story = {
 };
 
 // A wedding's questions, with a short answer of the host's own, and answers
-// from two guests going and one maybe.
+// from three people going and one maybe. Glinda and Galinda are a family:
+// each answers for themselves, and share the answer to the question asked once.
 const weddingQuestions = [
   ...defaultQuestions(["plus_ones", "meal", "diet"]),
   { ...newQuestion("text", "song"), label: "Song request" },
 ];
-const answeredGuests = sampleGuests.map((g) =>
+const answeredGuests = sampleGuests.flatMap((g) =>
   g.id === "g1"
-    ? { ...g, answers: { meal: ["Chicken", "Vegetarian"], plus_ones: ["Galinda"], diet: [[], ["No shellfish"]], song: "Dancing Queen" } }
+    ? [
+        { ...g, party_size: 1, household_id: "fam-upland", answers: { meal: ["Chicken"], diet: [[]], song: "Dancing Queen" } },
+        {
+          ...g,
+          id: "g1b",
+          token: "token-g1b",
+          name: "Galinda",
+          email: null,
+          party_size: 1,
+          household_id: "fam-upland",
+          added_by_guest: true,
+          rsvp_note: null,
+          answers: { meal: ["Vegetarian"], diet: [["No shellfish"]], song: "Dancing Queen" },
+        },
+      ]
     : g.id === "g2"
-      ? { ...g, answers: { meal: ["Fish"], song: "September" } }
+      ? [{ ...g, answers: { meal: ["Fish"], song: "September" } }]
       : g.id === "g5"
-        ? { ...g, answers: { meal: ["Fish"], diet: [["Gluten-free"]], song: "dancing queen" } }
-        : g,
+        ? [{ ...g, answers: { meal: ["Fish"], diet: [["Gluten-free"]], song: "dancing queen" } }]
+        : [g],
 );
 
 /**
@@ -413,7 +428,7 @@ export const WithAnswers: Story = {
     await expect(responses.getByText("3 of 3 people answered")).toBeVisible();
     // Meal choice comes first. Dietary needs has a Vegetarian choice too.
     await userEvent.click(responses.getAllByRole("button", { name: /^Vegetarian/ })[0]);
-    await expect(responses.getByRole("button", { name: "Galinda · Glinda Upland" })).toBeVisible();
+    await expect(responses.getByRole("button", { name: "Galinda" })).toBeVisible();
   },
 };
 
@@ -844,11 +859,20 @@ export const ManagingTags: Story = {
 /**
  * An event set to "Ask to join": requests sit above the guest list, each
  * with Approve and Decline. A declined one folds away below and can still be
- * approved.
+ * approved. Shell asks for a guest they didn't name too: the two are a
+ * family, so they share one card.
  */
+const familyRequests = sampleJoinRequests.flatMap((r) =>
+  r.id === "r1"
+    ? [
+        { ...r, party_size: 1, household_id: "fam-shell" },
+        { ...r, id: "r1b", token: "token-r1b", name: "Shell's guest", unnamed: true, email: null, rsvp_note: null, household_id: "fam-shell" },
+      ]
+    : [r],
+);
 export const WithJoinRequests: Story = {
   args: {
-    requests: sampleJoinRequests,
+    requests: familyRequests,
     requestActions: {
       approve: fn(async () => ({ error: null, status: "yes" as const })),
       decline: ok,
