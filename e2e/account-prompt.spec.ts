@@ -16,12 +16,13 @@ test("a gift given signed out shows under Given once the guest signs in with tha
   await dialog.getByRole("button", { name: "I bought it" }).click();
   await dialog.getByRole("button", { name: "Yes, I bought it" }).click();
   await expect(dialog.getByRole("heading", { name: "Thank you!" })).toBeVisible();
-  // The thank-you offers an account, coming back to the list with the email filled in.
+  // The thank-you offers an account, coming back to the list with the name and email filled in.
   const signUp = dialog.getByRole("link", { name: "Make a free account" });
   const href = new URL((await signUp.getAttribute("href"))!, "http://localhost");
   expect(href.pathname).toBe("/signup");
   expect(href.searchParams.get("redirect")).toBe(`/r/${registry.slug}`);
   expect(href.searchParams.get("email")).toBe(gil.email.toUpperCase());
+  expect(href.searchParams.get("name")).toBe("Gil Giver");
   await dialog.getByRole("button", { name: "Done" }).click();
   // On a later visit to the list, the card stays until it's closed.
   await page.reload();
@@ -108,6 +109,7 @@ test("a signed-out guest's RSVP offers an account until they close it", async ({
   await expect(card.getByText(`Sign up or log in with ${guestEmail} to see it there.`)).toBeVisible();
   const href = new URL((await card.getByRole("link", { name: "Make a free account" }).getAttribute("href"))!, "http://localhost");
   expect(href.searchParams.get("redirect")).toBe(rsvpPath);
+  expect(href.searchParams.get("name")).toBe("Gwen");
 
   // On a later visit it's still there, until the guest closes it.
   await page.reload();
@@ -117,4 +119,9 @@ test("a signed-out guest's RSVP offers an account until they close it", async ({
   await page.reload();
   await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
   await expect(card).toHaveCount(0);
+
+  // The sign-up page opens with the guest's name and email filled in, so only the password is left.
+  await page.goto(`${href.pathname}${href.search}`);
+  await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Gwen");
+  await expect(page.getByRole("textbox", { name: "Email" })).toHaveValue(guestEmail);
 });
