@@ -18,6 +18,7 @@ import {
   reachGreeting,
   reachedIds,
   roomToAdd,
+  sendRsvpLabel,
   storedMembers,
   unnamedGuestName,
 } from "./households.ts";
@@ -125,4 +126,11 @@ test("a kid with no address is reached through their family's addresses", () => 
   assert.equal(reachGreeting(reached[0]), "Maria & Sofia");
   assert.equal(reachGreeting(reached[1]), "Luis & Sofia");
   assert.deepEqual(reachedIds(reached).sort(), ["maria", "sofia"]);
+});
+
+test("the send button names how many people the RSVP is for", () => {
+  assert.equal(sendRsvpLabel(1), "Send RSVP");
+  assert.equal(sendRsvpLabel(0), "Send RSVP");
+  assert.equal(sendRsvpLabel(2), "Send RSVPs for 2 people");
+  assert.equal(sendRsvpLabel(4), "Send RSVPs for 4 people");
 });

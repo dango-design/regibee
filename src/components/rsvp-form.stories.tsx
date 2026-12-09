@@ -83,7 +83,7 @@ export const EveryoneGivesEveryone: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await expect(canvas.getByText(/You.ll add your wishlist after you RSVP/)).toBeVisible();
     await expect(canvas.queryByRole("checkbox", { name: /Join the gift exchange/ })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await expect(canvas.getByRole("heading", { name: "Now add your wishlist" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Use Fiyero's Christmas List" })).toBeVisible();
   },
@@ -133,7 +133,7 @@ export const EveryoneGivesEveryoneSignedOut: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Maybe" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await expect(canvas.getByRole("link", { name: "Make a free wishlist" })).toHaveAttribute(
       "href",
       `/signup?redirect=${encodeURIComponent(`/e/${sampleExchangeEvent.slug}?g=token-g4#wishlist`)}`,
@@ -178,7 +178,7 @@ export const PublicMessageSent: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({ publicMessage: "Congrats! Can't wait.", note: "" }),
@@ -314,7 +314,7 @@ export const ChoiceQuestions: Story = {
     fireEvent.input(await canvas.findByRole("textbox", { name: "Dietary needs, for Fiyero's guest: your own answer" }), {
       target: { value: "No shellfish" },
     });
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     // Each person's own answers, and the question asked once for everyone.
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
@@ -505,7 +505,7 @@ export const JoinsTheWaitlist: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("The event is full. Say you're going to join the waitlist.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await waitFor(() => expect(canvas.getByRole("heading", { name: /You're on the waitlist/ })).toBeVisible());
   },
 };
@@ -583,7 +583,8 @@ export const Family: Story = {
     await userEvent.click(within(canvas.getByRole("group", { name: "Answer for Nor" })).getByRole("button", { name: "Can't go" }));
     await expect(canvas.getByRole("group", { name: "Meal choice, for Liir" })).toBeVisible();
     await expect(canvas.queryByRole("group", { name: "Meal choice, for Nor" })).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    // Everyone in the family gets an RSVP, Nor's "Can't go" included.
+    await userEvent.click(canvas.getByRole("button", { name: "Send RSVPs for 4 people" }));
     // Meal choice is required, so nothing is sent yet.
     await expect(args.submitAction).not.toHaveBeenCalled();
   },
@@ -605,7 +606,7 @@ export const FamilyBringingOthers: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     // userEvent.type can lose the first keys while the new fields settle.
     fireEvent.input(await canvas.findByRole("textbox", { name: "Name of Fiyero's guest" }), { target: { value: "Glinda" } });
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({

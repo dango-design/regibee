@@ -188,7 +188,7 @@ export const ChoosingGoing: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await expect(canvas.getByRole("button", { name: "Add a person" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("This is a story");
   },
 };
@@ -882,7 +882,7 @@ export const GuestListAfterRsvpAndNoTimes: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const guests = canvas.getByRole("region", { name: "Who's coming" });
+    const guests = canvas.getByRole("region", { name: "Guest list" });
     await expect(within(guests).getByText("4 going · 1 maybe · 1 can't go")).toBeVisible();
     await expect(within(guests).getByText("RSVP to see who's coming.")).toBeVisible();
     await expect(canvas.getByRole("region", { name: "Comments" }).querySelectorAll("time")).toHaveLength(0);

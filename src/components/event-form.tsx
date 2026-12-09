@@ -1093,7 +1093,7 @@ export function EventForm({
           <Checkbox
             isSelected={showGuestList}
             onChange={setShowGuestList}
-            label={<span className="font-normal">Guests see who&apos;s coming</span>}
+            label={<span className="font-normal">Guests see the guest list</span>}
             hint="Their names, to other guests on the list."
           />
           {showGuestList && (

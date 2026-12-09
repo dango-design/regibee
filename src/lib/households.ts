@@ -185,6 +185,15 @@ export function roomToAdd(limit: number, count: number): number {
   return Math.max(limit - count, 0);
 }
 
+/**
+ * The RSVP form's send button: "Send RSVP" for one person, "Send RSVPs for 3
+ * people" when the guest answers for others too. Everyone on the form gets
+ * their own RSVP, whether they're going or not.
+ */
+export function sendRsvpLabel(people: number): string {
+  return people > 1 ? `Send RSVPs for ${people} people` : "Send RSVP";
+}
+
 // ── Combining guests into a family ───────────────────────────
 
 /** A guest as combining needs them. */
