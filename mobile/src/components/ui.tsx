@@ -192,12 +192,14 @@ export function Pill({
   icon,
 }: {
   label: string;
-  tone?: "neutral" | "tint" | "accent" | "success" | "danger";
+  /** "surface" is the neutral pill for a row already shaded surfaceAlt, where the neutral grey wouldn't show. */
+  tone?: "neutral" | "surface" | "tint" | "accent" | "success" | "danger";
   icon?: IconName;
 }) {
   const theme = useTheme();
   const colors = {
     neutral: { bg: theme.surfaceAlt, fg: theme.textSecondary },
+    surface: { bg: theme.surface, fg: theme.textSecondary },
     tint: { bg: theme.tintSoft, fg: theme.tint },
     accent: { bg: theme.accentSoft, fg: theme.onAccentSoft },
     success: { bg: theme.successSoft, fg: theme.success },
