@@ -831,7 +831,7 @@ export function RsvpForm({
                       />
                     </View>
                     {askKids ? (
-                      <CheckRow label="Kid" accessibilityLabel={`${who} is a kid`} checked={card.kid} onToggle={() => update(card.key, { kid: !card.kid })} />
+                      <CheckRow label="Child" accessibilityLabel={`${who} is a child`} checked={card.kid} onToggle={() => update(card.key, { kid: !card.kid })} />
                     ) : null}
                     {!noParty ? (
                       <IconButton
@@ -851,7 +851,7 @@ export function RsvpForm({
                     {card.name || who}
                     {card.kid ? (
                       <Text variant="callout" tone="tertiary">
-                        {" · Kid"}
+                        {" · Child"}
                       </Text>
                     ) : null}
                   </Text>

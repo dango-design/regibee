@@ -194,7 +194,7 @@ export const AskingKids: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
-    await expect(canvas.getByRole("checkbox", { name: "Kid" })).toBeVisible();
+    await expect(canvas.getByRole("checkbox", { name: "Child" })).toBeVisible();
   },
 };
 

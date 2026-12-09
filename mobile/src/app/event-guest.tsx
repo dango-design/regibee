@@ -382,7 +382,7 @@ function GuestForm({
           />
           {data.event.ask_kids || guest.is_kid ? (
             <Section>
-              <SwitchRow label="Kid" value={kid} onValueChange={setKid} />
+              <SwitchRow label="Child" value={kid} onValueChange={setKid} />
             </Section>
           ) : null}
         </View>
@@ -425,7 +425,7 @@ function GuestForm({
                   {index > 0 ? <Divider inset={52} /> : null}
                   <NavRow
                     icon="person1"
-                    label={`${person.name}${person.is_kid ? " · kid" : ""}`}
+                    label={`${person.name}${person.is_kid ? " · child" : ""}`}
                     detail={RSVP_LABELS[person.rsvp_status]}
                     onPress={() => router.push({ pathname: "/event-guest", params: { eventId: data.event.id, guestId: person.id } })}
                   />

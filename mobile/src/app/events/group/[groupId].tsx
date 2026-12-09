@@ -318,10 +318,10 @@ export default function GroupScreen() {
                       autoCorrect={false}
                     />
                   )}
-                  <SwitchRow label="Kid" value={editing.kid} onValueChange={(kid) => setEditing({ ...editing, kid })} />
+                  <SwitchRow label="Child" value={editing.kid} onValueChange={(kid) => setEditing({ ...editing, kid })} />
                   {others.length > 0 ? (
                     <Text variant="footnote" tone="secondary">
-                      Family: {others.map((m) => `${m.name}${m.is_kid ? " (kid)" : ""}`).join(", ")}
+                      Family: {others.map((m) => `${m.name}${m.is_kid ? " (child)" : ""}`).join(", ")}
                     </Text>
                   ) : null}
                   {editing.drafts.length > 0 ? (
@@ -376,7 +376,7 @@ export default function GroupScreen() {
                   <Text variant="subhead">{member.name}</Text>
                   {member.is_kid ? (
                     <Text variant="caption" tone="secondary">
-                      Kid
+                      Child
                     </Text>
                   ) : null}
                   {member.email || member.email_hidden ? (

@@ -124,7 +124,7 @@ function guestListCsv(data: EventPageData) {
       ...(families ? ["Family"] : []),
       "Email",
       "RSVP",
-      ...(kids ? ["Kid"] : []),
+      ...(kids ? ["Child"] : []),
       ...(hasExchange ? ["Gift exchange"] : []),
       ...(signups ? ["Signed up for"] : []),
       ...(tags.length > 0 ? ["Tags"] : []),
@@ -142,7 +142,7 @@ function guestListCsv(data: EventPageData) {
       ...(families ? [familyName(g)] : []),
       g.email ?? (g.email_hidden ? "Private" : null),
       RSVP_LABELS[g.rsvp_status],
-      ...(kids ? [g.is_kid ? "Kid" : ""] : []),
+      ...(kids ? [g.is_kid ? "Child" : ""] : []),
       ...(hasExchange ? [g.in_exchange ? "In" : ""] : []),
       ...(signups ? [(signups[g.id] ?? []).join("; ")] : []),
       ...(tags.length > 0 ? [tagsCsvCell(g, tags)] : []),
@@ -594,7 +594,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           value={allSummary.attending}
           detail={[
             `${allSummary.yes === 1 ? "1 RSVP" : `${allSummary.yes} RSVPs`}${
-              event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
+              event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "child" : "children"}` : ""
             }`,
             spotsLeft === 0 ? "Full" : null,
             allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
@@ -1180,7 +1180,7 @@ function GuestRow({
         </View>
         {guest.is_kid ? (
           <Text variant="footnote" tone="secondary">
-            Kid
+            Child
           </Text>
         ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>
