@@ -1957,8 +1957,10 @@ function GuestDialog({
           {bounceNote(guest) && <p className="text-sm text-error-primary">{bounceNote(guest)}</p>}
           {seenState(guest) === "email_opened" && <p className="text-sm text-tertiary">{EMAIL_OPEN_HINT}</p>}
         </DialogHeader>
-        <div className="flex flex-col gap-5">
-          <ReadOnly on={onlyLook} className="flex flex-col gap-5">
+        {/* min-w-0: the invitation link is one long word, and without it the
+            dialog's content grows to the link's width on a phone. */}
+        <div className="flex min-w-0 flex-col gap-5">
+          <ReadOnly on={onlyLook} className="flex min-w-0 flex-col gap-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Name" value={name} onChange={setName} maxLength={100} />
             {guest.from_account ? (
