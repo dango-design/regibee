@@ -101,6 +101,7 @@ type InvitationGuest = Pick<
   EventGuest,
   | "id"
   | "name"
+  | "unnamed"
   | "email"
   | "profile_id"
   | "requested_email"
@@ -174,7 +175,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, profile_id, requested_email, rsvp_status, requested_status, party_size, max_party_size, kids_count, household_id, is_kid, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
+            "id, name, unnamed, email, profile_id, requested_email, rsvp_status, requested_status, party_size, max_party_size, kids_count, household_id, is_kid, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -502,6 +503,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         ? {
             id: linkGuest.id,
             name: linkGuest.name,
+            ...(linkGuest.unnamed ? { unnamed: true } : {}),
             email: linkGuest.email,
             ...(linkGuest.profile_id ? { emailFromAccount: true } : {}),
             requestedEmail: linkGuest.requested_email ?? null,

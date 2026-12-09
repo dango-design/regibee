@@ -286,7 +286,7 @@ export default function PublicListScreen() {
         ))}
 
         {/* Once a signed-out guest has given on this list, the card stays until they close it. */}
-        {hasGivenHere ? <AccountPrompt context="gift" returnTo={`/r/${data.registry.slug}`} email={data.guestPrefill?.email} /> : null}
+        {hasGivenHere ? <AccountPrompt context="gift" returnTo={`/r/${data.registry.slug}`} email={data.guestPrefill?.email} name={data.guestPrefill?.name} /> : null}
 
         {/* From an item's link: that item first, with the same card as in its category. */}
         {shared === "missing" ? <Notice icon="gift" tone="neutral" title={SHARED_ITEM_MISSING} /> : null}

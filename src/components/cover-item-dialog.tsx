@@ -103,6 +103,7 @@ export function CoverItemDialog({
   const accountOffer = useAccountOffer();
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
+  const [giverName, setGiverName] = useState<string | null>(null);
   // Who the owners see the gift is from.
   const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
   const [open, setOpen] = useState(false);
@@ -179,6 +180,7 @@ export function CoverItemDialog({
     formData.set("itemId", item.id);
     formData.set("quantity", String(quantity));
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
+    setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
     const result = await act.give(formData);
     setLoading(false);
@@ -347,6 +349,7 @@ export function CoverItemDialog({
             context="gift"
             returnTo={offerAccount.returnTo}
             email={giverEmail ?? prefill?.email}
+            name={giverName ?? prefill?.name}
           />
         )}
       </div>

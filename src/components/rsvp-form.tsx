@@ -479,6 +479,8 @@ export function RsvpForm({
     // added without one isn't offered it.
     const guestEmail = guest ? (guest.email ?? null) : email.trim() || null;
     if (!offerAccount || !guestEmail) return answered;
+    // Their name fills in the sign-up form too, but not "Maria's guest".
+    const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
     // Signing up comes back to the guest's own link, where their answer shows.
     const ownLink = token ?? newToken;
     return (
@@ -488,6 +490,7 @@ export function RsvpForm({
           context="rsvp"
           returnTo={ownLink ? `/e/${slug}?g=${encodeURIComponent(ownLink)}` : `/e/${slug}`}
           email={guestEmail}
+          name={guestName}
           className={SECTION_CARD}
         />
       </>
