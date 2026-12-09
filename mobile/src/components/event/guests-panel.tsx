@@ -21,13 +21,12 @@ import {
   type ParsedGuest,
   type RsvpStatus,
 } from "@shared/events";
-import { goingMembers, isHousehold, membersLine, storedMembers } from "@shared/households";
+import { householdName, familyOf } from "@shared/households";
 import { canEmail, emailLabel } from "@shared/guest-emails";
 import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, storedAnswers } from "@shared/rsvp-questions";
-import { partyEmailsLine, partyLine, partyNames, storedParty } from "@shared/rsvp-party";
 import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
@@ -172,7 +171,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [managingTags, setManagingTags] = useState(false);
-  // "Combine into one invitation", while its sheet is open (planCombine in src/lib/households.ts).
+  // "Make a family", while its sheet is open (planCombine in src/lib/households.ts).
   const [combining, setCombining] = useState(false);
   // The RSVP filters count the guests with the chosen tag. The numbers at the top count everyone.
   const tagged = guestsWithTag(guests, tagFilter);
@@ -950,13 +949,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       <CombineSheet
         visible={combining}
         guests={selectedGuests}
+        everyone={data.guests}
         onClose={() => setCombining(false)}
         onCombine={async () => {
           await run("events.combineGuests", event.id, selectedGuests.map((g) => g.id));
           setCombining(false);
           setSelected(new Set());
           setSelecting(false);
-          setMessage({ text: "Combined into one invitation", error: false });
+          setMessage({ text: "Made a family", error: false });
         }}
       />
       {contacts.sheet}
@@ -1032,7 +1032,7 @@ function SelectionCard({
         </>
       ) : null}
       <Button
-        title="Combine into one invitation"
+        title="Make a family"
         icon="people"
         size="small"
         variant="secondary"
@@ -1103,18 +1103,9 @@ function GuestRow({
   // A waitlisted party shows its size too, so the host knows how many spots it needs.
   const showsParty = coming || guest.rsvp_status === "waitlist";
   // Like the website, answers show only for guests who are or might be coming.
-  // A family: one invitation naming its people (src/lib/households.ts).
-  const members = storedMembers(guest.members);
-  const family = isHousehold(members);
-  const lines = coming
-    ? answerLines(
-        data.questions,
-        storedAnswers(guest.answers),
-        guest.name,
-        goingMembers(members).map((m) => m.name),
-        Array.isArray(guest.party) ? partyNames(storedParty(guest.party)) : null
-      )
-    : [];
+  // Each person is their own guest. Their family, when they're in one (src/lib/households.ts).
+  const family = guest.household_id ? familyOf(guest, data.guests) : [guest];
+  const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers)) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   const opened = seenState(guest);
   return (
@@ -1175,20 +1166,14 @@ function GuestRow({
             <TagChip key={tag.id} name={tag.name} />
           ))}
         </View>
-        {family ? (
+        {family.length >= 2 ? (
           <Text variant="footnote" tone="secondary">
-            {membersLine(members, guest.rsvp_status)}
+            {householdName(family)}
+            {guest.is_kid ? " · Kid" : ""}
           </Text>
-        ) : null}
-        {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) ? (
+        ) : guest.is_kid ? (
           <Text variant="footnote" tone="secondary">
-            {partyLine(storedParty(guest.party))}
-          </Text>
-        ) : null}
-        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
-        partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) ? (
-          <Text variant="footnote" tone="tertiary">
-            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
+            Kid
           </Text>
         ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>

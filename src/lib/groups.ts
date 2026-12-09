@@ -23,7 +23,10 @@ export interface GroupMember {
   profile_id: string | null;
   name: string;
   email: string | null;
-  /** A family kept together (src/lib/households.ts). */
+  /** Their family in the group (src/lib/households.ts), or null for someone on their own. */
+  household_id?: string | null;
+  is_kid?: boolean;
+  /** Before 2026-12-08: a family in one row. src/lib/household-split.ts splits it. */
   members?: unknown;
   created_at: string;
 }
@@ -91,10 +94,12 @@ export interface Person {
    */
   profile_id?: string | null;
   /**
-   * The people on a family's invitation, as saved (src/lib/households.ts).
-   * Copied as they are; read with storedMembers before use.
+   * Who they're a family with where they come from: a household id, or any
+   * key the people being copied share (src/lib/households.ts). Copying gives
+   * each family a new household id (newHouseholdIds).
    */
-  members?: unknown;
+  household?: string | null;
+  is_kid?: boolean;
 }
 
 /**
@@ -119,13 +124,27 @@ export function newPeople(existing: Person[], incoming: Person[]): Person[] {
     if (!name) continue;
     const person: Person = { name, email: raw.email?.trim().toLowerCase() || null };
     if (raw.profile_id) person.profile_id = raw.profile_id;
-    if (Array.isArray(raw.members) && raw.members.length >= 2) person.members = raw.members;
+    if (raw.household) person.household = raw.household;
+    if (raw.is_kid) person.is_kid = true;
     const key = personKey(person);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(person);
   }
   return out;
+}
+
+/**
+ * A new household id for each family among people being copied, by their
+ * `household` key. A family copied with only one of its people left is
+ * someone on their own: they get none. `newId` makes an id.
+ */
+export function newHouseholdIds(people: Person[], newId: () => string): Map<string, string> {
+  const counts = new Map<string, number>();
+  for (const p of people) if (p.household) counts.set(p.household, (counts.get(p.household) ?? 0) + 1);
+  const ids = new Map<string, string>();
+  for (const [key, count] of counts) if (count >= 2) ids.set(key, newId());
+  return ids;
 }
 
 /** A group's name, cleaned up, or an error to show. */

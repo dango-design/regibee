@@ -9,14 +9,12 @@ import { Alert, Pressable, View } from "react-native";
 import { deletePhrase } from "@shared/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@shared/events";
 import type { GroupPageMember } from "@shared/events-page-types";
-import { memberEmailsLine } from "@shared/family-emails";
 import { emailLabel } from "@shared/guest-emails";
 import { groupExchanges, memberCountLabel } from "@shared/groups";
-import { membersLine } from "@shared/households";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
-import { draftFromMember, FamilyMembersEditor, memberDraft, membersToSend, type MemberDraft } from "@/components/event/family-members";
+import { FamilyMembersEditor, memberDraft, membersToSend, type MemberDraft } from "@/components/event/family-members";
 import { GuestRowsFields, useGuestRows } from "@/components/event/guest-rows";
 import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -321,19 +319,14 @@ export default function GroupScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="subhead">{member.name}</Text>
-                  {member.members ? (
+                  {member.is_kid ? (
                     <Text variant="caption" tone="secondary">
-                      {membersLine(member.members, "pending")}
+                      Kid
                     </Text>
                   ) : null}
                   {member.email || member.email_hidden ? (
                     <Text variant="caption" tone="tertiary">
                       {emailLabel(member)}
-                    </Text>
-                  ) : null}
-                  {member.members && memberEmailsLine(member.members) ? (
-                    <Text variant="caption" tone="tertiary">
-                      {memberEmailsLine(member.members)}
                     </Text>
                   ) : null}
                 </View>
@@ -353,7 +346,9 @@ export default function GroupScreen() {
                           member,
                           name: member.name,
                           email: member.email ?? "",
-                          drafts: (member.members ?? []).map(draftFromMember),
+                          // Each person in a family is their own entry now; the
+                          // app edits families with its next update.
+                          drafts: [],
                         }),
                     },
                     {

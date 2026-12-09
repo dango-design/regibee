@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
@@ -113,6 +114,8 @@ export async function getEventForEditor(
  * email, reminder, count and copy of the guest list skips them this way.
  */
 export async function getEventGuests(eventId: string, opts: { withRequests?: boolean } = {}): Promise<EventGuest[]> {
+  // Families saved the old way become a guest per person first (src/lib/household-split.ts).
+  await splitEventFamilies(eventId);
   let query = supabaseAdmin.from("event_guests").select("*").eq("event_id", eventId);
   if (!opts.withRequests) query = query.not("rsvp_status", "in", "(requested,declined)");
   const { data } = await query.order("created_at");

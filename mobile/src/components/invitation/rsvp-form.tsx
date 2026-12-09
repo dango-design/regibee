@@ -12,7 +12,6 @@ import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import type { InvitationPageData } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
-import { partyEmailProblem } from "@shared/family-emails";
 import {
   MAX_PARTY_NAME_LENGTH,
   initialParty,
@@ -39,15 +38,18 @@ import {
   type RsvpAnswers,
   type RsvpQuestion,
 } from "@shared/rsvp-questions";
+// The old way a family answers, which the invitation's loader still sends
+// (src/lib/household-legacy.ts). The server saves it for each person.
 import {
   comingLine,
   extraSpots,
   goingMembers,
-  greetingName,
   initialGoing,
   isHousehold,
+  legacyGreetingName as greetingName,
+  partyEmailProblem,
   type HouseholdMember,
-} from "@shared/households";
+} from "@shared/household-legacy";
 import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsLabel, type GuestSignupRow } from "@shared/signups";
 
 import { Icon, type IconName } from "@/components/icon";

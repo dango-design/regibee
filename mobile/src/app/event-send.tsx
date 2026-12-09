@@ -15,7 +15,7 @@ import { Platform, Pressable, View } from "react-native";
 
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData, SendSetup } from "@shared/events-page-types";
-import { hostMembers } from "@shared/family-emails";
+import { familyEmails } from "@shared/event-updates";
 import {
   cleanSendContent,
   defaultSendContent,
@@ -160,10 +160,12 @@ function Composer({
   // The guests as the list has them now. One removed since is left out.
   const picked = data.guests.filter((g) => startGuestIds.includes(g.id));
   const included = picked.filter((g) => chosen.has(g.id));
-  const audience = sendAudience(kind, included);
+  const audience = sendAudience(kind, included, undefined, data.guests);
   const count = audience.send.length;
-  // A family's people with their own address each get a copy (src/lib/family-emails.ts).
-  const emails = audience.send.reduce((sum, g) => sum + 1 + hostMembers(g.members).filter((m) => m.email).length, 0);
+  // One email per address: someone with none, like a kid, hears through
+  // their family (familyEmails). An address the host isn't shown still counts.
+  const countable = (list: typeof data.guests) => list.map((g) => (g.email_hidden && !g.email ? { ...g, email: "private" } : g));
+  const emails = familyEmails(countable(audience.send), countable(data.guests)).length;
   const already =
     kind === "invitation"
       ? audience.send.filter((g) => g.invited_at).length
@@ -245,7 +247,7 @@ function Composer({
       >
         <Text variant="footnote" tone="secondary">
           {plural(count, "1 guest gets", "# guests get")} this
-          {emails > count ? ` (${plural(emails, "1 email", "# emails")} with family copies)` : ""}.
+          {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
           {data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
         </Text>
 

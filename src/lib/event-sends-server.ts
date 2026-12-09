@@ -12,14 +12,12 @@ import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventGuests, getEventRegistries, getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendEventInvitations } from "@/lib/email";
-import { withCopies } from "@/lib/family-emails-server";
-import { addressCount, fitAddresses } from "@/lib/family-emails";
 import { withStopped } from "@/lib/email-bounces";
+import { familyEmails } from "@/lib/event-updates";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
 import { partlySentMessage } from "@/lib/account-levels";
 import { track } from "@/lib/analytics-server";
 import { usuallyHasGifts } from "@/lib/occasions";
-import { storedMembers } from "@/lib/households";
 import { sendResult } from "@/lib/guest-table";
 import {
   cleanSendContent,
@@ -160,19 +158,21 @@ async function runSend(
 ): Promise<SendResult> {
   const now = new Date();
   const picked = new Set(send.guest_ids);
-  const guests = withStopped(
-    (await getEventGuests(event.id)).filter((g) => picked.has(g.id)),
-    event,
-  );
-  const audience = sendAudience(send.kind, guests, now.getTime()).send.filter(
-    (g): g is typeof g & { email: string } => Boolean(g.email),
-  );
-  if (audience.length === 0) return { sent: 0, emails: 0, error: "There was no one to email." };
+  const all = withStopped(await getEventGuests(event.id), event);
+  const audience = sendAudience(
+    send.kind,
+    all.filter((g) => picked.has(g.id)),
+    now.getTime(),
+    all,
+  ).send;
+  // One email per address. A guest with none, like a kid, is reached
+  // through their family's addresses (src/lib/households.ts).
+  const recipients = familyEmails(audience, all);
+  if (recipients.length === 0) return { sent: 0, emails: 0, error: "There was no one to email." };
 
-  const recipients = await withCopies(event, audience);
   const userId = send.created_by ?? event.owner_id;
   const reservation = reserve
-    ? await reserveEmails(userId, send.kind === "reminder" ? "reminder" : "invitation", addressCount(recipients))
+    ? await reserveEmails(userId, send.kind === "reminder" ? "reminder" : "invitation", recipients.length)
     : null;
   if (reservation && reservation.granted === 0) return { sent: 0, emails: 0, error: noEmailsMessage(reservation) };
 
@@ -195,16 +195,20 @@ async function runSend(
     signupTitle: signups?.sheet.title ?? null,
     hostName,
     replyTo: reply,
-    guests: (reservation ? fitAddresses(recipients, reservation.granted) : recipients).map((g) => ({
-      ...g,
-      members: storedMembers(g.members),
+    guests: (reservation ? recipients.slice(0, reservation.granted) : recipients).map((r) => ({
+      id: r.id,
+      name: r.greeting,
+      email: r.email,
+      token: r.token,
+      people: [r, ...r.covers.filter((c) => c.id !== r.id)].map((p) => ({ name: p.name, kid: p.is_kid })),
     })),
     send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts },
   });
   if (reservation) await settleEmails(reservation, emails);
 
   const sentTokenSet = new Set(sentTokens);
-  const reached = recipients.filter((g) => sentTokenSet.has(g.token));
+  // Everyone an email that went was for: its guest, and the family it reached.
+  const reached = [...new Set(recipients.filter((r) => sentTokenSet.has(r.token)).flatMap((r) => r.covers))];
   if (reached.length > 0) {
     const at = now.toISOString();
     const column =
@@ -226,7 +230,7 @@ async function runSend(
   return {
     sent: reached.length,
     emails,
-    error: error ?? partlySentMessage(reached.length, recipients.length),
+    error: error ?? partlySentMessage(reached.length, audience.length),
   };
 }
 

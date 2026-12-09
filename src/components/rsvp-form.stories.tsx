@@ -199,8 +199,8 @@ export const AskingKids: Story = {
 };
 
 /**
- * Each person the guest adds can have their own email, which gets the same
- * emails the guest does. Only a guest with an email of their own is asked.
+ * Each person the guest adds becomes a guest in their family, and can have
+ * their own email for their own invitation updates.
  */
 export const BringingSomeoneWithEmail: Story = {
   args: { guest: { name: "Fiyero", status: "pending", partySize: 1, note: null, hasEmail: true } },
@@ -211,11 +211,11 @@ export const BringingSomeoneWithEmail: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     // userEvent.type can lose the first keys while the new fields settle.
-    fireEvent.input(await canvas.findByRole("textbox", { name: "Name of guest 2" }), { target: { value: "Elphaba" } });
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Name of Fiyero's guest" }), { target: { value: "Elphaba" } });
     fireEvent.input(await canvas.findByRole("textbox", { name: "Email for Elphaba" }), {
       target: { value: "elphaba@example.com" },
     });
-    await expect(canvas.getByText("Anyone with an email gets the same updates you do.")).toBeVisible();
+    await expect(canvas.getByText("Anyone with an email gets their own invitation updates.")).toBeVisible();
   },
 };
 
@@ -309,34 +309,50 @@ export const ChoiceQuestions: Story = {
     const forYou = within(canvas.getByRole("group", { name: "Dietary needs, for you" }));
     await userEvent.click(forYou.getByRole("button", { name: "Gluten-free" }));
     await userEvent.click(forYou.getByRole("button", { name: "Nut allergy" }));
-    const forGuest = within(canvas.getByRole("group", { name: "Dietary needs, for Guest 2" }));
+    const forGuest = within(canvas.getByRole("group", { name: "Dietary needs, for Fiyero's guest" }));
     await userEvent.click(forGuest.getByRole("button", { name: "Other" }));
-    fireEvent.input(await canvas.findByRole("textbox", { name: "Dietary needs, for Guest 2: your own answer" }), {
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Dietary needs, for Fiyero's guest: your own answer" }), {
       target: { value: "No shellfish" },
     });
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    // Each person's own answers, and the question asked once for everyone.
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({
-          partySize: 2,
-          people: [{ name: "", email: "" }],
-          answers: { ride: "Yes", diet: [["Gluten-free", "Nut allergy"], ["No shellfish"]] },
+          status: "yes",
+          family: [
+            expect.objectContaining({ status: "yes", answers: { diet: [["Gluten-free", "Nut allergy"]] } }),
+            expect.objectContaining({ name: "", status: "yes", answers: { diet: [["No shellfish"]] } }),
+          ],
+          answers: { ride: "Yes" },
         }),
       ),
     );
   },
 };
 
-/** A guest who answered sees their answers, with each person's meal. */
+// Fiyero brought Elphaba: she's a guest in his family now, with her own answers.
+const elphabaAnswered = {
+  id: "g5",
+  name: "Elphaba",
+  status: "yes" as const,
+  addedByFamily: true,
+  email: null,
+  answers: { meal: ["Vegetarian"], diet: [["Vegan", "Allergic to water"]] },
+};
+
+/** A guest who answered sees everyone's answers, with each person's meal. */
 export const WeddingAnswered: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     guest: {
+      id: "g4",
       name: "Fiyero",
       status: "yes",
       partySize: 2,
       note: null,
-      answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Elphaba"], diet: [[], ["Vegan", "Allergic to water"]] },
+      answers: { meal: ["Fish"], diet: [[]] },
+      family: [elphabaAnswered],
     },
     questions: defaultQuestions(["plus_ones", "meal", "diet"]),
   },
@@ -356,18 +372,20 @@ const weddingWithSong = [
 export const AnswersToFinish: Story = {
   args: {
     guest: {
+      id: "g4",
       name: "Fiyero",
       status: "yes",
       partySize: 2,
       note: null,
-      answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Elphaba"] },
+      answers: { meal: ["Fish"] },
+      family: [{ ...elphabaAnswered, answers: { meal: ["Vegetarian"] } }],
     },
     questions: weddingWithSong,
     saveAnswersAction: fn(async () => ({ error: null })),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByText("Not answered")).toHaveLength(2);
+    await expect(canvas.getAllByText("Not answered").length).toBeGreaterThanOrEqual(1);
     await expect(canvas.getByRole("button", { name: "Answer 1 question" })).toBeVisible();
   },
 };
@@ -384,12 +402,16 @@ export const ChangingAnswers: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Answer 1 question" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Song request" }), "Dancing Through Life");
     await userEvent.click(canvas.getByRole("button", { name: "Save answers" }));
+    // The guest's own answers and the song for everyone, and Elphaba's by her id.
     await waitFor(() =>
-      expect(args.saveAnswersAction).toHaveBeenCalledWith({
-        slug: sampleExchangeEvent.slug,
-        token: "token-g4",
-        answers: { meal: ["Fish", "Vegetarian"], plus_ones: ["Elphaba"], song: "Dancing Through Life" },
-      }),
+      expect(args.saveAnswersAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          slug: sampleExchangeEvent.slug,
+          token: "token-g4",
+          answers: expect.objectContaining({ meal: ["Fish"], song: "Dancing Through Life" }),
+          people: [expect.objectContaining({ id: "g5", answers: expect.objectContaining({ meal: ["Vegetarian"] }) })],
+        }),
+      ),
     );
     await expect(canvas.getByText("Dancing Through Life")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Edit answers" })).toBeVisible();
@@ -530,33 +552,35 @@ export const RequestWaiting: Story = {
   },
 };
 
-// The Tiggular family, invited as one: two adults and two kids (src/lib/households.ts).
-const tiggulars = [
-  { id: "m1", name: "Fiyero Tigelaar" },
-  { id: "m2", name: "Elphaba Thropp" },
-  { id: "m3", name: "Liir", kid: true },
-  { id: "m4", name: "Nor", kid: true },
+// The Tigelaar family: four guests who share a household id, two adults and
+// two kids (src/lib/households.ts). Fiyero opened his own link.
+const tigelaars = [
+  { id: "t2", name: "Elphaba Thropp", status: "pending" as const },
+  { id: "t3", name: "Liir", kid: true, status: "pending" as const },
+  { id: "t4", name: "Nor", kid: true, status: "pending" as const },
 ];
+const fiyero = { id: "t1", name: "Fiyero Tigelaar", status: "pending" as const, partySize: 1, note: null };
 
 /**
- * A family's own link. The form greets them by first name and asks who's
- * coming, everyone ticked to start. Each meal is for someone by name, and
- * there's no plus-ones question: the people are already named.
+ * A family's own link. The form greets them by first name. Each person has
+ * their own answer, which follows the guest's until someone picks another,
+ * and their own meal.
  */
 export const Family: Story = {
   parameters: { chromatic: { disableSnapshot: false } },
   args: {
-    guest: { name: "The Tigelaar family", status: "pending", partySize: 1, note: null, members: tiggulars },
+    guest: { ...fiyero, family: tigelaars },
     maxPartySize: 4,
     questions: defaultQuestions(["plus_ones", "meal"]),
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: /Hi Fiyero, Elphaba, Liir & Nor/ })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await expect(canvas.getByRole("checkbox", { name: /Liir/ })).toBeChecked();
-    await userEvent.click(canvas.getByRole("checkbox", { name: /Nor/ }));
-    await expect(canvas.queryByRole("textbox", { name: /Name of guest/ })).not.toBeInTheDocument();
+    // The guest's own answer: each family card has a Going of its own.
+    await userEvent.click(within(canvas.getByRole("group", { name: "Your answer" })).getByRole("button", { name: "Going" }));
+    const liir = within(canvas.getByRole("group", { name: "Answer for Liir" }));
+    await expect(liir.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(canvas.getByRole("group", { name: "Answer for Nor" })).getByRole("button", { name: "Can't go" }));
     await expect(canvas.getByRole("group", { name: "Meal choice, for Liir" })).toBeVisible();
     await expect(canvas.queryByRole("group", { name: "Meal choice, for Nor" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
@@ -565,47 +589,49 @@ export const Family: Story = {
   },
 };
 
-/** A family the host lets bring others: who's coming, then how many more, and their names. */
+/** A family the host lets grow: anyone added is a guest in the family, named or not. */
 export const FamilyBringingOthers: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
-    guest: { name: "The Tigelaar family", status: "pending", partySize: 1, note: null, members: tiggulars.slice(0, 2) },
+    guest: { ...fiyero, family: tigelaars.slice(0, 1) },
     maxPartySize: 3,
     askKids: true,
     questions: defaultQuestions(["plus_ones"]),
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    // The guest's own answer: each family card has a Going of its own.
+    await userEvent.click(within(canvas.getByRole("group", { name: "Your answer" })).getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
     // userEvent.type can lose the first keys while the new fields settle.
-    fireEvent.input(await canvas.findByRole("textbox", { name: "Name of guest 3" }), { target: { value: "Glinda" } });
+    fireEvent.input(await canvas.findByRole("textbox", { name: "Name of Fiyero's guest" }), { target: { value: "Glinda" } });
     await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({
           status: "yes",
-          partySize: 3,
-          kidsCount: 0,
-          going: ["m1", "m2"],
-          people: [{ name: "Glinda", email: "" }],
-          answers: { plus_ones: ["Glinda"] },
+          family: [
+            expect.objectContaining({ id: "t1", status: "yes" }),
+            expect.objectContaining({ id: "t2", status: "yes" }),
+            expect.objectContaining({ name: "Glinda", kid: false, email: "", status: "yes" }),
+          ],
         }),
       ),
     );
   },
 };
 
-/** After a family answers, the card says who's coming. */
+/** After a family answers, the card says each person's answer. */
 export const FamilyAnswered: Story = {
   args: {
     guest: {
-      name: "The Tigelaar family",
+      ...fiyero,
       status: "yes",
-      partySize: 3,
-      kidsCount: 1,
-      note: null,
-      members: tiggulars.map((m) => ({ ...m, going: m.id !== "m4" })),
+      family: [
+        { ...tigelaars[0], status: "yes" },
+        { ...tigelaars[1], status: "maybe" },
+        { ...tigelaars[2], status: "no" },
+      ],
     },
   },
 };

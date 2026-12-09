@@ -195,6 +195,8 @@ export function readInviteMethod(value: unknown): InviteMethod | null {
 /** The fields of a guest the rules read. The host's copy of a guest, where a private email shows as null. */
 export interface SendGuest {
   id: string;
+  /** Their family (src/lib/households.ts): a guest with no address is reached through it. */
+  household_id?: string | null;
   email: string | null;
   /** The guest has an email from their account that this host isn't shown. Sends still reach it. */
   email_hidden?: boolean;
@@ -215,20 +217,32 @@ export interface SendAudience<G> {
 }
 
 /**
- * Which of the guests the host picked a send emails. It skips requests to
- * join, guests invited in person or by mail, guests with no email address or
- * one Regibee stopped emailing, and for a reminder, guests who replied or got
- * a reminder in the last day. An invitation can go again to a guest who
- * already has one: the host picked them.
+ * Which of the guests the host picked a send is for. It skips requests to
+ * join, guests invited in person or by mail, guests Regibee can't email, and
+ * for a reminder, guests who replied or got a reminder in the last day. A
+ * guest with no address of their own, like a kid, isn't skipped when someone
+ * in their family has one: the send reaches them through that person
+ * (familyEmails in src/lib/event-updates.ts). `all` is every guest on the
+ * event, for finding the family; without it, only the guests picked count.
+ * An invitation can go again to a guest who already has one: the host picked
+ * them.
  */
-export function sendAudience<G extends SendGuest>(kind: SendKind, guests: G[], now: number = Date.now()): SendAudience<G> {
+export function sendAudience<G extends SendGuest>(
+  kind: SendKind,
+  guests: G[],
+  now: number = Date.now(),
+  all: readonly G[] = guests,
+): SendAudience<G> {
   const skipped: Record<SendSkip, number> = { no_email: 0, stopped: 0, in_person: 0, replied: 0, reminded: 0 };
   const send: G[] = [];
+  const emailable = (g: G) => (Boolean(g.email) || Boolean(g.email_hidden)) && !g.email_stopped;
+  const throughFamily = (g: G) =>
+    Boolean(g.household_id) && all.some((o) => o.id !== g.id && o.household_id === g.household_id && emailable(o));
   for (const guest of guests) {
     if (guest.rsvp_status === "requested" || guest.rsvp_status === "declined") continue;
     if (readInviteMethod(guest.invite_method)) skipped.in_person++;
-    else if (!guest.email && !guest.email_hidden) skipped.no_email++;
-    else if (guest.email_stopped) skipped.stopped++;
+    else if (!guest.email && !guest.email_hidden && !throughFamily(guest)) skipped.no_email++;
+    else if (guest.email_stopped && !throughFamily(guest)) skipped.stopped++;
     else if (kind === "reminder" && guest.rsvp_status !== "pending") skipped.replied++;
     else if (kind === "reminder" && guest.reminded_at && now - Date.parse(guest.reminded_at) < REMINDER_GAP_MS) {
       skipped.reminded++;
@@ -277,7 +291,7 @@ export interface EventSendSummary {
   createdAt: string;
   /** Guests it reached. */
   sentCount: number;
-  /** Emails it sent, family copies included. */
+  /** Emails it sent: one per address, a family's people with none reached through it. */
   emailCount: number;
   /** Why some or all of it didn't go. */
   error: string | null;

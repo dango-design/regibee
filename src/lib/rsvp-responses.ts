@@ -4,16 +4,17 @@
 //   (questionResponses)
 // - by guest: each guest's answers to every question (guestResponses)
 //
-// A question asked of each person counts people, up to each guest's party
-// size. A question asked once counts RSVPs. The plus-ones' names question is
-// left out: its answers are names, which the guest list already shows.
+// Every person is their own guest. A question asked of each person counts
+// people. A question asked once counts families: everyone in a family has
+// the same answer to it (src/lib/households.ts), so it counts once. The
+// plus-ones' names question is left out: its answers are names, which the
+// guest list already shows.
 //
 // The website and the phone app both use these rules, so this file imports
 // only other shared files.
 
-import { goingMembers, storedMembers } from "./households.ts";
-import { partyNames, storedParty } from "./rsvp-party.ts";
-import { isChoice, isNamesQuestion, personAnswer, personName, storedAnswers, type RsvpAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
+import { householdKey } from "./households.ts";
+import { isChoice, isNamesQuestion, personAnswer, storedAnswers, type RsvpAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
 
 /** Whose answers count: guests going, or guests going and those who said maybe. */
 export type ResponseAudience = "yes" | "yes_maybe";
@@ -29,9 +30,7 @@ export interface ResponseGuest {
   name: string;
   rsvp_status: string;
   answers?: unknown;
-  party_size?: number | null;
-  members?: unknown;
-  party?: unknown;
+  household_id?: string | null;
 }
 
 /** Someone who gave an answer: a guest, or one of the people on their RSVP. */
@@ -84,21 +83,8 @@ interface ReadGuest {
   names: string[];
 }
 
-function readGuest(guest: ResponseGuest, questions: RsvpQuestion[]): ReadGuest {
-  const answers = storedAnswers(guest.answers);
-  const named = goingMembers(storedMembers(guest.members)).map((m) => m.name);
-  const party = Array.isArray(guest.party) ? partyNames(storedParty(guest.party)) : null;
-  // An RSVP from before parties were saved names its plus-ones in the names question.
-  const plusOnes = party ?? plusOneNames(questions, answers);
-  const people = Math.max(guest.party_size ?? 1, 1);
-  const names = Array.from({ length: people }, (_, i) => personName(i, plusOnes, named, guest.name));
-  return { guest, answers, people, names };
-}
-
-function plusOneNames(questions: RsvpQuestion[], answers: RsvpAnswers): string[] {
-  const names = questions.find(isNamesQuestion);
-  const value = names ? answers[names.id] : undefined;
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+function readGuest(guest: ResponseGuest): ReadGuest {
+  return { guest, answers: storedAnswers(guest.answers), people: 1, names: [guest.name] };
 }
 
 function responder(read: ReadGuest, index: number | null): Responder {
@@ -138,14 +124,21 @@ export function questionResponses(
   guests: ResponseGuest[],
   audience: ResponseAudience = "yes",
 ): QuestionResponses[] {
-  const read = respondingGuests(guests, audience).map((g) => readGuest(g, questions));
+  const read = respondingGuests(guests, audience).map(readGuest);
   return reviewedQuestions(questions).map((question) => {
     const choices = isChoice(question) ? question.options : [];
     const groups = new Map<string, ResponseGroup>();
     for (const option of choices) groups.set(option.toLowerCase(), { answer: option, own: false, people: [] });
     const unanswered: Responder[] = [];
     let asked = 0;
+    // A question asked once counts each family once.
+    const counted = new Set<string>();
     for (const guest of read) {
+      if (question.per !== "person") {
+        const family = householdKey(guest.guest);
+        if (counted.has(family)) continue;
+        counted.add(family);
+      }
       for (const { who, picks } of entriesFor(question, guest)) {
         asked += 1;
         if (picks.length === 0) unanswered.push(who);
@@ -191,7 +184,7 @@ export function guestResponses(
 ): GuestResponses[] {
   const shown = reviewedQuestions(questions);
   return respondingGuests(guests, audience).map((guest) => {
-    const read = readGuest(guest, questions);
+    const read = readGuest(guest);
     const cells: Record<string, ResponseCell[]> = {};
     let missing = 0;
     for (const question of shown) {

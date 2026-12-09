@@ -1,6 +1,6 @@
 "use client";
 
-import { cleanMembers, isHousehold, membersFromNames, planCombine, storedMembers, withGoing } from "@/lib/households";
+import { planCombine } from "@/lib/households";
 import { useState, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -112,10 +112,24 @@ function guestActions(
 ): Omit<GuestManagerActions, "sendMessage"> {
   const add = (
     eventId: string,
-    list: { name: string; email: string | null; profile_id?: string; members?: { name: string; kid?: boolean }[] }[],
+    list: { name: string; email: string | null; profile_id?: string; members?: { name: string; kid?: boolean; email?: string | null }[] }[],
   ) => {
     const known = new Set(guests.map((g) => g.email).filter(Boolean));
-    const fresh = list.filter((g) => !g.email || !known.has(g.email.toLowerCase()));
+    // A family typed as one is a guest for each of its people, in one family (src/lib/households.ts).
+    type Person = { name: string; email: string | null; profile_id?: string; kid: boolean; household: string | null };
+    const people: Person[] = list.flatMap((g, f): Person[] =>
+      g.members && g.members.length >= 2
+        ? g.members.map((m, i) => ({
+            name: m.name,
+            email: m.email ?? (i === 0 ? g.email : null),
+            kid: Boolean(m.kid),
+            household: `family-${f}`,
+          }))
+        : [{ name: g.name, email: g.email, profile_id: g.profile_id, kid: false, household: null }],
+    );
+    const fresh = people.filter((g) => !g.email || !known.has(g.email.toLowerCase()));
+    const households = new Map<string, string>();
+    for (const g of fresh) if (g.household && !households.has(g.household)) households.set(g.household, newId("family", households.size));
     setGuests((current) => [
       ...current,
       ...fresh.map((g, i) => ({
@@ -138,11 +152,12 @@ function guestActions(
         reminded_at: null,
         added_by_guest: false,
         profile_id: g.profile_id ?? null,
-        members: g.members ? membersFromNames(g.members) : null,
+        household_id: g.household ? (households.get(g.household) ?? null) : null,
+        is_kid: g.kid,
         created_at: now(),
       })),
     ]);
-    return { ...ok, added: fresh.length, alreadyListed: list.length - fresh.length };
+    return { ...ok, added: fresh.length, alreadyListed: people.length - fresh.length };
   };
 
   return {
@@ -161,34 +176,60 @@ function guestActions(
       setGuests((current) => current.map((g) => (ids.has(g.id) ? { ...g, reminded_at: now() } : g)));
       return { ...ok, sent: due.length };
     },
-    setRsvp: async (_eventId, guestId, status, partySize, goingIds) => {
+    setRsvp: async (_eventId, guestId, status) => {
       setGuests((current) =>
         current.map((g) =>
           g.id === guestId
             ? {
                 ...g,
                 rsvp_status: status,
-                party_size: status === "no" ? 0 : Math.max(partySize, 1),
+                party_size: status === "no" ? 0 : 1,
                 responded_at: status === "pending" ? null : now(),
-                ...(isHousehold(storedMembers(g.members)) && {
-                  members: withGoing(storedMembers(g.members), goingIds ?? null, status),
-                }),
               }
             : g,
         ),
       );
       return ok;
     },
-    // Like the real one: one family keeps a guest's row, and the others go.
+    // Like the real one: the guests share a household id, and each keeps their own row.
     combineGuests: async (_eventId, guestIds) => {
-      const plan = planCombine(guests.filter((g) => guestIds.includes(g.id)));
-      if (plan.error !== null) return { error: plan.error };
-      setGuests((current) =>
-        current
-          .filter((g) => !plan.removeIds.includes(g.id))
-          .map((g) => (g.id === plan.keepId ? { ...g, name: plan.name, email: plan.email, members: plan.members } : g)),
+      const plan = planCombine(
+        guests.filter((g) => guestIds.includes(g.id)),
+        guests,
       );
-      return { ...ok, guestId: plan.keepId };
+      if (plan.error !== null) return { error: plan.error };
+      setGuests((current) => current.map((g) => (plan.ids.includes(g.id) ? { ...g, household_id: plan.householdId } : g)));
+      return { ...ok, guestId: guestIds[0] };
+    },
+    addToFamily: async (eventId, guestId, people) => {
+      const guest = guests.find((g) => g.id === guestId);
+      if (!guest) return { error: "That guest isn't on the list anymore." };
+      const householdId = guest.household_id ?? guest.id;
+      setGuests((current) => [
+        ...current.map((g) => (g.id === guestId ? { ...g, household_id: householdId } : g)),
+        ...people.map((p, i) => ({
+          ...guest,
+          id: newId("family-member", i),
+          token: newId("demo-family", i),
+          name: p.name,
+          email: p.email ?? null,
+          is_kid: Boolean(p.kid),
+          rsvp_status: "pending" as const,
+          party_size: 1,
+          kids_count: 0,
+          responded_at: null,
+          rsvp_note: null,
+          answers: {},
+          household_id: householdId,
+          event_id: eventId,
+          created_at: now(),
+        })),
+      ]);
+      return { ...ok, added: people.length };
+    },
+    leaveFamily: async (_eventId, guestId) => {
+      setGuests((current) => current.map((g) => (g.id === guestId ? { ...g, household_id: null } : g)));
+      return ok;
     },
     updateGuest: async (_eventId, guestId, changes) => {
       setGuests((current) =>
@@ -200,12 +241,7 @@ function guestActions(
                 email: changes.email?.toLowerCase() ?? null,
                 ...(changes.phone !== undefined && { phone: changes.phone }),
                 ...(changes.maxPartySize !== undefined && { max_party_size: changes.maxPartySize }),
-                ...(changes.members !== undefined && {
-                  members: (() => {
-                    const cleaned = cleanMembers(changes.members, storedMembers(g.members));
-                    return "members" in cleaned && cleaned.members.length > 0 ? cleaned.members : null;
-                  })(),
-                }),
+                ...(changes.kid !== undefined && { is_kid: changes.kid }),
               }
             : g,
         ),

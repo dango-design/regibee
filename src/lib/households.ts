@@ -1,148 +1,95 @@
-// Households: one invitation for several named people, like a family or a
-// couple. The screens call it a family. A household is a guest row
-// (event_guests) with two or more people in `members`. It keeps one link, one
-// email address and one RSVP, and each person in it is going or not.
+// Families: guests who can answer for each other. The screens call it a
+// family; the code calls it a household.
 //
-// - The host adds a household by typing "Maria & Luis Garcia" (parseHouseholdName),
-//   by adding people to a guest, or by combining guests they already added.
-// - The guest picks who's coming. party_size is the people going plus any
-//   others the host lets them bring, and kids_count the kids among them, so
-//   every count, limit and waitlist rule works as it does for any guest.
-// - A household can RSVP for its people and no more, unless the host gives it
-//   a bigger limit (householdLimit).
-// - A host can give any person their own email address. It's kept in its own
-//   table, never in `members`, and gets a copy of every email the family gets
-//   (src/lib/family-emails.ts).
+// Every person is their own guest (event_guests row): their own link, email
+// address, RSVP, answers and tags. Guests who share a `household_id` are one
+// family, and any of them can answer for all of them from their own link. A
+// guest on their own has no household_id. Someone a guest adds on the RSVP
+// form becomes a guest in their family, named "Maria's guest" until someone
+// gives a name (`unnamed`).
+//
+// - The host makes a family by typing "Maria & Luis Garcia" (parseHouseholdName),
+//   with "Add a family", by adding someone to a guest's family, or by combining
+//   guests they already added (planCombine).
+// - A family can be as big as its people, or the host's own limit for it when
+//   that's bigger (familyLimit). A guest on their own can bring up to the
+//   event's limit, which makes them a family.
+// - Saved groups keep families the same way (group_members.household_id).
+//
+// Before 2026-12-08 a family was one row with its people in `members` and
+// the people a guest brought in `party`. src/lib/household-split.ts turns
+// those into rows; storedMembers below reads the old list for it.
 //
 // The website, the server and the phone app all use these rules. No imports,
 // so the phone app can share it (@shared/households) and its tests run on
 // plain Node.
 
-export interface HouseholdMember {
-  /** Short and unique within the guest ("m1", "m2"), so a rename keeps their answer. */
-  id: string;
-  name: string;
-  /** A child, counted in kids_count when they're going. */
-  kid?: boolean;
-  /** From the RSVP: true when going, false when not, missing before they answer. */
-  going?: boolean;
-  /**
-   * Their own email address, for hosts only (src/lib/family-emails.ts). It's
-   * saved in event_guest_emails, never in event_guests.members, so
-   * storedMembers leaves it out.
-   */
-  email?: string;
-}
+/** The most people one family can have. */
+export const MAX_FAMILY = 20;
+export const MAX_PERSON_NAME_LENGTH = 100;
 
-/** A person typed into a form, before they have an id. */
+/**
+ * A person typed into a form for a new family: in Add guests, a pasted list
+ * or a group. The server makes each one a guest in the family.
+ */
 export interface MemberInput {
+  /** The guest's id, when the person is already on the list. */
   id?: string;
   name: string;
   kid?: boolean;
-  /**
-   * Their own email address. Missing, as from an older phone app, keeps the
-   * saved one. Null or empty removes it.
-   */
+  /** Their own email address, or empty for none. */
   email?: string | null;
 }
 
-/** The most people one invitation can name. */
-export const MAX_MEMBERS = 12;
-export const MAX_MEMBER_NAME_LENGTH = 100;
-
-const ID_PATTERN = /^m\d{1,4}$/;
-
-function nextIdAfter(ids: Iterable<string>): number {
-  let max = 0;
-  for (const id of ids) {
-    const n = Number(id.slice(1));
-    if (ID_PATTERN.test(id) && n > max) max = n;
-  }
-  return max + 1;
+/** What these rules need of a guest (or a group's person). */
+export interface HouseholdRow {
+  id: string;
+  household_id?: string | null;
 }
 
-/** Reads members saved on a guest, skipping anything that doesn't fit. */
-export function storedMembers(raw: unknown): HouseholdMember[] {
-  if (!Array.isArray(raw)) return [];
-  const members: HouseholdMember[] = [];
-  const ids = new Set<string>();
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const { id, name, kid, going } = item as Record<string, unknown>;
-    if (typeof id !== "string" || !ID_PATTERN.test(id) || ids.has(id)) continue;
-    if (typeof name !== "string" || !name.trim()) continue;
-    ids.add(id);
-    members.push({
-      id,
-      name: name.trim().slice(0, MAX_MEMBER_NAME_LENGTH),
-      ...(kid === true ? { kid: true } : {}),
-      ...(typeof going === "boolean" ? { going } : {}),
-    });
-  }
-  return members.slice(0, MAX_MEMBERS);
+/** The family a guest is in: its household_id, or the guest's own id when alone. */
+export function householdKey(row: HouseholdRow): string {
+  return row.household_id ?? row.id;
 }
 
-/** Whether a guest's members make it a household: two or more people. */
-export function isHousehold(members: readonly unknown[] | null | undefined): boolean {
-  return Array.isArray(members) && members.length >= 2;
+/** The guests in the same family as `row`, itself included, in list order. */
+export function familyOf<R extends HouseholdRow>(row: R, rows: readonly R[]): R[] {
+  const key = householdKey(row);
+  const family = rows.filter((r) => householdKey(r) === key);
+  return family.length > 0 ? family : [row];
 }
 
-/** An email address as typed, trimmed and in lower case, or undefined when empty. */
-function typedEmail(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim().toLowerCase().slice(0, 254) : undefined;
+/** Whether a guest has anyone else in their family. */
+export function inFamily(row: HouseholdRow, rows: readonly HouseholdRow[]): boolean {
+  const key = householdKey(row);
+  return rows.some((r) => r.id !== row.id && householdKey(r) === key);
 }
 
 /**
- * The people a host typed for one invitation, checked. Keeps each person's id
- * and answer from `saved` when the host sent their id back, and gives new
- * people the next free id. Fewer than two people is no household: it comes
- * back empty, and the guest is one person again.
- *
- * A person's email comes along as typed (src/lib/family-emails.ts checks
- * it). A person sent without an `email` key, as from an older phone app,
- * keeps the one in `saved`.
+ * The guests as families, in the order each family first appears. A guest on
+ * their own is a family of one.
  */
-export function cleanMembers(
-  raw: unknown,
-  saved: HouseholdMember[] = [],
-): { members: HouseholdMember[] } | { error: string } {
-  if (raw === null) return { members: [] };
-  if (!Array.isArray(raw)) return { error: "The people on this invitation didn't come through. Try again." };
-  const byId = new Map(saved.map((m) => [m.id, m]));
-  let next = nextIdAfter(saved.map((m) => m.id));
-  const used = new Set<string>();
-  const members: HouseholdMember[] = [];
-  for (const item of raw) {
-    const name = typeof item?.name === "string" ? item.name.trim().slice(0, MAX_MEMBER_NAME_LENGTH) : "";
-    if (!name) continue;
-    const old = typeof item.id === "string" && !used.has(item.id) ? byId.get(item.id) : undefined;
-    const id = old ? old.id : `m${next++}`;
-    used.add(id);
-    const email = item && typeof item === "object" && "email" in item ? typedEmail(item.email) : old?.email;
-    members.push({
-      id,
-      name,
-      ...(item.kid === true ? { kid: true } : {}),
-      ...(old && typeof old.going === "boolean" ? { going: old.going } : {}),
-      ...(email ? { email } : {}),
-    });
+export function byHousehold<R extends HouseholdRow>(rows: readonly R[]): R[][] {
+  const families = new Map<string, R[]>();
+  for (const row of rows) {
+    const key = householdKey(row);
+    const family = families.get(key);
+    if (family) family.push(row);
+    else families.set(key, [row]);
   }
-  if (members.length > MAX_MEMBERS) return { error: `One invitation can name up to ${MAX_MEMBERS} people.` };
-  return { members: members.length >= 2 ? members : [] };
+  return [...families.values()];
 }
 
-/** The members as event_guests.members keeps them: without anyone's email. */
-export function membersToStore(members: HouseholdMember[]): HouseholdMember[] {
-  return members.map(({ email: _email, ...m }) => m);
+/**
+ * The guests with each family's people together, at the place its first
+ * person had. Sorting a list and keeping families together is this after
+ * the sort.
+ */
+export function familiesTogether<R extends HouseholdRow>(rows: readonly R[]): R[] {
+  return byHousehold(rows).flat();
 }
 
-/** New members from plain names, with ids m1, m2… */
-export function membersFromNames(people: MemberInput[]): HouseholdMember[] {
-  const cleaned = cleanMembers(people);
-  return "members" in cleaned ? cleaned.members : [];
-}
-
-// ── Reading names ────────────────────────────────────────────
+// ── Names ────────────────────────────────────────────────────
 
 const JOINERS = /\s*(?:&|\+|,|\band\b)\s*/i;
 
@@ -157,7 +104,7 @@ export function parseHouseholdName(name: string): string[] {
     .split(JOINERS)
     .map((part) => part.trim())
     .filter(Boolean);
-  if (parts.length < 2 || parts.length > MAX_MEMBERS) return [];
+  if (parts.length < 2 || parts.length > MAX_FAMILY) return [];
   const last = parts[parts.length - 1].split(/\s+/);
   const firstNamesOnly = parts.slice(0, -1).every((part) => !/\s/.test(part));
   if (last.length >= 2 && firstNamesOnly) {
@@ -168,14 +115,17 @@ export function parseHouseholdName(name: string): string[] {
 }
 
 /**
- * A name for an invitation from its people, for when the host combines guests
- * or leaves the name empty: "Maria & Luis Garcia", "Maria Garcia & Ana Ruiz",
- * "The Garcia family" for three or more who share a family name, or "Maria
- * Garcia & family" for three or more who don't.
+ * A name for a family from its people: "Maria & Luis Garcia", "Maria Garcia
+ * & Ana Ruiz", "The Garcia family" for three or more who share a family name,
+ * or "Maria Garcia & family" for three or more who don't. People added
+ * without a name are left out.
  */
-export function householdName(members: Pick<HouseholdMember, "name">[]): string {
-  const names = members.map((m) => m.name.trim()).filter(Boolean);
-  if (names.length === 0) return "";
+export function householdName(people: { name: string; unnamed?: boolean | null }[]): string {
+  const names = people
+    .filter((p) => !p.unnamed)
+    .map((p) => p.name.trim())
+    .filter(Boolean);
+  if (names.length === 0) return people[0]?.name.trim() ?? "";
   if (names.length === 1) return names[0];
   const split = names.map((n) => n.split(/\s+/));
   const surnames = new Set(split.map((words) => (words.length >= 2 ? words[words.length - 1] : "")));
@@ -192,223 +142,192 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
 
-// ── Limits and answers ───────────────────────────────────────
-
-/**
- * How many people a household can RSVP for: its people, or the host's own
- * limit for it when that's bigger. Without a household, partyLimitFor's rule.
- */
-export function householdLimit(eventLimit: number, guestLimit: number | null | undefined, memberCount: number): number {
-  if (memberCount >= 2) return Math.max(memberCount, guestLimit ?? memberCount);
-  return guestLimit ?? eventLimit;
+/** The name of someone a guest added without one: "Maria's guest". */
+export function unnamedGuestName(addedBy: string): string {
+  const first = firstName(addedBy) || "A";
+  return `${first.endsWith("s") ? `${first}'` : `${first}'s`} guest`.slice(0, MAX_PERSON_NAME_LENGTH);
 }
 
-/** How many people besides its named ones a household can bring. */
-export function extraSpots(limit: number, memberCount: number): number {
-  return memberCount >= 2 ? Math.max(limit - memberCount, 0) : 0;
+/** Names as a short list: "Maria", "Maria & Luis", "Maria, Luis & Sofia". */
+export function namesList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
 }
 
 /**
- * The household after an RSVP: who's going, from the ids the guest or host
- * picked. Ids that aren't on the guest are ignored. A "no" marks everyone not
- * going.
+ * Who an RSVP form or an email greets: a family by its first names, "Maria,
+ * Luis & Sofia", or "everyone" when there are more than four. People added
+ * without a name are left out.
  */
-export function withGoing(members: HouseholdMember[], goingIds: readonly string[] | null, status: string): HouseholdMember[] {
-  if (status === "no") return members.map((m) => ({ ...m, going: false }));
-  if (status === "pending") return members.map(({ going: _going, ...m }) => m);
-  if (!goingIds) return members;
-  const going = new Set(goingIds);
-  return members.map((m) => ({ ...m, going: going.has(m.id) }));
+export function greetingName(people: { name: string; unnamed?: boolean | null }[]): string {
+  const named = people.filter((p) => !p.unnamed);
+  if (named.length === 0) return people[0]?.name ?? "";
+  if (named.length === 1) return named[0].name;
+  if (named.length > 4) return "everyone";
+  return namesList(named.map((p) => firstName(p.name)));
 }
 
-/** The people going, in the household's order. */
-export function goingMembers(members: HouseholdMember[]): HouseholdMember[] {
-  return members.filter((m) => m.going === true);
-}
+// ── Limits ───────────────────────────────────────────────────
 
 /**
- * The party an RSVP saves for a household: everyone going plus the others
- * they bring, and the kids among them. `extraKids` counts only when the event
- * asks about kids.
+ * How many people a family can have after an RSVP: its people, or the host's
+ * own limit for it when that's bigger. A guest on their own uses their own
+ * limit, or else the event's.
  */
-export function householdParty(
-  members: HouseholdMember[],
-  extras: number,
-  extraKids: number,
-): { partySize: number; kidsCount: number } {
-  const going = goingMembers(members);
-  const others = Math.max(Math.round(extras) || 0, 0);
-  const kids = going.filter((m) => m.kid).length + Math.min(Math.max(Math.round(extraKids) || 0, 0), others);
-  return { partySize: going.length + others, kidsCount: kids };
+export function familyLimit(eventLimit: number, ownLimit: number | null | undefined, count: number): number {
+  const cap = (n: number) => Math.min(Math.max(n, 1), MAX_FAMILY);
+  if (count >= 2) return cap(Math.max(count, ownLimit ?? count));
+  return cap(ownLimit ?? eventLimit);
 }
 
-/**
- * The ids to start an RSVP form with: who said they're going, or everyone
- * when the household hasn't answered or answered no.
- */
-export function initialGoing(members: HouseholdMember[]): string[] {
-  const answered = members.some((m) => m.going === true);
-  return members.filter((m) => !answered || m.going === true).map((m) => m.id);
+/** How many more people a family can add on the RSVP form. */
+export function roomToAdd(limit: number, count: number): number {
+  return Math.max(limit - count, 0);
 }
 
-/**
- * The household's people as one line for the host: "Maria, Luis, Sofia (kid)",
- * or after a yes "Maria, Luis going · Sofia not going".
- */
-export function membersLine(members: HouseholdMember[], status: string): string {
-  const label = (m: HouseholdMember) => `${firstName(m.name)}${m.kid ? " (kid)" : ""}`;
-  const answered = status === "yes" || status === "maybe" || status === "waitlist";
-  if (!answered || !members.some((m) => typeof m.going === "boolean")) return members.map(label).join(", ");
-  const going = members.filter((m) => m.going === true).map(label);
-  const not = members.filter((m) => m.going !== true).map(label);
-  return [going.length ? `${going.join(", ")} going` : null, not.length ? `${not.join(", ")} not going` : null]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-/** "Family of 4", for a household's row. */
-export function householdSize(members: readonly unknown[]): string {
-  return `Family of ${members.length}`;
-}
-
-// ── Combining guests ─────────────────────────────────────────
+// ── Combining guests into a family ───────────────────────────
 
 /** A guest as combining needs them. */
-export interface CombinableGuest {
-  id: string;
+export interface CombinableGuest extends HouseholdRow {
   name: string;
-  email: string | null;
   rsvp_status: string;
-  invited_at: string | null;
-  in_exchange?: boolean;
-  members?: unknown;
-  /** The family's people's own email addresses, by person id (src/lib/family-emails.ts). */
-  memberEmails?: Record<string, string>;
 }
 
 export type CombinePlan =
   | {
       error: null;
-      /** The guest whose link, answer and tags the family keeps. */
-      keepId: string;
-      /** The others, removed once their people are on the family. */
-      removeIds: string[];
-      name: string;
-      email: string | null;
-      members: HouseholdMember[];
-      /** Removed guests who were already sent their own link, which stops working. */
-      sentLinks: number;
+      /** The family they all join: one they're already in, or the first guest's own id. */
+      householdId: string;
+      /** Every guest in it, the families they were already in included. */
+      ids: string[];
     }
   | { error: string };
 
 /**
- * Plans one family invitation out of guests a host picked. The family keeps
- * the guest who replied, or else the first one invited, or with an email, so
- * a link already used keeps working. Everyone's people come along, a family's
- * own people included. Only one of them can have replied, and nobody else in
- * a gift exchange, since that would lose an answer.
+ * Plans one family out of guests a host picked. Each keeps their own link,
+ * answer, address and tags; they only become able to answer for each other.
+ * A guest already in a family brings their family along.
  */
-export function planCombine(guests: CombinableGuest[]): CombinePlan {
-  if (guests.length < 2) return { error: "Pick two or more guests to combine." };
-  if (guests.some((g) => g.rsvp_status === "requested" || g.rsvp_status === "declined")) {
+export function planCombine(picked: CombinableGuest[], all: readonly CombinableGuest[]): CombinePlan {
+  if (picked.length < 2) return { error: "Pick two or more guests to combine." };
+  if (picked.some((g) => g.rsvp_status === "requested" || g.rsvp_status === "declined")) {
     return { error: "Approve or decline requests to join before combining them." };
   }
-  const replied = guests.filter((g) => g.rsvp_status !== "pending");
-  if (replied.length > 1) {
-    return { error: `${replied.map((g) => g.name).join(" and ")} have each replied. Only one of the guests you combine can have replied.` };
-  }
-  const keep = replied[0] ?? guests.find((g) => g.invited_at) ?? guests.find((g) => g.email) ?? guests[0];
-  const others = guests.filter((g) => g.id !== keep.id);
-  const inExchange = others.find((g) => g.in_exchange);
-  if (inExchange) return { error: `Take ${inExchange.name} out of the gift exchange first.` };
+  const keys = new Set(picked.map(householdKey));
+  const everyone = all.filter((g) => keys.has(householdKey(g)));
+  const ids = [...new Set([...picked.map((g) => g.id), ...everyone.map((g) => g.id)])];
+  if (ids.length > MAX_FAMILY) return { error: `A family can have up to ${MAX_FAMILY} people.` };
+  if (keys.size === 1 && picked.every((g) => g.household_id)) return { error: "They're already one family." };
+  const existing = picked.find((g) => g.household_id)?.household_id;
+  return { error: null, householdId: existing ?? picked[0].id, ids };
+}
 
-  // The family's address: the kept guest's, or the first one there is.
-  const email = keep.email ?? others.find((g) => g.email)?.email ?? null;
-  const people: MemberInput[] = [];
-  // In the order the host sees them. Every address comes along: a guest's
-  // own becomes their person's, and a family's that isn't kept goes to its
-  // first person without one.
-  for (const guest of guests) {
-    const own = storedMembers(guest.members);
-    if (isHousehold(own)) {
-      const emails = own.map((m) => guest.memberEmails?.[m.id] ?? null);
-      if (guest.id !== keep.id && guest.email && !emails.includes(guest.email)) {
-        const first = emails.indexOf(null);
-        if (first !== -1) emails[first] = guest.email;
-      }
-      people.push(
-        ...own.map((m, i) => ({ id: guest.id === keep.id ? m.id : undefined, name: m.name, kid: m.kid, email: emails[i] })),
-      );
-    } else {
-      people.push({ id: undefined, name: guest.name, email: guest.email });
-    }
+// ── Before 2026-12-08: a family's people in one row ──────────
+
+/** A person in the old `members` list. Only src/lib/household-split.ts reads these. */
+export interface LegacyMember {
+  id: string;
+  name: string;
+  kid?: boolean;
+  going?: boolean;
+}
+
+/** Reads the old `members` list saved on a guest, skipping anything that doesn't fit. */
+export function storedMembers(raw: unknown): LegacyMember[] {
+  if (!Array.isArray(raw)) return [];
+  const members: LegacyMember[] = [];
+  const ids = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { id, name, kid, going } = item as Record<string, unknown>;
+    if (typeof id !== "string" || !/^m\d{1,4}$/.test(id) || ids.has(id)) continue;
+    if (typeof name !== "string" || !name.trim()) continue;
+    ids.add(id);
+    members.push({
+      id,
+      name: name.trim().slice(0, MAX_PERSON_NAME_LENGTH),
+      ...(kid === true ? { kid: true } : {}),
+      ...(typeof going === "boolean" ? { going } : {}),
+    });
   }
-  if (people.length > MAX_MEMBERS) return { error: `One invitation can name up to ${MAX_MEMBERS} people.` };
-  // The family's own address isn't anyone's copy, and each address goes to one person.
-  const seen = new Set(email ? [email.toLowerCase()] : []);
-  for (const person of people) {
-    const address = person.email?.trim().toLowerCase();
-    if (!address) continue;
-    if (seen.has(address)) person.email = null;
-    seen.add(address);
-  }
-  // The kept family's people keep their ids and answers.
-  const cleaned = cleanMembers(people, storedMembers(keep.members));
-  if ("error" in cleaned) return { error: cleaned.error };
-  return {
-    error: null,
-    keepId: keep.id,
-    removeIds: others.map((g) => g.id),
-    name: householdName(cleaned.members) || keep.name,
-    email,
-    members: cleaned.members,
-    sentLinks: others.filter((g) => g.invited_at).length,
+  return members.slice(0, 12);
+}
+
+/** Whether an old `members` list made the guest a family: two or more people. */
+export function isHousehold(members: readonly unknown[] | null | undefined): boolean {
+  return Array.isArray(members) && members.length >= 2;
+}
+
+// ── Reaching a family by email ───────────────────────────────
+
+/** One email: the address it goes to, and everyone in the family it's for. */
+export interface FamilyReach<G> {
+  /** The guest whose address and link the email uses. */
+  to: G;
+  /** The people it's for, `to` among them only when `to` was picked. */
+  covers: G[];
+}
+
+/**
+ * Who emails to some guests reach. A guest Regibee can email gets their own,
+ * with their own link. A guest it can't, like a kid with no address, is
+ * reached through every person in their family it can email: that person's
+ * email names them, and its link answers for them too. A family member
+ * picked as well gets one email for both. `all` is every guest on the event,
+ * so a family's other people can be found; `emailable` says whether Regibee
+ * still emails a guest's address.
+ */
+export function reachFamilies<G extends HouseholdRow>(
+  picked: readonly G[],
+  all: readonly G[],
+  emailable: (guest: G) => boolean,
+): { reached: FamilyReach<G>[]; unreached: G[] } {
+  const byTo = new Map<string, FamilyReach<G>>();
+  const unreached: G[] = [];
+  const add = (to: G, person: G) => {
+    const reach = byTo.get(to.id) ?? { to, covers: [] };
+    if (!reach.covers.some((c) => c.id === person.id)) reach.covers.push(person);
+    byTo.set(to.id, reach);
   };
-}
-
-/**
- * Who an RSVP form greets: a family by its first names, "Maria, Luis & Sofia",
- * or "everyone" when there are more than four. Anyone else by their name.
- */
-export function greetingName(name: string, members: HouseholdMember[] | null | undefined): string {
-  if (!members || !isHousehold(members)) return name;
-  if (members.length > 4) return "everyone";
-  const firsts = members.map((m) => firstName(m.name));
-  return `${firsts.slice(0, -1).join(", ")} & ${firsts[firsts.length - 1]}`;
-}
-
-/**
- * Who's coming from a family, as the guest sees it after answering:
- * "Maria, Luis & Sofia", "Maria + 1 guest". Empty when nobody is.
- */
-export function comingLine(members: HouseholdMember[], goingIds: readonly string[], partySize: number): string {
-  const going = new Set(goingIds);
-  const names = members.filter((m) => going.has(m.id)).map((m) => firstName(m.name));
-  const others = Math.max(partySize - names.length, 0);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}` : (names[0] ?? "");
-  if (!others) return list;
-  const extra = `${others} ${others === 1 ? "guest" : "guests"}`;
-  return list ? `${list} + ${extra}` : extra;
-}
-
-/**
- * The choices for how many others a family can bring, for the host's guest
- * dialog: nobody else (null, the default), 1 to 4 more, or no limit. `max` is
- * the most one RSVP can count (MAX_PARTY_SIZE_LIMIT). A saved limit that
- * isn't one of these stays a choice.
- */
-export function householdLimitOptions(
-  memberCount: number,
-  saved: number | null | undefined,
-  max: number,
-): { limit: number | null; label: string }[] {
-  const options: { limit: number | null; label: string }[] = [{ limit: null, label: "Nobody else" }];
-  for (let more = 1; more <= 4 && memberCount + more < max; more++) {
-    options.push({ limit: memberCount + more, label: `${more} more ${more === 1 ? "person" : "people"}` });
+  for (const guest of picked) {
+    if (emailable(guest)) {
+      add(guest, guest);
+      continue;
+    }
+    const through = familyOf(guest, all).filter((g) => g.id !== guest.id && emailable(g));
+    if (through.length === 0) unreached.push(guest);
+    for (const to of through) add(to, guest);
   }
-  if (saved && saved > memberCount && saved < max && !options.some((o) => o.limit === saved)) {
-    const more = saved - memberCount;
-    options.push({ limit: saved, label: `${more} more people` });
+  return { reached: [...byTo.values()], unreached };
+}
+
+/**
+ * The name an email to `reach` greets: the person it goes to and the others
+ * it's for, "Maria & Sofia".
+ */
+export function reachGreeting<G extends { id: string; name: string; unnamed?: boolean | null }>(reach: FamilyReach<G>): string {
+  const people = [reach.to, ...reach.covers.filter((c) => c.id !== reach.to.id)];
+  return greetingName(people);
+}
+
+/** Every guest some emails reach, for marking them sent. */
+export function reachedIds<G extends { id: string }>(reached: readonly FamilyReach<G>[]): string[] {
+  return [...new Set(reached.flatMap((r) => r.covers.map((c) => c.id)))];
+}
+
+/**
+ * The choices for how many more people a family can add on the RSVP form,
+ * for the host's guest dialog: nobody else (null, the default), 1 to 4 more,
+ * or no limit. `max` is the most a family can be. A saved limit that isn't
+ * one of these stays a choice.
+ */
+export function familyLimitOptions(count: number, saved: number | null | undefined, max: number): { limit: number | null; label: string }[] {
+  const options: { limit: number | null; label: string }[] = [{ limit: null, label: "Nobody else" }];
+  for (let more = 1; more <= 4 && count + more < max; more++) {
+    options.push({ limit: count + more, label: `${more} more ${more === 1 ? "person" : "people"}` });
+  }
+  if (saved && saved > count && saved < max && !options.some((o) => o.limit === saved)) {
+    options.push({ limit: saved, label: `${saved - count} more people` });
     options.sort((a, b) => (a.limit ?? 0) - (b.limit ?? 0));
   }
   options.push({ limit: max, label: "No limit" });

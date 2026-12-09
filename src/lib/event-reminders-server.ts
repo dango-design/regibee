@@ -8,15 +8,16 @@
 //
 // Each is sent once per date: a *_for column holds the date it was sent for,
 // so moving the date sends another. These emails count against no allowance,
-// like the other daily emails (see "Account levels" in CLAUDE.md). A family's
-// people with their own address get each one too (src/lib/family-emails.ts).
+// like the other daily emails (see "Account levels" in CLAUDE.md). A guest
+// with no address of their own, like a kid, hears through their family
+// (familyEmails in src/lib/event-updates.ts).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendDayBeforeReminders } from "@/lib/email";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
-import { withCopies } from "@/lib/family-emails-server";
+import { familyEmails } from "@/lib/event-updates";
 import { addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
@@ -61,12 +62,16 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
 
     const { data: guestRows } = await supabaseAdmin
       .from("event_guests")
-      .select("id, name, email, token, party_size")
+      .select("id, name, email, token, household_id, unnamed, rsvp_status")
       .eq("event_id", event.id)
-      .eq("rsvp_status", "yes")
-      .not("email", "is", null);
-    const guests = (guestRows || []) as (Pick<EventGuest, "id" | "name" | "token" | "party_size"> & { email: string })[];
-    if (guests.length === 0) continue;
+      .not("rsvp_status", "in", "(requested,declined)");
+    const all = (guestRows || []) as Pick<EventGuest, "id" | "name" | "email" | "token" | "household_id" | "unnamed" | "rsvp_status">[];
+    // Everyone going, a kid with no address through their family (src/lib/households.ts).
+    const going = familyEmails(
+      all.filter((g) => g.rsvp_status === "yes"),
+      all,
+    );
+    if (going.length === 0) continue;
 
     const [sheet, hostName, owner] = await Promise.all([
       getSignupSheet(event.id),
@@ -78,12 +83,11 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
       event,
       hostName,
       replyTo: owner.data.user?.email ?? null,
-      guests: (await withCopies(event, guests)).map((g) => ({
-        name: g.name,
+      guests: going.map((g) => ({
+        name: g.greeting,
         email: g.email,
         token: g.token,
-        signups: (claims.get(g.id) ?? []).map(describeClaim),
-        copies: g.copies,
+        signups: g.covers.flatMap((c) => (claims.get(c.id) ?? []).map(describeClaim)),
       })),
     });
     if (sent > 0) {

@@ -6,12 +6,10 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager, getEventGuests } from "@/lib/events-server";
 import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
-import { addressCount } from "@/lib/family-emails";
-import { withCopies } from "@/lib/family-emails-server";
+import { familyEmails } from "@/lib/event-updates";
 import { eventEmailDetails } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { withAddressFor } from "@/lib/signups";
-import { storedMembers } from "@/lib/households";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import {
   cleanSendContent,
@@ -89,8 +87,10 @@ export async function sendEventEmail(
     if (problem) return { error: problem };
   }
 
-  const picked = withStopped(await guestsOnEvent(eventId, input.guestIds), event);
-  const audience = sendAudience(input.kind, picked).send.filter((g): g is typeof g & { email: string } => Boolean(g.email));
+  const all = withStopped(await getEventGuests(eventId), event);
+  const ids = new Set(Array.isArray(input.guestIds) ? input.guestIds : []);
+  const picked = all.filter((g) => ids.has(g.id));
+  const audience = sendAudience(input.kind, picked, Date.now(), all).send;
   if (audience.length === 0) return { error: "No one you picked can get this email." };
 
   const { context } = await loadSendContext(event);
@@ -128,7 +128,7 @@ export async function sendEventEmail(
     sendId = data.id as string;
   }
 
-  const emails = addressCount(await withCopies(event, audience));
+  const emails = familyEmails(audience, all).length;
   revalidateEvent(event);
   return { error: null, sendId, sendAt, guests: audience.length, emails };
 }
@@ -280,7 +280,7 @@ export async function previewEventSend(
     send: {
       kind: input.kind,
       content,
-      greeting: guest ? greetingName(guest.name, storedMembers(guest.members)) : "Alex",
+      greeting: guest ? greetingName(guest.name) : "Alex",
       designUrl: designCardUrl(event),
       gifts,
     },
