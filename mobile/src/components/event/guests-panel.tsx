@@ -21,7 +21,7 @@ import {
   type ParsedGuest,
   type RsvpStatus,
 } from "@shared/events";
-import { householdName, familyOf } from "@shared/households";
+import { familiesTogether, familyOf, householdKey, householdName } from "@shared/households";
 import { canEmail, emailLabel } from "@shared/guest-emails";
 import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
@@ -114,14 +114,17 @@ function guestListCsv(data: EventPageData) {
   const askKids = data.event.ask_kids;
   const hasExchange = Boolean(data.exchange);
   const tags = data.tags ?? [];
-  const coming = (g: EventGuest) => g.rsvp_status === "yes" || g.rsvp_status === "maybe";
+  // One row per person, with their family when they're in one (src/lib/households.ts).
+  const familyName = (g: EventGuest) => (familyOf(g, guests).length >= 2 ? householdName(familyOf(g, guests)) : "");
+  const families = guests.some((g) => familyOf(g, guests).length >= 2);
+  const kids = askKids || guests.some((g) => g.is_kid);
   const rows = [
     [
       "Name",
+      ...(families ? ["Family"] : []),
       "Email",
       "RSVP",
-      "People",
-      ...(askKids ? ["Kids"] : []),
+      ...(kids ? ["Kid"] : []),
       ...(hasExchange ? ["Gift exchange"] : []),
       ...(signups ? ["Signed up for"] : []),
       ...(tags.length > 0 ? ["Tags"] : []),
@@ -134,12 +137,12 @@ function guestListCsv(data: EventPageData) {
       "Viewed invite",
       "Last viewed",
     ],
-    ...guests.map((g) => [
+    ...familiesTogether(guests).map((g) => [
       g.name,
+      ...(families ? [familyName(g)] : []),
       g.email ?? (g.email_hidden ? "Private" : null),
       RSVP_LABELS[g.rsvp_status],
-      coming(g) ? g.party_size : "",
-      ...(askKids ? [coming(g) ? g.kids_count : ""] : []),
+      ...(kids ? [g.is_kid ? "Kid" : ""] : []),
       ...(hasExchange ? [g.in_exchange ? "In" : ""] : []),
       ...(signups ? [(signups[g.id] ?? []).join("; ")] : []),
       ...(tags.length > 0 ? [tagsCsvCell(g, tags)] : []),
@@ -886,9 +889,15 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           </Text>
         ) : (
           <View style={[styles.list, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            {shown.map((guest, index) => (
+            {/* A family's people sit together under the family's name (src/lib/households.ts). */}
+            {familiesTogether(shown).map((guest, index, ordered) => (
               <View key={guest.id}>
                 {index > 0 ? <Divider inset={64} /> : null}
+                {startsFamily(guest, index, ordered, guests) ? (
+                  <Text variant="footnote" tone="secondary" style={[styles.familyName, { backgroundColor: theme.surfaceAlt }]}>
+                    {householdName(familyOf(guest, guests))}
+                  </Text>
+                ) : null}
                 <GuestRow
                   data={data}
                   guest={guest}
@@ -1079,6 +1088,15 @@ function Stat({ label, value, detail }: { label: string; value: number; detail?:
   );
 }
 
+/**
+ * Whether `guest` is the first of their family in the list shown, so the
+ * family's name goes above them. Only for a family of two or more on the event.
+ */
+function startsFamily(guest: EventGuest, index: number, ordered: EventGuest[], all: EventGuest[]): boolean {
+  if (!guest.household_id || familyOf(guest, all).length < 2) return false;
+  return index === 0 || householdKey(ordered[index - 1]) !== householdKey(guest);
+}
+
 function GuestRow({
   data,
   guest,
@@ -1100,11 +1118,9 @@ function GuestRow({
   const theme = useTheme();
   const guestTags = tagsOf(guest, data.tags ?? []);
   const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe";
-  // A waitlisted party shows its size too, so the host knows how many spots it needs.
-  const showsParty = coming || guest.rsvp_status === "waitlist";
   // Like the website, answers show only for guests who are or might be coming.
   // Each person is their own guest. Their family, when they're in one (src/lib/households.ts).
-  const family = guest.household_id ? familyOf(guest, data.guests) : [guest];
+  const inFamily = Boolean(guest.household_id) && familyOf(guest, data.guests).length >= 2;
   const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers)) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   const opened = seenState(guest);
@@ -1126,7 +1142,7 @@ function GuestRow({
     >
       {selecting ? <SelectBox selected={selected} /> : null}
       <View style={[styles.avatar, { backgroundColor: theme.tintSoft }]}>
-        {family ? (
+        {inFamily ? (
           <Icon name="people" size={18} color={theme.tint} />
         ) : (
           <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
@@ -1136,15 +1152,11 @@ function GuestRow({
       </View>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <Text variant="subhead" style={{ fontWeight: "600" }}>
+          {/* Someone a guest added without a name: "Maria's guest", until someone gives one. */}
+          <Text variant="subhead" tone={guest.unnamed ? "tertiary" : undefined} style={{ fontWeight: "600", fontStyle: guest.unnamed ? "italic" : "normal" }}>
             {guest.name}
           </Text>
-          <Pill
-            tone={STATUS_TONE[guest.rsvp_status]}
-            label={`${RSVP_LABELS[guest.rsvp_status]}${showsParty && guest.party_size > 1 ? ` · ${guest.party_size}` : ""}${
-              data.event.ask_kids && coming && guest.kids_count > 0 ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})` : ""
-            }`}
-          />
+          <Pill tone={STATUS_TONE[guest.rsvp_status]} label={RSVP_LABELS[guest.rsvp_status]} />
           {opened ? (
             <Pill
               label={opened === "bounced" && guest.email_stopped ? STOPPED_LABEL : SEEN_LABELS[opened]}
@@ -1166,12 +1178,7 @@ function GuestRow({
             <TagChip key={tag.id} name={tag.name} />
           ))}
         </View>
-        {family.length >= 2 ? (
-          <Text variant="footnote" tone="secondary">
-            {householdName(family)}
-            {guest.is_kid ? " · Kid" : ""}
-          </Text>
-        ) : guest.is_kid ? (
+        {guest.is_kid ? (
           <Text variant="footnote" tone="secondary">
             Kid
           </Text>
@@ -1222,4 +1229,5 @@ const styles = StyleSheet.create({
   list: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: { flexDirection: "row", gap: spacing.md, padding: spacing.md, alignItems: "flex-start" },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  familyName: { fontWeight: "600", paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
 });

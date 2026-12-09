@@ -1,17 +1,14 @@
 // A family's people on the host's add guests form: a name each, whether
 // they're a kid and their own email. Each becomes a guest of their own
 // (src/lib/households.ts). The website's HouseholdMembersEditor
-// (src/components/household-members-editor.tsx). FamilyPicker reads a family
-// the old way (src/lib/household-legacy.ts) until the app's next update.
+// (src/components/household-members-editor.tsx).
 
-import { Alert, Pressable, View } from "react-native";
+import { Alert, View } from "react-native";
 
 import { MAX_FAMILY as MAX_MEMBERS, MAX_PERSON_NAME_LENGTH as MAX_MEMBER_NAME_LENGTH } from "@shared/households";
-import type { HouseholdMember } from "@shared/household-legacy";
 
-import { Icon } from "@/components/icon";
-import { Button, Chip, Field, haptic, IconButton, Text } from "@/components/ui";
-import { spacing, useTheme } from "@/lib/theme";
+import { Button, Chip, Field, IconButton, Text } from "@/components/ui";
+import { spacing } from "@/lib/theme";
 
 /** A person being typed in: `key` for React, `id` once they're saved on the guest. */
 export interface MemberDraft {
@@ -27,11 +24,6 @@ let draftKey = 0;
 export function memberDraft(name = "", kid = false, id?: string, email = ""): MemberDraft {
   draftKey += 1;
   return { key: `d${draftKey}`, id, name, kid, email };
-}
-
-/** A saved person as a draft, with their own address. */
-export function draftFromMember(member: HouseholdMember): MemberDraft {
-  return memberDraft(member.name, Boolean(member.kid), member.id, member.email ?? "");
 }
 
 /** The people as the server takes them, each with their own address or null. */
@@ -122,55 +114,6 @@ export function FamilyMembersEditor({
         <Button title="Add a person" icon="personAdd" size="small" variant="secondary" disabled={full} onPress={() => onChange([...members, memberDraft()])} />
         <Button title="Add a kid" icon="add" size="small" variant="secondary" disabled={full} onPress={() => onChange([...members, memberDraft("", true)])} />
       </View>
-    </View>
-  );
-}
-
-/** "Who's coming?": a box for each person on the invitation. */
-export function FamilyPicker({
-  members,
-  going,
-  onChange,
-}: {
-  members: HouseholdMember[];
-  going: string[];
-  onChange: (going: string[]) => void;
-}) {
-  const theme = useTheme();
-  return (
-    <View style={{ gap: spacing.xs }}>
-      <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-        Who&apos;s coming?
-      </Text>
-      {members.map((member) => {
-        const on = going.includes(member.id);
-        return (
-          <Pressable
-            key={member.id}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={member.kid ? `${member.name}, kid` : member.name}
-            onPress={() => {
-              haptic();
-              const next = new Set(going);
-              if (on) next.delete(member.id);
-              else next.add(member.id);
-              onChange(members.filter((m) => next.has(m.id)).map((m) => m.id));
-            }}
-            style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center", minHeight: 44 }}
-          >
-            <Icon name={on ? "checkbox" : "checkboxEmpty"} size={22} color={on ? theme.tint : theme.textTertiary} />
-            <Text variant="callout" style={{ flex: 1 }}>
-              {member.name}
-            </Text>
-            {member.kid ? (
-              <Text variant="footnote" tone="tertiary">
-                Kid
-              </Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
     </View>
   );
 }
