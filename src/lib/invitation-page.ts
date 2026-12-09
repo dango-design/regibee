@@ -139,6 +139,8 @@ async function familyOnForm(eventId: string, guest: Pick<EventGuest, "id" | "hou
     .eq("household_id", guest.household_id!)
     .neq("id", guest.id)
     .neq("rsvp_status", "declined")
+    // In the host's order for the family (inFamilyOrder in src/lib/households.ts).
+    .order("household_position", { ascending: true, nullsFirst: false })
     .order("created_at");
   return ((data || []) as (Pick<
     EventGuest,

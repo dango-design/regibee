@@ -841,7 +841,7 @@ export function RsvpForm({
                         <Checkbox
                           isSelected={card.kid}
                           onChange={(kid) => update(card.key, { kid })}
-                          label={<span className="font-normal">Kid</span>}
+                          label={<span className="font-normal">Child</span>}
                           className="min-h-11 shrink-0 items-center px-1"
                         />
                       )}
@@ -860,7 +860,7 @@ export function RsvpForm({
                   ) : (
                     <p className="font-medium text-primary">
                       {card.name}
-                      {card.kid && <span className="font-normal text-tertiary"> · Kid</span>}
+                      {card.kid && <span className="font-normal text-tertiary"> · Child</span>}
                     </p>
                   )}
                   <div role="group" aria-label={`Answer for ${who}`} className="flex flex-wrap gap-2">

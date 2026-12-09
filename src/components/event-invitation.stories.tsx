@@ -367,7 +367,7 @@ export const WithRegistriesPhone: Story = {
 
 /**
  * A holiday party with a gift exchange, before names are drawn. This guest
- * replied, said how many kids are coming and joined the exchange.
+ * replied, said how many children are coming and joined the exchange.
  */
 export const WithGiftExchange: Story = {
   parameters: leadsTo(

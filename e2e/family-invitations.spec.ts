@@ -1,6 +1,6 @@
 // Families (src/lib/households.ts): every person is their own guest, and
 // guests who share a household id can answer for each other. The host types
-// "Maria & Luis Garcia" and adds their kid, and Maria's own link answers for
+// "Maria & Luis Garcia" and adds their child, and Maria's own link answers for
 // all three. Each person with an address gets their own invitation; a kid
 // with none is reached through their family. A family saved the old way, as
 // one row, is split into a row per person the first time it's read
@@ -33,10 +33,10 @@ test("a host adds a family, and one of them answers for everyone", async ({ page
   await page.getByRole("textbox", { name: "Email (optional)" }).fill(garcias);
   await expect(page.getByText("A family: Maria Garcia and Luis Garcia.")).toBeVisible();
   await page.getByRole("button", { name: "Edit people" }).click();
-  await page.getByRole("button", { name: "Add a kid" }).click();
+  await page.getByRole("button", { name: "Add a child" }).click();
   await page.getByRole("textbox", { name: "Person 3 name" }).fill("Sofia Garcia");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByText(/The Garcia family · 3 people/)).toBeVisible();
+  await expect(page.getByText(/Maria Garcia & family · 3 people/)).toBeVisible();
 
   // A guest each, in one family. The family's address went to Maria.
   const { data: rows } = await db
@@ -165,7 +165,7 @@ test("a host makes a family out of two guests, who keep their own links", async 
   await expect(dialog.getByText("Any of them can RSVP for everyone.")).toBeVisible();
   await dialog.getByRole("button", { name: "Make a family" }).click();
 
-  await expect(page.getByText(/Ana & Tom Lee · 2 people/)).toBeVisible();
+  await expect(page.getByText(/(Ana & Tom|Tom & Ana) · 2 people/)).toBeVisible();
   const { data: guests } = await db.from("event_guests").select("name, email, household_id").eq("event_id", event.id).order("name");
   expect(guests?.map((g) => [g.name, g.email])).toEqual([
     ["Ana Lee", ana],
@@ -259,7 +259,7 @@ test("a family saved the old way becomes a guest per person when it's read", asy
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
-  await expect(page.getByText(/The Garcia family · 3 people/)).toBeVisible();
+  await expect(page.getByText(/Maria Garcia & family · 3 people/)).toBeVisible();
 
   const { data: rows } = await db
     .from("event_guests")

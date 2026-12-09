@@ -312,7 +312,7 @@ export function GuestTable({
                           ) : (
                             <span className={cx("font-medium", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
                           )}
-                          {guest.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Kid</span>}
+                          {guest.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Child</span>}
                         </div>
                         <p className="truncate text-xs text-tertiary">
                           {guest.unnamed

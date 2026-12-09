@@ -1203,7 +1203,7 @@ function EventForm({
       {joinField}
       {capacityField}
       <Section>
-        <SwitchRow label="Ask how many kids are coming" value={askKids} onValueChange={changeAskKids} />
+        <SwitchRow label="Ask how many children are coming" value={askKids} onValueChange={changeAskKids} />
         {rsvpBy ? (
           <>
             <Divider inset={spacing.lg} />
