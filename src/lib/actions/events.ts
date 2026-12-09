@@ -94,7 +94,18 @@ import { cleanPlaceId } from "@/lib/place-search";
 import { settingsAfterJoiningExchange } from "@/lib/gifts";
 import { isUuid } from "@/lib/extension";
 import { newGuestIds, newHouseholdIds, newPeople, personKey, type GroupMember, type Person } from "@/lib/groups";
-import { MAX_FAMILY, familyLimit, familyOf, householdKey, planCombine, type MemberInput } from "@/lib/households";
+import {
+  MAX_FAMILY,
+  cleanHouseholdName,
+  defaultHouseholdName,
+  familyLimit,
+  familyOf,
+  familyPositions,
+  householdKey,
+  parseHouseholdName,
+  planCombine,
+  type MemberInput,
+} from "@/lib/households";
 import { legacyEntries, planFamilyRsvp, type FamilyEntry, type FamilyPlan, type PlannedPerson } from "@/lib/family-rsvp";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { addPeopleToGroup, createGroupFor, getGroupForOwner, getGroupMembers, listGroupEvents } from "@/lib/groups-server";
@@ -1182,7 +1193,7 @@ export async function addEventGuests(
   // or with "Add a family") is a guest for each of its people, who share a
   // household id (src/lib/households.ts). The family's address goes to its
   // first person without one of their own.
-  type NewGuest = { name: string; email: string | null; phone: string | null; kid: boolean; family: number | null };
+  type NewGuest = { name: string; email: string | null; phone: string | null; kid: boolean; family: number | null; familyName?: string | null };
   const cleaned: NewGuest[] = [];
   let families = 0;
   for (const guest of guests.slice(0, MAX_GUESTS_PER_EVENT)) {
@@ -1201,12 +1212,16 @@ export async function addEventGuests(
     if (people.length >= 2) {
       if (people.length > MAX_FAMILY) return { error: `A family can have up to ${MAX_FAMILY} people.` };
       const family = families++;
+      // A name the host typed that doesn't just list the people, like "The
+      // Garcias", is the family's own name (householdName).
+      const familyName =
+        name && parseHouseholdName(name).length === 0 && name !== defaultHouseholdName(people) ? cleanHouseholdName(name) : null;
       let familyEmail = email && !people.some((p) => p.email === email) ? email : null;
       for (const [i, person] of people.entries()) {
         if (person.email && !isEmail(person.email)) return { error: `${person.name}'s email doesn't look right.` };
         const own = person.email ?? (!person.kid && familyEmail ? familyEmail : null);
         if (own === familyEmail) familyEmail = null;
-        cleaned.push({ name: person.name, email: own, phone: i === 0 ? phone : null, kid: person.kid, family });
+        cleaned.push({ name: person.name, email: own, phone: i === 0 ? phone : null, kid: person.kid, family, familyName });
       }
       continue;
     }
@@ -1241,6 +1256,14 @@ export async function addEventGuests(
     const sizes = new Map<number, number>();
     for (const g of toAdd) if (g.family !== null) sizes.set(g.family, (sizes.get(g.family) ?? 0) + 1);
     const householdIds = new Map([...sizes].filter(([, n]) => n >= 2).map(([family]) => [family, newHouseholdId()]));
+    // Each family's people keep the order they were typed in.
+    const placed = new Map<number, number>();
+    const position = (family: number | null) => {
+      if (family === null || !householdIds.has(family)) return null;
+      const next = placed.get(family) ?? 0;
+      placed.set(family, next + 1);
+      return next;
+    };
     const { error } = await supabaseAdmin.from("event_guests").insert(
       toAdd.map((guest) => ({
         event_id: eventId,
@@ -1251,6 +1274,8 @@ export async function addEventGuests(
         ...(guest.phone ? { phone: guest.phone } : {}),
         is_kid: guest.kid,
         household_id: guest.family !== null ? (householdIds.get(guest.family) ?? null) : null,
+        ...withPosition(position(guest.family)),
+        ...(guest.familyName && householdIds.has(guest.family!) ? { household_name: guest.familyName } : {}),
         token: generateGuestToken(),
       })),
     );
@@ -1429,7 +1454,10 @@ export async function addToFamily(eventId: string, guestId: string, people: Memb
 
   const all = await getEventGuests(eventId, { withRequests: true });
   const householdId = (found.household_id as string | null) ?? guestId;
-  const familySize = all.filter((g) => householdKey(g) === householdId || g.id === guestId).length;
+  const me = all.find((g) => g.id === guestId);
+  if (!me) return { error: "That guest isn't on the list anymore." };
+  const family = familyOf(me, all);
+  const familySize = family.length;
   if (familySize + cleaned.length > MAX_FAMILY) return { error: `A family can have up to ${MAX_FAMILY} people.` };
   if (all.length + cleaned.length > MAX_GUESTS_PER_EVENT) return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
   const taken = new Set(all.map((g) => g.email?.toLowerCase()).filter(Boolean));
@@ -1438,15 +1466,19 @@ export async function addToFamily(eventId: string, guestId: string, people: Memb
     if (p.email) taken.add(p.email);
   }
   if (!found.household_id) {
-    await supabaseAdmin.from("event_guests").update({ household_id: householdId }).eq("id", guestId);
+    await supabaseAdmin.from("event_guests").update({ household_id: householdId, household_position: 0 }).eq("id", guestId);
   }
+  // The new people go at the end of the family, with its name.
+  const familyName = family.find((g) => g.household_name)?.household_name ?? null;
   const { error } = await supabaseAdmin.from("event_guests").insert(
-    cleaned.map((p) => ({
+    cleaned.map((p, i) => ({
       event_id: eventId,
       name: p.name,
       email: p.email,
       is_kid: p.kid,
       household_id: householdId,
+      household_name: familyName,
+      household_position: Math.min(familySize + i, 99),
       token: generateGuestToken(),
       // They're invited the way their family was, so nobody shows as not invited yet.
       invited_at: found.invited_at ?? null,
@@ -1478,14 +1510,69 @@ export async function leaveFamily(eventId: string, guestId: string): Promise<Res
     .maybeSingle();
   if (!found?.household_id) return { error: null };
   const householdId = found.household_id as string;
-  await supabaseAdmin.from("event_guests").update({ household_id: null }).eq("id", guestId);
+  const onTheirOwn = { household_id: null, household_name: null, household_position: null };
+  await supabaseAdmin.from("event_guests").update(onTheirOwn).eq("id", guestId);
   const { data: rest } = await supabaseAdmin
     .from("event_guests")
     .select("id")
     .eq("event_id", eventId)
     .eq("household_id", householdId);
   if ((rest || []).length === 1) {
-    await supabaseAdmin.from("event_guests").update({ household_id: null }).eq("id", rest![0].id);
+    await supabaseAdmin.from("event_guests").update(onTheirOwn).eq("id", rest![0].id);
+  }
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/**
+ * A typed family's person's place, sent only when there is one, so adding
+ * someone on their own works before the 20261209064220 migration runs.
+ */
+function withPosition(position: number | null) {
+  return position === null ? {} : { household_position: position };
+}
+
+/** Saves each guest's place in their family (familyPositions in src/lib/households.ts). */
+async function savePositions(eventId: string, positions: { id: string; position: number }[]) {
+  await Promise.all(
+    positions.map(({ id, position }) =>
+      supabaseAdmin
+        .from("event_guests")
+        .update({ household_position: Math.min(position, 99) })
+        .eq("id", id)
+        .eq("event_id", eventId),
+    ),
+  );
+}
+
+/**
+ * Changes a guest's family: its name, or null for the name made from its
+ * people (householdName in src/lib/households.ts), and the order of its
+ * people, as guest ids. Missing keeps either. Sends nothing.
+ */
+export async function updateFamily(
+  eventId: string,
+  guestId: string,
+  changes: { name?: string | null; order?: string[] },
+): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const all = await getEventGuests(eventId, { withRequests: true });
+  const guest = all.find((g) => g.id === guestId);
+  if (!guest) return { error: "That guest isn't on the list anymore." };
+  if (!guest.household_id) return { error: "They aren't in a family." };
+  const family = familyOf(guest, all);
+
+  if (changes.name !== undefined) {
+    const { error } = await supabaseAdmin
+      .from("event_guests")
+      .update({ household_name: cleanHouseholdName(changes.name) })
+      .eq("event_id", eventId)
+      .eq("household_id", guest.household_id);
+    if (error) return { error: "The family's name wasn't saved. Try again." };
+  }
+  if (Array.isArray(changes.order)) {
+    await savePositions(eventId, familyPositions(family, changes.order.filter((id) => typeof id === "string")));
   }
   revalidateEvent(access.event);
   return { error: null };
@@ -1970,15 +2057,23 @@ export async function combineGuests(eventId: string, guestIds: string[]): Promis
   const plan = planCombine(picked, all);
   if (plan.error !== null) return { error: plan.error };
 
+  // The family keeps its name and order. People joining it go after the
+  // people already in it, in the order they're listed.
+  const kept = all.filter((g) => g.household_id === plan.householdId);
+  const keptName = kept.find((g) => g.household_name)?.household_name ?? null;
+  const order = [...familyOf(kept[0] ?? picked[0], kept.length > 0 ? kept : picked).map((g) => g.id), ...plan.ids];
+  const joined = all.filter((g) => plan.ids.includes(g.id));
+  const positions = familyPositions(joined, order);
   const { error } = await supabaseAdmin
     .from("event_guests")
-    .update({ household_id: plan.householdId })
+    .update({ household_id: plan.householdId, household_name: keptName })
     .eq("event_id", eventId)
     .in("id", plan.ids);
   if (error) {
     console.error("[events] Failed to combine guests:", error);
     return { error: "The guests weren't combined. Try again." };
   }
+  await savePositions(eventId, positions);
   revalidateEvent(access.event);
   return { error: null, guestId: picked[0].id };
 }

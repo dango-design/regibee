@@ -187,7 +187,7 @@ export function peopleText(guest: TableGuest, invited: number, askKids: boolean)
   const coming = peopleComing(guest);
   if (!coming) return String(invited);
   const of = invited > 1 && coming < invited ? ` of ${invited}` : "";
-  const kids = askKids && guest.kids_count > 0 ? ` · ${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"}` : "";
+  const kids = askKids && guest.kids_count > 0 ? ` · ${guest.kids_count} ${guest.kids_count === 1 ? "child" : "children"}` : "";
   return `${coming}${of}${kids}`;
 }
 

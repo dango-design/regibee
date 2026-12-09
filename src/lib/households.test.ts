@@ -10,6 +10,10 @@ import {
   greetingName,
   householdKey,
   householdName,
+  defaultHouseholdName,
+  cleanHouseholdName,
+  inFamilyOrder,
+  familyPositions,
   inFamily,
   isHousehold,
   parseHouseholdName,
@@ -39,15 +43,67 @@ test("a single name is not a household", () => {
 });
 
 test("names a household from its people", () => {
-  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Luis Garcia" }]), "Maria & Luis Garcia");
-  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Ana Ruiz" }]), "Maria Garcia & Ana Ruiz");
+  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Luis Garcia" }]), "Maria & Luis");
+  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Ana Ruiz" }]), "Maria & Ana");
   assert.equal(
     householdName([{ name: "Maria Garcia" }, { name: "Luis Garcia" }, { name: "Sofia Garcia" }]),
-    "The Garcia family",
+    "Maria Garcia & family",
   );
-  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Ana Ruiz" }, { name: "Sam" }]), "Maria Garcia & family");
   assert.equal(householdName([{ name: "Mom" }, { name: "Dad" }]), "Mom & Dad");
   assert.equal(householdName([{ name: "Sam" }]), "Sam");
+});
+
+test("a family the host named keeps its name", () => {
+  const family = [
+    { name: "Maria Garcia", household_name: "The Garcias" },
+    { name: "Luis Garcia", household_name: "The Garcias" },
+  ];
+  assert.equal(householdName(family), "The Garcias");
+  assert.equal(defaultHouseholdName(family), "Maria & Luis");
+  assert.equal(householdName([{ name: "Maria Garcia", household_name: "  " }, { name: "Luis Garcia" }]), "Maria & Luis");
+  assert.equal(cleanHouseholdName("  The   Garcias "), "The Garcias");
+  assert.equal(cleanHouseholdName("   "), null);
+  assert.equal(cleanHouseholdName(null), null);
+});
+
+test("a family's people go in the host's order, then in list order", () => {
+  const people = [
+    { id: "a", household_id: "h", household_position: null },
+    { id: "b", household_id: "h", household_position: 1 },
+    { id: "c", household_id: "h", household_position: 0 },
+    { id: "d", household_id: "h" },
+  ];
+  assert.deepEqual(
+    inFamilyOrder(people).map((p) => p.id),
+    ["c", "b", "a", "d"],
+  );
+  assert.deepEqual(
+    familyOf(people[0], people).map((p) => p.id),
+    ["c", "b", "a", "d"],
+  );
+  assert.deepEqual(
+    byHousehold([{ id: "x" }, ...people]).map((family) => family.map((p) => p.id)),
+    [["x"], ["c", "b", "a", "d"]],
+  );
+});
+
+test("a new order saves a place for each of the family's people", () => {
+  const people = [
+    { id: "a", household_id: "h" },
+    { id: "b", household_id: "h" },
+    { id: "c", household_id: "h" },
+  ];
+  assert.deepEqual(familyPositions(people, ["c", "a", "b"]), [
+    { id: "c", position: 0 },
+    { id: "a", position: 1 },
+    { id: "b", position: 2 },
+  ]);
+  // Someone left out goes last, and an id from outside the family is dropped.
+  assert.deepEqual(familyPositions(people, ["b", "z", "b"]), [
+    { id: "b", position: 0 },
+    { id: "a", position: 1 },
+    { id: "c", position: 2 },
+  ]);
 });
 
 test("a person added without a name is left out of the family's name", () => {

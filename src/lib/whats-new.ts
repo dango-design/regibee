@@ -55,6 +55,11 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-09",
+    size: "small",
+    title: "Give a family its own name and put its people in order, from any guest's details",
+  },
+  {
     date: "2026-12-08",
     size: "big",
     icon: "event",
@@ -247,10 +252,10 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Invite a family as one",
-    body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+    body: "Type \"Maria & Luis Garcia\" or add each person, children included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     app: {
       title: "Invite a family as one",
-      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, children included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     },
   },
   {

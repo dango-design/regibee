@@ -45,6 +45,8 @@ export interface MemberInput {
 export interface HouseholdRow {
   id: string;
   household_id?: string | null;
+  /** The person's place in their family, from 0. Null goes after the rest, in list order. */
+  household_position?: number | null;
 }
 
 /** The family a guest is in: its household_id, or the guest's own id when alone. */
@@ -52,11 +54,23 @@ export function householdKey(row: HouseholdRow): string {
   return row.household_id ?? row.id;
 }
 
-/** The guests in the same family as `row`, itself included, in list order. */
+/**
+ * A family's people in the host's order: each person's household_position,
+ * then the people with none in list order.
+ */
+export function inFamilyOrder<R extends HouseholdRow>(family: readonly R[]): R[] {
+  const place = (r: R) => (typeof r.household_position === "number" ? r.household_position : Number.MAX_SAFE_INTEGER);
+  return family
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => place(a.row) - place(b.row) || a.index - b.index)
+    .map(({ row }) => row);
+}
+
+/** The guests in the same family as `row`, itself included, in the family's order. */
 export function familyOf<R extends HouseholdRow>(row: R, rows: readonly R[]): R[] {
   const key = householdKey(row);
   const family = rows.filter((r) => householdKey(r) === key);
-  return family.length > 0 ? family : [row];
+  return family.length > 0 ? inFamilyOrder(family) : [row];
 }
 
 /** Whether a guest has anyone else in their family. */
@@ -66,8 +80,8 @@ export function inFamily(row: HouseholdRow, rows: readonly HouseholdRow[]): bool
 }
 
 /**
- * The guests as families, in the order each family first appears. A guest on
- * their own is a family of one.
+ * The guests as families, in the order each family first appears, each in
+ * the family's order. A guest on their own is a family of one.
  */
 export function byHousehold<R extends HouseholdRow>(rows: readonly R[]): R[][] {
   const families = new Map<string, R[]>();
@@ -77,7 +91,21 @@ export function byHousehold<R extends HouseholdRow>(rows: readonly R[]): R[][] {
     if (family) family.push(row);
     else families.set(key, [row]);
   }
-  return [...families.values()];
+  return [...families.values()].map(inFamilyOrder);
+}
+
+/**
+ * The positions to save for a family's people in a new order: each id's
+ * place, from 0. Ids not in the family are left out, and the family's people
+ * missing from `order` go after the rest, in their current order.
+ */
+export function familyPositions<R extends HouseholdRow>(family: readonly R[], order: readonly string[]): { id: string; position: number }[] {
+  const ids = new Set(family.map((r) => r.id));
+  const listed = [...new Set(order)].filter((id) => ids.has(id));
+  const rest = inFamilyOrder(family)
+    .map((r) => r.id)
+    .filter((id) => !listed.includes(id));
+  return [...listed, ...rest].map((id, position) => ({ id, position }));
 }
 
 /**
@@ -114,27 +142,38 @@ export function parseHouseholdName(name: string): string[] {
   return parts;
 }
 
+export const MAX_FAMILY_NAME_LENGTH = 100;
+
 /**
- * A name for a family from its people: "Maria & Luis Garcia", "Maria Garcia
- * & Ana Ruiz", "The Garcia family" for three or more who share a family name,
- * or "Maria Garcia & family" for three or more who don't. People added
- * without a name are left out.
+ * A family's name: the one the host gave it (`household_name`, the same on
+ * everyone in it), or else one made from its people, in the family's order.
+ * Two people are their first names, "Maria & Luis". Three or more are the
+ * first person and family, "Maria Garcia & family". People added without a
+ * name are left out.
  */
-export function householdName(people: { name: string; unnamed?: boolean | null }[]): string {
+export function householdName(people: { name: string; unnamed?: boolean | null; household_name?: string | null }[]): string {
+  const given = people.find((p) => p.household_name?.trim())?.household_name?.trim();
+  if (given) return given.slice(0, MAX_FAMILY_NAME_LENGTH);
+  return defaultHouseholdName(people);
+}
+
+/** The name a family has when the host hasn't given it one (householdName). */
+export function defaultHouseholdName(people: { name: string; unnamed?: boolean | null }[]): string {
   const names = people
     .filter((p) => !p.unnamed)
     .map((p) => p.name.trim())
     .filter(Boolean);
   if (names.length === 0) return people[0]?.name.trim() ?? "";
   if (names.length === 1) return names[0];
-  const split = names.map((n) => n.split(/\s+/));
-  const surnames = new Set(split.map((words) => (words.length >= 2 ? words[words.length - 1] : "")));
-  const shared = surnames.size === 1 && !surnames.has("") ? [...surnames][0] : null;
-  if (shared && names.length > 2) return `The ${shared} family`;
-  if (names.length > 2) return `${names[0]} & family`.slice(0, 100);
-  const firsts = shared ? split.map((words) => words.slice(0, -1).join(" ")) : names;
-  const joined = `${firsts.slice(0, -1).join(", ")} & ${firsts[firsts.length - 1]}`;
-  return (shared ? `${joined} ${shared}` : joined).slice(0, 100);
+  if (names.length === 2) return `${firstName(names[0])} & ${firstName(names[1])}`.slice(0, MAX_FAMILY_NAME_LENGTH);
+  return `${names[0]} & family`.slice(0, MAX_FAMILY_NAME_LENGTH);
+}
+
+/** A family name a host typed: trimmed, or null for none (the name made from its people). */
+export function cleanHouseholdName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/\s+/g, " ").slice(0, MAX_FAMILY_NAME_LENGTH);
+  return name || null;
 }
 
 /** First names only, for short lists: "Maria Garcia" is "Maria". */

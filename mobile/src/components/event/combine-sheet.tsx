@@ -86,7 +86,7 @@ export function CombineSheet({
               {people.map((g) => (
                 <Text key={g.id} variant="subhead">
                   {g.name}
-                  {g.is_kid ? <Text variant="subhead" tone="tertiary"> (kid)</Text> : null}
+                  {g.is_kid ? <Text variant="subhead" tone="tertiary"> (child)</Text> : null}
                 </Text>
               ))}
             </View>

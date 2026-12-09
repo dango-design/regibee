@@ -78,7 +78,7 @@ export function HouseholdMembersEditor({
             <div className="flex items-center gap-2">
               <Input
                 aria-label={`Person ${index + 1} name`}
-                placeholder={member.kid ? "Kid's name" : "Name"}
+                placeholder={member.kid ? "Child's name" : "Name"}
                 value={member.name}
                 onChange={(name) => change(member.key, { name })}
                 autoFocus={focusKey.current === member.key}
@@ -87,7 +87,7 @@ export function HouseholdMembersEditor({
                 className="min-w-0 flex-1"
               />
               <Checkbox
-                label="Kid"
+                label="Child"
                 isSelected={member.kid}
                 onChange={(kid) => change(member.key, { kid })}
                 className="shrink-0"
@@ -145,7 +145,7 @@ export function HouseholdMembersEditor({
         <Button type="button" variant="outline" size="sm" onClick={() => add(true)} disabled={full}>
           <span className="inline-flex items-center gap-1.5">
             <Baby className="size-4" />
-            Add a kid
+            Add a child
           </span>
         </Button>
       </div>
