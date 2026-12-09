@@ -158,7 +158,9 @@ test("the host adds a question of their own, and guests must answer it", async (
   await expect(page.getByRole("alert").filter({ hasText: 'Answer "What song gets you dancing?".' })).toBeVisible();
   await page.getByLabel("What song gets you dancing?").fill("September");
   await page.getByRole("button", { name: "Send RSVP" }).click();
-  await expect(page.getByText("What song gets you dancing? September")).toBeVisible();
+  // The answered card shows the question as a label over the answer.
+  await expect(page.getByRole("term").filter({ hasText: "What song gets you dancing?" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: /^September$/ })).toBeVisible();
 });
 
 test("a guest answers a question the host added after they RSVP'd, and changes a meal, without a new RSVP", async ({ page }) => {
