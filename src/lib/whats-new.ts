@@ -58,7 +58,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-09",
     size: "small",
     title: "Give a family its own name and put its people in order, from any guest's details",
-    app: false,
   },
   {
     date: "2026-12-08",
