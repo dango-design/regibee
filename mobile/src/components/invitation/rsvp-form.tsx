@@ -10,6 +10,12 @@ import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View } from
 
 import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
+import {
+  RSVP_MESSAGE_AUDIENCE_OPTIONS,
+  RSVP_MESSAGE_AUDIENCE_TITLE,
+  rsvpMessageAudienceLabel,
+  type RsvpMessageAudience,
+} from "@shared/audience-icons";
 import type { InvitationPageData, RsvpPerson } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
 import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList, unnamedGuestName } from "@shared/households";
@@ -31,7 +37,8 @@ import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsL
 import { Icon, type IconName } from "@/components/icon";
 import { useAccentButton } from "@/components/invitation/accent";
 import { AccountPrompt } from "@/components/account-prompt";
-import { Button, Chip, Field, haptic, IconButton, SwitchRow, Text } from "@/components/ui";
+import { AudienceButton } from "@/components/audience-button";
+import { Button, Chip, Field, FieldLabel, haptic, IconButton, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -336,8 +343,8 @@ export function RsvpForm({
   const nextKey = useRef(0);
   // The guest can post a public message to the comments with the RSVP.
   const canPostPublic = Boolean(rsvp.publicMessage) && !asking;
-  // One message box. It goes to the comments, or with "Only the hosts can see
-  // this", to the hosts as a private note. A note already sent starts it private.
+  // One message box. It goes to the comments, or with "Only the hosts" picked
+  // beside its label, to the hosts as a private note. A note already sent starts it private.
   const [message, setMessage] = useState(guest?.note ?? "");
   const [privateMessage, setPrivateMessage] = useState(Boolean(guest?.note) || !canPostPublic);
   const [name, setName] = useState("");
@@ -1112,19 +1119,30 @@ export function RsvpForm({
         </View>
       ) : null}
 
-      <View style={{ gap: spacing.xs }}>
+      {/* The message goes to the comments for guests and hosts to see, or to
+          the hosts alone. The choice sits on the label's row, beside the box it's about. */}
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, minHeight: 28 }}>
+          <FieldLabel>{canPostPublic ? "Message" : "Message to the host"}</FieldLabel>
+          {canPostPublic ? (
+            <AudienceButton<RsvpMessageAudience>
+              pill
+              value={privateMessage ? "hosts" : "comments"}
+              options={RSVP_MESSAGE_AUDIENCE_OPTIONS}
+              title={RSVP_MESSAGE_AUDIENCE_TITLE}
+              accessibilityLabel={rsvpMessageAudienceLabel(privateMessage ? "hosts" : "comments")}
+              onChange={(next) => setPrivateMessage(next === "hosts")}
+            />
+          ) : null}
+        </View>
         <Field
-          label={canPostPublic ? "Message" : "Message to the host"}
+          accessibilityLabel={canPostPublic ? "Message" : "Message to the host"}
           value={message}
           onChangeText={setMessage}
           multiline
           maxLength={privateMessage ? 1000 : MAX_COMMENT_LENGTH}
           placeholder={answer === "no" ? "Sorry to miss it! Have a great time." : mealTrain ? "Happy to help!" : "Congrats! Can't wait."}
         />
-        {/* Without the box, a message goes to the comments for guests and hosts to see. */}
-        {canPostPublic ? (
-          <CheckRow label="Only the hosts can see this" checked={privateMessage} onToggle={() => setPrivateMessage(!privateMessage)} />
-        ) : null}
       </View>
 
       {error ? (

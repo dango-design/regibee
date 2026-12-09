@@ -295,7 +295,7 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
     await expect(page.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();
   await page.getByRole("textbox", { name: "Message" }).fill("Congrats! Can't wait.");
-  await expect(page.getByRole("checkbox", { name: "Only the hosts can see this" })).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Who sees your message: Guests and hosts" })).toBeVisible();
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
 
