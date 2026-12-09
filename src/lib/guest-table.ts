@@ -74,28 +74,43 @@ export function lastSent(guest: TableGuest): LastSent {
 
 // ── How the email went ───────────────────────────────────────
 
-export type ProgressTone = "strong" | "medium" | "light" | "outline" | "error" | "done";
+export type ProgressTone = "strong" | "medium" | "light" | "outline" | "error";
 
 export interface Progress {
+  state: SeenState;
   label: string;
   tone: ProgressTone;
-  /** For "Replied": when. */
-  at: string | null;
 }
 
+const TONES: Record<SeenState, ProgressTone> = {
+  opened: "strong",
+  email_opened: "medium",
+  delivered: "light",
+  not_opened: "outline",
+  bounced: "error",
+};
+
 /**
- * The "Email" column: how far a guest who hasn't replied got (seenState), or
- * "Replied" for one who has. Null when there's nothing to say.
+ * The "Email" column. For a guest who hasn't replied, how far they got
+ * (seenState). For one who has, only how their email went: delivered,
+ * opened or bounced. Their answer is in the RSVP column, and Regibee can't
+ * tell whether anyone wrote back to an email. Null when there's nothing to
+ * say.
  */
 export function guestProgress(guest: TableGuest, labels: Record<SeenState, string>, stoppedLabel: string): Progress | null {
-  if (guest.rsvp_status !== "pending") {
-    return guest.added_by_guest || !guest.responded_at ? null : { label: "Replied", tone: "done", at: guest.responded_at };
-  }
-  const state = seenState(guest);
+  const state = progressState(guest);
   if (!state) return null;
-  const tone: ProgressTone =
-    state === "opened" ? "strong" : state === "email_opened" ? "medium" : state === "delivered" ? "light" : state === "bounced" ? "error" : "outline";
-  return { label: state === "bounced" && guest.email_stopped ? stoppedLabel : labels[state], tone, at: null };
+  return { state, label: state === "bounced" && guest.email_stopped ? stoppedLabel : labels[state], tone: TONES[state] };
+}
+
+function progressState(guest: TableGuest): SeenState | null {
+  if (guest.rsvp_status === "pending") return seenState(guest);
+  // Answered: only how the email went, or null with no email sent or nothing heard back.
+  if (!guest.invited_at || guest.added_by_guest) return null;
+  if (guest.email_bounced_at) return "bounced";
+  if (guest.email_opened_at) return "email_opened";
+  if (guest.email_delivered_at) return "delivered";
+  return null;
 }
 
 // ── Sorting ──────────────────────────────────────────────────
@@ -127,8 +142,7 @@ function sortValue(guest: TableGuest, key: SortKey): number | string {
     case "sent":
       return time(lastSent(guest).at);
     case "email": {
-      if (guest.rsvp_status !== "pending") return -1;
-      const state = seenState(guest);
+      const state = progressState(guest);
       return state ? PROGRESS_ORDER[state] : 9;
     }
   }

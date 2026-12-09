@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Eye, Mail, Pencil, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Mail, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GuestTagChip } from "@/components/guest-tags";
@@ -60,7 +60,6 @@ const TONE_DOTS: Record<ProgressTone, string> = {
   light: "bg-utility-brand-200",
   outline: "ring-1 ring-inset ring-fg-quaternary",
   error: "bg-error-solid",
-  done: "bg-mint-500",
 };
 
 const CELL_DOTS: Record<Exclude<SendCell, null>, string> = {
@@ -296,6 +295,8 @@ export function GuestTable({
                             <button
                               type="button"
                               onClick={main}
+                              // The whole row opens the guest, so it needs no button of its own.
+                              aria-label={selecting ? undefined : onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
                               className="card-link cursor-pointer text-left font-medium text-primary"
                             >
                               {guest.name}
@@ -349,8 +350,7 @@ export function GuestTable({
                           <span className={cx("inline-flex items-center gap-1.5", progress.tone === "error" ? "font-medium text-error-primary" : "text-secondary")}>
                             <Dot className={TONE_DOTS[progress.tone]} />
                             {progress.label}
-                            {progress.at && <span className="text-tertiary">{shortDate(progress.at)}</span>}
-                          </span>
+                                                      </span>
                         )}
                       </td>
                       {answerColumns.map((q) => {
@@ -447,17 +447,6 @@ export function GuestTable({
                           className="card-action"
                         >
                           <Mail className="size-4" />
-                        </Button>
-                      )}
-                      {onOpen && !selecting && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
-                          onClick={() => onOpen(guest.id)}
-                          className="card-action"
-                        >
-                          {onlyLook ? <Eye className="size-4" /> : <Pencil className="size-4" />}
                         </Button>
                       )}
                     </div>
