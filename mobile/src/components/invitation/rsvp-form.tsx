@@ -16,7 +16,6 @@ import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList, unnamedGues
 import {
   MAX_ANSWER_LENGTH,
   MAX_OPTION_LENGTH,
-  answerLabel,
   answerRows,
   isChoice,
   isNamesQuestion,
@@ -31,6 +30,7 @@ import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsL
 import { Icon, type IconName } from "@/components/icon";
 import { useAccentButton } from "@/components/invitation/accent";
 import { AccountPrompt } from "@/components/account-prompt";
+import { HeaderMenu } from "@/components/header-menu";
 import { Button, Chip, Field, haptic, IconButton, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -185,12 +185,18 @@ function CheckRow({ label, checked, onToggle, accessibilityLabel }: { label: str
  */
 function RsvpBox({
   heading,
+  mark,
+  subline,
   action,
   badge,
   highlight = false,
   children,
 }: {
   heading: string;
+  /** Drawn before the heading, such as the answered RSVP's status mark. */
+  mark?: React.ReactNode;
+  /** A short line under the heading. */
+  subline?: string | null;
   action?: React.ReactNode;
   badge?: string | null;
   highlight?: boolean;
@@ -202,10 +208,18 @@ function RsvpBox({
   return (
     <View style={[styles.box, { borderColor: theme.border, backgroundColor: theme.surface }, box]}>
       {highlight ? <GlowingEdge color={accent?.bg ?? theme.tint} /> : null}
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
-        <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>
-          {heading}
-        </Text>
+      <View style={{ flexDirection: "row", alignItems: mark ? "center" : "flex-start", gap: spacing.sm }}>
+        {mark}
+        <View style={{ flex: 1 }}>
+          <Text variant="title" accessibilityRole="header">
+            {heading}
+          </Text>
+          {subline ? (
+            <Text variant="footnote" tone="tertiary">
+              {subline}
+            </Text>
+          ) : null}
+        </View>
         {badge ? (
           <View style={{ marginTop: 2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: theme.tintSoft }}>
             <Text variant="caption" tone="tint" style={{ fontWeight: "600" }}>
@@ -324,6 +338,7 @@ export function RsvpForm({
       : null);
   const responded = current?.status ?? null;
   const [editing, setEditing] = useState(!responded);
+  const [editingAnswers, setEditingAnswers] = useState(false);
   // Someone on the waitlist said yes, so the form starts on Going.
   const [answer, setAnswer] = useState<Answer | null>(
     responded === "waitlist" ? "yes" : responded === "requested" || responded === "declined" ? null : responded,
@@ -398,13 +413,38 @@ export function RsvpForm({
         : signup && current.status !== "no"
           ? "Change RSVP or sign-ups"
           : "Change RSVP";
+    const answerPeople: AnswerPerson[] = [
+      ...(current.status !== "no" ? [{ id: guest?.id ?? "", name: "you", answers: current.answers, me: true }] : []),
+      ...savedFamily
+        .filter((p) => COMING.has(p.status))
+        .map((p) => ({ id: p.id, name: p.unnamed ? p.name : firstName(p.name), answers: p.answers ?? {}, me: false })),
+    ];
+    // A guest changes their answers on their own link. Once RSVPs close, they only see them.
+    const answersToken = locked ? null : token;
+    const canEditAnswers = Boolean(answersToken) && answerPeople.length > 0 && questions.some((q) => !isNamesQuestion(q));
+    const hasDetails = questions.length > 0 || signedUp.length > 0 || Boolean(current.note);
     const answered = (
       <RsvpBox
-        // Changing an answer is rare, so it's a small pencil beside the heading, not a button in the card.
+        mark={<StatusMark status={current.status} />}
+        // One edit control, a small pencil, since changing an answer is rare.
+        // Changing the RSVP emails the host again; editing the answers alone
+        // doesn't, so with answers to edit it opens a menu with both.
         action={
-          !locked ? (
+          locked ? null : canEditAnswers ? (
+            <HeaderMenu
+              button="edit"
+              size="small"
+              color={theme.textSecondary}
+              accessibilityLabel="Edit"
+              title="Edit"
+              choices={[
+                { label: changeLabel, icon: "calendar", onPress: () => setEditing(true) },
+                { label: "Edit answers", icon: "checklist", onPress: () => setEditingAnswers(true) },
+              ]}
+            />
+          ) : (
             <IconButton icon="edit" size={18} color={theme.textSecondary} accessibilityLabel={changeLabel} onPress={() => setEditing(true)} />
-          ) : null
+          )
         }
         heading={
           exchangeOnly
@@ -417,31 +457,36 @@ export function RsvpForm({
                 : "You're sitting this one out"
               : SUMMARY[current.status]
         }
+        // The thanks shows only right after saving. On a later visit the heading says it all.
+        subline={
+          current.status === "waitlist"
+            ? "The event is full. If a spot opens up, you're in."
+            : saved && !saved.answersOnly
+              ? current.status === "no" && current.family.every((p) => p.status === "no")
+                ? "Thanks for letting the host know."
+                : "Thanks! The host has your answer."
+              : null
+        }
       >
         {/* Each person in the family, with their own answer. */}
         {current.family.length > 0 ? (
-          <View style={{ gap: 2 }}>
+          <View style={{ gap: spacing.sm }}>
             {current.family.map((person, i) => (
-              <Text key={i} variant="callout" tone="secondary">
-                <Text variant="callout" style={{ fontWeight: "600" }}>
+              <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <View
+                  style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceAlt }}
+                >
+                  <Text variant="caption" tone="secondary" style={{ fontWeight: "600" }}>
+                    {person.name.trim().charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+                <Text variant="callout" numberOfLines={1} style={{ flex: 1, fontWeight: "500" }}>
                   {person.name}
                 </Text>
-                {` · ${FAMILY_SUMMARY[person.status]}`}
-              </Text>
+                <StatusBadge status={person.status} />
+              </View>
             ))}
           </View>
-        ) : null}
-        {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
-        {current.status === "waitlist" ? (
-          <Text variant="callout" tone="tertiary">
-            The event is full. If a spot opens up, you're in.
-          </Text>
-        ) : saved && !saved.answersOnly ? (
-          <Text variant="callout" tone="tertiary">
-            {current.status === "no" && current.family.every((p) => p.status === "no")
-              ? "Thanks for letting the host know."
-              : "Thanks! The host has your answer."}
-          </Text>
         ) : null}
         {closed === "deadline" ? (
           <Text variant="footnote" tone="tertiary">
@@ -458,41 +503,38 @@ export function RsvpForm({
             We&apos;ll email you when names are drawn.
           </Text>
         ) : null}
-        {questions.length > 0 ? (
-          <YourAnswers
-            questions={questions}
-            people={[
-              ...(current.status !== "no" ? [{ id: guest?.id ?? "", name: "you", answers: current.answers, me: true }] : []),
-              ...savedFamily
-                .filter((p) => COMING.has(p.status))
-                .map((p) => ({ id: p.id, name: p.unnamed ? p.name : firstName(p.name), answers: p.answers ?? {}, me: false })),
-            ]}
-            // A guest changes their answers on their own link. Once RSVPs
-            // close, they only see them.
-            token={locked ? null : token}
-            slug={page.slug}
-            onSaved={(next) => {
-              setReplies(next);
-              setSaved({ ...current, answers: next, answersOnly: true });
-            }}
-          />
-        ) : null}
-        {signedUp.length > 0 ? (
-          <View style={{ gap: 2 }}>
-            <Text variant="footnote" style={{ fontWeight: "600" }}>
-              You signed up for
-            </Text>
-            {signedUp.map((line) => (
-              <Text key={line} variant="footnote" tone="secondary">
-                • {line}
-              </Text>
-            ))}
+        {/* The answers, sign-ups and note, under a line. */}
+        {hasDetails ? (
+          <View style={{ gap: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border, paddingTop: spacing.md }}>
+            {questions.length > 0 ? (
+              <YourAnswers
+                questions={questions}
+                people={answerPeople}
+                token={answersToken}
+                slug={page.slug}
+                editing={editingAnswers}
+                onEditingChange={setEditingAnswers}
+                onSaved={(next) => {
+                  setReplies(next);
+                  setSaved({ ...current, answers: next, answersOnly: true });
+                }}
+              />
+            ) : null}
+            {signedUp.length > 0 && !editingAnswers ? (
+              <DetailRow label="You signed up for">
+                {signedUp.map((line) => (
+                  <Text key={line} variant="callout">
+                    {line}
+                  </Text>
+                ))}
+              </DetailRow>
+            ) : null}
+            {current.note && !editingAnswers ? (
+              <DetailRow label="Your private note">
+                <Text variant="callout">{current.note}</Text>
+              </DetailRow>
+            ) : null}
           </View>
-        ) : null}
-        {current.note ? (
-          <Text variant="footnote" tone="secondary">
-            Your private note: {current.note}
-          </Text>
         ) : null}
         {/* The wishlist comes after the RSVP, as its own quieter part. */}
         {everyone && current.status !== "no" && rsvp.wishlist && token ? <WishlistStep page={page} wishlist={rsvp.wishlist} token={token} /> : null}
@@ -503,6 +545,8 @@ export function RsvpForm({
     // the host added without one isn't offered it.
     const guestEmail = guest ? (guest.email ?? null) : email.trim() || null;
     if (!guestEmail) return answered;
+    // Their name fills in the sign-up screen too, but not "Maria's guest".
+    const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
     // Signing up comes back to the guest's own link, where their answer shows.
     return (
       <>
@@ -511,6 +555,7 @@ export function RsvpForm({
           context="rsvp"
           returnTo={token ? `/e/${page.slug}?g=${encodeURIComponent(token)}` : `/e/${page.slug}`}
           email={guestEmail}
+          name={guestName}
           style={box}
         />
       </>
@@ -831,7 +876,7 @@ export function RsvpForm({
                       />
                     </View>
                     {askKids ? (
-                      <CheckRow label="Kid" accessibilityLabel={`${who} is a kid`} checked={card.kid} onToggle={() => update(card.key, { kid: !card.kid })} />
+                      <CheckRow label="Child" accessibilityLabel={`${who} is a child`} checked={card.kid} onToggle={() => update(card.key, { kid: !card.kid })} />
                     ) : null}
                     {!noParty ? (
                       <IconButton
@@ -851,7 +896,7 @@ export function RsvpForm({
                     {card.name || who}
                     {card.kid ? (
                       <Text variant="callout" tone="tertiary">
-                        {" · Kid"}
+                        {" · Child"}
                       </Text>
                     ) : null}
                   </Text>
@@ -1181,6 +1226,8 @@ function YourAnswers({
   people,
   token,
   slug,
+  editing,
+  onEditingChange: setEditing,
   onSaved,
 }: {
   questions: RsvpQuestion[];
@@ -1189,12 +1236,15 @@ function YourAnswers({
   /** The guest's token, or null when they can't change their answers. */
   token: string | null;
   slug: string;
+  /** The card's edit menu opens the form, so the card holds whether it's open. */
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
   onSaved: (answers: RsvpAnswers) => void;
 }) {
   const { run } = useRunEventAction();
+  const theme = useTheme();
   const asked = questions.filter((q) => !isNamesQuestion(q));
   const answers = combineAnswers(asked, people);
-  const [editing, setEditing] = useState(false);
   const [replies, setReplies] = useState<RsvpAnswers>(answers);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -1264,6 +1314,8 @@ function YourAnswers({
             variant="ghost"
             disabled={sending}
             onPress={() => {
+              // The form opens next time on the answers as saved.
+              setReplies(answers);
               setEditing(false);
               setError("");
             }}
@@ -1274,32 +1326,95 @@ function YourAnswers({
   }
 
   if (shown.length === 0) return null;
-  const open = () => {
-    haptic();
-    setReplies(answers);
-    setEditing(true);
-  };
   return (
     <View style={{ gap: spacing.md }}>
-      <View style={{ gap: 2 }}>
-        {shown.map((row) => (
-          <Text key={row.id} variant="footnote" tone={row.value ? "secondary" : "tertiary"}>
-            <Text variant="footnote" style={{ fontWeight: "600" }}>
-              {answerLabel(row.label)}{" "}
+      {shown.map((row) => (
+        <DetailRow key={row.id} label={row.label}>
+          {row.parts ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {row.parts.map((part, i) => (
+                <View key={i} style={{ borderWidth: 1, borderColor: theme.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+                  <Text variant="footnote">
+                    <Text variant="footnote" tone="tertiary">
+                      {part.who}
+                    </Text>{" "}
+                    {part.text}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : row.value ? (
+            <Text variant="callout">{row.value}</Text>
+          ) : (
+            <Text variant="callout" tone="tertiary" style={{ fontStyle: "italic" }}>
+              Not answered
             </Text>
-            {row.value ?? "Not answered"}
-          </Text>
-        ))}
-      </View>
-      {token ? (
+          )}
+        </DetailRow>
+      ))}
+      {token && required > 0 ? (
         <Button
-          title={required > 0 ? `Answer ${required} ${required === 1 ? "question" : "questions"}` : "Edit answers"}
+          title={`Answer ${required} ${required === 1 ? "question" : "questions"}`}
           size="small"
-          variant={required > 0 ? "primary" : "secondary"}
           style={{ alignSelf: "flex-start" }}
-          onPress={open}
+          onPress={() => {
+            haptic();
+            setEditing(true);
+          }}
         />
       ) : null}
+    </View>
+  );
+}
+
+/** One detail on the answered RSVP: a small label over its value. Like the website's DetailRow. */
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Text variant="caption" tone="tertiary">
+        {label}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/** The answer as a round mark beside the answered RSVP's heading. "Yes" takes the invitation's accent. */
+function StatusMark({ status }: { status: Shown }) {
+  const theme = useTheme();
+  const accent = useAccentButton();
+  const [bg, fg] =
+    status === "yes"
+      ? [accent?.bg ?? theme.tint, accent?.fg ?? theme.onTint]
+      : status === "maybe" || status === "waitlist"
+        ? [theme.accentSoft, theme.onAccentSoft]
+        : [theme.surfaceAlt, theme.textTertiary];
+  const icon: IconName = status === "yes" ? "check" : status === "maybe" ? "info" : status === "waitlist" ? "clock" : "close";
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: bg }}
+    >
+      <Icon name={icon} size={20} color={fg} weight="semibold" />
+    </View>
+  );
+}
+
+/** A family member's answer as a small colored badge. Like the website's STATUS_BADGE. */
+function StatusBadge({ status }: { status: Shown }) {
+  const theme = useTheme();
+  const [bg, fg] =
+    status === "yes"
+      ? [theme.successSoft, theme.success]
+      : status === "maybe" || status === "waitlist"
+        ? [theme.accentSoft, theme.onAccentSoft]
+        : [theme.surfaceAlt, theme.textTertiary];
+  return (
+    <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: bg }}>
+      <Text variant="caption" style={{ color: fg, fontWeight: "600" }}>
+        {FAMILY_SUMMARY[status]}
+      </Text>
     </View>
   );
 }

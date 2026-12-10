@@ -32,9 +32,16 @@ test("sign-up comes back to the page and fills in the email", () => {
   assert.equal(url.searchParams.get("email"), "sam+gifts@example.com");
 });
 
-test("sign-up without an email has no email param", () => {
-  const url = new URL(accountSignupHref("/r/list-abc"), "https://example.com");
+test("sign-up fills in the guest's name too", () => {
+  const url = new URL(accountSignupHref("/r/list-abc", "sam@example.com", " Sam & Jo Lee "), "https://example.com");
+  assert.equal(url.searchParams.get("email"), "sam@example.com");
+  assert.equal(url.searchParams.get("name"), "Sam & Jo Lee");
+});
+
+test("sign-up without an email or name has neither param", () => {
+  const url = new URL(accountSignupHref("/r/list-abc", null, "  "), "https://example.com");
   assert.equal(url.searchParams.has("email"), false);
+  assert.equal(url.searchParams.has("name"), false);
 });
 
 test("log-in comes back to the page", () => {

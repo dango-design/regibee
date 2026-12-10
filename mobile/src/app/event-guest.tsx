@@ -3,19 +3,22 @@
 // with the same fields, words and server actions.
 //
 // Each person in a family is their own guest (src/lib/households.ts). The
-// Family section lists the others, each opening their own screen, and adds
-// people to the family or takes this guest out of it.
+// family card (FamilyCard, the website's GuestFamilyCard) shows the whole
+// family, this guest included: its name, its people in order, and Add person.
 //
-// The name, email, phone, Kid, RSVP, "People per RSVP" and anyone typed in to
-// add to the family save together with Save in the header. Leaving with
-// changes asks first. Tags save as they're changed, as on the website.
-// Sending, texting, messaging, taking someone out of the family and the
-// "Invited" choice (in person or by mail, @shared/event-sends) act at once.
+// The name, email, phone, Child, RSVP, "People per RSVP", the family's name
+// and order and anyone typed in to add to the family save together with Save
+// in the header. Leaving with changes asks first. Tags save as they're
+// changed, as on the website. Sending, texting, messaging, the "Invited"
+// choice (in person or by mail, @shared/event-sends), and the family card's
+// rare changes, taking someone out and setting everyone's RSVP, act at once,
+// after the card asks.
 
 import * as Clipboard from "expo-clipboard";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, Platform, Share, View } from "react-native";
+import { ScrollViewContainer } from "react-native-reorderable-list";
 
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import {
@@ -30,7 +33,8 @@ import {
 import { canEmail } from "@shared/guest-emails";
 import { EMAIL_OPEN_HINT, guestTimeline, seenState } from "@shared/guest-opens";
 import { bounceNote } from "@shared/email-bounces";
-import { familyLimitOptions, familyOf } from "@shared/households";
+import { isRequest } from "@shared/event-rsvp-rules";
+import { cleanHouseholdName, defaultHouseholdName, familyLimitOptions, familyOf } from "@shared/households";
 import { INVITE_METHODS, readInviteMethod } from "@shared/event-sends";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
 import type { GuestTag } from "@shared/guest-tags";
@@ -38,7 +42,8 @@ import { cleanPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage } from "@share
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { GuestFollow } from "@/components/event/guest-follow";
-import { FamilyMembersEditor, memberDraft, membersToSend, type MemberDraft } from "@/components/event/family-members";
+import { FamilyCard } from "@/components/event/family-card";
+import { membersToSend, type MemberDraft } from "@/components/event/family-members";
 import { GuestTagsEditor } from "@/components/event/guest-tags";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
@@ -114,14 +119,28 @@ function GuestForm({
   // How many people this guest can RSVP for: null uses the event's limit, or the family's size.
   const [ownLimit, setOwnLimit] = useState<number | null>(guest.max_party_size ?? null);
   const eventLimit = data.event.max_party_size || 1;
-  // The rest of the guest's family, each their own guest (src/lib/households.ts).
-  const family = guest.household_id ? familyOf(guest, data.guests).filter((g) => g.id !== guest.id) : [];
-  const inFamily = family.length > 0;
+  // The guest's whole family, them included, in the family's order
+  // (src/lib/households.ts). A guest on their own is a family of one.
+  const family = guest.household_id ? familyOf(guest, data.guests) : [guest];
+  const inFamily = family.length >= 2;
+  const savedOrder = family.map((g) => g.id);
+  const savedKey = savedOrder.join(",");
+  // The order the host dragged the family into, until it's saved. A new
+  // order from the server, after a save or a change elsewhere, replaces it.
+  const [dragged, setDragged] = useState({ key: savedKey, ids: savedOrder });
+  const order = dragged.key === savedKey ? dragged.ids : savedOrder;
+  const orderChanged = order.join(",") !== savedKey;
+  const byId = new Map(family.map((g) => [g.id, g]));
+  const people = order.map((id) => byId.get(id)).filter((g) => g !== undefined);
+  // The family's own name, or "" for the one made from its people (events.updateFamily).
+  const [familyName, setFamilyName] = useState(guest.household_name ?? "");
+  const nameChanged = cleanHouseholdName(familyName) !== (guest.household_name ?? null);
   // People typed in to add to the family, saved with Save (events.addToFamily).
   const [drafts, setDrafts] = useState<MemberDraft[]>([]);
   const typedMembers = membersToSend(drafts);
+  const defaultName = defaultHouseholdName([...people, ...typedMembers]);
   const limitOptions = inFamily
-    ? familyLimitOptions(family.length + 1, guest.max_party_size, MAX_PARTY_SIZE_LIMIT)
+    ? familyLimitOptions(family.length, guest.max_party_size, MAX_PARTY_SIZE_LIMIT)
     : guestPartyLimitOptions(eventLimit, guest.max_party_size);
   const [choosingLimit, setChoosingLimit] = useState(false);
   // How the host invites them: by email or text, or in person or by mail, so sends skip them
@@ -157,7 +176,8 @@ function GuestForm({
     kid !== Boolean(guest.is_kid);
   const rsvpChanged = rsvp !== guest.rsvp_status;
   const adding = typedMembers.length > 0;
-  const unsaved = detailsChanged || rsvpChanged || adding || (writing && messageBody.trim() !== "");
+  const familyChanged = adding || (inFamily && orderChanged) || ((inFamily || adding) && nameChanged);
+  const unsaved = detailsChanged || rsvpChanged || familyChanged || (writing && messageBody.trim() !== "");
 
   // Leaving with changes asks first. After a save or a removal, `leave`
   // lets the screen go back with nothing in the way.
@@ -216,6 +236,12 @@ function GuestForm({
         if (adding) {
           await run("events.addToFamily", data.event.id, guest.id, typedMembers.map(({ id: _id, ...person }) => person));
         }
+        if ((inFamily || adding) && (nameChanged || orderChanged)) {
+          await run("events.updateFamily", data.event.id, guest.id, {
+            ...(nameChanged ? { name: cleanHouseholdName(familyName) } : {}),
+            ...(inFamily && orderChanged ? { order } : {}),
+          });
+        }
       },
       close,
     );
@@ -272,12 +298,23 @@ function GuestForm({
     );
   }
 
-  /** Takes this guest out of their family. They keep their own link and answer. */
-  function confirmLeave() {
-    Alert.alert(`Take ${guest.name} out of the family?`, undefined, [
-      { text: "Keep", style: "cancel" },
-      { text: "Take out", onPress: () => attempt("leave", () => run("events.leaveFamily", data.event.id, guest.id)) },
-    ]);
+  /** Takes someone out of the family, after the card asked. They keep their own link and answer. */
+  function takeOut(personId: string) {
+    attempt("family", () => run("events.leaveFamily", data.event.id, personId));
+  }
+
+  /** Gives everyone in the family one answer, after the card asked. */
+  function setEveryone(answer: RsvpStatus) {
+    attempt(
+      "family",
+      async () => {
+        // A request to join is approved or declined, never set by hand.
+        for (const person of family.filter((g) => !isRequest(g.rsvp_status))) {
+          await run("events.setGuestRsvp", data.event.id, person.id, answer);
+        }
+      },
+      () => setRsvp(answer),
+    );
   }
 
   function confirmRemove() {
@@ -315,10 +352,13 @@ function GuestForm({
     <>
       <Stack.Screen
         options={{
-          headerRight: () => <Button title="Save" size="small" loading={busy === "save"} disabled={!detailsChanged && !rsvpChanged && !adding} onPress={save} />,
+          headerRight: () => <Button title="Save" size="small" loading={busy === "save"} disabled={!detailsChanged && !rsvpChanged && !familyChanged} onPress={save} />,
         }}
       />
       <KeyboardScrollView
+        // The family card drags people inside the page (FamilyCard), which
+        // needs this kind of scroll view.
+        ScrollViewComponent={ScrollViewContainer as never}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 80 })}
@@ -382,7 +422,7 @@ function GuestForm({
           />
           {data.event.ask_kids || guest.is_kid ? (
             <Section>
-              <SwitchRow label="Kid" value={kid} onValueChange={setKid} />
+              <SwitchRow label="Child" value={kid} onValueChange={setKid} />
             </Section>
           ) : null}
         </View>
@@ -399,17 +439,6 @@ function GuestForm({
               onChange={setRsvp}
             />
           </View>
-          <ValueRow
-            label={inFamily ? "Can the family add more people?" : "People per RSVP"}
-            value={
-              inFamily
-                ? (limitOptions.find((o) => o.limit === ownLimit)?.label ?? "Nobody else")
-                : ownLimit === null
-                  ? `${partyLimitText(eventLimit)} (event's limit)`
-                  : partyLimitText(ownLimit)
-            }
-            onPress={() => setChoosingLimit(true)}
-          />
           {guest.rsvp_note ? (
             <Text variant="footnote" tone="secondary">
               Their note: “{guest.rsvp_note}”
@@ -417,49 +446,33 @@ function GuestForm({
           ) : null}
         </View>
 
-        <View style={{ gap: spacing.sm }}>
-          {inFamily ? (
-            <Section title="Family" footer="Any of them can RSVP for everyone.">
-              {family.map((person, index) => (
-                <View key={person.id}>
-                  {index > 0 ? <Divider inset={52} /> : null}
-                  <NavRow
-                    icon="person1"
-                    label={`${person.name}${person.is_kid ? " · kid" : ""}`}
-                    detail={RSVP_LABELS[person.rsvp_status]}
-                    onPress={() => router.push({ pathname: "/event-guest", params: { eventId: data.event.id, guestId: person.id } })}
-                  />
-                </View>
-              ))}
-            </Section>
-          ) : (
-            <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-              Family
-            </Text>
-          )}
-          {drafts.length > 0 ? (
-            <FamilyMembersEditor members={drafts} onChange={setDrafts} label={inFamily ? "Add to their family" : "Add family members"} focusFirst />
-          ) : (
-            <Button
-              title={inFamily ? "Add someone to their family" : "Add family members"}
-              icon="people"
-              size="small"
-              variant="secondary"
-              style={{ alignSelf: "flex-start" }}
-              onPress={() => setDrafts([memberDraft()])}
+        <FamilyCard
+          current={guest.id}
+          people={people}
+          onReorder={(ids) => setDragged({ key: savedKey, ids })}
+          name={familyName}
+          onNameChange={setFamilyName}
+          defaultName={defaultName}
+          drafts={drafts}
+          onDraftsChange={setDrafts}
+          onOpenPerson={(id) => router.push({ pathname: "/event-guest", params: { eventId: data.event.id, guestId: id } })}
+          onTakeOut={takeOut}
+          onSetEveryone={setEveryone}
+          busy={busy !== null}
+          footer={
+            <ValueRow
+              label={inFamily ? "Can the family add more people?" : "People per RSVP"}
+              value={
+                inFamily
+                  ? (limitOptions.find((o) => o.limit === ownLimit)?.label ?? "Nobody else")
+                  : ownLimit === null
+                    ? `${partyLimitText(eventLimit)} (event's limit)`
+                    : partyLimitText(ownLimit)
+              }
+              onPress={() => setChoosingLimit(true)}
             />
-          )}
-          {inFamily ? (
-            <Button
-              title="Take out of the family"
-              size="small"
-              variant="ghost"
-              loading={busy === "leave"}
-              style={{ alignSelf: "flex-start" }}
-              onPress={confirmLeave}
-            />
-          ) : null}
-        </View>
+          }
+        />
 
         <GuestTagsEditor
           tags={data.tags ?? []}

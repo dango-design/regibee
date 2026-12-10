@@ -11,11 +11,11 @@ import type { HeaderMenuProps } from "./header-menu-types";
 
 export type { HeaderMenuChoice } from "./header-menu-types";
 
-export function HeaderMenu({ accessibilityLabel, title, choices }: HeaderMenuProps) {
+export function HeaderMenu({ accessibilityLabel, title, choices, button = "more", color }: HeaderMenuProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <IconButton icon="more" accessibilityLabel={accessibilityLabel} onPress={() => setOpen(true)} />
+      <IconButton icon={button} color={color} accessibilityLabel={accessibilityLabel} onPress={() => setOpen(true)} />
       <ChoiceSheet visible={open} onClose={() => setOpen(false)} title={title} choices={choices} />
     </>
   );

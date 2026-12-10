@@ -63,6 +63,7 @@ export function ContributeFundDialog({
   const accountOffer = useAccountOffer();
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
+  const [giverName, setGiverName] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -87,6 +88,7 @@ export function ContributeFundDialog({
     setError("");
     formData.set("fundId", fund.id);
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
+    setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
     const result = await (action ?? contributeToCashFund)(formData);
     if (result?.error) {
@@ -145,7 +147,11 @@ export function ContributeFundDialog({
         amount={contributedAmount}
         paymentMethods={paymentMethods}
         demo={demo}
-        account={offerAccount ? { returnTo: offerAccount.returnTo, email: giverEmail ?? prefill?.email ?? null } : null}
+        account={
+          offerAccount
+            ? { returnTo: offerAccount.returnTo, email: giverEmail ?? prefill?.email ?? null, name: giverName ?? prefill?.name ?? null }
+            : null
+        }
       />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showCloseButton={false}>

@@ -17,9 +17,11 @@ export default function SignUpScreen() {
   const theme = useTheme();
   // From the account offer on a guest page (src/components/account-prompt.tsx):
   // the email the guest gave, and the page to come back to.
-  const params = useLocalSearchParams<{ email?: string; returnTo?: string }>();
+  const params = useLocalSearchParams<{ email?: string; name?: string; returnTo?: string }>();
   const returnTo = typeof params.returnTo === "string" && params.returnTo ? params.returnTo : undefined;
-  const [fullName, setFullName] = useState("");
+  // A guest coming from their RSVP or gift has their name and email filled in
+  // (AccountPrompt), so they only have to pick a password.
+  const [fullName, setFullName] = useState(typeof params.name === "string" ? params.name : "");
   const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
   const [password, setPassword] = useState("");
   const [findable, setFindable] = useState(true);

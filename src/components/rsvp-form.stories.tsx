@@ -194,7 +194,7 @@ export const AskingKids: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
-    await expect(canvas.getByRole("checkbox", { name: "Kid" })).toBeVisible();
+    await expect(canvas.getByRole("checkbox", { name: "Child" })).toBeVisible();
   },
 };
 
@@ -414,7 +414,10 @@ export const ChangingAnswers: Story = {
       ),
     );
     await expect(canvas.getByText("Dancing Through Life")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Edit answers" })).toBeVisible();
+    // One pencil, with Change RSVP and Edit answers in its menu.
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    await expect(await within(document.body).findByRole("menuitem", { name: "Edit answers" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
     // Saving answers isn't a new RSVP, so there's no thanks line.
     await expect(canvas.queryByText(/The host has your answer/)).toBeNull();
   },
@@ -661,7 +664,7 @@ export const AnsweredSignedOut: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: "Make a free account" })).toHaveAttribute(
       "href",
-      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com"),
+      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com", "Fiyero"),
     );
   },
 };

@@ -21,7 +21,7 @@ import {
   type ParsedGuest,
   type RsvpStatus,
 } from "@shared/events";
-import { familiesTogether, familyOf, householdKey, householdName } from "@shared/households";
+import { familiesTogether, familyOf, householdKey, householdName, inFamily } from "@shared/households";
 import { canEmail, emailLabel } from "@shared/guest-emails";
 import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
@@ -124,7 +124,7 @@ function guestListCsv(data: EventPageData) {
       ...(families ? ["Family"] : []),
       "Email",
       "RSVP",
-      ...(kids ? ["Kid"] : []),
+      ...(kids ? ["Child"] : []),
       ...(hasExchange ? ["Gift exchange"] : []),
       ...(signups ? ["Signed up for"] : []),
       ...(tags.length > 0 ? ["Tags"] : []),
@@ -142,7 +142,7 @@ function guestListCsv(data: EventPageData) {
       ...(families ? [familyName(g)] : []),
       g.email ?? (g.email_hidden ? "Private" : null),
       RSVP_LABELS[g.rsvp_status],
-      ...(kids ? [g.is_kid ? "Kid" : ""] : []),
+      ...(kids ? [g.is_kid ? "Child" : ""] : []),
       ...(hasExchange ? [g.in_exchange ? "In" : ""] : []),
       ...(signups ? [(signups[g.id] ?? []).join("; ")] : []),
       ...(tags.length > 0 ? [tagsCsvCell(g, tags)] : []),
@@ -372,6 +372,45 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     },
   }));
 
+  /**
+   * Select → "Take out of family": each chosen guest in a family leaves it and
+   * keeps their own link and answer. A family left with one person is someone
+   * on their own again. Rare, so it asks first and names everyone it changes,
+   * as the website's TakeOutDialog does.
+   */
+  function confirmTakeOut() {
+    const leaving = selectedGuests.filter((g) => inFamily(g, guests));
+    if (leaving.length === 0) return;
+    const count = leaving.length;
+    Alert.alert(
+      count === 1 ? `Take ${leaving[0].name} out of their family?` : `Take ${count} people out of their families?`,
+      [
+        ...leaving.map((g) => `${g.name} · ${householdName(familyOf(g, guests))}`),
+        "",
+        "They keep their own link and answer, but can't answer for anyone else.",
+      ].join("\n"),
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Take out",
+          style: "destructive",
+          onPress: () =>
+            attempt(
+              "family",
+              async () => {
+                for (const g of leaving) await run("events.leaveFamily", event.id, g.id);
+              },
+              () => {
+                setSelected(new Set());
+                setSelecting(false);
+                return count === 1 ? "Took 1 person out of their family" : `Took ${count} people out of their families`;
+              },
+            ),
+        },
+      ],
+    );
+  }
+
   /** "Add to a group": the chosen guests go in a group, or a new one when groupId is null. */
   function addChosenToGroup(groupId: string | null, groupName: string) {
     const ids = selectedGuests.map((g) => g.id);
@@ -594,7 +633,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           value={allSummary.attending}
           detail={[
             `${allSummary.yes === 1 ? "1 RSVP" : `${allSummary.yes} RSVPs`}${
-              event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
+              event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "child" : "children"}` : ""
             }`,
             spotsLeft === 0 ? "Full" : null,
             allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
@@ -840,11 +879,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           <SelectionCard
             tags={tags}
             shown={shown}
+            everyone={guests}
             selected={selectedGuests}
-            busy={busy === "tag"}
+            busy={busy === "tag" || busy === "family"}
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
+            onTakeOut={confirmTakeOut}
             onAddToGroup={() => setChoosing("addTo")}
             onEmail={
               sendSetup
@@ -981,11 +1022,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 function SelectionCard({
   tags,
   shown,
+  everyone,
   selected,
   busy,
   onSelectAll,
   onClear,
   onCombine,
+  onTakeOut,
   onAddToGroup,
   onEmail,
   onTag,
@@ -993,12 +1036,16 @@ function SelectionCard({
 }: {
   tags: GuestTag[];
   shown: EventGuest[];
+  /** Every guest, to tell who's in a family. */
+  everyone: EventGuest[];
   selected: EventGuest[];
   busy: boolean;
   onSelectAll: () => void;
   onClear: () => void;
   /** Opens the sheet that combines the chosen guests into one family. */
   onCombine: () => void;
+  /** Asks, then takes the chosen guests who are in a family out of it. */
+  onTakeOut: () => void;
   /** Opens the sheet that puts the chosen guests in a group. */
   onAddToGroup: () => void;
   /** Opens the composer for the chosen guests. Left out when the website has no composer. */
@@ -1009,10 +1056,11 @@ function SelectionCard({
   const count = selected.length;
   const removable = tagsOnGuests(selected, tags);
   const allShownSelected = shown.length > 0 && shown.every((g) => selected.some((s) => s.id === g.id));
+  const inAFamily = selected.some((g) => inFamily(g, everyone));
   return (
     <Card>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }}>
-        <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityLiveRegion="polite">
+        <Text variant="subhead" style={{ fontWeight: "600", flex: 1 }} accessibilityLiveRegion="polite">
           {count === 0 ? "Tap guests to choose them" : count === 1 ? "1 selected" : `${count} selected`}
         </Text>
         <Button
@@ -1021,6 +1069,15 @@ function SelectionCard({
           variant="ghost"
           onPress={allShownSelected ? onClear : onSelectAll}
         />
+        {inAFamily && !busy ? (
+          // Rare, so it waits in a menu, and it asks first.
+          <HeaderMenu
+            size="small"
+            accessibilityLabel="More for the selected guests"
+            title={count === 1 ? "1 selected" : `${count} selected`}
+            choices={[{ label: "Take out of family", icon: "personRemove", destructive: true, onPress: onTakeOut }]}
+          />
+        ) : null}
       </View>
       {count > 0 ? (
         <>
@@ -1180,7 +1237,7 @@ function GuestRow({
         </View>
         {guest.is_kid ? (
           <Text variant="footnote" tone="secondary">
-            Kid
+            Child
           </Text>
         ) : null}
         <Text variant="footnote" tone="tertiary" numberOfLines={1}>

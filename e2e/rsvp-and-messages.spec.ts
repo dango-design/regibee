@@ -79,7 +79,9 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
   await page.getByRole("button", { name: "Send RSVP" }).click();
 
   await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
-  await expect(page.getByText("You: Fish, Sam: Chicken")).toBeVisible();
+  // Each person's meal is a chip with their name.
+  await expect(page.getByRole("listitem").filter({ hasText: "You Fish" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Sam Chicken" })).toBeVisible();
   const { data: rows } = await db
     .from("event_guests")
     .select("id, name, email, answers, household_id, added_by_guest")
@@ -116,7 +118,9 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
 
   // Ann sees Sam's email on her own link, and can take it away.
   await page.reload();
-  await page.getByRole("button", { name: "Change RSVP" }).click();
+  // With answers to edit, the pencil opens a menu.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change RSVP" }).click();
   await expect(page.getByRole("textbox", { name: "Email for Sam" })).toHaveValue(samEmail);
   await page.getByRole("textbox", { name: "Email for Sam" }).fill("");
   await page.getByRole("button", { name: "Send RSVP" }).click();
@@ -154,7 +158,9 @@ test("the host adds a question of their own, and guests must answer it", async (
   await expect(page.getByRole("alert").filter({ hasText: 'Answer "What song gets you dancing?".' })).toBeVisible();
   await page.getByLabel("What song gets you dancing?").fill("September");
   await page.getByRole("button", { name: "Send RSVP" }).click();
-  await expect(page.getByText("What song gets you dancing? September")).toBeVisible();
+  // The answered card shows the question as a label over the answer.
+  await expect(page.getByRole("term").filter({ hasText: "What song gets you dancing?" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: /^September$/ })).toBeVisible();
 });
 
 test("a guest answers a question the host added after they RSVP'd, and changes a meal, without a new RSVP", async ({ page }) => {
@@ -175,7 +181,9 @@ test("a guest answers a question the host added after they RSVP'd, and changes a
 
   await page.goto(guests[0].rsvpPath);
   await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
-  await expect(page.getByText("You: Fish, Sam: Chicken")).toBeVisible();
+  // Each person's meal is a chip with their name.
+  await expect(page.getByRole("listitem").filter({ hasText: "You Fish" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Sam Chicken" })).toBeVisible();
   const { data: before } = await db.from("event_guests").select("responded_at").eq("id", guests[0].id).single();
   const hostEmailsBefore = (await emailsTo(host.email)).length;
   await waitForReact(page.getByRole("button", { name: "Answer 1 question" }));
@@ -187,9 +195,13 @@ test("a guest answers a question the host added after they RSVP'd, and changes a
   await page.getByRole("group", { name: "Meal choice, for Sam" }).getByRole("button", { name: "Vegetarian" }).click();
   await page.getByRole("button", { name: "Save answers" }).click();
 
-  await expect(page.getByText("You: Fish, Sam: Vegetarian")).toBeVisible();
+  // Each person's meal is a chip with their name.
+  await expect(page.getByRole("listitem").filter({ hasText: "You Fish" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Sam Vegetarian" })).toBeVisible();
   await expect(page.getByText("September")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit answers" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit answers" })).toBeVisible();
+  await page.keyboard.press("Escape");
   const { data: saved } = await db
     .from("event_guests")
     .select("name, answers, rsvp_status, responded_at")
@@ -203,7 +215,9 @@ test("a guest answers a question the host added after they RSVP'd, and changes a
 
   // It's not a new RSVP, so nobody is emailed. The host reads it on the guest list.
   await page.reload();
-  await expect(page.getByText("You: Fish, Sam: Vegetarian")).toBeVisible();
+  // Each person's meal is a chip with their name.
+  await expect(page.getByRole("listitem").filter({ hasText: "You Fish" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Sam Vegetarian" })).toBeVisible();
   expect(await emailsTo(host.email)).toHaveLength(hostEmailsBefore);
 });
 

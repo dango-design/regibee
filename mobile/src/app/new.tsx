@@ -511,7 +511,7 @@ function PlanPicker({
       );
     }
     if ("defaults" in occasion && occasion.defaults && "askKids" in occasion.defaults) {
-      summary.push("The RSVP asks how many kids are coming");
+      summary.push("The RSVP asks how many children are coming");
     }
   }
 

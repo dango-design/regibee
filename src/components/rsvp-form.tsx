@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleHelp, Loader2, Pencil, Plus, X } from "lucide-react";
+import { CalendarCheck, Check, CircleHelp, Clock, ListChecks, Loader2, Pencil, Plus, X } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
+import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Button } from "@/components/ui/button";
 import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
@@ -25,7 +26,6 @@ import {
   MAX_ANSWER_LENGTH,
   MAX_NAME_LENGTH,
   MAX_OPTION_LENGTH,
-  answerLabel,
   answerRows,
   isChoice,
   isNamesQuestion,
@@ -298,6 +298,7 @@ export function RsvpForm({
       : null);
   const responded = current?.status ?? null;
   const [editing, setEditing] = useState(!responded);
+  const [editingAnswers, setEditingAnswers] = useState(false);
   // Someone on the waitlist said yes, so the form starts on Going.
   const [answer, setAnswer] = useState<Answer | null>(
     responded === "waitlist" ? "yes" : responded === "requested" || responded === "declined" ? null : responded,
@@ -375,100 +376,123 @@ export function RsvpForm({
         : signup && current.status !== "no"
           ? "Change RSVP or sign-ups"
           : "Change RSVP";
+    const answeredHeading = exchangeOnly
+      ? current.status === "yes"
+        ? "You're in the gift exchange"
+        : "You're sitting this one out"
+      : mealTrain
+        ? current.status === "yes"
+          ? "You're signed up to help"
+          : "You're sitting this one out"
+        : SUMMARY[current.status];
+    // The thanks shows only right after saving. On a later visit the heading says it all.
+    const subline =
+      current.status === "waitlist"
+        ? "The event is full. If a spot opens up, you're in."
+        : saved && !saved.answersOnly
+          ? current.status === "no" && current.family.every((p) => p.status === "no")
+            ? "Thanks for letting the host know."
+            : "Thanks! The host has your answer."
+          : null;
+    const answerPeople: AnswerPerson[] = [
+      ...(current.status !== "no" ? [{ id: guest?.id ?? "", name: "you", answers: current.answers, me: true }] : []),
+      ...savedFamily
+        .filter((p) => COMING.has(p.status))
+        .map((p) => ({ id: p.id, name: p.unnamed ? p.name : firstName(p.name), answers: p.answers ?? {}, me: false })),
+    ];
+    // A guest changes their answers on their own link. Once RSVPs close, they only see them.
+    const answersToken = locked ? null : (token ?? newToken);
+    const canEditAnswers =
+      Boolean(answersToken) && answerPeople.length > 0 && questions.some((q) => !isNamesQuestion(q));
     const answered = (
       <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
-        {/* Changing an answer is rare, so it's a small pencil beside the heading, not a button in the card. */}
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
-            {exchangeOnly
-              ? current.status === "yes"
-                ? "You're in the gift exchange"
-                : "You're sitting this one out"
-              : mealTrain
-                ? current.status === "yes"
-                  ? "You're signed up to help"
-                  : "You're sitting this one out"
-                : SUMMARY[current.status]}
-          </h2>
+        <div className="flex items-start gap-3">
+          <StatusMark status={current.status} />
+          <div className="min-w-0 flex-1 self-center">
+            <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
+              {answeredHeading}
+            </h2>
+            {subline && <p className="text-sm text-tertiary">{subline}</p>}
+          </div>
+          {/* One edit control. Changing the RSVP emails the host again; editing
+              the answers alone doesn't, so with answers to edit it offers both. */}
           {!locked && (
-            <Tooltip title={changeLabel} placement="bottom">
-              <AriaButton
-                aria-label={changeLabel}
-                onPress={() => setEditing(true)}
-                className="-mt-0.5 -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-tertiary transition outline-none hover:bg-primary_hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11"
-              >
-                <Pencil aria-hidden="true" className="size-4" />
-              </AriaButton>
-            </Tooltip>
+            <EditAnswered
+              changeLabel={changeLabel}
+              onChange={() => setEditing(true)}
+              onEditAnswers={canEditAnswers ? () => setEditingAnswers(true) : null}
+            />
           )}
         </div>
         {/* Each person in the family, with their own answer. */}
         {current.family.length > 0 && (
-          <ul className="mt-2 flex flex-col gap-0.5 text-sm text-secondary">
+          <ul className="mt-4 flex flex-col gap-2">
             {current.family.map((person, i) => (
-              <li key={i}>
-                <span className="font-medium text-primary">{person.name}</span> · {FAMILY_SUMMARY[person.status]}
+              <li key={i} className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary"
+                >
+                  {person.name.trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">{person.name}</span>
+                <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", STATUS_BADGE[person.status])}>
+                  {FAMILY_SUMMARY[person.status]}
+                </span>
               </li>
             ))}
           </ul>
         )}
-        {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
-        {current.status === "waitlist" ? (
-          <p className="mt-1 text-tertiary">The event is full. If a spot opens up, you&apos;re in.</p>
-        ) : saved && !saved.answersOnly ? (
-          <p className="mt-1 text-tertiary">
-            {current.status === "no" && current.family.every((p) => p.status === "no")
-              ? "Thanks for letting the host know."
-              : "Thanks! The host has your answer."}
-          </p>
-        ) : null}
         {closed === "deadline" && (
-          <p className="mt-1 text-sm text-tertiary">
+          <p className="mt-3 text-sm text-tertiary">
             RSVPs are closed. To change your answer, get in touch with the host.
           </p>
         )}
         {exchange && !everyone && !exchangeOnly && current.status !== "no" && (
-          <p className="mt-2 text-sm text-secondary">
+          <p className="mt-3 text-sm text-secondary">
             {current.inExchange ? "You're in the gift exchange." : "You're not in the gift exchange."}
           </p>
         )}
         {exchange && !everyone && current.inExchange && !exchange.drawn && (
           <p className="mt-1 text-sm text-tertiary">We&apos;ll email you when names are drawn.</p>
         )}
-        {questions.length > 0 && (
-          <YourAnswers
-            questions={questions}
-            people={[
-              ...(current.status !== "no" ? [{ id: guest?.id ?? "", name: "you", answers: current.answers, me: true }] : []),
-              ...savedFamily
-                .filter((p) => COMING.has(p.status))
-                .map((p) => ({ id: p.id, name: p.unnamed ? p.name : firstName(p.name), answers: p.answers ?? {}, me: false })),
-            ]}
-            // A guest changes their answers on their own link. Once RSVPs
-            // close, they only see them.
-            token={locked ? null : (token ?? newToken)}
-            slug={slug}
-            saveAction={saveAnswersAction}
-            onSaved={(next) => {
-              setReplies(next);
-              setSaved({ ...current, answers: next, answersOnly: true });
-              router.refresh();
-            }}
-          />
-        )}
-        {signedUp.length > 0 && (
-          <div className="mt-3">
-            <p className="text-sm font-medium text-primary">You signed up for</p>
-            <ul className="mt-1 list-disc pl-5 text-sm text-secondary">
-              {signedUp.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {current.note && (
-          <p className="mt-3 text-sm whitespace-pre-line text-secondary">Your private note: {current.note}</p>
-        )}
+        {/* The answers, sign-ups and note, under a line. Empty, it hides. */}
+        <div className="mt-4 flex flex-col gap-3 border-t border-secondary pt-4 empty:hidden">
+          {questions.length > 0 && (
+            <YourAnswers
+              questions={questions}
+              people={answerPeople}
+              token={answersToken}
+              slug={slug}
+              saveAction={saveAnswersAction}
+              editing={editingAnswers}
+              onEditingChange={setEditingAnswers}
+              onSaved={(next) => {
+                setReplies(next);
+                setSaved({ ...current, answers: next, answersOnly: true });
+                router.refresh();
+              }}
+            />
+          )}
+          {(signedUp.length > 0 || current.note) && !editingAnswers && (
+            <dl className="flex flex-col gap-3">
+              {signedUp.length > 0 && (
+                <DetailRow label="You signed up for">
+                  <ul className="flex flex-col gap-0.5">
+                    {signedUp.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </DetailRow>
+              )}
+              {current.note && (
+                <DetailRow label="Your private note">
+                  <span className="whitespace-pre-line">{current.note}</span>
+                </DetailRow>
+              )}
+            </dl>
+          )}
+        </div>
         {/* The wishlist comes after the RSVP, as its own quieter part. */}
         {everyone && current.status !== "no" && wishlist && (
           <RsvpWishlistStep slug={slug} token={token ?? newToken ?? ""} {...wishlist} />
@@ -479,6 +503,8 @@ export function RsvpForm({
     // added without one isn't offered it.
     const guestEmail = guest ? (guest.email ?? null) : email.trim() || null;
     if (!offerAccount || !guestEmail) return answered;
+    // Their name fills in the sign-up form too, but not "Maria's guest".
+    const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
     // Signing up comes back to the guest's own link, where their answer shows.
     const ownLink = token ?? newToken;
     return (
@@ -488,6 +514,7 @@ export function RsvpForm({
           context="rsvp"
           returnTo={ownLink ? `/e/${slug}?g=${encodeURIComponent(ownLink)}` : `/e/${slug}`}
           email={guestEmail}
+          name={guestName}
           className={SECTION_CARD}
         />
       </>
@@ -813,7 +840,7 @@ export function RsvpForm({
                         <Checkbox
                           isSelected={card.kid}
                           onChange={(kid) => update(card.key, { kid })}
-                          label={<span className="font-normal">Kid</span>}
+                          label={<span className="font-normal">Child</span>}
                           className="min-h-11 shrink-0 items-center px-1"
                         />
                       )}
@@ -832,7 +859,7 @@ export function RsvpForm({
                   ) : (
                     <p className="font-medium text-primary">
                       {card.name}
-                      {card.kid && <span className="font-normal text-tertiary"> · Kid</span>}
+                      {card.kid && <span className="font-normal text-tertiary"> · Child</span>}
                     </p>
                   )}
                   <div role="group" aria-label={`Answer for ${who}`} className="flex flex-wrap gap-2">
@@ -1134,6 +1161,8 @@ function YourAnswers({
   token,
   slug,
   saveAction,
+  editing,
+  onEditingChange: setEditing,
   onSaved,
 }: {
   questions: RsvpQuestion[];
@@ -1143,11 +1172,13 @@ function YourAnswers({
   token: string | null;
   slug: string;
   saveAction: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
+  /** The card's edit control opens the form, so the card holds whether it's open. */
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
   onSaved: (answers: RsvpAnswers) => void;
 }) {
   const asked = questions.filter((q) => !isNamesQuestion(q));
   const answers = combineAnswers(asked, people);
-  const [editing, setEditing] = useState(false);
   const [replies, setReplies] = useState<RsvpAnswers>(answers);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -1218,6 +1249,8 @@ function YourAnswers({
             variant="outline"
             disabled={sending}
             onClick={() => {
+              // The form opens next time on the answers as saved.
+              setReplies(answers);
               setEditing(false);
               setError("");
             }}
@@ -1230,33 +1263,116 @@ function YourAnswers({
   }
 
   if (shown.length === 0) return null;
-  const open = () => {
-    setReplies(answers);
-    setEditing(true);
-  };
   return (
-    <div className="mt-3 flex flex-col items-start gap-3">
-      <dl className="flex flex-col gap-1 text-sm">
+    <>
+      <dl className="flex flex-col gap-3">
         {shown.map((row) => (
-          <div key={row.id}>
-            <dt className="inline font-medium text-primary">{answerLabel(row.label)} </dt>
-            <dd className={cx("inline", row.value ? "text-secondary" : "text-tertiary")}>
-              {row.value ?? "Not answered"}
-            </dd>
-          </div>
+          <DetailRow key={row.id} label={row.label}>
+            {row.parts ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {row.parts.map((part, i) => (
+                  <li key={i} className="rounded-full border border-secondary px-2.5 py-0.5">
+                    <span className="text-tertiary">{part.who}</span> {part.text}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              (row.value ?? <span className="text-tertiary italic">Not answered</span>)
+            )}
+          </DetailRow>
         ))}
       </dl>
-      {token &&
-        (required > 0 ? (
-          <Button size="sm" onClick={open}>
-            {`Answer ${required} ${required === 1 ? "question" : "questions"}`}
-          </Button>
-        ) : (
-          <Button size="sm" variant="link" onClick={open}>
-            Edit answers
-          </Button>
-        ))}
+      {token && required > 0 && (
+        <Button size="sm" onClick={() => setEditing(true)} className="self-start">
+          {`Answer ${required} ${required === 1 ? "question" : "questions"}`}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** One detail on the answered RSVP: a small label over its value. */
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium text-tertiary">{label}</dt>
+      <dd className="mt-1 text-sm text-primary">{children}</dd>
     </div>
+  );
+}
+
+/** The answer as a round mark beside the answered RSVP's heading. "Yes" takes the invitation's accent. */
+function StatusMark({ status }: { status: Shown }) {
+  const Icon = status === "yes" ? Check : status === "maybe" ? CircleHelp : status === "waitlist" ? Clock : X;
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        "flex size-10 shrink-0 items-center justify-center rounded-full",
+        status === "yes"
+          ? cx("bg-brand-solid text-primary_on-brand", "in-[.invitation-accent]:bg-(--invitation-accent) in-[.invitation-accent]:text-(--invitation-on-accent)")
+          : status === "maybe" || status === "waitlist"
+            ? "bg-warning-secondary text-fg-warning-primary"
+            : "bg-secondary text-fg-quaternary",
+      )}
+    >
+      <Icon className="size-5" strokeWidth={2.5} />
+    </span>
+  );
+}
+
+/** A family member's answer as a small colored badge. */
+const STATUS_BADGE: Record<Shown, string> = {
+  yes: "bg-success-secondary text-success-primary",
+  maybe: "bg-warning-secondary text-warning-primary",
+  no: "bg-secondary text-tertiary",
+  waitlist: "bg-warning-secondary text-warning-primary",
+  requested: "bg-secondary text-tertiary",
+  declined: "bg-secondary text-tertiary",
+};
+
+const EDIT_BUTTON =
+  "-mt-0.5 -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-tertiary transition outline-none hover:bg-primary_hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11";
+
+/**
+ * The answered RSVP's one edit control, a small pencil, since changing an
+ * answer is rare. With answers to edit, it opens a menu: changing the RSVP
+ * emails the host again, and editing the answers alone doesn't.
+ */
+function EditAnswered({
+  changeLabel,
+  onChange,
+  onEditAnswers,
+}: {
+  changeLabel: string;
+  onChange: () => void;
+  onEditAnswers: (() => void) | null;
+}) {
+  if (!onEditAnswers) {
+    return (
+      <Tooltip title={changeLabel} placement="bottom">
+        <AriaButton aria-label={changeLabel} onPress={onChange} className={EDIT_BUTTON}>
+          <Pencil aria-hidden="true" className="size-4" />
+        </AriaButton>
+      </Tooltip>
+    );
+  }
+  return (
+    <Dropdown.Root>
+      <AriaButton aria-label="Edit" className={EDIT_BUTTON}>
+        <Pencil aria-hidden="true" className="size-4" />
+      </AriaButton>
+      <Dropdown.Popover placement="bottom end" className="w-60">
+        <Dropdown.Menu
+          aria-label="Edit"
+          selectionMode="none"
+          onAction={(key) => (key === "answers" ? onEditAnswers() : onChange())}
+        >
+          <Dropdown.Item id="rsvp" icon={CalendarCheck} label={changeLabel} />
+          <Dropdown.Item id="answers" icon={ListChecks} label="Edit answers" />
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown.Root>
   );
 }
 
