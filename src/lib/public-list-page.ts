@@ -235,6 +235,21 @@ async function loadGuestPrefill(
 }
 
 /**
+ * The signed-in account's name and email, for the gift forms. A guest from an
+ * event's gift link keeps the details they gave the event.
+ */
+async function withAccountPrefill(
+  prefill: PublicListPrefill | null,
+  viewer: { id: string; email?: string | null } | null,
+): Promise<PublicListPrefill | null> {
+  if (prefill || !viewer) return prefill;
+  const { data } = await supabaseAdmin.from("profiles").select("full_name").eq("id", viewer.id).maybeSingle();
+  const name = (data?.full_name as string | null)?.trim() || "";
+  const email = viewer.email ?? null;
+  return name || email ? { name, email } : null;
+}
+
+/**
  * Who's getting what, for a guest of an everyone-gives-everyone event: the
  * names of the event's guests who reserved each item here, so nobody doubles
  * up. Only guests of the same event see them, and only names of guests of
@@ -367,7 +382,10 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       .from("cash_funds")
       .select("*")
       .eq("registry_id", registry.id),
-    loadGuestPrefill(registry, guestInput),
+    loadGuestPrefill(registry, guestInput).then(async (guest) => ({
+      ...guest,
+      prefill: await withAccountPrefill(guest.prefill, viewer).catch(() => guest.prefill),
+    })),
     viewer ? canManageRegistry(viewer.id, registry.id) : Promise.resolve(false),
     // The owner's relation to the viewer is cached per request, so this and
     // loadOwner look it up once.
