@@ -151,10 +151,18 @@ test("a guest sees every question that applies, answered or not", () => {
   const questions = [...wedding, song];
   const answers = { meal: ["Fish", "Chicken"], plus_ones: ["Sam"] };
   assert.deepEqual(answerRows(questions, answers, 2, "You"), [
-    { id: "meal", label: "Meal choice", value: "You: Fish, Sam: Chicken" },
-    { id: "plus_ones", label: "Who's coming with you?", value: "Sam" },
-    { id: "diet", label: "Allergies or dietary needs", value: null },
-    { id: "song", label: "Song request", value: null },
+    {
+      id: "meal",
+      label: "Meal choice",
+      value: "You: Fish, Sam: Chicken",
+      parts: [
+        { who: "You", text: "Fish" },
+        { who: "Sam", text: "Chicken" },
+      ],
+    },
+    { id: "plus_ones", label: "Who's coming with you?", value: "Sam", parts: null },
+    { id: "diet", label: "Allergies or dietary needs", value: null, parts: null },
+    { id: "song", label: "Song request", value: null, parts: null },
   ]);
   assert.deepEqual(
     missingAnswers(questions, answers, 2).map((q) => q.id),

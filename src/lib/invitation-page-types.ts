@@ -96,6 +96,11 @@ export interface RsvpGuest {
   id?: string;
   name: string;
   /**
+   * Added by another guest without a name, so `name` reads "Maria's guest"
+   * (src/lib/households.ts). Missing from older servers.
+   */
+  unnamed?: boolean;
+  /**
    * The email the host has for them, shown locked on their own link. Anyone
    * holding the link sees it. Missing from older servers.
    */

@@ -22,10 +22,11 @@ function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") || "/dashboard";
-  const [fullName, setFullName] = useState("");
+  // A guest coming from their RSVP or gift has their name and email filled in
+  // (src/lib/account-prompt.ts). The email is what lets the account find what
+  // they did; the name saves them typing it again.
+  const [fullName, setFullName] = useState(() => searchParams.get("name")?.trim() ?? "");
   const [findable, setFindable] = useState(true);
-  // A guest coming from their RSVP or gift has their email filled in
-  // (src/lib/account-prompt.ts), so the account finds what they did.
   const [email, setEmail] = useState(() => searchParams.get("email")?.trim() ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");

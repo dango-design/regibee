@@ -17,4 +17,8 @@ export interface HeaderMenuProps {
   choices: HeaderMenuChoice[];
   /** "small" for a "…" at the end of a row in a list, such as a follower. Defaults to "large", for a header. */
   size?: "large" | "small";
+  /** The button's icon: "…" by default, or a pencil for a menu of ways to change something. */
+  button?: "more" | "edit";
+  /** The button's color. Defaults to the tint. */
+  color?: string;
 }

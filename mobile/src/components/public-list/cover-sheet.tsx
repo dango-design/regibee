@@ -197,7 +197,7 @@ export function CoverSheet({
         {/* Signed out: a free account keeps track of this gift. A secret
             giver's gifts are saved without their email, so no account finds them. */}
         {!prefill?.secretGiver ? (
-          <AccountPrompt variant="compact" context="gift" returnTo={`/r/${page.registry.slug}`} email={email} />
+          <AccountPrompt variant="compact" context="gift" returnTo={`/r/${page.registry.slug}`} email={email} name={name} />
         ) : null}
       </>
     );
