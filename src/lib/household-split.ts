@@ -215,19 +215,25 @@ export function planGuestSplit(
         wasInvited: false,
       });
     }
-    const extra = Math.max(Math.min(guest.party_size, MAX_FAMILY) - goingCount - party.length, 0);
-    // Kids counted but not named among the others.
-    let kidsLeft = Math.max(guest.kids_count - people.filter((p) => p.kid && p.answerIndex !== null).length, 0);
+    const extra = Math.min(
+      Math.max(Math.min(guest.party_size, MAX_FAMILY) - goingCount - party.length, 0),
+      Math.max(MAX_FAMILY - people.length, 0),
+    );
+    // Kids counted but not named among the others. They're the last of the
+    // extras: someone who counted a partner and kids named the partner first,
+    // in the plus-ones' names question too.
+    const kidsLeft = Math.max(guest.kids_count - people.filter((p) => p.kid && p.answerIndex !== null).length, 0);
+    const firstKid = extra - kidsLeft;
     // An RSVP from before the people brought were saved named them in the
     // plus-ones' names question.
     const namesQuestion = questions.find(isNamesQuestion);
     const oldNames = party.length === 0 && namesQuestion ? storedAnswers(guest.answers)[namesQuestion.id] : undefined;
     const named = Array.isArray(oldNames) ? oldNames.map((n) => (typeof n === "string" ? n.trim() : "")) : [];
-    for (let i = 0; i < extra && people.length < MAX_FAMILY; i++) {
+    for (let i = 0; i < extra; i++) {
       people.push({
         name: named[i] || unnamedGuestName(adder),
         unnamed: !named[i],
-        kid: kidsLeft-- > 0,
+        kid: i >= firstKid,
         status,
         requested,
         answerIndex: answerIndex++,

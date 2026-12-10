@@ -101,6 +101,24 @@ test("an RSVP from before the people brought were saved keeps the names from the
   assert.deepEqual(split.rows[0].answers, { q1: ["Chicken"] });
 });
 
+test("kids an older RSVP counted are the last people it brought, not the partner", () => {
+  const split = planGuestSplit(
+    guest({ name: "Tom Reyes", rsvp_status: "yes", party_size: 4, kids_count: 2, answers: { q3: ["Ana"] } }),
+    [],
+    [names],
+    1,
+  )!;
+  assert.equal(split.update.is_kid, false);
+  assert.deepEqual(
+    split.rows.map((r) => [r.name, r.is_kid, r.kids_count]),
+    [
+      ["Ana", false, 0],
+      ["Tom's guest", true, 1],
+      ["Tom's guest", true, 1],
+    ],
+  );
+});
+
 test("an older RSVP's count without names becomes unnamed guests", () => {
   const split = planGuestSplit(guest({ name: "Theresa Ngo", rsvp_status: "yes", party_size: 2 }), [], [], 1)!;
   assert.equal(split.rows.length, 1);
