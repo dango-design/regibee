@@ -8,7 +8,7 @@ import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasio
 import type { QuestionPreset, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
 import type { AddressAudience } from "./exchange-addresses";
-import type { HouseholdMember } from "./households";
+import type { GuestMessage } from "./guest-messages";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -150,20 +150,36 @@ export interface EventGuest {
   rsvp_status: RsvpStatus;
   /** On a request: the answer it asked with, "yes" or "maybe". Approving saves it. */
   requested_status?: "yes" | "maybe" | null;
+  /** 1 while the guest is coming or hasn't answered, 0 after a no. Every person is their own guest. */
   party_size: number;
   /**
-   * How many people this guest can RSVP for, when the host gave them their own
-   * limit. Null uses the event's max_party_size. Read with partyLimitFor (src/lib/event-rsvp-rules.ts).
+   * How many people the guest's family can grow to on the RSVP form, when the
+   * host gave it its own limit. The same on every person in a family. Null
+   * uses the family's size, or the event's max_party_size for a guest on
+   * their own. Read with familyLimit (src/lib/households.ts).
    */
   max_party_size?: number | null;
-  /** Of party_size, how many are kids. Only asked when the event asks. */
+  /** 1 for a kid who's coming, else 0. Follows is_kid. */
   kids_count: number;
   /**
-   * The people on a family's invitation, and who's going, when there are two
-   * or more (src/lib/households.ts). Read with storedMembers.
+   * The guest's family: guests who share it can answer for each other
+   * (src/lib/households.ts). Null for a guest on their own.
    */
-  members?: HouseholdMember[] | null;
+  household_id?: string | null;
+  /** The family's name, when the host gave it one. The same on everyone in it. */
+  household_name?: string | null;
+  /** The guest's place in their family, from 0. Null goes after the rest. */
+  household_position?: number | null;
+  /** The guest is a child. */
+  is_kid?: boolean;
+  /** Someone a guest added without a name: their name is "Maria's guest" until someone gives one. */
+  unnamed?: boolean;
   rsvp_note: string | null;
+  /**
+   * Set by the host's page loader: the message the guest left with their
+   * RSVP, or else their newest comment (src/lib/guest-messages.ts).
+   */
+  message?: GuestMessage | null;
   responded_at: string | null;
   invited_at: string | null;
   reminded_at: string | null;
@@ -201,11 +217,6 @@ export interface EventGuest {
   giftee_id: string | null;
   /** Answers to the event's RSVP questions, by question id. Read with storedAnswers. */
   answers?: RsvpAnswers;
-  /**
-   * The people the guest brings, by name, after themselves or the family's
-   * people going. Read with storedParty (src/lib/rsvp-party.ts).
-   */
-  party?: unknown;
   /**
    * The guest's account, when the host invited someone they follow. The email
    * came from that account. Only the server sees it (src/lib/guest-emails.ts).
@@ -325,6 +336,11 @@ export interface GiftExchange {
   draw_by: string | null;
   /** No get-together: gifts are mailed, so everyone gives a shipping address. */
   mailed: boolean;
+  /**
+   * In a name draw, whether people in one family (src/lib/households.ts) can
+   * draw each other. Off by default. Missing on servers before 2026-12-08.
+   */
+  family_can_draw?: boolean;
   /**
    * Everyone gives everyone, with mailed gifts: who sees each guest's
    * address (src/lib/exchange-addresses.ts). Missing on rows read before it

@@ -21,6 +21,7 @@ on:
     paths:
       - mobile/**
       - src/lib/account-deletion-summary.ts
+      - src/lib/account-prompt.ts
       - src/lib/analytics-urls.ts
       - src/lib/audience-icons.ts
       - src/lib/app-guest-calls.ts
@@ -48,6 +49,7 @@ on:
       - src/lib/exchange-addresses.ts
       - src/lib/gift-emails.ts
       - src/lib/gift-ideas.ts
+      - src/lib/gifts-given.ts
       - src/lib/gift-note-presets.ts
       - src/lib/gift-profile.ts
       - src/lib/gifts.ts
@@ -59,12 +61,12 @@ on:
       - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
       - src/lib/guest-input.ts
+      - src/lib/guest-messages.ts
       - src/lib/email-bounces.ts
       - src/lib/guest-opens.ts
       - src/lib/guest-tags.ts
       - src/lib/guest-table.ts
       - src/lib/households.ts
-      - src/lib/family-emails.ts
       - src/lib/in-app.ts
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts
@@ -95,13 +97,13 @@ on:
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts
       - src/lib/retailers.ts
-      - src/lib/rsvp-party.ts
       - src/lib/rsvp-questions.ts
       - src/lib/rsvp-responses.ts
       - src/lib/saved-items-types.ts
       - src/lib/shared-events.ts
       - src/lib/shared-link.ts
       - src/lib/shown-hosts.ts
+      - src/lib/sign-in-providers.ts
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts

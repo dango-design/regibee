@@ -158,7 +158,7 @@ export interface EventFormProps {
    */
   startRegistryId?: string | null;
   /** The event's gift exchange, when it has one. */
-  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
+  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience" | "family_can_draw"> | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. */
   hasSignup?: boolean;
   /**
@@ -339,6 +339,7 @@ export function EventForm({
   const [budget, setBudget] = useState(exchange?.budget ?? "");
   const [drawBy, setDrawBy] = useState(exchange?.draw_by ?? "");
   const [mailed, setMailed] = useState(exchange?.mailed ?? false);
+  const [familyCanDraw, setFamilyCanDraw] = useState(exchange?.family_can_draw ?? false);
   const [addresses, setAddresses] = useState<AddressAudience>(addressAudience(exchange));
   const drawn = Boolean(exchange?.drawn_at);
   // Choosing an occasion on a new event sets its defaults, but never undoes
@@ -553,6 +554,7 @@ export function EventForm({
     data.set("exchangeBudget", budget);
     data.set("exchangeDrawBy", drawBy);
     data.set("exchangeMailed", String(mailed));
+    data.set("exchangeFamilyCanDraw", String(familyCanDraw));
     data.set("exchangeAddresses", addresses);
     return data;
   };
@@ -1076,7 +1078,7 @@ export function EventForm({
       <Checkbox
         isSelected={askKids}
         onChange={changeAskKids}
-        label={<span className="font-normal">Ask how many kids are coming</span>}
+        label={<span className="font-normal">Ask how many children are coming</span>}
       />
       {rsvpBy && (
         <Checkbox
@@ -1091,7 +1093,7 @@ export function EventForm({
           <Checkbox
             isSelected={showGuestList}
             onChange={setShowGuestList}
-            label={<span className="font-normal">Guests see who&apos;s coming</span>}
+            label={<span className="font-normal">Guests see the guest list</span>}
             hint="Their names, to other guests on the list."
           />
           {showGuestList && (
@@ -1273,6 +1275,13 @@ export function EventForm({
             <p className="text-sm text-tertiary">
               Nobody sees what&apos;s been reserved from their own list until the day after.
             </p>
+          )}
+          {kind === "draw" && (
+            <Checkbox
+              isSelected={familyCanDraw}
+              onChange={setFamilyCanDraw}
+              label={<span className="font-normal">People in the same family can draw each other</span>}
+            />
           )}
           <Checkbox
             isSelected={mailed}

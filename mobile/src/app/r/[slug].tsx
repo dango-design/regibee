@@ -29,6 +29,7 @@ import type { PublicListItem, PublicListPageData } from "@shared/public-list-pag
 import { classifyStoreLink, registryStoreFor } from "@shared/retailers";
 import { findSharedItem, itemShareMessage, itemSharePath, SHARED_ITEM_HEADING, SHARED_ITEM_MISSING } from "@shared/item-share";
 
+import { AccountPrompt } from "@/components/account-prompt";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Notice } from "@/components/notice";
@@ -165,6 +166,13 @@ export default function PublicListScreen() {
     />
   );
 
+  // Signed out, with a gift on this list: the account offer (AccountPrompt
+  // shows only then). A secret giver's gifts are saved without their email,
+  // so no account finds them.
+  const hasGivenHere =
+    !data.guestPrefill?.secretGiver &&
+    (Object.keys(data.myItemGifts).length > 0 || Object.keys(data.myGifts.funds ?? {}).length > 0);
+
   // Reservations this guest hasn't confirmed yet, for the banner.
   const openReservations = data.items.filter((i) => !i.is_parent_purchased && data.myItemGifts[i.id]?.status === "reserved");
 
@@ -276,6 +284,9 @@ export default function PublicListScreen() {
             onRelease={() => setSheet({ itemId: item.id, step: "release" })}
           />
         ))}
+
+        {/* Once a signed-out guest has given on this list, the card stays until they close it. */}
+        {hasGivenHere ? <AccountPrompt context="gift" returnTo={`/r/${data.registry.slug}`} email={data.guestPrefill?.email} name={data.guestPrefill?.name} /> : null}
 
         {/* From an item's link: that item first, with the same card as in its category. */}
         {shared === "missing" ? <Notice icon="gift" tone="neutral" title={SHARED_ITEM_MISSING} /> : null}

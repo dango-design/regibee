@@ -30,7 +30,7 @@ interface CelebrationDialogProps {
   /** The demo registry: pay buttons don't open anything. */
   demo?: boolean;
   /** A signed-out guest: under Done, a card offers a free account (src/components/account-prompt.tsx). */
-  account?: { returnTo: string; email: string | null } | null;
+  account?: { returnTo: string; email: string | null; name?: string | null } | null;
 }
 
 function getMessage(
@@ -181,7 +181,7 @@ export function CelebrationDialog({
             Done
           </Button>
           {account && (
-            <AccountPrompt variant="compact" context="gift" returnTo={account.returnTo} email={account.email} />
+            <AccountPrompt variant="compact" context="gift" returnTo={account.returnTo} email={account.email} name={account.name} />
           )}
         </div>
       </DialogContent>

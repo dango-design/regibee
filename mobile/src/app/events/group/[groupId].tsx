@@ -1,6 +1,10 @@
 // A group's page: its people, its gift exchange each year, its events and the
 // lists shared with it. The website's GroupManager
 // (src/components/group-manager.tsx), from the same loader.
+//
+// Each person is their own entry. A family's people sit together under the
+// family's name (src/lib/households.ts), and a person's Edit changes their
+// name, email and Kid, adds people to their family or takes them out of it.
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
@@ -9,19 +13,18 @@ import { Alert, Pressable, View } from "react-native";
 import { deletePhrase } from "@shared/delete-confirmation";
 import { EXCHANGE_KINDS, formatShortEventDate, isEmail, parseGuestList, type ExchangeKind } from "@shared/events";
 import type { GroupPageMember } from "@shared/events-page-types";
-import { memberEmailsLine } from "@shared/family-emails";
 import { emailLabel } from "@shared/guest-emails";
 import { groupExchanges, memberCountLabel } from "@shared/groups";
-import { membersLine } from "@shared/households";
+import { familiesTogether, familyOf, householdKey, householdName } from "@shared/households";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
-import { draftFromMember, FamilyMembersEditor, memberDraft, membersToSend, type MemberDraft } from "@/components/event/family-members";
+import { FamilyMembersEditor, memberDraft, membersToSend, type MemberDraft } from "@/components/event/family-members";
 import { GuestRowsFields, useGuestRows } from "@/components/event/guest-rows";
 import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
-import { Button, Card, Divider, ErrorState, Field, haptic, IconButton, LoadingState, Section, Text } from "@/components/ui";
+import { Button, Card, Divider, ErrorState, Field, haptic, IconButton, LoadingState, Section, SwitchRow, Text } from "@/components/ui";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
@@ -42,7 +45,9 @@ export default function GroupScreen() {
   // The add form: a person or a family on each row, as on the website.
   const form = useGuestRows();
   // The person being edited, and what's typed for them.
-  const [editing, setEditing] = useState<{ member: GroupPageMember; name: string; email: string; drafts: MemberDraft[] } | null>(null);
+  const [editing, setEditing] = useState<{ member: GroupPageMember; name: string; email: string; kid: boolean; drafts: MemberDraft[] } | null>(
+    null
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -125,7 +130,7 @@ export default function GroupScreen() {
 
   function saveEdit() {
     if (!editing) return;
-    const { member, name, email, drafts } = editing;
+    const { member, name, email, kid, drafts } = editing;
     if (!name.trim()) {
       setNotice({ text: "Add a name.", error: true });
       return;
@@ -134,21 +139,47 @@ export default function GroupScreen() {
       setNotice({ text: "That email address doesn't look right.", error: true });
       return;
     }
-    const typed = drafts.filter((d) => d.name.trim());
+    const typed = membersToSend(drafts).map(({ id: _id, ...person }) => person);
+    const badEmail = typed.find((p) => p.email && !isEmail(p.email));
+    if (badEmail) {
+      setNotice({ text: `${badEmail.name}'s email doesn't look right.`, error: true });
+      return;
+    }
     attempt(
       `edit-${member.id}`,
-      () =>
-        run("groups.updateGroupMember", group.id, member.id, {
+      async () => {
+        await run("groups.updateGroupMember", group.id, member.id, {
           name: name.trim(),
           // An email the owner isn't shown stays as it is.
           ...(member.email_hidden ? {} : { email: email.trim() || null }),
-          members: typed.length >= 2 ? membersToSend(drafts) : [],
-        }),
+          kid,
+        });
+        if (typed.length > 0) await run("groups.addToGroupFamily", group.id, member.id, typed);
+      },
       () => {
         setEditing(null);
         return "Saved";
       }
     );
+  }
+
+  /** Takes someone out of their family. They stay in the group on their own. */
+  function confirmLeave(member: GroupPageMember) {
+    Alert.alert(`Take ${member.name} out of the family?`, undefined, [
+      { text: "Keep", style: "cancel" },
+      {
+        text: "Take out",
+        onPress: () =>
+          attempt(
+            `leave-${member.id}`,
+            () => run("groups.leaveGroupFamily", group.id, member.id),
+            () => {
+              setEditing(null);
+              return `Took ${member.name} out of the family`;
+            }
+          ),
+      },
+    ]);
   }
 
   function addPasted() {
@@ -250,9 +281,19 @@ export default function GroupScreen() {
               Nobody in this group yet.
             </Text>
           ) : null}
-          {members.map((member, index) => (
+          {familiesTogether(members).map((member, index, ordered) => {
+            const family = member.household_id ? familyOf(member, members) : [member];
+            const inFamily = family.length >= 2;
+            const startsFamily = inFamily && (index === 0 || householdKey(ordered[index - 1]) !== householdKey(member));
+            const others = family.filter((m) => m.id !== member.id);
+            return (
             <View key={member.id}>
               {index === 0 ? <Divider /> : null}
+              {startsFamily ? (
+                <Text variant="footnote" tone="secondary" style={{ fontWeight: "600", paddingTop: spacing.sm }}>
+                  {householdName(family)}
+                </Text>
+              ) : null}
               {editing?.member.id === member.id ? (
                 <View style={{ gap: spacing.sm, paddingVertical: spacing.sm }}>
                   <Field
@@ -277,26 +318,38 @@ export default function GroupScreen() {
                       autoCorrect={false}
                     />
                   )}
+                  <SwitchRow label="Child" value={editing.kid} onValueChange={(kid) => setEditing({ ...editing, kid })} />
+                  {others.length > 0 ? (
+                    <Text variant="footnote" tone="secondary">
+                      Family: {others.map((m) => `${m.name}${m.is_kid ? " (child)" : ""}`).join(", ")}
+                    </Text>
+                  ) : null}
                   {editing.drafts.length > 0 ? (
                     <FamilyMembersEditor
                       members={editing.drafts}
                       onChange={(drafts) => setEditing({ ...editing, drafts })}
-                      label="People in this family"
+                      label={others.length > 0 ? "Add to their family" : "Add family members"}
+                      focusFirst
                     />
                   ) : (
                     <Button
-                      title="Add family members"
+                      title={others.length > 0 ? "Add someone to their family" : "Add family members"}
                       icon="people"
                       size="small"
                       variant="ghost"
                       style={{ alignSelf: "flex-start" }}
-                      onPress={() => setEditing({ ...editing, drafts: [memberDraft(editing.name.trim()), memberDraft()] })}
+                      onPress={() => setEditing({ ...editing, drafts: [memberDraft()] })}
                     />
                   )}
-                  {editing.drafts.length > 0 && editing.drafts.filter((d) => d.name.trim()).length < 2 ? (
-                    <Text variant="footnote" tone="tertiary">
-                      Add two or more people to keep them together as a family.
-                    </Text>
+                  {others.length > 0 ? (
+                    <Button
+                      title="Take out of the family"
+                      size="small"
+                      variant="ghost"
+                      loading={busy === `leave-${member.id}`}
+                      style={{ alignSelf: "flex-start" }}
+                      onPress={() => confirmLeave(member)}
+                    />
                   ) : null}
                   <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end" }}>
                     <Button title="Cancel" size="small" variant="ghost" onPress={() => setEditing(null)} />
@@ -304,7 +357,7 @@ export default function GroupScreen() {
                   </View>
                 </View>
               ) : (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm, paddingLeft: inFamily ? spacing.md : 0 }}>
                 <View
                   style={{
                     width: 34,
@@ -321,19 +374,14 @@ export default function GroupScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="subhead">{member.name}</Text>
-                  {member.members ? (
+                  {member.is_kid ? (
                     <Text variant="caption" tone="secondary">
-                      {membersLine(member.members, "pending")}
+                      Child
                     </Text>
                   ) : null}
                   {member.email || member.email_hidden ? (
                     <Text variant="caption" tone="tertiary">
                       {emailLabel(member)}
-                    </Text>
-                  ) : null}
-                  {member.members && memberEmailsLine(member.members) ? (
-                    <Text variant="caption" tone="tertiary">
-                      {memberEmailsLine(member.members)}
                     </Text>
                   ) : null}
                 </View>
@@ -353,7 +401,8 @@ export default function GroupScreen() {
                           member,
                           name: member.name,
                           email: member.email ?? "",
-                          drafts: (member.members ?? []).map(draftFromMember),
+                          kid: Boolean(member.is_kid),
+                          drafts: [],
                         }),
                     },
                     {
@@ -379,7 +428,8 @@ export default function GroupScreen() {
               </View>
               )}
             </View>
-          ))}
+            );
+          })}
         </Card>
 
         {notice ? (

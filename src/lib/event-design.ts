@@ -327,7 +327,7 @@ export const INVITATION_SECTIONS: { id: InvitationSectionId; label: string }[] =
   { id: "message", label: "Message to guests" },
   { id: "updates", label: "Updates from the host" },
   { id: "reply", label: "RSVP" },
-  { id: "guests", label: "Who's coming" },
+  { id: "guests", label: "Guest list" },
   { id: "wishlists", label: "Everyone's wishlists" },
   { id: "signup", label: "Sign-up sheet" },
   { id: "exchange", label: "Gift exchange" },

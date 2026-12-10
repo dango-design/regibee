@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Link } from "expo-router";
+import { Link, useLocalSearchParams } from "expo-router";
 import { useShareIntentContext } from "expo-share-intent";
 import { useRef, useState } from "react";
 import { View, type TextInputInstance } from "react-native";
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutofillFields } from "@/components/autofill-fields";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { SocialSignIn } from "@/components/social-sign-in";
 import { Button, Field, haptic, Text } from "@/components/ui";
 import { signIn, useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -19,7 +20,17 @@ export default function SignInScreen() {
   const insets = useSafeAreaInsets();
   const { hasShareIntent } = useShareIntentContext();
   const { startDemo } = useSession();
-  const [email, setEmail] = useState("");
+  // Filled in by the account offer on a guest page and by sign-up's "Check your email".
+  const params = useLocalSearchParams<{ email?: string }>();
+  const paramEmail = typeof params.email === "string" ? params.email : "";
+  const [email, setEmail] = useState(paramEmail);
+  // The screen stays mounted under the pages opened from it, so a new email
+  // arrives as a new param. It replaces what's typed when it changes.
+  const [lastParamEmail, setLastParamEmail] = useState(paramEmail);
+  if (paramEmail !== lastParamEmail) {
+    setLastParamEmail(paramEmail);
+    if (paramEmail) setEmail(paramEmail);
+  }
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +87,7 @@ export default function SignInScreen() {
       ) : null}
 
       <View style={{ gap: spacing.lg }}>
+        <SocialSignIn />
         <AutofillFields>
           <Field
             label="Email"

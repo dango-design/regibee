@@ -10,28 +10,15 @@ const diet = presetQuestion("diet", "diet"); // choose any, each person, with Ot
 const song: RsvpQuestion = { ...newQuestion("text", "song"), label: "Favorite song" }; // short answer, once
 const names = presetQuestion("plus_ones", "names");
 
+// Every person is their own guest. Ben brought Cy, and Maria and Luis are a
+// family, so each family shares its answer to a question asked once.
 const guests = [
-  { id: "a", name: "Ana", rsvp_status: "yes", party_size: 1, answers: { meal: ["Fish"], song: "Dancing Queen" } },
-  {
-    id: "b",
-    name: "Ben",
-    rsvp_status: "yes",
-    party_size: 2,
-    party: [{ name: "Cy" }],
-    answers: { meal: ["Chicken", "Fish"], diet: [["Vegan"], ["no shellfish"]], song: "dancing queen" },
-  },
-  {
-    id: "c",
-    name: "Maria & Luis Garcia",
-    rsvp_status: "maybe",
-    party_size: 2,
-    members: [
-      { id: "m1", name: "Maria", going: true },
-      { id: "m2", name: "Luis", going: true },
-    ],
-    answers: { meal: ["Vegetarian", ""] },
-  },
-  { id: "d", name: "Dee", rsvp_status: "no", party_size: 1, answers: { meal: ["Fish"] } },
+  { id: "a", name: "Ana", rsvp_status: "yes", answers: { meal: ["Fish"], song: "Dancing Queen" } },
+  { id: "b", name: "Ben", rsvp_status: "yes", household_id: "b", answers: { meal: ["Chicken"], diet: [["Vegan"]], song: "dancing queen" } },
+  { id: "cy", name: "Cy", rsvp_status: "yes", household_id: "b", answers: { meal: ["Fish"], diet: [["no shellfish"]], song: "dancing queen" } },
+  { id: "m", name: "Maria", rsvp_status: "maybe", household_id: "m", answers: { meal: ["Vegetarian"] } },
+  { id: "l", name: "Luis", rsvp_status: "maybe", household_id: "m", answers: { meal: [""] } },
+  { id: "d", name: "Dee", rsvp_status: "no", answers: { meal: ["Fish"] } },
 ];
 
 test("counts each choice and says who picked it, among guests going", () => {
@@ -40,7 +27,7 @@ test("counts each choice and says who picked it, among guests going", () => {
     mealResponses.groups.map((g) => [g.answer, g.people.map(responderName)]),
     [
       ["Chicken", ["Ben"]],
-      ["Fish", ["Ana", "Cy (Ben)"]],
+      ["Fish", ["Ana", "Cy"]],
       ["Vegetarian", []],
     ],
   );
@@ -51,10 +38,8 @@ test("counts each choice and says who picked it, among guests going", () => {
 
 test("counts maybes too when asked, and lists people without an answer", () => {
   const [mealResponses] = questionResponses([meal], guests, "yes_maybe");
-  assert.deepEqual(mealResponses.groups.find((g) => g.answer === "Vegetarian")?.people.map(responderName), [
-    "Maria (Maria & Luis Garcia)",
-  ]);
-  assert.deepEqual(mealResponses.unanswered.map(responderName), ["Luis (Maria & Luis Garcia)"]);
+  assert.deepEqual(mealResponses.groups.find((g) => g.answer === "Vegetarian")?.people.map(responderName), ["Maria"]);
+  assert.deepEqual(mealResponses.unanswered.map(responderName), ["Luis"]);
   assert.equal(answeredText(mealResponses), "4 of 5 people answered");
 });
 
@@ -66,7 +51,7 @@ test("puts guests' own answers after the choices", () => {
   assert.deepEqual(dietResponses.unanswered.map(responderName), ["Ana"]);
 });
 
-test("groups short answers that match except for case, and counts RSVPs for a question asked once", () => {
+test("groups short answers that match except for case, and counts a family once for a question asked once", () => {
   const [songResponses] = questionResponses([song], guests);
   assert.deepEqual(
     songResponses.groups.map((g) => [g.answer, g.people.length]),
@@ -83,23 +68,13 @@ test("leaves out the plus-ones' names question", () => {
   );
 });
 
-test("names plus-ones from the names question on an RSVP from before parties were saved", () => {
-  const old = [{ id: "e", name: "Eve", rsvp_status: "yes", party_size: 2, answers: { names: ["Finn"], meal: ["Fish", "Fish"] } }];
-  const [mealResponses] = questionResponses([names, meal], old);
-  assert.deepEqual(mealResponses.groups.find((g) => g.answer === "Fish")?.people.map(responderName), ["Eve", "Finn (Eve)"]);
-});
-
 test("lists each guest's answers to every question", () => {
   const rows = guestResponses([meal, diet, song], guests);
   assert.deepEqual(
     rows.map((r) => r.guestName),
-    ["Ana", "Ben"],
+    ["Ana", "Ben", "Cy"],
   );
-  assert.deepEqual(rows[1].cells.meal, [
-    { person: "Ben", value: "Chicken" },
-    { person: "Cy", value: "Fish" },
-  ]);
-  assert.deepEqual(rows[0].cells.meal, [{ person: null, value: "Fish" }]);
+  assert.deepEqual(rows[1].cells.meal, [{ person: null, value: "Chicken" }]);
   assert.deepEqual(rows[0].cells.diet, [{ person: null, value: "" }]);
   assert.equal(rows[0].missing, 1);
   assert.equal(rows[1].missing, 0);

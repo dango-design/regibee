@@ -33,11 +33,16 @@ export function accountPromptEmailHint(email: string | null | undefined): string
   return trimmed ? `Sign up or log in with ${trimmed} to see it there.` : null;
 }
 
-/** The sign-up page, coming back to `returnTo`, with the guest's email filled in. */
-export function accountSignupHref(returnTo: string, email?: string | null): string {
+/**
+ * The sign-up page, coming back to `returnTo`, with the guest's email and name
+ * filled in, so they only have to pick a password.
+ */
+export function accountSignupHref(returnTo: string, email?: string | null, name?: string | null): string {
   const params = new URLSearchParams({ redirect: returnTo });
   const trimmed = email?.trim();
   if (trimmed) params.set("email", trimmed);
+  const trimmedName = name?.trim();
+  if (trimmedName) params.set("name", trimmedName);
   return `/signup?${params.toString()}`;
 }
 

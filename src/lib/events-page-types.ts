@@ -7,7 +7,6 @@ import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
 import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
-import type { HouseholdMember } from "./households";
 import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
@@ -253,12 +252,9 @@ export interface GroupPageMember {
   email: string | null;
   email_hidden?: boolean;
   from_account?: boolean;
-  /**
-   * A family's people (src/lib/households.ts), each with their own email
-   * address when they have one (src/lib/family-emails.ts). Missing for
-   * someone on their own. Only the group's owner gets this page.
-   */
-  members?: HouseholdMember[];
+  /** Their family in the group (src/lib/households.ts), or null for someone on their own. */
+  household_id?: string | null;
+  is_kid?: boolean;
 }
 
 export interface GroupPageData {

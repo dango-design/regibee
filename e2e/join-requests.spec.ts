@@ -57,7 +57,8 @@ async function askToJoin(page: Page, slug: string, name: string, email: string, 
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   for (let n = 1; n < people; n++) await page.getByRole("button", { name: "Add a person" }).click();
-  if (people > 1) await expect(page.getByRole("textbox", { name: `Name of guest ${people}` })).toBeVisible();
+  // Each person they add is someone in their family, unnamed until they give a name.
+  if (people > 1) await expect(page.getByRole("textbox", { name: `Name of ${name}'s guest` }).first()).toBeVisible();
   await page.getByRole("button", { name: "Ask to join" }).last().click();
   await expect(page.getByRole("heading", { name: "Your request is with the host" })).toBeVisible();
 }
@@ -81,7 +82,10 @@ test("someone asks to join, the host approves, and they see the address", async 
     .eq("event_id", event.id)
     .eq("email", anaEmail)
     .single();
-  expect(request).toMatchObject({ rsvp_status: "requested", requested_status: "yes", party_size: 2 });
+  expect(request).toMatchObject({ rsvp_status: "requested", requested_status: "yes", party_size: 1 });
+  // The person she brings asks with her, as a guest in her family.
+  const { data: brought } = await db.from("event_guests").select("name, rsvp_status, household_id").eq("event_id", event.id).neq("id", request!.id);
+  expect(brought).toEqual([{ name: "Ana's guest", rsvp_status: "requested", household_id: request!.id }]);
   // Their own link still hides the address until they're in.
   await expect(page.getByText(ADDRESS)).toHaveCount(0);
 
@@ -95,15 +99,16 @@ test("someone asks to join, the host approves, and they see the address", async 
   const approve = hostPage.getByRole("button", { name: "Approve Ana" });
   await waitForReact(approve);
   await approve.click();
+  // Approving lets in everyone the request was for.
   await expect
-    .poll(async () => (await db.from("event_guests").select("rsvp_status").eq("id", request!.id).single()).data?.rsvp_status)
-    .toBe("yes");
+    .poll(async () => (await db.from("event_guests").select("rsvp_status").eq("event_id", event.id)).data?.map((g) => g.rsvp_status))
+    .toEqual(["yes", "yes"]);
   await hostPage.context().close();
   const welcome = await waitForEmail(anaEmail, `You're in: ${event.title}`);
   expect(welcome.html).toContain(ADDRESS);
 
   await page.goto(`/e/${event.slug}?g=${request!.token}`);
-  await expect(page.getByRole("heading", { name: "You're going (2 people)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
   await expect(page.getByText(ADDRESS)).toBeVisible();
 });
 

@@ -8,15 +8,12 @@
 import { designCardUrl, getEventSends, senderName, sendContextFor } from "@/lib/event-sends-server";
 import { eventEmailDetails } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
-import { familyProgress, membersForHost, membersWithEmails } from "@/lib/family-emails";
-import { isPartyMemberId, partyWithEmails, storedParty } from "@/lib/rsvp-party";
-import { isHousehold } from "@/lib/households";
-import { getFamilyEmailRows, getGroupEmailRows, rowsByGroupMember, rowsByGuest } from "@/lib/family-emails-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
 import type { EventDetails } from "@/lib/events";
-import { loadInvitationComments } from "@/lib/event-comments-server";
+import { loadGuestComments, loadInvitationComments } from "@/lib/event-comments-server";
+import { guestMessages } from "@/lib/guest-messages";
 import {
   eventTypeLabel,
   exchangeStatus,
@@ -213,7 +210,7 @@ async function buildEventPage(
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, familyRows] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -232,8 +229,8 @@ async function buildEventPage(
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),
       getEventRequests(event.id),
-      // Each family person's own address, for hosts only (src/lib/family-emails.ts).
-      getFamilyEmailRows(event.id).then(rowsByGuest),
+      // Each guest's comments, for the message on their row of the guest list.
+      loadGuestComments(event.id),
     ]);
   const allGuests = withTagIds(untaggedGuests, guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
@@ -247,6 +244,8 @@ async function buildEventPage(
     // be shown (src/lib/guest-follow-rules.ts).
     guestFollowsFor(viewer.id, allGuests, "host"),
   ]);
+  // The message each guest left with their RSVP, or else their newest comment.
+  const messagesByGuest = guestMessages(allGuests, guestComments);
   const guestAccounts = new Set(allGuests.map((g) => g.profile_id).filter(Boolean));
   // Worked out before the guests are trimmed for the host, since it needs the pairs.
   const status = exchange ? exchangeStatus(allGuests, exchange) : null;
@@ -298,17 +297,13 @@ async function buildEventPage(
     replyToEmail: viewer.email,
     // The host never sees who drew whom, or the wishlists and addresses guests
     // were told only their Secret Santa sees.
+    // Each person is a guest; household_id says who's a family (src/lib/households.ts).
     guests: allGuests.map((g) => {
-      // A family's people with their own address, and the row as far as any
-      // of its addresses got (src/lib/family-emails.ts).
-      const rows = familyRows.get(g.id) ?? [];
-      const host = familyProgress(showEmailTo(guestForHost(g), viewer.id, mutualIds), rows);
+      const host = showEmailTo(guestForHost(g), viewer.id, mutualIds);
       return {
         ...(canEdit ? host : guestForViewer(host)),
-        ...(rows.length > 0 && { members: membersForHost(g.members, rows, event) }),
-        // The people the guest brings, with the addresses the guest gave them (src/lib/rsvp-party.ts).
-        ...(rows.some((row) => isPartyMemberId(row.member_id)) && { party: partyWithEmails(storedParty(g.party), rows) }),
         follow: follows.get(g.id) ?? null,
+        message: messagesByGuest.get(g.id) ?? null,
         // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
         email_stopped: emailStopped(g, event),
       };
@@ -510,11 +505,10 @@ export async function loadGroupPageForSupport(
 /** A group's page for its owner, once the caller has checked access. */
 async function buildGroupPage(group: { id: string; name: string }, ownerId: string): Promise<GroupPageData> {
   const viewer = { id: ownerId };
-  const [members, groupEvents, sharedLists, familyRows] = await Promise.all([
+  const [members, groupEvents, sharedLists] = await Promise.all([
     getGroupMembers(group.id),
     listGroupEvents(group.id),
     listGroupRegistries(group.id),
-    getGroupEmailRows(group.id).then(rowsByGroupMember),
   ]);
   const mutualIds = await mutualFollowIds(
     viewer.id,
@@ -525,13 +519,12 @@ async function buildGroupPage(group: { id: string; name: string }, ownerId: stri
   const hosted = await Promise.all(groupEvents.map((e) => getEventForManager(e.id, viewer.id)));
   return {
     group: { id: group.id, name: group.name },
-    members: members.map((m) => {
-      const shown = showEmailTo({ id: m.id, name: m.name, email: m.email, profile_id: m.profile_id }, viewer.id, mutualIds);
-      // A family's people, with each one's own address: only the group's
-      // owner (and the support team) gets this page.
-      const people = membersWithEmails(m.members, familyRows.get(m.id) ?? []);
-      return isHousehold(people) ? { ...shown, members: people } : shown;
-    }),
+    // Each person, with their family (src/lib/households.ts).
+    members: members.map((m) => ({
+      ...showEmailTo({ id: m.id, name: m.name, email: m.email, profile_id: m.profile_id }, viewer.id, mutualIds),
+      household_id: m.household_id ?? null,
+      ...(m.is_kid ? { is_kid: true } : {}),
+    })),
     events: groupEvents.filter((_, index) => hosted[index] !== null),
     sharedLists,
   };

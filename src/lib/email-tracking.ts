@@ -7,10 +7,11 @@
 //
 // - Delivered and bounced come from Resend's webhook. Each invitation carries
 //   two Resend tags, the kind and the guest's id, and Resend sends them back
-//   with each event. A copy to a family person's own address also names its
-//   row in event_guest_emails (src/lib/family-emails.ts). Other guest emails
-//   carry the kind "guest" and the event's id, and the webhook finds the
-//   guest, or the family person, by the address it went to.
+//   with each event. Copies to a family person's own address, sent before
+//   2026-12-08, also name a copy_id: that person's row took the copy's id
+//   when the family was split (src/lib/household-split.ts). Other guest
+//   emails carry the kind "guest" and the event's id, and the webhook finds
+//   the guest by the address it went to.
 //   src/app/api/webhooks/resend/route.ts reads them.
 // - Opened comes from a 1x1 image at the end of the email, and from
 //   Resend's own open tracking when it's on, through the same webhook. Loading it calls
@@ -34,15 +35,13 @@ export function isGuestId(value: unknown): value is string {
 
 /**
  * The Resend tags for a guest's invitation. Tag values allow letters, digits,
- * _ and -. A copy to a family person's own address also names its row in
- * event_guest_emails (src/lib/family-emails.ts). An email from a send names
- * the send (event_sends, src/lib/event-sends.ts), so its history counts it.
+ * _ and -. An email from a send names the send (event_sends,
+ * src/lib/event-sends.ts), so its history counts it.
  */
-export function invitationTags(guestId: string, copyId?: string, sendId?: string): { name: string; value: string }[] {
+export function invitationTags(guestId: string, sendId?: string): { name: string; value: string }[] {
   return [
     { name: "kind", value: INVITATION_KIND },
     { name: "guest_id", value: guestId },
-    ...(copyId ? [{ name: "copy_id", value: copyId }] : []),
     ...(sendId ? [{ name: "send_id", value: sendId }] : []),
   ];
 }
@@ -56,9 +55,8 @@ export function guestEmailTags(eventId: string): { name: string; value: string }
 }
 
 /**
- * The address of the image that records an open. It names the guest's id, or
- * for a copy to a family person's own address, the copy's id, and the send
- * the email came from, when it came from one.
+ * The address of the image that records an open. It names the guest's id,
+ * and the send the email came from, when it came from one.
  */
 export function openPixelUrl(siteUrl: string, guestId: string, sendId?: string): string {
   return `${siteUrl.replace(/\/+$/, "")}/api/email/open/${guestId}.gif${sendId ? `?s=${sendId}` : ""}`;
@@ -70,7 +68,7 @@ export function sendIdFromPixel(url: string): string | null {
   return isGuestId(value) ? value.toLowerCase() : null;
 }
 
-/** The guest's or copy's id in the image's file name, "<id>.gif", or null. */
+/** The guest's id in the image's file name, "<id>.gif", or null. */
 export function guestIdFromPixel(file: string): string | null {
   const id = file.replace(/\.gif$/i, "");
   return isGuestId(id) ? id.toLowerCase() : null;
@@ -98,7 +96,10 @@ export type DeliveryChange = {
   | {
       kind: "invitation";
       guestId: string;
-      /** For a copy to a family person's own address: its row in event_guest_emails. */
+      /**
+       * On a copy to a family person's own address sent before 2026-12-08:
+       * the copy's id, which that person's guest row now has.
+       */
       copyId?: string;
       /** The send it came from (event_sends), when it came from one. */
       sendId?: string;

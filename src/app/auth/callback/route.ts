@@ -3,6 +3,9 @@ import { createClient } from "@/utils/supabase/server";
 import { track } from "@/lib/analytics-server";
 import { sendWelcomeEmail } from "@/lib/email";
 import { EMAIL_CHANGED_PATH } from "@/lib/account-email";
+import { safeAppPath } from "@/lib/in-app";
+import { isNewAccount } from "@/lib/sign-in-providers";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 
 // A sign-up email's link is used within seconds of confirming the address.
 // Anything older is a sign-in that came through here for another reason.
@@ -12,7 +15,10 @@ export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const type = searchParams.get("type");
-  const next = searchParams.get("next") || "/dashboard";
+  // Only a path on this site. safeAppPath gives "/" for anything else, such
+  // as "//other.site" or "@other.site", which would leave the site.
+  const nextParam = searchParams.get("next");
+  const next = nextParam ? safeAppPath(nextParam) : "/dashboard";
 
   // The link that confirms an account's new email address
   // (src/lib/account-email.ts). Supabase changed the address before it sent
@@ -42,10 +48,27 @@ export async function GET(request: Request) {
         const userId = data.user.id;
         after(() => sendWelcomeEmail(userId));
       }
+      if (data.user && (await needsName(data.user))) {
+        return NextResponse.redirect(`${origin}${NAME_STEP_PATH}?next=${encodeURIComponent(next)}`);
+      }
       return NextResponse.redirect(`${origin}${next}`);
     }
   }
 
   // If code exchange fails, redirect to login with error
   return NextResponse.redirect(`${origin}/login`);
+}
+
+const NAME_STEP_PATH = "/dashboard/name";
+
+// A new account made with Google or Apple. Google always sends a name, and the
+// handle_new_user trigger saves it on the profile. Apple sends one only to the
+// phone app, and only the first time, so an account made with Apple on the
+// website has none: it gets asked for one before it goes on.
+async function needsName(user: { id: string; created_at?: string; app_metadata?: { provider?: string } }) {
+  const provider = user.app_metadata?.provider;
+  if (provider !== "google" && provider !== "apple") return false;
+  if (!isNewAccount(user.created_at)) return false;
+  const { data } = await supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
+  return !data?.full_name?.trim();
 }

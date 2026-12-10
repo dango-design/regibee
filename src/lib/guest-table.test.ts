@@ -44,22 +44,24 @@ test("last sent names the latest thing a guest got, with its date", () => {
   assert.equal(lastSent(guest({ name: "A", added_by_guest: true, rsvp_status: "yes" })).label, "From the event link");
 });
 
-test("the email column follows how far a guest who hasn't replied got, and says Replied after", () => {
+test("the email column follows how far a guest who hasn't replied got, and only the email after", () => {
   assert.equal(guestProgress(guest({ name: "A" }), SEEN_LABELS, "Email stopped"), null);
   assert.deepEqual(guestProgress(guest({ name: "A", invited_at: nov24, first_opened_at: nov24 }), SEEN_LABELS, "Email stopped"), {
+    state: "opened",
     label: "Viewed invite",
     tone: "strong",
-    at: null,
   });
   assert.equal(
     guestProgress(guest({ name: "A", invited_at: nov24, email_bounced_at: nov24, email_stopped: true }), SEEN_LABELS, "Email stopped")?.label,
     "Email stopped",
   );
-  assert.deepEqual(guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, responded_at: dec5 }), SEEN_LABELS, "Email stopped"), {
-    label: "Replied",
-    tone: "done",
-    at: dec5,
-  });
+  // Answering isn't an email reply: the column says how the email went, and nothing more.
+  assert.equal(guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, responded_at: dec5, first_opened_at: dec5 }), SEEN_LABELS, "x"), null);
+  assert.equal(
+    guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, email_delivered_at: nov24, email_opened_at: dec5 }), SEEN_LABELS, "x")?.label,
+    "Opened email",
+  );
+  assert.equal(guestProgress(guest({ name: "A", rsvp_status: "no", invited_at: nov24, email_bounced_at: nov24 }), SEEN_LABELS, "x")?.tone, "error");
   assert.equal(guestProgress(guest({ name: "A", rsvp_status: "yes", added_by_guest: true, responded_at: dec5 }), SEEN_LABELS, "x"), null);
 });
 
@@ -82,7 +84,7 @@ test("sorting by a column keeps ties in the list's order, and a third click goes
 });
 
 test("the people column counts who's coming, and how many of a family", () => {
-  assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, true), "4 · 2 kids");
+  assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, true), "4 · 2 children");
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, false), "4");
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 2 }), 3, true), "2 of 3");
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "no" }), 3, true), "—");

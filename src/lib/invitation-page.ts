@@ -8,8 +8,7 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
-import { partyWithEmails, storedParty } from "./rsvp-party";
-import { getPartyEmailRows } from "@/lib/family-emails-server";
+import { splitEventFamilies } from "@/lib/household-split-server";
 import { eventDesign, giftListsColor } from "@/lib/event-design";
 import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
@@ -30,7 +29,7 @@ import {
 } from "@/lib/events-server";
 import { hidesAddressUntilSignup, signupRowsForGuest, withAddressFor } from "@/lib/signups";
 import { storedAnswers, storedQuestions } from "@/lib/rsvp-questions";
-import { householdLimit, isHousehold, storedMembers } from "@/lib/households";
+import { familyLimit } from "@/lib/households";
 import {
   eventHasPassed,
   exchangeKind,
@@ -60,6 +59,7 @@ import { guestFollowsFor } from "@/lib/guest-follows";
 import type {
   InvitationEvent,
   InvitationPageData,
+  RsvpPerson,
   InvitationRegistry,
   RsvpWishlistData,
 } from "@/lib/invitation-page-types";
@@ -101,6 +101,7 @@ type InvitationGuest = Pick<
   EventGuest,
   | "id"
   | "name"
+  | "unnamed"
   | "email"
   | "profile_id"
   | "requested_email"
@@ -109,7 +110,8 @@ type InvitationGuest = Pick<
   | "party_size"
   | "max_party_size"
   | "kids_count"
-  | "members"
+  | "household_id"
+  | "is_kid"
   | "rsvp_note"
   | "token"
   | "in_exchange"
@@ -118,13 +120,46 @@ type InvitationGuest = Pick<
   | "shipping_address"
   | "giftee_id"
   | "answers"
-  | "party"
   | "invited_at"
   | "save_the_date_at"
   | "responded_at"
   | "created_at"
   | "last_opened_at"
 >;
+
+/**
+ * Everyone else in a guest's family, for their RSVP form. Only the people
+ * the family added themselves come with an address: the one the family gave
+ * them. Requests that the host declined aren't on it.
+ */
+async function familyOnForm(eventId: string, guest: Pick<EventGuest, "id" | "household_id">): Promise<RsvpPerson[]> {
+  const { data } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, name, unnamed, is_kid, rsvp_status, answers, added_by_guest, email, in_exchange, wishlist_url, gift_ideas, shipping_address")
+    .eq("event_id", eventId)
+    .eq("household_id", guest.household_id!)
+    .neq("id", guest.id)
+    .neq("rsvp_status", "declined")
+    // In the host's order for the family (inFamilyOrder in src/lib/households.ts).
+    .order("household_position", { ascending: true, nullsFirst: false })
+    .order("created_at");
+  return ((data || []) as (Pick<
+    EventGuest,
+    "id" | "name" | "unnamed" | "is_kid" | "rsvp_status" | "answers" | "added_by_guest" | "email" | "in_exchange" | "wishlist_url" | "gift_ideas" | "shipping_address"
+  >)[]).map((p) => ({
+    id: p.id,
+    name: p.name,
+    ...(p.unnamed ? { unnamed: true } : {}),
+    ...(p.is_kid ? { kid: true } : {}),
+    status: p.rsvp_status,
+    answers: storedAnswers(p.answers),
+    ...(p.added_by_guest ? { addedByFamily: true, email: p.email } : {}),
+    inExchange: p.in_exchange,
+    wishlistUrl: p.wishlist_url,
+    giftIdeas: p.gift_ideas,
+    shippingAddress: p.shipping_address,
+  }));
+}
 
 /**
  * The invitation for the event with this slug, as the viewer sees it. `token`
@@ -134,13 +169,15 @@ type InvitationGuest = Pick<
 export async function loadInvitationPage(slug: string, token: string | null): Promise<InvitationPageData | null> {
   const [event, viewer] = await Promise.all([getEventBySlug(slug), getViewer()]);
   if (!event) return null;
+  // A family saved the old way becomes a guest per person first (src/lib/household-split.ts).
+  if (token) await splitEventFamilies(event.id);
 
   const guestRead: Promise<InvitationGuest | null> = token
     ? Promise.resolve(
         supabaseAdmin
           .from("event_guests")
           .select(
-            "id, name, email, profile_id, requested_email, rsvp_status, requested_status, party_size, max_party_size, kids_count, members, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, party, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
+            "id, name, unnamed, email, profile_id, requested_email, rsvp_status, requested_status, party_size, max_party_size, kids_count, household_id, is_kid, rsvp_note, token, in_exchange, wishlist_url, gift_ideas, shipping_address, giftee_id, answers, invited_at, save_the_date_at, responded_at, created_at, last_opened_at",
           )
           .eq("event_id", event.id)
           .eq("token", token)
@@ -165,7 +202,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
-  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, partyEmails, hostedBy] = await Promise.all([
+  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, familyPeople, hostedBy] = await Promise.all([
     getEventRegistries(event.id, { withItems: true, managedByViewer, viewerId: viewer?.id }),
     getGiftExchange(event.id),
     getSignupSheet(event.id),
@@ -173,11 +210,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     getInvitationUpdates(event.id),
     guestRead,
     hostCheck,
-    // The addresses the guest gave the people they bring, back on their own
-    // form so they can change them (src/lib/rsvp-party.ts).
-    guestRead.then((g) =>
-      g && !isRequest(g.rsvp_status) && storedParty(g.party).length > 0 ? getPartyEmailRows(event.id, g.id) : [],
-    ),
+    // Everyone else in the guest's family, who they can answer for (src/lib/family-rsvp.ts).
+    guestRead.then((g) => (g?.household_id ? familyOnForm(event.id, g) : [])),
     // The "Hosted by" line's links to hosts' profiles (src/lib/shown-hosts.ts).
     getHostedByPeople(event),
   ]);
@@ -185,10 +219,12 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   // until a host approves them: they see their request and nothing a guest
   // sees. `guest` is the guest on the link only when they're in.
   const request = linkGuest && isRequest(linkGuest.rsvp_status) ? linkGuest : null;
-  // A family's people, for the guest on its own link (src/lib/households.ts).
-  const linkMembers = storedMembers(linkGuest?.members);
-  const household = !request && isHousehold(linkMembers) ? linkMembers : [];
   const guest = request ? null : linkGuest;
+  // The family's limit, and what older app builds read: a family as one RSVP.
+  const familySize = 1 + familyPeople.length;
+  const isComing = (status: string) => ["yes", "maybe", "waitlist"].includes(status);
+  const linkComing = Boolean(linkGuest && isComing(linkGuest.rsvp_status));
+  const familyComing = familyPeople.filter((p) => isComing(p.status));
   const viewerIsIn = isIn({ isHost: viewerIsHost, guestStatus: linkGuest?.rsvp_status ?? null });
   // A change to the date, time or place shows only on the link of a guest
   // who answered before it, and an update the guest saw on an earlier visit
@@ -467,27 +503,41 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     rsvp: {
       guest: linkGuest
         ? {
+            id: linkGuest.id,
             name: linkGuest.name,
+            ...(linkGuest.unnamed ? { unnamed: true } : {}),
             email: linkGuest.email,
             ...(linkGuest.profile_id ? { emailFromAccount: true } : {}),
             requestedEmail: linkGuest.requested_email ?? null,
             status: linkGuest.rsvp_status,
             // A request shows the answer it asked with.
             ...(request ? { requestedStatus: linkGuest.requested_status === "maybe" ? "maybe" : "yes" } : {}),
-            partySize: linkGuest.party_size,
-            kidsCount: linkGuest.kids_count,
             note: linkGuest.rsvp_note,
             inExchange: linkGuest.in_exchange,
             wishlistUrl: linkGuest.wishlist_url,
             giftIdeas: linkGuest.gift_ideas,
             shippingAddress: linkGuest.shipping_address,
             answers: storedAnswers(linkGuest.answers),
-            ...(Array.isArray(linkGuest.party) ? { party: partyWithEmails(storedParty(linkGuest.party), partyEmails) } : {}),
-            // Only a guest with their own address can give the people they
-            // bring one: those get copies of the guest's emails.
+            ...(linkGuest.is_kid ? { kid: true } : {}),
+            family: request ? [] : familyPeople,
+            // What older app builds read: the family as one RSVP.
+            partySize: Math.max(Number(linkComing) + familyComing.length, 1),
+            kidsCount: Number(linkComing && Boolean(linkGuest.is_kid)) + familyComing.filter((p) => p.kid).length,
+            ...(familySize >= 2 && !request
+              ? {
+                  members: [
+                    { id: linkGuest.id, name: linkGuest.name, ...(linkGuest.is_kid ? { kid: true } : {}), going: linkComing },
+                    ...familyPeople.map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      ...(p.kid ? { kid: true } : {}),
+                      ...(p.status !== "pending" ? { going: ["yes", "maybe", "waitlist"].includes(p.status) } : {}),
+                    })),
+                  ],
+                }
+              : {}),
+            party: [],
             hasEmail: Boolean(linkGuest.email),
-            // A family picks who's coming (src/lib/households.ts).
-            ...(household.length > 0 ? { members: household } : {}),
           }
         : null,
       waitingForInvitation: Boolean(guest) && waitingForInvitation(guest!),
@@ -497,10 +547,9 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       // Not for someone asking to join, who posts once a host lets them in.
       publicMessage:
         Boolean(event.allow_comments) && !event.cancelled_at && !request && (Boolean(guest) || joinMode(event) !== "ask"),
-      // The guest's own limit, when the host gave them one, or room for a
-      // family's people. Older app builds read only this, so a family can
-      // still RSVP for all of them there.
-      maxPartySize: householdLimit(event.max_party_size, linkGuest?.max_party_size, household.length),
+      // How many people the guest's family can grow to (src/lib/households.ts).
+      // Older app builds read it as how many one RSVP can count.
+      maxPartySize: familyLimit(event.max_party_size, linkGuest?.max_party_size, familySize),
       askKids: event.ask_kids,
       exchange: exchange
         ? {

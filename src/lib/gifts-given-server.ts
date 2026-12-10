@@ -6,21 +6,18 @@ import {
   isGiftGivenBy,
   sameEmail,
   sortGivenLists,
+  type GiftsGivenData,
   type GivenGift,
   type GivenList,
   type GivenPurchaseRow,
 } from "@/lib/gifts-given";
 
+export type { GiftsGivenData };
+
 // Saved → Given (src/lib/gifts-given.ts). Gifts have no account id, so this
 // reads with the service-role client and keeps only the rows given with the
 // viewer's confirmed email, or group gifts their account started or chipped
 // in to while signed in.
-
-export interface GiftsGivenData {
-  /** The confirmed email gifts are matched by, or null before it's confirmed. */
-  email: string | null;
-  lists: GivenList[];
-}
 
 interface PurchaseRow extends GivenPurchaseRow {
   quantity: number;

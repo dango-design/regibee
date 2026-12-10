@@ -10,12 +10,19 @@
 // in src/lib/web.ts), and otherwise in the web view (src/app/web.tsx). That
 // holds signed out too: Android App Links reach a signed-out app, and the
 // native guest screens work without an account.
+//
+// regibee://auth-callback is where Google and Apple sign-in come back to
+// (src/lib/social-sign-in.ts). The browser sheet hands the link to the
+// sign-in screen, which reads the session from it. On Android the link also
+// reaches here, and it isn't a screen, so it goes to the start, which shows
+// sign-in or Home.
 
 import { nativePath, sitePathFromLink } from "@/lib/web";
 
 export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
   try {
     if (path.includes("dataUrl=")) return "/share";
+    if (/^(regibee:\/\/\/?)?\/?auth-callback\b/i.test(path)) return "/";
     const sitePath = sitePathFromLink(path);
     const native = sitePath ? nativePath(sitePath) : null;
     if (native) return native;

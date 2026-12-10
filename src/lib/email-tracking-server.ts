@@ -4,29 +4,23 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { type DeliveryChange, isForCurrentAddress } from "@/lib/email-tracking";
 
-/** The two tables an address is tracked in: a guest's own, or a family person's (src/lib/family-emails.ts). */
-type Table = "event_guests" | "event_guest_emails";
-
 /**
  * Sets the first time the email app loaded the image in an invitation. The
- * id is the guest's, or a copy's to a family person's own address. Later
- * loads change nothing. An unknown id changes nothing too.
+ * id is the guest's. A copy sent to a family person's own address before
+ * 2026-12-08 named the copy, and the person's row took that id when the
+ * family was split (src/lib/household-split.ts). Later loads change
+ * nothing. An unknown id changes nothing too.
  */
-export async function recordEmailOpen(id: string, at = new Date().toISOString(), table?: Table): Promise<void> {
-  for (const t of table ? [table] : (["event_guests", "event_guest_emails"] as const)) {
-    const { data, error } = await supabaseAdmin
-      .from(t)
-      .update({ email_opened_at: at })
-      .eq("id", id)
-      .is("email_opened_at", null)
-      .select("id");
-    if (error) console.error("[email] Failed to record an invitation email open:", error.message);
-    if (data && data.length > 0) return;
-  }
+export async function recordEmailOpen(id: string, at = new Date().toISOString()): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("event_guests")
+    .update({ email_opened_at: at })
+    .eq("id", id)
+    .is("email_opened_at", null);
+  if (error) console.error("[email] Failed to record an invitation email open:", error.message);
 }
 
 type TrackedAddress = {
-  table: Table;
   id: string;
   email: string | null;
   email_bounces: number | null;
@@ -35,41 +29,42 @@ type TrackedAddress = {
 
 const TRACKED = "id, email, email_bounces, email_last_bounce_id";
 
-/**
- * The addresses an event is about: the invitation's guest or copy, or every
- * guest and family person on the event with the address.
- */
+/** The guest an invitation's tags name, or every guest on the event with the address. */
 async function addressesFor(change: DeliveryChange): Promise<TrackedAddress[]> {
   if (change.kind === "invitation") {
-    const table: Table = change.copyId ? "event_guest_emails" : "event_guests";
-    let query = supabaseAdmin.from(table).select(TRACKED);
-    query = change.copyId ? query.eq("id", change.copyId).eq("guest_id", change.guestId) : query.eq("id", change.guestId);
-    const { data, error } = await query.maybeSingle();
+    const { data, error } = await supabaseAdmin
+      .from("event_guests")
+      .select(TRACKED)
+      .eq("id", invitationGuestId(change))
+      .maybeSingle();
     if (error) {
       console.error("[email] Failed to read a guest for a delivery event:", error.message);
       return [];
     }
     if (!data) return [];
-    const found = { table, ...(data as Omit<TrackedAddress, "table">) };
+    const found = data as TrackedAddress;
     return isForCurrentAddress(change, found.email, process.env.RESEND_TEST_RECIPIENT) ? [found] : [];
   }
-  // Addresses are saved in lower case (addGuests in src/lib/actions/events.ts,
-  // and event_guest_emails checks it).
-  const results = await Promise.all(
-    (["event_guests", "event_guest_emails"] as const).map(async (table) => {
-      const { data, error } = await supabaseAdmin
-        .from(table)
-        .select(TRACKED)
-        .eq("event_id", change.eventId)
-        .in("email", change.to);
-      if (error) {
-        console.error("[email] Failed to read guests for a delivery event:", error.message);
-        return [];
-      }
-      return ((data || []) as Omit<TrackedAddress, "table">[]).map((row) => ({ table, ...row }));
-    }),
-  );
-  return results.flat();
+  // Addresses are saved in lower case (addGuests in src/lib/actions/events.ts).
+  const { data, error } = await supabaseAdmin
+    .from("event_guests")
+    .select(TRACKED)
+    .eq("event_id", change.eventId)
+    .in("email", change.to);
+  if (error) {
+    console.error("[email] Failed to read guests for a delivery event:", error.message);
+    return [];
+  }
+  return (data || []) as TrackedAddress[];
+}
+
+/**
+ * The guest an invitation was for. A copy to a family person's address sent
+ * before 2026-12-08 also names the copy, and that person's row took the
+ * copy's id when the family was split.
+ */
+function invitationGuestId(change: Extract<DeliveryChange, { kind: "invitation" }>): string {
+  return change.copyId ?? change.guestId;
 }
 
 /**
@@ -77,18 +72,16 @@ async function addressesFor(change: DeliveryChange): Promise<TrackedAddress[]> {
  * clears the bounce and sets the bounces in a row back to 0. A bounce adds
  * one, once per email. Only an invitation's delivery shows as "Delivered",
  * since the guest list follows the invitation. An event for an address the
- * guest no longer has is skipped. A family person's own address is tracked
- * the same way, in its own row.
+ * guest no longer has is skipped.
  */
 export async function recordDelivery(change: DeliveryChange): Promise<void> {
   const addresses = await addressesFor(change);
-  // The send's history counts the guest once, whichever of their addresses it was.
   if (change.kind === "invitation" && change.sendId && addresses.length > 0) {
-    await recordSendDelivery(change.sendId, change.guestId, change.status, change.at);
+    await recordSendDelivery(change.sendId, invitationGuestId(change), change.status, change.at);
   }
   for (const address of addresses) {
     if (change.status === "opened") {
-      await recordEmailOpen(address.id, change.at, address.table);
+      await recordEmailOpen(address.id, change.at);
       continue;
     }
 
@@ -110,7 +103,7 @@ export async function recordDelivery(change: DeliveryChange): Promise<void> {
       };
     }
 
-    let query = supabaseAdmin.from(address.table).update(update).eq("id", address.id);
+    let query = supabaseAdmin.from("event_guests").update(update).eq("id", address.id);
     // If another event changed the count since it was read, this one leaves it alone.
     if ("email_bounces" in update && change.status === "bounced") query = query.eq("email_bounces", address.email_bounces ?? 0);
     const { error } = await query;

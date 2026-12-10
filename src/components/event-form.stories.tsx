@@ -500,7 +500,7 @@ export const EditingOnPhone: Story = {
 /**
  * The Gifts and Gift exchange sections filled in. The event links the host's
  * own registry and one they added by pasting its link, which shows whose it
- * is. Guests also say how many kids are coming.
+ * is. Guests also say how many children are coming.
  */
 export const EditingWithGiftsAndExchange: Story = {
   parameters: editPage,

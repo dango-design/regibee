@@ -1,22 +1,21 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Eye, Mail, Pencil, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Lock, Mail, MessageCircle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GuestTagChip } from "@/components/guest-tags";
 import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
 import { RSVP_LABELS, type EventGuest } from "@/lib/events";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
-import { goingMembers, isHousehold, membersLine, storedMembers } from "@/lib/households";
-import { hostMembers, moreEmailsLabel } from "@/lib/family-emails";
+import { familiesTogether, familyOf, householdKey, householdName } from "@/lib/households";
 import { emailLabel } from "@/lib/guest-emails";
 import { formatPhone } from "@/lib/text-invites";
 import { initialsFor } from "@/lib/initials";
-import { partyEmailCount, partyEmailsLine, partyLine, partyNames, storedParty } from "@/lib/rsvp-party";
 import { guestPartyLimitNote } from "@/lib/events";
 import { answerLines, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
 import { tagsOf, type GuestTag } from "@/lib/guest-tags";
+import { MESSAGE_SOURCE_LABELS, messageOf } from "@/lib/guest-messages";
 import { STOPPED_LABEL, bounceNote } from "@/lib/email-bounces";
 import { EMAIL_OPEN_HINT, SEEN_LABELS, guestTimeline } from "@/lib/guest-opens";
 import { sendKindLabel, type EventSendSummary, type SendKind } from "@/lib/event-sends";
@@ -24,7 +23,6 @@ import {
   SEND_CELL_LABELS,
   guestProgress,
   lastSent,
-  peopleText,
   sendCell,
   type ProgressTone,
   type SendCell,
@@ -53,6 +51,26 @@ function progressTitle(guest: EventGuest): string | undefined {
   return steps.length > 0 ? steps.join("\n") : undefined;
 }
 
+/**
+ * The message a guest left with their RSVP, or else their newest comment
+ * (src/lib/guest-messages.ts), with a lock when only the hosts see it.
+ */
+function GuestMessageCell({ guest }: { guest: EventGuest }) {
+  const message = messageOf(guest);
+  if (!message) return null;
+  const label = MESSAGE_SOURCE_LABELS[message.from];
+  const Icon = message.from === "note" ? Lock : MessageCircle;
+  return (
+    <span className="flex items-start gap-1.5">
+      <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-fg-quaternary" />
+      <span className="sr-only">{label}:</span>
+      <span className="line-clamp-2 whitespace-pre-line" title={`${message.text}\n\n${label}`}>
+        “{message.text}”
+      </span>
+    </span>
+  );
+}
+
 // The further a guest got, the stronger the dot. A bounce stands out.
 const TONE_DOTS: Record<ProgressTone, string> = {
   strong: "bg-brand-solid",
@@ -60,7 +78,6 @@ const TONE_DOTS: Record<ProgressTone, string> = {
   light: "bg-utility-brand-200",
   outline: "ring-1 ring-inset ring-fg-quaternary",
   error: "bg-error-solid",
-  done: "bg-mint-500",
 };
 
 const CELL_DOTS: Record<Exclude<SendCell, null>, string> = {
@@ -126,7 +143,10 @@ const CELL = "px-3 py-2.5 align-middle max-md:block max-md:p-0 max-md:empty:hidd
 const LABELLED = "max-md:before:mr-1.5 max-md:before:font-medium max-md:before:text-tertiary max-md:before:content-[attr(data-label)]";
 
 export interface GuestTableProps {
+  /** The guests to show, filtered and sorted. */
   guests: EventGuest[];
+  /** Every guest on the event, for naming each family. Defaults to `guests`. */
+  everyone?: EventGuest[];
   view: GuestTableView;
   sort: Sort | null;
   onSort: (key: SortKey) => void;
@@ -152,12 +172,15 @@ export interface GuestTableProps {
 }
 
 /**
- * The host's guest list as a table: one row per invitation, a family's people
- * under it when opened. Its Emails view swaps the answer columns for one per
- * email the host sent (src/lib/guest-table.ts).
+ * The host's guest list as a table: one row per person. A family's people
+ * sit together under a line with the family's name (src/lib/households.ts),
+ * unless a column sorts them; then each says which family they're in. Its
+ * Emails view swaps the answer columns for one per email the host sent
+ * (src/lib/guest-table.ts).
  */
 export function GuestTable({
-  guests,
+  guests: shown,
+  everyone,
   view,
   sort,
   onSort,
@@ -177,21 +200,18 @@ export function GuestTable({
   selected,
   onSelect,
 }: GuestTableProps) {
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  const all = everyone ?? shown;
+  // A family's people together, at the place its first person has, unless a column sorts them.
+  const guests = sort ? shown : familiesTogether(shown);
+  const familyOfGuest = (guest: EventGuest) => (guest.household_id ? familyOf(guest, all) : [guest]);
   const answers = view === "answers";
   // Only the columns some guest has something in.
   const showSignups = answers && Boolean(signups) && guests.some((g) => (signups?.[g.id] ?? []).length > 0);
   const showExchange = answers && hasExchange;
   const showTags = answers && tags.length > 0 && guests.some((g) => tagsOf(g, tags).length > 0);
-  const showNotes = answers && guests.some((g) => g.rsvp_note);
+  const showMessages = answers && guests.some((g) => messageOf(g));
   const answerColumns = answers ? questions.filter((q) => guests.some((g) => storedAnswers(g.answers)[q.id] !== undefined)) : [];
-  const toggle = (id: string) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const columns = 3 + (answers ? 3 + answerColumns.length + [showSignups, showExchange, showTags, showMessages].filter(Boolean).length : sends.length + 1) + (selecting ? 1 : 0);
 
   return (
     <div className="mt-4 md:overflow-x-auto md:rounded-xl md:border md:border-secondary">
@@ -203,7 +223,6 @@ export function GuestTable({
             {answers ? (
               <>
                 <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
-                <SortHeading label="People" sortKey="people" sort={sort} onSort={onSort} />
                 <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} />
                 <SortHeading label="Email" sortKey="email" sort={sort} onSort={onSort} />
                 {answerColumns.map((q) => (
@@ -214,7 +233,7 @@ export function GuestTable({
                 {showSignups && <PlainHeading>Signed up for</PlainHeading>}
                 {showExchange && <PlainHeading>Gift exchange</PlainHeading>}
                 {showTags && <PlainHeading>Tags</PlainHeading>}
-                {showNotes && <PlainHeading>Note</PlainHeading>}
+                {showMessages && <PlainHeading>Message</PlainHeading>}
               </>
             ) : (
               <>
@@ -237,24 +256,17 @@ export function GuestTable({
           </tr>
         </thead>
         <tbody className="max-md:flex max-md:flex-col max-md:gap-3">
-          {guests.map((guest) => {
-            const members = storedMembers(guest.members);
-            const family = isHousehold(members);
-            const expanded = family && open.has(guest.id);
+          {guests.map((guest, index) => {
+            const family = familyOfGuest(guest);
+            const inFamily = family.length >= 2;
+            // The first of a family's people on the list starts it with the family's name.
+            const startsFamily = !sort && inFamily && guests.findIndex((g) => householdKey(g) === householdKey(guest)) === index;
+            const lastOfFamily =
+              !sort && inFamily && guests[index + 1] && householdKey(guests[index + 1]) === householdKey(guest) ? false : true;
             const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
-            const party = storedParty(guest.party);
             const sent = lastSent(guest);
             const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL);
-            const more = moreEmailsLabel(hostMembers(guest.members), partyEmailCount(party));
-            const lines = coming
-              ? answerLines(
-                  questions,
-                  storedAnswers(guest.answers),
-                  guest.name,
-                  goingMembers(members).map((m) => m.name),
-                  Array.isArray(guest.party) ? partyNames(party) : null,
-                )
-              : [];
+            const lines = coming ? answerLines(questions, storedAnswers(guest.answers)) : [];
             const isSelected = selected.has(guest.id);
             const main = selecting
               ? () => onSelect(guest.id, !isSelected)
@@ -263,12 +275,22 @@ export function GuestTable({
                 : undefined;
             return (
               <Fragment key={guest.id}>
+                {startsFamily && (
+                  <tr className="border-b border-secondary bg-secondary_subtle max-md:-mb-2 max-md:flex max-md:border-0 max-md:bg-transparent">
+                    <td colSpan={columns} className="px-3 pt-2.5 pb-1.5 text-xs font-medium text-tertiary max-md:p-0">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Users aria-hidden="true" className="size-3.5" />
+                        {householdName(family)} · {family.length} people
+                      </span>
+                    </td>
+                  </tr>
+                )}
                 <tr
                   className={cx(
                     "relative border-b border-secondary last:border-b-0 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1.5 max-md:rounded-xl max-md:border max-md:p-3",
                     main && "cursor-pointer hover:bg-primary_hover",
                     isSelected && "bg-brand-primary hover:bg-brand-primary",
-                    expanded && "border-b-0",
+                    !sort && inFamily && !lastOfFamily && "md:border-b-tertiary",
                   )}
                 >
                   {selecting && (
@@ -282,13 +304,16 @@ export function GuestTable({
                       />
                     </td>
                   )}
-                  <td className={cx(CELL, "max-md:w-full")}>
+                  <td className={cx(CELL, "max-md:w-full", !sort && inFamily && "md:pl-6")}>
                     <div className="flex items-start gap-3">
                       <span
                         aria-hidden="true"
-                        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary"
+                        className={cx(
+                          "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                          guest.unnamed ? "border border-dashed border-primary text-quaternary" : "bg-secondary text-secondary",
+                        )}
                       >
-                        {family ? <Users className="size-4" /> : initialsFor(guest.name)}
+                        {guest.unnamed ? "?" : initialsFor(guest.name)}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
@@ -296,37 +321,32 @@ export function GuestTable({
                             <button
                               type="button"
                               onClick={main}
-                              className="card-link cursor-pointer text-left font-medium text-primary"
+                              // The whole row opens the guest, so it needs no button of its own.
+                              aria-label={selecting ? undefined : onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
+                              className={cx(
+                                "card-link cursor-pointer text-left font-medium",
+                                guest.unnamed ? "text-tertiary italic" : "text-primary",
+                              )}
                             >
                               {guest.name}
                             </button>
                           ) : (
-                            <span className="font-medium text-primary">{guest.name}</span>
+                            <span className={cx("font-medium", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
                           )}
-                          {family && (
-                            <button
-                              type="button"
-                              aria-expanded={expanded}
-                              aria-label={`${expanded ? "Hide" : "Show"} ${guest.name}'s people`}
-                              onClick={() => toggle(guest.id)}
-                              className="card-action inline-flex cursor-pointer items-center gap-0.5 rounded px-1 text-xs font-medium text-tertiary outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-brand-solid"
-                            >
-                              <ChevronRight aria-hidden="true" className={cx("size-3.5 transition-transform", expanded && "rotate-90")} />
-                              {members.length}
-                            </button>
-                          )}
+                          {guest.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Child</span>}
                         </div>
                         <p className="truncate text-xs text-tertiary">
-                          {emailLabel(guest)}
-                          {more ? ` ${more}` : ""}
-                          {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-                          {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
+                          {guest.unnamed
+                            ? `Added by their family · ${onOpen && !onlyLook ? "add their details" : "no details yet"}`
+                            : [
+                                emailLabel(guest),
+                                guest.phone ? formatPhone(guest.phone) : "",
+                                guestPartyLimitNote(guest.max_party_size) ?? "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
                         </p>
-                        {family && !expanded && <p className="text-xs text-secondary">{membersLine(members, guest.rsvp_status)}</p>}
-                        {!family && coming && partyLine(party) && <p className="text-xs text-secondary">{partyLine(party)}</p>}
-                        {coming && partyEmailsLine(party, family ? goingMembers(members).length : 1) && (
-                          <p className="text-xs break-words text-tertiary">{partyEmailsLine(party, family ? goingMembers(members).length : 1)}</p>
-                        )}
+                        {sort && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
                       </div>
                     </div>
                   </td>
@@ -337,9 +357,6 @@ export function GuestTable({
                           {RSVP_LABELS[guest.rsvp_status]}
                         </span>
                       </td>
-                      <td className={cx(CELL, LABELLED, "whitespace-nowrap text-secondary")} data-label="People">
-                        {peopleText(guest, family ? members.length : 1, askKids)}
-                      </td>
                       <td className={cx(CELL, LABELLED, "whitespace-nowrap")} data-label="Last sent">
                         <span className={cx(sent.none ? "text-tertiary" : "text-primary")}>{sent.label}</span>
                         {sent.at && <span className="text-tertiary md:block md:text-xs"> {shortDate(sent.at)}</span>}
@@ -349,8 +366,7 @@ export function GuestTable({
                           <span className={cx("inline-flex items-center gap-1.5", progress.tone === "error" ? "font-medium text-error-primary" : "text-secondary")}>
                             <Dot className={TONE_DOTS[progress.tone]} />
                             {progress.label}
-                            {progress.at && <span className="text-tertiary">{shortDate(progress.at)}</span>}
-                          </span>
+                                                      </span>
                         )}
                       </td>
                       {answerColumns.map((q) => {
@@ -388,13 +404,9 @@ export function GuestTable({
                           ) : null}
                         </td>
                       )}
-                      {showNotes && (
+                      {showMessages && (
                         <td className={cx(CELL, "max-w-64 text-secondary")}>
-                          {guest.rsvp_note ? (
-                            <span className="line-clamp-2 whitespace-pre-line" title={guest.rsvp_note}>
-                              “{guest.rsvp_note}”
-                            </span>
-                          ) : null}
+                          <GuestMessageCell guest={guest} />
                         </td>
                       )}
                     </>
@@ -449,47 +461,9 @@ export function GuestTable({
                           <Mail className="size-4" />
                         </Button>
                       )}
-                      {onOpen && !selecting && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
-                          onClick={() => onOpen(guest.id)}
-                          className="card-action"
-                        >
-                          {onlyLook ? <Eye className="size-4" /> : <Pencil className="size-4" />}
-                        </Button>
-                      )}
                     </div>
                   </td>
                 </tr>
-                {expanded &&
-                  hostMembers(guest.members).map((member, index, all) => (
-                    <tr
-                      key={`${guest.id}:${member.id}`}
-                      className={cx(
-                        "bg-secondary_subtle text-sm max-md:-mt-3 max-md:flex max-md:gap-3 max-md:border-x max-md:px-3 max-md:py-1.5 max-md:first:rounded-t-none",
-                        index === all.length - 1 ? "border-b border-secondary max-md:rounded-b-xl max-md:border-b" : "",
-                      )}
-                    >
-                      {selecting && <td className="max-md:hidden" />}
-                      <td className="py-1.5 pr-3 pl-14 max-md:p-0 max-md:pl-11">
-                        <span className="text-secondary">{member.name}</span>
-                        {member.kid && <span className="text-tertiary"> · kid</span>}
-                        {member.email && <span className="block truncate text-xs text-tertiary">{member.email}</span>}
-                      </td>
-                      {answers ? (
-                        <td className="px-3 py-1.5 text-xs font-medium whitespace-nowrap max-md:p-0">
-                          {member.going === true ? (
-                            <span className="text-mint-800 dark:text-mint-300">Going</span>
-                          ) : member.going === false && coming ? (
-                            <span className="text-tertiary">Not going</span>
-                          ) : null}
-                        </td>
-                      ) : null}
-                      <td colSpan={99} className="max-md:hidden" />
-                    </tr>
-                  ))}
               </Fragment>
             );
           })}

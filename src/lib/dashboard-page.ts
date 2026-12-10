@@ -8,8 +8,14 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { countFollowRequests } from "@/lib/follows";
-import { formatEventTime, summarizeRsvps } from "@/lib/events";
-import { listEventsForUser, listInvitedEventsForUser, listLinkedEventsForUser, type EventListEntry } from "@/lib/events-server";
+import { formatEventTime, formatShortEventDate, summarizeRsvps } from "@/lib/events";
+import {
+  listEventsForUser,
+  listHostInvitesForUser,
+  listInvitedEventsForUser,
+  listLinkedEventsForUser,
+  type EventListEntry,
+} from "@/lib/events-server";
 import { loadDetailReviews, loadFollowingUpdates, loadFollowRequests, loadSoonBirthdays, loadUpdates } from "@/lib/home-feed-server";
 import { UPDATE_DAYS } from "@/lib/home-feed";
 import { pickUpcomingEvents } from "@/lib/upcoming-events";
@@ -20,7 +26,13 @@ import { itemsHiddenFromOwner, loadPlacements } from "@/lib/list-items";
 import { orderLists } from "@/lib/list-order";
 import { displayName } from "@/lib/profile-link";
 import { profilePhotoUrl } from "@/lib/profile-photos";
-import type { DashboardCard, DashboardData, DashboardEvent, DashboardManager } from "@/lib/dashboard-page-types";
+import type {
+  DashboardCard,
+  DashboardData,
+  DashboardEvent,
+  DashboardHostInvite,
+  DashboardManager,
+} from "@/lib/dashboard-page-types";
 
 export type * from "@/lib/dashboard-page-types";
 
@@ -280,6 +292,30 @@ async function loadUpcomingEvents(user: User, today: string, hosted: EventListEn
 }
 
 /**
+ * Co-host invitations waiting for the user's answer, for "Needs you". They
+ * match the account's email only once it's confirmed, as on the Events tab.
+ * A failure leaves them out rather than failing Home.
+ */
+async function loadHostInvites(user: User, today: string): Promise<DashboardHostInvite[]> {
+  try {
+    const invites = await listHostInvitesForUser(
+      { id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null },
+      today,
+    );
+    return invites.map((invite) => ({
+      id: invite.id,
+      token: invite.token,
+      title: invite.eventTitle,
+      dateText: invite.eventDate ? formatShortEventDate(invite.eventDate) : null,
+      inviterName: invite.inviterName,
+    }));
+  } catch (error) {
+    console.error("[dashboard] Failed to load co-host invitations:", error);
+    return [];
+  }
+}
+
+/**
  * Loads Home for the signed-in user. Null when signed out. The Gift lists tab
  * passes `feed: false`: it shows only the lists, so it skips Home's sections.
  */
@@ -339,6 +375,7 @@ async function buildDashboard(
     followRequests,
     followingUpdates,
     birthdays,
+    hostInvites,
   ] = await Promise.all([
     supabase
       .from("registries")
@@ -361,6 +398,7 @@ async function buildDashboard(
     withFeed ? loadFollowRequests(user.id) : [],
     withFeed ? loadFollowingUpdates(user.id, since).catch(() => []) : [],
     withFeed ? loadSoonBirthdays(user.id, today) : [],
+    withFeed ? loadHostInvites(user, today) : [],
   ]);
 
   const owned = registries || [];
@@ -428,6 +466,7 @@ async function buildDashboard(
     upcomingEvents,
     today,
     followRequests,
+    hostInvites,
     detailReviews,
     updates,
     followingUpdates,

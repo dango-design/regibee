@@ -2,7 +2,7 @@
 // and the phone app's Home tab. The loader is src/lib/dashboard-page.ts.
 // Shared with the app through @shared/*, so only relative type imports.
 
-import type { DashboardEvent, DashboardFollowingUpdate, DashboardUpdate } from "./dashboard-page-types";
+import type { DashboardEvent, DashboardFollowingUpdate, DashboardHostInvite, DashboardUpdate } from "./dashboard-page-types";
 
 /** How far back Home looks for updates. */
 export const UPDATE_DAYS = 14;
@@ -62,6 +62,23 @@ export function homeUpdateText(update: DashboardUpdate): TextPart[] {
 export function followingUpdateText(update: DashboardFollowingUpdate): TextPart[] {
   const what = update.count === 1 && update.items[0] ? update.items[0].title : `${update.count} items`;
   return [{ text: update.ownerName, strong: true }, { text: ` added ${what} to ${update.listTitle}` }];
+}
+
+/**
+ * The sentence for a co-host invitation in "Needs you", in the Events tab's
+ * words: "Ana asked you to co-host Game night".
+ */
+export function hostInviteText(invite: Pick<DashboardHostInvite, "inviterName" | "title">): TextPart[] {
+  return [
+    { text: invite.inviterName, strong: true },
+    { text: " asked you to co-host " },
+    { text: invite.title, strong: true },
+  ];
+}
+
+/** Where a co-host invitation is accepted: the website's /host-invite/<token>. */
+export function hostInvitePath(invite: Pick<DashboardHostInvite, "token">): string {
+  return `/host-invite/${encodeURIComponent(invite.token)}`;
 }
 
 /** The whole sentence as plain text, for screen readers and tests. */

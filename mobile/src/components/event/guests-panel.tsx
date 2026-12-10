@@ -19,7 +19,7 @@ import {
   type ParsedGuest,
   type RsvpStatus,
 } from "@shared/events";
-import { storedMembers } from "@shared/households";
+import { familiesTogether, familyOf, householdKey, householdName, inFamily } from "@shared/households";
 import { canEmail } from "@shared/guest-emails";
 import { stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
@@ -87,14 +87,17 @@ function guestListCsv(data: EventPageData) {
   const askKids = data.event.ask_kids;
   const hasExchange = Boolean(data.exchange);
   const tags = data.tags ?? [];
-  const coming = (g: EventGuest) => g.rsvp_status === "yes" || g.rsvp_status === "maybe";
+  // One row per person, with their family when they're in one (src/lib/households.ts).
+  const familyName = (g: EventGuest) => (familyOf(g, guests).length >= 2 ? householdName(familyOf(g, guests)) : "");
+  const families = guests.some((g) => familyOf(g, guests).length >= 2);
+  const kids = askKids || guests.some((g) => g.is_kid);
   const rows = [
     [
       "Name",
+      ...(families ? ["Family"] : []),
       "Email",
       "RSVP",
-      "People",
-      ...(askKids ? ["Kids"] : []),
+      ...(kids ? ["Child"] : []),
       ...(hasExchange ? ["Gift exchange"] : []),
       ...(signups ? ["Signed up for"] : []),
       ...(tags.length > 0 ? ["Tags"] : []),
@@ -107,12 +110,12 @@ function guestListCsv(data: EventPageData) {
       "Viewed invite",
       "Last viewed",
     ],
-    ...guests.map((g) => [
+    ...familiesTogether(guests).map((g) => [
       g.name,
+      ...(families ? [familyName(g)] : []),
       g.email ?? (g.email_hidden ? "Private" : null),
       RSVP_LABELS[g.rsvp_status],
-      coming(g) ? g.party_size : "",
-      ...(askKids ? [coming(g) ? g.kids_count : ""] : []),
+      ...(kids ? [g.is_kid ? "Child" : ""] : []),
       ...(hasExchange ? [g.in_exchange ? "In" : ""] : []),
       ...(signups ? [(signups[g.id] ?? []).join("; ")] : []),
       ...(tags.length > 0 ? [tagsCsvCell(g, tags)] : []),
@@ -144,7 +147,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [managingTags, setManagingTags] = useState(false);
-  // "Combine into one invitation", while its sheet is open (planCombine in src/lib/households.ts).
+  // "Make a family", while its sheet is open (planCombine in src/lib/households.ts).
   const [combining, setCombining] = useState(false);
   // The RSVP filters count the guests with the chosen tag. The numbers at the top count everyone.
   const tagged = guestsWithTag(guests, tagFilter);
@@ -159,8 +162,6 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [view, setView] = useState<"answers" | "emails">("answers");
   const [sort, setSort] = useState<Sort | null>(null);
   const [search, setSearch] = useState("");
-  // Families whose people are open under their row.
-  const [openFamilies, setOpenFamilies] = useState<Set<string>>(new Set());
   // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
   const [seen, setSeen] = useState<"all" | SeenState>("all");
   // The note for "Remind everyone who hasn't replied", while it's open.
@@ -197,15 +198,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
   // When the panel opened, for "at most one reminder a day".
   const [now] = useState(() => Date.now());
-  // Matches sendEventInvites: guests who already replied, including people
-  // who added themselves from the event link, don't need the invitation. A
-  // guest whose email is private still gets it (src/lib/guest-emails.ts).
-  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  // Matches sendEventReminders (src/lib/event-updates.ts), for older servers without the composer.
   const emailable = (g: (typeof guests)[number]) => canEmail(g) && !g.email_stopped;
-  const uninvited = guests.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
-  // Matches sendEventReminders (src/lib/event-updates.ts).
-  const remindable = remindableGuests(guests, now, emailable);
-  const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
+  const remindStopped = remindableGuests(guests, now, canEmail).length - remindableGuests(guests, now, emailable).length;
   const unremindable = unremindableGuests(guests, canEmail).length;
   const textable = textQueue(guests);
   // What needs the host, above the list (guestTodos in src/lib/guest-table.ts).
@@ -223,8 +218,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     filter === "all" ? tagged : filter === "not_sent" ? tagged.filter((g) => notSentIds.has(g.id)) : tagged.filter((g) => g.rsvp_status === filter);
   const shown = byFilter
     .filter((g) => filter !== "pending" || seen === "all" || seenState(g) === seen)
-    .filter((g) => matchesSearch(g, search, storedMembers(g.members).map((m) => m.name)));
-  const sorted = sortGuests(shown, sort);
+    .filter((g) => matchesSearch(g, search));
+  // A family's people sit together under the family's name, unless a sort orders them.
+  const ordered = sort ? sortGuests(shown, sort) : familiesTogether(shown);
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
   // Opens a guest's details, as tapping their row does. A co-host who can
@@ -289,7 +285,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   }
 
   function sendInvites() {
-    const count = uninvited.length;
+    const count = todos.toEmail.length;
     Alert.alert(
       `Email the invitation to ${count === 1 ? "1 guest" : `${count} guests`} now?`,
       data.replyToEmail ? `Replies go to ${data.replyToEmail}.` : undefined,
@@ -354,6 +350,45 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       );
     },
   }));
+
+  /**
+   * Select → "Take out of family": each chosen guest in a family leaves it and
+   * keeps their own link and answer. A family left with one person is someone
+   * on their own again. Rare, so it asks first and names everyone it changes,
+   * as the website's TakeOutDialog does.
+   */
+  function confirmTakeOut() {
+    const leaving = selectedGuests.filter((g) => inFamily(g, guests));
+    if (leaving.length === 0) return;
+    const count = leaving.length;
+    Alert.alert(
+      count === 1 ? `Take ${leaving[0].name} out of their family?` : `Take ${count} people out of their families?`,
+      [
+        ...leaving.map((g) => `${g.name} · ${householdName(familyOf(g, guests))}`),
+        "",
+        "They keep their own link and answer, but can't answer for anyone else.",
+      ].join("\n"),
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Take out",
+          style: "destructive",
+          onPress: () =>
+            attempt(
+              "family",
+              async () => {
+                for (const g of leaving) await run("events.leaveFamily", event.id, g.id);
+              },
+              () => {
+                setSelected(new Set());
+                setSelecting(false);
+                return count === 1 ? "Took 1 person out of their family" : `Took ${count} people out of their families`;
+              },
+            ),
+        },
+      ],
+    );
+  }
 
   /** "Add to a group": the chosen guests go in a group, or a new one when groupId is null. */
   function addChosenToGroup(groupId: string | null, groupName: string) {
@@ -583,7 +618,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         </Text>
         <Text variant="footnote" tone="tertiary">
           {[
-            event.ask_kids && kidsComing > 0 ? `${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : null,
+            event.ask_kids && kidsComing > 0 ? `${kidsComing} ${kidsComing === 1 ? "child" : "children"}` : null,
             spotsLeft === 0 ? "Full" : null,
             allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
             `${allSummary.maybeHeadcount} maybe`,
@@ -612,11 +647,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           sending={busy === "invite"}
           onSendInvitations={() =>
             sendSetup
-              ? // Stopped addresses go in too, so the composer says why they're skipped.
+              ? // Stopped addresses go in too, so the composer says why they're
+                // skipped, and so does anyone their family's addresses reach.
                 openComposer(
                   event.id,
                   "invitation",
-                  guests.filter((g) => canEmail(g) && !g.invited_at && g.rsvp_status === "pending").map((g) => g.id)
+                  guests
+                    .filter((g) => (canEmail(g) || todos.toEmail.includes(g)) && !g.invited_at && g.rsvp_status === "pending")
+                    .map((g) => g.id)
                 )
               : sendInvites()
           }
@@ -626,17 +664,24 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           }}
           onRemind={() => {
             setMessage(null);
-            if (sendSetup) openComposer(event.id, "reminder", remindableGuests(guests, now, canEmail).map((g) => g.id));
-            else setReminderNote(DEFAULT_REMINDER_NOTE);
+            if (sendSetup) {
+              openComposer(
+                event.id,
+                "reminder",
+                remindableGuests(guests, now, (g) => canEmail(g) || todos.remind.includes(g)).map((g) => g.id)
+              );
+            } else {
+              setReminderNote(DEFAULT_REMINDER_NOTE);
+            }
           }}
           onOpen={openGuest}
         />
       ) : null}
-      {!viewOnly && !texting && reminderNote !== null && remindable.length > 0 ? (
+      {!viewOnly && !texting && reminderNote !== null && todos.remind.length > 0 ? (
         <Card>
           <Text variant="headline">Remind everyone who hasn&apos;t replied</Text>
           <Text variant="footnote" tone="secondary">
-            {remindable.length === 1 ? "1 guest gets" : `${remindable.length} guests get`} the invitation again, with your
+            {todos.remind.length === 1 ? "1 guest gets" : `${todos.remind.length} guests get`} the invitation again, with your
             note.{data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
           </Text>
           <Field
@@ -660,7 +705,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
             <Button
-              title={`Send ${remindable.length === 1 ? "1 reminder" : `${remindable.length} reminders`}`}
+              title={`Send ${todos.remind.length === 1 ? "1 reminder" : `${todos.remind.length} reminders`}`}
               icon="send"
               size="small"
               loading={busy === "remind"}
@@ -856,11 +901,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           <SelectionCard
             tags={tags}
             shown={shown}
+            everyone={guests}
             selected={selectedGuests}
-            busy={busy === "tag"}
+            busy={busy === "tag" || busy === "family"}
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
+            onTakeOut={confirmTakeOut}
             onAddToGroup={() => setChoosing("addTo")}
             onEmail={
               sendSetup
@@ -905,37 +952,43 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           </Text>
         ) : (
           <View style={[styles.list, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            {sorted.map((guest, index) => (
-              <View key={guest.id}>
-                {index > 0 ? <Divider inset={64} /> : null}
-                <GuestRow
-                  data={data}
-                  guest={guest}
-                  view={shownView}
-                  sends={columns}
-                  expanded={openFamilies.has(guest.id)}
-                  onToggle={() =>
-                    setOpenFamilies((current) => {
-                      const next = new Set(current);
-                      if (next.has(guest.id)) next.delete(guest.id);
-                      else next.add(guest.id);
-                      return next;
-                    })
-                  }
-                  onEdit={openGuest ? () => openGuest(guest.id) : undefined}
-                  selecting={selecting}
-                  selected={selected.has(guest.id)}
-                  onSelect={() =>
-                    setSelected((current) => {
-                      const next = new Set(current);
-                      if (next.has(guest.id)) next.delete(guest.id);
-                      else next.add(guest.id);
-                      return next;
-                    })
-                  }
-                />
-              </View>
-            ))}
+            {ordered.map((guest, index) => {
+              const family = guest.household_id ? familyOf(guest, guests) : [guest];
+              const guestInFamily = family.length >= 2;
+              const familyHeader = !sort && startsFamily(guest, index, ordered, guests);
+              return (
+                <View key={guest.id}>
+                  {index > 0 ? <Divider inset={familyHeader ? 0 : 64} /> : null}
+                  {familyHeader ? (
+                    <View style={[styles.familyHeader, { backgroundColor: theme.surfaceAlt }]}>
+                      <Icon name="people" size={13} color={theme.textTertiary} />
+                      <Text variant="footnote" tone="secondary" style={{ fontWeight: "600", flex: 1 }} numberOfLines={1}>
+                        {householdName(family)} · {family.length} people
+                      </Text>
+                    </View>
+                  ) : null}
+                  <GuestRow
+                    data={data}
+                    guest={guest}
+                    view={shownView}
+                    sends={columns}
+                    inFamily={guestInFamily}
+                    familyLabel={sort && guestInFamily ? householdName(family) : undefined}
+                    onEdit={openGuest ? () => openGuest(guest.id) : undefined}
+                    selecting={selecting}
+                    selected={selected.has(guest.id)}
+                    onSelect={() =>
+                      setSelected((current) => {
+                        const next = new Set(current);
+                        if (next.has(guest.id)) next.delete(guest.id);
+                        else next.add(guest.id);
+                        return next;
+                      })
+                    }
+                  />
+                </View>
+              );
+            })}
           </View>
         )}
       </View>
@@ -1000,13 +1053,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       <CombineSheet
         visible={combining}
         guests={selectedGuests}
+        everyone={data.guests}
         onClose={() => setCombining(false)}
         onCombine={async () => {
           await run("events.combineGuests", event.id, selectedGuests.map((g) => g.id));
           setCombining(false);
           setSelected(new Set());
           setSelecting(false);
-          setMessage({ text: "Combined into one invitation", error: false });
+          setMessage({ text: "Made a family", error: false });
         }}
       />
       {contacts.sheet}
@@ -1022,11 +1076,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 function SelectionCard({
   tags,
   shown,
+  everyone,
   selected,
   busy,
   onSelectAll,
   onClear,
   onCombine,
+  onTakeOut,
   onAddToGroup,
   onEmail,
   onTag,
@@ -1034,12 +1090,16 @@ function SelectionCard({
 }: {
   tags: GuestTag[];
   shown: EventGuest[];
+  /** Every guest, to tell who's in a family. */
+  everyone: EventGuest[];
   selected: EventGuest[];
   busy: boolean;
   onSelectAll: () => void;
   onClear: () => void;
   /** Opens the sheet that combines the chosen guests into one family. */
   onCombine: () => void;
+  /** Asks, then takes the chosen guests who are in a family out of it. */
+  onTakeOut: () => void;
   /** Opens the sheet that puts the chosen guests in a group. */
   onAddToGroup: () => void;
   /** Opens the composer for the chosen guests. Left out when the website has no composer. */
@@ -1050,10 +1110,11 @@ function SelectionCard({
   const count = selected.length;
   const removable = tagsOnGuests(selected, tags);
   const allShownSelected = shown.length > 0 && shown.every((g) => selected.some((s) => s.id === g.id));
+  const inAFamily = selected.some((g) => inFamily(g, everyone));
   return (
     <Card>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }}>
-        <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityLiveRegion="polite">
+        <Text variant="subhead" style={{ fontWeight: "600", flex: 1 }} accessibilityLiveRegion="polite">
           {count === 0 ? "Tap guests to choose them" : count === 1 ? "1 selected" : `${count} selected`}
         </Text>
         <Button
@@ -1062,6 +1123,15 @@ function SelectionCard({
           variant="ghost"
           onPress={allShownSelected ? onClear : onSelectAll}
         />
+        {inAFamily && !busy ? (
+          // Rare, so it waits in a menu, and it asks first.
+          <HeaderMenu
+            size="small"
+            accessibilityLabel="More for the selected guests"
+            title={count === 1 ? "1 selected" : `${count} selected`}
+            choices={[{ label: "Take out of family", icon: "personRemove", destructive: true, onPress: onTakeOut }]}
+          />
+        ) : null}
       </View>
       {count > 0 ? (
         <>
@@ -1082,7 +1152,7 @@ function SelectionCard({
         </>
       ) : null}
       <Button
-        title="Combine into one invitation"
+        title="Make a family"
         icon="people"
         size="small"
         variant="secondary"
@@ -1110,6 +1180,22 @@ function SelectionCard({
   );
 }
 
+/**
+ * Whether `guest` is the first of their family in the list shown, so the
+ * family's name goes above them. Only for a family of two or more on the event.
+ */
+function startsFamily(guest: EventGuest, index: number, ordered: EventGuest[], all: EventGuest[]): boolean {
+  if (!guest.household_id || familyOf(guest, all).length < 2) return false;
+  return index === 0 || householdKey(ordered[index - 1]) !== householdKey(guest);
+}
+
 const styles = StyleSheet.create({
   list: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  familyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
 });

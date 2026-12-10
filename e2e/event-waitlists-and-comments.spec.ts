@@ -50,9 +50,11 @@ async function answer(page: Page, path: string, choice: string, { change = false
   await page.goto(path);
   // A guest who already answered opens the form with the pencil first.
   if (change) await page.getByRole("button", { name: "Change RSVP" }).click();
+  // The guest's own answer. Anyone in their family follows it until someone picks another.
+  const own = page.getByRole("group", { name: "Your answer" }).getByRole("button", { name: choice });
   await expect(async () => {
-    await page.getByRole("button", { name: choice }).click();
-    await expect(page.getByRole("button", { name: choice })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+    await own.click();
+    await expect(own).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();
   await page.getByRole("button", { name: "Send RSVP" }).click();
 }
@@ -73,7 +75,8 @@ test("a yes past the guest limit joins the waitlist, and gets in when a spot ope
   await waitForEmail(benEmail, `You're on the waitlist for ${event.title}`);
   await waitForEmail(host.email, `Ben is on the waitlist for ${event.title}`);
 
-  // Ann can't come after all, which opens two spots: Ben gets in and hears so.
+  // Ann can't come after all, and neither can the guest she brought (her
+  // family now), which opens two spots: Ben gets in and hears so.
   await answer(page, ann.rsvpPath, "Can't go", { change: true });
   await expect(page.getByRole("heading", { name: "You can't make it" })).toBeVisible();
   await expect
@@ -147,8 +150,9 @@ test("guests on their own link see who's coming and post comments; the host dele
   ]);
 
   await page.goto(guests[2].rsvpPath);
-  const whoIsComing = page.getByRole("region", { name: "Who's coming" });
-  await expect(whoIsComing.getByText("Ann +1")).toBeVisible();
+  const whoIsComing = page.getByRole("region", { name: "Guest list" });
+  // Ann said two were coming: the other one is a guest in her family now.
+  await expect(whoIsComing.getByText("Ann's guest")).toBeVisible();
   await expect(whoIsComing.getByText("Ben")).toBeVisible();
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Who's bringing snacks?");
   await page.getByRole("button", { name: "Post" }).click();
@@ -158,7 +162,7 @@ test("guests on their own link see who's coming and post comments; the host dele
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`/e/${event.slug}`);
   await expect(visitor.getByText("2 going")).toBeVisible();
-  await expect(visitor.getByText("Ann +1")).toHaveCount(0);
+  await expect(visitor.getByText("Ann's guest")).toHaveCount(0);
   await expect(visitor.getByText("Who's bringing snacks?")).toHaveCount(0);
   await visitor.context().close();
 
@@ -278,7 +282,7 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
   // Cy hasn't answered, so the guest list shows only counts. Cy has the
   // invitation, so Cy counts as invited.
   await page.goto(guests[2].rsvpPath);
-  const whoIsComing = page.getByRole("region", { name: "Who's coming" });
+  const whoIsComing = page.getByRole("region", { name: "Guest list" });
   await expect(whoIsComing.getByText("1 going · 1 can't go · 1 invited")).toBeVisible();
   await expect(whoIsComing.getByText("RSVP to see who's coming.")).toBeVisible();
   await expect(whoIsComing.getByText("Ann")).toHaveCount(0);
@@ -291,7 +295,7 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
     await expect(page.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();
   await page.getByRole("textbox", { name: "Message" }).fill("Congrats! Can't wait.");
-  await expect(page.getByRole("checkbox", { name: "Only the hosts can see this" })).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Who sees your message: Guests and hosts" })).toBeVisible();
   await page.getByRole("button", { name: "Send RSVP" }).click();
   await expect(page.getByRole("heading", { name: "You're going" })).toBeVisible();
 

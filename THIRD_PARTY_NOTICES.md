@@ -8,12 +8,9 @@ Files derived from Untitled UI React:
 
 - `src/components/base/` (all files)
 - `src/components/application/modals/modal.tsx`
-- `src/components/application/slideout-menus/slideout-menu.tsx`
-- `src/components/foundations/payment-icons/` (all files)
 - `src/hooks/use-resize-observer.ts`
 - `src/lib/utils/cx.ts`
 - `src/lib/utils/is-react-component.ts`
-- `src/styles/globals.css`
 - `src/styles/theme.css`
 - `src/styles/typography.css`
 

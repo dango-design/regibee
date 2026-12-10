@@ -1,10 +1,11 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useRef, useState } from "react";
 import { View, type TextInputInstance } from "react-native";
 
 import { AutofillFields } from "@/components/autofill-fields";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { SocialSignIn } from "@/components/social-sign-in";
 import { Button, EmptyState, Field, haptic, Section, SwitchRow, Text } from "@/components/ui";
 import { signUp } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -14,8 +15,14 @@ import { pageContent } from "@/lib/layout";
 
 export default function SignUpScreen() {
   const theme = useTheme();
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  // From the account offer on a guest page (src/components/account-prompt.tsx):
+  // the email the guest gave, and the page to come back to.
+  const params = useLocalSearchParams<{ email?: string; name?: string; returnTo?: string }>();
+  const returnTo = typeof params.returnTo === "string" && params.returnTo ? params.returnTo : undefined;
+  // A guest coming from their RSVP or gift has their name and email filled in
+  // (AccountPrompt), so they only have to pick a password.
+  const [fullName, setFullName] = useState(typeof params.name === "string" ? params.name : "");
+  const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
   const [password, setPassword] = useState("");
   const [findable, setFindable] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -36,7 +43,7 @@ export default function SignUpScreen() {
     setError(null);
     setLoading(true);
     try {
-      const result = await signUp({ fullName, email, password, findable });
+      const result = await signUp({ fullName, email, password, findable, next: returnTo });
       haptic("success");
       // Signed in straight away when the project doesn't ask for email confirmation.
       if (result === "confirm") setCheckEmail(true);
@@ -55,7 +62,9 @@ export default function SignUpScreen() {
           icon="checkCircle"
           title="Check your email"
           message={`We sent a link to ${email.trim()}. Open it to confirm your account, then sign in here.`}
-          action={<Button title="Back to sign in" onPress={() => router.back()} />}
+          // The account offer opens this screen on top of a guest page, so
+          // back could land there instead of on sign in.
+          action={<Button title="Back to sign in" onPress={() => router.dismissTo({ pathname: "/sign-in", params: { email: email.trim() } })} />}
         />
       </View>
     );
@@ -63,6 +72,7 @@ export default function SignUpScreen() {
 
   return (
     <KeyboardScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={pageContent({ padding: spacing.xl, gap: spacing.lg }, 480)} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
+      <SocialSignIn />
       <AutofillFields>
         <Field
           label="Your name"

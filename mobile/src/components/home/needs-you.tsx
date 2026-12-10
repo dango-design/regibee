@@ -1,20 +1,22 @@
-// "Needs you" on Home: follow requests to answer, lists with new prices or
-// details to review, and the prompt to put a list on the profile. Shows
-// nothing when none of them has anything.
+// "Needs you" on Home: follow requests to answer, co-host invitations, lists
+// with new prices or details to review, and the prompt to put a list on the
+// profile. Shows nothing when none of them has anything.
 
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import type { DashboardData, DashboardDetailReview, DashboardFollowRequest } from "@shared/dashboard-page-types";
+import { hostInvitePath, hostInviteText, plainText } from "@shared/home-feed";
 
 import { HomeNote } from "@/components/home/home-note";
 import { HomeSection } from "@/components/home/home-section";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, haptic, Text } from "@/components/ui";
-import { errorMessage } from "@/lib/data";
+import { errorMessage, useDashboard } from "@/lib/data";
 import { useRunPeopleAction } from "@/lib/people-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { openSite } from "@/lib/web";
 
 /** "3 new prices on Baby Lee", or "2 items to review on Baby Lee". */
 function reviewText(review: DashboardDetailReview): string {
@@ -33,8 +35,22 @@ export function NeedsYou({ data }: { data: DashboardData }) {
   // old note sends the person to the Follows screen instead.
   const requests = data.followRequests;
   const reviews = data.detailReviews ?? [];
+  // Older servers send none.
+  const hostInvites = data.hostInvites ?? [];
   const hiddenRequests = requests ? data.followRequestCount - requests.length : 0;
-  const hasAny = data.followRequestCount > 0 || reviews.length > 0 || data.showProfilePrompt;
+  // A co-host invitation is accepted on the website's page, which the app
+  // doesn't hear about. Coming back to Home after opening one reloads it, so
+  // an accepted invitation goes away.
+  const { refetch } = useDashboard();
+  const openedInvite = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!openedInvite.current) return;
+      openedInvite.current = false;
+      refetch();
+    }, [refetch]),
+  );
+  const hasAny = data.followRequestCount > 0 || hostInvites.length > 0 || reviews.length > 0 || data.showProfilePrompt;
   if (!hasAny) return null;
 
   return (
@@ -67,6 +83,20 @@ export function NeedsYou({ data }: { data: DashboardData }) {
             </Text>
           </Pressable>
         ) : null}
+        {/* Accepted on the website's page, as from the Events tab. */}
+        {hostInvites.map((invite) => (
+          <HomeNote
+            key={invite.id}
+            icon="people"
+            tint="tealSoft"
+            text={plainText(hostInviteText(invite)) + (invite.dateText ? ` · ${invite.dateText}` : "")}
+            action="Open"
+            onPress={() => {
+              openedInvite.current = true;
+              openSite(hostInvitePath(invite));
+            }}
+          />
+        ))}
         {reviews.map((review) => (
           <HomeNote
             key={review.listId}

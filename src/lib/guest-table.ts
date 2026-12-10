@@ -12,6 +12,8 @@ import { seenState, type SeenState } from "./guest-opens.ts";
 /** The fields of a guest the table reads. EventGuest has them all. */
 export interface TableGuest {
   id: string;
+  /** Their family (src/lib/households.ts): a guest with no address is reached through it. */
+  household_id?: string | null;
   name: string;
   email: string | null;
   email_hidden?: boolean;
@@ -74,28 +76,43 @@ export function lastSent(guest: TableGuest): LastSent {
 
 // ── How the email went ───────────────────────────────────────
 
-export type ProgressTone = "strong" | "medium" | "light" | "outline" | "error" | "done";
+export type ProgressTone = "strong" | "medium" | "light" | "outline" | "error";
 
 export interface Progress {
+  state: SeenState;
   label: string;
   tone: ProgressTone;
-  /** For "Replied": when. */
-  at: string | null;
 }
 
+const TONES: Record<SeenState, ProgressTone> = {
+  opened: "strong",
+  email_opened: "medium",
+  delivered: "light",
+  not_opened: "outline",
+  bounced: "error",
+};
+
 /**
- * The "Email" column: how far a guest who hasn't replied got (seenState), or
- * "Replied" for one who has. Null when there's nothing to say.
+ * The "Email" column. For a guest who hasn't replied, how far they got
+ * (seenState). For one who has, only how their email went: delivered,
+ * opened or bounced. Their answer is in the RSVP column, and Regibee can't
+ * tell whether anyone wrote back to an email. Null when there's nothing to
+ * say.
  */
 export function guestProgress(guest: TableGuest, labels: Record<SeenState, string>, stoppedLabel: string): Progress | null {
-  if (guest.rsvp_status !== "pending") {
-    return guest.added_by_guest || !guest.responded_at ? null : { label: "Replied", tone: "done", at: guest.responded_at };
-  }
-  const state = seenState(guest);
+  const state = progressState(guest);
   if (!state) return null;
-  const tone: ProgressTone =
-    state === "opened" ? "strong" : state === "email_opened" ? "medium" : state === "delivered" ? "light" : state === "bounced" ? "error" : "outline";
-  return { label: state === "bounced" && guest.email_stopped ? stoppedLabel : labels[state], tone, at: null };
+  return { state, label: state === "bounced" && guest.email_stopped ? stoppedLabel : labels[state], tone: TONES[state] };
+}
+
+function progressState(guest: TableGuest): SeenState | null {
+  if (guest.rsvp_status === "pending") return seenState(guest);
+  // Answered: only how the email went, or null with no email sent or nothing heard back.
+  if (!guest.invited_at || guest.added_by_guest) return null;
+  if (guest.email_bounced_at) return "bounced";
+  if (guest.email_opened_at) return "email_opened";
+  if (guest.email_delivered_at) return "delivered";
+  return null;
 }
 
 // ── Sorting ──────────────────────────────────────────────────
@@ -127,8 +144,7 @@ function sortValue(guest: TableGuest, key: SortKey): number | string {
     case "sent":
       return time(lastSent(guest).at);
     case "email": {
-      if (guest.rsvp_status !== "pending") return -1;
-      const state = seenState(guest);
+      const state = progressState(guest);
       return state ? PROGRESS_ORDER[state] : 9;
     }
   }
@@ -171,7 +187,7 @@ export function peopleText(guest: TableGuest, invited: number, askKids: boolean)
   const coming = peopleComing(guest);
   if (!coming) return String(invited);
   const of = invited > 1 && coming < invited ? ` of ${invited}` : "";
-  const kids = askKids && guest.kids_count > 0 ? ` · ${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"}` : "";
+  const kids = askKids && guest.kids_count > 0 ? ` · ${guest.kids_count} ${guest.kids_count === 1 ? "child" : "children"}` : "";
   return `${coming}${of}${kids}`;
 }
 
@@ -201,7 +217,12 @@ export function guestTodos<G extends TableGuest>(guests: readonly G[], now: numb
   const pending = guests.filter((g) => g.rsvp_status === "pending");
   const isBounced = (g: G) => Boolean(g.email_stopped) || (Boolean(g.invited_at) && seenState(g) === "bounced");
   const notSent = pending.filter((g) => !g.invited_at && !method(g) && !g.added_by_guest);
-  const emailable = (g: G) => canEmail(g) && !g.email_stopped;
+  const ownAddress = (g: G) => canEmail(g) && !g.email_stopped;
+  // A guest with no address of their own, like a kid, is reached through
+  // their family's addresses (familyEmails in src/lib/event-updates.ts).
+  const emailable = (g: G) =>
+    ownAddress(g) ||
+    (Boolean(g.household_id) && guests.some((o) => o.id !== g.id && o.household_id === g.household_id && ownAddress(o)));
   return {
     toEmail: notSent.filter(emailable),
     toText: notSent.filter((g) => !emailable(g) && Boolean(g.phone)),

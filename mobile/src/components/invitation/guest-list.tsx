@@ -43,7 +43,7 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="headline" accessibilityRole="header">
-            Who&apos;s coming
+            Guest list
           </Text>
           <Text variant="footnote" tone="tertiary">
             {counts}

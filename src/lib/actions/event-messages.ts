@@ -11,8 +11,6 @@ import { notEnoughLeftMessage } from "@/lib/account-levels";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsForMessage } from "@/lib/guest-tags";
 import { withStopped } from "@/lib/email-bounces";
-import { addressCount } from "@/lib/family-emails";
-import { withCopies } from "@/lib/family-emails-server";
 import {
   MAX_MESSAGES_PER_DAY,
   MAX_MESSAGE_BODY_LENGTH,
@@ -22,6 +20,8 @@ import {
   messageRecipients,
   postsForEveryone,
   showsOnInvitation,
+  familyEmails,
+  type FamilyEmail,
   type MessageAudience,
   type StoredAudience,
 } from "@/lib/event-updates";
@@ -85,15 +85,18 @@ export async function sendEventMessage(
   const guests = withStopped(allGuests, event);
   const tag = tagId ? guestTags?.tags.find((t) => t.id === tagId) : null;
   if (tagId && !tag) return { error: "That tag wasn't found. Choose another." };
-  let recipients: ((typeof guests)[number] & { email: string })[];
+  let recipients: FamilyEmail<(typeof guests)[number]>[];
   let audience: StoredAudience;
   if (guestId) {
     // One guest gets it by email, and it shows only on their own link.
     const guest = guests.find((g) => g.id === guestId);
     if (!guest) return { error: "That guest isn't on the list anymore." };
-    if (!guest.email) return { error: `${guest.name} has no email address. Text them their link instead.` };
-    if (guest.email_stopped) return { error: `Emails to ${guest.name} bounced twice, so Regibee stopped sending to them. Check their address.` };
-    recipients = [guest as typeof guest & { email: string }];
+    // A guest with no address of their own hears through their family.
+    recipients = familyEmails([guest], guests);
+    if (recipients.length === 0 && guest.email_stopped) {
+      return { error: `Emails to ${guest.name} bounced twice, so Regibee stopped sending to them. Check their address.` };
+    }
+    if (recipients.length === 0) return { error: `${guest.name} has no email address. Text them their link instead.` };
     audience = "guest";
   } else {
     recipients = messageRecipients(
@@ -109,10 +112,9 @@ export async function sendEventMessage(
   let sent = 0;
   let error: string | null = null;
   if (recipients.length > 0) {
-    // A family's people with their own address get it too, and each address
-    // counts (src/lib/family-emails.ts).
-    const addressed = await withCopies(event, recipients);
-    const emailCount = addressCount(addressed);
+    // One email per address: a guest with none hears through their family
+    // (familyEmails in src/lib/event-updates.ts).
+    const emailCount = recipients.length;
     // Everyone chosen gets it, or nobody does, within today's email limit.
     const reservation = await reserveEmails(user.id, "message", emailCount, { allOrNothing: true });
     if (reservation.granted === 0) {
@@ -131,7 +133,7 @@ export async function sendEventMessage(
       replyTo: user.email ?? null,
       subject,
       body,
-      guests: addressed,
+      guests: recipients.map((r) => ({ name: r.greeting, email: r.email, token: r.token })),
     }));
     await settleEmails(reservation, emails);
     // Nothing went out, so the host tries again rather than posting it twice.
@@ -139,10 +141,15 @@ export async function sendEventMessage(
     // A message to guests who haven't replied nudges them like a reminder,
     // so the automatic RSVP reminder doesn't follow it a day later.
     if (audience === "pending" || audience === "guest") {
-      const nudged = recipients
-        .slice(0, sent)
-        .filter((g) => g.rsvp_status === "pending")
-        .map((g) => g.id);
+      const nudged = [
+        ...new Set(
+          recipients
+            .slice(0, sent)
+            .flatMap((r) => r.covers)
+            .filter((g) => g.rsvp_status === "pending")
+            .map((g) => g.id),
+        ),
+      ];
       if (nudged.length > 0) {
         await supabaseAdmin
           .from("event_guests")

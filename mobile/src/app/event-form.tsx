@@ -1203,7 +1203,7 @@ function EventForm({
       {joinField}
       {capacityField}
       <Section>
-        <SwitchRow label="Ask how many kids are coming" value={askKids} onValueChange={changeAskKids} />
+        <SwitchRow label="Ask how many children are coming" value={askKids} onValueChange={changeAskKids} />
         {rsvpBy ? (
           <>
             <Divider inset={spacing.lg} />
@@ -1215,7 +1215,7 @@ function EventForm({
         <Label>Who sees what</Label>
         <Section>
           <SwitchRow
-            label="Guests see who's coming"
+            label="Guests see the guest list"
             description="Their names, to other guests on the list."
             value={showGuestList}
             onValueChange={setShowGuestList}
@@ -1330,7 +1330,7 @@ function EventForm({
       <ChoiceSheet
         visible={sheet === "when"}
         onClose={() => setSheet(null)}
-        title="When guests see who's coming"
+        title="When guests see the guest list"
         choices={GUEST_LIST_WHEN.map((choice) => ({
           key: choice.value,
           label: choice.label,

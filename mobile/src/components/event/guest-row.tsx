@@ -1,21 +1,20 @@
 // One guest on the host's guest list, in either of its views: Answers, with
-// the same facts as the website's table (RSVP, people, last sent and how the
-// email went), and Emails, with how each email the host sent went for them.
-// The website's GuestTable (src/components/guest-table.tsx) shows the same,
-// with the rules in src/lib/guest-table.ts. A phone has no room for a column
-// per email, so the Emails view lists each guest's emails under their name.
+// the same facts as the website's table (RSVP, last sent, how the email went,
+// answers and RSVP message), and Emails, with how each email the host sent
+// went for them. The website's GuestTable (src/components/guest-table.tsx)
+// shows the same, with the rules in src/lib/guest-table.ts. A phone has no
+// room for a column per email, so the Emails view lists each guest's emails
+// under their name.
 
 import { Pressable, StyleSheet, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { guestPartyLimitNote, RSVP_LABELS, exchangeKind, type EventGuest } from "@shared/events";
-import { goingMembers, isHousehold, membersLine, storedMembers } from "@shared/households";
-import { hostMembers, moreEmailsLabel } from "@shared/family-emails";
 import { emailLabel } from "@shared/guest-emails";
+import { MESSAGE_SOURCE_LABELS, messageOf } from "@shared/guest-messages";
 import { STOPPED_LABEL } from "@shared/email-bounces";
 import { SEEN_LABELS } from "@shared/guest-opens";
 import { answerLabel, answerLines, storedAnswers } from "@shared/rsvp-questions";
-import { partyEmailCount, partyEmailsLine, partyLine, partyNames, storedParty } from "@shared/rsvp-party";
 import { formatPhone } from "@shared/text-invites";
 import { sendKindLabel, type EventSendSummary, type SendKind } from "@shared/event-sends";
 import { tagsOf } from "@shared/guest-tags";
@@ -23,7 +22,6 @@ import {
   SEND_CELL_LABELS,
   guestProgress,
   lastSent,
-  peopleText,
   sendCell,
   type ProgressTone,
   type SendCell,
@@ -58,7 +56,6 @@ export const STATUS_TONE = {
 export const SORT_CHOICES: { key: SortKey; label: string; asc: string; desc: string }[] = [
   { key: "name", label: "Name", asc: "A to Z", desc: "Z to A" },
   { key: "rsvp", label: "RSVP", asc: "Going first", desc: "Can't go first" },
-  { key: "people", label: "People", asc: "Fewest first", desc: "Most first" },
   { key: "sent", label: "Last sent", asc: "Oldest first", desc: "Newest first" },
   { key: "email", label: "Email", asc: "Furthest first", desc: "Least far first" },
 ];
@@ -91,8 +88,6 @@ function dotStyle(kind: ProgressTone | Exclude<SendCell, null>, theme: Theme) {
       return { backgroundColor: theme.danger };
     case "bounced":
       return { backgroundColor: theme.danger, borderRadius: 3 };
-    case "done":
-      return { backgroundColor: theme.success };
     case "skipped":
       return { borderWidth: 1, borderStyle: "dashed" as const, borderColor: theme.textTertiary };
     case "scheduled":
@@ -123,8 +118,8 @@ export function GuestRow({
   guest,
   view,
   sends,
-  expanded,
-  onToggle,
+  inFamily,
+  familyLabel,
   onEdit,
   selecting = false,
   selected = false,
@@ -135,9 +130,10 @@ export function GuestRow({
   view: "answers" | "emails";
   /** The sends the Emails view lists (gridSends), oldest first. */
   sends: EventSendSummary[];
-  /** Whether a family's people are open under it. */
-  expanded: boolean;
-  onToggle: () => void;
+  /** Whether the guest is in a family of two or more on the event. */
+  inFamily: boolean;
+  /** Shown under the contact line when a sort separates a family's rows. */
+  familyLabel?: string;
   /** Left out for a co-host who can only view: the row doesn't open. */
   onEdit?: () => void;
   selecting?: boolean;
@@ -145,14 +141,12 @@ export function GuestRow({
   onSelect?: () => void;
 }) {
   const theme = useTheme();
-  const members = storedMembers(guest.members);
-  const family = isHousehold(members);
-  const open = family && expanded;
-  const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe";
-  const party = storedParty(guest.party);
-  const more = moreEmailsLabel(hostMembers(guest.members), partyEmailCount(party));
-  const partyEmails = coming ? partyEmailsLine(party, family ? goingMembers(members).length : 1) : "";
   const answers = view === "answers";
+  const details = guest.unnamed
+    ? `Added by their family · ${onEdit ? "add their details" : "no details yet"}`
+    : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size) ?? ""]
+        .filter(Boolean)
+        .join(" · ");
 
   return (
     <Pressable
@@ -171,8 +165,19 @@ export function GuestRow({
       ]}
     >
       {selecting ? <SelectBox selected={selected} /> : null}
-      <View style={[styles.avatar, { backgroundColor: theme.tintSoft }]}>
-        {family ? (
+      <View
+        style={[
+          styles.avatar,
+          guest.unnamed
+            ? { borderWidth: 1, borderStyle: "dashed", borderColor: theme.border, backgroundColor: "transparent" }
+            : { backgroundColor: theme.tintSoft },
+        ]}
+      >
+        {guest.unnamed ? (
+          <Text variant="footnote" tone="tertiary" style={{ fontWeight: "700" }}>
+            ?
+          </Text>
+        ) : inFamily ? (
           <Icon name="people" size={18} color={theme.tint} />
         ) : (
           <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
@@ -182,119 +187,58 @@ export function GuestRow({
       </View>
       <View style={{ flex: 1, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <Text variant="subhead" style={{ fontWeight: "600", flexShrink: 1 }}>
+          {/* Someone a guest added without a name: "Maria's guest", until someone gives one. */}
+          <Text
+            variant="subhead"
+            tone={guest.unnamed ? "tertiary" : undefined}
+            style={{ fontWeight: "600", flexShrink: 1, fontStyle: guest.unnamed ? "italic" : "normal" }}
+          >
             {guest.name}
           </Text>
-          {family ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: open }}
-              accessibilityLabel={`${open ? "Hide" : "Show"} ${guest.name}'s people`}
-              hitSlop={10}
-              onPress={() => {
-                haptic();
-                onToggle();
-              }}
-              style={({ pressed }) => [styles.toggle, { backgroundColor: theme.surfaceAlt, opacity: pressed ? 0.6 : 1 }]}
-            >
-              <Icon name={open ? "chevronUp" : "chevronDown"} size={11} color={theme.textSecondary} weight="semibold" />
-              <Text variant="caption" tone="secondary" style={{ fontWeight: "600" }}>
-                {members.length}
-              </Text>
-            </Pressable>
-          ) : null}
+          {guest.is_kid ? <Pill label="Child" /> : null}
           {!answers ? <Pill tone={STATUS_TONE[guest.rsvp_status]} label={RSVP_LABELS[guest.rsvp_status]} /> : null}
         </View>
-        <Text variant="footnote" tone="tertiary" numberOfLines={1}>
-          {emailLabel(guest)}
-          {more ? ` ${more}` : ""}
-          {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-          {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
-        </Text>
-        {family && !open ? (
-          <Text variant="footnote" tone="secondary">
-            {membersLine(members, guest.rsvp_status)}
+        {details ? (
+          <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+            {details}
           </Text>
         ) : null}
-        {!family && coming && partyLine(party) ? (
-          <Text variant="footnote" tone="secondary">
-            {partyLine(party)}
+        {familyLabel ? (
+          <Text variant="footnote" tone="secondary" numberOfLines={1}>
+            {familyLabel}
           </Text>
         ) : null}
-        {partyEmails ? (
-          <Text variant="footnote" tone="tertiary">
-            {partyEmails}
-          </Text>
-        ) : null}
-        {open ? <People guest={guest} coming={coming || guest.rsvp_status === "waitlist"} answers={answers} /> : null}
-        {answers ? <AnswerFacts data={data} guest={guest} family={family} /> : <EmailFacts guest={guest} sends={sends} />}
+        {answers ? <AnswerFacts data={data} guest={guest} /> : <EmailFacts guest={guest} sends={sends} />}
       </View>
     </Pressable>
   );
 }
 
-/** A family's people, one line each, with whether they're going and their own email. */
-function People({ guest, coming, answers }: { guest: EventGuest; coming: boolean; answers: boolean }) {
+/** The Answers view: RSVP, last sent, how the email went, then the answers and message. */
+function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }) {
   const theme = useTheme();
-  return (
-    <View style={[styles.people, { borderLeftColor: theme.border }]}>
-      {hostMembers(guest.members).map((member) => (
-        <View key={member.id}>
-          <Text variant="footnote" tone="secondary">
-            {member.name}
-            {member.kid ? <Text variant="footnote" tone="tertiary"> · kid</Text> : null}
-            {answers && member.going === true ? (
-              <Text variant="footnote" tone="success" style={{ fontWeight: "600" }}>
-                {"  "}Going
-              </Text>
-            ) : answers && member.going === false && coming ? (
-              <Text variant="footnote" tone="tertiary" style={{ fontWeight: "600" }}>
-                {"  "}Not going
-              </Text>
-            ) : null}
-          </Text>
-          {member.email ? (
-            <Text variant="caption" tone="tertiary" numberOfLines={1}>
-              {member.email}
-            </Text>
-          ) : null}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** The Answers view: RSVP, people, last sent, how the email went, then the answers. */
-function AnswerFacts({ data, guest, family }: { data: EventPageData; guest: EventGuest; family: boolean }) {
-  const members = storedMembers(guest.members);
-  const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe";
-  const people = peopleText(guest, family ? members.length : 1, data.event.ask_kids);
+  const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
   const sent = lastSent(guest);
   const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL);
-  const lines = coming
-    ? answerLines(
-        data.questions,
-        storedAnswers(guest.answers),
-        guest.name,
-        goingMembers(members).map((m) => m.name),
-        Array.isArray(guest.party) ? partyNames(storedParty(guest.party)) : null
-      )
-    : [];
+  const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers)) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   const guestTags = tagsOf(guest, data.tags ?? []);
   const everyoneGives = exchangeKind(data.exchange) === "everyone";
+  const message = messageOf(guest);
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: spacing.md, rowGap: 4 }}>
         <Pill tone={STATUS_TONE[guest.rsvp_status]} label={RSVP_LABELS[guest.rsvp_status]} />
-        {people !== "—" ? <Fact label="People">{people}</Fact> : null}
         <Fact label="Last sent">{`${sent.label}${sent.at ? ` ${shortDate(sent.at)}` : ""}`}</Fact>
         {progress ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Dot kind={progress.tone} />
-            <Text variant="footnote" tone={progress.tone === "error" ? "danger" : "secondary"} style={progress.tone === "error" ? { fontWeight: "600" } : undefined}>
+            <Text
+              variant="footnote"
+              tone={progress.tone === "error" ? "danger" : "secondary"}
+              style={progress.tone === "error" ? { fontWeight: "600" } : undefined}
+            >
               {progress.label}
-              {progress.at ? <Text variant="footnote" tone="tertiary">{` ${shortDate(progress.at)}`}</Text> : null}
             </Text>
           </View>
         ) : null}
@@ -333,10 +277,15 @@ function AnswerFacts({ data, guest, family }: { data: EventPageData; guest: Even
           ))}
         </View>
       ) : null}
-      {guest.rsvp_note ? (
-        <Text variant="footnote" tone="secondary" style={{ fontStyle: "italic" }}>
-          “{guest.rsvp_note}”
-        </Text>
+      {message ? (
+        // The message they left with their RSVP, or else their newest comment
+        // (src/lib/guest-messages.ts), with a lock when only the hosts see it.
+        <View style={styles.message} accessible accessibilityLabel={`${MESSAGE_SOURCE_LABELS[message.from]}: ${message.text}`}>
+          <Icon name={message.from === "note" ? "lock" : "chat"} size={12} color={theme.textTertiary} />
+          <Text variant="footnote" tone="secondary" style={styles.messageText}>
+            “{message.text}”
+          </Text>
+        </View>
       ) : null}
     </>
   );
@@ -370,7 +319,11 @@ function EmailFacts({ guest, sends }: { guest: EventGuest; sends: EventSendSumma
               </Text>
               {when ? <Text variant="footnote" tone="tertiary">{` ${when}`}</Text> : null}
               {"  "}
-              <Text variant="footnote" tone={cell === "bounced" ? "danger" : "secondary"} style={cell === "bounced" ? { fontWeight: "600" } : undefined}>
+              <Text
+                variant="footnote"
+                tone={cell === "bounced" ? "danger" : "secondary"}
+                style={cell === "bounced" ? { fontWeight: "600" } : undefined}
+              >
                 {SEND_CELL_LABELS[cell]}
               </Text>
             </Text>
@@ -384,7 +337,7 @@ function EmailFacts({ guest, sends }: { guest: EventGuest; sends: EventSendSumma
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: spacing.md, padding: spacing.md, alignItems: "flex-start" },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  toggle: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 6, height: 22, borderRadius: 11 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  people: { gap: 6, borderLeftWidth: 2, paddingLeft: spacing.sm, marginVertical: 2 },
+  message: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
+  messageText: { flex: 1, fontStyle: "italic" },
 });

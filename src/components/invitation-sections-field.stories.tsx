@@ -48,13 +48,13 @@ export const Arranging: Story = {
       "Message to guests",
       "Updates from the host",
       "RSVP",
-      "Who's coming",
+      "Guest list",
       "Sign-up sheet",
       "Comments",
     ]);
     await userEvent.click(canvas.getByRole("button", { name: "Move Message to guests up" }));
     await expect(rows()[0]).toBe("Message to guests");
-    await userEvent.click(canvas.getByRole("button", { name: "Hide Who's coming" }));
-    await expect(canvas.getByRole("button", { name: "Show Who's coming" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Guest list" }));
+    await expect(canvas.getByRole("button", { name: "Show Guest list" })).toBeVisible();
   },
 };

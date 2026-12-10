@@ -1,12 +1,14 @@
 // The Saved tab: every item on every list you own, with the lists it's on
-// (the website's loader, src/lib/saved-items.ts), and gift ideas, which only
-// their owner can read (src/lib/gift-ideas.ts). Changes run the website's own
+// (the website's loader, src/lib/saved-items.ts), gift ideas, which only
+// their owner can read (src/lib/gift-ideas.ts), and the gifts you've given
+// (the website's loader, src/lib/gifts-given-server.ts). Changes run the website's own
 // server actions (src/lib/actions/saved.ts and gift-ideas.ts).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
 import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaInput, type GiftIdeaRow } from "@shared/gift-ideas";
+import type { GiftsGivenData } from "@shared/gifts-given";
 import type { SavedItemsData, SavedList } from "@shared/saved-items-types";
 
 import { act, ApiError, loadPage } from "@/lib/api";
@@ -17,6 +19,7 @@ import { supabase } from "@/lib/supabase";
 export const savedKeys = {
   items: (userId: string) => ["saved", "items", userId] as const,
   ideas: (userId: string) => ["saved", "ideas", userId] as const,
+  given: (userId: string) => ["saved", "given", userId] as const,
 };
 
 /** "Wishlist", "Birthday", or "Wishlist for Max" for a list kept for a child, as the website labels them. */
@@ -77,6 +80,20 @@ export function useSavedItems() {
     enabled: Boolean(userId) && !demo,
     queryFn: async () => {
       const data = await loadPage<SavedItemsData>("saved");
+      if (!data) throw new ApiError("You're signed out. Sign in again.");
+      return data;
+    },
+  });
+}
+
+/** Saved → Given: the gifts this account gave, by list, matched by its confirmed email. */
+export function useGiftsGiven() {
+  const { userId, demo } = useSession();
+  return useQuery({
+    queryKey: savedKeys.given(userId),
+    enabled: Boolean(userId) && !demo,
+    queryFn: async () => {
+      const data = await loadPage<GiftsGivenData>("giftsGiven");
       if (!data) throw new ApiError("You're signed out. Sign in again.");
       return data;
     },

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
@@ -113,6 +114,8 @@ export async function getEventForEditor(
  * email, reminder, count and copy of the guest list skips them this way.
  */
 export async function getEventGuests(eventId: string, opts: { withRequests?: boolean } = {}): Promise<EventGuest[]> {
+  // Families saved the old way become a guest per person first (src/lib/household-split.ts).
+  await splitEventFamilies(eventId);
   let query = supabaseAdmin.from("event_guests").select("*").eq("event_id", eventId);
   if (!opts.withRequests) query = query.not("rsvp_status", "in", "(requested,declined)");
   const { data } = await query.order("created_at");
@@ -871,7 +874,7 @@ export async function eventGuestFromToken(
   if (!event) return null;
   const { data: guest } = await supabaseAdmin
     .from("event_guests")
-    .select("id, name, email, giftee_id")
+    .select("id, name, unnamed, email, giftee_id")
     .eq("event_id", event.id)
     .eq("token", token)
     // A request to join isn't a guest until a host approves it.
@@ -900,6 +903,7 @@ export async function eventGuestFromToken(
     eventId: event.id as string,
     guestId: guest.id as string,
     name: guest.name as string,
+    ...(guest.unnamed ? { unnamed: true } : {}),
     email: (guest.email as string | null) ?? null,
     santa,
   };

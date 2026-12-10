@@ -278,7 +278,7 @@ export function OverviewPanel({
           ) : null}
           {event.show_guest_list ? (
             <Text variant="footnote" tone="tertiary">
-              Guests see who&apos;s coming.
+              Guests see the guest list.
             </Text>
           ) : null}
           {event.close_at_rsvp_by && event.rsvp_by ? (

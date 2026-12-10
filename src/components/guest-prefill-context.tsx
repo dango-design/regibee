@@ -3,9 +3,9 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 // A guest who comes to a registry from a gift link on their event invitation
-// has already given their name and email. The registry page passes them here,
-// and the gift dialogs start with those fields filled in. The guest can still
-// change them.
+// has already given their name and email, and a signed-in account has both
+// too. The registry page passes them here, and the gift dialogs start with
+// those fields filled in. The guest can still change them.
 //
 // With no provider, as on the demo pages, the dialogs work as before: empty
 // fields and the usual wording.

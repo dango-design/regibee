@@ -55,6 +55,37 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-10",
+    size: "small",
+    title: "Giving a gift while signed in starts with your name and email filled in",
+    // The phone app already did this.
+    app: false,
+  },
+  {
+    date: "2026-12-09",
+    size: "small",
+    title: "Your guest list shows the message each guest left with their RSVP, or their latest comment",
+  },
+  {
+    date: "2026-12-09",
+    size: "small",
+    title: "Give a family its own name and put its people in order, from any guest's details",
+  },
+  {
+    date: "2026-12-08",
+    size: "big",
+    icon: "event",
+    title: "Everyone in a family is their own guest",
+    body: "Each person has their own row, email, RSVP and answers, and anyone in the family can still RSVP for everyone. People a guest brings join their family, so you can fill in their details later.",
+    // The phone app shows each person, but its family editor comes with its next update.
+    app: false,
+  },
+  {
+    date: "2026-12-08",
+    size: "small",
+    title: "Secret Santa can let people in the same family draw each other, or not",
+  },
+  {
     date: "2026-12-08",
     size: "big",
     icon: "event",
@@ -69,8 +100,11 @@ export const UPDATES: Update[] = [
     date: "2026-12-08",
     size: "small",
     title: "See the gifts you've given under Saved → Given",
-    // The app's Saved tab doesn't have it yet.
-    app: false,
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Invitations to co-host an event show on Home, under Needs you",
   },
   {
     date: "2026-12-07",
@@ -237,10 +271,10 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Invite a family as one",
-    body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+    body: "Type \"Maria & Luis Garcia\" or add each person, children included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     app: {
       title: "Invite a family as one",
-      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, children included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     },
   },
   {

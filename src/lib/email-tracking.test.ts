@@ -47,13 +47,8 @@ test("invitation tags carry the kind and the guest", () => {
   ]);
 });
 
-test("a copy to a family person's address names the copy too", () => {
+test("an older copy to a family person's address still names the copy", () => {
   const copyId = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
-  assert.deepEqual(invitationTags(guestId, copyId), [
-    { name: "kind", value: "invitation" },
-    { name: "guest_id", value: guestId },
-    { name: "copy_id", value: copyId },
-  ]);
   const change = deliveryChange(event("email.delivered", { kind: "invitation", guest_id: guestId, copy_id: copyId.toUpperCase() }));
   assert.equal(change?.kind === "invitation" && change.copyId, copyId);
   // A copy id that isn't one is left out: the event is about the guest.
@@ -142,7 +137,7 @@ test("bareAddress takes the address out of a named one", () => {
 
 test("an email from a send names the send, in its tags and its image", () => {
   const sendId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
-  assert.deepEqual(invitationTags(guestId, undefined, sendId), [
+  assert.deepEqual(invitationTags(guestId, sendId), [
     { name: "kind", value: "invitation" },
     { name: "guest_id", value: guestId },
     { name: "send_id", value: sendId },

@@ -71,6 +71,9 @@ const meta: Meta<typeof EventGuestManager> = {
       sendReminders: fn(async () => ({ error: null, sent: 1 })),
       setRsvp: ok,
       updateGuest: ok,
+      addToFamily: fn(async () => ({ error: null, added: 1 })),
+      leaveFamily: ok,
+      updateFamily: ok,
       removeGuest: ok,
       copyGuests: fn(async () => ({ error: null, added: 3, alreadyListed: 1 })),
       inviteGroup: fn(async () => ({ error: null, added: 4, alreadyListed: 2 })),
@@ -328,7 +331,7 @@ export const GuestPartyLimit: Story = {
 };
 
 /**
- * The holiday party: it asks how many kids are coming and has a gift
+ * The holiday party: it asks how many children are coming and has a gift
  * exchange, so the list shows kids and who's in the exchange. The host can
  * also copy guests from their other events.
  */
@@ -384,19 +387,34 @@ export const WithSignups: Story = {
 };
 
 // A wedding's questions, with a short answer of the host's own, and answers
-// from two guests going and one maybe.
+// from three people going and one maybe. Glinda and Galinda are a family:
+// each answers for themselves, and share the answer to the question asked once.
 const weddingQuestions = [
   ...defaultQuestions(["plus_ones", "meal", "diet"]),
   { ...newQuestion("text", "song"), label: "Song request" },
 ];
-const answeredGuests = sampleGuests.map((g) =>
+const answeredGuests = sampleGuests.flatMap((g) =>
   g.id === "g1"
-    ? { ...g, answers: { meal: ["Chicken", "Vegetarian"], plus_ones: ["Galinda"], diet: [[], ["No shellfish"]], song: "Dancing Queen" } }
+    ? [
+        { ...g, party_size: 1, household_id: "fam-upland", answers: { meal: ["Chicken"], diet: [[]], song: "Dancing Queen" } },
+        {
+          ...g,
+          id: "g1b",
+          token: "token-g1b",
+          name: "Galinda",
+          email: null,
+          party_size: 1,
+          household_id: "fam-upland",
+          added_by_guest: true,
+          rsvp_note: null,
+          answers: { meal: ["Vegetarian"], diet: [["No shellfish"]], song: "Dancing Queen" },
+        },
+      ]
     : g.id === "g2"
-      ? { ...g, answers: { meal: ["Fish"], song: "September" } }
+      ? [{ ...g, answers: { meal: ["Fish"], song: "September" } }]
       : g.id === "g5"
-        ? { ...g, answers: { meal: ["Fish"], diet: [["Gluten-free"]], song: "dancing queen" } }
-        : g,
+        ? [{ ...g, answers: { meal: ["Fish"], diet: [["Gluten-free"]], song: "dancing queen" } }]
+        : [g],
 );
 
 /**
@@ -410,7 +428,7 @@ export const WithAnswers: Story = {
     await expect(responses.getByText("3 of 3 people answered")).toBeVisible();
     // Meal choice comes first. Dietary needs has a Vegetarian choice too.
     await userEvent.click(responses.getAllByRole("button", { name: /^Vegetarian/ })[0]);
-    await expect(responses.getByRole("button", { name: "Galinda · Glinda Upland" })).toBeVisible();
+    await expect(responses.getByRole("button", { name: "Galinda" })).toBeVisible();
   },
 };
 
@@ -841,11 +859,20 @@ export const ManagingTags: Story = {
 /**
  * An event set to "Ask to join": requests sit above the guest list, each
  * with Approve and Decline. A declined one folds away below and can still be
- * approved.
+ * approved. Shell asks for a guest they didn't name too: the two are a
+ * family, so they share one card.
  */
+const familyRequests = sampleJoinRequests.flatMap((r) =>
+  r.id === "r1"
+    ? [
+        { ...r, party_size: 1, household_id: "fam-shell" },
+        { ...r, id: "r1b", token: "token-r1b", name: "Shell's guest", unnamed: true, email: null, rsvp_note: null, household_id: "fam-shell" },
+      ]
+    : [r],
+);
 export const WithJoinRequests: Story = {
   args: {
-    requests: sampleJoinRequests,
+    requests: familyRequests,
     requestActions: {
       approve: fn(async () => ({ error: null, status: "yes" as const })),
       decline: ok,
@@ -862,33 +889,34 @@ export const WithJoinRequests: Story = {
   },
 };
 
-// A family invited as one (src/lib/households.ts): three of four going.
-const thropps = {
+// A family (src/lib/households.ts): each person is a guest of their own,
+// sharing a household id. Frex answered for everyone: three going, Nanny not.
+const throppBase = {
   ...sampleGuests[5],
-  id: "g8",
-  name: "The Thropp family",
-  email: "thropps@example.com",
-  token: "token-g8",
-  rsvp_status: "yes" as const,
-  party_size: 3,
-  kids_count: 1,
+  household_id: "fam-thropp",
   responded_at: "2026-02-08T17:00:00Z",
   invited_at: "2026-02-03T18:00:00Z",
-  members: [
-    { id: "m1", name: "Frex Thropp", going: true },
-    { id: "m2", name: "Melena Thropp", going: true },
-    { id: "m3", name: "Shell Thropp", kid: true, going: true },
-    { id: "m4", name: "Nanny", going: false },
-  ],
+  party_size: 1,
+  kids_count: 0,
+  rsvp_note: null,
+  answers: {},
 };
-const withFamily = [...sampleGuests, thropps];
+const thropps = [
+  { ...throppBase, id: "g8", token: "token-g8", name: "Frex Thropp", email: "frex@example.com", rsvp_status: "yes" as const },
+  { ...throppBase, id: "g9", token: "token-g9", name: "Melena Thropp", email: "melena@example.com", rsvp_status: "yes" as const, email_delivered_at: "2026-02-03T18:01:00Z" },
+  { ...throppBase, id: "g10", token: "token-g10", name: "Shell Thropp", email: null, is_kid: true, kids_count: 1, rsvp_status: "yes" as const },
+  { ...throppBase, id: "g11", token: "token-g11", name: "Nanny", email: "nanny@example.com", rsvp_status: "no" as const, party_size: 0, email_bounced_at: "2026-02-03T18:02:00Z" },
+];
+const withFamily = [...sampleGuests, ...thropps];
 
-/** A family's row names its people and who's going. */
+/** A family's people each have a row of their own, together under the family's name. */
 export const Families: Story = {
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Frex, Melena, Shell (kid) going · Nanny not going")).toBeInTheDocument();
+    await expect(canvas.getByText(/Frex Thropp & family · 4 people/)).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Edit Shell Thropp" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Edit Nanny" })).toBeInTheDocument();
   },
 };
 
@@ -896,15 +924,15 @@ export const Families: Story = {
 const typeAFamily = async (canvas: ReturnType<typeof within>) => {
   await openAdd(canvas);
   fill(canvas.getByRole("textbox", { name: "Name" }), "Frex & Melena Thropp");
-  await expect(canvas.getByText(/One invitation for Frex Thropp and Melena Thropp/)).toBeInTheDocument();
+  await expect(canvas.getByText(/A family: Frex Thropp and Melena Thropp/)).toBeInTheDocument();
   await userEvent.click(canvas.getByRole("button", { name: "Edit people" }));
-  await userEvent.click(canvas.getByRole("button", { name: "Add a kid" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Add a child" }));
   fill(canvas.getByRole("textbox", { name: "Person 3 name" }), "Shell");
 };
 
 /**
  * Typing "Frex & Melena Thropp" makes one invitation for both, and says so
- * under the row. The people button lists them, kids included.
+ * under the row. The people button lists them, children included.
  */
 export const AddingAFamily: Story = {
   play: async ({ canvasElement }) => {
@@ -935,70 +963,147 @@ export const AddingAFamilySaved: Story = {
   },
 };
 
-/** A family's dialog lists its people to edit, and who's going under the RSVP. */
+/**
+ * A person's dialog: their own details and answer, then their whole family
+ * as one card, in the family's order, each person opening their own details.
+ */
 export const EditingAFamily: Story = {
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit The Thropp family" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Shell Thropp" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByRole("textbox", { name: "Person 4 name" })).toHaveValue("Nanny");
-    await expect(dialog.getByRole("checkbox", { name: /Nanny/ })).not.toBeChecked();
-    await expect(dialog.getByRole("checkbox", { name: /Shell Thropp/ })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Child" })).toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Open Nanny" })).toBeInTheDocument();
+    await expect(dialog.getByText("Any of them can RSVP for everyone.")).toBeInTheDocument();
   },
 };
 
-// The same family, two of them with their own address (src/lib/family-emails.ts),
-// as the host's loader sends them: Melena's was delivered and Nanny's bounced.
-const throppsWithEmails = {
-  ...thropps,
-  members: [
-    thropps.members[0],
-    { ...thropps.members[1], email: "melena@example.com", email_state: "delivered" },
-    thropps.members[2],
-    { ...thropps.members[3], email: "nanny@example.com", email_state: "bounced" },
-  ],
-};
-
-/**
- * Anyone in a family can have their own email, for a copy of the family's
- * emails. The row counts them, and the dialog shows how each one is doing.
- */
-export const FamilyMemberEmails: Story = {
-  args: { guests: [...sampleGuests, throppsWithEmails], askKids: true },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText(/thropps@example.com \+2 emails/)).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Edit The Thropp family" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByRole("textbox", { name: "Person 2 email" })).toHaveValue("melena@example.com");
-    await expect(dialog.getByText("Email bounced")).toBeInTheDocument();
-    await expect(dialog.getByText("Each of these gets a copy of every email to the family.")).toBeInTheDocument();
-  },
-};
-
-/** Saving sends each person's own email, and null for the ones without. */
-export const FamilyMemberEmailsSaved: Story = {
+/** "Add person", the family's last row, adds a new guest in the same family. */
+export const AddingToAFamilySaved: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit The Thropp family" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
     const dialog = within(await screen.findByRole("dialog"));
-    fill(dialog.getByRole("textbox", { name: "Person 2 email" }), "Melena@Example.com");
+    await userEvent.click(dialog.getByRole("button", { name: "Add person" }));
+    fill(dialog.getByRole("textbox", { name: "Person 1 name" }), "Nessa Thropp");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect(args.actions?.updateGuest).toHaveBeenCalledWith(
-      sampleEvent.id,
-      "g8",
-      expect.objectContaining({
-        members: [
-          { id: "m1", name: "Frex Thropp", kid: false, email: null },
-          { id: "m2", name: "Melena Thropp", kid: false, email: "melena@example.com" },
-          { id: "m3", name: "Shell Thropp", kid: true, email: null },
-          { id: "m4", name: "Nanny", kid: false, email: null },
-        ],
-      }),
-    );
+    await expect(args.actions?.addToFamily).toHaveBeenCalledWith(sampleEvent.id, "g8", [
+      { id: undefined, name: "Nessa Thropp", kid: false, email: null },
+    ]);
+  },
+};
+
+/** The family's name field shows the name made from its people until the host types one. Save sends it. */
+export const NamingAFamilySaved: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const name = dialog.getByRole("textbox", { name: "Family name" });
+    await expect(name).toHaveAttribute("placeholder", "Frex Thropp & family");
+    fill(name, "The Thropps");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions?.updateFamily).toHaveBeenCalledWith(sampleEvent.id, "g8", { name: "The Thropps" });
+  },
+};
+
+/** Dragging a person by their handle, here with the keyboard, puts the family in a new order. Save sends it. */
+export const OrderingAFamilySaved: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    dialog.getByRole("button", { name: "Move Nanny" }).focus();
+    await userEvent.keyboard("[Space]");
+    await userEvent.keyboard("[ArrowUp]");
+    await userEvent.keyboard("[Space]");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions?.updateFamily).toHaveBeenCalledWith(sampleEvent.id, "g8", { order: ["g8", "g9", "g11", "g10"] });
+  },
+};
+
+/**
+ * Setting everyone's RSVP at once waits in the family's menu, and asks
+ * first: it replaces each person's own answer.
+ */
+export const SettingEveryonesRsvp: Story = {
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Family actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Set RSVP for all 4…" }));
+    const everyone = within(dialog.getByRole("group", { name: "Set everyone's RSVP" }));
+    await userEvent.click(everyone.getByRole("radio", { name: "Can't go" }));
+    await expect(everyone.getByRole("button", { name: "Set all 4 to Can't go" })).toBeInTheDocument();
+  },
+};
+
+/** Confirming sets each person's answer. */
+export const SettingEveryonesRsvpSaved: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Family actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Set RSVP for all 4…" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Set all 4 to Going" }));
+    for (const id of ["g8", "g9", "g10", "g11"]) {
+      await expect(args.actions?.setRsvp).toHaveBeenCalledWith(sampleEvent.id, id, "yes");
+    }
+  },
+};
+
+/** Taking someone out of the family is in their row's menu, and asks first. */
+export const TakingSomeoneOutOfAFamily: Story = {
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "More for Nanny" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Take out of family" }));
+    await expect(dialog.getByRole("group", { name: "Take Nanny out of the family?" })).toBeInTheDocument();
+  },
+};
+
+/** In Select, the bar's menu takes the chosen guests out of their families, after a dialog that names them. */
+export const TakingGuestsOutOfFamilies: Story = {
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Nanny" }));
+    await userEvent.click(canvas.getByRole("button", { name: "More for the selected guests" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Take out of family" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Take Nanny out of their family?" }));
+    await expect(dialog.getByText(/· Frex Thropp & family/)).toBeInTheDocument();
+  },
+};
+
+/** Confirming takes each one out. */
+export const TakingGuestsOutOfFamiliesSaved: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Nanny" }));
+    await userEvent.click(canvas.getByRole("button", { name: "More for the selected guests" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Take out of family" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Take Nanny out of their family?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Take out" }));
+    await expect(args.actions?.leaveFamily).toHaveBeenCalledWith(sampleEvent.id, "g11");
   },
 };
 
@@ -1029,7 +1134,7 @@ export const StartingAFamilySaved: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add" }));
     await expect(args.actions?.addGuests).toHaveBeenCalledWith(sampleEvent.id, [
       {
-        name: "Boq Woodsman & Nessa Thropp",
+        name: "Boq & Nessa",
         email: null,
         members: [
           { name: "Boq Woodsman", kid: false, email: null },
@@ -1083,29 +1188,30 @@ const openCombine = async (canvas: ReturnType<typeof within>) => {
   await userEvent.click(canvas.getByRole("button", { name: "Select" }));
   await userEvent.click(canvas.getByRole("checkbox", { name: "Select Madame Morrible" }));
   await userEvent.click(canvas.getByRole("checkbox", { name: "Select Doctor Dillamond" }));
-  await userEvent.click(canvas.getByRole("button", { name: "Combine into one invitation" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Make a family" }));
   return within(await screen.findByRole("dialog"));
 };
 
 /**
- * Select two guests and combine them: the dialog shows the family they make
- * and where its invitations go, before anything changes.
+ * Select two guests and make them a family: the dialog shows who'll be in it
+ * before anything changes. Each keeps their own link and answer.
  */
 export const CombiningGuests: Story = {
   args: combineArgs,
   play: async ({ canvasElement }) => {
     const dialog = await openCombine(within(canvasElement));
-    await expect(dialog.getByText("Invitations go to morrible@example.com.")).toBeInTheDocument();
+    await expect(dialog.getByText("Any of them can RSVP for everyone.")).toBeInTheDocument();
+    await expect(dialog.getByText("Madame Morrible")).toBeInTheDocument();
   },
 };
 
-/** Combine sends the selected guests. */
+/** "Make a family" sends the selected guests. */
 export const CombiningGuestsConfirmed: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: combineArgs,
   play: async ({ canvasElement, args }) => {
     const dialog = await openCombine(within(canvasElement));
-    await userEvent.click(dialog.getByRole("button", { name: "Combine" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Make a family" }));
     await expect(args.actions?.combineGuests).toHaveBeenCalledWith(sampleEvent.id, ["g6", "g7"]);
   },
 };
