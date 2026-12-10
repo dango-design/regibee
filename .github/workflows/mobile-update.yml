@@ -61,6 +61,7 @@ on:
       - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
       - src/lib/guest-input.ts
+      - src/lib/guest-messages.ts
       - src/lib/email-bounces.ts
       - src/lib/guest-opens.ts
       - src/lib/guest-tags.ts

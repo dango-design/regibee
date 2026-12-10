@@ -85,6 +85,7 @@ export const sampleGuests: EventGuest[] = [
     party_size: 1,
     responded_at: "2026-02-06T17:00:00Z",
     invited_at: "2026-02-03T18:00:00Z",
+    message: { text: "Trying to move a flight so I can make it!", from: "rsvp" },
   }),
   guest({
     id: "g3",
@@ -102,6 +103,7 @@ export const sampleGuests: EventGuest[] = [
     email: "fiyero@example.com",
     invited_at: "2026-02-03T18:00:00Z",
     reminded_at: "2026-02-20T18:00:00Z",
+    message: { text: "Is there parking nearby?", from: "comment" },
   }),
   guest({
     id: "g5",

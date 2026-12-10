@@ -12,7 +12,8 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
 import type { EventDetails } from "@/lib/events";
-import { loadInvitationComments } from "@/lib/event-comments-server";
+import { loadGuestComments, loadInvitationComments } from "@/lib/event-comments-server";
+import { guestMessages } from "@/lib/guest-messages";
 import {
   eventTypeLabel,
   exchangeStatus,
@@ -209,7 +210,7 @@ async function buildEventPage(
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -228,6 +229,8 @@ async function buildEventPage(
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),
       getEventRequests(event.id),
+      // Each guest's comments, for the message on their row of the guest list.
+      loadGuestComments(event.id),
     ]);
   const allGuests = withTagIds(untaggedGuests, guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
@@ -241,6 +244,8 @@ async function buildEventPage(
     // be shown (src/lib/guest-follow-rules.ts).
     guestFollowsFor(viewer.id, allGuests, "host"),
   ]);
+  // The message each guest left with their RSVP, or else their newest comment.
+  const messagesByGuest = guestMessages(allGuests, guestComments);
   const guestAccounts = new Set(allGuests.map((g) => g.profile_id).filter(Boolean));
   // Worked out before the guests are trimmed for the host, since it needs the pairs.
   const status = exchange ? exchangeStatus(allGuests, exchange) : null;
@@ -298,6 +303,7 @@ async function buildEventPage(
       return {
         ...(canEdit ? host : guestForViewer(host)),
         follow: follows.get(g.id) ?? null,
+        message: messagesByGuest.get(g.id) ?? null,
         // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
         email_stopped: emailStopped(g, event),
       };

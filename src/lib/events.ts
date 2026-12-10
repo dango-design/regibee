@@ -8,6 +8,7 @@ import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasio
 import type { QuestionPreset, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
 import type { AddressAudience } from "./exchange-addresses";
+import type { GuestMessage } from "./guest-messages";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -174,6 +175,11 @@ export interface EventGuest {
   /** Someone a guest added without a name: their name is "Maria's guest" until someone gives one. */
   unnamed?: boolean;
   rsvp_note: string | null;
+  /**
+   * Set by the host's page loader: the message the guest left with their
+   * RSVP, or else their newest comment (src/lib/guest-messages.ts).
+   */
+  message?: GuestMessage | null;
   responded_at: string | null;
   invited_at: string | null;
   reminded_at: string | null;

@@ -27,6 +27,7 @@ import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { answerLabel, answerLines, storedAnswers } from "@shared/rsvp-questions";
+import { MESSAGE_SOURCE_LABELS, messageOf } from "@shared/guest-messages";
 import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
@@ -1181,6 +1182,7 @@ function GuestRow({
   const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers)) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   const opened = seenState(guest);
+  const message = messageOf(guest);
   return (
     <Pressable
       accessibilityRole={selecting ? "checkbox" : onEdit ? "button" : undefined}
@@ -1263,10 +1265,15 @@ function GuestRow({
             {signups.join(" · ")}
           </Text>
         ) : null}
-        {guest.rsvp_note ? (
-          <Text variant="footnote" tone="secondary" style={{ fontStyle: "italic" }}>
-            “{guest.rsvp_note}”
-          </Text>
+        {message ? (
+          // The message they left with their RSVP, or else their newest comment
+          // (src/lib/guest-messages.ts), with a lock when only the hosts see it.
+          <View style={styles.message} accessible accessibilityLabel={`${MESSAGE_SOURCE_LABELS[message.from]}: ${message.text}`}>
+            <Icon name={message.from === "note" ? "lock" : "chat"} size={12} color={theme.textTertiary} />
+            <Text variant="footnote" tone="secondary" style={styles.messageText}>
+              “{message.text}”
+            </Text>
+          </View>
         ) : null}
       </View>
     </Pressable>
@@ -1274,6 +1281,8 @@ function GuestRow({
 }
 
 const styles = StyleSheet.create({
+  message: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
+  messageText: { flex: 1, fontStyle: "italic" },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   stat: {
     flexGrow: 1,
