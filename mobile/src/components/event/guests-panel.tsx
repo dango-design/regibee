@@ -369,7 +369,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     },
   }));
 
-  /** "Add to a group": the chosen guests go in a group, or a new one when groupId is null. */
+  /** "Save to a group": the chosen guests go in a group, or a new one when groupId is null. */
   function addChosenToGroup(groupId: string | null, groupName: string) {
     const ids = selectedGuests.map((g) => g.id);
     attempt(
@@ -936,7 +936,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       <ChoiceSheet
         visible={choosing === "addTo"}
         onClose={() => setChoosing(null)}
-        title="Add to a group"
+        title="Save to a group"
         message="Invite them together next time. Families stay together."
         choices={addToGroupChoices}
       />
@@ -1033,14 +1033,14 @@ function SelectionCard({
       ) : null}
       <Button
         title="Make a family"
-        icon="people"
+        icon="home"
         size="small"
         variant="secondary"
         disabled={count < 2 || busy}
         onPress={onCombine}
       />
       <Button
-        title="Add to a group"
+        title="Save to a group"
         icon="personAdd"
         size="small"
         variant="secondary"

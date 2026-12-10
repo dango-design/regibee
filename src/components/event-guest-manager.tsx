@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Copy, Download, ListChecks, Loader2, MessageSquareText, Search, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, House, ListChecks, Loader2, MessageSquareText, Search, Send, Tag, Trash2, UserPlus, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -145,7 +145,7 @@ export interface GuestManagerActions {
     publicIds: string[],
   ) => Promise<ActionResult & { added?: number; alreadyListed?: number }>;
   /**
-   * "Add to a group": the chosen guests go in one of the host's groups, or a
+   * "Save to a group": the chosen guests go in one of the host's groups, or a
    * new one named `newGroupName` when `groupId` is null.
    */
   addToGroup: (
@@ -1375,14 +1375,14 @@ function SelectionBar({
         )}
         <Button variant="outline" size="sm" onClick={onCombine} disabled={count < 2 || busy}>
           <span className="inline-flex items-center gap-1.5">
-            <Users className="size-4" />
+            <House className="size-4" />
             Make a family
           </span>
         </Button>
         <Button variant="outline" size="sm" onClick={onAddToGroup} disabled={count === 0 || busy}>
           <span className="inline-flex items-center gap-1.5">
             <UsersRound className="size-4" />
-            Add to a group
+            Save to a group
           </span>
         </Button>
         {onEmail && (
@@ -1470,7 +1470,7 @@ function CombineDialog({
 const NEW_GROUP = "new";
 
 /**
- * "Add to a group": puts the selected guests in one of the host's groups, or
+ * "Save to a group": puts the selected guests in one of the host's groups, or
  * a new one, so they're quick to invite next time. Families stay together.
  */
 function AddToGroupDialog({
@@ -1506,7 +1506,7 @@ function AddToGroupDialog({
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add to a group</DialogTitle>
+          <DialogTitle>Save to a group</DialogTitle>
           <DialogDescription>
             Invite {count === 1 ? "this guest" : `these ${count} guests`} together next time. Families stay together.
           </DialogDescription>

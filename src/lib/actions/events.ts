@@ -3508,7 +3508,7 @@ function guestsAsPeople(guests: EventGuest[]): Person[] {
 }
 
 /**
- * "Add to a group": puts the chosen guests in one of the host's groups, or a
+ * "Save to a group": puts the chosen guests in one of the host's groups, or a
  * new one named `newGroupName`, so they're quick to invite next time.
  * Families go in as families, and anyone already in the group is skipped.
  * Unlike "Save as a group", the event doesn't remember the group: only some

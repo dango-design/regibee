@@ -1013,12 +1013,12 @@ const groupArgs = {
   ],
 };
 
-// Selects two guests and opens "Add to a group".
+// Selects two guests and opens "Save to a group".
 const openAddToGroup = async (canvas: ReturnType<typeof within>) => {
   await userEvent.click(canvas.getByRole("button", { name: "Select" }));
   await userEvent.click(canvas.getByRole("checkbox", { name: "Select Madame Morrible" }));
   await userEvent.click(canvas.getByRole("checkbox", { name: "Select Doctor Dillamond" }));
-  await userEvent.click(canvas.getByRole("button", { name: "Add to a group" }));
+  await userEvent.click(canvas.getByRole("button", { name: "Save to a group" }));
   return within(await screen.findByRole("dialog"));
 };
 
