@@ -569,6 +569,23 @@ From Chromatic's billing docs (checked 2026-12-06):
 - Three tables keep a copy of an account's address beside its id: `event_guests` (`profile_id`), `group_members` (`profile_id`) and `group_gift_pledges` (`user_id`). A trigger on `auth.users` in the same migration moves each copy that holds the old address to the new one. A new table that copies an account's address needs a line there. A guest's gift (`purchases.buyer_email`) has no account id and keeps its address.
 - The app's saved session keeps the old address until its token refreshes. `useSessionEmailSync` (`mobile/src/lib/people-data.ts`) refreshes it when the Account screen loads a different address.
 
+## Signing in with Google or Apple
+
+- The website's sign-in and sign-up pages, and the app's sign-in and sign-up screens, show "Continue with Google" and "Continue with Apple" above the email form. Each shows only once it's turned on in Supabase (Authentication → Sign In / Providers). Both ask Supabase's public settings endpoint, `/auth/v1/settings`: the website every 5 minutes (`getSignInProviders`, `src/lib/sign-in-providers-server.ts`), the app when the screen opens (`useSignInProviders`). The rules and their tests are in `src/lib/sign-in-providers.ts`, which the app shares. Local Supabase has neither turned on, so the end-to-end tests see only the email form.
+- On the website, `SocialSignIn` (`src/components/social-sign-in.tsx`) sends the browser to Google or Apple through Supabase, and back to `/auth/callback?next=`, which signs it in like an email link. A new account gets the welcome email there, as one confirming its address does.
+- In the app (`mobile/src/lib/social-sign-in.ts`), Apple on an iPhone or iPad uses the system's Sign in with Apple sheet (`expo-apple-authentication`) and hands Apple's token to Supabase (`signInWithIdToken`). Google, and Apple on Android, open Supabase's page in the system's browser sheet, which comes back to `regibee://auth-callback` with the session in the link. `+native-intent.ts` sends that link to the start, since it isn't a screen. These need an app build with the Apple package and entitlement; an over-the-air update can't add them.
+- The App Store requires Sign in with Apple in any iPhone app that offers Google. So turn both on together, or neither.
+- The profile comes from the `handle_new_user` trigger, as for an email sign-up (`20261209074247_sign_in_with_google_and_apple.sql`). It takes the name Google or Apple sent and never copies a Google photo. Apple sends a name only to the app, and only the first time: the app saves it on the profile itself. A new account made with Apple on the website has no name, so `/auth/callback` sends it to `/dashboard/name` first.
+- A new account made this way starts out of search (`discoverable` and `findable_by_email` off), since the person never saw sign-up's "Let friends find me" box. They turn it on on the Account page.
+- Supabase links a Google or Apple sign-in to an existing account with the same confirmed email address. Apple's "Hide my email" gives a relay address instead, which matches no account and no invitation, so that person gets a new account.
+- Setting it up, once (Denise can change the auth settings; Brian can't):
+  1. Run `20261209074247_sign_in_with_google_and_apple.sql` on production.
+  2. Google: in the `regibee` Google Cloud project, make an OAuth client of type "Web application", with `https://ibfvmgpfwhhyrhnxaxig.supabase.co/auth/v1/callback` as its redirect URI. Fill in the consent screen with the privacy policy link. Put its client id and secret in Supabase's Google provider.
+  3. Apple: in the Apple Developer account, turn on Sign in with Apple for the `com.regibee.app` App ID, make a Services ID for the website with the same callback URL as its return URL and regibee.com as its domain, and make a Sign in with Apple key. In Supabase's Apple provider, list the Services ID and `com.regibee.app` as client ids, and make the secret from the key, which Apple lets last at most six months: set a reminder to make a new one.
+  4. Add `regibee://**` to Supabase's Redirect URLs (Authentication → URL Configuration), for the app.
+  5. Make a new iPhone and Android build, so the app has the Apple package.
+- Then add a What's new line, once people can use it.
+
 ## Browser extension
 
 - The Chrome extension lives in `extension/`. [extension/README.md](extension/README.md) covers building, loading and what it reads.
