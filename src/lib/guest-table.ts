@@ -8,6 +8,8 @@
 import { canEmail } from "./guest-emails.ts";
 import { remindableGuests } from "./event-updates.ts";
 import { seenState, type SeenState } from "./guest-opens.ts";
+import { messageOf, type GuestMessage } from "./guest-messages.ts";
+import { answerLines, storedAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
 
 /** The fields of a guest the table reads. EventGuest has them all. */
 export interface TableGuest {
@@ -295,4 +297,90 @@ export function matchesSearch(guest: TableGuest, query: string, memberNames: rea
   const q = query.trim().toLocaleLowerCase();
   if (!q) return true;
   return [guest.name, guest.email ?? "", ...memberNames].some((text) => text.toLocaleLowerCase().includes(q));
+}
+
+// ── Family-wide facts ────────────────────────────────────────
+
+/** The fields of a family member needed to lift single RSVP-wide values onto the family row. */
+export interface FamilyFactGuest {
+  id: string;
+  rsvp_status: string;
+  answers?: unknown;
+  rsvp_note?: string | null;
+  message?: GuestMessage | null;
+}
+
+/**
+ * RSVP-wide values that apply to a whole family rather than individual people,
+ * so the table can show them once on the family's header row instead of
+ * repeating or burying them on a single member row.
+ */
+export interface FamilySharedFacts {
+  /** Answers to once-per-RSVP questions (`per === "party"`) shared by everyone coming who answered. */
+  answers: Record<string, string>;
+  /** Sign-ups claimed by one person for the family, or null when none or split across members. */
+  signups: string[] | null;
+  /** The single message for the family, or null when none or when members left different messages. */
+  message: GuestMessage | null;
+}
+
+function isComingStatus(status: string): boolean {
+  return status === "yes" || status === "maybe" || status === "waitlist";
+}
+
+/**
+ * Pulls out single RSVP-wide values for a family's visible rows:
+ * - Once-per-RSVP questions (`per === "party"`) when every coming member who answered gave the same answer.
+ * - Sign-ups when only one person in the family claimed them (the person who answered for the family).
+ * - Message when only one person left a message (or everyone has the same message).
+ * Anything that varies across people stays on each person's own row.
+ */
+export function familySharedFacts(
+  members: readonly FamilyFactGuest[],
+  questions: readonly RsvpQuestion[],
+  signups?: Record<string, string[]>,
+): FamilySharedFacts {
+  const answers: Record<string, string> = {};
+  const partyQuestions = questions.filter((q) => q.per === "party");
+  if (partyQuestions.length > 0) {
+    const byQuestion = new Map<string, Set<string>>();
+    for (const member of members) {
+      if (!isComingStatus(member.rsvp_status)) continue;
+      const lines = answerLines(partyQuestions, storedAnswers(member.answers));
+      for (const question of partyQuestions) {
+        const value = lines.find((line) => line.label === question.label)?.value;
+        if (!value) continue;
+        let seen = byQuestion.get(question.id);
+        if (!seen) {
+          seen = new Set();
+          byQuestion.set(question.id, seen);
+        }
+        seen.add(value);
+      }
+    }
+    for (const question of partyQuestions) {
+      const seen = byQuestion.get(question.id);
+      if (seen && seen.size === 1) {
+        answers[question.id] = [...seen][0];
+      }
+    }
+  }
+
+  let sharedSignups: string[] | null = null;
+  if (signups) {
+    const claimed = members.map((m) => signups[m.id] ?? []).filter((items) => items.length > 0);
+    if (claimed.length === 1) sharedSignups = claimed[0];
+  }
+
+  let sharedMessage: GuestMessage | null = null;
+  const messages = members
+    .map((m) => messageOf({ rsvp_note: m.rsvp_note ?? null, message: m.message }))
+    .filter((m): m is GuestMessage => m !== null);
+  if (messages.length === 1) {
+    sharedMessage = messages[0];
+  } else if (messages.length > 1 && messages.every((m) => m.text === messages[0].text && m.from === messages[0].from)) {
+    sharedMessage = messages[0];
+  }
+
+  return { answers, signups: sharedSignups, message: sharedMessage };
 }

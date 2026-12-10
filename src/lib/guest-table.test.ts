@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  familySharedFacts,
   gridSends,
   guestProgress,
   guestTodos,
@@ -15,6 +16,7 @@ import {
   type TableGuest,
 } from "./guest-table.ts";
 import { SEEN_LABELS } from "./guest-opens.ts";
+import { newQuestion, presetQuestion } from "./rsvp-questions.ts";
 
 const nov3 = "2026-11-03T10:00:00Z";
 const nov24 = "2026-11-24T10:00:00Z";
@@ -147,4 +149,52 @@ test("search matches a name, an email or a family person's name", () => {
   assert.equal(matchesSearch(g, "luis"), false);
   assert.equal(matchesSearch(g, "luis", ["Luis Garcia"]), true);
   assert.equal(matchesSearch(g, "  "), true);
+});
+
+test("familySharedFacts lifts single RSVP-wide answers, signups and messages to the family row", () => {
+  const meal = presetQuestion("meal", "meal");
+  const song = { ...newQuestion("text", "song"), label: "Song request" };
+  const questions = [meal, song];
+
+  const shared = familySharedFacts(
+    [
+      { id: "a", rsvp_status: "yes", answers: { meal: ["Chicken"], song: "Dancing Queen" }, rsvp_note: null },
+      {
+        id: "b",
+        rsvp_status: "yes",
+        answers: { meal: ["Chicken"], song: "Dancing Queen" },
+        rsvp_note: "We might be 10 minutes late!",
+      },
+      { id: "c", rsvp_status: "no", answers: {}, rsvp_note: null },
+    ],
+    questions,
+    { a: ["Side (Mac and cheese)"] },
+  );
+  // Per-person answers never lift, even when identical.
+  assert.deepEqual(shared.answers, { song: "Dancing Queen" });
+  assert.deepEqual(shared.signups, ["Side (Mac and cheese)"]);
+  assert.deepEqual(shared.message, { text: "We might be 10 minutes late!", from: "note" });
+
+  // Differing answers, split signups, or distinct messages stay on each member's own row.
+  const split = familySharedFacts(
+    [
+      {
+        id: "a",
+        rsvp_status: "yes",
+        answers: { song: "Dancing Queen" },
+        message: { text: "Can't wait!", from: "rsvp" },
+      },
+      {
+        id: "b",
+        rsvp_status: "maybe",
+        answers: { song: "September" },
+        message: { text: "Is there parking?", from: "comment" },
+      },
+    ],
+    questions,
+    { a: ["Side (Mac and cheese)"], b: ["Dessert (Brownies)"] },
+  );
+  assert.deepEqual(split.answers, {});
+  assert.equal(split.signups, null);
+  assert.equal(split.message, null);
 });
