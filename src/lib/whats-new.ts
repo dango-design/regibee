@@ -91,8 +91,10 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "A guest list you can scan",
     body: "The Guests tab is now a table you can sort and search, with families grouped together. It opens on what needs you, and the Emails view shows which email each guest got and whether it arrived.",
-    // The phone app's guest list hasn't changed yet.
-    app: false,
+    // The app's guest list is a list, not a table.
+    app: {
+      body: "The guest list now sorts and searches, with families grouped together. It opens on what needs you, and the Emails view shows which email each guest got and whether it arrived.",
+    },
   },
   {
     date: "2026-12-08",
@@ -182,7 +184,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Keep families together in your groups",
-    body: "Select guests on any guest list and choose Add to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
+    body: "Select guests on any guest list and choose Save to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
   },
   {
     date: "2026-12-05",
