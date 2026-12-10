@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-09",
     size: "small",
+    title: "Your guest list shows the message each guest left with their RSVP, or their latest comment",
+  },
+  {
+    date: "2026-12-09",
+    size: "small",
     title: "Give a family its own name and put its people in order, from any guest's details",
   },
   {
