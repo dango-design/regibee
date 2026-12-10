@@ -307,7 +307,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
                         <span className="truncate">{member.name}</span>
-                        {member.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Kid</span>}
+                        {member.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Child</span>}
                       </span>
                       <span className="block truncate text-xs text-tertiary">{emailLabel(member)}</span>
                     </span>
@@ -601,11 +601,11 @@ function GroupMemberDialog({
           ) : (
             <Input label="Email (optional)" type="email" value={email} onChange={setEmail} autoComplete="off" />
           )}
-          <Checkbox isSelected={kid} onChange={setKid} label="Kid" />
+          <Checkbox isSelected={kid} onChange={setKid} label="Child" />
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium text-secondary">Family</p>
             {family.length > 0 && (
-              <p className="text-sm text-primary">{family.map((m) => `${m.name}${m.is_kid ? " (kid)" : ""}`).join(", ")}</p>
+              <p className="text-sm text-primary">{family.map((m) => `${m.name}${m.is_kid ? " (child)" : ""}`).join(", ")}</p>
             )}
             {drafts.length > 0 ? (
               <HouseholdMembersEditor members={drafts} onChange={setDrafts} label="Add to their family" />

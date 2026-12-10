@@ -381,7 +381,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 <strong className="font-semibold text-primary">RSVPing.</strong> A host may add your name and email
                 address to their guest list to invite you. When you reply, the host and their co-hosts see your
-                answer, how many people are coming (and how many are kids, if the host asks) and any note you add.
+                answer, how many people are coming (and how many are children, if the host asks) and any note you add.
                 They also see your answers to any questions they ask, such as meal choices, allergies or dietary
                 needs, and the names of the people coming with you. Other guests don&apos;t, except that if the host
                 shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,

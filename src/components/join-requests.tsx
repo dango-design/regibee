@@ -92,7 +92,7 @@ export function JoinRequests({
     const others = othersIn(request);
     const party = others.length > 0 ? ` · ${others.length + 1}` : "";
     const kidCount = [request, ...others].filter((r) => r.is_kid).length;
-    const kids = askKids && kidCount > 0 ? ` (${kidCount} ${kidCount === 1 ? "kid" : "kids"})` : "";
+    const kids = askKids && kidCount > 0 ? ` (${kidCount} ${kidCount === 1 ? "child" : "children"})` : "";
     const isDeclined = request.rsvp_status === "declined";
     return (
       <li key={request.id} className="flex flex-wrap items-start gap-3 p-4">
@@ -117,7 +117,7 @@ export function JoinRequests({
           {request.email && <p className="truncate text-sm text-tertiary">{request.email}</p>}
           {others.length > 0 && (
             <p className="mt-1 text-sm text-secondary">
-              With {others.map((r) => `${r.unnamed ? r.name : firstName(r.name)}${r.is_kid ? " (kid)" : ""}`).join(", ")}
+              With {others.map((r) => `${r.unnamed ? r.name : firstName(r.name)}${r.is_kid ? " (child)" : ""}`).join(", ")}
             </p>
           )}
           {!isDeclined &&

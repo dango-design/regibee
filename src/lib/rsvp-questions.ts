@@ -482,13 +482,43 @@ export function answerRows(
   guestName?: string,
   named: readonly string[] = [],
   party?: readonly string[] | null,
-): { id: string; label: string; value: string | null }[] {
+): { id: string; label: string; value: string | null; parts: AnswerPart[] | null }[] {
   const names = party ?? plusOneNames(questions, answers);
   return questionsForParty(questions, partySize, named, Boolean(party)).map((question) => ({
     id: question.id,
     label: question.label,
     value: shownAnswer(question, answers, names, guestName, named, Boolean(party)) || null,
+    parts: answerParts(question, answers, names, guestName, named, Boolean(party)),
   }));
+}
+
+/** One person's answer to a question asked of each person. */
+export interface AnswerPart {
+  who: string;
+  text: string;
+}
+
+/**
+ * A question asked of each person, answered for more than one, as each
+ * person's answer on its own, so a page can show them apart. Null when the
+ * answer is one line, as `shownAnswer` gives it with no names.
+ */
+function answerParts(
+  question: RsvpQuestion,
+  answers: RsvpAnswers,
+  names: readonly string[],
+  guestName?: string,
+  named: readonly string[] = [],
+  labelled = false,
+): AnswerPart[] | null {
+  const value = answers[question.id];
+  if (!Array.isArray(value) || isNamesQuestion(question) || question.per === "party") return null;
+  const entries = (value as (string | string[])[]).map(entryText);
+  if (!(names.some(Boolean) || named.length > 1 || (labelled && entries.length > 1))) return null;
+  const parts = entries
+    .map((text, i) => ({ who: personName(i, names, named, guestName), text }))
+    .filter((part) => part.text);
+  return parts.length > 0 ? parts : null;
 }
 
 /** A question as a label before its answer: "Meal choice:", but "Who's coming with you?" as it is. */

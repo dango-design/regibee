@@ -149,7 +149,7 @@ export const WithFamily: Story = {
   args: { members: [...members.slice(0, 2), ...garcias] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("The Garcia family")).toBeVisible();
+    await expect(canvas.getByText("Maria Garcia & family")).toBeVisible();
     await expect(canvas.getByText("Sofia Garcia")).toBeVisible();
     await expect(canvas.getByText("luis@example.com")).toBeVisible();
   },
@@ -162,7 +162,7 @@ export const AddingAFamily: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add a family" }));
     fireEvent.input(canvas.getByRole("textbox", { name: "Person 1 name" }), { target: { value: "Ann Chen" } });
     fireEvent.input(canvas.getByRole("textbox", { name: "Person 2 name" }), { target: { value: "Ben Chen" } });
-    await userEvent.click(canvas.getByRole("button", { name: "Add a kid" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add a child" }));
     fireEvent.input(canvas.getByRole("textbox", { name: "Person 3 name" }), { target: { value: "Lily Chen" } });
     await expect(canvas.getByRole("textbox", { name: "Person 3 name" })).toHaveValue("Lily Chen");
     await expect(args.actions?.addMembers).not.toHaveBeenCalled();
@@ -177,7 +177,7 @@ export const EditingAFamily: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "More actions for Sofia Garcia" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByRole("checkbox", { name: "Kid" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Child" })).toBeChecked();
     await expect(dialog.getByText("Maria Garcia, Luis Garcia")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Take out of the family" })).toBeVisible();
   },

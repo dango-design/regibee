@@ -165,6 +165,10 @@ export interface EventGuest {
    * (src/lib/households.ts). Null for a guest on their own.
    */
   household_id?: string | null;
+  /** The family's name, when the host gave it one. The same on everyone in it. */
+  household_name?: string | null;
+  /** The guest's place in their family, from 0. Null goes after the rest. */
+  household_position?: number | null;
   /** The guest is a child. */
   is_kid?: boolean;
   /** Someone a guest added without a name: their name is "Maria's guest" until someone gives one. */

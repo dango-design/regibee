@@ -404,7 +404,7 @@ export function PublicRegistryGrid({
         {/* Once a signed-out guest has given on this list, the card stays
             on the page until they close it. */}
         {accountOffer && hasGivenHere && (
-          <AccountPrompt context="gift" returnTo={accountOffer.returnTo} email={prefill?.email} />
+          <AccountPrompt context="gift" returnTo={accountOffer.returnTo} email={prefill?.email} name={prefill?.name} />
         )}
 
         {/* From an item's link: that item first, with the same card and

@@ -221,7 +221,8 @@ async function loadGuestPrefill(
       return none;
     }
     return {
-      prefill: { name: guest.name, email: guest.email, secretGiver: isSanta },
+      // "Maria's guest" isn't a name to fill in.
+      prefill: { name: guest.unnamed ? "" : guest.name, email: guest.email, secretGiver: isSanta },
       santaFor: isSanta ? guest.santa?.gifteeName || null : null,
       eventTitle,
       guest: isSanta ? null : guest,

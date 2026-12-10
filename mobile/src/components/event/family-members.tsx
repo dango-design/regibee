@@ -75,7 +75,7 @@ export function FamilyMembersEditor({
             <View style={{ flex: 1 }}>
               <Field
                 accessibilityLabel={`Person ${index + 1} name`}
-                placeholder={member.kid ? "Kid's name" : "Name"}
+                placeholder={member.kid ? "Child's name" : "Name"}
                 value={member.name}
                 onChangeText={(name) => change(member.key, { name })}
                 autoFocus={focusFirst && index === 0}
@@ -83,7 +83,7 @@ export function FamilyMembersEditor({
                 maxLength={MAX_MEMBER_NAME_LENGTH}
               />
             </View>
-            <Chip label="Kid" selected={member.kid} onPress={() => change(member.key, { kid: !member.kid })} />
+            <Chip label="Child" selected={member.kid} onPress={() => change(member.key, { kid: !member.kid })} />
             <IconButton
               icon="close"
               size={18}
@@ -112,7 +112,7 @@ export function FamilyMembersEditor({
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         <Button title="Add a person" icon="personAdd" size="small" variant="secondary" disabled={full} onPress={() => onChange([...members, memberDraft()])} />
-        <Button title="Add a kid" icon="add" size="small" variant="secondary" disabled={full} onPress={() => onChange([...members, memberDraft("", true)])} />
+        <Button title="Add a child" icon="add" size="small" variant="secondary" disabled={full} onPress={() => onChange([...members, memberDraft("", true)])} />
       </View>
     </View>
   );

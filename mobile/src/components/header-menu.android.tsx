@@ -13,8 +13,9 @@ import type { HeaderMenuProps } from "./header-menu-types";
 export type { HeaderMenuChoice } from "./header-menu-types";
 
 const moreIcon = require("../../assets/icons/more_vert.xml");
+const editIcon = require("../../assets/icons/edit.xml");
 
-export function HeaderMenu({ accessibilityLabel, choices, size = "large" }: HeaderMenuProps) {
+export function HeaderMenu({ accessibilityLabel, choices, size = "large", button = "more", color }: HeaderMenuProps) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
 
@@ -28,7 +29,7 @@ export function HeaderMenu({ accessibilityLabel, choices, size = "large" }: Head
               setOpen(true);
             }}
           >
-            <Icon source={moreIcon} tint={theme.tint} size={size === "small" ? 20 : 24} contentDescription={accessibilityLabel} />
+            <Icon source={button === "edit" ? editIcon : moreIcon} tint={color ?? theme.tint} size={size === "small" ? 20 : 24} contentDescription={accessibilityLabel} />
           </IconButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>

@@ -64,6 +64,8 @@ export interface AccountPromptProps {
   returnTo: string;
   /** The email the guest gave, filled in on the sign-up page. */
   email?: string | null;
+  /** The name the guest gave, filled in on the sign-up page. */
+  name?: string | null;
   /**
    * "card" is a section of its own, with an X to close it for good.
    * "compact" sits in a gift's thank-you step, which its Done button closes.
@@ -72,7 +74,7 @@ export interface AccountPromptProps {
   className?: string;
 }
 
-export function AccountPrompt({ context, returnTo, email, variant = "card", className }: AccountPromptProps) {
+export function AccountPrompt({ context, returnTo, email, name, variant = "card", className }: AccountPromptProps) {
   const closed = useClosed();
   if (closed) return null;
 
@@ -116,7 +118,7 @@ export function AccountPrompt({ context, returnTo, email, variant = "card", clas
       </ul>
       <div className={cx("flex flex-wrap items-center gap-2", compact ? "mt-3" : "mt-4")}>
         <Button variant={compact ? "outline" : "default"} asChild>
-          <Link href={accountSignupHref(returnTo, email)}>Make a free account</Link>
+          <Link href={accountSignupHref(returnTo, email, name)}>Make a free account</Link>
         </Button>
         <Button variant="ghost" asChild>
           <Link href={accountLoginHref(returnTo)}>Log in</Link>
