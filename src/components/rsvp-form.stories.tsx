@@ -661,7 +661,7 @@ export const AnsweredSignedOut: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: "Make a free account" })).toHaveAttribute(
       "href",
-      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com"),
+      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com", "Fiyero"),
     );
   },
 };

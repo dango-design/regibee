@@ -70,6 +70,8 @@ export interface AccountPromptProps {
   returnTo: string;
   /** The email the guest gave, filled in on the sign-up screen. */
   email?: string | null;
+  /** The name the guest gave, filled in on the sign-up screen. */
+  name?: string | null;
   /**
    * "card" is a section of its own, with an X to close it for good.
    * "compact" sits in a gift's thank-you step, which its Done button closes.
@@ -79,7 +81,7 @@ export interface AccountPromptProps {
 }
 
 /** Shows only to someone signed out, and not in the demo. */
-export function AccountPrompt({ context, returnTo, email, variant = "card", style }: AccountPromptProps) {
+export function AccountPrompt({ context, returnTo, email, name, variant = "card", style }: AccountPromptProps) {
   const theme = useTheme();
   const { session, demo } = useSession();
   const isClosed = useClosed();
@@ -88,6 +90,7 @@ export function AccountPrompt({ context, returnTo, email, variant = "card", styl
   const compact = variant === "compact";
   const hint = accountPromptEmailHint(email);
   const trimmedEmail = email?.trim() || "";
+  const trimmedName = name?.trim() || "";
 
   return (
     <View
@@ -125,7 +128,7 @@ export function AccountPrompt({ context, returnTo, email, variant = "card", styl
           variant={compact ? "secondary" : "primary"}
           onPress={() => {
             rememberReturn(returnTo);
-            router.push({ pathname: "/sign-up", params: { email: trimmedEmail, returnTo } });
+            router.push({ pathname: "/sign-up", params: { email: trimmedEmail, name: trimmedName, returnTo } });
           }}
         />
         <Button
