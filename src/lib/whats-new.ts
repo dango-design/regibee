@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-10",
+    size: "small",
+    title: "Giving a gift while signed in starts with your name and email filled in",
+    // The phone app already did this.
+    app: false,
+  },
+  {
     date: "2026-12-09",
     size: "small",
     title: "Your guest list shows the message each guest left with their RSVP, or their latest comment",

@@ -153,7 +153,7 @@ export interface PublicListPageData {
   listEvents: ListEventForViewer[];
   /** The guest is this person's Secret Santa. */
   santaFor: string | null;
-  /** A guest from an event's gift link. */
+  /** Name and email for the gift forms: from an event's gift link, or the signed-in account. */
   guestPrefill: PublicListPrefill | null;
   /** For a guest from an event's gift link: their own invitation, to go back to. Older loaders sent none. */
   fromEvent?: { title: string; href: string } | null;
