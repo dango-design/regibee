@@ -158,7 +158,7 @@ export const MailedExchange: Story = {
 
 /**
  * The host allows comments, so the message goes to the comments with the
- * guest's answer, unless they tick "Only the hosts can see this".
+ * guest's answer, unless they pick "Only the hosts" beside the box's label.
  */
 export const PublicMessage: Story = {
   args: { publicMessage: true },
@@ -166,7 +166,7 @@ export const PublicMessage: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
-    await expect(canvas.getByRole("checkbox", { name: "Only the hosts can see this" })).not.toBeChecked();
+    await expect(canvas.getByRole("button", { name: "Who sees your message: Guests and hosts" })).toBeVisible();
   },
 };
 

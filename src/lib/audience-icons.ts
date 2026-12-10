@@ -4,9 +4,10 @@
 // (mobile/src/components/audience-button.tsx) both read them from here, so
 // they say the same thing.
 //
-// Two kinds of choice use it: who sees each part of a person's gift profile
-// (src/lib/gift-profile.ts) and who sees a list on its owner's profile
-// (src/lib/list-access.ts). The rules stay in those files.
+// Three kinds of choice use it: who sees each part of a person's gift profile
+// (src/lib/gift-profile.ts), who sees a list on its owner's profile
+// (src/lib/list-access.ts), and who sees the message on a guest's RSVP. The
+// rules stay in those files.
 //
 // Only relative imports of shared files, so the phone app can use it.
 
@@ -148,4 +149,25 @@ export function profileAudienceNote(hasShippingAddress = false): string {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+// ── The message on an RSVP ───────────────────────────────────────────────
+
+/**
+ * Who sees the message a guest writes on the RSVP form: everyone in the
+ * comments, or only the hosts, as a private note (`rsvp_note`).
+ */
+export type RsvpMessageAudience = "comments" | "hosts";
+
+export const RSVP_MESSAGE_AUDIENCE_OPTIONS: AudienceOption<RsvpMessageAudience>[] = [
+  { value: "comments", label: "Guests and hosts", detail: "Shows in the comments with your RSVP.", icon: "users" },
+  { value: "hosts", label: "Only the hosts", detail: "A private note to the hosts.", icon: "lock" },
+];
+
+export const RSVP_MESSAGE_AUDIENCE_TITLE = "Who sees your message?";
+
+/** The button's label for screen readers: "Who sees your message: Only the hosts". */
+export function rsvpMessageAudienceLabel(audience: RsvpMessageAudience): string {
+  const option = RSVP_MESSAGE_AUDIENCE_OPTIONS.find((o) => o.value === audience) ?? RSVP_MESSAGE_AUDIENCE_OPTIONS[0];
+  return `Who sees your message: ${option.label}`;
 }
