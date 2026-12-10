@@ -184,7 +184,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Keep families together in your groups",
-    body: "Select guests on any guest list and choose Add to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
+    body: "Select guests on any guest list and choose Save to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
   },
   {
     date: "2026-12-05",

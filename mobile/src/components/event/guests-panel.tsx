@@ -390,7 +390,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     );
   }
 
-  /** "Add to a group": the chosen guests go in a group, or a new one when groupId is null. */
+  /** "Save to a group": the chosen guests go in a group, or a new one when groupId is null. */
   function addChosenToGroup(groupId: string | null, groupName: string) {
     const ids = selectedGuests.map((g) => g.id);
     attempt(
@@ -761,10 +761,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         </View>
         {groupDraft !== null ? (
           <Card>
-            <Text variant="headline">{groupForChosen ? "Add to a new group" : "Save as a group"}</Text>
+            <Text variant="headline">{groupForChosen ? "Save to a new group" : "Save as a group"}</Text>
             <Text variant="footnote" tone="secondary">
               {groupForChosen
-                ? `Invite ${selectedGuests.length === 1 ? "this guest" : `these ${selectedGuests.length} guests`} together next time. Families stay together.`
+                ? selectedGuests.length === 1
+                  ? "This guest will be saved as a Group under your Events tab, so you can easily invite them to a future event."
+                  : `These ${selectedGuests.length} guests will be saved as a Group under your Events tab, so you can easily invite them to a future event.`
                 : filteringTag
                 ? `Invite the ${tagged.length === 1 ? "1 guest" : `${tagged.length} guests`} tagged ${filteringTag.name} together next time.`
                 : `Invite these ${guests.length === 1 ? "1 guest" : `${guests.length} guests`} together next time.`}
@@ -1040,8 +1042,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       <ChoiceSheet
         visible={choosing === "addTo"}
         onClose={() => setChoosing(null)}
-        title="Add to a group"
-        message="Invite them together next time. Families stay together."
+        title="Save to a group"
+        message={
+          selectedGuests.length === 1
+            ? "This guest will be saved as a Group under your Events tab, so you can easily invite them to a future event."
+            : `These ${selectedGuests.length} guests will be saved as a Group under your Events tab, so you can easily invite them to a future event.`
+        }
         choices={addToGroupChoices}
       />
       <ChoiceSheet
@@ -1123,13 +1129,16 @@ function SelectionCard({
           variant="ghost"
           onPress={allShownSelected ? onClear : onSelectAll}
         />
-        {inAFamily && !busy ? (
-          // Rare, so it waits in a menu, and it asks first.
+        {count > 0 && !busy ? (
+          // Less-used and destructive actions wait in a menu so "Make a family" doesn't sit next to groups.
           <HeaderMenu
             size="small"
             accessibilityLabel="More for the selected guests"
             title={count === 1 ? "1 selected" : `${count} selected`}
-            choices={[{ label: "Take out of family", icon: "personRemove", destructive: true, onPress: onTakeOut }]}
+            choices={[
+              { label: "Save to a group", icon: "personAdd", onPress: onAddToGroup },
+              ...(inAFamily ? [{ label: "Take out of family", icon: "personRemove" as const, destructive: true, onPress: onTakeOut }] : []),
+            ]}
           />
         ) : null}
       </View>
@@ -1153,19 +1162,11 @@ function SelectionCard({
       ) : null}
       <Button
         title="Make a family"
-        icon="people"
+        icon="home"
         size="small"
         variant="secondary"
         disabled={count < 2 || busy}
         onPress={onCombine}
-      />
-      <Button
-        title="Add to a group"
-        icon="personAdd"
-        size="small"
-        variant="secondary"
-        disabled={count === 0 || busy}
-        onPress={onAddToGroup}
       />
       {onEmail ? (
         <Button
