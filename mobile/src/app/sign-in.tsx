@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutofillFields } from "@/components/autofill-fields";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { SocialSignIn } from "@/components/social-sign-in";
 import { Button, Field, haptic, Text } from "@/components/ui";
 import { signIn, useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -86,6 +87,7 @@ export default function SignInScreen() {
       ) : null}
 
       <View style={{ gap: spacing.lg }}>
+        <SocialSignIn />
         <AutofillFields>
           <Field
             label="Email"

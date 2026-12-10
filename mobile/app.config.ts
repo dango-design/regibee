@@ -46,6 +46,9 @@ const config: ExpoConfig = {
     bundleIdentifier: "com.regibee.app",
     supportsTablet: true,
     config: { usesNonExemptEncryption: false },
+    // Sign in with Apple (src/lib/social-sign-in.ts). EAS turns the capability
+    // on for the bundle id when it builds.
+    usesAppleSignIn: true,
   },
   android: {
     package: "com.regibee.app",
@@ -89,6 +92,8 @@ const config: ExpoConfig = {
       },
     ],
     "expo-sqlite",
+    // Sign in with Apple's entitlement.
+    "expo-apple-authentication",
     // Added with posthog-react-native (analytics), which reads the phone's language.
     "expo-localization",
     [

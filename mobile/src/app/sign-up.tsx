@@ -5,6 +5,7 @@ import { View, type TextInputInstance } from "react-native";
 
 import { AutofillFields } from "@/components/autofill-fields";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { SocialSignIn } from "@/components/social-sign-in";
 import { Button, EmptyState, Field, haptic, Section, SwitchRow, Text } from "@/components/ui";
 import { signUp } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -69,6 +70,7 @@ export default function SignUpScreen() {
 
   return (
     <KeyboardScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={pageContent({ padding: spacing.xl, gap: spacing.lg }, 480)} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
+      <SocialSignIn />
       <AutofillFields>
         <Field
           label="Your name"

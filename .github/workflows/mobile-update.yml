@@ -101,6 +101,7 @@ on:
       - src/lib/shared-events.ts
       - src/lib/shared-link.ts
       - src/lib/shown-hosts.ts
+      - src/lib/sign-in-providers.ts
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts

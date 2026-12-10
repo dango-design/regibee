@@ -143,6 +143,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               sign-in, keeps only a scrambled form of the password (a hash), so nobody at Regibee can read it.
             </P>
             <P>
+              You can sign in with Google or Apple instead. Then you don&apos;t make a password with us. Google or
+              Apple gives us your name and email address, and Supabase keeps an ID for your Google or Apple account
+              so it knows you next time. With Apple you can hide your email address: Apple then gives us an address
+              of its own that forwards our emails to you. We don&apos;t take your Google photo or anything else from
+              your Google or Apple account. Google or Apple knows that you signed in to Regibee.
+            </P>
+            <P>
               When you use Regibee to email other people, such as invitations or messages to your guests, we keep
               how many emails went out, when and what kind, but not who they went to. We count the emails a list,
               event or group gift sends when someone reserves a gift, RSVPs or chips in there the same way. That
@@ -723,6 +730,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 <strong className="font-semibold text-primary">Supabase</strong> stores the database and uploaded
                 photos, and runs sign-in.
+              </li>
+              <li>
+                <strong className="font-semibold text-primary">Google and Apple</strong> sign you in when you choose
+                &ldquo;Continue with Google&rdquo; or &ldquo;Continue with Apple&rdquo;, and send us your name and
+                email address. They don&apos;t get anything from your Regibee account.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Vercel</strong> hosts the website and runs its server.
