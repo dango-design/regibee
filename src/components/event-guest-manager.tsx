@@ -1437,12 +1437,6 @@ function SelectionBar({
             Make a family
           </span>
         </Button>
-        <Button variant="outline" size="sm" onClick={onAddToGroup} disabled={count === 0 || busy}>
-          <span className="inline-flex items-center gap-1.5">
-            <UsersRound className="size-4" />
-            Save to a group
-          </span>
-        </Button>
         {onEmail && (
           <Button size="sm" onClick={onEmail} disabled={count === 0 || busy}>
             <span className="inline-flex items-center gap-1.5">
@@ -1451,19 +1445,32 @@ function SelectionBar({
             </span>
           </Button>
         )}
-        {onTakeOut && (
-          // Rare, so it waits in a menu, and the dialog it opens asks first.
-          <Dropdown.Root>
-            <Button variant="ghost" size="icon" aria-label="More for the selected guests" className="size-9" disabled={busy}>
-              <MoreHorizontal className="size-4" />
-            </Button>
-            <Dropdown.Popover placement="bottom end" className="w-56">
-              <Dropdown.Menu aria-label="More for the selected guests" selectionMode="none" onAction={onTakeOut}>
-                <Dropdown.Item id="take-out" icon={UserMinus} label="Take out of family" destructive />
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown.Root>
-        )}
+        {/* Less-used and destructive actions wait in a menu so "Make a family" doesn't sit next to groups. */}
+        <Dropdown.Root>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="More for the selected guests"
+            className="size-9"
+            disabled={count === 0 || busy}
+          >
+            <MoreHorizontal className="size-4" />
+          </Button>
+          <Dropdown.Popover placement="bottom end" className="w-56">
+            <Dropdown.Menu
+              aria-label="More for the selected guests"
+              selectionMode="none"
+              onAction={(key) => {
+                if (key === "save-to-group") onAddToGroup();
+                else if (key === "take-out") onTakeOut?.();
+              }}
+            >
+              <Dropdown.Item id="save-to-group" icon={UsersRound} label="Save to a group" />
+              {onTakeOut && <Dropdown.Separator />}
+              {onTakeOut && <Dropdown.Item id="take-out" icon={UserMinus} label="Take out of family" destructive />}
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown.Root>
         {busy && <Loader2 aria-label="Saving" className="size-4 animate-spin text-tertiary" />}
       </div>
     </div>
@@ -1638,7 +1645,9 @@ function AddToGroupDialog({
         <DialogHeader>
           <DialogTitle>Save to a group</DialogTitle>
           <DialogDescription>
-            Invite {count === 1 ? "this guest" : `these ${count} guests`} together next time. Families stay together.
+            {count === 1
+              ? "This guest will be saved as a Group under your Events tab, so you can easily invite them to a future event."
+              : `These ${count} guests will be saved as a Group under your Events tab, so you can easily invite them to a future event.`}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="flex flex-col gap-4">

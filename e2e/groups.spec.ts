@@ -349,7 +349,8 @@ test("a host adds a family to a group, adds their kid, and adds guests from an e
   await waitForReact(select);
   await select.click();
   await page.getByRole("button", { name: "Select all 3" }).click();
-  await page.getByRole("button", { name: "Save to a group" }).click();
+  await page.getByRole("button", { name: "More for the selected guests" }).click();
+  await page.getByRole("menuitem", { name: "Save to a group" }).click();
   const addDialog = page.getByRole("dialog");
   // The host's only group is chosen.
   await addDialog.getByRole("button", { name: "Add 3 guests" }).click();
