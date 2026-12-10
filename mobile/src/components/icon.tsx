@@ -33,6 +33,7 @@ const ICONS = {
   refresh: { ios: "arrow.clockwise", android: "refresh" },
   update: { ios: "arrow.down.circle", android: "system_update" },
   search: { ios: "magnifyingglass", android: "search" },
+  sort: { ios: "arrow.up.arrow.down", android: "swap_vert" },
   minus: { ios: "minus", android: "remove" },
   settings: { ios: "gearshape", android: "settings" },
   image: { ios: "photo", android: "image" },
