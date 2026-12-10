@@ -65,7 +65,6 @@ on:
       - src/lib/guest-opens.ts
       - src/lib/guest-tags.ts
       - src/lib/households.ts
-      - src/lib/household-legacy.ts
       - src/lib/in-app.ts
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts
@@ -96,7 +95,6 @@ on:
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts
       - src/lib/retailers.ts
-      - src/lib/rsvp-party.ts
       - src/lib/rsvp-questions.ts
       - src/lib/rsvp-responses.ts
       - src/lib/saved-items-types.ts

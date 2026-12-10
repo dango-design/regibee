@@ -158,7 +158,7 @@ export const MailedExchange: Story = {
 
 /**
  * The host allows comments, so the message goes to the comments with the
- * guest's answer, unless they tick "Only the hosts can see this".
+ * guest's answer, unless they pick "Only the hosts" beside the box's label.
  */
 export const PublicMessage: Story = {
   args: { publicMessage: true },
@@ -166,7 +166,7 @@ export const PublicMessage: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
-    await expect(canvas.getByRole("checkbox", { name: "Only the hosts can see this" })).not.toBeChecked();
+    await expect(canvas.getByRole("button", { name: "Who sees your message: Guests and hosts" })).toBeVisible();
   },
 };
 
@@ -194,7 +194,7 @@ export const AskingKids: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
-    await expect(canvas.getByRole("checkbox", { name: "Kid" })).toBeVisible();
+    await expect(canvas.getByRole("checkbox", { name: "Child" })).toBeVisible();
   },
 };
 
@@ -276,7 +276,7 @@ export const WeddingQuestions: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Name of guest 2" }), "Elphaba");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name of Fiyero's guest" }), "Elphaba");
     await expect(canvas.getByRole("group", { name: "Meal choice, for Elphaba" })).toBeVisible();
   },
 };
@@ -414,7 +414,10 @@ export const ChangingAnswers: Story = {
       ),
     );
     await expect(canvas.getByText("Dancing Through Life")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Edit answers" })).toBeVisible();
+    // One pencil, with Change RSVP and Edit answers in its menu.
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    await expect(await within(document.body).findByRole("menuitem", { name: "Edit answers" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
     // Saving answers isn't a new RSVP, so there's no thanks line.
     await expect(canvas.queryByText(/The host has your answer/)).toBeNull();
   },
@@ -661,7 +664,7 @@ export const AnsweredSignedOut: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: "Make a free account" })).toHaveAttribute(
       "href",
-      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com"),
+      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com", "Fiyero"),
     );
   },
 };

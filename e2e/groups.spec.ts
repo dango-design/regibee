@@ -254,7 +254,7 @@ test("a family saved as a group stays a family, with each person's own email, at
   const groupId = page.url().split("/dashboard/groups/")[1];
 
   // The group's page shows the family together, each person with their own email.
-  await expect(page.getByText("The Garcia family")).toBeVisible();
+  await expect(page.getByText(/^(Maria|Luis|Sofia) Garcia & family$/)).toBeVisible();
   await expect(page.getByText(luis)).toBeVisible();
   const { data: saved } = await db.from("group_members").select("name, email, household_id, is_kid").eq("group_id", groupId).order("name");
   expect(saved?.map((m) => [m.name, m.email, m.is_kid])).toEqual([
@@ -281,7 +281,7 @@ test("a family saved as a group stays a family, with each person's own email, at
   ]);
   expect(new Set(invited!.map((g) => g.household_id)).size).toBe(1);
   expect(invited![0].household_id).not.toBe(household);
-  await expect(page.getByText(/The Garcia family · 3 people/)).toBeVisible();
+  await expect(page.getByText(/Garcia & family · 3 people/)).toBeVisible();
 });
 
 test("a host adds a family to a group, adds their kid, and adds guests from an event", async ({ page }) => {
@@ -309,7 +309,7 @@ test("a host adds a family to a group, adds their kid, and adds guests from an e
   await page.getByRole("textbox", { name: "Person 2 name" }).fill("Ben Chen");
   await page.getByRole("textbox", { name: "Person 2 email" }).fill(ben);
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByText("Ann & Ben Chen", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Ann & Ben|Ben & Ann)$/)).toBeVisible();
   const { data: chens } = await db.from("group_members").select("id, name, email, household_id").eq("group_id", group.id).neq("name", "Grandma Rose").order("name");
   // The family's email goes to its first person without one of their own.
   expect(chens?.map((m) => [m.name, m.email])).toEqual([
@@ -324,9 +324,9 @@ test("a host adds a family to a group, adds their kid, and adds guests from an e
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Add someone to their family" }).click();
   await dialog.getByRole("textbox", { name: "Person 1 name" }).fill("Lily Chen");
-  await dialog.getByRole("checkbox", { name: "Kid" }).last().click({ force: true });
+  await dialog.getByRole("checkbox", { name: "Child" }).last().click({ force: true });
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("The Chen family", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Ann|Ben) Chen & family$/)).toBeVisible();
   const { data: lily } = await db.from("group_members").select("household_id, is_kid").eq("group_id", group.id).eq("name", "Lily Chen").single();
   expect(lily).toEqual({ household_id: chens![0].household_id, is_kid: true });
 

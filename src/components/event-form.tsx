@@ -1078,7 +1078,7 @@ export function EventForm({
       <Checkbox
         isSelected={askKids}
         onChange={changeAskKids}
-        label={<span className="font-normal">Ask how many kids are coming</span>}
+        label={<span className="font-normal">Ask how many children are coming</span>}
       />
       {rsvpBy && (
         <Checkbox

@@ -874,7 +874,7 @@ export async function eventGuestFromToken(
   if (!event) return null;
   const { data: guest } = await supabaseAdmin
     .from("event_guests")
-    .select("id, name, email, giftee_id")
+    .select("id, name, unnamed, email, giftee_id")
     .eq("event_id", event.id)
     .eq("token", token)
     // A request to join isn't a guest until a host approves it.
@@ -903,6 +903,7 @@ export async function eventGuestFromToken(
     eventId: event.id as string,
     guestId: guest.id as string,
     name: guest.name as string,
+    ...(guest.unnamed ? { unnamed: true } : {}),
     email: (guest.email as string | null) ?? null,
     santa,
   };

@@ -201,6 +201,7 @@ export function ReserveItemDialog({
   const accountOffer = useAccountOffer();
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
+  const [giverName, setGiverName] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("reserve");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
@@ -294,6 +295,7 @@ export function ReserveItemDialog({
     if (hold) formData.set("listId", hold.listId);
     if (step === "already") formData.set("alreadyBought", "1");
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
+    setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
     const result = await act.reserve(formData);
     setLoading(false);
@@ -704,6 +706,7 @@ export function ReserveItemDialog({
             context="gift"
             returnTo={offerAccount.returnTo}
             email={giverEmail ?? prefill?.email}
+            name={giverName ?? prefill?.name}
           />
         )}
       </div>

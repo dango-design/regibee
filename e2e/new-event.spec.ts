@@ -39,7 +39,7 @@ test("planning an event from a registry goes step by step and saves each one", a
   await expect(page.getByRole("button", { name: /Gifts among the guests/ })).toHaveCount(0);
 
   const rsvps = page.getByRole("region", { name: /RSVPs/ });
-  await rsvps.getByText("Ask how many kids are coming").click();
+  await rsvps.getByText("Ask how many children are coming").click();
   // The guest list starts on going, maybe and invited. Add can't go.
   for (const group of ["Going", "Maybe", "Invited"]) await expect(rsvps.getByRole("checkbox", { name: group, exact: true })).toBeChecked();
   await expect(rsvps.getByRole("checkbox", { name: "Can't go", exact: true })).not.toBeChecked();

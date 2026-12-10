@@ -19,6 +19,11 @@ export interface EventGuestContext {
   eventId: string;
   guestId: string;
   name: string;
+  /**
+   * Added by another guest without a name, so `name` reads "Maria's guest".
+   * The gift forms and the sign-up page don't fill it in. Missing from older cookies.
+   */
+  unnamed?: boolean;
   email: string | null;
   /** Set when the guest is someone's Secret Santa and that person's wishlist is a Regibee registry. */
   santa?: { registryId: string; gifteeName: string } | null;

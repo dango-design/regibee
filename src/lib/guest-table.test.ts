@@ -84,7 +84,7 @@ test("sorting by a column keeps ties in the list's order, and a third click goes
 });
 
 test("the people column counts who's coming, and how many of a family", () => {
-  assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, true), "4 · 2 kids");
+  assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, true), "4 · 2 children");
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, false), "4");
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 2 }), 3, true), "2 of 3");
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "no" }), 3, true), "—");

@@ -1,6 +1,6 @@
 "use client";
 
-import { planCombine } from "@/lib/households";
+import { cleanHouseholdName, familyPositions, planCombine } from "@/lib/households";
 import { useState, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -228,7 +228,27 @@ function guestActions(
       return { ...ok, added: people.length };
     },
     leaveFamily: async (_eventId, guestId) => {
-      setGuests((current) => current.map((g) => (g.id === guestId ? { ...g, household_id: null } : g)));
+      setGuests((current) =>
+        current.map((g) => (g.id === guestId ? { ...g, household_id: null, household_name: null, household_position: null } : g)),
+      );
+      return ok;
+    },
+    updateFamily: async (_eventId, guestId, changes) => {
+      setGuests((current) => {
+        const householdId = current.find((g) => g.id === guestId)?.household_id;
+        if (!householdId) return current;
+        const family = current.filter((g) => g.household_id === householdId);
+        const places = new Map(changes.order ? familyPositions(family, changes.order).map((p) => [p.id, p.position]) : []);
+        return current.map((g) =>
+          g.household_id !== householdId
+            ? g
+            : {
+                ...g,
+                ...(changes.name !== undefined && { household_name: cleanHouseholdName(changes.name) }),
+                ...(places.has(g.id) && { household_position: places.get(g.id) }),
+              },
+        );
+      });
       return ok;
     },
     updateGuest: async (_eventId, guestId, changes) => {
