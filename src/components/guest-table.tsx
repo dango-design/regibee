@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { ArrowDown, ArrowUp, Mail, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Lock, Mail, MessageCircle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GuestTagChip } from "@/components/guest-tags";
@@ -15,6 +15,7 @@ import { initialsFor } from "@/lib/initials";
 import { guestPartyLimitNote } from "@/lib/events";
 import { answerLines, storedAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
 import { tagsOf, type GuestTag } from "@/lib/guest-tags";
+import { MESSAGE_SOURCE_LABELS, messageOf } from "@/lib/guest-messages";
 import { STOPPED_LABEL, bounceNote } from "@/lib/email-bounces";
 import { EMAIL_OPEN_HINT, SEEN_LABELS, guestTimeline } from "@/lib/guest-opens";
 import { sendKindLabel, type EventSendSummary, type SendKind } from "@/lib/event-sends";
@@ -48,6 +49,26 @@ function progressTitle(guest: EventGuest): string | undefined {
     if (note) steps.push(note);
   }
   return steps.length > 0 ? steps.join("\n") : undefined;
+}
+
+/**
+ * The message a guest left with their RSVP, or else their newest comment
+ * (src/lib/guest-messages.ts), with a lock when only the hosts see it.
+ */
+function GuestMessageCell({ guest }: { guest: EventGuest }) {
+  const message = messageOf(guest);
+  if (!message) return null;
+  const label = MESSAGE_SOURCE_LABELS[message.from];
+  const Icon = message.from === "note" ? Lock : MessageCircle;
+  return (
+    <span className="flex items-start gap-1.5">
+      <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-fg-quaternary" />
+      <span className="sr-only">{label}:</span>
+      <span className="line-clamp-2 whitespace-pre-line" title={`${message.text}\n\n${label}`}>
+        “{message.text}”
+      </span>
+    </span>
+  );
 }
 
 // The further a guest got, the stronger the dot. A bounce stands out.
@@ -188,9 +209,9 @@ export function GuestTable({
   const showSignups = answers && Boolean(signups) && guests.some((g) => (signups?.[g.id] ?? []).length > 0);
   const showExchange = answers && hasExchange;
   const showTags = answers && tags.length > 0 && guests.some((g) => tagsOf(g, tags).length > 0);
-  const showNotes = answers && guests.some((g) => g.rsvp_note);
+  const showMessages = answers && guests.some((g) => messageOf(g));
   const answerColumns = answers ? questions.filter((q) => guests.some((g) => storedAnswers(g.answers)[q.id] !== undefined)) : [];
-  const columns = 3 + (answers ? 3 + answerColumns.length + [showSignups, showExchange, showTags, showNotes].filter(Boolean).length : sends.length + 1) + (selecting ? 1 : 0);
+  const columns = 3 + (answers ? 3 + answerColumns.length + [showSignups, showExchange, showTags, showMessages].filter(Boolean).length : sends.length + 1) + (selecting ? 1 : 0);
 
   return (
     <div className="mt-4 md:overflow-x-auto md:rounded-xl md:border md:border-secondary">
@@ -212,7 +233,7 @@ export function GuestTable({
                 {showSignups && <PlainHeading>Signed up for</PlainHeading>}
                 {showExchange && <PlainHeading>Gift exchange</PlainHeading>}
                 {showTags && <PlainHeading>Tags</PlainHeading>}
-                {showNotes && <PlainHeading>Note</PlainHeading>}
+                {showMessages && <PlainHeading>Message</PlainHeading>}
               </>
             ) : (
               <>
@@ -383,13 +404,9 @@ export function GuestTable({
                           ) : null}
                         </td>
                       )}
-                      {showNotes && (
+                      {showMessages && (
                         <td className={cx(CELL, "max-w-64 text-secondary")}>
-                          {guest.rsvp_note ? (
-                            <span className="line-clamp-2 whitespace-pre-line" title={guest.rsvp_note}>
-                              “{guest.rsvp_note}”
-                            </span>
-                          ) : null}
+                          <GuestMessageCell guest={guest} />
                         </td>
                       )}
                     </>

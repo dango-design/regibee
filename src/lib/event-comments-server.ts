@@ -19,6 +19,7 @@ import {
   type ShownAnswer,
 } from "@/lib/event-guest-list";
 import type { EventDetails } from "@/lib/events";
+import type { GuestCommentRow } from "@/lib/guest-messages";
 
 interface ReactionRow {
   comment_id: string;
@@ -199,6 +200,26 @@ export async function loadInvitationComments(
     // Whoever can post can react to any comment, once reactions can be saved.
     canReact: canPost && reactions !== null,
   };
+}
+
+/**
+ * Every guest's comments on the event, newest first, for the host's guest
+ * list (src/lib/guest-messages.ts). Hosts only. Empty when they couldn't be
+ * read.
+ */
+export async function loadGuestComments(eventId: string): Promise<GuestCommentRow[]> {
+  const { data, error } = await supabaseAdmin
+    .from("event_comments")
+    .select("guest_id, body, rsvp_status, created_at")
+    .eq("event_id", eventId)
+    .not("guest_id", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error) {
+    console.error("[event comments] Failed to load guests' comments:", error);
+    return [];
+  }
+  return (data || []) as GuestCommentRow[];
 }
 
 /**
