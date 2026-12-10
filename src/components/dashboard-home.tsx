@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DashboardRegistryCard } from "@/components/dashboard-registry-card";
 import { HomeFollowRequests } from "@/components/home-follow-requests";
-import { DetailReviewRows, FeaturedEvent, FollowingUpdates, ListUpdates } from "@/components/home-feed";
+import { DetailReviewRows, FeaturedEvent, FollowingUpdates, HostInviteRows, ListUpdates } from "@/components/home-feed";
 import { HomeLists } from "@/components/home-lists";
 import { HomeSection } from "@/components/home-section";
 import type { SaveListOrder } from "@/components/list-order-editor";
@@ -39,7 +39,9 @@ export type HomeList = Pick<
 
 export interface DashboardHomeProps
   extends Pick<DashboardData, "followRequestCount" | "showProfilePrompt" | "upcomingEvents" | "today">,
-    Partial<Pick<DashboardData, "followRequests" | "detailReviews" | "updates" | "followingUpdates" | "birthdays">> {
+    Partial<
+      Pick<DashboardData, "followRequests" | "hostInvites" | "detailReviews" | "updates" | "followingUpdates" | "birthdays">
+    > {
   /**
    * Every list they own or help manage, in their order. A list someone else
    * also manages shows their faces on its card.
@@ -104,12 +106,13 @@ function HomeNote({
 
 /**
  * Home: what matters to the person right now, most urgent first. An event
- * today or tomorrow, then what's waiting on them, their events, what
- * happened on their lists, what people they follow added, and the first few
- * of their lists. Each section shows only when it has something. On a wide
- * screen, the events sit in a column at the right. On a busy day the updates
- * can run long, so the lists move up: on a phone to a row that scrolls
- * sideways after Needs you, and on a wide screen under the events.
+ * today or tomorrow, then what's waiting on them (follow requests, co-host
+ * invitations, details to review), their events, what happened on their
+ * lists, what people they follow added, and the first few of their lists.
+ * Each section shows only when it has something. On a wide screen, the
+ * events sit in a column at the right. On a busy day the updates can run
+ * long, so the lists move up: on a phone to a row that scrolls sideways
+ * after Needs you, and on a wide screen under the events.
  *
  * The real page (src/app/(protected)/dashboard/(tabs)/(overview)/page.tsx)
  * and the demo both draw this, and the phone app's Home tab follows it
@@ -124,6 +127,7 @@ export function DashboardHome({
   today,
   now: nowIso,
   followRequests,
+  hostInvites = [],
   detailReviews = [],
   updates = [],
   followingUpdates = [],
@@ -143,7 +147,11 @@ export function DashboardHome({
   // Without the request list (the demo), the requests show as one note.
   const answerHere = Boolean(followRequests && followRequests.length > 0);
   const needsYou =
-    answerHere || (followRequestCount > 0 && !followRequests) || detailReviews.length > 0 || showProfilePrompt;
+    answerHere ||
+    (followRequestCount > 0 && !followRequests) ||
+    hostInvites.length > 0 ||
+    detailReviews.length > 0 ||
+    showProfilePrompt;
   // The updates can run long. Needs you and the event card can't.
   const busy = updates.length > 0 || followingUpdates.length > 0 || birthdays.length > 0;
   const hasFeed = Boolean(featured) || needsYou || busy;
@@ -164,6 +172,7 @@ export function DashboardHome({
             action={{ short: "Review", long: "Review requests" }}
           />
         )}
+        <HostInviteRows invites={hostInvites} basePath={basePath} />
         <DetailReviewRows reviews={detailReviews} basePath={basePath} />
         {showProfilePrompt && (
           <HomeNote

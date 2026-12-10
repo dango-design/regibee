@@ -102,6 +102,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-07",
     size: "small",
+    title: "Invitations to co-host an event show on Home, under Needs you",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
     title: "Change your account's email address on your Account page",
   },
   {

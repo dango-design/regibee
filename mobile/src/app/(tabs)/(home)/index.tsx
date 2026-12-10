@@ -26,7 +26,8 @@ import { useWhatsNew } from "@/lib/whats-new";
 // when it has something:
 //
 // 1. An event today or tomorrow, in a large card.
-// 2. Needs you: follow requests, details to review, the profile prompt.
+// 2. Needs you: follow requests, co-host invitations, details to review, the
+//    profile prompt.
 // 3. Coming up: the next events.
 // 4. On your lists: gifts, items, suggestions and RSVPs lately.
 // 5. From people you follow: items they added, and birthdays.
@@ -95,6 +96,7 @@ export default function HomeScreen() {
   // Something for the left column on a wide screen.
   const hasUpdates =
     data.followRequestCount > 0 ||
+    (data.hostInvites?.length ?? 0) > 0 ||
     (data.detailReviews?.length ?? 0) > 0 ||
     data.showProfilePrompt ||
     (data.updates?.length ?? 0) > 0 ||

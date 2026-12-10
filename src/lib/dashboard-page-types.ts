@@ -152,6 +152,23 @@ export interface DashboardFollowingUpdate {
   at: string;
 }
 
+/**
+ * A co-host invitation emailed to the user that they haven't accepted yet
+ * (listHostInvitesForUser in src/lib/events-server.ts). They accept it at
+ * /host-invite/<token>.
+ */
+export interface DashboardHostInvite {
+  /** The invitation's id. */
+  id: string;
+  token: string;
+  /** The event's title. */
+  title: string;
+  /** The event's date, like "Sat, Dec 12", or null without one. */
+  dateText: string | null;
+  /** Who asked. */
+  inviterName: string;
+}
+
 export interface DashboardData {
   /** The user's own lists, newest first. */
   owned: DashboardCard[];
@@ -183,6 +200,8 @@ export interface DashboardData {
 
   /** The newest few follow requests, to answer on Home. */
   followRequests?: DashboardFollowRequest[];
+  /** Co-host invitations waiting for the user's answer. */
+  hostInvites?: DashboardHostInvite[];
   /** Lists with new prices or filled-in details to review. */
   detailReviews?: DashboardDetailReview[];
   /** What happened lately on the user's lists and events. */

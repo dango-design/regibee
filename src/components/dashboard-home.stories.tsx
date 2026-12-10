@@ -255,6 +255,31 @@ export const BusyDark: Story = {
 // none is on their profile yet.
 export const NothingNew: Story = {};
 
+// A co-host invitation waiting for an answer, in Needs you. It opens the
+// invitation's page, where they accept it.
+export const CoHostInvitation: Story = {
+  args: {
+    hostInvites: [
+      {
+        id: "invite-1",
+        token: "sample-host-invite-token",
+        title: "Maya's baby shower",
+        dateText: "Sat, Jan 9",
+        inviterName: "Priya Shah",
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
+    // Testing Library's accessible name drops the spaces at the edges of the
+    // sentence's pieces, so find the link by the event and check its text.
+    const link = canvas.getByRole("link", { name: /Maya's baby shower/ });
+    await expect(link).toHaveTextContent("Priya Shah asked you to co-host Maya's baby shower");
+    await expect(link).toHaveAttribute("href", "/host-invite/sample-host-invite-token");
+  },
+};
+
 // No lists yet, with an event coming up.
 export const NoListsYet: Story = {
   parameters: leadsTo(
