@@ -18,7 +18,7 @@ import {
 } from "@shared/audience-icons";
 import type { InvitationPageData, RsvpPerson } from "@shared/invitation-page-types";
 import { addressFieldHint } from "@shared/exchange-addresses";
-import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList, unnamedGuestName } from "@shared/households";
+import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList, sendRsvpLabel, unnamedGuestName } from "@shared/households";
 import {
   MAX_ANSWER_LENGTH,
   MAX_OPTION_LENGTH,
@@ -273,6 +273,42 @@ function GlowingEdge({ color }: { color: string }) {
       style={[StyleSheet.absoluteFill, { margin: -1, borderRadius: radius.lg, borderWidth: 1.5, borderColor: color, opacity: glow }]}
     />
   );
+}
+
+/**
+ * The send button, once the guest has picked an answer: it pops in, then
+ * swells a little every few seconds, since sending is the one thing left to
+ * do. The website's button does the same with a light sweeping across it.
+ * Still for people who ask for less motion.
+ */
+function Pulse({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const [scale] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!active) return;
+    let loop: Animated.CompositeAnimation | null = null;
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (cancelled || reduce) return;
+      scale.setValue(0.96);
+      loop = Animated.sequence([
+        Animated.spring(scale, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }),
+        Animated.loop(
+          Animated.sequence([
+            Animated.delay(2600),
+            Animated.timing(scale, { toValue: 1.025, duration: 450, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+            Animated.timing(scale, { toValue: 1, duration: 550, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          ]),
+        ),
+      ]);
+      loop.start();
+    });
+    return () => {
+      cancelled = true;
+      loop?.stop();
+      scale.setValue(1);
+    };
+  }, [active, scale]);
+  return <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>;
 }
 
 /**
@@ -842,11 +878,11 @@ export function RsvpForm({
         <View style={{ gap: spacing.sm }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: spacing.sm }}>
             <Text variant="callout" accessibilityRole="header" style={{ fontWeight: "600" }}>
-              Who&apos;s coming?
+              Your party
             </Text>
             {room > 0 ? (
               <Text variant="footnote" tone="tertiary">
-                Up to {maxPartySize}
+                Up to {maxPartySize} people
               </Text>
             ) : null}
           </View>
@@ -1197,7 +1233,15 @@ export function RsvpForm({
       ) : null}
 
       <View style={{ gap: spacing.sm }}>
-        <Button title={asking ? "Ask to join" : noParty ? "Send" : "Send RSVP"} loading={sending} onPress={send} colors={accentButton} />
+        <Pulse active={answer !== null && !sending}>
+          <Button
+            title={asking ? "Ask to join" : noParty ? "Send" : sendRsvpLabel(1 + people.length)}
+            loading={sending}
+            onPress={send}
+            colors={accentButton}
+            style={{ height: 58 }}
+          />
+        </Pulse>
         {responded ? <Button title="Cancel" variant="ghost" disabled={sending} onPress={() => setEditing(false)} /> : null}
       </View>
     </RsvpBox>

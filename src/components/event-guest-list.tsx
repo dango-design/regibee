@@ -16,7 +16,7 @@ function NamePills({ entries, label, pill }: { entries: GuestListEntry[]; label:
 }
 
 /**
- * Who's coming, on the invitation, when the host shows the guest list: the
+ * The guest list, on the invitation, when the host shows it: the
  * groups the host chose to show (going, maybe, can't go, invited). Hosts and guests on their own link see
  * names, unless the host shows them only after the guest answers. Anyone
  * else sees how many are going.
@@ -31,7 +31,7 @@ export function EventGuestList({ guestList }: { guestList: InvitationGuestList }
         </span>
         <div className="min-w-0">
           <h2 id="guest-list-heading" className="font-medium text-primary">
-            Who&apos;s coming
+            Guest list
           </h2>
           <p className="text-sm text-tertiary">{guestListCounts(guestList)}</p>
         </div>

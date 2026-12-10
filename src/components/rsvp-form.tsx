@@ -51,7 +51,7 @@ import {
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
 import { RsvpGuestIdentity } from "@/components/rsvp-guest-identity";
 import type { EmailChangeInput } from "@/lib/actions/events";
-import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList } from "@/lib/households";
+import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList, sendRsvpLabel } from "@/lib/households";
 import type { RsvpGuest, RsvpPerson } from "@/lib/invitation-page-types";
 import { SECTION_CARD } from "@/lib/invitation-style";
 
@@ -89,6 +89,32 @@ const SPARK_CSS = `
 }
 @media (prefers-reduced-motion: reduce) {
   .rsvp-spark::before { animation: none; display: none; }
+}
+`;
+
+// The send button, once the guest has picked an answer: it pops in, then a
+// soft light sweeps across it every few seconds, since sending is the one
+// thing left to do. Still for people who ask for less motion. Kept here for
+// the same reason as SPARK_CSS.
+const SEND_CSS = `
+@keyframes rsvp-send-pop { from { transform: scale(0.96); } to { transform: scale(1); } }
+@keyframes rsvp-send-sheen { from { transform: translateX(-120%); } 45%, to { transform: translateX(120%); } }
+.rsvp-send { overflow: hidden; isolation: isolate; animation: rsvp-send-pop 400ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rsvp-send::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.4) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: rsvp-send-sheen 3.6s ease-in-out 0.8s infinite;
+  pointer-events: none;
+}
+.rsvp-send:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.35); }
+@media (prefers-reduced-motion: reduce) {
+  .rsvp-send { animation: none; }
+  .rsvp-send::after { display: none; }
+  .rsvp-send:not(:disabled):hover { transform: none; }
 }
 `;
 
@@ -741,6 +767,8 @@ export function RsvpForm({
   // Until they reply, a light circles the card's edge, since this is what a
   // guest needs to do first. Changing an answer later has no light.
   const spark = !responded;
+  // The send button stands out once there's an answer to send.
+  const ready = answer !== null && !sending;
   const replyBy = rsvpBy ? shortDate(rsvpBy) : null;
 
   return (
@@ -813,8 +841,8 @@ export function RsvpForm({
         {showPeople && (
           <fieldset className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between gap-3">
-              <legend className="font-medium text-primary">Who&apos;s coming?</legend>
-              {room > 0 && <span className="text-sm text-tertiary">Up to {maxPartySize}</span>}
+              <legend className="font-medium text-primary">Your party</legend>
+              {room > 0 && <span className="text-sm text-tertiary">Up to {maxPartySize} people</span>}
             </div>
 
             {attending && perPerson.length > 0 && (
@@ -1117,10 +1145,20 @@ export function RsvpForm({
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={sending} className={ACCENT_BUTTON}>
-            <span className="inline-flex items-center gap-1.5">
+          {ready && (
+            <style href="rsvp-send" precedence="default">
+              {SEND_CSS}
+            </style>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            disabled={sending}
+            className={cx(ACCENT_BUTTON, "min-h-12 flex-1 !px-6 !text-md", ready && "rsvp-send")}
+          >
+            <span className="relative inline-flex items-center gap-1.5">
               {sending && <Loader2 className="size-4 animate-spin" />}
-              {sending ? "Sending…" : asking ? "Ask to join" : noParty ? "Send" : "Send RSVP"}
+              {sending ? "Sending…" : asking ? "Ask to join" : noParty ? "Send" : sendRsvpLabel(1 + people.length)}
             </span>
           </Button>
           {responded && (

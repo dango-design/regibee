@@ -150,7 +150,7 @@ test("guests on their own link see who's coming and post comments; the host dele
   ]);
 
   await page.goto(guests[2].rsvpPath);
-  const whoIsComing = page.getByRole("region", { name: "Who's coming" });
+  const whoIsComing = page.getByRole("region", { name: "Guest list" });
   // Ann said two were coming: the other one is a guest in her family now.
   await expect(whoIsComing.getByText("Ann's guest")).toBeVisible();
   await expect(whoIsComing.getByText("Ben")).toBeVisible();
@@ -282,7 +282,7 @@ test("the host shows names only after an RSVP, a guest's public message posts wi
   // Cy hasn't answered, so the guest list shows only counts. Cy has the
   // invitation, so Cy counts as invited.
   await page.goto(guests[2].rsvpPath);
-  const whoIsComing = page.getByRole("region", { name: "Who's coming" });
+  const whoIsComing = page.getByRole("region", { name: "Guest list" });
   await expect(whoIsComing.getByText("1 going · 1 can't go · 1 invited")).toBeVisible();
   await expect(whoIsComing.getByText("RSVP to see who's coming.")).toBeVisible();
   await expect(whoIsComing.getByText("Ann")).toHaveCount(0);
