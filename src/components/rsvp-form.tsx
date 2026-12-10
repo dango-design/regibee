@@ -41,6 +41,13 @@ import {
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
 import { AccountPrompt } from "@/components/account-prompt";
+import { AudienceButton } from "@/components/audience-button";
+import {
+  RSVP_MESSAGE_AUDIENCE_OPTIONS,
+  RSVP_MESSAGE_AUDIENCE_TITLE,
+  rsvpMessageAudienceLabel,
+  type RsvpMessageAudience,
+} from "@/lib/audience-icons";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
 import { RsvpGuestIdentity } from "@/components/rsvp-guest-identity";
 import type { EmailChangeInput } from "@/lib/actions/events";
@@ -337,8 +344,8 @@ export function RsvpForm({
   // Everyone else on the form: the family, then anyone the guest adds.
   const [people, setPeople] = useState<PersonCard[]>(() => savedFamily.map((p) => cardFor(p, exchangeOpen)));
   const nextKey = useRef(0);
-  // One message box. It goes to the comments, or with "Only the hosts can see
-  // this", to the hosts as a private note. A note already sent starts it private.
+  // One message box. It goes to the comments, or with "Only the hosts" picked
+  // beside its label, to the hosts as a private note. A note already sent starts it private.
   const [message, setMessage] = useState(guest?.note ?? "");
   const [privateMessage, setPrivateMessage] = useState(Boolean(guest?.note) || !publicMessage || askToJoin);
   const [name, setName] = useState("");
@@ -1105,7 +1112,9 @@ export function RsvpForm({
           </fieldset>
         )}
 
-        <div className="flex flex-col gap-2">
+        {/* The message goes to the comments for guests and hosts to see, or to
+            the hosts alone. The choice sits on the label's row, beside the box it's about. */}
+        <div className="relative">
           <TextArea
             label={publicMessage && !asking ? "Message" : "Message to the host"}
             value={message}
@@ -1114,12 +1123,17 @@ export function RsvpForm({
             maxLength={privateMessage ? 1000 : MAX_COMMENT_LENGTH}
             placeholder={answer === "no" ? "Sorry to miss it! Have a great time." : mealTrain ? "Happy to help!" : "Congrats! Can't wait."}
           />
-          {/* Without the box, a message goes to the comments for guests and hosts to see. */}
           {publicMessage && !asking && (
-            <Checkbox
-              isSelected={privateMessage}
-              onChange={setPrivateMessage}
-              label={<span className="font-normal">Only the hosts can see this</span>}
+            <AudienceButton<RsvpMessageAudience>
+              value={privateMessage ? "hosts" : "comments"}
+              options={RSVP_MESSAGE_AUDIENCE_OPTIONS}
+              title={RSVP_MESSAGE_AUDIENCE_TITLE}
+              ariaLabel={rsvpMessageAudienceLabel(privateMessage ? "hosts" : "comments")}
+              onChange={(next) => setPrivateMessage(next === "hosts")}
+              showLabel
+              small
+              savesOnChange={false}
+              className="absolute -top-1 right-0"
             />
           )}
         </div>

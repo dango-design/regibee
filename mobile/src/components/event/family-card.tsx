@@ -289,7 +289,8 @@ function PersonRow({
           </Text>
           {person.is_kid ? (
             <View>
-              <Pill label="Child" />
+              {/* The current guest's row is shaded surfaceAlt, the neutral pill's own grey. */}
+              <Pill tone={isCurrent ? "surface" : "neutral"} label="Child" />
             </View>
           ) : null}
         </View>
