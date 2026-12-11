@@ -67,5 +67,19 @@ export default defineConfig({
     locale: "en-US",
     timezoneId: "America/Los_Angeles",
     reducedMotion: "reduce",
+    launchOptions: {
+      args: [
+        // Skia, the library Chromium draws with, checks which instructions
+        // the processor has (such as AVX2 or AVX-512) and picks faster code
+        // for it. Each path rounds a little differently, so the smoothed edge
+        // of a rounded corner can come out 1 shade of 255 lighter or darker.
+        // GitHub gives each job a machine with one of several processors, so
+        // a story could match its baseline on one run and differ on the next,
+        // on every try in that run. This makes Skia use the same plain code
+        // on every processor. Chromium's own layout tests use it for the
+        // same reason.
+        "--disable-skia-runtime-opts",
+      ],
+    },
   },
 });
