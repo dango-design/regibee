@@ -66,7 +66,15 @@ test("a guest's anonymous session runs the guest loaders and actions, and nothin
 });
 
 test("the guest list holds only what the website's guest pages call", () => {
-  assert.deepEqual([...GUEST_LOADERS].sort(), ["invitationPage", "publicList"]);
+  // The demo loaders read sample data only, as the website's /demo pages do for anyone.
+  assert.deepEqual([...GUEST_LOADERS].sort(), [
+    "demoEventPage",
+    "demoEventsTab",
+    "demoFollowingTab",
+    "demoGiftsGiven",
+    "invitationPage",
+    "publicList",
+  ]);
   assert.deepEqual([...GUEST_ACTIONS].sort(), [
     "eventComments.deleteEventComment",
     "eventComments.postEventComment",

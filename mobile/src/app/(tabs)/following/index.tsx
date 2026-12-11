@@ -19,7 +19,6 @@ import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { Icon } from "@/components/icon";
-import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { searchPeople, useFollowingTab, useRunPeopleAction, type SearchResult } from "@/lib/people-data";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -34,20 +33,9 @@ const open = (path: string) => openSite(path);
 
 export default function FollowingScreen() {
   const theme = useTheme();
-  const { demo } = useSession();
   const tab = useFollowingTab();
   const pull = usePullToRefresh(tab.refetch);
   const update = useUpdateStatus(tab, pull.refreshing);
-
-  if (demo) {
-    return (
-      <EmptyState
-        icon="people"
-        title="Following is for accounts"
-        message="Make an account to follow friends and family."
-      />
-    );
-  }
 
   const data = tab.data;
   const approved = data?.people.filter((p) => p.status === "approved") ?? [];

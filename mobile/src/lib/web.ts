@@ -9,6 +9,7 @@ import { router, type Href } from "expo-router";
 import { isWebViewPath, safeAppPath } from "@shared/in-app";
 import { ITEM_SHARE_PARAM, sharedItemParam } from "@shared/item-share";
 
+import { isDemo } from "@/lib/demo";
 import { SITE_URL, supabase } from "@/lib/supabase";
 
 /** A value from a query string, decoded, or undefined. */
@@ -101,9 +102,26 @@ export function nativePath(path: string): string | null {
 
 /** Opens a page of the website, such as "/r/<slug>", inside the app: its own screen, or the web view. */
 export function openSite(path: string) {
+  const demoPage = isDemo() ? demoSitePath(sitePath(path)) : null;
+  if (demoPage) return openWebView(demoPage);
   const native = nativeRoute(sitePath(path));
   if (native) router.push(native);
   else openWebView(path);
+}
+
+/**
+ * The website's demo page for a guest page the app's demo links to, or null
+ * for any other path. The demo's events, lists and people exist only in the
+ * website's demo (src/app/demo), which shows each one at /demo plus its usual
+ * path. The demo's own list is the one /demo itself shows.
+ */
+export function demoSitePath(path: string): string | null {
+  const cut = path.search(/[?#]/);
+  const pathname = cut === -1 ? path : path.slice(0, cut);
+  const rest = cut === -1 ? "" : path.slice(cut);
+  if (/^\/r\/(demo|remi-and-max)\/?$/.test(pathname)) return "/demo";
+  if (!/^\/(e|r|u|group-gift)\/[^/]/.test(pathname)) return null;
+  return `/demo${pathname}${rest}`;
 }
 
 /** Opens a page of the website in the web view, even one the app has its own screen for. */
