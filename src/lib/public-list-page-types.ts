@@ -30,6 +30,8 @@ export interface PublicListItem {
   minimum_condition: string | null;
   notes: string | null;
   category_id: string | null;
+  /** The picture its owner picked for when it has no photo (src/lib/gift-art.ts). Missing from older servers' answers. */
+  gift_art?: string | null;
 }
 
 export interface PublicListCategory {

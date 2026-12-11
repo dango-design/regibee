@@ -389,7 +389,7 @@ function SavedItemRow({
       ]}
     >
       {selecting ? <Icon name={selected ? "checkbox" : "checkboxEmpty"} size={22} color={selected ? theme.tint : theme.textTertiary} /> : null}
-      <ItemImage uri={item.imageUrl} size={56} />
+      <ItemImage uri={item.imageUrl} size={56} art={{ title: item.title, giftArt: item.giftArt }} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="subhead" numberOfLines={2} style={{ fontWeight: "500" }}>
           {item.title}
@@ -590,7 +590,7 @@ function IdeaCard({ idea, saving, onBought }: { idea: GiftIdea; saving: boolean;
         { backgroundColor: pressed ? theme.surfaceAlt : theme.surface, borderColor: theme.border, opacity: bought ? 0.6 : 1 },
       ]}
     >
-      <ItemImage uri={idea.imageUrl} size={56} />
+      <ItemImage uri={idea.imageUrl} size={56} art={{ title: idea.title }} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text
           variant="subhead"
@@ -723,7 +723,7 @@ function GivenGiftRow({ gift }: { gift: GivenGift }) {
           <Icon name="fund" size={26} color={theme.tint} />
         </View>
       ) : (
-        <ItemImage uri={gift.imageUrl} size={56} />
+        <ItemImage uri={gift.imageUrl} size={56} art={{ title: gift.title }} />
       )}
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="subhead" numberOfLines={2} style={{ fontWeight: "500" }}>

@@ -175,7 +175,7 @@ function ReorderRow({ item, onMoveUp, onMoveDown }: { item: Item; onMoveUp: () =
         }}
         style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.border }]}
       >
-        <ItemImage uri={item.image_url} size={44} rounded={radius.sm} />
+        <ItemImage uri={item.image_url} size={44} rounded={radius.sm} art={{ title: item.title, giftArt: item.gift_art }} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="subhead" numberOfLines={1} style={{ fontWeight: "500" }}>
             {item.title}

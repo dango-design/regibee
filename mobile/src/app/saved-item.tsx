@@ -79,7 +79,7 @@ export default function SavedItemScreen() {
         }}
       />
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
-        <ItemImage uri={item.imageUrl} size={72} rounded={radius.md} />
+        <ItemImage uri={item.imageUrl} size={72} rounded={radius.md} art={{ title: item.title, giftArt: item.giftArt }} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="headline">{item.title}</Text>
           {meta ? (

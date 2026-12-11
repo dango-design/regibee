@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { screen } from "storybook/test";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
+import { typeInto } from "@/stories/type-into";
 import { AddItemDialog } from "./add-item-dialog";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
@@ -38,6 +39,19 @@ export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: /add item/i }));
     await screen.findByRole("dialog");
+  },
+};
+
+// Without a photo, the new item gets a gift picture guessed from its name,
+// which the owner can change.
+export const PictureFromTheName: Story = {
+  args: Default.args,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /add item/i }));
+    await screen.findByRole("dialog");
+    await typeInto(await screen.findByRole("textbox", { name: /item name/i }), "Wooden stacking blocks");
+    await userEvent.click(await screen.findByRole("button", { name: "Change" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Toys" })).toHaveAttribute("aria-pressed", "true"));
   },
 };
 

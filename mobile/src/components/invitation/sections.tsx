@@ -611,7 +611,7 @@ export function GroupGiftsSection({ gifts }: { gifts: EventGroupGift[] }) {
         return (
           <View key={gift.token} style={[styles.wishRow, { backgroundColor: theme.surface, borderColor: theme.border, gap: spacing.md }]}>
             <View style={{ flexDirection: "row", gap: spacing.md }}>
-              <ItemImage uri={gift.imageUrl} size={56} />
+              <ItemImage uri={gift.imageUrl} size={56} art={{ title: gift.itemTitle }} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="callout" style={{ fontWeight: "600" }}>
                   {gift.itemTitle}

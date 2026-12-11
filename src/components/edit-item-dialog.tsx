@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useId, useOptimistic, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
-import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, Gift, HandCoins, ImagePlus, Images, Info, ListPlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, Gift, HandCoins, ImagePlus, Images, Info, ListPlus, Loader2, RefreshCw, Shapes, Trash2 } from "lucide-react";
 import { Clipboard, DotsHorizontal, Edit05, Link01 } from "@untitledui/icons";
 import { Button as AriaButton, SubmenuTrigger } from "react-aria-components";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,8 @@ import { cn } from "@/lib/utils";
 import { StoreLinkNotice } from "@/components/store-link-notice";
 import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
 import { ItemImage } from "@/components/item-image";
+import { GiftArtChoices } from "@/components/gift-art-picker";
+import { guessGiftArt, readGiftArt, type GiftArtKey } from "@/lib/gift-art";
 import { readLinkMessages, storeNameForLink } from "@/components/add-item-dialog";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
@@ -84,6 +86,8 @@ interface EditItemDialogProps {
     category_id: string | null;
     /** The baby checklist entry it counts for (src/lib/checklist-matching.ts). */
     checklist_entry?: string | null;
+    /** The picture picked for it when it has no photo (src/lib/gift-art.ts). */
+    gift_art?: string | null;
     /** Whether the list's page checks its price weekly. Missing when that doesn't apply (src/lib/item-details.ts). */
     priceChecks?: "on" | "off";
     /** Its gifts are hidden from the person looking (src/lib/gifts.ts). */
@@ -296,6 +300,10 @@ export function EditItemDialog({
   const [title, setTitle] = useState(item.title);
   const [price, setPrice] = useState(item.price != null ? item.price.toFixed(2) : "");
   const [imageUrl, setImageUrl] = useState(item.image_url || "");
+  // The picture it shows without a photo: the owner's pick, or null to guess it.
+  const savedArt = readGiftArt(item.gift_art);
+  const [giftArt, setGiftArt] = useState<GiftArtKey | null>(savedArt);
+  const [showArtChoices, setShowArtChoices] = useState(false);
   const [externalUrl, setExternalUrl] = useState(item.external_url || "");
   const [taxInfo, setTaxInfo] = useState<{ original: string; rate: number } | null>(null);
   // The zip code the sales tax prompt saved, until the page's own arrives.
@@ -624,6 +632,7 @@ export function EditItemDialog({
   const choosePhotoAction = (action: string) => {
     if (action === "upload") fileRef.current?.click();
     if (action === "find") void findPhotos();
+    if (action === "art") setShowArtChoices(true);
     if (action === "link") {
       setShowImageLink(true);
       requestAnimationFrame(() => imageLinkRef.current?.focus());
@@ -779,6 +788,8 @@ export function EditItemDialog({
     setTitle(item.title);
     setPrice(item.price != null ? item.price.toFixed(2) : "");
     setImageUrl(item.image_url || "");
+    setGiftArt(savedArt);
+    setShowArtChoices(false);
     setExternalUrl(item.external_url || "");
     setTaxInfo(null);
     setNoTaxThere(false);
@@ -1061,8 +1072,11 @@ export function EditItemDialog({
                   imageUrl={imageUrl || null}
                   title={title || item.title}
                   categoryName={categoryName}
+                  giftArt={giftArt}
                   className="h-40 md:h-64"
                 />
+                {/* Sent only when the pick changed, so saving never touches a pick it didn't change. */}
+                {giftArt !== savedArt && <input type="hidden" name="giftArt" value={giftArt ?? ""} />}
                 <input
                   ref={fileRef}
                   type="file"
@@ -1100,6 +1114,7 @@ export function EditItemDialog({
                       <Dropdown.Item id="upload" icon={ImagePlus} label="Upload a photo" />
                       <Dropdown.Item id="link" icon={Link01} label="Paste an image link" />
                       {openUrl && storeName && <Dropdown.Item id="find" icon={Images} label={`Look for photos on ${storeName}`} />}
+                      {!imageUrl.trim() && <Dropdown.Item id="art" icon={Shapes} label="Choose a picture" />}
                     </Dropdown.Menu>
                   </Dropdown.Popover>
                 </Dropdown.Root>
@@ -1159,6 +1174,27 @@ export function EditItemDialog({
                       );
                     })}
                   </div>
+                </div>
+              )}
+              {showArtChoices && !imageUrl.trim() && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p id={`${uid}-art`} className="text-xs text-tertiary">
+                      Choose a picture
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowArtChoices(false)}
+                      className="cursor-pointer text-xs font-semibold text-brand-secondary hover:text-brand-secondary_hover"
+                    >
+                      Done
+                    </button>
+                  </div>
+                  <GiftArtChoices
+                    value={giftArt ?? guessGiftArt({ title: title || item.title, categoryName })}
+                    onChange={setGiftArt}
+                    labelledBy={`${uid}-art`}
+                  />
                 </div>
               )}
               {photoStatus && (

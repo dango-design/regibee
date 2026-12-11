@@ -59,8 +59,11 @@ export const GuestItemCard = memo(function GuestItemCard({
   shop,
   actions,
   style,
+  categoryName,
 }: {
   item: PublicListItem;
+  /** Its category's name, for guessing a gift picture when it has no photo (@shared/gift-art). */
+  categoryName?: string | null;
   gift?: MyItemGift;
   cookieValue?: string;
   reservedQty: number;
@@ -126,7 +129,7 @@ export const GuestItemCard = memo(function GuestItemCard({
           disabled={!item.external_url}
           onPress={() => item.external_url && WebBrowser.openBrowserAsync(item.external_url)}
         >
-          <ItemImage uri={item.image_url} size={88} />
+          <ItemImage uri={item.image_url} size={88} art={{ title: item.title, categoryName, giftArt: item.gift_art }} />
           {s.itemPurchased ? (
             <View style={{ position: "absolute", right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: theme.success, alignItems: "center", justifyContent: "center" }}>
               <Icon name="heart" size={14} color={theme.onTint} />

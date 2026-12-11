@@ -66,6 +66,8 @@ export interface ListPageItem {
    * checklist_entries migration runs.
    */
   checklist_entry?: string | null;
+  /** The picture picked for it when it has no photo (src/lib/gift-art.ts). Missing before the item_gift_art migration runs. */
+  gift_art?: string | null;
   /** The list it was first saved to. */
   home_registry_id: string;
   /** It's on this list through a placement from another of the owner's lists. */

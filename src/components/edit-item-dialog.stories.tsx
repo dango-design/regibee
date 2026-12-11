@@ -147,6 +147,19 @@ export const PickingAPhoto: Story = {
   },
 };
 
+// Without a photo, the item shows a gift picture guessed from its name. The
+// photo menu offers the other pictures, and the chosen one has a check.
+export const ChoosingAPicture: Story = {
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("button", { name: "Add photo" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Choose a picture" }));
+    await waitFor(() => expect(body.getByRole("button", { name: "Feeding" })).toHaveAttribute("aria-pressed", "true"));
+    await userEvent.click(body.getByRole("button", { name: "Stuffed animal" }));
+    await expect(body.getByRole("button", { name: "Stuffed animal" })).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
 const OWNER_LISTS = [
   {
     id: "list-2",

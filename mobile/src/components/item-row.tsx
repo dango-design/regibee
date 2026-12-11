@@ -94,9 +94,12 @@ export const ItemRow = memo(function ItemRow({
   selfPurchaseButton,
   selfPurchasedOwnerTag,
   check,
+  categoryName,
 }: {
   item: Item;
   actions: ItemActions;
+  /** Its category's name, for guessing a gift picture when it has no photo (@shared/gift-art). */
+  categoryName?: string | null;
   /** The list's "Mark as already bought" wording, from copyFor (src/lib/registry-copy.ts). */
   selfPurchaseButton: string;
   /** The tag on an item a manager bought, "Bought early" or "Purchased by you". Missing means "Purchased by you". */
@@ -144,7 +147,7 @@ export const ItemRow = memo(function ItemRow({
       style={({ pressed }) => ({ backgroundColor: pressed ? theme.surfaceAlt : theme.surface })}
     >
       <View style={styles.row}>
-      <ItemImage uri={item.image_url} size={64} />
+      <ItemImage uri={item.image_url} size={64} art={{ title: item.title, categoryName, giftArt: item.gift_art }} />
       <View style={{ flex: 1, gap: 4 }}>
         <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
           {item.is_essential ? (

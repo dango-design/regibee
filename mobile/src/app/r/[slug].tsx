@@ -163,6 +163,7 @@ export default function PublicListScreen() {
       selfPurchasedLabel={data.selfPurchasedLabel}
       shop={shopFor(item, data)}
       actions={actions}
+      categoryName={data.categories.find((c) => c.id === item.category_id)?.name}
     />
   );
 

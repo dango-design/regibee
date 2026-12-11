@@ -39,6 +39,8 @@ interface ItemCardProps {
     notes: string | null;
     category_id: string | null;
     checklist_entry?: string | null;
+    /** The picture picked for it when it has no photo (src/lib/gift-art.ts). */
+    gift_art?: string | null;
     /** Its gifts are hidden from the viewer, so it doesn't offer "Mark as gifted". */
     giftsHidden?: boolean;
   };
@@ -189,6 +191,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
                 imageUrl={null}
                 title={item.title}
                 categoryName={categories.find((c) => c.id === item.category_id)?.name}
+                giftArt={item.gift_art}
                 size="md"
                 className="!size-[106px] !rounded-[10px]"
               />

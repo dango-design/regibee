@@ -47,6 +47,7 @@ on:
       - src/lib/events-page-types.ts
       - src/lib/events.ts
       - src/lib/exchange-addresses.ts
+      - src/lib/gift-art.ts
       - src/lib/gift-checkin.ts
       - src/lib/gift-emails.ts
       - src/lib/gift-ideas.ts

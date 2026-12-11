@@ -1,68 +1,55 @@
-import {
-  Moon,
-  Utensils,
-  Package,
-  Car,
-  Bath,
-  Shirt,
-  HeartPulse,
-  BookOpen,
-  Heart,
-  Gift,
-  type LucideIcon,
-} from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
+import {
+  GIFT_ART_CSS_COLORS,
+  giftArtColors,
+  giftArtFor,
+  giftArtShapes,
+  type GiftArtKey,
+} from "@/lib/gift-art";
+import { cn } from "@/lib/utils";
 
-type CategoryTheme = {
-  Icon: LucideIcon;
-  bg: string;
-  fg: string;
-};
+// A picture for an item with no photo (src/lib/gift-art.ts). The drawing's
+// colors are CSS variables, set here for light and dark mode, so one copy of
+// the drawing works in both.
+const GIFT_ART_TILE =
+  "bg-(--gift-art-paper) [--gift-art-paper:var(--ga-paper-l)] [--gift-art-ink:var(--ga-ink-l)] [--gift-art-main:var(--ga-main-l)] [--gift-art-soft:var(--ga-soft-l)] " +
+  "dark:[--gift-art-paper:var(--ga-paper-d)] dark:[--gift-art-ink:var(--ga-ink-d)] dark:[--gift-art-main:var(--ga-main-d)] dark:[--gift-art-soft:var(--ga-soft-d)]";
 
-const FALLBACK_THEME: CategoryTheme = {
-  Icon: Package,
-  bg: "#f4f4f5",
-  fg: "#71717a",
-};
-
-// Pastel background + darker-tone icon per category.
-// Keyed off substrings in the category name so this works whether categories
-// come from the seed data or a parent-renamed category.
-const CATEGORY_THEMES: ReadonlyArray<[RegExp, CategoryTheme]> = [
-  [/nursery|sleep/i, { Icon: Moon, bg: "#efe9ff", fg: "#5b3fbf" }],
-  [/feed|bottle|nursing/i, { Icon: Utensils, bg: "#fff0e3", fg: "#b45309" }],
-  [/diaper/i, { Icon: Package, bg: "#e3f8ec", fg: "#047857" }],
-  [/gear|travel|stroller|car seat/i, { Icon: Car, bg: "#e5f3ff", fg: "#0369a1" }],
-  [/bath/i, { Icon: Bath, bg: "#e0f5f5", fg: "#0d9488" }],
-  [/cloth|outfit/i, { Icon: Shirt, bg: "#ffe3ee", fg: "#be185d" }],
-  [/health|safety/i, { Icon: HeartPulse, bg: "#ffe4e4", fg: "#be123c" }],
-  [/toy|book|play/i, { Icon: BookOpen, bg: "#fff6d6", fg: "#a16207" }],
-  [/maternity|postpartum|mama|mom/i, { Icon: Heart, bg: "#ffe9ef", fg: "#9d174d" }],
-  [/gift|extra/i, { Icon: Gift, bg: "#e3f0ea", fg: "#004659" }],
-];
-
-// In light mode a tile is its pastel with the darker icon. In dark mode the
-// pastel would glare, so the tile is the icon's color mixed into the page's
-// dark gray, and the icon is lightened.
-const TILE = "bg-(--tile-bg) dark:bg-[color-mix(in_srgb,var(--tile-fg)_24%,var(--color-gray-950))]";
-const TILE_ICON = "text-(--tile-fg) dark:text-[color-mix(in_srgb,var(--tile-fg)_45%,white)]";
-
-function tileColors(bg: string, fg: string) {
-  return { "--tile-bg": bg, "--tile-fg": fg } as CSSProperties;
+function giftArtVars(art: GiftArtKey): CSSProperties {
+  const light = giftArtColors(art, "light");
+  const dark = giftArtColors(art, "dark");
+  return {
+    "--ga-paper-l": light.paper,
+    "--ga-ink-l": light.ink,
+    "--ga-main-l": light.main,
+    "--ga-soft-l": light.soft,
+    "--ga-paper-d": dark.paper,
+    "--ga-ink-d": dark.ink,
+    "--ga-main-d": dark.main,
+    "--ga-soft-d": dark.soft,
+  } as CSSProperties;
 }
 
-function themeFor(categoryName?: string | null): CategoryTheme {
-  if (!categoryName) return FALLBACK_THEME;
-  for (const [pattern, theme] of CATEGORY_THEMES) {
-    if (pattern.test(categoryName)) return theme;
-  }
-  return FALLBACK_THEME;
+/** A gift picture on its paper, filling the box it's given. Give it a size with className. */
+export function GiftArt({ art, className }: { art: GiftArtKey; className?: string }) {
+  return (
+    <div className={cn("flex items-center justify-center overflow-hidden", GIFT_ART_TILE, className)} style={giftArtVars(art)} aria-hidden="true">
+      {/* The drawing comes from our own constants in gift-art.ts, never from what anyone typed. */}
+      <svg
+        viewBox="0 0 100 100"
+        className="h-full w-full"
+        dangerouslySetInnerHTML={{ __html: giftArtShapes(art, GIFT_ART_CSS_COLORS) }}
+      />
+    </div>
+  );
 }
 
 interface ItemImageProps {
   imageUrl?: string | null;
   title: string;
   categoryName?: string | null;
+  /** The picture its owner picked for when there's no photo (registry_items.gift_art). Without one, it's guessed. */
+  giftArt?: string | null;
   /** "fill" takes the full width. Give it a height with className, like "h-48". */
   size?: "sm" | "md" | "fill";
   className?: string;
@@ -72,15 +59,15 @@ export function ItemImage({
   imageUrl,
   title,
   categoryName,
+  giftArt,
   size = "sm",
   className = "",
 }: ItemImageProps) {
   if (size === "fill") {
-    return <FillImage imageUrl={imageUrl} title={title} categoryName={categoryName} className={className} />;
+    return <FillImage imageUrl={imageUrl} title={title} categoryName={categoryName} giftArt={giftArt} className={className} />;
   }
 
   const sizeClass = size === "md" ? "size-20" : "size-16";
-  const iconClass = size === "md" ? "h-9 w-9" : "h-7 w-7";
 
   if (imageUrl) {
     return (
@@ -98,15 +85,11 @@ export function ItemImage({
     );
   }
 
-  const { Icon, bg, fg } = themeFor(categoryName);
   return (
-    <div
-      className={`relative flex ${sizeClass} shrink-0 items-center justify-center rounded-md ${TILE} ${className}`}
-      style={tileColors(bg, fg)}
-      aria-hidden="true"
-    >
-      <Icon className={`${iconClass} ${TILE_ICON}`} />
-    </div>
+    <GiftArt
+      art={giftArtFor({ gift_art: giftArt, title, categoryName })}
+      className={`relative ${sizeClass} shrink-0 rounded-md ${className}`}
+    />
   );
 }
 
@@ -141,8 +124,9 @@ function FillImage({
   imageUrl,
   title,
   categoryName,
+  giftArt,
   className,
-}: Pick<ItemImageProps, "imageUrl" | "title" | "categoryName" | "className">) {
+}: Pick<ItemImageProps, "imageUrl" | "title" | "categoryName" | "giftArt" | "className">) {
   if (imageUrl) {
     return (
       <div className={`flex w-full items-center justify-center overflow-hidden rounded-lg bg-secondary p-3 dark:bg-gray-50 ${className}`}>
@@ -161,14 +145,10 @@ function FillImage({
     );
   }
 
-  const { Icon, bg, fg } = themeFor(categoryName);
   return (
-    <div
-      className={`flex w-full items-center justify-center rounded-lg ${TILE} ${className}`}
-      style={tileColors(bg, fg)}
-      aria-hidden="true"
-    >
-      <Icon className={`h-12 w-12 ${TILE_ICON}`} />
-    </div>
+    <GiftArt
+      art={giftArtFor({ gift_art: giftArt, title, categoryName })}
+      className={`w-full rounded-lg ${className}`}
+    />
   );
 }
