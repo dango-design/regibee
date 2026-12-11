@@ -79,5 +79,17 @@ export default defineConfig({
     locale: "en-US",
     timezoneId: "America/Los_Angeles",
     reducedMotion: "reduce",
+    launchOptions: {
+      args: [
+        // When part of a page changes, Chromium normally redraws only that
+        // part (partial raster), clipped to it, and keeps the rest of the
+        // tile. A rounded corner cut by that clip gets slightly different
+        // edge smoothing, 1 shade of 255 lighter or darker. Which parts get
+        // redrawn depends on timing, so the same story gave two or three
+        // different pictures over a dozen loads. With partial raster off,
+        // Chromium redraws whole tiles, and every load gives the same pixels.
+        "--disable-partial-raster",
+      ],
+    },
   },
 });

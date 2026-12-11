@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { EditItemDialog } from "./edit-item-dialog";
 import { PHONE_MODES } from "@/stories/viewports";
+import { waitForAnimations } from "@/stories/settle";
 
 const CATEGORIES = [
   { id: "cat-1", name: "Nursery & Sleep" },
@@ -123,7 +124,9 @@ export const ChangingThePhoto: Story = {
   },
   play: async () => {
     const body = within(document.body);
-    await userEvent.click(await body.findByRole("button", { name: "Change photo" }));
+    const change = await body.findByRole("button", { name: "Change photo" });
+    await waitForAnimations();
+    await userEvent.click(change);
     await waitFor(() => expect(body.getByRole("menuitem", { name: "Upload a photo" })).toBeVisible());
     await waitFor(() => expect(body.getByRole("menuitem", { name: "Look for photos on Amazon" })).toBeVisible());
   },
@@ -163,7 +166,9 @@ export const MoreActions: Story = {
   args: { ownerLists: OWNER_LISTS },
   play: async () => {
     const body = within(document.body);
-    await userEvent.click(await body.findByRole("button", { name: "More actions" }));
+    const more = await body.findByRole("button", { name: "More actions" });
+    await waitForAnimations();
+    await userEvent.click(more);
     await waitFor(() => expect(body.getByRole("menuitem", { name: "Add to another list" })).toBeVisible());
     await expect(body.getByRole("menuitem", { name: "Move to another list" })).toBeVisible();
     await expect(body.getByRole("menuitem", { name: "Remove item" })).toBeVisible();
@@ -175,8 +180,12 @@ export const PickingAList: Story = {
   args: { ownerLists: OWNER_LISTS, otherLists: ["Remi's Christmas List"], otherListIds: ["list-2"] },
   play: async () => {
     const body = within(document.body);
-    await userEvent.click(await body.findByRole("button", { name: "More actions" }));
-    await userEvent.click(await body.findByRole("menuitem", { name: "Add to another list" }));
+    const more = await body.findByRole("button", { name: "More actions" });
+    await waitForAnimations();
+    await userEvent.click(more);
+    const addTo = await body.findByRole("menuitem", { name: "Add to another list" });
+    await waitForAnimations();
+    await userEvent.click(addTo);
     await waitFor(() => expect(body.getByRole("menuitem", { name: "Remi's Birthday Wishlist" })).toBeVisible());
     await expect(body.queryByRole("menuitem", { name: "Remi's Christmas List" })).toBeNull();
     // It's on another list, so removing it here keeps it there.

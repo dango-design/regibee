@@ -17,6 +17,7 @@ import { PHONE_MODES } from "@/stories/viewports";
 import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { typeInto } from "@/stories/type-into";
+import { waitForAnimations } from "@/stories/settle";
 
 const ok = fn(async () => ({ error: null }));
 
@@ -742,7 +743,9 @@ export const FilteredByTag: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /Tag$/ }));
+    await waitForAnimations();
     await userEvent.click(await screen.findByRole("option", { name: "Family (3)" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
     await expect(canvas.getByRole("button", { name: "All (3)" })).toBeInTheDocument();
     // "Needs you" still names everyone; the table shows only the tag's guests.
     const table = within(canvas.getByRole("table"));
