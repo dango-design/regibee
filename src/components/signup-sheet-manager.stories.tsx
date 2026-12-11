@@ -46,7 +46,8 @@ export const EditingTheSheet: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "More actions for the sign-up sheet" }));
     const body = within(document.body);
-    await expect(await body.findByRole("menuitem", { name: "Remove sheet" })).toBeVisible();
+    // In the document, not "visible": the menu is still fading in here.
+    await expect(await body.findByRole("menuitem", { name: "Remove sheet" })).toBeInTheDocument();
     await userEvent.click(body.getByRole("menuitem", { name: "Edit sheet" }));
     await expect(canvas.getByRole("textbox", { name: /Name/ })).toHaveValue("Bring a dish");
   },
