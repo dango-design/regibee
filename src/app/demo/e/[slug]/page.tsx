@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DemoPublicEvent } from "../../_components/demo-public-event";
 
-export const metadata: Metadata = { title: "Demo event | Regibee", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Demo event", robots: { index: false, follow: false } };
 
 export default async function DemoEventPage({
   params,

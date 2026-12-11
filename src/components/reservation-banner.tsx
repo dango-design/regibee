@@ -77,7 +77,7 @@ export function ReservationBanner({
                   <p className="text-sm text-secondary">
                     {live.gift.reservedUntil ? (
                       <>
-                        It&apos;s held for you until{" "}
+                        Reserved for you until{" "}
                         <ReservedUntil iso={live.gift.reservedUntil} />.{" "}
                       </>
                     ) : null}
@@ -101,14 +101,14 @@ export function ReservationBanner({
                       {busy ? "Saving..." : "Yes, I bought it"}
                     </Button>
                     <Button variant="outline" onClick={() => openAt("buy")}>
-                      Buy it now
+                      {entry.item.external_url ? "Shop at store" : "View details"}
                     </Button>
                     <button
                       type="button"
                       className="text-sm font-medium text-error-primary underline-offset-2 hover:underline"
                       onClick={() => openAt("release")}
                     >
-                      Release
+                      Cancel reservation
                     </button>
                   </div>
                 ) : null

@@ -63,7 +63,7 @@ test("baby shower guest flow", async ({ page, browser }) => {
       "A guest with a Regibee account, who sees the shower under Invited on their Events tab.",
       "An item the parents already bought (\"Bought early\"), which guests cover by sending its price.",
       "Gift funds, group gifts, and items on the parents' own store registry, where one tap reserves and opens the store.",
-      "\"Already bought it?\" on the gift form, for a guest who bought the gift before opening the list.",
+      "\"I already bought this\" on the gift dialog, for a guest who bought the gift before opening the list.",
       "Releasing a reservation by hand, and the parents hiding what's been reserved.",
       "The phone app's own invitation and registry screens.",
     ],
@@ -278,6 +278,7 @@ test("baby shower guest flow", async ({ page, browser }) => {
   await annGiftThis.click();
   const dialog = ann.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: `Gift the ${GIFT}` })).toBeVisible();
+  await dialog.getByRole("button", { name: /Reserve for 24 hours|View address/ }).first().click();
   // The invitation's link may have filled these in already.
   const name = dialog.getByLabel("Your Name");
   if (!(await name.inputValue())) await name.fill("Ann Rivera");
@@ -286,12 +287,12 @@ test("baby shower guest flow", async ({ page, browser }) => {
   await dialog.getByLabel("Message (optional)").fill("Congratulations, you two! Can't wait to meet the little one.");
   await flow.page(ann, {
     id: "gift-form",
-    via: "Gift this",
+    via: "Gift this → Reserve for 24 hours",
     focus: dialog,
     lane: "guest",
     who: "Ann (guest)",
-    title: "Gift this: who it's from",
-    note: "Her name, email and a message for the parents. Reserving holds the item so nobody else buys it.",
+    title: "Reserve: who it's from",
+    note: "Her name, email and a message for the parents. Reserving holds the item and reveals the shipping address.",
   });
 
   // ── Ann reserves and buys it ────────────────────────────────────────────
@@ -300,11 +301,11 @@ test("baby shower guest flow", async ({ page, browser }) => {
   await ann.context().route("https://www.target.com/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<title>Target</title><p style='font:20px sans-serif;padding:24px'>The store's page</p>" }),
   );
-  await dialog.getByRole("button", { name: "Reserve and buy" }).click();
+  await dialog.getByRole("button", { name: "Reserve for 24 hours" }).click();
   await expect(dialog.getByText("123 Main St")).toBeVisible();
   await flow.page(ann, {
     id: "ship-to",
-    via: "Reserve and buy",
+    via: "Reserve for 24 hours",
     focus: dialog,
     lane: "guest",
     who: "Ann (guest)",
@@ -318,12 +319,12 @@ test("baby shower guest flow", async ({ page, browser }) => {
     via: "To the guest",
     who: "Ann (guest)",
     title: "Email: you reserved it",
-    note: "How long it's held, the address, and links to say she bought it or to let it go. The parents hear nothing yet.",
+    note: "How long it's held, the address, and links to say she bought it or cancel. The parents hear nothing yet.",
   });
 
   const [store] = await Promise.all([
     ann.context().waitForEvent("page"),
-    dialog.getByRole("link", { name: /Copy address and open|Buy at/ }).click(),
+    dialog.getByRole("link", { name: /Copy address & shop at|Shop at/ }).click(),
   ]);
   await store.waitForLoadState();
   // Checkout happens at the store. Coming back to Regibee's tab asks whether she bought it.
@@ -430,22 +431,23 @@ test("baby shower guest flow", async ({ page, browser }) => {
   await waitForReact(benGiftThis);
   await benGiftThis.click();
   const benDialog = ben.getByRole("dialog");
+  await benDialog.getByRole("button", { name: /Reserve for 24 hours|View address/ }).first().click();
   const benName = benDialog.getByLabel("Your Name");
   if (!(await benName.inputValue())) await benName.fill("Ben Okafor");
   const benMail = benDialog.getByLabel("Your Email");
   if (!(await benMail.inputValue())) await benMail.fill(benEmail);
-  await benDialog.getByRole("button", { name: "Reserve and buy" }).click();
+  await benDialog.getByRole("button", { name: "Reserve for 24 hours" }).click();
   await expect(benDialog.getByText("123 Main St")).toBeVisible();
-  await benDialog.getByRole("button", { name: "Finish later" }).click();
+  await benDialog.getByRole("button", { name: "Close" }).click();
   await expect(benDialog).toBeHidden();
   await flow.page(ben, {
     id: "ben-finish-later",
     after: "email-invitation",
-    via: "Ben: gift link, Gift this, Reserve and buy, Finish later",
+    via: "Ben: gift link, Gift this, Reserve for 24 hours, Close",
     lane: "guest",
     who: "Ben (guest)",
     title: "Ben reserves the crib, then leaves",
-    note: "The registry shows the crib as reserved by him, with a way to finish or release it.",
+    note: "The registry shows the crib as reserved by him, with a way to complete or cancel it.",
   });
   await waitForEmail(benEmail, /^You reserved/);
 

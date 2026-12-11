@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import type { Metadata } from "next";
 import { EventForm } from "@/components/event-form";
 import { loadEventForm } from "@/lib/events-page";
+import { hostedEventTitle } from "@/lib/page-titles-server";
 import { getViewer } from "@/lib/viewer";
 
-export const metadata = { title: "Edit event | Regibee" };
+export async function generateMetadata({ params }: { params: Promise<{ eventId: string }> }): Promise<Metadata> {
+  const name = await hostedEventTitle((await params).eventId);
+  return { title: name ? `Edit ${name}` : "Edit event" };
+}
 
 export default async function EditEventPage({
   params,

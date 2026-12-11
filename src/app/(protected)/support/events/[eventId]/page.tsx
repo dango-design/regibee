@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SupportEventView } from "@/components/support/support-event";
 import { loadEventPageForSupport } from "@/lib/events-page";
 import { loadEventFactsForSupport, recordSupportView, requireSupport } from "@/lib/support";
+
+export const metadata: Metadata = { title: "Event" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -11,6 +11,7 @@ import { signupRowsForGuest } from "@/lib/signups";
 import { defaultQuestions, newQuestion, storedQuestions } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { ACCOUNT_PROMPT_CLOSED_KEY, accountSignupHref } from "@/lib/account-prompt";
+import { typeInto } from "@/stories/type-into";
 
 // The RSVP box on its own, for the questions that only some events ask. The
 // Event Invitation stories show it inside the whole page.
@@ -106,7 +107,7 @@ export const EveryoneGivesEveryoneMailed: Story = {
     const address = canvas.getByRole("textbox", { name: /Shipping address/ });
     await expect(canvas.getByText("Only people who reserve a gift from your list see it.")).toBeVisible();
     await expect(address).toBeRequired();
-    await userEvent.type(address, "Fiyero Tigelaar{enter}12 Vinkus Rd{enter}Kiamo Ko, OZ 10001");
+    await typeInto(address, "Fiyero Tigelaar{enter}12 Vinkus Rd{enter}Kiamo Ko, OZ 10001");
     await userEvent.click(canvas.getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
@@ -165,7 +166,7 @@ export const PublicMessage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
+    await typeInto(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
     await expect(canvas.getByRole("button", { name: "Who sees your message: Guests and hosts" })).toBeVisible();
   },
 };
@@ -177,12 +178,35 @@ export const PublicMessageSent: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
+    await typeInto(canvas.getByRole("textbox", { name: "Message" }), "Congrats! Can't wait.");
     await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
         expect.objectContaining({ publicMessage: "Congrats! Can't wait.", note: "" }),
       ),
+    );
+  },
+};
+
+/** With "Only the hosts" picked, the message goes to the hosts as a private note, not to the comments. */
+export const PrivateNoteSent: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { publicMessage: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await typeInto(canvas.getByRole("textbox", { name: "Message" }), "Can I bring dessert?");
+    await userEvent.click(canvas.getByRole("button", { name: "Who sees your message: Guests and hosts" }));
+    const dialog = within(document.body);
+    await waitFor(() => expect(dialog.getByRole("radio", { name: /Only the hosts/ })).toBeVisible());
+    await userEvent.click(dialog.getByRole("radio", { name: /Only the hosts/ }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Who sees your message: Only the hosts" })).toBeVisible());
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
+    await waitFor(() =>
+      expect(args.submitAction).toHaveBeenCalledWith(expect.objectContaining({ note: "Can I bring dessert?" })),
+    );
+    await expect(args.submitAction).not.toHaveBeenCalledWith(
+      expect.objectContaining({ publicMessage: expect.anything() }),
     );
   },
 };
@@ -276,7 +300,7 @@ export const WeddingQuestions: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add a person" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Name of Fiyero's guest" }), "Elphaba");
+    await typeInto(canvas.getByRole("textbox", { name: "Name of Fiyero's guest" }), "Elphaba");
     await expect(canvas.getByRole("group", { name: "Meal choice, for Elphaba" })).toBeVisible();
   },
 };
@@ -400,7 +424,7 @@ export const ChangingAnswers: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Answer 1 question" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Song request" }), "Dancing Through Life");
+    await typeInto(canvas.getByRole("textbox", { name: "Song request" }), "Dancing Through Life");
     await userEvent.click(canvas.getByRole("button", { name: "Save answers" }));
     // The guest's own answers and the song for everyone, and Elphaba's by her id.
     await waitFor(() =>

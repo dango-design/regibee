@@ -90,9 +90,10 @@ export async function reserveGift(page: Page, opts: { slug: string; name: string
   await waitForReact(giftThis);
   await giftThis.click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Reserve for/ }).click();
   await dialog.getByLabel("Your Name").fill(opts.name);
   await dialog.getByLabel("Your Email").fill(opts.email);
-  await dialog.getByRole("button", { name: "Reserve and buy" }).click();
+  await dialog.getByRole("button", { name: /^Reserve for/ }).click();
   // The next step shows the address to ship it to.
   await expect(dialog.getByText("123 Main St")).toBeVisible();
 }

@@ -658,9 +658,9 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     if (hidesItem(id)) delete coverCounts[id];
   }
 
-  const shippingAddress = hasReservation
-    ? ((registry.settings as RegistrySettings | null)?.shipping_address ?? null)
-    : null;
+  const savedShippingAddress = (registry.settings as RegistrySettings | null)?.shipping_address ?? null;
+  const hasShippingAddress = Boolean(savedShippingAddress?.trim());
+  const shippingAddress = hasReservation ? savedShippingAddress : null;
 
   return {
     registry: {
@@ -700,6 +700,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     giftHoldHours: giftHoldHours(registry.settings),
     paymentMethods,
     shippingAddress,
+    hasShippingAddress,
     linkedStores,
     showStoreRegistries: isBabyRegistry,
     myGifts,
