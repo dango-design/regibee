@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { RegistrySettingsView } from "./registry-settings-view";
 import type { RegistrySettingsData } from "@/lib/registry-settings-types";
 import { PHONE_MODES } from "@/stories/viewports";
+import { waitForAnimations } from "@/stories/settle";
 
 // A list's Settings page, as its owner sees it. The data is made up. The
 // stories don't save anything: a change would call the real server actions.
@@ -80,7 +81,9 @@ export const MakingPrivate: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Change who can open it" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitForAnimations();
     await userEvent.click(dialog.getByRole("radio", { name: /Private/ }));
-    await expect(await dialog.findByRole("button", { name: "Make private" })).toBeVisible();
+    await waitForAnimations();
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Make private" })).toBeVisible());
   },
 };
