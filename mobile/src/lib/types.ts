@@ -10,6 +10,7 @@ import type {
   ListPageSuggestion,
 } from "@shared/list-page-types";
 import type { GiftProfile } from "@shared/gift-profile";
+import type { GiftVisibility } from "@shared/gifts";
 import type { PickableList } from "@shared/list-look";
 import type { SetupStep } from "@shared/list-setup";
 import type { ListOccasion } from "@shared/occasions";
@@ -196,6 +197,12 @@ export interface RegistryDetail {
   nextReveal?: { date: string; eventTitle: string } | null;
   /** A gift exchange turned "Hide what's been reserved" on. */
   turnedOnByExchange: boolean;
+  /** Adding the list to an event turned it on. */
+  turnedOnByEvent?: boolean;
+  /** Ask the owner whether to see what's been reserved so far (@shared/gift-checkin). */
+  giftCheckInDue?: boolean;
+  /** How much the owner sees: "gifted" shows what's taken, not who gave it. */
+  giftVisibility?: GiftVisibility;
   /** Events that link this list. */
   linkedEvents: ListPageEvent[];
   /** Baby lists have the checklist. */

@@ -1,7 +1,9 @@
 // "Mark as gifted": a manager says an item was given and who gave it, as the
 // website's dialog does (src/components/mark-gifted-dialog.tsx). It's saved as
 // a gift, so it shows in Gift activity, and nobody is emailed. The item's
-// long-press card opens it.
+// long-press card opens it, and so does the gift check-in's tidy-up
+// (src/components/gift-check-in-card.tsx), with `tidy`: right after its gifts
+// were revealed, an item on a list that hides gifts can be marked too.
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -18,13 +20,13 @@ import { pageContent } from "@/lib/layout";
 import { spacing } from "@/lib/theme";
 
 export default function MarkGiftedScreen() {
-  const { id, itemId } = useLocalSearchParams<{ id: string; itemId: string }>();
+  const { id, itemId, tidy } = useLocalSearchParams<{ id: string; itemId: string; tidy?: string }>();
   const insets = useSafeAreaInsets();
   const keyboardFooter = useKeyboardFooter();
   const registry = useRegistry(id);
   const record = useRecordGift();
   const item = registry.data?.items.find((i) => i.id === itemId);
-  const left = item ? leftToMark(item) : 0;
+  const left = item ? leftToMark(item, { tidying: tidy === "1" }) : 0;
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

@@ -43,7 +43,7 @@ import { eventPatternStyle } from "@/lib/event-band-style";
 import { eventIconComponent } from "@/lib/event-icons";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import type { GiftProfile } from "@/lib/gift-profile";
-import { reservationsHiddenText, type ListProgress } from "@/lib/gifts";
+import { reservationsHiddenText, type GiftVisibility, type ListProgress } from "@/lib/gifts";
 import {
   LIST_ACCESS,
   LIST_VISIBILITIES,
@@ -98,6 +98,8 @@ export interface OwnerListTopProps {
     settingsHref?: string;
     next?: { date: string; eventTitle: string } | null;
     turnedOnByExchange?: boolean;
+    turnedOnByEvent?: boolean;
+    level?: GiftVisibility;
   } | null;
   /** Events this list is on. */
   events: BannerEvent[];
@@ -756,6 +758,8 @@ function HiddenGiftsButton({ hidden }: { hidden: NonNullable<OwnerListTopProps["
     revealedCount: hidden.revealed,
     next: hidden.next,
     turnedOnByExchange: hidden.turnedOnByExchange,
+    turnedOnByEvent: hidden.turnedOnByEvent,
+    level: hidden.level,
   });
   // Not text.revealed: it says "shown below", which is true on the Gift
   // Activity tab. Here the card's Gift activity part counts them.

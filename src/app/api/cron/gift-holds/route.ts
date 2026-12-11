@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { processGiftReservations } from "@/lib/gift-reservations-server";
 import { processDueSends } from "@/lib/event-sends-server";
+import { processEventHolds } from "@/lib/event-holds-server";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,9 @@ export const dynamic = "force-dynamic";
 // out and sends each one's reminder. Holds can be as short as 12 hours, too
 // short for the daily Vercel cron alone. It also sends hosts' scheduled
 // emails to guests that are due, and any send to go now whose page closed
-// before it went (processDueSends in src/lib/event-sends-server.ts). The job
+// before it went (processDueSends in src/lib/event-sends-server.ts), and holds
+// and releases lists for events that hide gifts (processEventHolds in
+// src/lib/event-holds-server.ts). The job
 // sends CRON_SECRET as a bearer token, so without it nothing runs.
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -19,6 +22,13 @@ export async function GET(request: NextRequest) {
   if (request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const [gifts, sends] = await Promise.all([processGiftReservations(), processDueSends()]);
-  return NextResponse.json({ ...gifts, sends });
+  const [gifts, sends, holds] = await Promise.all([
+    processGiftReservations(),
+    processDueSends(),
+    processEventHolds().catch((err) => {
+      console.error("[cron] Failed to process event holds:", err);
+      return null;
+    }),
+  ]);
+  return NextResponse.json({ ...gifts, sends, holds });
 }

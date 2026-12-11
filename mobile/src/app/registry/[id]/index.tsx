@@ -63,6 +63,7 @@ import {
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
 import { ListSetupCard } from "@/components/list-setup-card";
+import { GiftCheckInCard } from "@/components/gift-check-in-card";
 import { showToast } from "@/components/toast";
 import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -638,6 +639,27 @@ function ListHeader({
         </View>
       ) : null}
 
+      {/* The gift check-in (@shared/gift-checkin): only the owner is asked. */}
+      {detail.reservationsHidden && detail.role === "owner" ? (
+        <View style={column()}>
+          <View style={{ marginTop: spacing.lg }}>
+            <GiftCheckInCard
+              registryId={detail.registry.id}
+              due={detail.giftCheckInDue === true}
+              items={detail.items}
+              revealedCount={detail.revealedCount ?? 0}
+              onMarkGifted={(item) =>
+                router.push({
+                  pathname: "/registry/[id]/mark-gifted",
+                  params: { id: detail.registry.id, itemId: item.id, tidy: "1" },
+                })
+              }
+              onOpenGifts={() => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } })}
+            />
+          </View>
+        </View>
+      ) : null}
+
       {usedCategories.length > 1 ? (
         <View style={{ paddingTop: spacing.lg }}>
           <CategoryChips categories={usedCategories} selected={categoryFilter} onSelect={onCategory} />
@@ -705,6 +727,8 @@ function HiddenGiftsButton({ detail, onSettings }: { detail: RegistryDetail; onS
     revealedCount: detail.revealedCount,
     next: detail.nextReveal,
     turnedOnByExchange: detail.turnedOnByExchange,
+    turnedOnByEvent: detail.turnedOnByEvent,
+    level: detail.giftVisibility,
   });
   return (
     <>
@@ -855,7 +879,8 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
 
   // Hidden gifts make the count wrong, so the guest page's progress line
   // only shows when the owner can see what's been gifted.
-  const showProgress = total > 0 && !detail.reservationsHidden;
+  // At "What's been gifted", the owner sees what's taken, so the progress shows.
+  const showProgress = total > 0 && (!detail.reservationsHidden || detail.giftVisibility === "gifted");
   // What guests see at the top of the list shows here too: the owner's note,
   // and the person's sizes and likes as far as this viewer may see them.
   const note = r.description?.trim();

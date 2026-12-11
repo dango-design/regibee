@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { reservationsHiddenFrom } from "@/lib/gifts";
+import { giftStatusHiddenFrom, reservationsHiddenFrom } from "@/lib/gifts";
 import { applyOrder } from "@/lib/manual-order";
 
 // The items on a list. An item's home list is registry_items.registry_id, the
@@ -192,11 +192,17 @@ export async function isItemOnList(itemId: string, registryId: string): Promise<
 
 /**
  * The items, among these, whose gifts this person mustn't see: they own a list
- * the item is on, and that list hides what's been reserved from them (see
- * src/lib/gifts.ts). A gift belongs to the item, so an item stays hidden on
- * every list it's on, the most hidden one wins.
+ * the item is on, and that list hides it from them (see src/lib/gifts.ts). A
+ * gift belongs to the item, so an item stays hidden on every list it's on,
+ * the most hidden one wins. `what` is "details" for who gave what (the
+ * "hidden" and "gifted" levels), or "status" for whether it's taken at all
+ * (only "hidden").
  */
-export async function itemsHiddenFromOwner(itemIds: string[], viewerId: string | null | undefined): Promise<Set<string>> {
+export async function itemsHiddenFromOwner(
+  itemIds: string[],
+  viewerId: string | null | undefined,
+  what: "details" | "status" = "details",
+): Promise<Set<string>> {
   const hidden = new Set<string>();
   if (!viewerId || itemIds.length === 0) return hidden;
   const lists = await listsForItems(itemIds);
@@ -209,7 +215,9 @@ export async function itemsHiddenFromOwner(itemIds: string[], viewerId: string |
   if (error) throw error;
   const hiding = new Set(
     (registries ?? [])
-      .filter((r) => reservationsHiddenFrom(r as { owner_id: string; settings: unknown }, viewerId))
+      .filter((r) =>
+        (what === "status" ? giftStatusHiddenFrom : reservationsHiddenFrom)(r as { owner_id: string; settings: unknown }, viewerId),
+      )
       .map((r) => r.id as string),
   );
   if (hiding.size === 0) return hidden;

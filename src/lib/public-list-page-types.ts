@@ -6,7 +6,7 @@
 // files, with relative paths, and nothing that runs on a server.
 
 import type { GiftProfile } from "./gift-profile";
-import type { FundsPosition, MyItemGift } from "./gifts";
+import type { FundsPosition, GiftVisibility, MyItemGift } from "./gifts";
 import type { StoreId } from "./retailers";
 import type { ListEventForViewer } from "./shared-events";
 import type { PaymentMethods, RegistryType } from "./types";
@@ -116,6 +116,10 @@ export interface PublicListPageData {
   hideReservations: boolean;
   /** A gift exchange turned that on, not the owner. */
   hiddenByExchange: boolean;
+  /** An event is holding the list at hidden. Missing from older servers. */
+  hiddenByEvent?: boolean;
+  /** How much the list's owner sees. Missing from older servers. */
+  giftVisibility?: GiftVisibility;
   categories: PublicListCategory[];
   items: PublicListItem[];
   cashFunds: PublicListFund[];

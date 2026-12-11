@@ -1,17 +1,28 @@
-// Reserved gifts: how long a reservation holds an item, and whether the
-// owner sees what's been reserved. Each saves as soon as it changes, as on
-// the website's Settings page.
+// Reserved gifts: how long a reservation holds an item, and how much the
+// owner sees of what's been reserved (@shared/gifts). Each saves as soon as
+// it changes, as on the website's Settings page. While an event holds the
+// list, seeing gifts asks first, and the event's hosts are emailed.
 
 import { useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 
-import { GIFT_HOLD_CHOICES, giftHoldHours, holdLength, readReservationPrivacy } from "@shared/gifts";
+import {
+  eventHoldText,
+  GIFT_HOLD_CHOICES,
+  GIFT_VISIBILITIES,
+  GIFT_VISIBILITY_TEXT,
+  giftHoldHours,
+  giftVisibility,
+  holdLength,
+  readReservationPrivacy,
+  type GiftVisibility,
+} from "@shared/gifts";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { ListSettingsScreen, SaveNote, useSaveStatus } from "@/components/list-settings";
 import { NavRow } from "@/components/nav-row";
 import { Divider, Section, SwitchRow, Text } from "@/components/ui";
-import { useSaveGiftHold, useSaveReservationPrivacy } from "@/lib/settings-data";
+import { useGiftVisibility, useSaveGiftHold, useSaveReservationPrivacy, useSetGiftVisibility } from "@/lib/settings-data";
 import { spacing } from "@/lib/theme";
 import type { RegistryDetail } from "@/lib/types";
 
@@ -71,24 +82,53 @@ function WhatsReserved({ detail }: { detail: RegistryDetail }) {
   const r = detail.registry;
   const isOwner = detail.role === "owner";
   const privacy = readReservationPrivacy(r.settings);
-  const save = useSaveReservationPrivacy(r.id);
+  const saveChild = useSaveReservationPrivacy(r.id);
+  const saveLevel = useSetGiftVisibility(r.id);
+  const state = useGiftVisibility(r.id);
   const status = useSaveStatus();
-  // A list kept for a child always shows what's been reserved, so hiding is off for it.
-  const [hide, setHide] = useState(privacy.hide_reservations === true && !privacy.for_child);
+  const [level, setLevel] = useState<GiftVisibility>(giftVisibility(r.settings));
   const [forChild, setForChild] = useState(Boolean(privacy.for_child));
+  const [picking, setPicking] = useState(false);
   const isPersonal = r.registry_type === "personal";
+  const hold = forChild ? null : (state.data?.hold ?? null);
+  const text = hold ? eventHoldText(hold.events, hold.before) : null;
 
-  async function change(next: { hide: boolean; forChild: boolean }) {
-    const before = { hide, forChild };
-    setHide(next.hide);
-    setForChild(next.forChild);
-    const ok = await status.run(() => save.mutateAsync({ hide: next.forChild ? false : next.hide, forChild: next.forChild }));
-    if (!ok) {
-      setHide(before.hide);
-      setForChild(before.forChild);
-    }
+  async function save(next: GiftVisibility, confirmed: boolean) {
+    const before = level;
+    setLevel(next);
+    let ask = false;
+    const ok = await status.run(async () => {
+      const result = await saveLevel.mutateAsync({ level: next, confirmed });
+      ask = Boolean(result && "needsConfirm" in result && result.needsConfirm);
+    });
+    if (!ok || ask) setLevel(before);
+    if (ask) warn(next);
   }
 
+  // The website's warning (ReservationPrivacyCard), as an alert.
+  function warn(next: GiftVisibility) {
+    if (!text) return;
+    Alert.alert(text.warning.title, text.warning.body.join("\n\n"), [
+      { text: text.warning.keep, style: "cancel" },
+      { text: next === "full" ? "Show everything" : "Show what's been gifted", onPress: () => void save(next, true) },
+    ]);
+  }
+
+  function choose(next: GiftVisibility) {
+    if (next === level) return;
+    if (hold && next !== "hidden" && !hold.overridden) return warn(next);
+    void save(next, Boolean(hold?.overridden));
+  }
+
+  async function changeForChild(on: boolean) {
+    const before = forChild;
+    setForChild(on);
+    const ok = await status.run(() => saveChild.mutateAsync({ hide: on ? false : level !== "full", forChild: on }));
+    if (!ok) setForChild(before);
+    else if (on) setLevel("full");
+  }
+
+  const shown = forChild ? "full" : level;
   return (
     <View style={{ gap: spacing.sm }}>
       <Text variant="footnote" tone="secondary" style={{ fontWeight: "600", marginLeft: 4 }}>
@@ -96,17 +136,19 @@ function WhatsReserved({ detail }: { detail: RegistryDetail }) {
       </Text>
       {isOwner ? (
         <>
+          {text ? (
+            <Text variant="footnote" tone="secondary" style={{ marginLeft: 4 }}>
+              {hold?.overridden ? `You chose to see gifts during ${hold.events.map((e) => e.title).join(" and ")}.` : text.line}
+            </Text>
+          ) : null}
           <Section>
-            {/* Off and greyed out while the list is kept for a child, as on the website. */}
+            {/* Greyed out while the list is kept for a child, as on the website. */}
             <View style={{ opacity: forChild ? 0.45 : 1 }} pointerEvents={forChild ? "none" : "auto"}>
-              <SwitchRow
-                label="Hide what's been reserved from me"
-                description={`You won't see what's reserved or get gift emails. Guests and co-managers still do.${
-                  privacy.hide_reservations_source === "exchange" ? " Turned on when you added this list to a gift exchange." : ""
-                }`}
-                value={hide && !forChild}
-                disabled={forChild || status.saving}
-                onValueChange={(on) => void change({ hide: on, forChild })}
+              <NavRow
+                icon="eyeSlash"
+                label="What you see"
+                detail={GIFT_VISIBILITY_TEXT[shown].label}
+                onPress={() => setPicking(true)}
               />
             </View>
             {isPersonal ? (
@@ -114,21 +156,35 @@ function WhatsReserved({ detail }: { detail: RegistryDetail }) {
                 <Divider inset={spacing.lg} />
                 <SwitchRow
                   label="I keep this list for my child"
-                  description="You always see what's reserved, even in a gift exchange."
+                  description="You always see what's reserved, even during an event."
                   value={forChild}
                   disabled={status.saving}
-                  onValueChange={(on) => void change({ hide, forChild: on })}
+                  onValueChange={(on) => void changeForChild(on)}
                 />
               </>
             ) : null}
           </Section>
-          <SaveNote note={status.note} error={status.error} />
+          <SaveNote note={status.note ?? "Guests and co-managers always see it all."} error={status.error} />
+          <ChoiceSheet
+            visible={picking}
+            onClose={() => setPicking(false)}
+            title="What you see"
+            choices={GIFT_VISIBILITIES.map((value) => ({
+              key: value,
+              label: GIFT_VISIBILITY_TEXT[value].label,
+              detail: GIFT_VISIBILITY_TEXT[value].hint,
+              selected: value === shown,
+              onPress: () => choose(value),
+            }))}
+          />
         </>
       ) : (
         <Text variant="footnote" tone="secondary" style={{ marginLeft: 4 }}>
-          {privacy.hide_reservations === true && !privacy.for_child
-            ? "The owner hides what's reserved from themselves. You still see it and get gift emails."
-            : "Everyone who manages this list sees what's been reserved."}
+          {shown === "full"
+            ? "Everyone who manages this list sees what's been reserved."
+            : shown === "gifted"
+              ? "The owner sees what's taken, but not who gave it. You see it all."
+              : "The owner hides what's reserved from themselves. You still see it and get gift emails."}
         </Text>
       )}
     </View>

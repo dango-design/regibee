@@ -649,7 +649,7 @@ export function ItemEditor({
   function confirmDelete() {
     if (!item) return;
     // The website's edit dialog asks the same (src/components/edit-item-dialog.tsx).
-    const wording = removeItemWording({ title: item.title, otherLists });
+    const wording = removeItemWording({ title: item.title, otherLists, giftsHidden: item.giftsHidden });
     const run = () => {
       deleteItem.mutate(item, { onError: (e) => Alert.alert("Couldn't remove it", errorMessage(e)) });
       haptic("success");

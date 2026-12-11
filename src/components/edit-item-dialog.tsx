@@ -9,7 +9,7 @@ import { Input, InputBase } from "@/components/base/input/input";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { InputGroup } from "@/components/base/input/input-group";
 import { QuantityField } from "@/components/base/input/quantity-field";
-import { MAX_ITEM_QUANTITY } from "@/lib/gifts";
+import { HIDDEN_GIFTS_DELETE_WARNING, MAX_ITEM_QUANTITY } from "@/lib/gifts";
 import { Label } from "@/components/base/input/label";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
@@ -86,6 +86,8 @@ interface EditItemDialogProps {
     checklist_entry?: string | null;
     /** Whether the list's page checks its price weekly. Missing when that doesn't apply (src/lib/item-details.ts). */
     priceChecks?: "on" | "off";
+    /** Its gifts are hidden from the person looking (src/lib/gifts.ts). */
+    giftsHidden?: boolean;
   };
   registryId: string;
   categories: Category[];
@@ -1493,7 +1495,7 @@ export function EditItemDialog({
           open={askingDelete}
           onOpenChange={setAskingDelete}
           title={`Delete "${item.title}"?`}
-          description="This cannot be undone."
+          description={item.giftsHidden ? HIDDEN_GIFTS_DELETE_WARNING : "This cannot be undone."}
           phrase={null}
           confirmLabel="Delete item"
           working={deleting}

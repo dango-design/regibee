@@ -24,7 +24,16 @@ import {
   ownerItemStatus,
   readReservationPrivacy,
   reservationsHiddenFrom,
-  settingsAfterJoiningExchange,
+  settingsWithEventHold,
+  settingsAfterEventHold,
+  settingsWithOverride,
+  settingsWaitingToRelease,
+  settingsForNewList,
+  hiddenByRegibee,
+  reservationsHiddenText,
+  giftVisibility,
+  hidesGiftStatus,
+  eventHoldText,
 } from "./gifts.ts";
 
 const OWNER = "owner-id";
@@ -69,22 +78,107 @@ test("an item shows nothing reserved, unless the owner bought it", () => {
   assert.equal(fundAsUnpledged({ current_amount: 75, title: "Trip" }).current_amount, 0);
 });
 
-test("joining a gift exchange turns hiding on for a personal wishlist", () => {
-  assert.deepEqual(settingsAfterJoiningExchange({ registry_type: "personal", settings: { zip_code: "94110" } }), {
-    zip_code: "94110",
-    hide_reservations: true,
-    hide_reservations_source: "exchange",
-  });
+const NOW = new Date("2026-12-10T08:00:00Z");
+const wishlist = (settings: Record<string, unknown> | null) => ({ registry_type: "personal", settings });
+
+test("three levels, read from older settings too", () => {
+  assert.equal(giftVisibility({}), "full");
+  assert.equal(giftVisibility({ hide_reservations: true }), "hidden");
+  assert.equal(giftVisibility({ gift_visibility: "gifted", hide_reservations: true }), "gifted");
+  assert.equal(giftVisibility({ gift_visibility: "hidden", for_child: true }), "full");
+  // "gifted" hides who gave what, but not what's taken.
+  assert.equal(hidesReservations({ gift_visibility: "gifted" }), true);
+  assert.equal(hidesGiftStatus({ gift_visibility: "gifted" }), false);
 });
 
-test("joining a gift exchange leaves other lists alone", () => {
-  // A baby registry: its owners need to see gifts for thank-you notes.
-  assert.equal(settingsAfterJoiningExchange({ registry_type: "baby", settings: {} }), null);
-  // The owner already chose, either way.
-  assert.equal(settingsAfterJoiningExchange({ registry_type: "personal", settings: { hide_reservations: false } }), null);
-  assert.equal(settingsAfterJoiningExchange({ registry_type: "personal", settings: { hide_reservations: true } }), null);
-  // A list kept for a child.
-  assert.equal(settingsAfterJoiningExchange({ registry_type: "personal", settings: { for_child: true } }), null);
+test("an event holds a list at hidden, whatever the owner chose, and remembers it", () => {
+  const held = settingsWithEventHold(wishlist({ gift_visibility: "full", zip_code: "94110" }), ["e1"], NOW)!;
+  assert.equal(held.gift_visibility, "hidden");
+  assert.equal(held.hide_reservations, true);
+  assert.equal(held.zip_code, "94110");
+  assert.deepEqual(held.event_hold, { before: "full", since: NOW.toISOString(), events: ["e1"] });
+  assert.equal(hiddenByRegibee(held), "event");
+  // Holding it again for the same event changes nothing.
+  assert.equal(settingsWithEventHold(wishlist(held), ["e1"], NOW), null);
+});
+
+test("the hold ends with the owner's earlier choice", () => {
+  const held = settingsWithEventHold(wishlist({ gift_visibility: "gifted" }), ["e1"], NOW)!;
+  const after = settingsAfterEventHold(held, NOW);
+  assert.equal(after.gift_visibility, "gifted");
+  assert.equal("event_hold" in after, false);
+  const fromHidden = settingsAfterEventHold(settingsWithEventHold(wishlist({ gift_visibility: "hidden" }), ["e1"], NOW)!, NOW);
+  assert.equal(fromHidden.gift_visibility, "hidden");
+});
+
+test("the owner can choose to see gifts during an event, until a new event holds it", () => {
+  const held = settingsWithEventHold(wishlist({ gift_visibility: "full" }), ["e1"], NOW)!;
+  const shown = settingsWithOverride(held, "gifted", NOW);
+  assert.equal(shown.gift_visibility, "gifted");
+  // The same event leaves the choice alone.
+  assert.equal(settingsWithEventHold(wishlist(shown), ["e1"], NOW), null);
+  // A new event hides it again, and still goes back to what it was before both.
+  const again = settingsWithEventHold(wishlist(shown), ["e1", "e2"], NOW)!;
+  assert.equal(again.gift_visibility, "hidden");
+  assert.equal((again.event_hold as { before: string }).before, "full");
+  // Their choice during the event stands when it ends.
+  assert.equal(settingsAfterEventHold(shown, NOW).gift_visibility, "gifted");
+});
+
+test("a list off every event waits, and an event coming back stops the wait", () => {
+  const held = settingsWithEventHold(wishlist({}), ["e1"], NOW)!;
+  const waiting = settingsWaitingToRelease(held, NOW)!;
+  assert.equal((waiting.event_hold as { idle_since: string }).idle_since, NOW.toISOString());
+  assert.equal(settingsWaitingToRelease(waiting, NOW), null);
+  const back = settingsWithEventHold(wishlist(waiting), ["e1"], NOW)!;
+  assert.equal("idle_since" in (back.event_hold as object), false);
+});
+
+test("no event holds a baby registry or a list kept for a child", () => {
+  assert.equal(settingsWithEventHold({ registry_type: "baby", settings: {} }, ["e1"], NOW), null);
+  assert.equal(settingsWithEventHold(wishlist({ for_child: true }), ["e1"], NOW), null);
+  assert.equal(settingsWithEventHold(wishlist({}), [], NOW), null);
+});
+
+test("a new personal wishlist starts hidden", () => {
+  const settings = settingsForNewList("personal", { tax_enabled: true }, NOW);
+  assert.equal(settings.gift_visibility, "hidden");
+  assert.equal(settings.hide_reservations, true);
+  assert.equal(settings.hide_reservations_source, "default");
+  assert.equal(settings.hidden_since, NOW.toISOString());
+  assert.equal(settings.tax_enabled, true);
+  // A baby registry, a list kept for a child, and a choice already made stay as they are.
+  assert.deepEqual(settingsForNewList("baby", { zip_code: "94110" }, NOW), { zip_code: "94110" });
+  assert.deepEqual(settingsForNewList("personal", { for_child: true }, NOW), { for_child: true });
+  assert.deepEqual(settingsForNewList("personal", { hide_reservations: false }, NOW), { hide_reservations: false });
+});
+
+test("the owner's settings say which events hold the list and until when", () => {
+  const christmas = { title: "Christmas", event_date: "2026-12-24", hosts: ["Linda"] };
+  const birthday = { title: "Jordan's Birthday", event_date: "2027-03-14", hosts: [] };
+  const was = eventHoldText([christmas], "full");
+  assert.equal(was.line, "Hidden through Dec 24 because you're in Christmas, hosted by Linda. Then it goes back to Everything.");
+  assert.match(was.warning.body.join(" "), /We'll email Linda/);
+  assert.equal(eventHoldText([christmas], "hidden").line, "Stays hidden. Gifts for Christmas show after Dec 24.");
+  // Several events: through the last one, and gifts for each wait for it.
+  assert.match(eventHoldText([birthday, christmas], "gifted").line, /^Hidden through Mar 14 because you're in Christmas and Jordan's Birthday\./);
+  assert.match(eventHoldText([birthday, christmas], "hidden").line, /invitation show after that event\. Everything else shows after Mar 14\./);
+  // An event with no date yet holds the list until the day after it.
+  const santa = { title: "Secret Santa", event_date: null, hosts: ["Hal"] };
+  assert.equal(
+    eventHoldText([santa], "full").line,
+    "Hidden until the day after it because you're in Secret Santa, hosted by Hal. Then it goes back to Everything.",
+  );
+  assert.equal(eventHoldText([santa], "hidden").line, "Stays hidden. Gifts for Secret Santa show the day after it.");
+  // An owner who hosts alone isn't told anyone gets an email.
+  assert.doesNotMatch(eventHoldText([birthday], "full").warning.body.join(" "), /email/);
+});
+
+test("the owner's notice says when an event is hiding gifts", () => {
+  assert.equal(hiddenByRegibee({ hide_reservations: true, hide_reservations_source: "exchange" }), "exchange");
+  assert.equal(hiddenByRegibee({ hide_reservations: true, hide_reservations_source: "default" }), null);
+  assert.match(reservationsHiddenText({ turnedOnByEvent: true }).why, /Your event hides gifts/);
+  assert.equal(reservationsHiddenText({ level: "gifted" }).title, "Who gave what is hidden from you");
 });
 
 // ── guestItemStatus ─────────────────────────────────────────────────────

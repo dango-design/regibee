@@ -52,15 +52,18 @@ import { parseStorePerksState, storePerksSettings } from "@/lib/store-perks";
 import { MY_GIFTS_COOKIE, MY_GIFTS_COOKIE_OPTIONS, withFundGift, withGift } from "@/lib/my-gifts-cookie";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
 import { eventGuestFromToken, eventIncludesRegistry, listEventsForRegistry } from "@/lib/events-server";
+import { holdEventsFor } from "@/lib/event-holds-server";
 import {
   canBeCovered,
   checkRecordedGift,
   FUNDS_POSITION_SETTING,
   GIFT_HOLD_SETTING,
+  giftVisibility,
   isGiftHoldChoice,
   isOpenReservation,
   leftToMarkGifted,
   SECRET_GIVER_NAME,
+  settingsWithVisibility,
   type FundsPosition,
   type RecordedGiftInput,
 } from "@/lib/gifts";
@@ -1248,9 +1251,14 @@ export async function setGiftHold(registryId: string, hours: number): Promise<{ 
 }
 
 /**
- * "Hide what's been reserved from me" and "I keep this list for my child".
- * Only the owner can change them, since they decide what the owner sees.
- * Co-managers always see what's been reserved.
+ * "I keep this list for my child", and the older on and off choice for what's
+ * been reserved, which older app builds still send. Newer pages save the
+ * level with setGiftVisibility (src/lib/actions/gift-visibility.ts). Only the
+ * owner can change them, since they decide what the owner sees. Co-managers
+ * always see what's been reserved.
+ *
+ * While an event that hides gifts holds the list, an older build can't turn
+ * hiding off: it can't show the warning, and the hosts would never hear.
  */
 export async function updateReservationPrivacy(
   registryId: string,
@@ -1267,11 +1275,22 @@ export async function updateReservationPrivacy(
     .single();
   if (!registry) return { error: "Registry not found" };
 
-  const settings = { ...((registry.settings as Record<string, unknown>) || {}) };
-  // A list kept for a child always shows what's been reserved.
-  settings.for_child = input.forChild;
-  settings.hide_reservations = input.forChild ? false : input.hide;
-  settings.hide_reservations_source = "owner";
+  const current = (registry.settings as Record<string, unknown>) || {};
+  let settings: Record<string, unknown>;
+  if (input.forChild) {
+    // A list kept for a child always shows what's been reserved, and no event holds it.
+    settings = { ...settingsWithVisibility(current, "full", "owner"), for_child: true };
+    delete settings.event_hold;
+  } else {
+    // Turning it on keeps "What's been gifted" if that's what it was.
+    const was = giftVisibility({ ...current, for_child: false });
+    const level = input.hide ? (was === "full" ? "hidden" : was) : "full";
+    if (level === "full" && current.event_hold && (await holdEventsFor(registryId, user.id)).length > 0) {
+      return { error: "An event is hiding gifts on this list. Update the app to change this." };
+    }
+    settings = { ...settingsWithVisibility(current, level, "owner"), for_child: false };
+    if (level === "full") delete settings.event_hold;
+  }
 
   const { error } = await supabaseAdmin.from("registries").update({ settings }).eq("id", registryId);
   if (error) return { error: error.message };

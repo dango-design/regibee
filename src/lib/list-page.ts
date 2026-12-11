@@ -25,6 +25,9 @@ import { setupSteps, showSetup } from "@/lib/list-setup";
 import { LIST_LOOK_COLUMNS, listLook } from "@/lib/list-look";
 import {
   fundAsRevealed,
+  giftStatusHiddenFrom,
+  giftVisibility,
+  hiddenByRegibee,
   isGiftRevealed,
   itemAsRevealed,
   itemAsUnreserved,
@@ -32,7 +35,9 @@ import {
   readReservationPrivacy,
   reservationsHiddenFrom,
 } from "@/lib/gifts";
-import { formatRevealDate, nextReveal } from "@/lib/reveal";
+import { formatRevealDate, nextReveal, revealMomentFor } from "@/lib/reveal";
+import { checkInDue, CHECK_IN_SETTING } from "@/lib/gift-checkin";
+import { ownerBirthday } from "@/lib/gift-checkin-server";
 import { getEventsForReveal, getGiftsRevealedThrough, listEventsForRegistry, type RegistryEventEntry } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { itemsHiddenFromOwner, listsForItems, loadListItems, type ListItem } from "@/lib/list-items";
@@ -71,6 +76,27 @@ async function loadRegistryPurchases(supabase: SupabaseClient, registryId: strin
       .filter((p) => !itemPurchaseIds.has(p.id))
       .map((p) => ({ ...p, registry_items: null })),
   ].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+}
+
+/**
+ * For purchases reserved through an event's invitation, the moment each
+ * one's event reveals its gifts (revealMomentFor), by event guest id.
+ */
+async function eventRevealsFor(purchases: { event_guest_id?: string | null }[]): Promise<Map<string, string>> {
+  const ids = [...new Set(purchases.map((p) => p.event_guest_id).filter((id): id is string => Boolean(id)))];
+  const reveals = new Map<string, string>();
+  if (ids.length === 0) return reveals;
+  // Two reads, not a join: event_guests and events have more than one link.
+  const { data: guests } = await supabaseAdmin.from("event_guests").select("id, event_id").in("id", ids);
+  const eventIds = [...new Set((guests ?? []).map((g) => g.event_id as string))];
+  if (eventIds.length === 0) return reveals;
+  const { data: events } = await supabaseAdmin.from("events").select("id, event_date").in("id", eventIds);
+  const dates = new Map((events ?? []).map((e) => [e.id as string, e.event_date as string | null]));
+  for (const guest of guests ?? []) {
+    const date = dates.get(guest.event_id as string);
+    if (date) reveals.set(guest.id as string, revealMomentFor(date).toISOString());
+  }
+  return reveals;
 }
 
 /**
@@ -179,6 +205,7 @@ export async function loadListPage(registryId: string): Promise<ListPageData | n
       isOwner,
       client: supabase,
       hideReservations,
+      hideStatus: giftStatusHiddenFrom(registry, user.id),
       hiddenItemsFor: isOwner && registry.owner_id === user.id && !hideReservations ? user.id : null,
     }),
     // Not for the support team's page, which never asks the extension anything.
@@ -214,6 +241,7 @@ export async function loadListPageForSupport(
     isOwner: true,
     client: supabaseAdmin,
     hideReservations: hiddenHere && !showHiddenGifts,
+    hideStatus: giftStatusHiddenFrom(registry, ownerId) && !showHiddenGifts,
     hiddenItemsFor: showHiddenGifts || hiddenHere ? null : ownerId,
   });
 
@@ -233,15 +261,17 @@ interface ListPageViewer {
   isOwner: boolean;
   /** Reads categories, purchases, suggestions and funds. */
   client: SupabaseClient;
-  /** Show only revealed gifts, as the owner sees them with reservations hidden. */
+  /** Show only revealed gifts, as the owner sees them while who gave what is hidden. */
   hideReservations: boolean;
+  /** Show items and funds as nothing reserved but what's revealed: the "hidden" level. */
+  hideStatus: boolean;
   /** Hide the gifts of items that another list hides from this owner. Null to show them. */
   hiddenItemsFor: string | null;
 }
 
 async function buildListPage(registry: ListPageData["registry"], viewer: ListPageViewer): Promise<ListPageData> {
   const registryId = registry.id;
-  const { client: supabase, hideReservations } = viewer;
+  const { client: supabase, hideReservations, hideStatus } = viewer;
 
   const [
     { data: categories },
@@ -286,7 +316,9 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
       : Promise.resolve({ data: null }),
   ]);
 
-  const turnedOnByExchange = readReservationPrivacy(registry.settings).hide_reservations_source === "exchange";
+  const hiddenBy = hiddenByRegibee(registry.settings);
+  const turnedOnByExchange = hiddenBy === "exchange";
+  const turnedOnByEvent = hiddenBy === "event";
   const ownerName = ownerProfile ? displayName(ownerProfile as { full_name: string | null }) : null;
 
   const listItems = items || [];
@@ -298,20 +330,45 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     ]);
   // A gift belongs to the item. If another list it's on hides what's been
   // reserved from the owner, this page hides that item's gifts too.
-  const hidesItem = (id: string | null | undefined) => hideReservations || (!!id && hiddenItemIds.has(id));
+  // At "What's been gifted", the owner sees what's taken, so items aren't hidden.
+  const hidesItem = (id: string | null | undefined) => hideStatus || (!!id && hiddenItemIds.has(id));
 
   // With reservations hidden from the owner, only gifts revealed after an
   // event the list is linked to count. The database already keeps the others
   // from the owner; this filter keeps the page right before that rule is in
   // place, and covers items placed here from other lists.
+  // A gift the owner recorded always shows, and one reserved through an
+  // event's invitation waits for that event (isGiftRevealed).
   const mergedPurchases = mergePurchases(purchases, placedPurchases);
+  const eventReveals = hideReservations ? await eventRevealsFor(mergedPurchases) : new Map<string, string>();
   const revealedPurchases = hideReservations
-    ? mergedPurchases.filter((p: any) => isGiftRevealed(p.created_at, revealedThrough))
+    ? mergedPurchases.filter((p: any) =>
+        isGiftRevealed(p.created_at, revealedThrough, {
+          recorded: Boolean(p.recorded_by) && p.recorded_by === registry.owner_id,
+          eventRevealAt: p.event_guest_id ? eventReveals.get(p.event_guest_id) : null,
+        }),
+      )
     : [];
   const revealedFor = (key: "registry_item_id" | "cash_fund_id", id: string) =>
     revealedPurchases.filter((p: any) => p[key] === id);
   const today = new Date().toISOString().slice(0, 10);
   const upcomingReveal = hideReservations ? nextReveal(revealEvents) : null;
+  // The gift check-in, for the owner of a list that hides what's been reserved.
+  const giftCheckInDue =
+    hideReservations && registry.owner_id === viewer.userId
+      ? checkInDue({
+          hides: true,
+          hiddenSince: readReservationPrivacy(registry.settings).hidden_since ?? (registry.created_at as string),
+          lastRevealAt: revealedThrough,
+          answeredAt:
+            typeof (registry.settings as Record<string, unknown> | null)?.[CHECK_IN_SETTING] === "string"
+              ? ((registry.settings as Record<string, unknown>)[CHECK_IN_SETTING] as string)
+              : null,
+          // An event holding the list, even one with no date yet, keeps its gifts for later.
+          revealComing: upcomingReveal !== null || Boolean(readReservationPrivacy(registry.settings).event_hold),
+          birthday: await ownerBirthday(registry.owner_id),
+        })
+      : false;
   const revealInfo = hideReservations
     ? {
         revealedCount: revealedPurchases.filter((p: any) => p.status !== "cancelled").length,
@@ -322,7 +379,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     : undefined;
 
   const allItems: ListPageItem[] = listItems.map((item) => ({
-    ...(hideReservations
+    ...(hideStatus
       ? itemAsRevealed(item, revealedFor("registry_item_id", item.id))
       : hidesItem(item.id)
         ? itemAsUnreserved(item)
@@ -367,7 +424,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
 
   const allSuggestions = (suggestions || []) as ListPageSuggestion[];
   const allFunds = ((cashFunds || []) as ListPageFund[]).map((fund) =>
-    hideReservations ? fundAsRevealed(fund, revealedFor("cash_fund_id", fund.id)) : fund,
+    hideStatus ? fundAsRevealed(fund, revealedFor("cash_fund_id", fund.id)) : fund,
   );
 
   const settings = registry.settings as Record<string, any> | null;
@@ -443,8 +500,11 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     suggestions: allSuggestions,
     pendingSuggestionCount: allSuggestions.filter((s) => s.status === "pending" || s.status === "offering").length,
     hideReservations,
+    giftVisibility: giftVisibility(registry.settings),
     turnedOnByExchange,
+    turnedOnByEvent,
     revealInfo,
+    giftCheckInDue,
     linkedEvents,
     showChecklist: copy.checklistAvailable,
     checklistProgress,

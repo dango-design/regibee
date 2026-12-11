@@ -428,6 +428,31 @@ export function giftsRevealedOwnerHtml(opts: {
   });
 }
 
+/**
+ * Tells an event's host that a guest chose to see the gifts on their own
+ * wishlist while the event hides them (src/lib/event-holds-server.ts).
+ */
+export function giftsShownHostHtml(opts: {
+  hostName: string;
+  ownerName: string;
+  registryTitle: string;
+  eventTitle: string;
+  /** "gifted": what's been taken. "full": everything, with who gave what. */
+  level: "gifted" | "full";
+}): string {
+  const what = opts.level === "full" ? "everything on it, including who gave what" : "what's been taken, but not who gave it";
+  return emailLayout({
+    preheader: `Gifts on ${opts.registryTitle} may not be a surprise anymore.`,
+    eyebrow: opts.eventTitle,
+    heading: `${opts.ownerName} chose to see their gifts`,
+    body: `
+      <p>Hi ${escapeHtml(opts.hostName)},</p>
+      <p>${escapeHtml(opts.eventTitle)} hides gifts from the people they're for. ${escapeHtml(opts.ownerName)} changed ${escapeHtml(opts.registryTitle)} to show ${what}.</p>
+      <p>Gifts reserved from it may not be a surprise anymore.</p>`,
+    footer: `You're getting this because you host ${escapeHtml(opts.eventTitle)} on Regibee.`,
+  });
+}
+
 // ── Store perks ──────────────────────────────────────────────
 
 export function completionDiscountOwnerHtml(opts: {

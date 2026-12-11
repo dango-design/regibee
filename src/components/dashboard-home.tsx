@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DashboardRegistryCard } from "@/components/dashboard-registry-card";
 import { HomeFollowRequests } from "@/components/home-follow-requests";
-import { DetailReviewRows, FeaturedEvent, FollowingUpdates, HostInviteRows, ListUpdates } from "@/components/home-feed";
+import { DetailReviewRows, FeaturedEvent, FollowingUpdates, GiftCheckInRows, HostInviteRows, ListUpdates } from "@/components/home-feed";
 import { HomeLists } from "@/components/home-lists";
 import { HomeSection } from "@/components/home-section";
 import type { SaveListOrder } from "@/components/list-order-editor";
@@ -40,7 +40,10 @@ export type HomeList = Pick<
 export interface DashboardHomeProps
   extends Pick<DashboardData, "followRequestCount" | "showProfilePrompt" | "upcomingEvents" | "today">,
     Partial<
-      Pick<DashboardData, "followRequests" | "hostInvites" | "detailReviews" | "updates" | "followingUpdates" | "birthdays">
+      Pick<
+        DashboardData,
+        "followRequests" | "hostInvites" | "detailReviews" | "giftCheckIns" | "updates" | "followingUpdates" | "birthdays"
+      >
     > {
   /**
    * Every list they own or help manage, in their order. A list someone else
@@ -129,6 +132,7 @@ export function DashboardHome({
   followRequests,
   hostInvites = [],
   detailReviews = [],
+  giftCheckIns = [],
   updates = [],
   followingUpdates = [],
   birthdays = [],
@@ -151,6 +155,7 @@ export function DashboardHome({
     (followRequestCount > 0 && !followRequests) ||
     hostInvites.length > 0 ||
     detailReviews.length > 0 ||
+    giftCheckIns.length > 0 ||
     showProfilePrompt;
   // The updates can run long. Needs you and the event card can't.
   const busy = updates.length > 0 || followingUpdates.length > 0 || birthdays.length > 0;
@@ -174,6 +179,7 @@ export function DashboardHome({
         )}
         <HostInviteRows invites={hostInvites} basePath={basePath} />
         <DetailReviewRows reviews={detailReviews} basePath={basePath} />
+        <GiftCheckInRows checkIns={giftCheckIns} basePath={basePath} />
         {showProfilePrompt && (
           <HomeNote
             href={`${basePath}/dashboard/account#profile-registries`}
