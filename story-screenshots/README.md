@@ -61,12 +61,14 @@ The tests need no server and no port. Playwright answers the story's requests st
 - Every story starts with all of the site's fonts loaded. The test opens Storybook's page with no story, loads every font there, then switches to the story in that page. Opened straight from its address, a story could measure its layout before a font arrived, and a menu or a scrolled row came out a few pixels off on some runs.
 - Every CSS animation and transition ends the moment it starts, from before the story loads, so nothing is measured mid-animation, such as a menu opened while its dialog is still zooming in. Most of the site's animations don't check "reduce motion", so that setting alone didn't stop them. The browser still reports that the person prefers reduced motion.
 - Before the picture, the test sends the page a window resize event. React Aria places a menu once when it opens and again on a resize, so this places every open menu against the finished page. Without it, a menu in the edit item dialog landed two pixels off on some runs.
+- Chromium redraws whole tiles (`--disable-partial-raster` in `playwright.config.ts`). By default it redraws only the part of a tile that changed, clipped to that part, and a rounded corner cut by the clip comes out 1 shade of 255 lighter or darker. Which parts get redrawn depends on timing, so the same story gave two or three different pictures over a dozen loads.
+- A play function waits for things to finish opening before it clicks inside them: `await waitForAnimations()` from `src/stories/settle.ts`. A menu opened from a dialog that is still zooming in lands a pixel off, and an option picked while its menu is still fading in can leave the menu on the page, half closed, for good. Use it in a new play function that opens a dialog or a menu and then clicks inside it.
 - Confetti is hidden, since its pieces land in random places.
 - A screenshot is used only once two in a row are identical, so a menu that is still opening doesn't get captured halfway.
 
 ## Unstable stories
 
-Some stories look different from one run to the next. Most of the ones listed before 2026-12-11 were rounded corners a shade off, menus measured before fonts loaded or mid-animation, and a row of links centred before its fonts loaded: the perceptual comparison, the font loading and the stopped animations above fixed them. Two things keep the rest from failing the check:
+Some stories look different from one run to the next. Most of the ones listed before 2026-12-11 were rounded corners a shade off, menus measured before fonts loaded or mid-animation, and a row of links centred before its fonts loaded. The font loading, the stopped animations, whole-tile redraws and `waitForAnimations` above fixed them. Two things keep the rest from failing the check:
 
 - On GitHub, a story that differs gets two more tries. A real change differs every time. A story that matches on a later try passes, and the run's summary page lists it as unstable.
 - The stories that differ often are in `UNSTABLE` in `stories.spec.ts`, each with the reason. They are opened and must render, but no picture is compared.
