@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { fireEvent, fn } from "storybook/test";
 import { PeopleSearch } from "./people-search";
+import { typeInto } from "@/stories/type-into";
 
 const people = [
   { public_id: "k7m2p9qx4t", full_name: "Remi Wong", state: "none" as const },
@@ -33,11 +34,7 @@ type Story = StoryObj<typeof PeopleSearch>;
 // "That's you" for your own profile. Type anything else for the empty state.
 export const WithResults: Story = {
   play: async ({ canvas }) => {
-    // fireEvent, not userEvent: userEvent.type fills in this input, but React
-    // never sees the change, so the search doesn't run.
-    fireEvent.change(canvas.getByRole("searchbox", { name: /find people/i }), {
-      target: { value: "rem" },
-    });
+    await typeInto(canvas.getByRole("searchbox", { name: /find people/i }), "rem");
     await canvas.findByText("That's you");
   },
 };
@@ -45,9 +42,7 @@ export const WithResults: Story = {
 // An email address that finds nobody offers to send an invite.
 export const EmailNotFound: Story = {
   play: async ({ canvas }) => {
-    fireEvent.change(canvas.getByRole("searchbox", { name: /find people/i }), {
-      target: { value: "grandma@example.com" },
-    });
+    await typeInto(canvas.getByRole("searchbox", { name: /find people/i }), "grandma@example.com");
     fireEvent.click(await canvas.findByRole("button", { name: "Look up" }));
     await canvas.findByRole("button", { name: "Send invite" });
   },

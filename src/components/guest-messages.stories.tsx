@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import { GuestMessages } from "./guest-messages";
 import { sampleEvent } from "@/lib/event-sample-data";
 import type { EventMessage } from "@/lib/event-updates";
+import { typeInto } from "@/stories/type-into";
 
 const messages: EventMessage[] = [
   {
@@ -130,8 +131,7 @@ export const SavingAnEdit: Story = {
     await choose(canvas, "Parking for Saturday", "Edit");
     const dialog = within(await screen.findByRole("dialog"));
     const message = dialog.getByRole("textbox", { name: /^Message/ });
-    // userEvent.type doesn't reach React in these fields (see create-registry-form.stories.tsx).
-    await fireEvent.input(message, { target: { value: "Park on Rose Street." } });
+    await typeInto(message, "Park on Rose Street.", { replace: true });
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.editAction).toHaveBeenCalledWith(sampleEvent.id, "m1", {
       subject: "Parking for Saturday",
@@ -246,7 +246,7 @@ export const SendingToGuestsWhoHaventReplied: Story = {
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "No reply yet · 5" }));
-    await fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Can you come?" } });
+    await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Can you come?");
     await userEvent.click(dialog.getByRole("button", { name: "Send to 3 guests" }));
     await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, {
       audience: "pending",
@@ -295,7 +295,7 @@ export const MessagingATag: Story = {
     await userEvent.click(dialog.getByRole("button", { name: /Tag$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Family" }));
     await expect(dialog.getByText("It's emailed only to guests tagged Family. It isn't posted on the invitation.")).toBeInTheDocument();
-    fireEvent.input(dialog.getByRole("textbox", { name: /^Message/ }), { target: { value: "Photo at 3." } });
+    await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Photo at 3.");
     await userEvent.click(dialog.getByRole("button", { name: "Send to 4 guests" }));
     await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, expect.objectContaining({ tagId: "tag-family" }));
   },

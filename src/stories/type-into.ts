@@ -17,12 +17,18 @@ import { userEvent } from "storybook/test";
  * if they have focus, so it doesn't see this problem.
  *
  * Pass `skipClick` when the story has already clicked the field, for example
- * to wait a frame between the click and the typing.
+ * to wait a frame between the click and the typing. Pass `replace` to clear
+ * what the field holds first.
  */
-export async function typeInto(field: HTMLElement, text: string, { skipClick = false } = {}) {
+export async function typeInto(
+  field: HTMLElement,
+  text: string,
+  { skipClick = false, replace = false } = {},
+) {
   if (!skipClick) await userEvent.click(field);
   // Sends the focus event the browser skipped. user-event's listener for it
   // adds the setter.
   if (!field.ownerDocument.hasFocus()) field.dispatchEvent(new FocusEvent("focus"));
+  if (replace) await userEvent.clear(field);
   await userEvent.type(field, text, { skipClick: true });
 }

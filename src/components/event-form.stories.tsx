@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { EventForm } from "./event-form";
 import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries } from "@/lib/event-sample-data";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
+import { typeInto } from "@/stories/type-into";
 
 const registries = [
   {
@@ -83,10 +84,9 @@ const newEvent = { initial: { time_zone: "America/Los_Angeles" } };
 // snapshot shows the finished layout.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
 
-// Sets a text field's value. The form focuses fields in code when a step
-// opens, and after that React doesn't always see what userEvent types.
-// fireEvent.input sets the value the way React expects.
-const fill = (field: HTMLElement, value: string) => fireEvent.input(field, { target: { value } });
+// Replaces a text field's value by typing, with typeInto, so it also works
+// when the preview frame doesn't have focus (see src/stories/type-into.ts).
+const fill = (field: HTMLElement, value: string) => typeInto(field, value, { replace: true });
 
 const isOpen = (canvasElement: HTMLElement, name: RegExp) =>
   expect(within(canvasElement).getByRole("button", { name, expanded: true })).toBeInTheDocument();
@@ -146,7 +146,7 @@ export const NewEventGiftExchange: Story = {
     await expect(canvas.queryByRole("button", { name: /Gifts among the guests/ })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Gift exchange" }));
     await waitFor(() => isOpen(canvasElement, /Name and date/));
-    fill(canvas.getByLabelText(/Event name/), "Chen Family Secret Santa");
+    await fill(canvas.getByLabelText(/Event name/), "Chen Family Secret Santa");
     await openStep(canvasElement, /Gifts among the guests/);
     await expect(canvas.getByRole("checkbox", { name: "Guests give gifts to each other" })).toBeChecked();
     await expect(canvas.getByRole("button", { name: /Draw names/ })).toHaveAttribute("aria-pressed", "true");
@@ -206,13 +206,13 @@ export const NewEventAllStepsDone: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Baby shower" }));
     const title = canvas.getByLabelText(/Event name/);
     await waitFor(() => expect(title).toHaveFocus());
-    fill(title, "Remi's Baby Shower");
-    fill(canvas.getByLabelText(/^Date/), "2027-03-14");
+    await fill(title, "Remi's Baby Shower");
+    await fill(canvas.getByLabelText(/^Date/), "2027-03-14");
 
     await waitFor(() => isOpen(canvasElement, /Time and place/));
-    fill(canvas.getByLabelText(/^Starts/), "14:00");
-    fill(canvas.getByLabelText(/^Ends/), "16:00");
-    fill(canvas.getByLabelText(/^Place/), "Grandma's house");
+    await fill(canvas.getByLabelText(/^Starts/), "14:00");
+    await fill(canvas.getByLabelText(/^Ends/), "16:00");
+    await fill(canvas.getByLabelText(/^Place/), "Grandma's house");
     await userEvent.click(step(/Time and place/).getByRole("button", { name: "Continue" }));
 
     await waitFor(() => isOpen(canvasElement, /Invitation/));
@@ -238,7 +238,7 @@ export const NewGetTogether: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Get-together" }));
     await waitFor(() => isOpen(canvasElement, /Name and date/));
-    fill(canvas.getByLabelText(/Event name/), "Game Night");
+    await fill(canvas.getByLabelText(/Event name/), "Game Night");
     const headers = canvas
       .getAllByRole("button", { expanded: false })
       .map((button) => button.textContent ?? "")
@@ -277,7 +277,7 @@ export const EditingWithUnsavedChanges: Story = {
   args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
   play: async ({ canvas }) => {
     await expect(canvas.queryByText("Unsaved changes")).not.toBeInTheDocument();
-    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
     await expect(await canvas.findByText("Unsaved changes")).toBeVisible();
   },
 };
@@ -291,7 +291,7 @@ export const LeavingWithUnsavedChanges: Story = {
   globals: { viewport: { value: "desktop" } },
   args: { eventId: sampleEvent.id, initial: sampleEvent, linkedRegistries },
   play: async ({ canvas }) => {
-    fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
+    await fill(canvas.getByRole("textbox", { name: /Event name/ }), "Remi's Garden Shower");
     await canvas.findByRole("region", { name: "Unsaved changes" });
     await userEvent.click(canvas.getByRole("link", { name: "Cancel" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
@@ -380,7 +380,7 @@ export const DesigningTheInvitation: Story = {
     await userEvent.click(designer.getByRole("button", { name: /Change anything/ }));
     await userEvent.click(designer.getByRole("button", { name: /^Title/ }));
     const name = designer.getByRole("textbox", { name: /Event name/ });
-    fill(name, "Remi's Sprinkle");
+    await fill(name, "Remi's Sprinkle");
     await waitFor(() => expect(designer.getByRole("heading", { level: 1, name: "Remi's Sprinkle" })).toBeVisible());
     await settle();
   },
@@ -587,11 +587,7 @@ export const ChangingThePlace: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    // Set the whole value at once. Typing into this big form doesn't always
-    // reach React in the play function, though it does for a person.
-    fireEvent.change(canvas.getByRole("combobox", { name: /^Place/ }), {
-      target: { value: "Grandma Jo's garden, in the back" },
-    });
+    await fill(canvas.getByRole("combobox", { name: /^Place/ }), "Grandma Jo's garden, in the back");
     // The Save button that shows on the left once something changed.
     const unsaved = within(await canvas.findByRole("region", { name: "Unsaved changes" }));
     await userEvent.click(unsaved.getByRole("button", { name: "Save changes" }));
