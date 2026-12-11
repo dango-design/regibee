@@ -2,6 +2,8 @@
 
 These notes are for anyone changing or running the live app, people and Claude alike. The [README](README.md) covers local setup.
 
+[AGENTS.md](AGENTS.md) is a short version of this file for other coding agents. It repeats five parts: production and data safety, what to keep out of the public repo, database changes, the checks before a pull request, and the review page after one. When you change one of those parts here, make the same change in AGENTS.md in the same pull request. Changes to anything else here need nothing there, since AGENTS.md sends agents to this file for the rest. `mobile/CLAUDE.md` only imports `mobile/AGENTS.md`, so the app's notes have one copy.
+
 ## Where each part runs
 
 | Service | What it does | What to know |
