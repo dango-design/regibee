@@ -40,6 +40,7 @@ type SettingsEvent = Pick<
   | "allow_comments"
   | "feed_rsvps"
   | "feed_times"
+  | "hide_gifts"
   | "retry_bounced_emails"
 >;
 
@@ -157,6 +158,7 @@ export function EventSettingsPanel({
           section: "gifts",
         },
         { label: "Gift note", value: event.gift_note ? "Added" : "None", section: "gifts" },
+        { label: "Hide gifts from the people they're for", value: onOff(event.hide_gifts !== false), section: "gifts" },
         {
           label: "Gift exchange",
           value: !exchange ? "None" : exchangeKind(exchange) === "everyone" ? "Everyone gives everyone" : "Name draw",

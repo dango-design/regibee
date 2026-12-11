@@ -1,11 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarCheck, Cake, ChevronRight, Gift, Lightbulb, Tag, UsersRound, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Cake, ChevronRight, EyeOff, Gift, Lightbulb, Tag, UsersRound, type LucideIcon } from "lucide-react";
+import { checkInHomeText } from "@/lib/gift-checkin";
 import { HomeSection } from "@/components/home-section";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { eventHref } from "@/components/upcoming-events";
 import type {
   DashboardDetailReview,
+  DashboardGiftCheckIn,
   DashboardEvent,
   DashboardFollowingUpdate,
   DashboardHostInvite,
@@ -190,6 +192,27 @@ export function DetailReviewRows({ reviews, basePath = "" }: { reviews: Dashboar
           </LinkRow>
         );
       })}
+    </RowCard>
+  );
+}
+
+/**
+ * The owner's lists whose gift check-in is due (src/lib/gift-checkin.ts).
+ * Each opens the list, whose page asks.
+ */
+export function GiftCheckInRows({ checkIns, basePath = "" }: { checkIns: DashboardGiftCheckIn[]; basePath?: string }) {
+  if (checkIns.length === 0) return null;
+  return (
+    <RowCard>
+      {checkIns.map((checkIn) => (
+        <LinkRow
+          key={checkIn.listId}
+          href={`${basePath}/dashboard/registry/${checkIn.listId}`}
+          leading={<RowIcon icon={EyeOff} tone="mint" />}
+        >
+          {checkInHomeText(checkIn.listTitle)}
+        </LinkRow>
+      ))}
     </RowCard>
   );
 }

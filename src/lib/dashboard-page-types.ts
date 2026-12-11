@@ -103,6 +103,12 @@ export interface DashboardDetailReview {
   pricesOnly: boolean;
 }
 
+/** A list whose owner is asked whether to see what's been reserved so far. */
+export interface DashboardGiftCheckIn {
+  listId: string;
+  listTitle: string;
+}
+
 /**
  * Something that happened lately on a list the user manages or an event they
  * host. Newest first. The text is made by homeUpdateText (src/lib/home-feed.ts).
@@ -204,6 +210,8 @@ export interface DashboardData {
   hostInvites?: DashboardHostInvite[];
   /** Lists with new prices or filled-in details to review. */
   detailReviews?: DashboardDetailReview[];
+  /** The user's lists whose gift check-in is due (src/lib/gift-checkin.ts). */
+  giftCheckIns?: DashboardGiftCheckIn[];
   /** What happened lately on the user's lists and events. */
   updates?: DashboardUpdate[];
   /** What people the user follows added lately. */

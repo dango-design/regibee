@@ -41,7 +41,9 @@ import {
   isOpenReservation,
   itemAsUnreserved,
   listProgress,
-  readReservationPrivacy,
+  hiddenByRegibee,
+  giftStatusHiddenFrom,
+  giftVisibility,
   reservationsHiddenFrom,
   toMyItemGift,
   type MyItemGift,
@@ -399,6 +401,8 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
   // When they open their own list's page, it shows nothing reserved, the same
   // as their dashboard. Everyone else sees what's taken.
   const hideReservations = reservationsHiddenFrom(registry, viewer?.id);
+  // At "What's been gifted", the owner sees what's taken, just not who gave it.
+  const hideStatus = giftStatusHiddenFrom(registry, viewer?.id);
 
   // Only the page's own columns go out, not the list loader's extras.
   const allItems: PublicListItem[] = (items || []).map((i) => ({
@@ -436,10 +440,10 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
   // lists. If another of them hides what's been reserved, the owner doesn't
   // see this item's gifts here either.
   const hiddenItemIds =
-    viewer && viewer.id === registry.owner_id && !hideReservations
-      ? await itemsHiddenFromOwner(allItems.map((i) => i.id), viewer.id).catch(() => new Set<string>())
+    viewer && viewer.id === registry.owner_id && !hideStatus
+      ? await itemsHiddenFromOwner(allItems.map((i) => i.id), viewer.id, "status").catch(() => new Set<string>())
       : new Set<string>();
-  const hidesItem = (id: string) => hideReservations || hiddenItemIds.has(id);
+  const hidesItem = (id: string) => hideStatus || hiddenItemIds.has(id);
   // A list kept in sync with an Elfster wishlist: what's been bought or
   // received there counts as taken, for guests only (src/lib/wishlist-import.ts).
   // Elfster never shows owners what's been bought for them, so neither do we.
@@ -457,7 +461,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       goal_amount: fund.goal_amount,
       current_amount: fund.current_amount,
     };
-    return hideReservations ? fundAsUnpledged(shown) : shown;
+    return hideStatus ? fundAsUnpledged(shown) : shown;
   });
   // A list with no name for its owner uses the owner's name when the page
   // already shows it, and "The list's owner" otherwise.
@@ -692,7 +696,9 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     giftProfile,
     showBirthday,
     hideReservations,
-    hiddenByExchange: readReservationPrivacy(registry.settings).hide_reservations_source === "exchange",
+    hiddenByExchange: hiddenByRegibee(registry.settings) === "exchange",
+    hiddenByEvent: hiddenByRegibee(registry.settings) === "event",
+    giftVisibility: giftVisibility(registry.settings),
     categories: allCategories,
     items: shownItems,
     cashFunds: allFunds,

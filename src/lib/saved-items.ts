@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
-import { hidesReservations, itemAsUnreserved, readReservationPrivacy } from "@/lib/gifts";
+import { hidesGiftStatus, itemAsUnreserved, readReservationPrivacy } from "@/lib/gifts";
 import { occasionLabel } from "@/lib/registry-copy";
 import { listLook } from "@/lib/list-look";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
@@ -60,7 +60,7 @@ function toSavedList(row: ListRow, categories: { id: string; name: string }[]): 
     kindLabel: occasionLabel(registryType, row.event_type ?? null),
     forChild,
     isOwnWishlist: isOwnWishlist(row),
-    hidesReservations: hidesReservations(row.settings),
+    hidesReservations: hidesGiftStatus(row.settings),
     categories,
     look: listLook(row),
   };
@@ -118,7 +118,7 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
   // Gifts belong to the item, so an item on a list that hides what's been
   // reserved looks still wanted, however many lists it's on.
   const allItemIds = [...new Set([...itemsByList.values()].flat().map((item) => item.id))];
-  const hidden = await itemsHiddenFromOwner(allItemIds, userId);
+  const hidden = await itemsHiddenFromOwner(allItemIds, userId, "status");
 
   const items = new Map<string, SavedItem>();
   for (const list of lists) {

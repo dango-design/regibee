@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RegistryDeletionSummary } from "@shared/delete-confirmation";
 import type { GiftProfile } from "@shared/gift-profile";
-import { GIFT_HOLD_SETTING } from "@shared/gifts";
+import { GIFT_HOLD_SETTING, type GiftVisibility, type GiftVisibilityState } from "@shared/gifts";
 import type { ListVisibility, ProfileAudience } from "@shared/list-access";
 import type { RetailerRegistry } from "@shared/retailers";
 
@@ -107,6 +107,42 @@ export function useSaveReservationPrivacy(registryId: string) {
       });
     }
     await act("registry.updateReservationPrivacy", registryId, input);
+  });
+}
+
+/**
+ * How much the owner sees of what's been reserved, and any event holding the
+ * list at hidden, as the website's Settings page loads it
+ * (giftVisibility.loadGiftVisibility). Null in the demo and from older servers.
+ */
+export function useGiftVisibility(registryId: string) {
+  const { userId } = useSession();
+  return useQuery({
+    queryKey: ["settings", registryId, "gift-visibility"],
+    queryFn: async () => {
+      if (isDemo()) return null;
+      try {
+        return (await act<{ state?: GiftVisibilityState }>("giftVisibility.loadGiftVisibility", registryId)).state ?? null;
+      } catch {
+        return null;
+      }
+    },
+    enabled: Boolean(userId),
+  });
+}
+
+/**
+ * Saves how much the owner sees (giftVisibility.setGiftVisibility). While an
+ * event holds the list, seeing more than "Hidden" needs `confirmed`, after
+ * the warning; without it the answer is `needsConfirm`.
+ */
+export function useSetGiftVisibility(registryId: string) {
+  return useSettingsChange(registryId, async ({ level, confirmed }: { level: GiftVisibility; confirmed?: boolean }) => {
+    if (isDemo()) {
+      await demo.updateSettings(registryId, { gift_visibility: level, hide_reservations: level !== "full" });
+      return { success: true as const };
+    }
+    return act<{ success?: true; needsConfirm?: true }>("giftVisibility.setGiftVisibility", registryId, level, { confirmed });
   });
 }
 

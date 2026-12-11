@@ -91,7 +91,7 @@ import {
 import { postRsvpComment } from "@/lib/event-comments-server";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { cleanPlaceId } from "@/lib/place-search";
-import { settingsAfterJoiningExchange } from "@/lib/gifts";
+import { applyEventHolds, applyEventHoldsForEvent } from "@/lib/event-holds-server";
 import { isUuid } from "@/lib/extension";
 import { newGuestIds, newHouseholdIds, newPeople, personKey, type GroupMember, type Person } from "@/lib/groups";
 import {
@@ -373,6 +373,9 @@ function readEventForm(
   const guestListAfterRsvp = flag("guestListAfterRsvp");
   const feedRsvps = flag("feedRsvps");
   const feedTimes = flag("feedTimes");
+  // Hide gifts from the people they're for (src/lib/event-holds-server.ts).
+  // Older app builds don't send it, which keeps what's saved.
+  const hideGifts = flag("hideGifts");
   const rawPattern = formData.get("headerPattern");
   const rawFont = formData.get("titleFont");
   // The rest of the design (src/lib/event-design.ts), as JSON. Older app builds
@@ -428,6 +431,7 @@ function readEventForm(
       ...(guestListAfterRsvp !== undefined && { guest_list_after_rsvp: guestListAfterRsvp }),
       ...(feedRsvps !== undefined && { feed_rsvps: feedRsvps }),
       ...(feedTimes !== undefined && { feed_times: feedTimes }),
+      ...(hideGifts !== undefined && { hide_gifts: hideGifts }),
       ...(rawPattern !== null && { header_pattern: readEventPattern(rawPattern) }),
       ...(rawFont !== null && { title_font: readTitleFont(rawFont) }),
       ...(rawDesign !== null && { design: readEventDesign(String(rawDesign)) }),
@@ -652,38 +656,18 @@ async function saveExchange(eventId: string, form: ExchangeForm): Promise<{ erro
 }
 
 /**
- * On an everyone-gives-everyone event, the lists linked to it start hiding
- * what's been reserved from their owners, the same as a guest's own wishlist
- * (hideReservationsOnOwnWishlist). Guests are told nobody sees what's been
- * reserved from their own list until the day after. Only lists `userId` owns
- * change: whoever links a list, or switches the event to everyone gives
- * everyone, decides only for their own lists. Run it after the links and the
- * exchange are saved.
+ * Holds the lists on an event at hidden, when the event hides gifts from the
+ * people they're for (src/lib/event-holds-server.ts says which lists). Run
+ * it after the links and the event are saved. The hourly job does the same
+ * for every event coming up, so this only makes it happen at once.
  */
-async function hideReservationsOnLinkedLists(eventId: string, userId: string) {
-  const exchange = await getGiftExchange(eventId);
-  if (!exchange || exchangeKind(exchange) !== "everyone") return;
-  const { data: links } = await supabaseAdmin.from("event_registries").select("registry_id").eq("event_id", eventId);
-  const ids = (links || []).map((l) => l.registry_id as string);
-  if (ids.length === 0) return;
-  const { data: lists } = await supabaseAdmin
-    .from("registries")
-    .select("id, registry_type, settings")
-    .in("id", ids)
-    .eq("owner_id", userId);
-  let changed = false;
-  for (const list of lists || []) {
-    const settings = settingsAfterJoiningExchange(list);
-    if (!settings) continue;
-    const { error } = await supabaseAdmin.from("registries").update({ settings }).eq("id", list.id);
-    if (error) {
-      console.error("[events] Failed to hide reservations on a linked list:", error);
-      continue;
-    }
-    changed = true;
-    revalidatePath(`/dashboard/registry/${list.id}`);
-  }
-  if (changed) revalidatePath("/dashboard");
+async function hideReservationsOnLinkedLists(eventId: string, _userId: string) {
+  const changed = await applyEventHoldsForEvent(eventId).catch((err) => {
+    console.error("[events] Failed to hold the event's lists:", err);
+    return [] as string[];
+  });
+  for (const id of changed) revalidatePath(`/dashboard/registry/${id}`);
+  if (changed.length > 0) revalidatePath("/dashboard");
 }
 
 /** Finds a registry from a pasted link, so the event form can show its name before saving. */
@@ -2319,35 +2303,20 @@ async function wishlistRegistryId(url: string | null): Promise<string | null> {
 }
 
 /**
- * When a guest adds their own Regibee wishlist to a gift exchange, the list
- * starts hiding what's been reserved from them, so their gifts stay a
- * surprise (settingsAfterJoiningExchange in src/lib/gifts.ts says which lists
- * qualify). It's their own list when the account they're signed in with, or
- * the email on their RSVP, is the list owner's. Anyone else's list is left
- * alone, since a share link can be pasted by anyone.
+ * When a guest adds their own Regibee wishlist on their RSVP, an event that
+ * hides gifts holds it at hidden (src/lib/event-holds-server.ts), so their
+ * gifts stay a surprise. It's their own list when the account they're signed
+ * in with, or the email on their RSVP, is the list owner's. Anyone else's
+ * list is left alone, since a share link can be pasted by anyone.
  */
-async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, guestEmail: string | null) {
+async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, _guestEmail: string | null) {
   if (!wishlistUrl?.startsWith(`${siteUrl()}/r/`)) return;
   const slug = registrySlugFromLink(wishlistUrl);
   if (!slug) return;
-  const { data: registry } = await supabaseAdmin
-    .from("registries")
-    .select("id, owner_id, registry_type, settings")
-    .eq("slug", slug)
-    .maybeSingle();
+  const { data: registry } = await supabaseAdmin.from("registries").select("id").eq("slug", slug).maybeSingle();
   if (!registry) return;
-  const settings = settingsAfterJoiningExchange(registry);
-  if (!settings) return;
-
-  const viewer = await getSessionUser();
-  let isOwner = viewer?.id === registry.owner_id;
-  if (!isOwner && guestEmail) {
-    const { data } = await supabaseAdmin.auth.admin.getUserById(registry.owner_id);
-    isOwner = data.user?.email?.toLowerCase() === guestEmail.toLowerCase();
-  }
-  if (!isOwner) return;
-
-  await supabaseAdmin.from("registries").update({ settings }).eq("id", registry.id);
+  const changed = await applyEventHolds([registry.id as string]);
+  if (changed.length === 0) return;
   revalidatePath("/dashboard");
   revalidatePath(`/dashboard/registry/${registry.id}`);
 }
@@ -3455,6 +3424,7 @@ async function copyEventForNextYear(
       ...(old.guest_list_after_rsvp && { guest_list_after_rsvp: true }),
       ...(old.feed_rsvps === false && { feed_rsvps: false }),
       ...(old.feed_times === false && { feed_times: false }),
+      ...(old.hide_gifts === false && { hide_gifts: false }),
       repeated_from: old.id,
       group_id: groupId,
     })

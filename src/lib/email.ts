@@ -6,7 +6,7 @@ import { parseGiftEmails, type GiftEmails } from "./gift-emails";
 import { sendPush } from "./push-server";
 import { supabaseAdmin } from "./supabase-admin";
 import { formatPrice } from "./money";
-import { SECRET_GIVER_NAME, hidesReservations, holdLength } from "./gifts";
+import { SECRET_GIVER_NAME, hidesGiftStatus, hidesReservations, holdLength } from "./gifts";
 import { itemsHiddenFromOwner } from "./list-items";
 import {
   itemReservedBuyerHtml,
@@ -21,6 +21,7 @@ import {
   cashFundContributionOwnerHtml,
   newSuggestionOwnerHtml,
   giftsRevealedOwnerHtml,
+  giftsShownHostHtml,
   managerInviteHtml,
   followRequestHtml,
   followInviteHtml,
@@ -100,6 +101,35 @@ interface ManagerEmailInfo {
   parentNames: string;
   /** How they hear about gifts by email (profiles.gift_emails). */
   giftEmails: GiftEmails;
+  /**
+   * The list's owner sees what's been gifted but not who gave it (the
+   * "gifted" level, src/lib/gifts.ts): their gift emails and pushes say
+   * "Someone" and leave out the giver's message.
+   */
+  anonymous?: boolean;
+}
+
+/** Who a gift is from, for an owner who sees what's been gifted but not who gave it. */
+const UNNAMED_GIVER = "Someone";
+
+/** The giver's name as this manager may see it. */
+function giverFor(manager: Pick<ManagerEmailInfo, "anonymous">, name: string): string {
+  return manager.anonymous ? UNNAMED_GIVER : name;
+}
+
+/** A gift's push, with the giver's name for those who see it and "Someone" for the others. */
+function sendGiftPush(
+  managers: ManagerEmailInfo[],
+  giver: string,
+  message: (giver: string) => { title: string; body: string; path: string },
+  kind: Parameters<typeof sendPush>[2],
+) {
+  const named = managers.filter((m) => !m.anonymous).map((m) => m.userId);
+  const unnamed = managers.filter((m) => m.anonymous).map((m) => m.userId);
+  return Promise.all([
+    named.length > 0 ? sendPush(named, message(giver), kind) : null,
+    unnamed.length > 0 ? sendPush(unnamed, message(UNNAMED_GIVER), kind) : null,
+  ]);
 }
 
 async function getRegistryManagerEmails(opts: {
@@ -141,13 +171,15 @@ async function getRegistryManagerEmails(opts: {
 
   if (!registry) return null;
   // An item can be on several of its owner's lists, and its gifts show on all
-  // of them. If any of them hides what's been reserved, the owner isn't told.
-  const skipOwner =
-    Boolean(opts.giftNews) &&
-    (hidesReservations(registry.settings) ||
-      (opts.itemId
-        ? (await itemsHiddenFromOwner([opts.itemId], registry.owner_id).catch(() => new Set<string>())).has(opts.itemId)
-        : false));
+  // of them. If any of them hides what's been taken, the owner isn't told. If
+  // any hides only who gave it, the owner is told without the name.
+  const hiddenFor = async (what: "details" | "status") =>
+    opts.itemId
+      ? (await itemsHiddenFromOwner([opts.itemId], registry.owner_id, what).catch(() => new Set<string>())).has(opts.itemId)
+      : false;
+  const skipOwner = Boolean(opts.giftNews) && (hidesGiftStatus(registry.settings) || (await hiddenFor("status")));
+  const anonymousOwner =
+    Boolean(opts.giftNews) && !skipOwner && (hidesReservations(registry.settings) || (await hiddenFor("details")));
 
   const parentNames =
     registry.honoree_names || registry.parent_names || "there";
@@ -180,6 +212,7 @@ async function getRegistryManagerEmails(opts: {
         registryId,
         parentNames,
         giftEmails: parseGiftEmails(profile?.gift_emails),
+        ...(anonymousOwner && uid === registry.owner_id ? { anonymous: true } : {}),
       });
     }
   }
@@ -419,7 +452,7 @@ async function managersToEmailNow(
         registry_id: m.registryId,
         purchase_id: gift.purchaseId,
         kind: gift.kind,
-        shown_name: gift.shownName.slice(0, 120),
+        shown_name: giverFor(m, gift.shownName).slice(0, 120),
       })),
       { onConflict: "user_id,purchase_id", ignoreDuplicates: true },
     );
@@ -468,9 +501,10 @@ export async function notifyItemGiven(opts: {
     // The same people get a push on their phones, past the email limit too:
     // pushes cost nothing. getRegistryManagerEmails already left out an owner
     // who hides what's been reserved.
-    const push = sendPush(
-      managers.map((m) => m.userId),
-      { title: `🎁 ${buyerName} bought “${opts.itemTitle}”`, body: managers[0].registryTitle, path: `/registry/${managers[0].registryId}` },
+    const push = sendGiftPush(
+      managers,
+      buyerName,
+      (giver) => ({ title: `🎁 ${giver} bought “${opts.itemTitle}”`, body: managers[0].registryTitle, path: `/registry/${managers[0].registryId}` }),
       "item_given",
     );
 
@@ -480,18 +514,18 @@ export async function notifyItemGiven(opts: {
         sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || m.email,
-          subject: `🎁 ${buyerName} bought "${opts.itemTitle}"`,
+          subject: `🎁 ${giverFor(m, buyerName)} bought "${opts.itemTitle}"`,
           ...unsubscribeHeaders(`${siteUrl}/dashboard/account#gift-emails`),
           html: itemGivenOwnerHtml({
             settingsUrl: `${siteUrl}/dashboard/account#gift-emails`,
             ownerName: m.name,
             registryTitle: m.registryTitle,
-            buyerName,
+            buyerName: giverFor(m, buyerName),
             itemTitle: opts.itemTitle,
             quantity: opts.quantity,
             itemImageUrl: opts.itemImageUrl,
             itemPrice: opts.itemPrice,
-            message: opts.message,
+            message: m.anonymous ? null : opts.message,
             dashboardLink,
             welcomeBox,
           }),
@@ -563,13 +597,14 @@ export async function notifyCashFundContribution(opts: {
     const formatted = formatPrice(opts.amount);
 
     // A push too, as for notifyItemGiven.
-    const push = sendPush(
-      managers.map((m) => m.userId),
-      {
-        title: `💵 ${buyerName} contributed ${formatted} to “${opts.fundTitle}”`,
+    const push = sendGiftPush(
+      managers,
+      buyerName,
+      (giver) => ({
+        title: `💵 ${giver} contributed ${formatted} to “${opts.fundTitle}”`,
         body: managers[0].registryTitle,
         path: `/registry/${managers[0].registryId}`,
-      },
+      }),
       "fund_contribution",
     );
 
@@ -579,16 +614,16 @@ export async function notifyCashFundContribution(opts: {
         sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || m.email,
-          subject: `💵 ${buyerName} contributed ${formatted} to "${opts.fundTitle}"`,
+          subject: `💵 ${giverFor(m, buyerName)} contributed ${formatted} to "${opts.fundTitle}"`,
           ...unsubscribeHeaders(`${siteUrl}/dashboard/account#gift-emails`),
           html: cashFundContributionOwnerHtml({
             settingsUrl: `${siteUrl}/dashboard/account#gift-emails`,
             ownerName: m.name,
             registryTitle: m.registryTitle,
-            buyerName,
+            buyerName: giverFor(m, buyerName),
             fundTitle: opts.fundTitle,
             amount: opts.amount,
-            message: opts.message,
+            message: m.anonymous ? null : opts.message,
             dashboardLink,
           }),
         })
@@ -627,13 +662,14 @@ export async function notifyItemCovered(opts: {
     const sent = opts.amount != null ? formatPrice(opts.amount) : "money";
 
     // A push too, as for notifyItemGiven.
-    const push = sendPush(
-      managers.map((m) => m.userId),
-      {
-        title: `🎉 ${buyerName} sent you ${sent} for “${opts.itemTitle}”`,
+    const push = sendGiftPush(
+      managers,
+      buyerName,
+      (giver) => ({
+        title: `🎉 ${giver} sent you ${sent} for “${opts.itemTitle}”`,
         body: managers[0].registryTitle,
         path: `/registry/${managers[0].registryId}`,
-      },
+      }),
       "item_covered",
     );
 
@@ -643,18 +679,18 @@ export async function notifyItemCovered(opts: {
         sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || m.email,
-          subject: `🎉 ${buyerName} sent you ${sent} for "${opts.itemTitle}"`,
+          subject: `🎉 ${giverFor(m, buyerName)} sent you ${sent} for "${opts.itemTitle}"`,
           ...unsubscribeHeaders(`${siteUrl}/dashboard/account#gift-emails`),
           html: itemCoveredOwnerHtml({
             settingsUrl: `${siteUrl}/dashboard/account#gift-emails`,
             ownerName: m.name,
             registryTitle: m.registryTitle,
-            buyerName,
+            buyerName: giverFor(m, buyerName),
             itemTitle: opts.itemTitle,
             quantity: opts.quantity,
             amount: opts.amount,
             itemImageUrl: opts.itemImageUrl,
-            message: opts.message,
+            message: m.anonymous ? null : opts.message,
             dashboardLink,
           }),
         })
@@ -752,6 +788,47 @@ export async function notifyGiftsRevealed(opts: {
     console.error("[email] Failed to send the gifts revealed email:", err);
     return false;
   }
+}
+
+/**
+ * Tells an event's hosts that a guest chose to see the gifts on their own
+ * wishlist while the event hides them. Hosts have accounts, and nobody
+ * typed their addresses, so it doesn't count against an allowance.
+ */
+export async function notifyHostsGiftsShown(opts: {
+  hostIds: string[];
+  ownerName: string;
+  registryTitle: string;
+  eventTitle: string;
+  level: "gifted" | "full";
+}): Promise<void> {
+  await Promise.all(
+    [...new Set(opts.hostIds)].map(async (hostId) => {
+      try {
+        const [{ data: auth }, { data: profile }] = await Promise.all([
+          supabaseAdmin.auth.admin.getUserById(hostId),
+          supabaseAdmin.from("profiles").select("full_name").eq("id", hostId).maybeSingle(),
+        ]);
+        const email = auth.user?.email;
+        if (!email || auth.user?.is_anonymous) return;
+        const hostName = (profile?.full_name as string | null)?.trim().split(/\s+/)[0] || "there";
+        await sendEmail({
+          from: FROM,
+          to: TEST_RECIPIENT_OVERRIDE || email,
+          subject: `${opts.ownerName} chose to see their gifts on ${opts.registryTitle}`,
+          html: giftsShownHostHtml({
+            hostName,
+            ownerName: opts.ownerName,
+            registryTitle: opts.registryTitle,
+            eventTitle: opts.eventTitle,
+            level: opts.level,
+          }),
+        });
+      } catch (err) {
+        console.error("[email] Failed to tell a host gifts were shown:", err);
+      }
+    }),
+  );
 }
 
 const FOLLOW_REQUEST_EMAIL_GAP_MS = 24 * 60 * 60 * 1000;

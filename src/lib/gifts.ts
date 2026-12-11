@@ -614,56 +614,379 @@ export function formatGiftDate(iso: string): string {
 
 // ── Hiding what's been reserved from a list's owner ─────────────────────
 //
-// A list's owner can choose not to see what people reserved or pledged, so
-// their gifts stay a surprise. It's off by default. Regibee turns it on for a
-// personal wishlist when its owner adds it to a gift exchange. Guests and
-// co-managers still see everything, so nobody buys the same thing twice.
+// A list's owner chooses how much they see of what people reserved or
+// pledged (GiftVisibility): nothing ("hidden"), what's been gifted without
+// who or when ("gifted"), or everything ("full"). Guests and co-managers
+// always see everything, so nobody buys the same thing twice.
 //
-// The exception, copied from Giftster: a list kept for a child. The parent
-// who keeps it needs to see what's been reserved, so the setting never
-// applies to it.
+// A new personal wishlist starts hidden (settingsForNewList). While a list is
+// on an event that hides gifts from the people they're for
+// (events.hide_gifts, on by default), Regibee holds it at hidden whatever
+// the owner chose before (settingsWithEventHold), and puts their choice back
+// once no such event is coming (settingsAfterEventHold, run by
+// src/lib/event-holds-server.ts). The owner can still choose to see gifts
+// during an event, after a warning, and the event's hosts are told.
+//
+// The exceptions: a list kept for a child, whose parent needs to see what's
+// been reserved, and baby registries, whose parents need it for thank-you
+// notes. Both always show everything, and no event holds them.
 //
 // This only changes what the owner's own pages, app screens and emails show.
-// The owner can still read the rows. It keeps a surprise, it isn't a lock.
+// It keeps a surprise, it isn't a lock.
+
+/** How much a list's owner sees of what's been reserved. */
+export type GiftVisibility = "hidden" | "gifted" | "full";
+
+export const GIFT_VISIBILITIES: readonly GiftVisibility[] = ["hidden", "gifted", "full"];
+
+/** The choice's words, on the website and in the app. */
+export const GIFT_VISIBILITY_TEXT: Record<GiftVisibility, { label: string; hint: string }> = {
+  hidden: { label: "Hidden", hint: "You don't see what's been reserved." },
+  gifted: { label: "What's been gifted", hint: "You see what's taken, not who gave it." },
+  full: { label: "Everything", hint: "You see who gave what, and when." },
+};
+
+/**
+ * An event holding the list at hidden (registries.settings.event_hold).
+ * Its end isn't saved: it's the day after the last event coming that hides
+ * gifts, worked out from the events as they are now.
+ */
+export interface EventHold {
+  /** What the owner had chosen before, put back when the hold ends. */
+  before: GiftVisibility;
+  /** When the hold started. ISO time. */
+  since: string;
+  /** When the owner chose to see gifts anyway, after the warning. ISO time. */
+  overridden_at?: string;
+  /** When the list was first found with no event holding it, for the day's wait. ISO time. */
+  idle_since?: string;
+  /** The events that have held it. A new one hides it again, even after the owner chose to see. */
+  events?: string[];
+}
 
 /** The reservation settings in registries.settings. */
 export interface ReservationPrivacy {
-  /** "Hide what's been reserved from me". Missing means never chosen. */
+  /** The owner's choice. Missing on lists saved before it; then hide_reservations decides. */
+  gift_visibility?: GiftVisibility;
+  /** True unless the owner sees everything. Older app builds read only this. */
   hide_reservations?: boolean;
-  /** "owner" when the owner chose it, "exchange" when Regibee turned it on. */
-  hide_reservations_source?: "owner" | "exchange";
+  /**
+   * Who last set it: "owner" when the owner chose, "default" for a new
+   * wishlist, "event" when an event held it, "exchange" when its owner added
+   * it to a gift exchange, before events held lists.
+   */
+  hide_reservations_source?: HidingSource;
+  /** When hiding last turned on. ISO time. Missing on lists from before it was kept. */
+  hidden_since?: string;
+  /** An event is holding it at hidden. */
+  event_hold?: EventHold;
   /** "I keep this list for my child". The owner always sees reservations. */
   for_child?: boolean;
+}
+
+/** Who last set hiding (ReservationPrivacy.hide_reservations_source). */
+export type HidingSource = "owner" | "default" | "event" | "exchange";
+
+const HIDING_SOURCES: readonly HidingSource[] = ["owner", "default", "event", "exchange"];
+
+function isVisibility(value: unknown): value is GiftVisibility {
+  return (GIFT_VISIBILITIES as readonly unknown[]).includes(value);
+}
+
+function readHold(raw: unknown): EventHold | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const hold = raw as Record<string, unknown>;
+  if (!isVisibility(hold.before) || typeof hold.since !== "string") return undefined;
+  return {
+    before: hold.before,
+    since: hold.since,
+    ...(typeof hold.overridden_at === "string" ? { overridden_at: hold.overridden_at } : {}),
+    ...(typeof hold.idle_since === "string" ? { idle_since: hold.idle_since } : {}),
+    ...(Array.isArray(hold.events) ? { events: hold.events.filter((id): id is string => typeof id === "string") } : {}),
+  };
 }
 
 /** The reservation settings from a registry's settings, whatever shape they're in. */
 export function readReservationPrivacy(settings: unknown): ReservationPrivacy {
   const raw = (settings && typeof settings === "object" ? settings : {}) as Record<string, unknown>;
+  const hold = readHold(raw.event_hold);
   return {
+    ...(isVisibility(raw.gift_visibility) ? { gift_visibility: raw.gift_visibility } : {}),
     hide_reservations: typeof raw.hide_reservations === "boolean" ? raw.hide_reservations : undefined,
-    hide_reservations_source:
-      raw.hide_reservations_source === "owner" || raw.hide_reservations_source === "exchange"
-        ? raw.hide_reservations_source
-        : undefined,
+    hide_reservations_source: (HIDING_SOURCES as readonly unknown[]).includes(raw.hide_reservations_source)
+      ? (raw.hide_reservations_source as HidingSource)
+      : undefined,
+    ...(typeof raw.hidden_since === "string" ? { hidden_since: raw.hidden_since } : {}),
+    ...(hold ? { event_hold: hold } : {}),
     for_child: raw.for_child === true,
   };
 }
 
-/** True when the list hides what's been reserved from its owner. */
-export function hidesReservations(settings: unknown): boolean {
+/** How much the owner sees. A list kept for a child always shows everything. */
+export function giftVisibility(settings: unknown): GiftVisibility {
   const privacy = readReservationPrivacy(settings);
-  return privacy.hide_reservations === true && !privacy.for_child;
+  if (privacy.for_child) return "full";
+  if (privacy.gift_visibility) return privacy.gift_visibility;
+  return privacy.hide_reservations === true ? "hidden" : "full";
 }
 
 /**
- * True when this person shouldn't see what's been reserved on this list: the
- * list hides it, and they're its owner. Co-managers and guests still see it.
+ * Why Regibee set hiding, for the owner's notice: "event" while an event
+ * holds the list, "exchange" for a list hidden for a gift exchange before
+ * events held lists, or null when the owner chose it or it came with the list.
+ */
+export function hiddenByRegibee(settings: unknown): "event" | "exchange" | null {
+  const privacy = readReservationPrivacy(settings);
+  if (giftVisibility(settings) === "full") return null;
+  if (privacy.event_hold && !privacy.event_hold.overridden_at) return "event";
+  return privacy.hide_reservations_source === "exchange" ? "exchange" : null;
+}
+
+/** True when the owner doesn't see who gave what: "hidden" or "gifted". */
+export function hidesReservations(settings: unknown): boolean {
+  return giftVisibility(settings) !== "full";
+}
+
+/** True when the owner doesn't even see what's been taken: "hidden". */
+export function hidesGiftStatus(settings: unknown): boolean {
+  return giftVisibility(settings) === "hidden";
+}
+
+/**
+ * True when this person shouldn't see who gave what on this list: the list
+ * hides it, and they're its owner. Co-managers and guests still see it.
  */
 export function reservationsHiddenFrom(
   registry: { owner_id: string; settings?: unknown },
   viewerId: string | null | undefined,
 ): boolean {
   return Boolean(viewerId) && registry.owner_id === viewerId && hidesReservations(registry.settings);
+}
+
+/** True when this person shouldn't see what's been taken on this list either. */
+export function giftStatusHiddenFrom(
+  registry: { owner_id: string; settings?: unknown },
+  viewerId: string | null | undefined,
+): boolean {
+  return Boolean(viewerId) && registry.owner_id === viewerId && hidesGiftStatus(registry.settings);
+}
+
+/** Settings as an object, to copy and change. */
+function settingsObject(settings: unknown): Record<string, unknown> {
+  return (settings && typeof settings === "object" ? settings : {}) as Record<string, unknown>;
+}
+
+/**
+ * Settings with a new choice, keeping hide_reservations in step for older
+ * app builds. `hidden_since` starts again when the list goes from showing
+ * everything to hiding, for the gift check-in (src/lib/gift-checkin.ts).
+ */
+export function settingsWithVisibility(
+  settings: unknown,
+  level: GiftVisibility,
+  source: HidingSource,
+  now: Date = new Date(),
+): Record<string, unknown> {
+  const before = giftVisibility(settings);
+  const next: Record<string, unknown> = {
+    ...settingsObject(settings),
+    gift_visibility: level,
+    hide_reservations: level !== "full",
+    hide_reservations_source: source,
+  };
+  if (level !== "full" && before === "full") next.hidden_since = now.toISOString();
+  return next;
+}
+
+/** Whether an event can hold this list: a personal wishlist not kept for a child. */
+export function canBeHeldByEvent(registry: { registry_type: string | null; settings: unknown }): boolean {
+  return registry.registry_type === "personal" && !readReservationPrivacy(registry.settings).for_child;
+}
+
+/**
+ * A list's settings while it's on events that hide gifts (`eventIds`), or
+ * null when nothing changes. Whatever the owner chose, the list goes to
+ * hidden and remembers that choice to put back later. If the owner chose to
+ * see gifts during these events, that stands until an event the hold hasn't
+ * covered comes along. A list waiting out its day with no event (idle_since)
+ * stops waiting.
+ */
+export function settingsWithEventHold(
+  registry: { registry_type: string | null; settings: unknown },
+  eventIds: string[],
+  now: Date = new Date(),
+): Record<string, unknown> | null {
+  if (!canBeHeldByEvent(registry) || eventIds.length === 0) return null;
+  const privacy = readReservationPrivacy(registry.settings);
+  const hold = privacy.event_hold;
+  if (hold) {
+    const covered = hold.events ?? [];
+    const events = [...new Set([...covered, ...eventIds])];
+    const newEvent = events.length > covered.length;
+    if (hold.overridden_at && !newEvent) {
+      return hold.idle_since ? withHold(registry.settings, { ...hold, idle_since: undefined }) : null;
+    }
+    if (!hold.overridden_at && !hold.idle_since && !newEvent && giftVisibility(registry.settings) === "hidden") return null;
+    const next = settingsWithVisibility(registry.settings, "hidden", "event", now);
+    return withHold(next, { before: hold.before, since: hold.since, events });
+  }
+  const before = giftVisibility(registry.settings);
+  const source = before === "hidden" ? privacy.hide_reservations_source ?? "owner" : "event";
+  const next = settingsWithVisibility(registry.settings, "hidden", source, now);
+  return withHold(next, { before, since: now.toISOString(), events: [...new Set(eventIds)] });
+}
+
+function withHold(settings: unknown, hold: Partial<EventHold> & Pick<EventHold, "before" | "since">): Record<string, unknown> {
+  const clean: EventHold = {
+    before: hold.before,
+    since: hold.since,
+    ...(hold.overridden_at ? { overridden_at: hold.overridden_at } : {}),
+    ...(hold.idle_since ? { idle_since: hold.idle_since } : {}),
+    ...(hold.events?.length ? { events: hold.events } : {}),
+  };
+  return { ...settingsObject(settings), event_hold: clean };
+}
+
+/** The settings while a held list waits out its day with no event (started `now` if not already). */
+export function settingsWaitingToRelease(settings: unknown, now: Date = new Date()): Record<string, unknown> | null {
+  const hold = readReservationPrivacy(settings).event_hold;
+  if (!hold || hold.idle_since) return null;
+  return withHold(settings, { ...hold, idle_since: now.toISOString() });
+}
+
+/** The settings once the hold ends: the owner's earlier choice comes back. */
+export function settingsAfterEventHold(settings: unknown, now: Date = new Date()): Record<string, unknown> {
+  const hold = readReservationPrivacy(settings).event_hold;
+  if (!hold) return settingsObject(settings);
+  // A choice the owner made during the event stands.
+  const level = hold.overridden_at ? giftVisibility(settings) : hold.before;
+  const next = settingsWithVisibility(settings, level, hold.overridden_at ? "owner" : hold.before === "full" ? "owner" : "event", now);
+  delete next.event_hold;
+  return next;
+}
+
+/** The settings once the owner chose to see gifts during an event, after the warning. */
+export function settingsWithOverride(settings: unknown, level: GiftVisibility, now: Date = new Date()): Record<string, unknown> {
+  const hold = readReservationPrivacy(settings).event_hold;
+  const next = settingsWithVisibility(settings, level, "owner", now);
+  return hold ? withHold(next, { ...hold, overridden_at: now.toISOString(), idle_since: undefined }) : next;
+}
+
+/** An event holding a list, as the owner's settings describe it. */
+export interface HoldEvent {
+  title: string;
+  /** YYYY-MM-DD. */
+  event_date: string;
+  /** The names of its hosts other than the list's owner. */
+  hosts: string[];
+}
+
+/** What a list's Settings page shows about it (loadGiftVisibility). */
+export interface GiftVisibilityState {
+  level: GiftVisibility;
+  /** The list is kept for a child, so the owner always sees everything. */
+  forChild: boolean;
+  /** The viewer owns the list. Co-managers only read it. */
+  isOwner: boolean;
+  /** Events holding it at hidden, with what the owner had chosen before. Null when none are. */
+  hold: {
+    before: GiftVisibility;
+    /** The owner chose to see gifts during these events. */
+    overridden: boolean;
+    events: HoldEvent[];
+  } | null;
+}
+
+/** "A", "A and B", "A, B and C". */
+function names(list: string[]): string {
+  if (list.length <= 1) return list[0] ?? "";
+  return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+}
+
+/** "Dec 24", in UTC like event dates. */
+function shortDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** The last day an event holds the list: the latest event's date. */
+export function holdThrough(events: Pick<HoldEvent, "event_date">[]): string | null {
+  return events.reduce<string | null>((latest, e) => (!latest || e.event_date > latest ? e.event_date : latest), null);
+}
+
+/**
+ * What the owner's settings say while events hold the list, and the warning
+ * before they choose to see gifts anyway. `before` is what they had chosen.
+ */
+export function eventHoldText(events: HoldEvent[], before: GiftVisibility) {
+  const sorted = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const through = holdThrough(sorted);
+  const titles = names(sorted.map((e) => e.title));
+  const hosts = [...new Set(sorted.flatMap((e) => e.hosts))];
+  const hostedBy = sorted.length === 1 && hosts.length > 0 ? `, hosted by ${names(hosts)}` : "";
+  const lines: string[] = [];
+  if (!through) return { line: "", warning: { title: "", body: [], keep: "Keep hidden" }, hosts };
+  if (before === "hidden") {
+    lines.push(
+      sorted.length === 1
+        ? `Stays hidden. Gifts for ${titles} show after ${shortDate(through)}.`
+        : `Stays hidden. Gifts reserved through an event's invitation show after that event. Everything else shows after ${shortDate(through)}.`,
+    );
+  } else {
+    lines.push(`Hidden through ${shortDate(through)} because you're in ${titles}${hostedBy}.`);
+    lines.push(`Then it goes back to ${GIFT_VISIBILITY_TEXT[before].label}.`);
+  }
+  return {
+    line: lines.join(" "),
+    warning: {
+      title: "See your gifts now?",
+      body: [
+        `This list is hidden through ${shortDate(through)} because you're in ${titles}${hostedBy}. ${
+          sorted.length === 1 ? "The event hides" : "These events hide"
+        } gifts from the people they're for.`,
+        "If you really need to, you can see what's been gifted, or everything, including who gave what.",
+        ...(hosts.length > 0 ? [`We'll email ${names(hosts)} to let ${hosts.length === 1 ? "them" : "them"} know.`] : []),
+      ],
+      keep: "Keep hidden",
+    },
+    hosts,
+  };
+}
+
+/**
+ * The notice an owner sees while what's been reserved is hidden from them. The
+ * website's ReservationsHiddenNotice and the app's registry screen show it.
+ * `next` is the next reveal, when the list is linked to an event.
+ */
+export function reservationsHiddenText(opts: {
+  revealedCount?: number;
+  next?: { date: string; eventTitle: string } | null;
+  turnedOnByExchange?: boolean;
+  /** An event is holding the list at hidden. */
+  turnedOnByEvent?: boolean;
+  /** "gifted": the owner sees what's taken, but not who gave it. */
+  level?: GiftVisibility;
+}): { title: string; revealed: string | null; next: string | null; why: string } {
+  const revealed = opts.revealedCount ?? 0;
+  const gifted = opts.level === "gifted";
+  return {
+    title: gifted
+      ? "Who gave what is hidden from you"
+      : revealed > 0
+        ? "New reservations are hidden from you"
+        : "What's been reserved is hidden from you",
+    revealed:
+      revealed > 0
+        ? `${revealed === 1 ? "1 gift from your last event is" : `${revealed} gifts from your last event are`} shown below, with who gave ${revealed === 1 ? "it" : "them"}.`
+        : null,
+    next: opts.next ? `Gifts for ${opts.next.eventTitle} show on ${opts.next.date}.` : null,
+    why: `${
+      opts.turnedOnByExchange
+        ? "Regibee turned this on for the gift exchange. "
+        : opts.turnedOnByEvent
+          ? "Your event hides gifts from the people they're for. "
+          : ""
+    }Guests still see what's taken.`,
+  };
 }
 
 /**
@@ -678,28 +1001,13 @@ export function itemAsUnreserved<T extends { quantity_fulfilled: number; is_pare
 }
 
 /**
- * The notice an owner sees while what's been reserved is hidden from them. The
- * website's ReservationsHiddenNotice and the app's registry screen show it.
- * `next` is the next reveal, when the list is linked to an event.
+ * Deleting an item deletes its gifts and emails each giver. When the owner
+ * can't see the gifts, they can't tell whether anyone reserved it, so the
+ * delete confirm says so, on the website and in the app. Every item on such
+ * a list gets it, so it gives nothing away.
  */
-export function reservationsHiddenText(opts: {
-  revealedCount?: number;
-  next?: { date: string; eventTitle: string } | null;
-  turnedOnByExchange?: boolean;
-}): { title: string; revealed: string | null; next: string | null; why: string } {
-  const revealed = opts.revealedCount ?? 0;
-  return {
-    title: revealed > 0 ? "New reservations are hidden from you" : "What's been reserved is hidden from you",
-    revealed:
-      revealed > 0
-        ? `${revealed === 1 ? "1 gift from your last event is" : `${revealed} gifts from your last event are`} shown below, with who gave ${revealed === 1 ? "it" : "them"}.`
-        : null,
-    next: opts.next ? `Gifts reserved before ${opts.next.eventTitle} show on ${opts.next.date}.` : null,
-    why: `${
-      opts.turnedOnByExchange ? "Regibee turned this on for the gift exchange. " : ""
-    }Guests still see what's taken.`,
-  };
-}
+export const HIDDEN_GIFTS_DELETE_WARNING =
+  "Gifts are hidden from you. If someone reserved this, their gift is deleted too and they get an email. This cannot be undone.";
 
 /** A cash fund as its owner sees it with reservations hidden: nothing pledged. */
 export function fundAsUnpledged<T extends { current_amount: number }>(fund: T): T {
@@ -715,9 +1023,37 @@ export function fundAsUnpledged<T extends { current_amount: number }>(fund: T): 
 // the owner reading anything later. These helpers show the owner the gifts
 // that are revealed and nothing else, whatever the rows say.
 
-/** Whether a gift made at `createdAt` is revealed, given the list's reveal moment. */
-export function isGiftRevealed(createdAt: string, revealedThrough: string | null | undefined): boolean {
-  return Boolean(revealedThrough) && new Date(createdAt).getTime() < new Date(revealedThrough!).getTime();
+/**
+ * Whether a gift made at `createdAt` is revealed to an owner who hides who
+ * gave what.
+ *
+ * - A gift the owner recorded themselves (`recorded`) always shows: they said
+ *   who gave it. One a co-manager recorded stays hidden like any other.
+ * - A gift reserved through an event's invitation was for that event, so it
+ *   shows once that event's day after comes (`eventRevealAt`,
+ *   revealMomentFor in src/lib/reveal.ts), whatever other events the list is
+ *   on. One reserved after that moment counts as from the list's own link.
+ * - Any other gift shows once the list's reveal moment passes it
+ *   (`revealedThrough`, gifts_revealed_through in the database): the day
+ *   after the last event the list is on, or a gift check-in. Nothing says
+ *   which event it was for, so it waits for all of them.
+ *
+ * The database has the same rule (gift_hidden_from_owner, in
+ * supabase/migrations/20261211075739_gift_check_ins.sql).
+ */
+export function isGiftRevealed(
+  createdAt: string,
+  revealedThrough: string | null | undefined,
+  gift: { recorded?: boolean; eventRevealAt?: string | null } = {},
+  now: Date = new Date(),
+): boolean {
+  if (gift.recorded) return true;
+  const created = new Date(createdAt).getTime();
+  if (gift.eventRevealAt) {
+    const reveal = new Date(gift.eventRevealAt).getTime();
+    if (created < reveal) return reveal <= now.getTime();
+  }
+  return Boolean(revealedThrough) && created < new Date(revealedThrough!).getTime();
 }
 
 interface RevealablePurchase {
@@ -747,24 +1083,20 @@ export function fundAsRevealed<T extends { current_amount: number }>(fund: T, re
 }
 
 /**
- * A list's settings after its owner added it to a gift exchange as their
- * wishlist, or null when nothing changes. Hiding turns on for a personal
- * wishlist whose owner never chose either way and doesn't keep it for a child.
- * Registries such as a baby registry keep showing what's been reserved, since
- * their owners need it for thank-you notes.
+ * A new list's settings, hidden for a personal wishlist that isn't kept for
+ * a child: owners don't see what's been reserved unless they choose to. Baby
+ * registries show everything, as before.
  */
-export function settingsAfterJoiningExchange(registry: {
-  registry_type: string | null;
-  settings: unknown;
-}): Record<string, unknown> | null {
-  if (registry.registry_type !== "personal") return null;
-  const privacy = readReservationPrivacy(registry.settings);
-  if (privacy.hide_reservations !== undefined || privacy.for_child) return null;
-  const settings = (registry.settings && typeof registry.settings === "object" ? registry.settings : {}) as Record<
-    string,
-    unknown
-  >;
-  return { ...settings, hide_reservations: true, hide_reservations_source: "exchange" };
+export function settingsForNewList(
+  registryType: string,
+  settings: Record<string, unknown> | null | undefined,
+  now: Date = new Date(),
+): Record<string, unknown> {
+  const base = { ...(settings ?? {}) };
+  if (registryType !== "personal" || base.for_child === true || "gift_visibility" in base || typeof base.hide_reservations === "boolean") {
+    return base;
+  }
+  return settingsWithVisibility(base, "hidden", "default", now);
 }
 
 /** Steps a gift link can open the gift dialog at. */

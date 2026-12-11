@@ -231,6 +231,8 @@ export default async function PublicRegistryPage({
               className="mb-6"
               settingsHref={registrySettingsHref(registry.id, "reservations")}
               turnedOnByExchange={page.hiddenByExchange}
+              turnedOnByEvent={page.hiddenByEvent}
+              level={page.giftVisibility}
             />
           )}
           {santaFor && (

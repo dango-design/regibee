@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-11",
+    size: "big",
+    icon: "eye",
+    title: "Gifts stay a surprise",
+    body: "New wishlists hide what's been reserved from you, and events hide gifts from the people they're for until the day after. You can also see what's been gifted without who gave it.",
+  },
+  {
     date: "2026-12-10",
     size: "small",
     title: "Giving a gift while signed in starts with your name and email filled in",

@@ -389,7 +389,11 @@ function otherSheet(
 
 /** Tells the list's owner that what's been reserved is hidden from them. */
 function HiddenNotice({ page }: { page: PublicListPageData }) {
-  const text = reservationsHiddenText({ turnedOnByExchange: page.hiddenByExchange });
+  const text = reservationsHiddenText({
+    turnedOnByExchange: page.hiddenByExchange,
+    turnedOnByEvent: page.hiddenByEvent,
+    level: page.giftVisibility,
+  });
   return (
     <Notice
       icon="eyeSlash"

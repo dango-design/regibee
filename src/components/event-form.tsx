@@ -123,6 +123,7 @@ type Values = Pick<
   | "allow_comments"
   | "feed_rsvps"
   | "feed_times"
+  | "hide_gifts"
   | "header_pattern"
   | "title_font"
   | "design"
@@ -308,6 +309,7 @@ export function EventForm({
   const [afterRsvp, setAfterRsvp] = useState(Boolean(initial.guest_list_after_rsvp));
   const [feedRsvps, setFeedRsvps] = useState(initial.feed_rsvps !== false);
   const [feedTimes, setFeedTimes] = useState(initial.feed_times !== false);
+  const [hideGifts, setHideGifts] = useState(initial.hide_gifts !== false);
   const [design, setDesign] = useState<Omit<InvitationDesign, "color">>({
     pattern: initial.header_pattern ?? DEFAULT_EVENT_PATTERN,
     font: initial.title_font ?? DEFAULT_TITLE_FONT,
@@ -548,6 +550,7 @@ export function EventForm({
     data.set("guestListAfterRsvp", String(afterRsvp));
     data.set("feedRsvps", String(feedRsvps));
     data.set("feedTimes", String(feedTimes));
+    data.set("hideGifts", String(hideGifts));
     data.set("registryLinks", JSON.stringify(linked.map((r) => (r.link ? { link: r.link } : { id: r.id }))));
     data.set("exchangeEnabled", String(exchangeOn));
     data.set("exchangeKind", kind);
@@ -1180,6 +1183,17 @@ export function EventForm({
     </>
   );
 
+  // Wishlists on the event hide what's been reserved from their owners until
+  // the day after (src/lib/event-holds-server.ts).
+  const hideGiftsField = (
+    <Checkbox
+      isSelected={hideGifts}
+      onChange={setHideGifts}
+      label="Hide gifts from the people they're for"
+      hint="Their wishlists here hide what's been reserved from them until the day after."
+    />
+  );
+
   const giftNoteField = (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium text-secondary">Gift note (optional)</p>
@@ -1417,6 +1431,7 @@ export function EventForm({
       <StepSection {...stepProps("gifts")}>
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-3">{registryFields(true)}</div>
+          {hideGiftsField}
           {giftNoteField}
         </div>
         <StepFooter label={footerLabel("gifts")} onClick={() => finish("gifts")} primary={steps.gifts.hasContent} />
@@ -1601,6 +1616,7 @@ export function EventForm({
             {registryFields(false)}
           </div>
 
+          {hideGiftsField}
           {giftNoteField}
         </Section>
 

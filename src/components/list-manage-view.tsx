@@ -23,6 +23,7 @@ import { ElfsterSync } from "@/components/elfster-sync";
 import { SortIntoCategoriesButton } from "@/components/sort-into-categories-button";
 import { DetailReview } from "@/components/detail-review";
 import { ListSetupCard } from "@/components/list-setup-card";
+import { GiftCheckInCard } from "@/components/gift-check-in-card";
 import { setListSetup } from "@/lib/actions/registry";
 import { RegistryTabs } from "@/components/registry-tabs";
 import { StorePerksCard } from "@/components/store-perks-card";
@@ -74,6 +75,7 @@ export function ListManageView({
     registry,
     hideReservations,
     turnedOnByExchange,
+    turnedOnByEvent = false,
     revealInfo,
     linkedEvents,
     checklistProgress,
@@ -301,7 +303,7 @@ export function ListManageView({
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
           />
         }
-        progress={hideReservations ? null : progress}
+        progress={hideReservations && data.giftVisibility !== "gifted" ? null : progress}
         hidden={
           hideReservations
             ? {
@@ -310,6 +312,8 @@ export function ListManageView({
                 settingsHref,
                 next: revealInfo?.next,
                 turnedOnByExchange,
+                turnedOnByEvent,
+                level: data.giftVisibility,
               }
             : null
         }
@@ -352,6 +356,19 @@ export function ListManageView({
                 boughtItemId={setup.boughtItemId}
                 paymentsHref={registrySettingsHref(registryId, "payment-methods")}
                 sharePath={registryUrl}
+                className="mb-6"
+              />
+            )}
+
+            {/* The gift check-in (src/lib/gift-checkin.ts). Only the owner is
+                asked, and the support team's copy leaves it out. */}
+            {hideReservations && data.isOwner && !readOnly && (
+              <GiftCheckInCard
+                registryId={registryId}
+                due={data.giftCheckInDue === true}
+                items={allItems}
+                revealedCount={revealInfo?.revealedCount ?? 0}
+                giftsHref={`/dashboard/registry/${registryId}?tab=purchases`}
                 className="mb-6"
               />
             )}
@@ -455,6 +472,8 @@ export function ListManageView({
                 className={allPurchases.length > 0 ? "mb-4" : undefined}
                 settingsHref={settingsHref}
                 turnedOnByExchange={turnedOnByExchange}
+                turnedOnByEvent={turnedOnByEvent}
+                level={data.giftVisibility}
                 reveal={revealInfo}
               />
               </ReadOnly>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { EyeOff } from "lucide-react";
 import { cx } from "@/lib/utils/cx";
-import { reservationsHiddenText } from "@/lib/gifts";
+import { reservationsHiddenText, type GiftVisibility } from "@/lib/gifts";
 
 /** When the owner's hidden gifts are revealed, from the events the list is linked to. */
 export interface RevealInfo {
@@ -19,6 +19,8 @@ export interface RevealInfo {
 export function ReservationsHiddenNotice({
   settingsHref,
   turnedOnByExchange = false,
+  turnedOnByEvent = false,
+  level,
   reveal,
   className,
 }: {
@@ -26,6 +28,10 @@ export function ReservationsHiddenNotice({
   settingsHref?: string;
   /** Regibee turned it on because the owner added the list to a gift exchange. */
   turnedOnByExchange?: boolean;
+  /** An event is holding the list at hidden. */
+  turnedOnByEvent?: boolean;
+  /** How much the owner sees: "gifted" shows what's taken. */
+  level?: GiftVisibility;
   /** When gifts are revealed. Left out on lists not linked to an event. */
   reveal?: RevealInfo;
   className?: string;
@@ -35,6 +41,8 @@ export function ReservationsHiddenNotice({
     revealedCount: reveal?.revealedCount,
     next: reveal?.next,
     turnedOnByExchange,
+    turnedOnByEvent,
+    level,
   });
   return (
     <div className={cx("flex items-start gap-3 rounded-2xl bg-secondary p-4", className)}>

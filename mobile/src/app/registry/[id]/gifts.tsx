@@ -125,6 +125,8 @@ function HiddenNotice({ detail, onSettings }: { detail: RegistryDetail; onSettin
     revealedCount: detail.revealedCount,
     next: detail.nextReveal,
     turnedOnByExchange: detail.turnedOnByExchange,
+    turnedOnByEvent: detail.turnedOnByEvent,
+    level: detail.giftVisibility,
   });
   return (
     <View style={[styles.hiddenNotice, { backgroundColor: theme.surfaceAlt }]}>

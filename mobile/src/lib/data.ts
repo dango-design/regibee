@@ -11,7 +11,7 @@ import type { DashboardData } from "@shared/dashboard-page-types";
 import type { DetailField, ShownSide } from "@shared/item-details";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
-import { FUNDS_POSITION_SETTING, type FundsPosition, type RecordedGiftInput } from "@shared/gifts";
+import { FUNDS_POSITION_SETTING, HIDDEN_GIFTS_DELETE_WARNING, type FundsPosition, type RecordedGiftInput } from "@shared/gifts";
 import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
@@ -163,6 +163,10 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     revealedCount: data.revealInfo?.revealedCount,
     nextReveal: data.revealInfo?.next ?? null,
     turnedOnByExchange: data.turnedOnByExchange,
+    // Older servers send neither.
+    turnedOnByEvent: data.turnedOnByEvent ?? false,
+    giftCheckInDue: data.giftCheckInDue ?? false,
+    giftVisibility: data.giftVisibility,
     linkedEvents: data.linkedEvents,
     showChecklist: data.showChecklist,
     checklistProgress: data.checklistProgress,
@@ -550,10 +554,12 @@ export function listNames(titles: string[]): string {
 }
 
 /** The confirmation the website's edit dialog shows before taking an item off a list. */
-export function removeItemWording(item: Pick<Item, "title" | "otherLists">) {
+export function removeItemWording(item: Pick<Item, "title" | "otherLists" | "giftsHidden">) {
   const others = item.otherLists ?? [];
   if (others.length === 0) {
-    return { title: `Delete “${item.title}”?`, message: "This cannot be undone.", button: "Remove item" };
+    // The owner can't see whether anyone reserved it, so it says what happens if someone did.
+    const message = item.giftsHidden ? HIDDEN_GIFTS_DELETE_WARNING : "This cannot be undone.";
+    return { title: `Delete “${item.title}”?`, message, button: "Remove item" };
   }
   return {
     title: `Remove “${item.title}” from this list?`,
@@ -883,6 +889,22 @@ export function useHidePlainLinks(registryId: string) {
         .map((group) => ({ ...group, items: group.items.filter((i) => !itemIds.includes(i.id)) }))
         .filter((group) => group.items.length > 0),
     })
+  );
+}
+
+/**
+ * Answers the gift check-in, as the website's card does
+ * (src/components/gift-check-in-card.tsx): "show" reveals what's been
+ * reserved so far, and "later" asks again in 6 months.
+ */
+export function useAnswerGiftCheckIn(registryId: string) {
+  return useListChange<"show" | "later">(
+    () => registryId,
+    async (answer) => {
+      if (isDemo()) return;
+      await act(answer === "show" ? "giftCheckIn.showHiddenGifts" : "giftCheckIn.dismissGiftCheckIn", registryId);
+    },
+    (detail) => ({ ...detail, giftCheckInDue: false })
   );
 }
 

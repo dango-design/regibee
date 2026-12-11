@@ -17,11 +17,20 @@ import {
   type EventListEntry,
 } from "@/lib/events-server";
 import { loadDetailReviews, loadFollowingUpdates, loadFollowRequests, loadSoonBirthdays, loadUpdates } from "@/lib/home-feed-server";
+import { dueCheckIns } from "@/lib/gift-checkin-server";
 import { UPDATE_DAYS } from "@/lib/home-feed";
 import { pickUpcomingEvents } from "@/lib/upcoming-events";
 import { getSessionUser } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
-import { coveredQuantity, giftActivityAction, giverNameForOwner, itemAsUnreserved, listProgress, reservationsHiddenFrom } from "@/lib/gifts";
+import {
+  coveredQuantity,
+  giftActivityAction,
+  giftStatusHiddenFrom,
+  giverNameForOwner,
+  itemAsUnreserved,
+  listProgress,
+  reservationsHiddenFrom,
+} from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadPlacements } from "@/lib/list-items";
 import { orderLists } from "@/lib/list-order";
 import { displayName } from "@/lib/profile-link";
@@ -70,13 +79,15 @@ function toCard(
   weekAgo: number,
   managers: DashboardManager[],
 ): DashboardCard {
-  // An owner who hides what's been reserved sees nothing reserved yet.
-  const hidden = reservationsHiddenFrom(registry, viewerId);
+  // An owner at "Hidden" sees nothing reserved yet. At "What's been gifted"
+  // they see what's taken, but no gifts, since those name who gave them.
+  const hidden = giftStatusHiddenFrom(registry, viewerId);
+  const detailsHidden = reservationsHiddenFrom(registry, viewerId);
   const allItems = (registry.registry_items as CardItem[] | null) || [];
   const items: CardItem[] = allItems.map((item) =>
     hidden || hiddenItemIds.has(item.id) ? itemAsUnreserved(item) : item
   );
-  const visiblePurchases = hidden
+  const visiblePurchases = detailsHidden
     ? []
     : activePurchases({ registry_items: allItems.filter((item) => !hiddenItemIds.has(item.id)) });
   // Covers on an item hidden from the owner stay hidden too.
@@ -428,7 +439,7 @@ async function buildDashboard(
   ).size;
 
   const managed = [...owned, ...sharedRegistries];
-  const [detailReviews, updates] = withFeed
+  const [detailReviews, updates, giftCheckIns] = withFeed
     ? await Promise.all([
         loadDetailReviews(managed).catch(() => []),
         loadUpdates({
@@ -442,8 +453,12 @@ async function buildDashboard(
           console.error("[dashboard] Failed to load updates:", error);
           return [];
         }),
+        dueCheckIns(owned as never, user.id, now).catch((error) => {
+          console.error("[dashboard] Failed to load gift check-ins:", error);
+          return [];
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
 
   const card = (registry: any, role: DashboardCard["role"]) =>
     toCard(registry, user.id, hiddenItemIds, role, weekAgo, managers.get(registry.id) ?? []);
@@ -468,6 +483,7 @@ async function buildDashboard(
     followRequests,
     hostInvites,
     detailReviews,
+    giftCheckIns,
     updates,
     followingUpdates,
     birthdays,
