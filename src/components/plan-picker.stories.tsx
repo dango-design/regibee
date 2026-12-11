@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { PlanPicker } from "./plan-picker";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { typeInto } from "@/stories/type-into";
 
 const meta: Meta<typeof PlanPicker> = {
   title: "Components/PlanPicker",
@@ -58,7 +59,7 @@ export const WhoItsFor: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Baby shower" }));
     await expect(canvas.getByRole("heading", { name: "Who's the baby shower for?" })).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Steps" })).toBeVisible();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Their name" }), "Remi");
+    await typeInto(canvas.getByRole("textbox", { name: "Their name" }), "Remi");
   },
 };
 

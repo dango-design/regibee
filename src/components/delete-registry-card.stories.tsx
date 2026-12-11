@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { screen, within } from "storybook/test";
 import { DeleteRegistryCard } from "./delete-registry-card";
 import type { RegistryDeletionSummary } from "@/lib/delete-confirmation";
+import { typeInto } from "@/stories/type-into";
 
 // A registry people have used: items, a gift fund, guests' gifts, and two
 // items that are also on another list.
@@ -45,10 +46,7 @@ export const ReadyToDelete: Story = {
   parameters: { storyScreenshot: { skip: true } },
   play: async (context) => {
     await open(context);
-    await context.userEvent.type(
-      screen.getByRole("textbox", { name: /to confirm/i }),
-      "I want to delete this registry",
-    );
+    await typeInto(screen.getByRole("textbox", { name: /to confirm/i }), "I want to delete this registry");
   },
 };
 
@@ -58,10 +56,7 @@ export const Failed: Story = {
   args: { deleteAction: async () => ({ error: "The registry wasn't deleted. Try again." }) },
   play: async (context) => {
     await open(context);
-    await context.userEvent.type(
-      screen.getByRole("textbox", { name: /to confirm/i }),
-      "I want to delete this registry",
-    );
+    await typeInto(screen.getByRole("textbox", { name: /to confirm/i }), "I want to delete this registry");
     const dialog = within(screen.getByRole("dialog"));
     await context.userEvent.click(dialog.getByRole("button", { name: /delete baby registry/i }));
     await dialog.findByText(/wasn't deleted/i);
