@@ -25,10 +25,7 @@ const NOW = new Date("2026-11-25T18:00:00Z");
 // Stories whose picture differs from one run to the next, with the reason.
 // They are still opened, and still fail when they don't render, but no
 // screenshot is compared. Take a story off this list once it is fixed.
-const UNSTABLE: Record<string, string> = {
-  "components-edititemdialog--picking-a-list":
-    "The menu and its submenu open two pixels higher or lower on some runs, with fonts loaded and animations off.",
-};
+const UNSTABLE: Record<string, string> = {};
 
 // What the page reports about the story once Storybook has finished with it.
 type StoryState = {
@@ -259,6 +256,13 @@ for (const story of stories()) {
       for (const image of Array.from(document.images)) image.loading = "eager";
     });
     await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete));
+
+    // React Aria places a menu or popover once, when it opens, and again only
+    // when the window resizes or scrolls. On GitHub's runner a menu opened in
+    // the edit item dialog landed two pixels higher or lower from run to run,
+    // fonts loaded and animations off. A resize event places each one again
+    // against the page as it is now, before the picture is taken.
+    await page.evaluate(() => window.dispatchEvent(new Event("resize")));
 
     const name = `${story.id}.png`;
     const picture = await settledScreenshot(page);

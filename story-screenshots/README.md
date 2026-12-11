@@ -60,6 +60,7 @@ The tests need no server and no port. Playwright answers the story's requests st
 - The clock is fixed (`NOW` in `stories.spec.ts`), so text such as "in 3 days" doesn't change from day to day. If stories start to show dates that look wrong, move `NOW` and accept the changes.
 - Every story starts with all of the site's fonts loaded. The test opens Storybook's page with no story, loads every font there, then switches to the story in that page. Opened straight from its address, a story could measure its layout before a font arrived, and a menu or a scrolled row came out a few pixels off on some runs.
 - Every CSS animation and transition ends the moment it starts, from before the story loads, so nothing is measured mid-animation, such as a menu opened while its dialog is still zooming in. Most of the site's animations don't check "reduce motion", so that setting alone didn't stop them. The browser still reports that the person prefers reduced motion.
+- Before the picture, the test sends the page a window resize event. React Aria places a menu once when it opens and again on a resize, so this places every open menu against the finished page. Without it, a menu in the edit item dialog landed two pixels off on some runs.
 - Confetti is hidden, since its pieces land in random places.
 - A screenshot is used only once two in a row are identical, so a menu that is still opening doesn't get captured halfway.
 
