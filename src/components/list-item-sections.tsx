@@ -1,10 +1,22 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { createContext, useContext, useOptimistic, type ReactNode } from "react";
 import { toast } from "sonner";
 import { DragSort } from "@/components/drag-sort";
 import { moveListItem } from "@/lib/actions/item-order";
 import { dropTargetIn } from "@/lib/manual-order";
+
+/**
+ * Takes an item off the page at once, while its delete runs. Call it inside
+ * the transition that awaits the delete: the item stays hidden until that
+ * transition ends, when the page's new items arrive without it. If the
+ * delete fails, the item comes back. Null outside a list's sections.
+ */
+const HideListItem = createContext<((itemId: string) => void) | null>(null);
+
+export function useHideListItem() {
+  return useContext(HideListItem);
+}
 
 /** The section for items with no category. Category ids are uuids, so this can't clash. */
 const OTHER = "other";
@@ -34,36 +46,43 @@ export function ListItemSections({
   sections: ItemSection[];
   save?: typeof moveListItem;
 }) {
+  const [hidden, hide] = useOptimistic(new Set<string>(), (ids, itemId: string) => new Set(ids).add(itemId));
   const byId = new Map(sections.map((section) => [section.categoryId ?? OTHER, section]));
-  const itemCount = sections.reduce((total, section) => total + section.items.length, 0);
+  const shown = sections.map((section) => ({
+    id: section.categoryId ?? OTHER,
+    items: hidden.size > 0 ? section.items.filter((item) => !hidden.has(item.id)) : section.items,
+  }));
+  const itemCount = shown.reduce((total, section) => total + section.items.length, 0);
 
   return (
-    <DragSort
-      sections={sections.map((section) => ({ id: section.categoryId ?? OTHER, items: section.items }))}
-      gridClassName="grid grid-cols-1 gap-3 md:grid-cols-2"
-      disabled={itemCount < 2}
-      renderSection={(section, cards) => {
-        const info = byId.get(section.id);
-        if (!info) return null;
-        return (
-          <div id={info.anchorId} className="scroll-mt-20">
-            {info.header}
-            {cards}
-          </div>
-        );
-      }}
-      onMove={async ({ id, from, to, layout }) => {
-        const result = await save(
-          registryId,
-          id,
-          dropTargetIn(layout[to], id),
-          from === to ? undefined : to === OTHER ? null : to,
-        );
-        if (result.error) {
-          toast.error(result.error);
-          return { error: result.error };
-        }
-      }}
-    />
+    <HideListItem.Provider value={hide}>
+      <DragSort
+        sections={shown}
+        gridClassName="grid grid-cols-1 gap-3 md:grid-cols-2"
+        disabled={itemCount < 2}
+        renderSection={(section, cards) => {
+          const info = byId.get(section.id);
+          if (!info) return null;
+          return (
+            <div id={info.anchorId} className="scroll-mt-20">
+              {info.header}
+              {cards}
+            </div>
+          );
+        }}
+        onMove={async ({ id, from, to, layout }) => {
+          const result = await save(
+            registryId,
+            id,
+            dropTargetIn(layout[to], id),
+            from === to ? undefined : to === OTHER ? null : to,
+          );
+          if (result.error) {
+            toast.error(result.error);
+            return { error: result.error };
+          }
+        }}
+      />
+    </HideListItem.Provider>
   );
 }

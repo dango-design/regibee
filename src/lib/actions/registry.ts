@@ -759,20 +759,17 @@ export async function updateRegistryItem(
  * it's on. Only an item on no other list is deleted.
  */
 export async function deleteRegistryItem(itemId: string, registryId: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
   if (!isUuid(itemId) || !isUuid(registryId)) return { error: "Item not found" };
-  const { user: manager, error: authError } = await requireManager(registryId);
+  // Both at once: the page waits for the delete, so every round trip shows.
+  // The lists are only used once the manager check passes.
+  const [{ user: manager, error: authError }, listsByItem] = await Promise.all([
+    requireManager(registryId),
+    listsForItems([itemId]),
+  ]);
+  if (!manager && authError === "Not authenticated") redirect("/login");
   if (authError || !manager) return { error: authError || "Not authorized" };
 
-  const lists = (await listsForItems([itemId])).get(itemId) ?? [];
+  const lists = listsByItem.get(itemId) ?? [];
   if (!lists.includes(registryId)) return { error: "Item not found" };
 
   // An item on no other list is deleted, and its gifts with it. Read them

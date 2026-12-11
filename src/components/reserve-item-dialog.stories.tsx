@@ -195,6 +195,25 @@ export const Returned: Story = {
   },
 };
 
+// A long item name stays inside the dialog: the title wraps and the item strip
+// cuts the name off with an ellipsis.
+export const ReturnedLongName: Story = {
+  args: {
+    item: {
+      ...soundMachine,
+      title: "Organic Peanut Butter Dark Chocolate Granola Clusters, Family Size Variety Pack",
+    },
+  },
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    const link = screen.getByRole("link", { name: /shop at amazon/i });
+    link.addEventListener("click", (e) => e.preventDefault(), { once: true });
+    await context.userEvent.click(link);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await screen.findByRole("heading", { name: /did you buy the organic/i });
+  },
+};
+
 // The guest bought it (either beforehand or right after returning from the store).
 export const AlreadyBought: Story = {
   parameters: {

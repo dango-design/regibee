@@ -44,7 +44,8 @@ const meta: Meta<typeof EditItemDialog> = {
 export default meta;
 type Story = StoryObj<typeof EditItemDialog>;
 
-// The details came from the link, so it sits on one line with Change link.
+// The details came from the link, so it sits on one line that opens the
+// store's page, with Change link in its "…" menu.
 // It's a registry link, so the line says so.
 export const RegistryLink: Story = { parameters: { chromatic: { disableSnapshot: false } } };
 
@@ -56,13 +57,14 @@ export const NoLink: Story = {
   },
 };
 
-// Change link opens the big box with the link selected, so pasting replaces
+// Change link, in the link's "…" menu, opens the big box with the link selected, so pasting replaces
 // it, and Keep the current link puts it back.
 export const ChangingTheLink: Story = {
   play: async () => {
     const body = within(document.body);
-    await userEvent.click(await body.findByRole("button", { name: "Change link" }));
-    await expect(body.getByLabelText("Product link")).toHaveFocus();
+    await userEvent.click(await body.findByRole("button", { name: "Link options" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Change link" }));
+    await waitFor(() => expect(body.getByLabelText("Product link")).toHaveFocus());
     await waitFor(() => expect(body.getByRole("button", { name: "Keep the current link" })).toBeVisible());
   },
 };
