@@ -1256,7 +1256,7 @@ export async function setGiftHold(registryId: string, hours: number): Promise<{ 
 }
 
 /**
- * "I keep this list for my child", and the older on and off choice for what's
+ * "I manage this list for someone else" (`for_child`), and the older on and off choice for what's
  * been reserved, which older app builds still send. Newer pages save the
  * level with setGiftVisibility (src/lib/actions/gift-visibility.ts). Only the
  * owner can change them, since they decide what the owner sees. Co-managers
