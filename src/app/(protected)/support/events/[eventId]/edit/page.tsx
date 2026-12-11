@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EventForm } from "@/components/event-form";
 import { SupportSubpage } from "@/components/support/support-subpage";
 import { loadEventFormForSupport } from "@/lib/events-page";
 import { recordSupportView, requireSupport } from "@/lib/support";
+
+export const metadata: Metadata = { title: "Edit event" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

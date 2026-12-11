@@ -6,7 +6,7 @@ import { PlanPicker } from "@/components/plan-picker";
 import { loadPlanPicker } from "@/lib/events-page";
 import { getSessionUser } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "Start something new | Regibee" };
+export const metadata: Metadata = { title: "Start something new" };
 
 /**
  * The one New button's page. A gift list on its own goes to the registry

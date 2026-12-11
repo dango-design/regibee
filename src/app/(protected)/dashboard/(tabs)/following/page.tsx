@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { FollowingFeed } from "@/components/following-feed";
 import { loadFollowingTab } from "@/lib/people-page";
 import { getSessionUser } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Friends" };
 
 export default async function FollowingPage() {
   const user = await getSessionUser();

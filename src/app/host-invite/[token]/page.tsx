@@ -10,7 +10,7 @@ import { getSessionUser } from "@/lib/viewer";
 import { readCoHostRole } from "@/lib/event-host-roles";
 import { AcceptHostInviteButton } from "./accept-host-invite-button";
 
-export const metadata: Metadata = { title: "Co-host an event | Regibee", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Co-host an event", robots: { index: false, follow: false } };
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (

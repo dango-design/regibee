@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 // The page is a client component, which can't set a title, so its layout does.
 export const metadata: Metadata = {
-  title: "Create your registry | Regibee",
+  title: "Create your registry",
   description: "Make a free account to start a registry, a wishlist, an invitation or a gift exchange.",
   alternates: { canonical: "/signup" },
 };

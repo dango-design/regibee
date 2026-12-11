@@ -7,7 +7,7 @@ import { DemoTodayProvider } from "./demo-today";
 // own title and index themselves. The rest of the demo would fill search
 // results with pages that only make sense after one of those.
 export const metadata: Metadata = {
-  title: "Demo | Regibee",
+  title: "Demo",
   robots: { index: false, follow: true },
 };
 

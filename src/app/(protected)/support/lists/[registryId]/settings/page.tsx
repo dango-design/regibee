@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RegistrySettingsView } from "@/components/registry-settings-view";
 import { SupportSubpage } from "@/components/support/support-subpage";
 import { loadListSettingsForSupport, recordSupportView, requireSupport } from "@/lib/support";
+
+export const metadata: Metadata = { title: "List settings" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

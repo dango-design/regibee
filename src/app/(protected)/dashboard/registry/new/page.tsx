@@ -5,7 +5,7 @@ import { LIST_OCCASIONS, type ListOccasion } from "@/lib/occasions";
 import type { RegistryType } from "@/lib/types";
 import { getSessionUser } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "New registry | Regibee" };
+export const metadata: Metadata = { title: "New registry" };
 
 export default async function NewRegistryPage({
   searchParams,

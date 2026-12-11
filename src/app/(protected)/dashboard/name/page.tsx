@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { NameStep } from "@/components/name-step";
 import { safeAppPath } from "@/lib/in-app";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getSessionUser } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Your name" };
 
 // Asks a new account for its name when Google or Apple didn't send one
 // (/auth/callback sends it here). Then goes on to `next`.

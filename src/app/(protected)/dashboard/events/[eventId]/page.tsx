@@ -2,9 +2,12 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { EventManageView } from "@/components/event-manage-view";
 import { loadEventPage } from "@/lib/events-page";
+import { hostedEventTitle } from "@/lib/page-titles-server";
 import { getViewer } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "Event | Regibee" };
+export async function generateMetadata({ params }: { params: Promise<{ eventId: string }> }): Promise<Metadata> {
+  return { title: (await hostedEventTitle((await params).eventId)) ?? "Event" };
+}
 
 export default async function ManageEventPage({
   params,
