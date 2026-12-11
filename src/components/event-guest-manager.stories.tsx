@@ -74,6 +74,7 @@ const meta: Meta<typeof EventGuestManager> = {
       addToFamily: fn(async () => ({ error: null, added: 1 })),
       leaveFamily: ok,
       updateFamily: ok,
+      moveGuest: ok,
       removeGuest: ok,
       copyGuests: fn(async () => ({ error: null, added: 3, alreadyListed: 1 })),
       inviteGroup: fn(async () => ({ error: null, added: 4, alreadyListed: 2 })),

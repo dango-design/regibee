@@ -1,6 +1,7 @@
 "use client";
 
 import { cleanHouseholdName, familyPositions, planCombine } from "@/lib/households";
+import { moveFamilyInOrder, orderGuests } from "@/lib/guest-order";
 import { useState, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -248,6 +249,14 @@ function guestActions(
                 ...(places.has(g.id) && { household_position: places.get(g.id) }),
               },
         );
+      });
+      return ok;
+    },
+    moveGuest: async (_eventId, guestId, target) => {
+      // The demo keeps its guests in the list's order.
+      setGuests((current) => {
+        const byId = new Map(current.map((g) => [g.id, g]));
+        return moveFamilyInOrder(orderGuests(current, null), guestId, target).map((id) => byId.get(id)!);
       });
       return ok;
     },

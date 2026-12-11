@@ -7,7 +7,7 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import type { ReactNode } from "react";
 import { AppState, Platform } from "react-native";
 
-import { isDemo } from "@/lib/demo";
+import { DEMO_USER_ID, isDemo } from "@/lib/demo";
 import { kvStorage } from "@/lib/kv-storage";
 
 export const queryClient = new QueryClient({
@@ -43,8 +43,12 @@ export function QueryProvider({ children }: { children: ReactNode }) {
         maxAge: 7 * 24 * 60 * 60 * 1000,
         // Bumped when what the cache holds changes shape, so an old copy is dropped.
         buster: "2",
-        // The demo lives only in memory.
-        dehydrateOptions: { shouldDehydrateQuery: (query) => !isDemo() && defaultShouldDehydrateQuery(query) },
+        // The demo lives only in memory. Its queries are kept under "demo" or
+        // the demo's user id, so they stay out even after someone signs in.
+        dehydrateOptions: {
+          shouldDehydrateQuery: (query) =>
+            !isDemo() && !query.queryKey.some((part) => part === "demo" || part === DEMO_USER_ID) && defaultShouldDehydrateQuery(query),
+        },
       }}
     >
       {children}
