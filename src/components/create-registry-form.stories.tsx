@@ -2,16 +2,15 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 import { CreateRegistryForm } from "./create-registry-form";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { typeInto } from "@/stories/type-into";
 
 // Sections open and close with a 200ms transition. Wait for it to end so the
 // snapshot shows the finished layout.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
 
-// Sets a text field's value. userEvent.type doesn't work on these fields: the
-// form focuses them in code when a section opens, and after that React never
-// sees the characters userEvent types (checked 2026-11-07). Real typing works.
-// fireEvent.input sets the value the way React expects.
-const fill = (field: HTMLElement, value: string) => fireEvent.input(field, { target: { value } });
+// Replaces a text field's value by typing, with typeInto, so it also works
+// when the preview frame doesn't have focus (see src/stories/type-into.ts).
+const fill = (field: HTMLElement, value: string) => typeInto(field, value, { replace: true });
 
 const region = (canvasElement: HTMLElement, name: RegExp) =>
   within(canvasElement).getByRole("region", { name });
@@ -131,7 +130,7 @@ export const AllStepsDone: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /^A baby/ }));
     const title = canvas.getByLabelText(/Registry name/);
     await waitFor(() => expect(title).toHaveFocus());
-    fill(title, "Remi & Max's Baby Registry");
+    await fill(title, "Remi & Max's Baby Registry");
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() => isOpen(canvasElement, /Who can open it/));
@@ -145,8 +144,15 @@ export const AllStepsDone: Story = {
     );
 
     await waitFor(() => isOpen(canvasElement, /Payments and sales tax/));
-    fill(canvas.getByLabelText(/Venmo/), "@remi-and-max");
-    fill(canvas.getByLabelText(/Zip code/), "94110");
+    await fill(canvas.getByLabelText(/Venmo/), "@remi-and-max");
+    // A full zip code moves focus to Create registry while React is still
+    // handling the input. If that blurs a field user-event typed in, its own
+    // change event on blur lands in the middle of React's work and React
+    // throws. So click the zip code first, which blurs Venmo safely, and set
+    // the whole zip code at once.
+    const zip = canvas.getByLabelText(/Zip code/);
+    await userEvent.click(zip);
+    fireEvent.input(zip, { target: { value: "94110" } });
 
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Create registry" })).toHaveFocus(),
