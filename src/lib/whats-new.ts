@@ -55,6 +55,12 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-11",
+    size: "small",
+    title: "Drag guests and families into your own order on the guest list",
+    app: false,
+  },
+  {
     date: "2026-12-10",
     size: "small",
     title: "Giving a gift while signed in starts with your name and email filled in",
