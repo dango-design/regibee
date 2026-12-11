@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useId, useOptimistic, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
-import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, ImagePlus, Images, Info, ListPlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, Gift, HandCoins, ImagePlus, Images, Info, ListPlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Clipboard, DotsHorizontal, Link01 } from "@untitledui/icons";
 import { Button as AriaButton, SubmenuTrigger } from "react-aria-components";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
 import {
   createCategory,
   deleteRegistryItem,
+  setBoughtItemChoice,
   toggleParentPurchased,
   updateRegistryItem,
 } from "@/lib/actions/registry";
@@ -48,6 +49,7 @@ import { readLinkMessages, storeNameForLink } from "@/components/add-item-dialog
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { SegmentedControl } from "@/components/segmented-control";
 import { ListSwatch } from "@/components/list-swatch";
 import type { PickableList } from "@/lib/list-look";
 
@@ -69,6 +71,10 @@ interface EditItemDialogProps {
     quantity_fulfilled: number;
     is_essential: boolean;
     is_parent_purchased: boolean;
+    /** For an item a manager bought: whether guests can cover it (src/lib/gifts.ts). Missing means they can. */
+    guests_can_cover?: boolean;
+    /** The older one-tap "Mark as gifted". Such an item has nothing left for guests, so the cover choice is hidden. */
+    marked_gifted?: boolean;
     is_open_to_used: boolean;
     minimum_condition: string | null;
     notes: string | null;
@@ -110,6 +116,11 @@ interface EditItemDialogProps {
    * by reading the link, which stories can't do, so stories pass them.
    */
   photosToOffer?: string[];
+  /**
+   * Opens "Mark as gifted" (MarkGiftedDialog) over this dialog. Leave unset
+   * when the item has nothing left to mark, and the menu leaves it out.
+   */
+  onMarkGifted?: () => void;
 }
 
 /** What reading a link replaced, so the owner can undo each change. */
@@ -244,6 +255,7 @@ export function EditItemDialog({
   otherListIds = [],
   ownerLists = [],
   photosToOffer = [],
+  onMarkGifted,
 }: EditItemDialogProps) {
   const isBaby = registryType === "baby";
   const copy = copyFor({ registryType, eventType });
@@ -271,6 +283,7 @@ export function EditItemDialog({
   const [openToUsed, setOpenToUsed] = useState(item.is_open_to_used);
   const [condition, setCondition] = useState(item.minimum_condition || "like-new");
   const [parentPurchased, setParentPurchased] = useState(item.is_parent_purchased);
+  const [guestsCanCover, setGuestsCanCover] = useState(item.guests_can_cover !== false);
   const [priceChecksOn, setPriceChecksOn] = useState(item.priceChecks === "on");
   const [guestInfoOpen, setGuestInfoOpen] = useState(false);
   const [title, setTitle] = useState(item.title);
@@ -673,6 +686,17 @@ export function EditItemDialog({
     if (parentPurchased !== item.is_parent_purchased) {
       await toggleParentPurchased(item.id, registryId, parentPurchased);
     }
+    // Unmarking resets the choice in the database, so it is saved only while
+    // the item stays bought.
+    if (parentPurchased && !item.marked_gifted && guestsCanCover !== (item.guests_can_cover !== false)) {
+      const choice = await setBoughtItemChoice(item.id, registryId, { guestsCanCover }).catch(() => ({
+        error: "Couldn't save whether guests can cover it. Try again.",
+      }));
+      if (choice?.error) {
+        setError(choice.error);
+        return;
+      }
+    }
     if (showPriceChecks && priceChecksOn !== (item.priceChecks === "on")) {
       const checks = await setPriceChecks(registryId, item.id, priceChecksOn).catch(() => ({
         error: "Couldn't save the price check setting. Try again.",
@@ -733,6 +757,7 @@ export function EditItemDialog({
     setOpenToUsed(item.is_open_to_used);
     setCondition(item.minimum_condition || "like-new");
     setParentPurchased(item.is_parent_purchased);
+    setGuestsCanCover(item.guests_can_cover !== false);
     setPriceChecksOn(item.priceChecks === "on");
     setGuestInfoOpen(false);
     setError("");
@@ -827,6 +852,7 @@ export function EditItemDialog({
   /** Runs a choice from the More actions menu or one of its two lists. */
   const chooseMenuAction = (key: string) => {
     if (key === "remove") return askToDelete();
+    if (key === "gifted") return onMarkGifted?.();
     const [action, listId] = key.split(":");
     const list = listsToOffer.find((l) => l.id === listId);
     if (!list) return;
@@ -1303,6 +1329,28 @@ export function EditItemDialog({
                     {copy.selfPurchasedToggle}
                   </ToggleChip>
                 </div>
+                {/* What guests can do with an item the owner bought. It only
+                    matters once the item is bought, so it shows then, tucked
+                    under the chips. */}
+                {parentPurchased && !item.marked_gifted && (
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-secondary py-1.5 pr-1.5 pl-3">
+                    <span className="flex items-center gap-2 text-sm text-secondary">
+                      <HandCoins className="size-4 shrink-0 text-fg-quaternary" aria-hidden="true" />
+                      Guests can cover the cost
+                    </span>
+                    <SegmentedControl
+                      label="Guests can cover the cost"
+                      hideLabel
+                      options={[
+                        { value: "yes", label: "Yes" },
+                        { value: "no", label: "No" },
+                      ]}
+                      value={guestsCanCover ? "yes" : "no"}
+                      onChange={(value) => setGuestsCanCover(value === "yes")}
+                      className="w-28 sm:w-32"
+                    />
+                  </div>
+                )}
                 {parentPurchased && askForZip && !zipCode && (
                   <TaxZipPrompt registryId={registryId} price={price} onSaved={handleZipSaved} />
                 )}
@@ -1363,6 +1411,7 @@ export function EditItemDialog({
               </AriaButton>
               <Dropdown.Popover placement="top start" className="w-60">
                 <Dropdown.Menu aria-label="More actions" selectionMode="none" onAction={(key) => chooseMenuAction(String(key))}>
+                  {onMarkGifted && <Dropdown.Item id="gifted" icon={Gift} label="Mark as gifted" />}
                   {/* Both open a list of the owner's lists the item isn't on.
                       With none, only removing is left. */}
                   {listsToOffer.length > 0 && (

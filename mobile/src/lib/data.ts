@@ -342,28 +342,52 @@ export function useUpdateItem() {
     ({ item }) => item.registry_id,
     async ({ item, input }) => {
       const values = cleanInput(input);
+      const cover = coverChange(item, input);
       if (isDemo()) {
         const boughtChanged = input.is_parent_purchased !== item.is_parent_purchased;
         demo.updateItem(item.id, {
           ...values,
           is_parent_purchased: input.is_parent_purchased,
           quantity_fulfilled: boughtChanged ? (input.is_parent_purchased ? values.quantity_needed : 0) : item.quantity_fulfilled,
+          ...boughtPatch(input),
         });
         return;
       }
-      // The website's edit dialog saves the details, then the bought box if it changed.
+      // The website's edit dialog saves the details, then the bought box if it
+      // changed, then whether guests can cover it.
       await act("registry.updateRegistryItem", item.id, item.registry_id, itemForm(values));
       if (input.is_parent_purchased !== item.is_parent_purchased) {
         await act("registry.toggleParentPurchased", item.id, item.registry_id, input.is_parent_purchased);
+      }
+      if (cover !== null) {
+        await act("registry.setBoughtItemChoice", item.id, item.registry_id, { guestsCanCover: cover });
       }
     },
     (detail, { item, input }) => ({
       ...detail,
       items: detail.items.map((i) =>
-        i.id === item.id ? { ...i, ...cleanInput(input), is_parent_purchased: input.is_parent_purchased } : i
+        i.id === item.id
+          ? { ...i, ...cleanInput(input), is_parent_purchased: input.is_parent_purchased, ...boughtPatch(input) }
+          : i
       ),
     })
   );
+}
+
+/**
+ * The new "guests can cover it" choice an edit saves, or null to leave it.
+ * It only applies while the item stays bought: unmarking resets it, as the
+ * database does.
+ */
+function coverChange(item: Item, input: ItemInput): boolean | null {
+  if (!input.is_parent_purchased || input.guests_can_cover === undefined || item.marked_gifted) return null;
+  return input.guests_can_cover === (item.guests_can_cover !== false) ? null : input.guests_can_cover;
+}
+
+/** The bought choices as the list shows them after an edit. Unmarking puts them back. */
+function boughtPatch(input: ItemInput): Partial<Item> {
+  if (!input.is_parent_purchased) return { guests_can_cover: true, marked_gifted: false };
+  return input.guests_can_cover === undefined ? {} : { guests_can_cover: input.guests_can_cover };
 }
 
 async function setBoughtMyself(item: Item, bought: boolean) {
