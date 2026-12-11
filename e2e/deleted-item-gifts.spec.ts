@@ -113,9 +113,9 @@ test("an owner removes an item a guest reserved, and the guest's gift goes with 
   await expect(confirm).toBeHidden();
   await expect(page.getByRole("heading", { name: item.title })).toHaveCount(0);
 
-  // The item and Glinda's name, email and message are gone.
-  const { data: itemRow } = await db.from("registry_items").select("id").eq("id", item.id).maybeSingle();
-  expect(itemRow).toBeNull();
+  // The item and Glinda's name, email and message are gone. The card goes at
+  // once, while the delete is still running.
+  await expect.poll(async () => (await db.from("registry_items").select("id").eq("id", item.id).maybeSingle()).data).toBeNull();
   expect(await giftRow(gift!.id)).toBeNull();
 
   // Glinda hears her reservation went with it, with a link back to the list.
