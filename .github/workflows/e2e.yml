@@ -152,6 +152,11 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-24.04-${{ steps.playwright.outputs.version }}
+      # GitHub's runner image lists Microsoft's package server, which Chromium
+      # doesn't need. When that server refuses the runner, as it did on
+      # 2026-12-11, apt fails and so does installing Chromium's packages.
+      - name: Leave out a package server Chromium doesn't need
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
       - name: Install Chromium for Playwright
         if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium

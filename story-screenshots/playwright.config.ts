@@ -26,11 +26,12 @@ export default defineConfig({
   timeout: 60_000,
   // A test.only left in by mistake would skip every other story.
   forbidOnly: onCI,
-  // On GitHub a story that differs gets two more tries, each in a fresh page.
-  // Some play functions end a moment before the page settles, and the picture
-  // then depends on timing. A real change differs on every try. A story that
-  // passes on a later try is reported as flaky, and collect.mjs lists it.
-  retries: onCI ? 2 : 0,
+  // On GitHub a story that differs gets one more try, in a fresh page. A
+  // real change differs on both, so each extra try only makes a failing run
+  // slower. A story that passes on the second try is reported as flaky, and
+  // collect.mjs lists it. Since stories settle before they are pictured and
+  // pictures are compared by eye (PRs 603 and 604), one retry is enough.
+  retries: onCI ? 1 : 0,
   // A missing baseline fails its test, and Playwright saves the new picture in
   // the test's results. Nothing is written to story-screenshots/baselines during a run:
   // npm run screenshots:accept does that.
