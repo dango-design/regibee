@@ -48,6 +48,8 @@ import { readLinkMessages, storeNameForLink } from "@/components/add-item-dialog
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { useHideListItem } from "@/components/list-item-sections";
+import { toast } from "sonner";
 import { ListSwatch } from "@/components/list-swatch";
 import type { PickableList } from "@/lib/list-look";
 
@@ -253,6 +255,7 @@ export function EditItemDialog({
   // until the action ends, so "Saving..." would never appear.
   const [loading, setLoading] = useOptimistic(false);
   const [deleting, setDeleting] = useState(false);
+  const hideListItem = useHideListItem();
   // Removing the item asks first, in a dialog over this one. It shows the
   // error if the remove fails.
   const [askingDelete, setAskingDelete] = useState(false);
@@ -805,13 +808,18 @@ export function EditItemDialog({
     setAskingDelete(true);
   };
 
-  // Both dialogs stay open until the list behind them shows the change.
+  // On a list's page, the item leaves the list at once, and both dialogs with
+  // it, while the delete runs. A failed delete puts it back and says why.
+  // Elsewhere, both dialogs stay open until the list behind them shows the
+  // change.
   const handleDelete = () => {
     setDeleteError("");
     setDeleting(true);
     startTransition(async () => {
+      hideListItem?.(item.id);
       const result = await deleteRegistryItem(item.id, registryId);
       if (result?.error) {
+        if (hideListItem) toast.error(result.error);
         setDeleteError(result.error);
         setDeleting(false);
         return;

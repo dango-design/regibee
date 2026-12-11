@@ -100,6 +100,8 @@ test("deleting an item with a marked gift emails nobody", async ({ page }) => {
   const confirm = page.getByRole("dialog", { name: `Delete "${item.title}"?` });
   await confirm.getByRole("button", { name: "Delete item" }).click();
   await expect(page.getByRole("heading", { name: item.title })).toHaveCount(0);
+  // The card goes at once, while the delete is still running.
+  await expect.poll(async () => (await db.from("registry_items").select("id").eq("id", item.id).maybeSingle()).data).toBeNull();
 
   // A guest's gift gets a "taken off" email after a delete. June's doesn't:
   // she never gave Regibee her address. The email would go out right after
