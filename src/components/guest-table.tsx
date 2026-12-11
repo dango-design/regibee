@@ -59,7 +59,7 @@ function shortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/** Every step so far with its date, for the Email cell's tooltip. */
+/** Every step so far with its date, for the RSVP cell's tooltip. */
 function progressTitle(guest: EventGuest): string | undefined {
   const steps = guestTimeline(guest).map((step) => `${step.label} ${shortDate(step.at)}`);
   if (guest.first_opened_at && guest.last_opened_at && shortDate(guest.last_opened_at) !== shortDate(guest.first_opened_at)) {
@@ -507,7 +507,7 @@ export function GuestTable({
           >
             {selecting && <td className="w-10 max-md:hidden" />}
             <td
-              colSpan={answers ? 4 : sends.length + 3}
+              colSpan={answers ? 3 : sends.length + 3}
               className="px-3 align-middle md:relative md:h-px md:py-0 max-md:w-full max-md:p-0"
             >
               <DragGrip drag={unitDrag} />
@@ -645,22 +645,28 @@ export function GuestTable({
               </td>
               {answers ? (
                 <>
-                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)}>
-                    <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
-                      {RSVP_LABELS[guest.rsvp_status]}
-                    </span>
+                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)} title={progressTitle(guest)}>
+                    {/* The answer, then how far a guest who hasn't replied got, or a bounce. */}
+                    <div className="flex items-center gap-x-3 gap-y-1 md:flex-col md:items-start">
+                      <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
+                        {RSVP_LABELS[guest.rsvp_status]}
+                      </span>
+                      {progress && (
+                        <span
+                          className={cx(
+                            "inline-flex items-center gap-1.5 text-xs",
+                            progress.tone === "error" ? "font-medium text-error-primary" : "text-secondary",
+                          )}
+                        >
+                          <Dot className={TONE_DOTS[progress.tone]} />
+                          {progress.label}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label="Last sent">
                     <span className={cx(sent.none ? "text-tertiary" : "text-primary")}>{sent.label}</span>
                     {sent.at && <span className="text-tertiary md:block md:text-xs"> {shortDate(sent.at)}</span>}
-                  </td>
-                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)} title={progressTitle(guest)}>
-                    {progress && (
-                      <span className={cx("inline-flex items-center gap-1.5", progress.tone === "error" ? "font-medium text-error-primary" : "text-secondary")}>
-                        <Dot className={TONE_DOTS[progress.tone]} />
-                        {progress.label}
-                      </span>
-                    )}
                   </td>
                   {answerColumns.map((q) => {
                     const value = inFamilyTree && familyFacts?.answers[q.id] ? undefined : lines.find((line) => line.label === q.label)?.value;
@@ -809,7 +815,6 @@ export function GuestTable({
                 <>
                   <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
                   <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} />
-                  <SortHeading label="Email" sortKey="email" sort={sort} onSort={onSort} />
                   {answerColumns.map((q) => (
                     <PlainHeading key={q.id} className="max-w-48">
                       <span className="line-clamp-2">{q.label}</span>
