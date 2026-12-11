@@ -151,6 +151,12 @@ export interface SortGuestsOptions<G extends TableGuest = TableGuest> {
   groupFamilies?: boolean;
   /** Every guest on the event, for naming each family when a filter hides some members. */
   everyone?: readonly G[];
+  /**
+   * The guests come in an order the host set by hand. With no sort and
+   * families not grouped, the list keeps that order instead of pulling each
+   * family's people together.
+   */
+  manualOrder?: boolean;
 }
 
 function sortValue(guest: TableGuest, key: SortKey): number | string {
@@ -194,8 +200,10 @@ function familySortValue<G extends TableGuest>(members: readonly G[], key: SortK
 /**
  * The guests in the order a column asks for. Ties keep the order they came
  * in. With `groupFamilies`, families stay together in their own member order
- * and sort as one unit. Without a sort, `groupFamilies` keeps families together
- * and flat mode leaves the list as it came.
+ * and sort as one unit. Without a sort, a family's people sit next to each
+ * other whether or not families are grouped: turning grouping off only drops
+ * the family header. Once the host has dragged guests into an order of their
+ * own (`manualOrder`), the flat list keeps that order as it came.
  */
 export function sortGuests<G extends TableGuest>(
   guests: readonly G[],
@@ -203,7 +211,7 @@ export function sortGuests<G extends TableGuest>(
   options?: SortGuestsOptions<G>,
 ): G[] {
   const groupFamilies = options?.groupFamilies ?? false;
-  if (!sort) return groupFamilies ? familiesTogether(guests) : [...guests];
+  if (!sort) return groupFamilies || !options?.manualOrder ? familiesTogether(guests) : [...guests];
   const sign = sort.dir === "asc" ? 1 : -1;
   if (groupFamilies) {
     const all = options?.everyone ?? guests;

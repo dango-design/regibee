@@ -46,7 +46,7 @@ export async function generateMetadata({
   if (!registry || (await listHiddenFromViewer(registry))) return { title: "Registry Not Found" };
 
   const base: Metadata = {
-    title: `${registry.title} | Regibee`,
+    title: registry.title,
     description: registry.description || `View and shop ${registry.title}`,
     ...(!registry.is_public && { robots: { index: false, follow: false } }),
   };
@@ -269,6 +269,7 @@ export default async function PublicRegistryPage({
                 parentName={parentName}
                 paymentMethods={page.paymentMethods ?? undefined}
                 shippingAddress={page.shippingAddress ?? undefined}
+                hasShippingAddress={page.hasShippingAddress}
                 giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
                 myGifts={page.myGifts}
                 myItemGifts={page.myItemGifts}

@@ -124,15 +124,16 @@ test("grouped alphabetical sorting treats each family as one unit and ignores a 
     guest({ id: "c-aaron", name: "Aaron Chen", household_id: "fam-c", household_position: 1 }),
   ];
 
-  // Unsorted: grouped brings families together in family order; flat keeps raw list order.
+  // Unsorted: families sit together in family order, grouped or not.
+  const together = ["Zoe Smith", "Maria Garcia", "Luis Garcia", "Alex Garcia", "Bob Adams", "Zoe Chen", "Aaron Chen"];
+  assert.deepEqual(sortGuests(list, null, { groupFamilies: true }).map((g) => g.name), together);
+  assert.deepEqual(sortGuests(list, null, { groupFamilies: false }).map((g) => g.name), together);
+  // An order the host set by hand stays as it is once families aren't grouped.
   assert.deepEqual(
-    sortGuests(list, null, { groupFamilies: true }).map((g) => g.name),
-    ["Zoe Smith", "Maria Garcia", "Luis Garcia", "Alex Garcia", "Bob Adams", "Zoe Chen", "Aaron Chen"],
-  );
-  assert.deepEqual(
-    sortGuests(list, null, { groupFamilies: false }).map((g) => g.name),
+    sortGuests(list, null, { groupFamilies: false, manualOrder: true }).map((g) => g.name),
     list.map((g) => g.name),
   );
+  assert.deepEqual(sortGuests(list, null, { groupFamilies: true, manualOrder: true }).map((g) => g.name), together);
 
   // Grouped A-Z: "Bob Adams", "The Garcias" (under G, members kept in household_position order), "Zoe & Aaron" (under Z), "Zoe Smith".
   assert.deepEqual(

@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccountSettings } from "@/components/account-settings";
 import { loadAccountPage } from "@/lib/people-page";
 import { getSessionUser } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
   const user = await getSessionUser();

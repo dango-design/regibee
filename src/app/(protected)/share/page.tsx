@@ -7,7 +7,7 @@ import { findSharedLink } from "@/lib/shared-link";
 import { SharePicker, type ShareRegistry } from "@/components/share-picker";
 
 export const metadata: Metadata = {
-  title: "Add to Regibee",
+  title: { absolute: "Add to Regibee" },
 };
 
 type SearchParams = Record<string, string | string[] | undefined>;

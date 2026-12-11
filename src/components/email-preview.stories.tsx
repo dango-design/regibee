@@ -67,7 +67,7 @@ const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c
 export const BuyerItemReserved: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
     { to: "components-reserveitemdialog--confirm", via: "I bought it", kind: "email" },
-    { to: "components-reserveitemdialog--release", via: "I'm not getting it", kind: "email" },
+    { to: "components-reserveitemdialog--release", via: "Cancel reservation", kind: "email" },
     { to: "email-templates--buyer-item-reservation-reminder", via: "The hold is two thirds over", kind: "later" },
   ) },
   args: {
@@ -116,7 +116,7 @@ export const BuyerItemReservedOnStoreRegistry: Story = {
 export const BuyerItemReservationReminder: Story = {
   parameters: leadsTo(
     { to: "components-reserveitemdialog--confirm", via: "I bought it", kind: "email" },
-    { to: "components-reserveitemdialog--release", via: "I'm not getting it", kind: "email" },
+    { to: "components-reserveitemdialog--release", via: "Cancel reservation", kind: "email" },
     { to: "email-templates--buyer-item-reservation-ended", via: "The hold runs out", kind: "later" },
   ),
   args: {

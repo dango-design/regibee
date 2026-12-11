@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SupportListView } from "@/components/support/support-list";
 import { loadListPageForSupport } from "@/lib/list-page";
 import { loadListFactsForSupport, recordSupportView, requireSupport } from "@/lib/support";
+
+export const metadata: Metadata = { title: "List" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

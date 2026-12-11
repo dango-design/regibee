@@ -1,11 +1,14 @@
 // Giving an item on someone else's list, as a sheet: the website's gift
 // dialog (src/components/reserve-item-dialog.tsx), with its steps and words.
 //
-// The guest fills in their details and presses Reserve and buy. That holds
-// the item for as long as the list chose and shows the address to ship it to. The store
-// opens in the in-app browser, and when the guest closes it the sheet asks
-// whether they bought it. On the owners' own store registry, the store has
-// their address, so Reserve and buy opens the store straight away.
+// Shop-first flow:
+// 1. Tapping "Gift this" shows the item and shipping details with a direct
+//    "Shop at <store>" button — no form or reservation required to browse/buy.
+// 2. Closing the in-app browser asks whether the guest bought it. "Yes, I
+//    bought it" collects their name/email once and marks the gift bought.
+// 3. Guests buying later, buying in person, or needing the owner's private
+//    shipping address first can optionally reserve the item for the list's
+//    hold length, then confirm or cancel cleanly.
 
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
@@ -30,7 +33,17 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 import { midSentence } from "@shared/registry-copy";
 
-export type GiftStep = "reserve" | "already" | "buy" | "confirm" | "notyet" | "done" | "release" | "details";
+export type GiftStep =
+  | "shop"
+  | "returned"
+  | "reserve"
+  | "already"
+  | "buy"
+  | "confirm"
+  | "notyet"
+  | "done"
+  | "release"
+  | "details";
 
 /** The store names the sheet uses for one item. */
 export interface ItemShop {
@@ -79,7 +92,9 @@ export function GiftSheet({
   const [address, setAddress] = useState(page.shippingAddress ?? undefined);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  // Where "Keep it" goes back to from the release step.
+  // Where "Back" goes from the reserve / already-bought form.
+  const [formBackTo, setFormBackTo] = useState<"shop" | "returned">("shop");
+  // Where "Keep reservation" / "Keep it" goes back to from the cancel step.
   const [releaseFrom, setReleaseFrom] = useState<GiftStep | null>(null);
 
   const parentName = page.parentName;
@@ -87,7 +102,8 @@ export function GiftSheet({
   const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
   const remaining = item.quantity_needed - item.quantity_fulfilled;
   const { shopName, registryStoreName } = shop;
-  const oneTap = Boolean(item.external_url && registryStoreName);
+  const holdTime = holdLength(page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS);
+  const listHasAddress = Boolean(address) || Boolean(page.hasShippingAddress);
   const until = gift?.reservedUntil ? formatReservedUntil(gift.reservedUntil) : null;
   const busy = reserve.isPending || confirm.isPending || release.isPending;
 
@@ -95,18 +111,23 @@ export function GiftSheet({
     setError("");
     setStep(next);
   };
+  const goToForm = (target: "reserve" | "already", backTo: "shop" | "returned") => {
+    setError("");
+    setFormBackTo(backTo);
+    setStep(target);
+  };
   const goToRelease = () => {
     setError("");
     setReleaseFrom(step);
     setStep("release");
   };
 
-  /** Opens the store in the in-app browser. Closing it brings the guest back to "Did you buy it?". */
-  const openStore = async (copyAddress: boolean) => {
+  /** Opens the store in the in-app browser. Closing it asks whether they bought it. */
+  const openStore = async (copyAddress: boolean, returnTo: "returned" | "confirm") => {
     if (!item.external_url) return;
     if (copyAddress && address) await Clipboard.setStringAsync(address).catch(() => {});
     await WebBrowser.openBrowserAsync(item.external_url).catch(() => {});
-    setStep("confirm");
+    setStep(returnTo);
   };
 
   const submit = () => {
@@ -133,7 +154,6 @@ export function GiftSheet({
           setGift({ purchaseId: result.purchaseId, status: result.status, reservedUntil: result.reservedUntil, quantity });
           if (result.shippingAddress) setAddress(result.shippingAddress);
           if (result.status === "purchased") setStep("done");
-          else if (oneTap) void openStore(false);
           else setStep("buy");
         },
         onError: (e) => {
@@ -185,41 +205,177 @@ export function GiftSheet({
       {error}
     </Text>
   ) : null;
+
   const shipTo = (copyable: boolean) =>
     address ? (
       <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surfaceAlt, padding: spacing.lg, gap: 4 }}>
-        <Text variant="caption" tone="tertiary">
-          Ship to
-        </Text>
-        <Text variant="subhead" selectable>
-          {address}
-        </Text>
-        {copyable ? (
-          <Pressable accessibilityRole="button" onPress={copyAddress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-            <Icon name={copied ? "check" : "copy"} size={14} color={theme.tint} />
-            <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
-              {copied ? "Copied!" : "Copy address"}
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.sm }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text variant="caption" tone="tertiary">
+              Ship to
             </Text>
-          </Pressable>
-        ) : null}
+            <Text variant="subhead" selectable>
+              {address}
+            </Text>
+          </View>
+          {copyable ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={copyAddress}
+              hitSlop={8}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: radius.sm,
+                borderWidth: 1,
+                borderColor: theme.border,
+                backgroundColor: theme.surface,
+              }}
+            >
+              <Icon name={copied ? "check" : "copy"} size={14} color={theme.tint} />
+              <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+                {copied ? "Copied!" : "Copy"}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     ) : null;
+
+  const renderShippingBlock = (allowReserveToView: boolean) => {
+    if (registryStoreName) {
+      return (
+        <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surfaceAlt, padding: spacing.md }}>
+          <Text variant="footnote" tone="secondary">
+            On {midSentence(parentName)}&apos;s {registryStoreName} registry — {registryStoreName} already has their address.
+          </Text>
+        </View>
+      );
+    }
+    if (address) return shipTo(true);
+    if (allowReserveToView && listHasAddress) {
+      return (
+        <View
+          style={{
+            borderRadius: radius.md,
+            borderWidth: 1,
+            borderColor: theme.border,
+            backgroundColor: theme.surfaceAlt,
+            padding: spacing.md,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: spacing.sm,
+          }}
+        >
+          <Text variant="footnote" tone="secondary" style={{ flex: 1, minWidth: 180 }}>
+            Need where to ship it? Reserve this gift to view {midSentence(parentName)}&apos;s address.
+          </Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => goToForm("reserve", "shop")}>
+            <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+              View address
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return (
+      <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surfaceAlt, padding: spacing.md }}>
+        <Text variant="footnote" tone="secondary">
+          {prefill?.secretGiver
+            ? "No shipping address on file. Bring it to the gift exchange, or ask the host."
+            : `No shipping address on file. Ship it to yourself to bring in person, or ask ${midSentence(parentName)} where to send it.`}
+        </Text>
+      </View>
+    );
+  };
 
   let title = "";
   let content: ReactNode = null;
 
-  if (step === "reserve" || step === "already") {
-    title = step === "reserve" ? `Gift the ${item.title}` : `Tell ${midSentence(parentName)} you bought it`;
+  if (step === "shop") {
+    const copyAndGo = !registryStoreName && Boolean(address) && Boolean(item.external_url);
+    title = `Gift the ${item.title}`;
+    content = (
+      <>
+        <Text variant="callout" tone="secondary">
+          {item.external_url
+            ? `Buy it at the store, then come back to let ${midSentence(parentName)} know.`
+            : `Buy it anywhere you like, then let ${midSentence(parentName)} know it's from ${fromWhom}.`}
+        </Text>
+        <ItemPanel item={item} shop={shop} showShop />
+        {renderShippingBlock(true)}
+        {item.external_url ? (
+          <>
+            <View style={{ gap: spacing.sm }}>
+              <Button
+                title={copyAndGo ? `Copy address & shop at ${shopName}` : `Shop at ${shopName}`}
+                icon="external"
+                onPress={() => void openStore(copyAndGo, "returned")}
+              />
+              <Button title="I already bought this" variant="secondary" onPress={() => goToForm("already", "shop")} />
+            </View>
+            <View
+              style={{
+                borderTopWidth: 1,
+                borderTopColor: theme.border,
+                paddingTop: spacing.md,
+                flexDirection: "row",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: spacing.sm,
+              }}
+            >
+              <Text variant="footnote" tone="tertiary">
+                Buying later or in person?
+              </Text>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => goToForm("reserve", "shop")}>
+                <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+                  Reserve for {holdTime}
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <View style={{ gap: spacing.sm }}>
+            <Button title="I bought this" onPress={() => goToForm("already", "shop")} />
+            <Button title={`Reserve for ${holdTime}`} variant="secondary" onPress={() => goToForm("reserve", "shop")} />
+          </View>
+        )}
+      </>
+    );
+  } else if (step === "returned") {
+    title = `Did you buy the ${item.title}?`;
+    content = (
+      <>
+        <Text variant="callout" tone="secondary">
+          Let {midSentence(parentName)} know so nobody else buys a duplicate.
+        </Text>
+        <CompactItemStrip item={item} shop={shop} />
+        <View style={{ gap: spacing.sm }}>
+          <Button title="Yes, I bought it" onPress={() => goToForm("already", "returned")} />
+          <Button title={`Not yet — reserve for ${holdTime}`} variant="secondary" onPress={() => goToForm("reserve", "returned")} />
+          <Button title="No, just browsing" variant="ghost" size="medium" onPress={onClose} />
+        </View>
+      </>
+    );
+  } else if (step === "reserve" || step === "already") {
+    title = step === "reserve" ? `Reserve the ${item.title}` : `Tell ${midSentence(parentName)} you bought it`;
     content = (
       <>
         <Text variant="callout" tone="secondary">
           {step === "reserve"
-            ? registryStoreName
-              ? `It's on ${midSentence(parentName)}'s ${registryStoreName} registry, so the store has their address.`
-              : "Reserve it so nobody else buys it."
+            ? !registryStoreName && !address && listHasAddress
+              ? `We'll hold it for you for ${holdTime} and show you ${midSentence(parentName)}'s shipping address.`
+              : `We'll hold it for you for ${holdTime} so nobody else buys it.`
             : `They'll see it's from ${fromWhom}.`}
         </Text>
-        <ItemPanel item={item} shop={shop} showShop={step === "reserve"} />
+        <CompactItemStrip item={item} shop={shop} />
         <Field label="Your Name" value={name} onChangeText={setName} placeholder="Alex Kim" autoComplete="name" textContentType="name" returnKeyType="next" />
         <Field
           label="Your Email"
@@ -247,83 +403,64 @@ export function GiftSheet({
         ) : null}
         <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline />
         {errorLine}
-        <View style={{ gap: spacing.sm }}>
-          <Button
-            title={
-              step === "already"
-                ? "Mark as bought"
-                : oneTap
-                  ? `Reserve and buy at ${registryStoreName}`
-                  : "Reserve and buy"
-            }
-            icon={step === "reserve" && oneTap ? "external" : undefined}
-            loading={reserve.isPending}
-            onPress={submit}
-          />
-          {step === "reserve" ? (
-            <Text variant="footnote" tone="tertiary" style={{ textAlign: "center" }}>
-              {oneTap
-                ? `${shopName} opens in the browser. Come back here after checkout.`
-                : `We'll hold it for you for ${holdLength(page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS)}.`}
-            </Text>
-          ) : null}
-        </View>
         <Button
-          title={step === "reserve" ? "Already bought it?" : "Back"}
-          variant="ghost"
-          size="medium"
-          onPress={() => go(step === "reserve" ? "already" : "reserve")}
+          title={step === "already" ? "Mark as bought" : `Reserve for ${holdTime}`}
+          loading={reserve.isPending}
+          onPress={submit}
         />
+        <Button title="Back" variant="ghost" size="medium" onPress={() => go(formBackTo)} />
       </>
     );
   } else if (step === "buy") {
     const copyAndGo = !registryStoreName && Boolean(address) && Boolean(item.external_url);
-    title = registryStoreName || !address ? (shopName ? `Buy it at ${shopName}` : "Buy it") : `Ship it to ${midSentence(parentName)}`;
+    title = "Complete your gift";
     content = (
       <>
         {until ? (
-          // The reservation is saved by now, which a guest may not have
-          // expected, so the way to cancel it sits next to the notice.
-          <View style={{ flexDirection: "row", gap: spacing.sm, borderRadius: radius.md, padding: spacing.md, backgroundColor: theme.successSoft, alignItems: "flex-start" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Icon name="check" size={16} color={theme.success} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="subhead" style={{ color: theme.success, fontWeight: "600" }}>
-                Reserved for you until {until}
-              </Text>
-              <Pressable accessibilityRole="button" onPress={goToRelease} hitSlop={8}>
-                <Text variant="footnote" tone="secondary" style={{ textDecorationLine: "underline" }}>
-                  Cancel reservation
-                </Text>
-              </Pressable>
-            </View>
+            <Text variant="subhead" style={{ color: theme.success, fontWeight: "600" }}>
+              Reserved for you until {until}
+            </Text>
           </View>
         ) : null}
-        {registryStoreName ? (
-          <Text variant="callout" tone="secondary">
-            It&apos;s on their registry, so {registryStoreName} has their address.
-          </Text>
-        ) : !address ? (
-          <Text variant="callout" tone="secondary">
-            {prefill?.secretGiver
-              ? "No shipping address yet. Bring it to the gift exchange, or ask the host."
-              : `No shipping address yet. Ask ${midSentence(parentName)} where to send it.`}
-          </Text>
-        ) : null}
-        {!registryStoreName ? shipTo(!copyAndGo) : null}
-        {item.external_url ? (
-          <Button
-            title={copyAndGo ? `Copy address and open ${shopName}` : `Buy at ${shopName}`}
-            icon="external"
-            onPress={() => void openStore(copyAndGo)}
-          />
-        ) : (
-          <Button title="I bought it" onPress={() => go("confirm")} />
-        )}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center" }}>
-          {item.external_url ? <Button title="I already bought it" variant="ghost" size="medium" onPress={() => go("confirm")} /> : null}
-          <Button title="Finish later" variant="ghost" size="medium" onPress={onClose} />
+        <CompactItemStrip item={item} shop={shop} />
+        {renderShippingBlock(false)}
+        <View style={{ gap: spacing.sm }}>
+          {item.external_url ? (
+            <>
+              <Button
+                title={copyAndGo ? `Copy address & shop at ${shopName}` : `Shop at ${shopName}`}
+                icon="external"
+                onPress={() => void openStore(copyAndGo, "confirm")}
+              />
+              <Button title="I bought it" variant="secondary" onPress={() => go("confirm")} />
+            </>
+          ) : (
+            <Button title="I bought it" onPress={() => go("confirm")} />
+          )}
         </View>
-        {!until ? <Button title="Cancel reservation" variant="ghost" size="small" onPress={goToRelease} /> : null}
+        <View
+          style={{
+            borderTopWidth: 1,
+            borderTopColor: theme.border,
+            paddingTop: spacing.md,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: spacing.sm,
+          }}
+        >
+          <Text variant="caption" tone="tertiary">
+            We emailed you a link to finish later.
+          </Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={goToRelease}>
+            <Text variant="footnote" tone="danger" style={{ fontWeight: "600" }}>
+              Cancel reservation
+            </Text>
+          </Pressable>
+        </View>
       </>
     );
   } else if (step === "confirm") {
@@ -333,14 +470,15 @@ export function GiftSheet({
         <Text variant="callout" tone="secondary">
           {parentName} will see it&apos;s from {fromWhom}.
         </Text>
+        <CompactItemStrip item={item} shop={shop} />
         {errorLine}
         <Button title="Yes, I bought it" loading={confirm.isPending} onPress={markBought} />
-        <Button title="Not yet" variant="secondary" disabled={busy} onPress={() => go("notyet")} />
-        <Button title="I'm not getting it" variant="ghost" size="medium" disabled={busy} onPress={goToRelease} />
+        <Button title="Not yet — keep reservation" variant="secondary" disabled={busy} onPress={() => go("notyet")} />
+        <Button title="Cancel reservation" variant="ghost" size="medium" disabled={busy} onPress={goToRelease} />
       </>
     );
   } else if (step === "notyet") {
-    title = "It's still yours";
+    title = "Still reserved for you";
     content = (
       <>
         <View style={{ alignItems: "center" }}>
@@ -350,10 +488,10 @@ export function GiftSheet({
         </View>
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
           We&apos;ll hold the {item.title}
-          {until ? ` until ${until}` : ""} and email you the day before.
+          {until ? ` until ${until}` : ""} and email you a reminder before it ends.
         </Text>
         <Button title="Done" onPress={onClose} />
-        <Button title="Release it instead" variant="ghost" size="medium" onPress={goToRelease} />
+        <Button title="Cancel reservation" variant="ghost" size="medium" onPress={goToRelease} />
       </>
     );
   } else if (step === "done") {
@@ -376,16 +514,16 @@ export function GiftSheet({
     );
   } else if (step === "release") {
     const undo = gift?.status === "purchased";
-    title = undo ? `Undo your gift of the ${item.title}?` : `Release the ${item.title}?`;
+    title = undo ? `Undo your gift of the ${item.title}?` : "Cancel your reservation?";
     content = (
       <>
         <Text variant="callout" tone="secondary">
-          It goes back on the list.
+          {undo ? "It goes back on the list for other guests." : `The ${item.title} will go back on the list for other guests.`}
         </Text>
         {errorLine}
-        <Button title={undo ? "Undo gift" : "Release gift"} variant="danger" loading={release.isPending} onPress={releaseGift} />
+        <Button title={undo ? "Undo gift" : "Cancel reservation"} variant="danger" loading={release.isPending} onPress={releaseGift} />
         <Button
-          title="Keep it"
+          title={undo ? "Keep it" : "Keep reservation"}
           variant="secondary"
           disabled={busy}
           onPress={() => (releaseFrom ? go(releaseFrom) : onClose())}
@@ -448,7 +586,45 @@ export function GiftSheet({
   );
 }
 
-/** The item's photo, with its price, its store and a link to see it there. */
+/** Compact item strip kept visible on follow-up steps so guests stay oriented. */
+function CompactItemStrip({ item, shop }: { item: PublicListItem; shop: ItemShop }) {
+  const theme = useTheme();
+  const meta = [
+    item.price ? formatPrice(item.price) : null,
+    shop.shopName ? (shop.registryStoreName ? `${shop.registryStoreName} registry` : shop.shopName) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: theme.border,
+        backgroundColor: theme.surfaceAlt,
+        padding: spacing.sm,
+      }}
+    >
+      <ItemImage uri={item.image_url} size={48} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="subhead" numberOfLines={1} style={{ fontWeight: "600" }}>
+          {item.title}
+        </Text>
+        {meta ? (
+          <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** The item's photo, with its price and store under it. */
 function ItemPanel({ item, shop, showShop }: { item: PublicListItem; shop: ItemShop; showShop: boolean }) {
   const theme = useTheme();
   const line = [
@@ -462,24 +638,11 @@ function ItemPanel({ item, shop, showShop }: { item: PublicListItem; shop: ItemS
       <View style={{ alignItems: "center", padding: spacing.lg, backgroundColor: theme.dark ? theme.surfaceAlt : "#FFFFFF" }}>
         <ItemImage uri={item.image_url} size={160} />
       </View>
-      {line || (showShop && item.external_url) ? (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, padding: spacing.md }}>
-          <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
+      {line ? (
+        <View style={{ padding: spacing.md }}>
+          <Text variant="footnote" tone="secondary">
             {line}
           </Text>
-          {showShop && item.external_url ? (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => WebBrowser.openBrowserAsync(item.external_url!)}
-              hitSlop={8}
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-            >
-              <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
-                See it
-              </Text>
-              <Icon name="external" size={13} color={theme.tint} />
-            </Pressable>
-          ) : null}
         </View>
       ) : null}
     </View>

@@ -90,12 +90,12 @@ export function itemReservedBuyerHtml(opts: {
   confirmUrl: string;
   releaseUrl: string;
 }): string {
-  const buyLabel = opts.storeName ? `Buy at ${opts.storeName}` : "Buy it";
+  const buyLabel = opts.storeName ? `Shop at ${opts.storeName}` : "Shop now";
 
   return emailLayout({
     preheader: `Buy it, then tell ${midSentence(opts.parentName)} it's from you.`,
     eyebrow: opts.registryTitle,
-    heading: `It's held for you for ${holdLength(opts.holdHours)}`,
+    heading: `Reserved for you for ${holdLength(opts.holdHours)}`,
     body: `
       ${emailItemCard({
         title: opts.itemTitle,
@@ -109,7 +109,7 @@ export function itemReservedBuyerHtml(opts: {
       <p>When you've bought it, tell ${escapeHtml(midSentence(opts.parentName))} so they know it's from you.</p>
       ${emailLinks([
         { href: opts.confirmUrl, label: "I bought it" },
-        { href: opts.releaseUrl, label: "I'm not getting it" },
+        { href: opts.releaseUrl, label: "Cancel reservation" },
       ])}
       <p style="${EMAIL_SMALL_STYLE}">If you don't confirm within ${holdLength(opts.holdHours)}, it goes back on the list for other guests.</p>`,
     footer: `You're getting this because you reserved a gift on ${escapeHtml(opts.registryTitle)}.`,
@@ -133,13 +133,13 @@ export function itemReservationReminderBuyerHtml(opts: {
   confirmUrl: string;
   releaseUrl: string;
 }): string {
-  const buyLabel = opts.storeName ? `Buy at ${opts.storeName}` : "Buy it";
+  const buyLabel = opts.storeName ? `Shop at ${opts.storeName}` : "Shop now";
   const hours = opts.hoursLeft === 1 ? "about an hour" : `about ${opts.hoursLeft} hours`;
 
   return emailLayout({
     preheader: `Already bought it? Tell ${midSentence(opts.parentName)} so they know it's from you.`,
     eyebrow: opts.registryTitle,
-    heading: `Your hold ends in ${hours}`,
+    heading: `Your reservation ends in ${hours}`,
     body: `
       ${emailItemCard({
         title: opts.itemTitle,
@@ -153,7 +153,7 @@ export function itemReservationReminderBuyerHtml(opts: {
       <p>Already bought it? Tell ${escapeHtml(midSentence(opts.parentName))} so they know it's from you.</p>
       ${emailLinks([
         { href: opts.confirmUrl, label: "I bought it" },
-        { href: opts.releaseUrl, label: "I'm not getting it" },
+        { href: opts.releaseUrl, label: "Cancel reservation" },
       ])}`,
     footer: `You're getting this because you reserved a gift on ${escapeHtml(opts.registryTitle)}.`,
   });
@@ -169,9 +169,9 @@ export function itemReservationEndedBuyerHtml(opts: {
   return emailLayout({
     preheader: "It's back on the list for other guests.",
     eyebrow: opts.registryTitle,
-    heading: "Your hold ended",
+    heading: "Your reservation ended",
     body: `
-      <p>Your hold on <strong>${escapeHtml(opts.itemTitle)}</strong> ended, so it's back on the list for other guests.</p>
+      <p>Your reservation on <strong>${escapeHtml(opts.itemTitle)}</strong> ended, so it's back on the list for other guests.</p>
       <p>If you bought it anyway, or still want to, reserve it again. If someone else has, you could pick another gift.</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}`,
     footer: `You're getting this because you reserved a gift on ${escapeHtml(opts.registryTitle)}.`,

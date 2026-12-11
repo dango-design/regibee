@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AccountSettings } from "@/components/account-settings";
 import { SupportSubpage } from "@/components/support/support-subpage";
 import { loadAccountPageForSupport } from "@/lib/people-page";
 import { recordSupportView, requireSupport } from "@/lib/support";
+
+export const metadata: Metadata = { title: "Account page" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

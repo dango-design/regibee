@@ -4,9 +4,12 @@ import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import { GroupManager } from "@/components/group-manager";
 import { loadGroupPage } from "@/lib/events-page";
+import { ownedGroupName } from "@/lib/page-titles-server";
 import { getViewer } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "Group | Regibee" };
+export async function generateMetadata({ params }: { params: Promise<{ groupId: string }> }): Promise<Metadata> {
+  return { title: (await ownedGroupName((await params).groupId)) ?? "Group" };
+}
 
 /** A group's page. Only its owner can open it. */
 export default async function GroupPage({ params }: { params: Promise<{ groupId: string }> }) {

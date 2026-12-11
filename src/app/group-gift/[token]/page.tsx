@@ -19,7 +19,7 @@ import {
 // that token. It's never in search results.
 
 export const metadata: Metadata = {
-  title: "Group gift | Regibee",
+  title: "Group gift",
   robots: { index: false, follow: false },
 };
 

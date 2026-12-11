@@ -73,6 +73,8 @@ interface Props {
   parentName: string;
   paymentMethods?: PaymentMethods;
   shippingAddress?: string;
+  /** True when the list has a shipping address on file, even before this visitor unlocks it. */
+  hasShippingAddress?: boolean;
   /** The list and how long it holds a reserved gift. */
   giftHold?: GiftHold;
   myGifts: { items?: Record<string, string>; funds?: Record<string, number> };
@@ -167,6 +169,7 @@ export function PublicRegistryGrid({
   parentName,
   paymentMethods,
   shippingAddress,
+  hasShippingAddress,
   giftHold,
   myGifts,
   myItemGifts = {},
@@ -431,6 +434,8 @@ export function PublicRegistryGrid({
                 paymentMethods={paymentMethods}
                 parentName={parentName}
                 shippingAddress={shippingAddress}
+                hasShippingAddress={hasShippingAddress}
+                giftHold={giftHold}
                 selfPurchasedLabel={selfPurchasedLabel}
                 coverFlavor={coverFlavor}
                 coverAction={coverAction}
@@ -546,6 +551,7 @@ export function PublicRegistryGrid({
                     paymentMethods={paymentMethods}
                     parentName={parentName}
                     shippingAddress={shippingAddress}
+                    hasShippingAddress={hasShippingAddress}
                     giftHold={giftHold}
                     selfPurchasedLabel={selfPurchasedLabel}
                     coverFlavor={coverFlavor}
@@ -582,6 +588,7 @@ export function PublicRegistryGrid({
                   paymentMethods={paymentMethods}
                   parentName={parentName}
                   shippingAddress={shippingAddress}
+                  hasShippingAddress={hasShippingAddress}
                   giftHold={giftHold}
                   selfPurchasedLabel={selfPurchasedLabel}
                   coverFlavor={coverFlavor}
@@ -622,6 +629,7 @@ function PublicItemCard({
   paymentMethods,
   parentName,
   shippingAddress,
+  hasShippingAddress,
   giftHold,
   selfPurchasedLabel = "Already bought",
   coverFlavor,
@@ -644,6 +652,7 @@ function PublicItemCard({
   paymentMethods?: PaymentMethods;
   parentName: string;
   shippingAddress?: string;
+  hasShippingAddress?: boolean;
   giftHold?: GiftHold;
   selfPurchasedLabel?: string;
   coverFlavor?: string;
@@ -828,6 +837,7 @@ function PublicItemCard({
                   storeName={store?.name}
                   gift={myItemGift}
                   shippingAddress={shippingAddress}
+                  hasShippingAddress={hasShippingAddress}
                   hold={giftHold}
                   initialStep={openStep}
                   actions={actions?.reserve?.(item.id)}

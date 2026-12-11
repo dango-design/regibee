@@ -37,13 +37,19 @@ import { ItemPhotoPanel } from "@/components/item-image";
 import { ReservedUntil } from "@/components/reserved-until";
 import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
 
-// Giving an item: the guest fills in their details and presses one button,
-// Reserve and buy. That holds the item for as long as the list chose. On the owners' own
-// store registry it also opens the store, which has their address. Otherwise
-// it shows the address, with one button that copies it and opens the store.
-// Back on this tab, the dialog asks whether they bought it.
+// Giving an item (shop-first flow):
+// 1. Clicking "Gift this" opens a lightweight overview of the item and its
+//    shipping details with a direct "Shop at <store>" link — no form or
+//    reservation required just to browse or buy.
+// 2. Returning from the store tab asks whether they bought it. "Yes, I bought
+//    it" collects their name/email once and marks the gift bought immediately.
+// 3. Guests buying later, buying in person, or needing the owner's private
+//    shipping address first can optionally reserve the item for the list's
+//    hold length, then come back to confirm or cancel cleanly.
 
 type Step =
+  | "shop"
+  | "returned"
   | "reserve"
   | "already"
   | "buy"
@@ -96,9 +102,10 @@ export interface ReserveItemDialogProps {
   /** Only set for visitors the server has matched to a gift on this registry;
    *  a new reservation gets it back from the action instead. */
   shippingAddress?: string;
+  /** True when the list has a shipping address on file, even before this visitor unlocks it. */
+  hasShippingAddress?: boolean;
   /** Set when the item's link is from a store where the owner has their own
-   *  registry. That store has the owners' address, so there's no address
-   *  step, and Reserve and buy opens the store straight away. */
+   *  registry. That store has the owners' address, so there's no address step. */
   registryStoreName?: string;
   /** The store's name, like "Amazon". Falls back to the link's host. */
   storeName?: string;
@@ -134,19 +141,65 @@ function ShipTo({ address, copyable = true }: { address: string; copyable?: bool
       .catch(() => {});
   };
   return (
-    <div className="rounded-lg border border-primary bg-secondary p-4 text-left">
-      <p className="mb-1 text-xs font-medium text-tertiary">Ship to</p>
-      <p className="whitespace-pre-line text-sm text-primary">{address}</p>
-      {copyable && (
-        <button
-          type="button"
-          onClick={copy}
-          className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-brand-tertiary transition-colors hover:text-brand-secondary"
-        >
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {copied ? "Copied!" : "Copy address"}
-        </button>
+    <div className="rounded-lg border border-primary bg-secondary p-3.5 text-left">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="mb-1 text-xs font-medium text-tertiary">Ship to</p>
+          <p className="whitespace-pre-line text-sm text-primary">{address}</p>
+        </div>
+        {copyable && (
+          <button
+            type="button"
+            onClick={copy}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-primary bg-primary px-2.5 py-1.5 text-xs font-medium text-brand-tertiary transition-colors hover:bg-secondary hover:text-brand-secondary max-sm:min-h-9"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied!" : "Copy"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Compact item summary kept visible across follow-up steps so guests stay oriented. */
+function CompactItemStrip({
+  item,
+  shopName,
+  registryStoreName,
+}: {
+  item: ReserveItemDialogProps["item"];
+  shopName?: string;
+  registryStoreName?: string;
+}) {
+  const meta = [
+    item.price ? formatPrice(item.price) : null,
+    shopName ? (registryStoreName ? `${registryStoreName} registry` : shopName) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-secondary bg-secondary/60 p-2.5 text-left">
+      {item.image_url ? (
+        <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-primary p-1 dark:bg-gray-50">
+          <img
+            src={item.image_url}
+            alt={item.title}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-contain mix-blend-multiply"
+          />
+        </div>
+      ) : (
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-md bg-secondary text-tertiary" aria-hidden="true">
+          <Gift className="h-5 w-5" />
+        </div>
       )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-primary">{item.title}</p>
+        {meta ? <p className="truncate text-xs text-tertiary">{meta}</p> : null}
+      </div>
     </div>
   );
 }
@@ -154,13 +207,12 @@ function ShipTo({ address, copyable = true }: { address: string; copyable?: bool
 // Text buttons get a 44px tap target on phones.
 const textButton =
   "inline-flex items-center justify-center text-sm font-medium text-brand-tertiary underline-offset-2 hover:underline disabled:opacity-50 max-sm:min-h-11 max-sm:px-2";
+const mutedTextButton =
+  "inline-flex items-center justify-center text-sm font-medium text-tertiary underline-offset-2 hover:text-secondary hover:underline disabled:opacity-50 max-sm:min-h-11 max-sm:px-2";
 const dangerTextButton =
   "inline-flex items-center justify-center text-sm font-medium text-error-primary underline-offset-2 hover:underline disabled:opacity-50 max-sm:min-h-11 max-sm:px-2";
-// Quieter than the other buttons: it's there for a guest who reserved by
-// mistake, and shouldn't compete with buying.
-const cancelButton =
-  "inline-flex items-center text-sm underline underline-offset-2 opacity-80 hover:opacity-100 max-sm:-my-2 max-sm:min-h-11";
 const noteText = "text-center text-xs text-tertiary";
+const infoCallout = "rounded-lg border border-secondary bg-secondary/60 px-3.5 py-2.5 text-left text-sm text-secondary";
 
 /**
  * Makes a click anywhere on the card do what its main button does (card-link
@@ -183,6 +235,7 @@ export function ReserveItemDialog({
   parentName = LIST_OWNER,
   gift: giftProp = null,
   shippingAddress,
+  hasShippingAddress,
   registryStoreName,
   storeName,
   hold,
@@ -203,12 +256,14 @@ export function ReserveItemDialog({
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
   const [giverName, setGiverName] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<Step>("reserve");
+  const [step, setStep] = useState<Step>("shop");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
   const [address, setAddress] = useState(shippingAddress);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  // Where "Keep it" goes back to from the release step.
+  // Where "Back" goes from the reserve / already-bought form.
+  const [formBackTo, setFormBackTo] = useState<"shop" | "returned">("shop");
+  // Where "Keep reservation" / "Keep it" goes back to from the cancel step.
   const [releaseFrom, setReleaseFrom] = useState<Step | null>(null);
   const leftForStore = useRef(false);
 
@@ -216,8 +271,8 @@ export function ReserveItemDialog({
   const shopName = item.external_url
     ? registryStoreName || storeName || hostName(item.external_url)
     : undefined;
-  // On the owners' store registry, one tap reserves and opens the store.
-  const oneTap = !!(item.external_url && registryStoreName);
+  const holdTime = holdLength(hold?.hours ?? DEFAULT_GIFT_HOLD_HOURS);
+  const listHasAddress = Boolean(address) || Boolean(hasShippingAddress);
 
   // The page refreshes after each action, and its data wins.
   const giftKey = giftProp ? `${giftProp.purchaseId}:${giftProp.status}` : "";
@@ -232,8 +287,16 @@ export function ReserveItemDialog({
   const openAt = (next: Step) => {
     setError("");
     setReleaseFrom(null);
+    setFormBackTo("shop");
+    leftForStore.current = false;
     setStep(next);
     setOpen(true);
+  };
+
+  const goToForm = (target: "reserve" | "already", backTo: "shop" | "returned") => {
+    setError("");
+    setFormBackTo(backTo);
+    setStep(target);
   };
 
   const goToRelease = () => {
@@ -258,13 +321,13 @@ export function ReserveItemDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Back from the store tab, ask whether they bought it.
+  // Back from the store tab: ask whether they bought it.
   useEffect(() => {
-    if (!open || step !== "buy") return;
+    if (!open || (step !== "shop" && step !== "buy")) return;
     const onVisible = () => {
       if (document.visibilityState === "visible" && leftForStore.current) {
         leftForStore.current = false;
-        setStep("confirm");
+        setStep(step === "shop" ? "returned" : "confirm");
       }
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -288,7 +351,7 @@ export function ReserveItemDialog({
     confetti({ ...defaults, particleCount: 40, origin: { x: 0.8, y: 0.6 }, angle: 120 });
   }, [open, step]);
 
-  const handleSubmit = async (formData: FormData, storeTabOpened: boolean) => {
+  const handleSubmit = async (formData: FormData) => {
     setLoading(true);
     setError("");
     formData.set("itemId", item.id);
@@ -300,7 +363,6 @@ export function ReserveItemDialog({
     const result = await act.reserve(formData);
     setLoading(false);
     if (!result || "error" in result) {
-      leftForStore.current = false;
       setError(result?.error ?? "Couldn't save this gift. Try again.");
       return;
     }
@@ -311,13 +373,8 @@ export function ReserveItemDialog({
       quantity: parseInt(formData.get("quantity") as string) || 1,
     });
     if (result.shippingAddress) setAddress(result.shippingAddress);
-    // The buy step waits here while the guest is at the store. Coming back
-    // to this tab moves it on to "Did you buy it?".
     if (result.status === "purchased") setStep("done");
-    else {
-      leftForStore.current = storeTabOpened;
-      setStep("buy");
-    }
+    else setStep("buy");
   };
 
   const onSubmitForm = (e: React.FormEvent<HTMLFormElement>) => {
@@ -325,19 +382,7 @@ export function ReserveItemDialog({
     // so the button wouldn't show "Reserving..." or stop a second submit.
     e.preventDefault();
     if (loading) return;
-    const formData = new FormData(e.currentTarget);
-    // Browsers only let a page open a tab during the click itself, so the
-    // store opens now and the reservation saves alongside it. If saving
-    // fails, the guest sees why when they come back to this tab.
-    let opened = false;
-    if (step === "reserve" && oneTap) {
-      const tab = window.open(item.external_url!, "_blank");
-      if (tab) {
-        tab.opener = null;
-        opened = true;
-      }
-    }
-    void handleSubmit(formData, opened);
+    void handleSubmit(new FormData(e.currentTarget));
   };
 
   const handleConfirm = async () => {
@@ -388,14 +433,45 @@ export function ReserveItemDialog({
 
   const close = () => setOpen(false);
   const errorLine = error ? <p className="text-sm text-error-primary">{error}</p> : null;
-  const until = gift?.reservedUntil ? (
-    <ReservedUntil iso={gift.reservedUntil} />
-  ) : null;
+  const until = gift?.reservedUntil ? <ReservedUntil iso={gift.reservedUntil} /> : null;
   const newTabNote = shopName ? (
-    <p className={noteText}>
-      {shopName} opens in a new tab. Come back here after checkout.
-    </p>
+    <p className={noteText}>Opens in a new tab. Come back here after checkout.</p>
   ) : null;
+
+  const renderShippingBlock = (allowReserveToView: boolean) => {
+    if (registryStoreName) {
+      return (
+        <div className={infoCallout}>
+          On {midSentence(parentName)}&apos;s {registryStoreName} registry — {registryStoreName} already has their
+          address.
+        </div>
+      );
+    }
+    if (address) {
+      return <ShipTo address={address} copyable />;
+    }
+    if (allowReserveToView && listHasAddress) {
+      return (
+        <div className={`${infoCallout} flex flex-wrap items-center justify-between gap-2`}>
+          <span>Need where to ship it? Reserve this gift to view {midSentence(parentName)}&apos;s address.</span>
+          <button
+            type="button"
+            className={`${textButton} shrink-0`}
+            onClick={() => goToForm("reserve", "shop")}
+          >
+            View address
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className={infoCallout}>
+        {prefill?.secretGiver
+          ? "No shipping address on file. Bring it to the gift exchange, or ask the host."
+          : `No shipping address on file. Ship it to yourself to bring in person, or ask ${midSentence(parentName)} where to send it.`}
+      </div>
+    );
+  };
 
   // On a clickable card the buttons sit above the click layer, so they keep
   // their own hover and press, and a test's click lands on the button.
@@ -408,8 +484,8 @@ export function ReserveItemDialog({
     if (remaining > 0) {
       trigger = (
         <>
-          {wholeCard && <CardClickLayer onClick={() => openAt("reserve")} />}
-          <Button className={ownClick} onClick={() => openAt("reserve")}>
+          {wholeCard && <CardClickLayer onClick={() => openAt("shop")} />}
+          <Button className={ownClick} onClick={() => openAt("shop")}>
             <span className="inline-flex items-center gap-1.5">
               <Gift className="h-4 w-4 shrink-0" />
               Gift this
@@ -422,11 +498,11 @@ export function ReserveItemDialog({
     trigger = (
       <div className="flex items-center gap-3">
         {wholeCard && <CardClickLayer onClick={() => openAt("buy")} />}
-        <button type="button" className={`${textButton} card-action`} onClick={() => openAt("release")}>
-          Release
+        <button type="button" className={`${mutedTextButton} card-action`} onClick={() => openAt("release")}>
+          Cancel
         </button>
         <Button className={ownClick} onClick={() => openAt("buy")}>
-          Finish gift
+          Complete gift
         </Button>
       </div>
     );
@@ -443,55 +519,120 @@ export function ReserveItemDialog({
 
   let content: React.ReactNode = null;
 
-  if (step === "reserve" || step === "already") {
+  if (step === "shop") {
+    const copyAndGo = !registryStoreName && !!address && !!item.external_url;
+    content = (
+      <div className="space-y-4">
+        <DialogHeader className="pr-8">
+          <DialogTitle>Gift the {item.title}</DialogTitle>
+          <DialogDescription>
+            {item.external_url
+              ? `Buy it at the store, then come back to let ${midSentence(parentName)} know.`
+              : `Buy it anywhere you like, then let ${midSentence(parentName)} know it's from ${fromWhom}.`}
+          </DialogDescription>
+        </DialogHeader>
+        <ItemPhotoPanel imageUrl={item.image_url} title={item.title}>
+          {item.price || shopName ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+              <span className="text-secondary">
+                {item.price ? <span className="font-semibold text-primary">{formatPrice(item.price)}</span> : null}
+                {item.price && shopName ? " · " : null}
+                {shopName ? (registryStoreName ? `On their ${registryStoreName} registry` : `From ${shopName}`) : null}
+              </span>
+            </div>
+          ) : null}
+        </ItemPhotoPanel>
+        {renderShippingBlock(true)}
+        {item.external_url ? (
+          <>
+            <div className="space-y-2">
+              <a
+                href={item.external_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ className: "w-full" })}
+                onClick={() => {
+                  if (copyAndGo && address) navigator.clipboard?.writeText(address).catch(() => {});
+                  leftForStore.current = true;
+                }}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <ExternalLink className="h-4 w-4 shrink-0" />
+                  {copyAndGo ? `Copy address & shop at ${shopName}` : `Shop at ${shopName}`}
+                </span>
+              </a>
+              {newTabNote}
+            </div>
+            <Button variant="outline" className="w-full" onClick={() => goToForm("already", "shop")}>
+              I already bought this
+            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-secondary pt-3 text-sm text-tertiary">
+              <span>Buying later or in person?</span>
+              <button type="button" className={textButton} onClick={() => goToForm("reserve", "shop")}>
+                Reserve for {holdTime}
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="grid gap-2">
+            <Button className="w-full" onClick={() => goToForm("already", "shop")}>
+              I bought this
+            </Button>
+            <Button variant="outline" className="w-full" onClick={() => goToForm("reserve", "shop")}>
+              Reserve for {holdTime}
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  } else if (step === "returned") {
+    content = (
+      <div className="space-y-4">
+        <DialogHeader className="pr-8">
+          <DialogTitle>Did you buy the {item.title}?</DialogTitle>
+          <DialogDescription>
+            Let {midSentence(parentName)} know so nobody else buys a duplicate.
+          </DialogDescription>
+        </DialogHeader>
+        <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
+        <div className="grid gap-2">
+          <Button className="w-full" onClick={() => goToForm("already", "returned")}>
+            Yes, I bought it
+          </Button>
+          <Button variant="outline" className="w-full" onClick={() => goToForm("reserve", "returned")}>
+            Not yet — reserve for {holdTime}
+          </Button>
+          <div className="flex justify-center pt-1">
+            <button type="button" className={mutedTextButton} onClick={close}>
+              No, just browsing
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  } else if (step === "reserve" || step === "already") {
     // One form for both steps, so typed details survive switching between them.
     content = (
       <form onSubmit={onSubmitForm} className="space-y-4">
         {step === "reserve" ? (
-          <div className="space-y-4">
-            <DialogHeader className="pr-8">
-              <DialogTitle>Gift the {item.title}</DialogTitle>
-              <DialogDescription>
-                {registryStoreName
-                  ? `It's on ${midSentence(parentName)}'s ${registryStoreName} registry, so the store has their address.`
-                  : "Reserve it so nobody else buys it."}{" "}
-                No account required.
-              </DialogDescription>
-            </DialogHeader>
-            <ItemPhotoPanel imageUrl={item.image_url} title={item.title}>
-              {item.price || shopName ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                  <span className="text-secondary">
-                    {item.price ? <span className="font-semibold text-primary">{formatPrice(item.price)}</span> : null}
-                    {item.price && shopName ? " · " : null}
-                    {shopName ? (registryStoreName ? `On their ${registryStoreName} registry` : `From ${shopName}`) : null}
-                  </span>
-                  {item.external_url && (
-                    <a
-                      href={item.external_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sm font-medium text-brand-tertiary hover:underline"
-                    >
-                      See it
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                    </a>
-                  )}
-                </div>
-              ) : null}
-            </ItemPhotoPanel>
-          </div>
+          <DialogHeader className="pr-8">
+            <DialogTitle>Reserve the {item.title}</DialogTitle>
+            <DialogDescription>
+              {!registryStoreName && !address && listHasAddress
+                ? `We'll hold it for you for ${holdTime} and show you ${midSentence(parentName)}'s shipping address.`
+                : `We'll hold it for you for ${holdTime} so nobody else buys it.`}{" "}
+              No account required.
+            </DialogDescription>
+          </DialogHeader>
         ) : (
-          <div className="space-y-4">
-            <DialogHeader className="pr-8">
-              <DialogTitle>Tell {midSentence(parentName)} you bought it</DialogTitle>
-              <DialogDescription>
-                They&apos;ll see it&apos;s from {fromWhom}. No account required.
-              </DialogDescription>
-            </DialogHeader>
-            <ItemPhotoPanel imageUrl={item.image_url} title={item.title} />
-          </div>
+          <DialogHeader className="pr-8">
+            <DialogTitle>Tell {midSentence(parentName)} you bought it</DialogTitle>
+            <DialogDescription>
+              They&apos;ll see it&apos;s from {fromWhom}. No account required.
+            </DialogDescription>
+          </DialogHeader>
         )}
+        <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
         <Input
           label="Your Name"
           name="buyerName"
@@ -523,40 +664,19 @@ export function ReserveItemDialog({
         )}
         <TextArea label="Message (optional)" name="message" placeholder="Congratulations!" rows={3} />
         {errorLine}
-        <div className="space-y-2">
-          <Button type="submit" className="w-full" disabled={loading}>
-            {step === "already" ? (
-              loading ? "Saving..." : "Mark as bought"
-            ) : loading ? (
-              "Reserving..."
-            ) : oneTap ? (
-              <span className="inline-flex items-center gap-1.5">
-                <ExternalLink className="h-4 w-4 shrink-0" />
-                Reserve and buy at {registryStoreName}
-              </span>
-            ) : (
-              "Reserve and buy"
-            )}
-          </Button>
-          {step === "reserve" &&
-            (oneTap ? (
-              newTabNote
-            ) : (
-              <p className={noteText}>
-                We&apos;ll hold it for you for {holdLength(hold?.hours ?? DEFAULT_GIFT_HOLD_HOURS)}.
-              </p>
-            ))}
-        </div>
+        <Button type="submit" className="w-full" disabled={loading}>
+          {step === "already"
+            ? loading
+              ? "Saving..."
+              : "Mark as bought"
+            : loading
+              ? "Reserving..."
+              : `Reserve for ${holdTime}`}
+        </Button>
         <div className="flex justify-center">
-          {step === "reserve" ? (
-            <button type="button" className={textButton} onClick={() => setStep("already")}>
-              Already bought it?
-            </button>
-          ) : (
-            <button type="button" className={textButton} onClick={() => setStep("reserve")}>
-              Back
-            </button>
-          )}
+          <button type="button" className={textButton} onClick={() => setStep(formBackTo)}>
+            Back
+          </button>
         </div>
       </form>
     );
@@ -564,38 +684,17 @@ export function ReserveItemDialog({
     const copyAndGo = !registryStoreName && !!address && !!item.external_url;
     content = (
       <div className="space-y-4">
-        {until && (
-          // The reservation is saved by now, which a guest may not have
-          // expected, so the way to cancel it sits next to the notice.
-          // mint-800, not 700: 700 on mint-50 is under 4.5:1 contrast.
-          <div className="mr-8 flex items-start gap-2 rounded-lg border border-mint-200 dark:border-mint-800 bg-mint-50 dark:bg-mint-500/10 px-3 py-2 text-sm text-mint-800 dark:text-mint-300">
-            <Check className="mt-0.5 h-4 w-4 shrink-0" />
-            {/* On a phone the button wraps to its own line, under the text. */}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
-              <p className="font-medium">Reserved for you until {until}</p>
-              <button type="button" className={cancelButton} onClick={goToRelease}>
-                Cancel reservation
-              </button>
-            </div>
-          </div>
-        )}
-        <DialogHeader className={until ? undefined : "pr-8"}>
-          <DialogTitle>
-            {registryStoreName || !address ? (shopName ? `Buy it at ${shopName}` : "Buy it") : `Ship it to ${midSentence(parentName)}`}
-          </DialogTitle>
-          {registryStoreName ? (
-            <DialogDescription>
-              It&apos;s on their registry, so {registryStoreName} has their address.
+        <DialogHeader className="pr-8">
+          <DialogTitle>Complete your gift</DialogTitle>
+          {until && (
+            <DialogDescription className="flex items-center justify-center gap-1.5 font-medium text-mint-800 dark:text-mint-300 sm:justify-start">
+              <Check className="h-4 w-4 shrink-0" />
+              <span>Reserved for you until {until}</span>
             </DialogDescription>
-          ) : !address ? (
-            <DialogDescription>
-              {prefill?.secretGiver
-                ? "No shipping address yet. Bring it to the gift exchange, or ask the host."
-                : `No shipping address yet. Ask ${midSentence(parentName)} where to send it.`}
-            </DialogDescription>
-          ) : null}
+          )}
         </DialogHeader>
-        {!registryStoreName && address && <ShipTo address={address} copyable={!copyAndGo} />}
+        <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
+        {renderShippingBlock(false)}
         {item.external_url ? (
           <div className="space-y-2">
             {/* A plain link styled as a button: Button's asChild drops onClick
@@ -613,35 +712,29 @@ export function ReserveItemDialog({
             >
               <span className="inline-flex items-center gap-1.5">
                 <ExternalLink className="h-4 w-4 shrink-0" />
-                {copyAndGo ? `Copy address and open ${shopName}` : `Buy at ${shopName}`}
+                {copyAndGo ? `Copy address & shop at ${shopName}` : `Shop at ${shopName}`}
               </span>
             </a>
             {newTabNote}
+            <Button variant="outline" className="w-full" onClick={() => setStep("confirm")}>
+              I bought it
+            </Button>
           </div>
         ) : (
           <Button className="w-full" onClick={() => setStep("confirm")}>
             I bought it
           </Button>
         )}
-        {/* Ghost buttons: no border or fill, so the store button stays the one
-            that stands out. */}
-        <div className="flex flex-wrap items-center justify-center gap-x-2">
-          {item.external_url && (
-            <Button variant="ghost" onClick={() => setStep("confirm")}>
-              I already bought it
-            </Button>
-          )}
-          <Button variant="ghost" onClick={close}>
-            Finish later
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-secondary pt-3 text-xs text-tertiary">
+          <span>We emailed you a link to finish later.</span>
+          <button
+            type="button"
+            className="inline-flex items-center justify-center text-xs font-medium text-error-primary underline-offset-2 hover:underline max-sm:min-h-11 max-sm:px-1"
+            onClick={goToRelease}
+          >
+            Cancel reservation
+          </button>
         </div>
-        {!until && (
-          <div className="flex justify-center text-secondary">
-            <button type="button" className={cancelButton} onClick={goToRelease}>
-              Cancel reservation
-            </button>
-          </div>
-        )}
       </div>
     );
   } else if (step === "confirm") {
@@ -653,17 +746,18 @@ export function ReserveItemDialog({
             {parentName} will see it&apos;s from {fromWhom}.
           </DialogDescription>
         </DialogHeader>
+        <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
         {errorLine}
         <div className="grid gap-2">
           <Button onClick={handleConfirm} disabled={loading}>
             {loading ? "Saving..." : "Yes, I bought it"}
           </Button>
           <Button variant="outline" onClick={() => setStep("notyet")} disabled={loading}>
-            Not yet
+            Not yet — keep reservation
           </Button>
           <div className="flex justify-center pt-1">
             <button type="button" className={dangerTextButton} onClick={goToRelease} disabled={loading}>
-              I&apos;m not getting it
+              Cancel reservation
             </button>
           </div>
         </div>
@@ -675,14 +769,14 @@ export function ReserveItemDialog({
         <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-sunshine-100 dark:border-sunshine-900 bg-sunshine-50 dark:bg-sunshine-400/10">
           <Clock className="h-8 w-8 text-primary" aria-hidden="true" />
         </span>
-        <DialogTitle className="text-xl font-bold">It&apos;s still yours</DialogTitle>
+        <DialogTitle className="text-xl font-bold">Still reserved for you</DialogTitle>
         <p className="text-sm text-secondary">
           We&apos;ll hold the {item.title}
-          {until ? <> until {until}</> : null} and email you the day before.
+          {until ? <> until {until}</> : null} and email you a reminder before it ends.
         </p>
         <Button onClick={close}>Done</Button>
         <button type="button" className={dangerTextButton} onClick={goToRelease}>
-          Release it instead
+          Cancel reservation
         </button>
       </div>
     );
@@ -712,13 +806,18 @@ export function ReserveItemDialog({
       </div>
     );
   } else if (step === "release") {
+    const undo = gift?.status === "purchased";
     content = (
       <div className="space-y-4">
         <DialogHeader className="pr-8">
           <DialogTitle>
-            {gift?.status === "purchased" ? `Undo your gift of the ${item.title}?` : `Release the ${item.title}?`}
+            {undo ? `Undo your gift of the ${item.title}?` : "Cancel your reservation?"}
           </DialogTitle>
-          <DialogDescription>It goes back on the list.</DialogDescription>
+          <DialogDescription>
+            {undo
+              ? "It goes back on the list for other guests."
+              : `The ${item.title} will go back on the list for other guests.`}
+          </DialogDescription>
         </DialogHeader>
         {errorLine}
         <DialogFooter sticky>
@@ -727,10 +826,16 @@ export function ReserveItemDialog({
             onClick={() => (releaseFrom ? setStep(releaseFrom) : close())}
             disabled={loading}
           >
-            Keep it
+            {undo ? "Keep it" : "Keep reservation"}
           </Button>
           <Button variant="destructive" onClick={handleRelease} disabled={loading}>
-            {loading ? "Releasing..." : gift?.status === "purchased" ? "Undo gift" : "Release gift"}
+            {loading
+              ? undo
+                ? "Undoing..."
+                : "Cancelling..."
+              : undo
+                ? "Undo gift"
+                : "Cancel reservation"}
           </Button>
         </DialogFooter>
       </div>
@@ -769,7 +874,7 @@ export function ReserveItemDialog({
           <Button variant="outline" onClick={close}>
             Close
           </Button>
-          {remaining > 0 && <Button onClick={() => setStep("reserve")}>Reserve it again</Button>}
+          {remaining > 0 && <Button onClick={() => setStep("shop")}>Gift this</Button>}
         </DialogFooter>
       </div>
     );

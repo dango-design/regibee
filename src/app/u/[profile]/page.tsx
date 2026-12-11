@@ -70,7 +70,7 @@ export async function generateMetadata({
 
   const name = displayName(profile);
   return {
-    title: `${name} | Regibee`,
+    title: name,
     description: `See ${name}'s registries on Regibee`,
     // Profiles are for sharing by link. Searching someone's name shouldn't
     // bring up their registries.
