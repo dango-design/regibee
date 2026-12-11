@@ -252,6 +252,8 @@ export interface ItemInput {
   category_id: string | null;
   is_essential: boolean;
   is_parent_purchased: boolean;
+  /** For an item the owner bought, whether guests can cover it. Only sent when editing. */
+  guests_can_cover?: boolean;
   is_open_to_used: boolean;
   minimum_condition: UsedCondition | null;
   notes: string | null;

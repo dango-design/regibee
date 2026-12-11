@@ -103,6 +103,19 @@ export const GuestOptions: Story = {
   },
 };
 
+// An item the owner already bought asks whether guests can cover its cost.
+// This owner said no.
+export const BoughtNoCover: Story = {
+  args: {
+    item: { ...meta.args!.item!, is_parent_purchased: true, quantity_fulfilled: 2, guests_can_cover: false },
+  },
+  play: async () => {
+    const body = within(document.body);
+    const choice = await body.findByRole("radiogroup", { name: "Guests can cover the cost" });
+    await waitFor(() => expect(within(choice).getByRole("radio", { name: "No" })).toBeChecked());
+  },
+};
+
 // With a photo, the ways to change it sit in a menu on the photo's corner.
 export const ChangingThePhoto: Story = {
   args: {
