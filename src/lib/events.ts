@@ -38,6 +38,12 @@ export interface EventDetails {
    * goes to guests. Missing from older servers.
    */
   hosts_shown?: unknown;
+  /**
+   * The guest list's order, as the hosts dragged it (src/lib/guest-order.ts).
+   * Guest ids, so it never goes to guests. Null until a host moves someone,
+   * and missing from older servers.
+   */
+  guest_order?: string[] | null;
   /** YYYY-MM-DD */
   event_date: string | null;
   /** HH:MM or HH:MM:SS, in the event's time zone. */

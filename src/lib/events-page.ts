@@ -54,6 +54,7 @@ import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
+import { orderGuests } from "@/lib/guest-order";
 import type {
   EventFormData,
   EventFormHost,
@@ -232,7 +233,8 @@ async function buildEventPage(
       // Each guest's comments, for the message on their row of the guest list.
       loadGuestComments(event.id),
     ]);
-  const allGuests = withTagIds(untaggedGuests, guestTags.byGuest);
+  // In the hosts' order, each family together (src/lib/guest-order.ts).
+  const allGuests = withTagIds(orderGuests(untaggedGuests, event.guest_order), guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
   const [mutualIds, follows] = await Promise.all([

@@ -1,7 +1,26 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { ArrowDown, ArrowUp, Lock, Mail, MessageCircle, Users } from "lucide-react";
+import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { ArrowDown, ArrowUp, GripVertical, Lock, Mail, MessageCircle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GuestTagChip } from "@/components/guest-tags";
@@ -31,6 +50,7 @@ import {
   type Sort,
   type SortKey,
 } from "@/lib/guest-table";
+import { dropTargetIn, type DropTarget } from "@/lib/manual-order";
 import { cx } from "@/lib/utils/cx";
 
 export type GuestTableView = "answers" | "emails";
@@ -144,6 +164,138 @@ const CELL = "px-3 py-2.5 align-middle max-md:block max-md:p-0 max-md:empty:hidd
 const FAMILY_CELL = "px-3 pt-3 pb-1.5 align-middle max-md:block max-md:p-0 max-md:text-xs max-md:empty:hidden";
 const LABELLED = "max-md:before:mr-1.5 max-md:before:font-medium max-md:before:text-tertiary max-md:before:content-[attr(data-label)]";
 
+// ── Dragging rows into order ─────────────────────────────────
+//
+// With `reorder`, the host drags a family by its name row, a guest on their
+// own by their row, and a family's people inside it by their rows. A mouse
+// drag starts once the pointer moves; on a phone, hold first. The keyboard
+// uses the grip button at the start of the row (Space, arrows, Space).
+// Each family, or guest on their own, is its own <tbody>, so the family's
+// rows move together.
+
+type SortableDrag = Pick<ReturnType<typeof useSortable>, "listeners" | "attributes" | "setActivatorNodeRef"> & {
+  label: string;
+};
+
+/** Hold this long on a touch screen before a drag starts. */
+const TOUCH_HOLD_MS = 250;
+
+/** What a draggable row needs on its <tr>: the pointer listeners and the guard against the click a drag ends with. */
+function rowDragProps(drag: SortableDrag | null, justDragged: React.RefObject<boolean>): React.HTMLAttributes<HTMLTableRowElement> {
+  if (!drag) return {};
+  const { onKeyDown: _keys, ...pointer } = drag.listeners ?? {};
+  return {
+    ...(pointer as React.HTMLAttributes<HTMLTableRowElement>),
+    onClickCapture: (event) => {
+      if (justDragged.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    // The browser's own drag of a link would take over.
+    onDragStart: (event) => event.preventDefault(),
+    // A long press on a phone would otherwise open the link menu.
+    onContextMenu: (event) => {
+      if (window.matchMedia("(pointer: coarse)").matches) event.preventDefault();
+    },
+  };
+}
+
+/** The grip at the start of a draggable row: shows on hover, and is the keyboard's way to move it. */
+function DragGrip({ drag }: { drag: SortableDrag | null }) {
+  if (!drag) return null;
+  const { onKeyDown } = drag.listeners ?? {};
+  return (
+    <button
+      type="button"
+      ref={drag.setActivatorNodeRef}
+      {...drag.attributes}
+      onKeyDown={onKeyDown as React.KeyboardEventHandler<HTMLButtonElement> | undefined}
+      aria-label={`Move ${drag.label}`}
+      className="absolute top-1/2 left-0 z-[2] -translate-y-1/2 cursor-grab rounded text-fg-quaternary opacity-0 outline-none group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand-solid max-md:sr-only"
+    >
+      <GripVertical aria-hidden="true" className="size-3" />
+    </button>
+  );
+}
+
+/** A family, or a guest on their own: one <tbody> that drags as a whole. */
+function GuestUnit({
+  id,
+  label,
+  disabled,
+  acceptsDrop,
+  children,
+}: {
+  id: string;
+  label: string;
+  disabled: boolean;
+  /** Off while one of a family's people is being moved inside it. */
+  acceptsDrop: boolean;
+  children: (drag: SortableDrag | null) => ReactNode;
+}) {
+  const { attributes, listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled: disabled ? true : { draggable: false, droppable: !acceptsDrop },
+  });
+  return (
+    <tbody
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cx(
+        "max-md:flex max-md:flex-col max-md:gap-3 md:[&:last-child>tr:last-child]:border-b-0",
+        !disabled && "touch-manipulation pointer-coarse:select-none [-webkit-touch-callout:none]",
+        isDragging && "relative z-10 bg-primary opacity-90 shadow-lg",
+      )}
+    >
+      {children(disabled ? null : { attributes, listeners, setActivatorNodeRef, label })}
+    </tbody>
+  );
+}
+
+/** One of a family's people, dragged into a new place in the family. */
+function MemberRow({
+  id,
+  label,
+  acceptsDrop,
+  className,
+  justDragged,
+  children,
+}: {
+  id: string;
+  label: string;
+  acceptsDrop: boolean;
+  className: string;
+  justDragged: React.RefObject<boolean>;
+  children: (drag: SortableDrag | null) => ReactNode;
+}) {
+  const { attributes, listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled: { draggable: false, droppable: !acceptsDrop },
+  });
+  const drag = { attributes, listeners, setActivatorNodeRef, label };
+  return (
+    <tr
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...rowDragProps(drag, justDragged)}
+      className={cx(className, isDragging && "z-10 bg-primary opacity-90 shadow-lg")}
+    >
+      {children(drag)}
+    </tr>
+  );
+}
+
+/** Saves where a host dropped a row. The page shows the move at once and puts it back if it doesn't save. */
+export interface GuestReorder {
+  /** Moves a guest's whole family, or the guest alone, before or after another guest's family. */
+  moveFamily: (guestId: string, target: DropTarget) => void;
+  /** Moves one of a family's people inside the family. */
+  moveInFamily: (guestId: string, target: DropTarget) => void;
+}
+
+const UNIT = "unit:";
+
 export interface GuestTableProps {
   /** The guests to show, filtered and sorted. */
   guests: EventGuest[];
@@ -173,6 +325,12 @@ export interface GuestTableProps {
   selecting: boolean;
   selected: Set<string>;
   onSelect: (guestId: string, on: boolean) => void;
+  /**
+   * Lets the host drag rows into order. Left out while a sort shows another
+   * order, families aren't grouped, guests are being picked, or the viewer
+   * can't change the list.
+   */
+  reorder?: GuestReorder;
 }
 
 /**
@@ -204,6 +362,7 @@ export function GuestTable({
   selecting,
   selected,
   onSelect,
+  reorder,
 }: GuestTableProps) {
   const all = everyone ?? shown;
   // With groupFamilies, keep each family's people contiguous under its header.
@@ -235,329 +394,477 @@ export function GuestTable({
     }
   }
 
-  return (
-    <div className="mt-4 md:overflow-x-auto md:rounded-xl md:border md:border-secondary">
-      <table className="w-full border-collapse text-sm max-md:block">
-        <thead className="bg-secondary_subtle max-md:hidden">
-          <tr className="border-b border-secondary">
-            {selecting && <th scope="col" className="w-10 px-3"><span className="sr-only">Select</span></th>}
-            <SortHeading label="Guest" sortKey="name" sort={sort} onSort={onSort} className="min-w-56" />
-            {answers ? (
+  // Each family, or guest on their own, in the order shown: the rows that move together.
+  const units: EventGuest[][] = [];
+  for (const guest of guests) {
+    const last = units[units.length - 1];
+    if (groupFamilies && last && householdKey(last[0]) === householdKey(guest)) last.push(guest);
+    else units.push([guest]);
+  }
+  const unitIds = units.map((unit) => UNIT + householdKey(unit[0]));
+  const unitLabel = (unit: EventGuest[]) =>
+    groupFamilies && familyOfGuest(unit[0]).length >= 2 ? householdName(familyOfGuest(unit[0])) : unit[0].name;
+  const labelOf = (id: string) => {
+    if (id.startsWith(UNIT)) {
+      const unit = units[unitIds.indexOf(id)];
+      return unit ? unitLabel(unit) : "guest";
+    }
+    return guests.find((g) => g.id === id)?.name ?? "guest";
+  };
+
+  // dnd-kit numbers its screen reader notes. A fixed id keeps the server's and the browser's the same.
+  const contextId = useId();
+  // What's being dragged: a family (or a guest on their own), or one of a family's people.
+  const [active, setActive] = useState<{ type: "unit" } | { type: "member"; family: string } | null>(null);
+  // A mouse drag ends with a click on the row it dropped. That click mustn't open the guest.
+  const justDragged = useRef(false);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: TOUCH_HOLD_MS, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const onDragStart = ({ active: dragged }: DragStartEvent) => {
+    const id = String(dragged.id);
+    if (id.startsWith(UNIT)) setActive({ type: "unit" });
+    else {
+      const guest = guests.find((g) => g.id === id);
+      if (guest) setActive({ type: "member", family: householdKey(guest) });
+    }
+  };
+
+  const finish = () => {
+    setActive(null);
+    justDragged.current = true;
+    setTimeout(() => {
+      justDragged.current = false;
+    }, 0);
+  };
+
+  const onDragEnd = ({ active: dragged, over }: DragEndEvent) => {
+    finish();
+    if (!reorder || !over) return;
+    const id = String(dragged.id);
+    const overId = String(over.id);
+    if (id === overId) return;
+    if (id.startsWith(UNIT)) {
+      const from = unitIds.indexOf(id);
+      const to = unitIds.indexOf(overId);
+      if (from < 0 || to < 0) return;
+      const target = dropTargetIn(arrayMove(unitIds, from, to), id);
+      // The server takes any guest in a family to name it.
+      const guestIn = (unitId: string) => units[unitIds.indexOf(unitId)][0].id;
+      reorder.moveFamily(
+        guestIn(id),
+        "before" in target ? { before: guestIn(target.before) } : "after" in target ? { after: guestIn(target.after) } : target,
+      );
+      return;
+    }
+    const guest = guests.find((g) => g.id === id);
+    if (!guest) return;
+    const family = guests.filter((g) => householdKey(g) === householdKey(guest)).map((g) => g.id);
+    const from = family.indexOf(id);
+    const to = family.indexOf(overId);
+    if (from < 0 || to < 0) return;
+    reorder.moveInFamily(id, dropTargetIn(arrayMove(family, from, to), id));
+  };
+
+  const indexOf = new Map(guests.map((guest, index) => [guest.id, index]));
+  const renderGuest = (guest: EventGuest, unitDrag: SortableDrag | null, memberDrag: boolean) => {
+    const index = indexOf.get(guest.id) ?? 0;
+    const family = familyOfGuest(guest);
+    const inFamily = family.length >= 2;
+    const inFamilyTree = groupFamilies && inFamily;
+    const familyKey = householdKey(guest);
+    // The first of a family's people on the list starts it with the family's name.
+    const startsFamily = inFamilyTree && guests.findIndex((g) => householdKey(g) === familyKey) === index;
+    const lastOfFamily =
+      inFamilyTree && guests[index + 1] && householdKey(guests[index + 1]) === familyKey ? false : true;
+    const familyFacts = inFamilyTree ? familyFactsByKey.get(familyKey) : undefined;
+    const familyRowPad = inFamilyTree ? (lastOfFamily ? "md:pt-2 md:pb-3" : "md:py-2") : undefined;
+    const innerDivider = inFamilyTree && !lastOfFamily ? "md:border-b md:border-tertiary" : undefined;
+    const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
+    const sent = lastSent(guest);
+    const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL);
+    const lines = coming ? answerLines(questions, storedAnswers(guest.answers)) : [];
+    const memberSignups = inFamilyTree && familyFacts?.signups ? [] : (signups?.[guest.id] ?? []);
+    const memberMessage = inFamilyTree && familyFacts?.message ? null : messageOf(guest);
+    const isSelected = selected.has(guest.id);
+    const main = selecting
+      ? () => onSelect(guest.id, !isSelected)
+      : onOpen
+        ? () => onOpen(guest.id)
+        : undefined;
+    return (
+      <Fragment key={guest.id}>
+        {startsFamily && (
+          <tr
+            {...rowDragProps(unitDrag, justDragged)}
+            className={cx(
+              "group/row max-md:-mb-1.5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:border-0 max-md:bg-transparent",
+              unitDrag && "md:cursor-grab",
+            )}
+          >
+            {selecting && <td className="w-10 max-md:hidden" />}
+            <td
+              colSpan={answers ? 4 : sends.length + 3}
+              className="px-3 align-middle md:relative md:h-px md:py-0 max-md:w-full max-md:p-0"
+            >
+              <DragGrip drag={unitDrag} />
+              <div className="relative flex items-center md:h-full md:pt-3 md:pb-1.5">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 bottom-0 left-2 border-l-[1.5px] border-primary max-md:hidden"
+                />
+                <span className="relative z-10 inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary ring-1 ring-inset ring-secondary max-md:bg-transparent max-md:p-0 max-md:text-tertiary max-md:ring-0">
+                  <Users aria-hidden="true" className="size-3.5 text-tertiary" />
+                  {householdName(family)} · {family.length} people
+                </span>
+              </div>
+            </td>
+            {answers && (
               <>
-                <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
-                <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} />
-                <SortHeading label="Email" sortKey="email" sort={sort} onSort={onSort} />
-                {answerColumns.map((q) => (
-                  <PlainHeading key={q.id} className="max-w-48">
-                    <span className="line-clamp-2">{q.label}</span>
-                  </PlainHeading>
-                ))}
-                {showSignups && <PlainHeading>Signed up for</PlainHeading>}
-                {showExchange && <PlainHeading>Gift exchange</PlainHeading>}
-                {showTags && <PlainHeading>Tags</PlainHeading>}
-                {showMessages && <PlainHeading>Message</PlainHeading>}
-              </>
-            ) : (
-              <>
-                {sends.map((send) => (
-                  <PlainHeading key={send.id} className="min-w-32">
-                    <span className="block text-primary">
-                      {send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind)}
-                    </span>
-                    <span className="block font-medium whitespace-nowrap">
-                      {send.status === "sent" && send.sentAt ? shortDate(send.sentAt) : send.sendAt ? `${shortDate(send.sendAt)} · scheduled` : "Sending"}
-                    </span>
-                  </PlainHeading>
-                ))}
-                <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
+                {answerColumns.map((q) => {
+                  const value = familyFacts?.answers[q.id];
+                  return (
+                    <td
+                      key={q.id}
+                      className={cx(FAMILY_CELL, LABELLED, "max-w-56 text-secondary")}
+                      data-label={q.label}
+                    >
+                      {value && (
+                        <span className="line-clamp-2" title={value}>
+                          {value}
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+                {showSignups && (
+                  <td
+                    className={cx(FAMILY_CELL, LABELLED, "max-w-56 text-secondary")}
+                    data-label="Signed up for"
+                  >
+                    {familyFacts?.signups ? familyFacts.signups.join(" · ") : null}
+                  </td>
+                )}
+                {showExchange && <td className="max-md:hidden" />}
+                {showTags && <td className="max-md:hidden" />}
+                {showMessages && (
+                  <td className={cx(FAMILY_CELL, "max-w-64 text-secondary")}>
+                    <GuestMessageView message={familyFacts?.message ?? null} />
+                  </td>
+                )}
+                <td className="max-md:hidden" />
               </>
             )}
-            <th scope="col" className="w-px px-3">
-              <span className="sr-only">Actions</span>
-            </th>
           </tr>
-        </thead>
-        <tbody className="max-md:flex max-md:flex-col max-md:gap-3">
-          {guests.map((guest, index) => {
-            const family = familyOfGuest(guest);
-            const inFamily = family.length >= 2;
-            const inFamilyTree = groupFamilies && inFamily;
-            const familyKey = householdKey(guest);
-            // The first of a family's people on the list starts it with the family's name.
-            const startsFamily = inFamilyTree && guests.findIndex((g) => householdKey(g) === familyKey) === index;
-            const lastOfFamily =
-              inFamilyTree && guests[index + 1] && householdKey(guests[index + 1]) === familyKey ? false : true;
-            const familyFacts = inFamilyTree ? familyFactsByKey.get(familyKey) : undefined;
-            const familyRowPad = inFamilyTree ? (lastOfFamily ? "md:pt-2 md:pb-3" : "md:py-2") : undefined;
-            const innerDivider = inFamilyTree && !lastOfFamily ? "md:border-b md:border-tertiary" : undefined;
-            const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
-            const sent = lastSent(guest);
-            const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL);
-            const lines = coming ? answerLines(questions, storedAnswers(guest.answers)) : [];
-            const memberSignups = inFamilyTree && familyFacts?.signups ? [] : (signups?.[guest.id] ?? []);
-            const memberMessage = inFamilyTree && familyFacts?.message ? null : messageOf(guest);
-            const isSelected = selected.has(guest.id);
-            const main = selecting
-              ? () => onSelect(guest.id, !isSelected)
-              : onOpen
-                ? () => onOpen(guest.id)
-                : undefined;
-            return (
-              <Fragment key={guest.id}>
-                {startsFamily && (
-                  <tr className="max-md:-mb-1.5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:border-0 max-md:bg-transparent">
-                    {selecting && <td className="w-10 max-md:hidden" />}
-                    <td
-                      colSpan={answers ? 4 : sends.length + 3}
-                      className="px-3 align-middle md:h-px md:py-0 max-md:w-full max-md:p-0"
+        )}
+        {(() => {
+          const rowClass = cx(
+            "group/row relative border-b border-secondary max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1.5 max-md:rounded-xl max-md:border max-md:p-3",
+            main && "cursor-pointer hover:bg-primary_hover",
+            isSelected && "bg-brand-primary hover:bg-brand-primary",
+            inFamilyTree && !lastOfFamily && "md:border-b-0",
+          );
+          // A guest on their own drags with their whole row; a family's people move inside the family.
+          const ownDrag = inFamilyTree ? null : unitDrag;
+          const cells = (drag: SortableDrag | null) => (
+            <>
+              {selecting && (
+                <td className={cx(CELL, "w-10 max-md:order-first", familyRowPad)}>
+                  <Checkbox
+                    aria-label={`Select ${guest.name}`}
+                    size="md"
+                    isSelected={isSelected}
+                    onChange={(on) => onSelect(guest.id, on)}
+                    className="card-action max-sm:p-1"
+                  />
+                </td>
+              )}
+              <td className={cx(CELL, "max-md:w-full md:relative", inFamilyTree && "md:h-px md:py-0")}>
+                <DragGrip drag={drag} />
+                <div className={cx(inFamilyTree && "md:flex md:h-full md:items-stretch")}>
+                  {inFamilyTree && (
+                    <span aria-hidden="true" className="relative w-7 shrink-0 max-md:hidden">
+                      {lastOfFamily ? (
+                        <span className="pointer-events-none absolute top-0 left-2 h-[calc(50%-1px)] w-3.5 rounded-bl-[7px] border-b-[1.5px] border-l-[1.5px] border-primary" />
+                      ) : (
+                        <>
+                          <span className="pointer-events-none absolute top-0 bottom-0 left-2 border-l-[1.5px] border-primary" />
+                          <span className="pointer-events-none absolute top-1/2 left-2 w-3.5 border-t-[1.5px] border-primary" />
+                        </>
+                      )}
+                    </span>
+                  )}
+                  <div className={cx("flex min-w-0 flex-1 items-start gap-3", inFamilyTree && "md:self-center", familyRowPad)}>
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                        guest.unnamed ? "border border-dashed border-primary text-quaternary" : "bg-secondary text-secondary",
+                      )}
                     >
-                      <div className="relative flex items-center md:h-full md:pt-3 md:pb-1.5">
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute top-1/2 bottom-0 left-2 border-l-[1.5px] border-primary max-md:hidden"
-                        />
-                        <span className="relative z-10 inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary ring-1 ring-inset ring-secondary max-md:bg-transparent max-md:p-0 max-md:text-tertiary max-md:ring-0">
-                          <Users aria-hidden="true" className="size-3.5 text-tertiary" />
-                          {householdName(family)} · {family.length} people
-                        </span>
-                      </div>
-                    </td>
-                    {answers && (
-                      <>
-                        {answerColumns.map((q) => {
-                          const value = familyFacts?.answers[q.id];
-                          return (
-                            <td
-                              key={q.id}
-                              className={cx(FAMILY_CELL, LABELLED, "max-w-56 text-secondary")}
-                              data-label={q.label}
-                            >
-                              {value && (
-                                <span className="line-clamp-2" title={value}>
-                                  {value}
-                                </span>
-                              )}
-                            </td>
-                          );
-                        })}
-                        {showSignups && (
-                          <td
-                            className={cx(FAMILY_CELL, LABELLED, "max-w-56 text-secondary")}
-                            data-label="Signed up for"
+                      {guest.unnamed ? "?" : initialsFor(guest.name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        {main ? (
+                          <button
+                            type="button"
+                            onClick={main}
+                            // The whole row opens the guest, so it needs no button of its own.
+                            aria-label={selecting ? undefined : onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
+                            className={cx(
+                              "card-link cursor-pointer text-left font-medium",
+                              guest.unnamed ? "text-tertiary italic" : "text-primary",
+                            )}
                           >
-                            {familyFacts?.signups ? familyFacts.signups.join(" · ") : null}
-                          </td>
+                            {guest.name}
+                          </button>
+                        ) : (
+                          <span className={cx("font-medium", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
                         )}
-                        {showExchange && <td className="max-md:hidden" />}
-                        {showTags && <td className="max-md:hidden" />}
-                        {showMessages && (
-                          <td className={cx(FAMILY_CELL, "max-w-64 text-secondary")}>
-                            <GuestMessageView message={familyFacts?.message ?? null} />
-                          </td>
-                        )}
-                        <td className="max-md:hidden" />
-                      </>
+                        {guest.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Child</span>}
+                      </div>
+                      <p className="truncate text-xs text-tertiary">
+                        {guest.unnamed
+                          ? `Added by their family · ${onOpen && !onlyLook ? "add their details" : "no details yet"}`
+                          : [
+                              emailLabel(guest),
+                              guest.phone ? formatPhone(guest.phone) : "",
+                              guestPartyLimitNote(guest.max_party_size) ?? "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                      </p>
+                      {!groupFamilies && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
+                    </div>
+                  </div>
+                </div>
+              </td>
+              {answers ? (
+                <>
+                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)}>
+                    <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
+                      {RSVP_LABELS[guest.rsvp_status]}
+                    </span>
+                  </td>
+                  <td className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label="Last sent">
+                    <span className={cx(sent.none ? "text-tertiary" : "text-primary")}>{sent.label}</span>
+                    {sent.at && <span className="text-tertiary md:block md:text-xs"> {shortDate(sent.at)}</span>}
+                  </td>
+                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)} title={progressTitle(guest)}>
+                    {progress && (
+                      <span className={cx("inline-flex items-center gap-1.5", progress.tone === "error" ? "font-medium text-error-primary" : "text-secondary")}>
+                        <Dot className={TONE_DOTS[progress.tone]} />
+                        {progress.label}
+                      </span>
                     )}
-                  </tr>
-                )}
-                <tr
-                  className={cx(
-                    "relative border-b border-secondary last:border-b-0 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1.5 max-md:rounded-xl max-md:border max-md:p-3",
-                    main && "cursor-pointer hover:bg-primary_hover",
-                    isSelected && "bg-brand-primary hover:bg-brand-primary",
-                    inFamilyTree && !lastOfFamily && "md:border-b-0",
-                  )}
-                >
-                  {selecting && (
-                    <td className={cx(CELL, "w-10 max-md:order-first", familyRowPad)}>
-                      <Checkbox
-                        aria-label={`Select ${guest.name}`}
-                        size="md"
-                        isSelected={isSelected}
-                        onChange={(on) => onSelect(guest.id, on)}
-                        className="card-action max-sm:p-1"
-                      />
+                  </td>
+                  {answerColumns.map((q) => {
+                    const value = inFamilyTree && familyFacts?.answers[q.id] ? undefined : lines.find((line) => line.label === q.label)?.value;
+                    return (
+                      <td key={q.id} className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad, innerDivider)} data-label={q.label}>
+                        {value && <span className="line-clamp-2" title={value}>{value}</span>}
+                      </td>
+                    );
+                  })}
+                  {showSignups && (
+                    <td className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad, innerDivider)} data-label="Signed up for">
+                      {memberSignups.length > 0 ? memberSignups.join(" · ") : null}
                     </td>
                   )}
-                  <td className={cx(CELL, "max-md:w-full", inFamilyTree && "md:h-px md:py-0")}>
-                    <div className={cx(inFamilyTree && "md:flex md:h-full md:items-stretch")}>
-                      {inFamilyTree && (
-                        <span aria-hidden="true" className="relative w-7 shrink-0 max-md:hidden">
-                          {lastOfFamily ? (
-                            <span className="pointer-events-none absolute top-0 left-2 h-[calc(50%-1px)] w-3.5 rounded-bl-[7px] border-b-[1.5px] border-l-[1.5px] border-primary" />
-                          ) : (
-                            <>
-                              <span className="pointer-events-none absolute top-0 bottom-0 left-2 border-l-[1.5px] border-primary" />
-                              <span className="pointer-events-none absolute top-1/2 left-2 w-3.5 border-t-[1.5px] border-primary" />
-                            </>
-                          )}
-                        </span>
-                      )}
-                      <div className={cx("flex min-w-0 flex-1 items-start gap-3", inFamilyTree && "md:self-center", familyRowPad)}>
-                        <span
-                          aria-hidden="true"
-                          className={cx(
-                            "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                            guest.unnamed ? "border border-dashed border-primary text-quaternary" : "bg-secondary text-secondary",
-                          )}
-                        >
-                          {guest.unnamed ? "?" : initialsFor(guest.name)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            {main ? (
-                              <button
-                                type="button"
-                                onClick={main}
-                                // The whole row opens the guest, so it needs no button of its own.
-                                aria-label={selecting ? undefined : onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
-                                className={cx(
-                                  "card-link cursor-pointer text-left font-medium",
-                                  guest.unnamed ? "text-tertiary italic" : "text-primary",
-                                )}
-                              >
-                                {guest.name}
-                              </button>
-                            ) : (
-                              <span className={cx("font-medium", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
-                            )}
-                            {guest.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Child</span>}
-                          </div>
-                          <p className="truncate text-xs text-tertiary">
-                            {guest.unnamed
-                              ? `Added by their family · ${onOpen && !onlyLook ? "add their details" : "no details yet"}`
-                              : [
-                                  emailLabel(guest),
-                                  guest.phone ? formatPhone(guest.phone) : "",
-                                  guestPartyLimitNote(guest.max_party_size) ?? "",
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                          </p>
-                          {!groupFamilies && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  {answers ? (
-                    <>
-                      <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)}>
-                        <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
-                          {RSVP_LABELS[guest.rsvp_status]}
-                        </span>
-                      </td>
-                      <td className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label="Last sent">
-                        <span className={cx(sent.none ? "text-tertiary" : "text-primary")}>{sent.label}</span>
-                        {sent.at && <span className="text-tertiary md:block md:text-xs"> {shortDate(sent.at)}</span>}
-                      </td>
-                      <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)} title={progressTitle(guest)}>
-                        {progress && (
-                          <span className={cx("inline-flex items-center gap-1.5", progress.tone === "error" ? "font-medium text-error-primary" : "text-secondary")}>
-                            <Dot className={TONE_DOTS[progress.tone]} />
-                            {progress.label}
-                          </span>
-                        )}
-                      </td>
-                      {answerColumns.map((q) => {
-                        const value = inFamilyTree && familyFacts?.answers[q.id] ? undefined : lines.find((line) => line.label === q.label)?.value;
-                        return (
-                          <td key={q.id} className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad, innerDivider)} data-label={q.label}>
-                            {value && <span className="line-clamp-2" title={value}>{value}</span>}
-                          </td>
-                        );
-                      })}
-                      {showSignups && (
-                        <td className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad, innerDivider)} data-label="Signed up for">
-                          {memberSignups.length > 0 ? memberSignups.join(" · ") : null}
-                        </td>
-                      )}
-                      {showExchange && (
-                        <td className={cx(CELL, "whitespace-nowrap text-secondary", familyRowPad, innerDivider)}>
-                          {guest.in_exchange
-                            ? everyoneGives
-                              ? guest.wishlist_url
-                                ? "Wishlist added"
-                                : "No wishlist yet"
-                              : `In${guest.wishlist_url || guest.gift_ideas ? " · wishlist added" : ""}`
-                            : null}
-                        </td>
-                      )}
-                      {showTags && (
-                        <td className={cx(CELL, familyRowPad, innerDivider)}>
-                          {tagsOf(guest, tags).length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {tagsOf(guest, tags).map((tag) => (
-                                <GuestTagChip key={tag.id} name={tag.name} />
-                              ))}
-                            </div>
-                          ) : null}
-                        </td>
-                      )}
-                      {showMessages && (
-                        <td className={cx(CELL, "max-w-64 text-secondary", familyRowPad, innerDivider)}>
-                          <GuestMessageView message={memberMessage} />
-                        </td>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {sends.map((send) => {
-                        const cell = sendCell(send, guest.id);
-                        const label = send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind);
-                        return (
-                          <td key={send.id} className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label={cell ? `${label}:` : undefined}>
-                            {cell ? (
-                              <span className={cx("inline-flex items-center gap-1.5", cell === "bounced" ? "font-medium text-error-primary" : "text-secondary")}>
-                                <Dot className={CELL_DOTS[cell]} />
-                                {SEND_CELL_LABELS[cell]}
-                              </span>
-                            ) : (
-                              <span className="text-quaternary max-md:hidden">—</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                      <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)}>
-                        <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
-                          {RSVP_LABELS[guest.rsvp_status]}
-                        </span>
-                      </td>
-                    </>
+                  {showExchange && (
+                    <td className={cx(CELL, "whitespace-nowrap text-secondary", familyRowPad, innerDivider)}>
+                      {guest.in_exchange
+                        ? everyoneGives
+                          ? guest.wishlist_url
+                            ? "Wishlist added"
+                            : "No wishlist yet"
+                          : `In${guest.wishlist_url || guest.gift_ideas ? " · wishlist added" : ""}`
+                        : null}
+                    </td>
                   )}
-                  <td className={cx(CELL, "w-px whitespace-nowrap max-md:absolute max-md:top-2 max-md:right-2", familyRowPad, innerDivider)}>
-                    <div className="flex items-center justify-end gap-0.5">
-                      {/* A guest with a Regibee account this host may be shown (src/lib/guest-follow-rules.ts). */}
-                      {guest.follow && !onlyLook && !selecting && (
-                        <span className="card-action">
-                          <GuestFollowButton
-                            key={`${guest.follow.publicId}:${guest.follow.state}`}
-                            publicId={guest.follow.publicId}
-                            name={guest.name}
-                            state={guest.follow.state}
-                            followsYou={guest.follow.followsYou}
-                            {...followActions}
-                          />
-                        </span>
-                      )}
-                      {onMessage && canMessage(guest) && !selecting && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Message ${guest.name}`}
-                          onClick={() => onMessage(guest)}
-                          className="card-action"
-                        >
-                          <Mail className="size-4" />
-                        </Button>
-                      )}
-                    </div>
+                  {showTags && (
+                    <td className={cx(CELL, familyRowPad, innerDivider)}>
+                      {tagsOf(guest, tags).length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {tagsOf(guest, tags).map((tag) => (
+                            <GuestTagChip key={tag.id} name={tag.name} />
+                          ))}
+                        </div>
+                      ) : null}
+                    </td>
+                  )}
+                  {showMessages && (
+                    <td className={cx(CELL, "max-w-64 text-secondary", familyRowPad, innerDivider)}>
+                      <GuestMessageView message={memberMessage} />
+                    </td>
+                  )}
+            </>
+          ) : (
+            <>
+              {sends.map((send) => {
+                const cell = sendCell(send, guest.id);
+                const label = send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind);
+                return (
+                  <td key={send.id} className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label={cell ? `${label}:` : undefined}>
+                    {cell ? (
+                      <span className={cx("inline-flex items-center gap-1.5", cell === "bounced" ? "font-medium text-error-primary" : "text-secondary")}>
+                        <Dot className={CELL_DOTS[cell]} />
+                        {SEND_CELL_LABELS[cell]}
+                      </span>
+                    ) : (
+                      <span className="text-quaternary max-md:hidden">—</span>
+                    )}
                   </td>
-                </tr>
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+                );
+              })}
+              <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)}>
+                <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
+                  {RSVP_LABELS[guest.rsvp_status]}
+                </span>
+              </td>
+            </>
+          )}
+          <td className={cx(CELL, "w-px whitespace-nowrap max-md:absolute max-md:top-2 max-md:right-2", familyRowPad, innerDivider)}>
+            <div className="flex items-center justify-end gap-0.5">
+              {/* A guest with a Regibee account this host may be shown (src/lib/guest-follow-rules.ts). */}
+              {guest.follow && !onlyLook && !selecting && (
+                <span className="card-action">
+                  <GuestFollowButton
+                    key={`${guest.follow.publicId}:${guest.follow.state}`}
+                    publicId={guest.follow.publicId}
+                    name={guest.name}
+                    state={guest.follow.state}
+                    followsYou={guest.follow.followsYou}
+                    {...followActions}
+                  />
+                </span>
+              )}
+              {onMessage && canMessage(guest) && !selecting && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Message ${guest.name}`}
+                  onClick={() => onMessage(guest)}
+                  className="card-action"
+                >
+                  <Mail className="size-4" />
+                </Button>
+              )}
+            </div>
+          </td>
+            </>
+          );
+          return memberDrag ? (
+            <MemberRow
+              id={guest.id}
+              label={guest.name}
+              acceptsDrop={active?.type === "member" && active.family === familyKey}
+              className={rowClass}
+              justDragged={justDragged}
+            >
+              {cells}
+            </MemberRow>
+          ) : (
+            <tr {...rowDragProps(ownDrag, justDragged)} className={rowClass}>
+              {cells(ownDrag)}
+            </tr>
+          );
+        })()}
+      </Fragment>
+    );
+  };
+
+  return (
+    <div className="mt-4 md:overflow-x-auto md:rounded-xl md:border md:border-secondary">
+      <DndContext
+        id={contextId}
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDragCancel={finish}
+        accessibility={{
+          screenReaderInstructions: {
+            draggable:
+              "To move this, press Space or Enter. Move it with the arrow keys, then press Space or Enter again to drop it, or Escape to cancel.",
+          },
+          announcements: {
+            onDragStart: ({ active: a }) => `Picked up ${labelOf(String(a.id))}.`,
+            onDragOver: ({ active: a, over }) => (over ? `${labelOf(String(a.id))} is next to ${labelOf(String(over.id))}.` : undefined),
+            onDragEnd: ({ active: a }) => `Dropped ${labelOf(String(a.id))}.`,
+            onDragCancel: ({ active: a }) => `Put ${labelOf(String(a.id))} back where it was.`,
+          },
+        }}
+      >
+        <table className="w-full border-collapse text-sm max-md:flex max-md:flex-col max-md:gap-3">
+          <thead className="bg-secondary_subtle max-md:hidden">
+            <tr className="border-b border-secondary">
+              {selecting && <th scope="col" className="w-10 px-3"><span className="sr-only">Select</span></th>}
+              <SortHeading label="Guest" sortKey="name" sort={sort} onSort={onSort} className="min-w-56" />
+              {answers ? (
+                <>
+                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
+                  <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} />
+                  <SortHeading label="Email" sortKey="email" sort={sort} onSort={onSort} />
+                  {answerColumns.map((q) => (
+                    <PlainHeading key={q.id} className="max-w-48">
+                      <span className="line-clamp-2">{q.label}</span>
+                    </PlainHeading>
+                  ))}
+                  {showSignups && <PlainHeading>Signed up for</PlainHeading>}
+                  {showExchange && <PlainHeading>Gift exchange</PlainHeading>}
+                  {showTags && <PlainHeading>Tags</PlainHeading>}
+                  {showMessages && <PlainHeading>Message</PlainHeading>}
+                </>
+              ) : (
+                <>
+                  {sends.map((send) => (
+                    <PlainHeading key={send.id} className="min-w-32">
+                      <span className="block text-primary">
+                        {send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind)}
+                      </span>
+                      <span className="block font-medium whitespace-nowrap">
+                        {send.status === "sent" && send.sentAt ? shortDate(send.sentAt) : send.sendAt ? `${shortDate(send.sendAt)} · scheduled` : "Sending"}
+                      </span>
+                    </PlainHeading>
+                  ))}
+                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
+                </>
+              )}
+              <th scope="col" className="w-px px-3">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <SortableContext items={unitIds} strategy={verticalListSortingStrategy} disabled={!reorder}>
+            {units.map((unit) => {
+              const key = householdKey(unit[0]);
+              const familyRows = groupFamilies && familyOfGuest(unit[0]).length >= 2;
+              const memberIds = familyRows ? unit.map((g) => g.id) : [];
+              const memberDrag = Boolean(reorder) && memberIds.length >= 2;
+              return (
+                <GuestUnit
+                  key={key}
+                  id={UNIT + key}
+                  label={unitLabel(unit)}
+                  disabled={!reorder}
+                  acceptsDrop={active?.type !== "member"}
+                >
+                  {(unitDrag) => (
+                    <SortableContext items={memberIds} strategy={verticalListSortingStrategy} disabled={!memberDrag}>
+                      {unit.map((guest) => renderGuest(guest, unitDrag, memberDrag))}
+                    </SortableContext>
+                  )}
+                </GuestUnit>
+              );
+            })}
+          </SortableContext>
+        </table>
+      </DndContext>
     </div>
   );
 }
