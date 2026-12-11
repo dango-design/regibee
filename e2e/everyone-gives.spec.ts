@@ -351,6 +351,7 @@ test("a guest adds their child's list beside their own, and the other guests sho
   await waitForReact(options);
   await options.click();
   await page.getByRole("menuitem", { name: "Take off Mia's Christmas List" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Take it off" }).click();
   await expect(step.getByRole("link", { name: "Mia's Christmas List" })).toHaveCount(0);
   const { data: after } = await db.from("event_guest_lists").select("registry_id").eq("guest_id", danaGuest.id);
   expect(after).toEqual([]);

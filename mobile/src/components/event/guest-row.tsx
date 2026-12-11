@@ -1,6 +1,6 @@
 // One guest on the host's guest list, in either of its views: Answers, with
-// the same facts as the website's table (RSVP, last sent, how the email went,
-// answers and RSVP message), and Emails, with how each email the host sent
+// the same facts as the website's table (RSVP with how far the guest got,
+// last sent, answers and RSVP message), and Emails, with how each email the host sent
 // went for them. The website's GuestTable (src/components/guest-table.tsx)
 // shows the same, with the rules in src/lib/guest-table.ts. A phone has no
 // room for a column per email, so the Emails view lists each guest's emails
@@ -57,7 +57,6 @@ export const SORT_CHOICES: { key: SortKey; label: string; asc: string; desc: str
   { key: "name", label: "Name", asc: "A to Z", desc: "Z to A" },
   { key: "rsvp", label: "RSVP", asc: "Going first", desc: "Can't go first" },
   { key: "sent", label: "Last sent", asc: "Oldest first", desc: "Newest first" },
-  { key: "email", label: "Email", asc: "Furthest first", desc: "Least far first" },
 ];
 
 /** "Last sent, newest first", for the sort button's spoken label. */
@@ -214,7 +213,7 @@ export function GuestRow({
   );
 }
 
-/** The Answers view: RSVP, last sent, how the email went, then the answers and message. */
+/** The Answers view: RSVP and how far the guest got, last sent, then the answers and message. */
 function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }) {
   const theme = useTheme();
   const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
@@ -229,7 +228,6 @@ function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }
     <>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: spacing.md, rowGap: 4 }}>
         <Pill tone={STATUS_TONE[guest.rsvp_status]} label={RSVP_LABELS[guest.rsvp_status]} />
-        <Fact label="Last sent">{`${sent.label}${sent.at ? ` ${shortDate(sent.at)}` : ""}`}</Fact>
         {progress ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Dot kind={progress.tone} />
@@ -242,6 +240,7 @@ function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }
             </Text>
           </View>
         ) : null}
+        <Fact label="Last sent">{`${sent.label}${sent.at ? ` ${shortDate(sent.at)}` : ""}`}</Fact>
       </View>
       {lines.map((line) => (
         <Text key={line.label} variant="footnote" tone="secondary">

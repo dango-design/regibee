@@ -227,20 +227,28 @@ function Managers({ detail }: { detail: RegistryDetail }) {
                     </Text>
                   </View>
                   {isOwner ? (
-                    <Button
-                      title="Revoke"
+                    // In a "…" menu like the managers above, as on the
+                    // website, not a button on every row. It still asks first.
+                    <HeaderMenu
                       size="small"
-                      variant="ghost"
-                      onPress={() =>
-                        Alert.alert("Revoke this invite?", "The link will stop working.", [
-                          { text: "Cancel", style: "cancel" },
-                          {
-                            text: "Revoke",
-                            style: "destructive",
-                            onPress: () => revoke.mutate(inv.id, { onError: (e) => setError(errorMessage(e)) }),
-                          },
-                        ])
-                      }
+                      accessibilityLabel={`More actions for ${inv.email ?? "invite link"}`}
+                      title={inv.email ?? "Invite link"}
+                      choices={[
+                        {
+                          label: "Revoke invite",
+                          icon: "close",
+                          destructive: true,
+                          onPress: () =>
+                            Alert.alert("Revoke this invite?", "The link will stop working.", [
+                              { text: "Cancel", style: "cancel" },
+                              {
+                                text: "Revoke",
+                                style: "destructive",
+                                onPress: () => revoke.mutate(inv.id, { onError: (e) => setError(errorMessage(e)) }),
+                              },
+                            ]),
+                        },
+                      ]}
                     />
                   ) : null}
                 </View>

@@ -749,6 +749,15 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               accessibilityLabel="More guest list actions"
               title="Guest list"
               choices={[
+                ...(viewOnly || guests.length < 2
+                  ? []
+                  : [
+                      {
+                        label: "Reorder guests",
+                        icon: "list" as const,
+                        onPress: () => router.push({ pathname: "/event-guests-reorder", params: { eventId: event.id } }),
+                      },
+                    ]),
                 ...(viewOnly
                   ? []
                   : [{ label: "Save as a group", icon: "people" as const, onPress: () => setGroupDraft(filteringTag?.name ?? event.title) }]),

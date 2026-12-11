@@ -24,7 +24,7 @@ import { GuestRowsFields, useGuestRows } from "@/components/event/guest-rows";
 import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
-import { Button, Card, Divider, ErrorState, Field, haptic, IconButton, LoadingState, Section, SwitchRow, Text } from "@/components/ui";
+import { Button, Card, Divider, ErrorState, Field, haptic, LoadingState, Section, SwitchRow, Text } from "@/components/ui";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
@@ -169,6 +169,7 @@ export default function GroupScreen() {
       { text: "Keep", style: "cancel" },
       {
         text: "Take out",
+        style: "destructive",
         onPress: () =>
           attempt(
             `leave-${member.id}`,
@@ -227,7 +228,24 @@ export default function GroupScreen() {
             <Text variant="display" style={{ flex: 1 }}>
               {group.name}
             </Text>
-            <IconButton icon="edit" accessibilityLabel="Rename the group" onPress={() => setRenaming(group.name)} />
+            {/* Renaming and deleting are rare, so they wait in one "…" menu
+                beside the name, as on the website. Delete still asks first. */}
+            <HeaderMenu
+              accessibilityLabel="More actions for the group"
+              title={group.name}
+              choices={[
+                { label: "Rename group", icon: "edit", onPress: () => setRenaming(group.name) },
+                {
+                  label: "Delete group",
+                  icon: "trash",
+                  destructive: true,
+                  onPress: () => {
+                    setDeleteError(null);
+                    setConfirmingDelete(true);
+                  },
+                },
+              ]}
+            />
           </View>
         )}
         <Text variant="subhead" tone="tertiary" style={{ marginTop: -spacing.md }}>
@@ -553,17 +571,6 @@ export default function GroupScreen() {
             </Text>
           </View>
         )}
-
-        <Button
-          title="Delete group"
-          icon="trash"
-          variant="danger"
-          loading={busy === "delete"}
-          onPress={() => {
-            setDeleteError(null);
-            setConfirmingDelete(true);
-          }}
-        />
       </KeyboardScrollView>
       <ConfirmDelete
         visible={confirmingDelete}

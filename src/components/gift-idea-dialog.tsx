@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Lock } from "lucide-react";
+import { Loader2, Lock, Trash2 } from "lucide-react";
+import { DIALOG_FOOTER_MENU, RowActionsMenu } from "@/components/row-actions-menu";
 import { Clipboard, CurrencyDollar, Link01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
@@ -478,16 +479,17 @@ export function GiftIdeaDialog({
             <Button type="button" variant="outline" onClick={() => changeOpen(false)}>
               Cancel
             </Button>
+            {/* Deleting is rare, so it waits in a "…" menu, as in the edit
+                item dialog. It still asks first, in the box above. */}
             {editing && !confirmingDelete && (
-              <Button
-                type="button"
-                variant="destructive-outline"
+              <RowActionsMenu
+                label="More actions"
+                placement="top start"
+                className={cx(DIALOG_FOOTER_MENU, "order-first")}
                 disabled={saving}
-                onClick={() => setConfirmingDelete(true)}
-                className="order-first sm:mr-auto"
-              >
-                Delete
-              </Button>
+                actions={[{ id: "delete", label: "Delete gift idea", icon: Trash2, destructive: true }]}
+                onAction={() => setConfirmingDelete(true)}
+              />
             )}
             {/* Saving while the link is still being read keeps what's
                 filled in so far. */}

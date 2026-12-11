@@ -17,6 +17,7 @@ import { ItemImage } from "@/components/item-image";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { PasteLinkButton } from "@/components/paste-link-button";
 import { ProductReader } from "@/components/product-reader";
+import { HeaderMenu } from "@/components/header-menu";
 import { Button, Chip, Field, haptic, IconButton, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { parsePrice } from "@/lib/format";
@@ -163,6 +164,17 @@ export default function IdeaScreen() {
             Platform.OS === "ios"
               ? () => <IconButton icon="close" accessibilityLabel="Cancel" onPress={() => router.back()} />
               : undefined,
+          // Deleting is rare, so it waits in the header's "…" menu, as the
+          // website keeps it in its dialog's "…" menu. It still asks first.
+          headerRight: idea
+            ? () => (
+                <HeaderMenu
+                  accessibilityLabel="More actions"
+                  title={idea.title}
+                  choices={[{ label: "Delete gift idea", icon: "trash", destructive: true, onPress: confirmDelete }]}
+                />
+              )
+            : undefined,
         }}
       />
       {reading ? <ProductReader key={reading} url={reading} onResult={onProduct} /> : null}
@@ -273,7 +285,6 @@ export default function IdeaScreen() {
           maxLength={NOTES_MAX}
           multiline
         />
-        {idea ? <Button title="Delete" variant="danger" icon="trash" onPress={confirmDelete} /> : null}
       </KeyboardScrollView>
       <KeyboardFooter {...keyboardFooter.footerProps} style={{ padding: spacing.lg, paddingBottom: Math.max(insets.bottom, spacing.lg), gap: spacing.sm }}>
         {error ? (

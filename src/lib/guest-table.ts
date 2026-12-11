@@ -83,7 +83,7 @@ export function lastSent(guest: TableGuest): LastSent {
   return { label: "Not sent", at: null, none: true };
 }
 
-// ── How the email went ───────────────────────────────────────
+// ── The line under the RSVP ──────────────────────────────────
 
 export type ProgressTone = "strong" | "medium" | "light" | "outline" | "error";
 
@@ -102,11 +102,14 @@ const TONES: Record<SeenState, ProgressTone> = {
 };
 
 /**
- * The "Email" column. For a guest who hasn't replied, how far they got
- * (seenState). For one who has, only how their email went: delivered,
- * opened or bounced. Their answer is in the RSVP column, and Regibee can't
- * tell whether anyone wrote back to an email. Null when there's nothing to
+ * The line under a guest's RSVP. For a guest who hasn't replied, how far
+ * they got (seenState). For one who has, only a bounce or a stopped address,
+ * since later emails won't reach them. Their answer is the RSVP itself, and
+ * how each email went is on the Emails view. Null when there's nothing to
  * say.
+ *
+ * It describes the guest, not the last thing sent: "Opened email" is the
+ * first open of any tracked email, and a bounce can come from any email.
  */
 export function guestProgress(guest: TableGuest, labels: Record<SeenState, string>, stoppedLabel: string): Progress | null {
   const state = progressState(guest);
@@ -116,17 +119,12 @@ export function guestProgress(guest: TableGuest, labels: Record<SeenState, strin
 
 function progressState(guest: TableGuest): SeenState | null {
   if (guest.rsvp_status === "pending") return seenState(guest);
-  // Answered: only how the email went, or null with no email sent or nothing heard back.
-  if (!guest.invited_at || guest.added_by_guest) return null;
-  if (guest.email_bounced_at) return "bounced";
-  if (guest.email_opened_at) return "email_opened";
-  if (guest.email_delivered_at) return "delivered";
-  return null;
+  return guest.email_bounced_at || guest.email_stopped ? "bounced" : null;
 }
 
 // ── Sorting ──────────────────────────────────────────────────
 
-export type SortKey = "name" | "rsvp" | "people" | "sent" | "email";
+export type SortKey = "name" | "rsvp" | "people" | "sent";
 export interface Sort {
   key: SortKey;
   dir: "asc" | "desc";
@@ -134,8 +132,14 @@ export interface Sort {
 
 /** Going first, then maybe, waiting, no reply and can't go. */
 const RSVP_ORDER: Record<string, number> = { yes: 0, maybe: 1, waitlist: 2, pending: 3, no: 4 };
-/** Furthest first: viewed, opened, delivered, not opened, bounced, then nothing sent. */
+/** Furthest first: viewed, opened, delivered, not opened, bounced, then nothing to say. */
 const PROGRESS_ORDER: Record<string, number> = { opened: 0, email_opened: 1, delivered: 2, not_opened: 3, bounced: 4 };
+
+/** The RSVP sort: by answer, then within each answer by the line under it, furthest first. */
+function rsvpSortValue(guest: TableGuest): number {
+  const state = progressState(guest);
+  return (RSVP_ORDER[guest.rsvp_status] ?? 9) * 10 + (state ? PROGRESS_ORDER[state] : 5);
+}
 
 /** How many people a guest's row counts: those coming, or none. */
 export function peopleComing(guest: TableGuest): number {
@@ -160,15 +164,11 @@ function sortValue(guest: TableGuest, key: SortKey): number | string {
     case "name":
       return guest.name.trim().toLocaleLowerCase();
     case "rsvp":
-      return RSVP_ORDER[guest.rsvp_status] ?? 9;
+      return rsvpSortValue(guest);
     case "people":
       return peopleComing(guest);
     case "sent":
       return time(lastSent(guest).at);
-    case "email": {
-      const state = progressState(guest);
-      return state ? PROGRESS_ORDER[state] : 9;
-    }
   }
 }
 
@@ -187,20 +187,13 @@ function familySortValue<G extends TableGuest>(members: readonly G[], key: SortK
     case "name":
       return isFamily ? familyNameSortKey(householdName(fullFamily)) : first.name.trim().toLocaleLowerCase();
     case "rsvp":
-      // Best/highest-priority status among visible members (e.g. Going before Maybe/No reply).
-      return Math.min(...members.map((m) => RSVP_ORDER[m.rsvp_status] ?? 9));
+      // The best answer among visible members (Going before Maybe and No reply), then how far that member got.
+      return Math.min(...members.map(rsvpSortValue));
     case "people":
       return members.reduce((sum, m) => sum + peopleComing(m), 0);
     case "sent":
       // Most recent send timestamp so a member with no timestamp (e.g. a child) doesn't drag the family down.
       return Math.max(...members.map((m) => time(lastSent(m).at)));
-    case "email": {
-      // Ignore members without an email/progress state; keep any bounce visible rather than hiding it behind an open.
-      const states = members.map(progressState).filter((s): s is SeenState => s !== null);
-      if (states.length === 0) return 9;
-      if (states.includes("bounced")) return PROGRESS_ORDER.bounced;
-      return Math.min(...states.map((s) => PROGRESS_ORDER[s]));
-    }
   }
 }
 

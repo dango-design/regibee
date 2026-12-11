@@ -2,6 +2,8 @@
 
 [`CLAUDE.md`](CLAUDE.md) is the canonical reference for Regibee's live services, architecture, feature rules, and workflows. Read the relevant sections of `CLAUDE.md` before changing code. See [`README.md`](README.md) for local setup and [`mobile/AGENTS.md`](mobile/AGENTS.md) when working in `mobile/`.
 
+This file repeats some rules from `CLAUDE.md`. When you change a rule here, make the same change in `CLAUDE.md` in the same pull request, and the other way round.
+
 ## Production and data safety
 
 - **Single database:** Supabase `regibee` (`ibfvmgpfwhhyrhnxaxig`) is the only hosted database; preview deploys and `.env.local` pulled from Vercel talk to it too. Use `/demo` (no writes) or local Docker Supabase (`npm run e2e:db`) for testing instead of mutating production data.

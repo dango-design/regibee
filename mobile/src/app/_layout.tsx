@@ -144,6 +144,8 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="event-form" options={{ presentation: "modal", title: "Plan an event" }} />
           {/* One guest on an event's guest list, opened from their row. */}
           <Stack.Screen name="event-guest" options={{ presentation: "modal", title: "Guest" }} />
+          {/* Dragging the guest list into the hosts' own order, from its "…" menu. */}
+          <Stack.Screen name="event-guests-reorder" options={{ presentation: "modal", title: "Reorder guests" }} />
           {/* Emailing picked guests an invitation, a save the date or a reminder, and a sent one's email. */}
           <Stack.Screen name="event-send" options={{ presentation: "modal", title: "Email guests" }} />
           <Stack.Screen name="event-email" options={{ presentation: "modal", title: "The email" }} />
