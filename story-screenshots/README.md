@@ -27,7 +27,7 @@ The run's summary page on GitHub lists the stories that changed, have no baselin
    npm run screenshots:accept
    ```
 
-   That downloads the new pictures from the run for the commit you are on and puts them in `baselines/`. It needs the `gh` CLI. Then commit and push `story-screenshots/baselines`. The pull request's Files tab shows each changed PNG before and after, and the check runs again and passes. The end-to-end tests don't run again for a push that only changes baselines: they reuse the previous commit's result (see "On pull requests" in e2e/README.md).
+   That downloads the new pictures from the run for the commit you are on and puts them in `baselines/`. It needs the `gh` CLI. Then commit and push `story-screenshots/baselines`. The pull request's Files tab shows each changed PNG before and after, and the check passes again. It doesn't take the screenshots again: when the push only accepts the pictures the previous commit's run took, byte for byte, the check reuses that run and passes in about a minute (`reuse-result.sh`). A push that changes anything else, or accepts only some of the pictures, takes them all again. The end-to-end tests don't run again for a push that only changes baselines: they reuse the previous commit's result (see "On pull requests" in e2e/README.md).
 
 A new story fails the check once, since it has no baseline. Accept it the same way. A deleted story's baseline is listed as having no story, and accepting removes it.
 
@@ -84,4 +84,5 @@ When a story shows up as unstable again and again, fix it, or add it to that lis
 | `merge.config.ts` | Merges the two GitHub machines' results into one report. |
 | `collect.mjs` | Runs after the tests on GitHub. Lists what changed and gathers the new pictures into `new-baselines/`. |
 | `accept.mjs` | `npm run screenshots:accept`. |
+| `reuse-result.sh` | Lets a push that only accepts the previous run's pictures reuse that run, for the workflow's `Story screenshots (needed?)` job. |
 | `baselines/` | The saved pictures. |

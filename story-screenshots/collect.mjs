@@ -88,7 +88,9 @@ update.sort();
 remove.sort();
 writeFileSync(
   path.join(outDir, "manifest.json"),
-  JSON.stringify({ commit: process.env.SCREENSHOTS_COMMIT ?? null, update, remove }, null, 2) + "\n",
+  // reuse-result.sh reads `complete` and `broken` to decide whether a push
+  // that only accepts these pictures needs the screenshots taken again.
+  JSON.stringify({ commit: process.env.SCREENSHOTS_COMMIT ?? null, complete, update, remove, broken }, null, 2) + "\n",
 );
 
 console.log(`${ran} stories compared.`);

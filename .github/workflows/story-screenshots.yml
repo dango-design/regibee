@@ -14,6 +14,10 @@ name: Story screenshots
 # doesn't render. To accept the changes, run `npm run screenshots:accept` on
 # the branch, then commit and push the baselines. The workflow never pushes
 # anything itself, so it needs no write access and no secrets.
+#
+# A push that only accepts the pictures the previous commit's run took
+# doesn't take them again: it reuses that run (see
+# story-screenshots/reuse-result.sh), and the check passes in about a minute.
 on:
   pull_request:
     paths:
@@ -31,12 +35,44 @@ concurrency:
   group: story-screenshots-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# The reuse check reads this repository's runs and their artifacts.
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  changes:
+    name: Story screenshots (needed?)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reused_run: ${{ steps.decide.outputs.reused_run }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          sparse-checkout: story-screenshots/reuse-result.sh
+          sparse-checkout-cone-mode: false
+      - name: Decide whether the screenshots need taking
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            bash story-screenshots/reuse-result.sh
+          fi
+
   screenshots:
     name: Story screenshots (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     # A named Ubuntu version, not ubuntu-latest. The baselines were drawn with
     # this version's system fonts, which emoji and other characters outside
     # the site's own fonts use. A new version could change every picture, so
@@ -104,47 +140,67 @@ jobs:
 
   result:
     name: Story screenshots
-    needs: screenshots
+    needs: [changes, screenshots]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      TAKEN: ${{ needs.changes.outputs.run == 'true' }}
     steps:
+      - name: Stop when the reuse check failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "The check that decides whether to take the screenshots failed. Run this workflow again."
+          exit 1
+
+      - name: Reuse the previous commit's run
+        if: env.TAKEN != 'true'
+        run: echo "This push only accepts the pictures run ${{ needs.changes.outputs.reused_run }} took, so every story matches its baseline."
+
       - name: Stop when a machine didn't finish
-        if: needs.screenshots.result != 'success'
+        if: env.TAKEN == 'true' && needs.screenshots.result != 'success'
         run: |
           echo "A machine failed before it finished taking screenshots, such as while building Storybook. Open the failed 'Story screenshots (n/2)' job to see why."
           exit 1
 
       - uses: actions/checkout@v7
+        if: env.TAKEN == 'true'
       - uses: actions/setup-node@v7
+        if: env.TAKEN == 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: env.TAKEN == 'true'
 
       - uses: actions/download-artifact@v8
+        if: env.TAKEN == 'true'
         with:
           pattern: story-screenshots-blob-*
           path: blob-report/story-screenshots
           merge-multiple: true
       - uses: actions/download-artifact@v8
+        if: env.TAKEN == 'true'
         with:
           name: story-screenshots-index
           path: storybook-static
 
       - name: Merge the two machines' results
+        if: env.TAKEN == 'true'
         run: npx playwright merge-reports --config story-screenshots/merge.config.ts blob-report/story-screenshots
 
       # Lists what changed on the run's summary page, and gathers the new
       # pictures for `npm run screenshots:accept`.
       - name: Gather the new pictures
         id: gather
+        if: env.TAKEN == 'true'
         continue-on-error: true
         env:
           SCREENSHOTS_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node story-screenshots/collect.mjs
 
       - name: Keep the new pictures
+        if: env.TAKEN == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: story-screenshots-new-baselines
