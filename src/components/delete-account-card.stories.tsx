@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { screen, within } from "storybook/test";
 import { DeleteAccountCard } from "./delete-account-card";
 import type { AccountDeletionSummary } from "@/lib/account-deletion-summary";
+import { typeInto } from "@/stories/type-into";
 
 // Someone with one registry of their own, one they share with their partner,
 // one they help with for a friend, and two events.
@@ -51,7 +52,7 @@ export const ReadyToDelete: Story = {
   parameters: { storyScreenshot: { skip: true } },
   play: async (context) => {
     await open(context);
-    await context.userEvent.type(screen.getByRole("textbox", { name: /to confirm/i }), "I want to delete my account");
+    await typeInto(screen.getByRole("textbox", { name: /to confirm/i }), "I want to delete my account");
   },
 };
 
@@ -60,7 +61,7 @@ export const Failed: Story = {
   args: { deleteAction: async () => ({ error: "We couldn't delete your account. Try again." }) },
   play: async (context) => {
     await open(context);
-    await context.userEvent.type(screen.getByRole("textbox", { name: /to confirm/i }), "I want to delete my account");
+    await typeInto(screen.getByRole("textbox", { name: /to confirm/i }), "I want to delete my account");
     const dialog = within(screen.getByRole("dialog"));
     await context.userEvent.click(dialog.getByRole("button", { name: /delete account/i }));
     await dialog.findByText(/couldn't delete/i);

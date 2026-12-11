@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { GiftProfileForm } from "./gift-profile-form";
 import { PHONE_MODES } from "@/stories/viewports";
+import { typeInto } from "@/stories/type-into";
 
 const mockSave = async () => {
   await new Promise((r) => setTimeout(r, 300));
@@ -90,7 +91,7 @@ export const TextWaitsForSave: Story = {
   play: async ({ canvas }) => {
     const save = canvas.getByRole("button", { name: "Save" });
     await expect(save).toBeDisabled();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Shoes" }), "5");
+    await typeInto(canvas.getByRole("textbox", { name: "Shoes" }), "5");
     await expect(save).toBeEnabled();
     await userEvent.click(save);
     await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());

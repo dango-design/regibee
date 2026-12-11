@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, within } from "storybook/test";
 import { EmailChangeForm } from "./email-change-form";
+import { typeInto } from "@/stories/type-into";
 
 const meta: Meta<typeof EmailChangeForm> = {
   title: "Components/EmailChangeForm",
@@ -31,7 +32,7 @@ export const Typing: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Change email address" }));
-    await userEvent.type(await canvas.findByRole("textbox", { name: "New email address" }), "max.new@example.com");
+    await typeInto(await canvas.findByRole("textbox", { name: "New email address" }), "max.new@example.com");
   },
 };
 
@@ -57,7 +58,7 @@ export const Refused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Change email address" }));
-    await userEvent.type(await canvas.findByRole("textbox", { name: "New email address" }), "taken@example.com");
+    await typeInto(await canvas.findByRole("textbox", { name: "New email address" }), "taken@example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Send link" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("can't be used for this account");
   },
