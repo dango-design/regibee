@@ -5,6 +5,7 @@
 
 import type { EventType } from "./events";
 import type { GiftProfile } from "./gift-profile";
+import type { GiftVisibility } from "./gifts";
 import type { DetailField, ShownSide } from "./item-details";
 import type { PickableList } from "./list-look";
 import type { SetupStep } from "./list-setup";
@@ -191,10 +192,19 @@ export interface ListPageData {
   purchases: ListPagePurchase[];
   suggestions: ListPageSuggestion[];
   pendingSuggestionCount: number;
-  /** The owner hides what's been reserved from themselves (src/lib/gifts.ts). */
+  /** The owner doesn't see who gave what: "hidden" or "gifted" (src/lib/gifts.ts). */
   hideReservations: boolean;
+  /** How much the list's owner sees. Missing from older servers. */
+  giftVisibility?: GiftVisibility;
   turnedOnByExchange: boolean;
+  /** Regibee turned hiding on when the list was added to an event. Missing from older servers. */
+  turnedOnByEvent?: boolean;
   revealInfo?: { revealedCount: number; next: { date: string; eventTitle: string } | null };
+  /**
+   * Ask the owner whether to see what's been reserved so far (the gift
+   * check-in, src/lib/gift-checkin.ts). Missing from older servers.
+   */
+  giftCheckInDue?: boolean;
   linkedEvents: ListPageEvent[];
   showChecklist: boolean;
   checklistProgress: { matched: number; total: number };

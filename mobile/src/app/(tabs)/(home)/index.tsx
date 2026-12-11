@@ -98,6 +98,7 @@ export default function HomeScreen() {
     data.followRequestCount > 0 ||
     (data.hostInvites?.length ?? 0) > 0 ||
     (data.detailReviews?.length ?? 0) > 0 ||
+    (data.giftCheckIns?.length ?? 0) > 0 ||
     data.showProfilePrompt ||
     (data.updates?.length ?? 0) > 0 ||
     (data.followingUpdates?.length ?? 0) > 0 ||

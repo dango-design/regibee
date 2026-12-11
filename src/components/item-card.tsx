@@ -339,6 +339,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
         otherLists={otherLists}
         otherListIds={otherListIds}
         ownerLists={ownerLists}
+        onMarkGifted={leftToMark > 0 ? () => setMarkGiftedOpen(true) : undefined}
       />
     )}
     {purchases && purchases.length > 0 && (

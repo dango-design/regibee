@@ -69,6 +69,7 @@ import { listLook } from "@shared/list-look";
 import { fiveDigitZip } from "@shared/list-setup";
 import { checklistEntry, countedEntry } from "@shared/checklist-matching";
 import { NavRow } from "@/components/nav-row";
+import { leftToMark } from "@/components/item-row";
 import { formatPrice, parsePrice } from "@/lib/format";
 import { pickPhoto, uploadListPhoto } from "@/lib/photos";
 import { itemMatchKey, normalizeLink, parseSharedText, storeLabel, type ReadProduct } from "@/lib/product";
@@ -199,6 +200,7 @@ export function ItemEditor({
   const [categoryId, setCategoryId] = useState<string | null>(item?.category_id ?? fromChecklist?.categoryId ?? null);
   const [mostWanted, setMostWanted] = useState(item?.is_essential ?? false);
   const [bought, setBought] = useState(item?.is_parent_purchased ?? false);
+  const [guestsCanCover, setGuestsCanCover] = useState(item?.guests_can_cover !== false);
   const [priceChecksOn, setPriceChecksOn] = useState(item?.priceChecks === "on");
   const [openToUsed, setOpenToUsed] = useState(item?.is_open_to_used ?? false);
   const [condition, setCondition] = useState<UsedCondition>(item?.minimum_condition ?? "like-new");
@@ -580,6 +582,7 @@ export function ItemEditor({
       category_id: categoryId,
       is_essential: mostWanted,
       is_parent_purchased: bought,
+      ...(mode === "edit" ? { guests_can_cover: guestsCanCover } : {}),
       is_open_to_used: openToUsed,
       minimum_condition: openToUsed ? condition : null,
       notes,
@@ -655,7 +658,7 @@ export function ItemEditor({
   function confirmDelete() {
     if (!item) return;
     // The website's edit dialog asks the same (src/components/edit-item-dialog.tsx).
-    const wording = removeItemWording({ title: item.title, otherLists });
+    const wording = removeItemWording({ title: item.title, otherLists, giftsHidden: item.giftsHidden });
     const run = () => {
       deleteItem.mutate(item, { onError: (e) => Alert.alert("Couldn't remove it", errorMessage(e)) });
       haptic("success");
@@ -749,6 +752,18 @@ export function ItemEditor({
   ];
   const busyPlacing = addToList.isPending || moveToList.isPending;
   const moreActions: HeaderMenuChoice[] = [
+    // Opens the same screen as the item's long-press card, on top of this
+    // form, so unsaved changes stay. The website's edit dialog offers it too.
+    ...(item && leftToMark(item) > 0
+      ? [
+          {
+            label: "Mark as gifted",
+            icon: "gift" as const,
+            onPress: () =>
+              router.push({ pathname: "/registry/[id]/mark-gifted", params: { id: item.registry_id, itemId: item.id } }),
+          },
+        ]
+      : []),
     ...(openUrl && !readingUrl
       ? [
           { label: "Read the page again", icon: "refresh" as const, onPress: () => startReading(link) },
@@ -1227,6 +1242,19 @@ export function ItemEditor({
                 hint={zipSaving ? "Adding tax…" : undefined}
               />
             </View>
+          ) : null}
+          {/* What guests can do with an item the owner bought, as the
+              website's edit dialog asks once it's marked bought. */}
+          {mode === "edit" && bought && !item?.marked_gifted ? (
+            <>
+              <Divider inset={52} />
+              <SwitchRow
+                icon="fund"
+                label="Guests can cover the cost"
+                value={guestsCanCover}
+                onValueChange={setGuestsCanCover}
+              />
+            </>
           ) : null}
           {bought && noTaxThere && !taxInfo ? (
             <Text variant="footnote" tone="tertiary" style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>

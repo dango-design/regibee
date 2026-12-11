@@ -12,7 +12,7 @@ import {
   registryHasData,
   type RegistryDeletionSummary,
 } from "@shared/delete-confirmation";
-import { giftHoldHours, holdLength, readReservationPrivacy } from "@shared/gifts";
+import { GIFT_VISIBILITY_TEXT, giftHoldHours, giftVisibility, holdLength, readReservationPrivacy } from "@shared/gifts";
 import { LIST_ACCESS, listVisibility } from "@shared/list-access";
 import { listNounFor } from "@shared/occasions";
 import { parseRetailerRegistries, STORES } from "@shared/retailers";
@@ -50,7 +50,7 @@ function SettingsRows({ detail }: { detail: RegistryDetail }) {
   const address = typeof settings.shipping_address === "string" ? settings.shipping_address.trim() : "";
   const stores = parseRetailerRegistries(settings).map((l) => STORES.find((s) => s.id === l.store)?.name ?? l.store);
   const managerCount = managers.data?.managers.length;
-  const hidden = privacy.hide_reservations === true && !privacy.for_child;
+  const level = giftVisibility(r.settings);
 
   return (
     <>
@@ -62,7 +62,13 @@ function SettingsRows({ detail }: { detail: RegistryDetail }) {
         <NavRow
           icon="gift"
           label="Reserved gifts"
-          detail={hidden && isOwner ? "Hidden from you" : `Held ${holdLength(giftHoldHours(settings))}`}
+          detail={
+            level !== "full" && isOwner
+              ? level === "hidden"
+                ? "Hidden from you"
+                : GIFT_VISIBILITY_TEXT.gifted.label
+              : `Held ${holdLength(giftHoldHours(settings))}`
+          }
           onPress={() => open("reserved")}
         />
         {r.registry_type === "personal" && privacy.for_child ? (

@@ -11,7 +11,7 @@ import type { DashboardData } from "@shared/dashboard-page-types";
 import type { DetailField, ShownSide } from "@shared/item-details";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
-import { FUNDS_POSITION_SETTING, type FundsPosition, type RecordedGiftInput } from "@shared/gifts";
+import { FUNDS_POSITION_SETTING, HIDDEN_GIFTS_DELETE_WARNING, type FundsPosition, type RecordedGiftInput } from "@shared/gifts";
 import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
 import { UPDATES_SHOWN } from "@shared/home-feed";
 import { orderLists } from "@shared/list-order";
@@ -188,6 +188,10 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     revealedCount: data.revealInfo?.revealedCount,
     nextReveal: data.revealInfo?.next ?? null,
     turnedOnByExchange: data.turnedOnByExchange,
+    // Older servers send neither.
+    turnedOnByEvent: data.turnedOnByEvent ?? false,
+    giftCheckInDue: data.giftCheckInDue ?? false,
+    giftVisibility: data.giftVisibility,
     linkedEvents: data.linkedEvents,
     showChecklist: data.showChecklist,
     checklistProgress: data.checklistProgress,
@@ -346,28 +350,52 @@ export function useUpdateItem() {
     ({ item }) => item.registry_id,
     async ({ item, input }) => {
       const values = cleanInput(input);
+      const cover = coverChange(item, input);
       if (isDemo()) {
         const boughtChanged = input.is_parent_purchased !== item.is_parent_purchased;
         demo.updateItem(item.id, {
           ...values,
           is_parent_purchased: input.is_parent_purchased,
           quantity_fulfilled: boughtChanged ? (input.is_parent_purchased ? values.quantity_needed : 0) : item.quantity_fulfilled,
+          ...boughtPatch(input),
         });
         return;
       }
-      // The website's edit dialog saves the details, then the bought box if it changed.
+      // The website's edit dialog saves the details, then the bought box if it
+      // changed, then whether guests can cover it.
       await act("registry.updateRegistryItem", item.id, item.registry_id, itemForm(values));
       if (input.is_parent_purchased !== item.is_parent_purchased) {
         await act("registry.toggleParentPurchased", item.id, item.registry_id, input.is_parent_purchased);
+      }
+      if (cover !== null) {
+        await act("registry.setBoughtItemChoice", item.id, item.registry_id, { guestsCanCover: cover });
       }
     },
     (detail, { item, input }) => ({
       ...detail,
       items: detail.items.map((i) =>
-        i.id === item.id ? { ...i, ...cleanInput(input), is_parent_purchased: input.is_parent_purchased } : i
+        i.id === item.id
+          ? { ...i, ...cleanInput(input), is_parent_purchased: input.is_parent_purchased, ...boughtPatch(input) }
+          : i
       ),
     })
   );
+}
+
+/**
+ * The new "guests can cover it" choice an edit saves, or null to leave it.
+ * It only applies while the item stays bought: unmarking resets it, as the
+ * database does.
+ */
+function coverChange(item: Item, input: ItemInput): boolean | null {
+  if (!input.is_parent_purchased || input.guests_can_cover === undefined || item.marked_gifted) return null;
+  return input.guests_can_cover === (item.guests_can_cover !== false) ? null : input.guests_can_cover;
+}
+
+/** The bought choices as the list shows them after an edit. Unmarking puts them back. */
+function boughtPatch(input: ItemInput): Partial<Item> {
+  if (!input.is_parent_purchased) return { guests_can_cover: true, marked_gifted: false };
+  return input.guests_can_cover === undefined ? {} : { guests_can_cover: input.guests_can_cover };
 }
 
 async function setBoughtMyself(item: Item, bought: boolean) {
@@ -579,10 +607,12 @@ export function listNames(titles: string[]): string {
 }
 
 /** The confirmation the website's edit dialog shows before taking an item off a list. */
-export function removeItemWording(item: Pick<Item, "title" | "otherLists">) {
+export function removeItemWording(item: Pick<Item, "title" | "otherLists" | "giftsHidden">) {
   const others = item.otherLists ?? [];
   if (others.length === 0) {
-    return { title: `Delete “${item.title}”?`, message: "This cannot be undone.", button: "Remove item" };
+    // The owner can't see whether anyone reserved it, so it says what happens if someone did.
+    const message = item.giftsHidden ? HIDDEN_GIFTS_DELETE_WARNING : "This cannot be undone.";
+    return { title: `Delete “${item.title}”?`, message, button: "Remove item" };
   }
   return {
     title: `Remove “${item.title}” from this list?`,
@@ -912,6 +942,22 @@ export function useHidePlainLinks(registryId: string) {
         .map((group) => ({ ...group, items: group.items.filter((i) => !itemIds.includes(i.id)) }))
         .filter((group) => group.items.length > 0),
     })
+  );
+}
+
+/**
+ * Answers the gift check-in, as the website's card does
+ * (src/components/gift-check-in-card.tsx): "show" reveals what's been
+ * reserved so far, and "later" asks again in 6 months.
+ */
+export function useAnswerGiftCheckIn(registryId: string) {
+  return useListChange<"show" | "later">(
+    () => registryId,
+    async (answer) => {
+      if (isDemo()) return;
+      await act(answer === "show" ? "giftCheckIn.showHiddenGifts" : "giftCheckIn.dismissGiftCheckIn", registryId);
+    },
+    (detail) => ({ ...detail, giftCheckInDue: false })
   );
 }
 

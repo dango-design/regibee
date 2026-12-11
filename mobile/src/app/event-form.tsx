@@ -392,6 +392,7 @@ function EventForm({
   const [afterRsvp, setAfterRsvp] = useState(Boolean(data.event?.guest_list_after_rsvp));
   const [feedRsvps, setFeedRsvps] = useState(data.event?.feed_rsvps !== false);
   const [feedTimes, setFeedTimes] = useState(data.event?.feed_times !== false);
+  const [hideGifts, setHideGifts] = useState(data.event?.hide_gifts !== false);
   const [headerPattern, setHeaderPattern] = useState(data.event?.header_pattern ?? DEFAULT_EVENT_PATTERN);
   const [titleFont, setTitleFont] = useState(data.event?.title_font ?? DEFAULT_TITLE_FONT);
   // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
@@ -662,6 +663,7 @@ function EventForm({
     guestListAfterRsvp: String(afterRsvp),
     feedRsvps: String(feedRsvps),
     feedTimes: String(feedTimes),
+    hideGifts: String(hideGifts),
     registryLinks: JSON.stringify(linked.map((r) => (r.link ? { link: r.link } : { id: r.id }))),
     exchangeEnabled: String(exchangeOn),
     exchangeKind: kind,
@@ -1348,6 +1350,19 @@ function EventForm({
     </>
   );
 
+  // Wishlists on the event hide what's been reserved from their owners until
+  // the day after, as on the website (src/lib/event-holds-server.ts).
+  const hideGiftsField = (
+    <Section>
+      <SwitchRow
+        label="Hide gifts from the people they're for"
+        description="Their wishlists here hide what's been reserved from them until the day after."
+        value={hideGifts}
+        onValueChange={setHideGifts}
+      />
+    </Section>
+  );
+
   const giftNoteField = (
     <View style={{ gap: spacing.sm }}>
       <Label>Gift note (optional)</Label>
@@ -1557,6 +1572,7 @@ function EventForm({
       gifts: (
         <StepCard {...stepCard("gifts")}>
           <View style={{ gap: spacing.md }}>{registryFields(true)}</View>
+          {hideGiftsField}
           {giftNoteField}
           <StepFooter label={footerLabel("gifts")} onPress={() => finish("gifts")} primary={stepInfo.gifts.hasContent} />
         </StepCard>
@@ -1689,6 +1705,7 @@ function EventForm({
             {registryFields(false)}
           </View>
 
+          {hideGiftsField}
           {giftNoteField}
         </Group>
 

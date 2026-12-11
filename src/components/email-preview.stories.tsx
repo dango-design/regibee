@@ -14,6 +14,7 @@ import {
   cashFundContributionOwnerHtml,
   newSuggestionOwnerHtml,
   giftsRevealedOwnerHtml,
+  giftsShownHostHtml,
   completionDiscountOwnerHtml,
   managerInviteHtml,
   followRequestHtml,
@@ -335,6 +336,21 @@ export const OwnerGiftsRevealed: Story = {
       eventTitle: "Christmas at Aunt Linda's",
       giftCount: 5,
       listUrl: "https://regibee.com/dashboard/registry/abc?tab=purchases",
+    }),
+  },
+};
+
+/** To a host, when a guest chooses to see their gifts while the event hides them. */
+export const HostGiftsShown: Story = {
+  args: {
+    subject: "Nessa chose to see their gifts on Nessa's Christmas List",
+    to: "glinda@example.com",
+    html: giftsShownHostHtml({
+      hostName: "Glinda",
+      ownerName: "Nessa",
+      registryTitle: "Nessa's Christmas List",
+      eventTitle: "Christmas at Aunt Linda's",
+      level: "gifted",
     }),
   },
 };

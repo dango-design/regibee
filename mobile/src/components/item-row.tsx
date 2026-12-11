@@ -55,8 +55,10 @@ export function boughtAction(item: Item, selfPurchaseButton: string) {
  * offers it: any item with some left to give, bought or not (@shared/gifts).
  * 0 when its gifts are hidden from this account.
  */
-export function leftToMark(item: Item): number {
-  return item.giftsHidden ? 0 : leftToMarkGifted(item, item.purchases);
+export function leftToMark(item: Item, { tidying = false }: { tidying?: boolean } = {}): number {
+  // While the owner tidies up after a check-in, what they see is complete, and
+  // a gift they record always shows to them (isGiftRevealed in @shared/gifts).
+  return item.giftsHidden && !tidying ? 0 : leftToMarkGifted(item, item.purchases);
 }
 
 /**

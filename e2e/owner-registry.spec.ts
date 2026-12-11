@@ -98,8 +98,10 @@ test("an owner makes a baby registry, sees it on the dashboard, and adds, change
   await confirmDelete.getByRole("button", { name: "Delete item" }).click();
   await expect(editDialog).toBeHidden();
   await expect(page.getByText("Convertible Crib, Natural")).toHaveCount(0);
-  const { count } = await db.from("registry_items").select("id", { count: "exact", head: true }).eq("id", added!.id);
-  expect(count).toBe(0);
+  // The card goes at once, while the delete is still running.
+  await expect
+    .poll(async () => (await db.from("registry_items").select("id", { count: "exact", head: true }).eq("id", added!.id)).count)
+    .toBe(0);
   await guestPage.reload();
   await expect(guestPage.getByText("Convertible Crib, Natural")).toHaveCount(0);
   await guest.close();
@@ -133,9 +135,11 @@ test("taking an item off its home list moves it, and its gift, to the other list
   await expect(dialog).toBeHidden();
   await expect(page.getByText(item.title)).toHaveCount(0);
 
-  // The other list is now its home, and the guest's gift came with it.
-  const { data: moved } = await db.from("registry_items").select("registry_id").eq("id", item.id).single();
-  expect(moved?.registry_id).toBe(other.id);
+  // The other list is now its home, and the guest's gift came with it. The
+  // card goes at once, while the move is still running.
+  await expect
+    .poll(async () => (await db.from("registry_items").select("registry_id").eq("id", item.id).single()).data?.registry_id)
+    .toBe(other.id);
   const { count: placements } = await db
     .from("registry_item_placements")
     .select("item_id", { count: "exact", head: true })
@@ -154,8 +158,9 @@ test("taking an item off its home list moves it, and its gift, to the other list
   await page.getByRole("menuitem", { name: "Remove item" }).click();
   await page.getByRole("dialog", { name: `Delete "${item.title}"?` }).getByRole("button", { name: "Delete item" }).click();
   await expect(dialog).toBeHidden();
-  const { count } = await db.from("registry_items").select("id", { count: "exact", head: true }).eq("id", item.id);
-  expect(count).toBe(0);
+  await expect
+    .poll(async () => (await db.from("registry_items").select("id", { count: "exact", head: true }).eq("id", item.id)).count)
+    .toBe(0);
 });
 
 test("an owner adds an item to another list from its menu, then moves it there with its gift", async ({ page }) => {

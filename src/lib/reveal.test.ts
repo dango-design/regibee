@@ -32,6 +32,23 @@ test("a gift is revealed when it was reserved before the reveal", () => {
   assert.equal(isGiftRevealed("2026-12-20T09:00:00Z", null), false);
 });
 
+test("a gift reserved through an event's invitation shows after that event", () => {
+  const now = new Date("2027-01-05T00:00:00Z");
+  const christmasReveal = revealMomentFor(christmas.event_date).toISOString();
+  const birthdayReveal = revealMomentFor(birthday.event_date).toISOString();
+  // From the Christmas invitation: shows after Christmas, though the birthday is still coming.
+  assert.equal(isGiftRevealed("2026-12-20T09:00:00Z", null, { eventRevealAt: christmasReveal }, now), true);
+  // From the birthday's invitation in December: waits for the birthday.
+  assert.equal(isGiftRevealed("2026-12-20T09:00:00Z", christmasReveal, { eventRevealAt: birthdayReveal }, now), false);
+  assert.equal(isGiftRevealed("2026-12-20T09:00:00Z", null, { eventRevealAt: birthdayReveal }, new Date("2027-03-04T00:00:00Z")), true);
+  // Reserved through an invitation after its event: as from the list's own link.
+  assert.equal(isGiftRevealed("2026-12-27T09:00:00Z", null, { eventRevealAt: christmasReveal }, now), false);
+});
+
+test("a gift the owner recorded always shows", () => {
+  assert.equal(isGiftRevealed("2027-01-02T09:00:00Z", null, { recorded: true }), true);
+});
+
 test("an owner's item and fund count only revealed gifts", () => {
   const item = { quantity_needed: 2, quantity_fulfilled: 2, is_parent_purchased: false };
   assert.equal(itemAsRevealed(item, [{ status: "purchased", quantity: 1 }]).quantity_fulfilled, 1);
@@ -51,4 +68,6 @@ test("the database reveals at the same hour as src/lib/reveal.ts", () => {
     "utf8",
   );
   assert.match(sql, /\(e\.event_date \+ 1\)::timestamp \+ interval '12 hours'\) at time zone 'UTC'/);
+  const latest = readFileSync(new URL("../../supabase/migrations/20261211075739_gift_check_ins.sql", import.meta.url), "utf8");
+  assert.match(latest, /\(v_event_date \+ 1\)::timestamp \+ interval '12 hours'\) at time zone 'UTC'/);
 });

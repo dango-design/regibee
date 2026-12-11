@@ -9,6 +9,7 @@ import {
   type ListVisibility,
   type ProfileAudience,
 } from "./list-access.ts";
+import { settingsForNewList } from "./gifts.ts";
 
 // Making a registry row, shared by the registry form (createRegistry in
 // src/lib/actions/registry.ts), the "What are you planning?" picker and an
@@ -76,8 +77,16 @@ export interface NewRegistry {
 
 /**
  * Inserts a registry, and a baby registry's starting categories. A database
- * trigger adds the owner as its first manager.
+ * trigger adds the owner as its first manager. A personal wishlist starts
+ * hiding what's been reserved from its owner (settingsForNewList in
+ * src/lib/gifts.ts).
  */
+/** The settings a new list is saved with: null when there are none. */
+export function newListSettings(registry: Pick<NewRegistry, "registryType" | "settings">): Record<string, unknown> | null {
+  const settings = settingsForNewList(registry.registryType, registry.settings);
+  return Object.keys(settings).length > 0 ? settings : null;
+}
+
 export async function insertRegistry(
   client: SupabaseClient,
   registry: NewRegistry,
@@ -99,7 +108,7 @@ export async function insertRegistry(
       ...listing,
       registry_type: registry.registryType,
       event_type: registry.registryType === "personal" ? registry.eventType : null,
-      settings: registry.settings && Object.keys(registry.settings).length > 0 ? registry.settings : null,
+      settings: newListSettings(registry),
     })
     .select("id, slug, title")
     .single();

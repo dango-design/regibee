@@ -132,6 +132,12 @@ export interface EventDetails {
   feed_rsvps?: boolean;
   /** The comments show when each one was posted. */
   feed_times?: boolean;
+  /**
+   * Hide gifts from the people they're for: their wishlists on the event
+   * hide what's been reserved from them until the day after
+   * (src/lib/event-holds-server.ts). On by default. Missing before its migration.
+   */
+  hide_gifts?: boolean;
   /** The pattern on the invitation's band, or null for dots (src/lib/event-design.ts). */
   header_pattern?: string | null;
   /** The font of the invitation's name, or null for the site's own. */

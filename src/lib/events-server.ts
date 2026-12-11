@@ -553,7 +553,7 @@ export async function getEventRegistries(
     : [];
   const [elfsterGiven, hiddenIds] = await Promise.all([
     givenOnElfster(guestItemIds),
-    itemsHiddenFromOwner(ownItemIds, viewerId).catch((err) => {
+    itemsHiddenFromOwner(ownItemIds, viewerId, "status").catch((err) => {
       console.error("[event] Couldn't tell which gifts are hidden from the viewer:", err);
       return new Set<string>();
     }),
@@ -1141,7 +1141,12 @@ export async function getEventsForReveal(
   const { linked, guestLists } = await eventIdsForRegistry(registryId);
   const ids = [...linked, ...guestLists];
   if (ids.length === 0) return [];
-  const { data } = await supabaseAdmin.from("events").select("id, slug, title, event_date").in("id", ids);
+  // A cancelled event reveals nothing, as in gifts_revealed_through.
+  const { data } = await supabaseAdmin
+    .from("events")
+    .select("id, slug, title, event_date")
+    .in("id", ids)
+    .is("cancelled_at", null);
   return (data || []) as Pick<EventDetails, "id" | "slug" | "title" | "event_date">[];
 }
 
