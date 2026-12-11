@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { DollarSign } from "lucide-react";
+import { DollarSign, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -19,6 +19,7 @@ import { updateCashFund, deleteCashFund } from "@/lib/actions/registry";
 import { Tag } from "@/components/ui/tag";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { DIALOG_FOOTER_MENU, RowActionsMenu } from "@/components/row-actions-menu";
 import { formatDollars, formatPrice } from "@/lib/money";
 import { giverNameForOwner } from "@/lib/gifts";
 
@@ -187,14 +188,16 @@ export function CashFundCard({
             {error && <p className="text-sm text-error-primary">{error}</p>}
 
             <DialogFooter sticky>
-              <Button
-                type="button"
-                variant="destructive-outline"
-                onClick={askToDelete}
+              {/* Deleting a fund is rare, so it waits in a "…" menu, as in the
+                  edit item dialog. It still asks first. */}
+              <RowActionsMenu
+                label="More actions"
+                placement="top start"
+                className={DIALOG_FOOTER_MENU}
                 disabled={deleting}
-              >
-                Delete
-              </Button>
+                actions={[{ id: "delete", label: "Delete fund", icon: Trash2, destructive: true }]}
+                onAction={askToDelete}
+              />
               <Button
                 type="button"
                 variant="outline"

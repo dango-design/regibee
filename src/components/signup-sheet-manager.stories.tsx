@@ -40,13 +40,16 @@ type Story = StoryObj<typeof SignupSheetManager>;
 /** A potluck: who's bringing what, and how many spots each row has left. */
 export const Potluck: Story = {};
 
-/** Edit shows the sheet's name and note, and the button that removes it. */
+/** The sheet's "…" menu has Edit sheet and Remove sheet. Edit shows its name and note. */
 export const EditingTheSheet: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for the sign-up sheet" }));
+    const body = within(document.body);
+    // In the document, not "visible": the menu is still fading in here.
+    await expect(await body.findByRole("menuitem", { name: "Remove sheet" })).toBeInTheDocument();
+    await userEvent.click(body.getByRole("menuitem", { name: "Edit sheet" }));
     await expect(canvas.getByRole("textbox", { name: /Name/ })).toHaveValue("Bring a dish");
-    await expect(canvas.getByRole("button", { name: "Remove sheet" })).toBeVisible();
   },
 };
 

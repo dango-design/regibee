@@ -19,7 +19,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, Copy, Check, Globe, Link2, Lock, MapPin, Users, Mail, LinkIcon, ImageIcon, UserMinus } from "lucide-react";
+import { ArrowLeft, CalendarDays, Copy, Check, Globe, Link2, Lock, MapPin, Users, Mail, LinkIcon, ImageIcon, UserMinus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
@@ -1135,15 +1135,15 @@ export function RegistrySettingsView({
                                 {!expired && !fullyUsed && ` · Expires ${new Date(inv.expires_at).toLocaleDateString()}`}
                               </p>
                             </div>
+                            {/* In a "…" menu like the managers above, not a
+                                button on every row. It still asks first. */}
                             {isOwner && !expired && !fullyUsed && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => askToRevokeInvite(inv.id)}
-                                className="text-error-primary hover:text-error-primary shrink-0"
-                              >
-                                Revoke
-                              </Button>
+                              <RowActionsMenu
+                                label={`More actions for ${inv.email ?? "link invite"}`}
+                                className="shrink-0"
+                                actions={[{ id: "revoke", label: "Revoke invite", icon: X, destructive: true }]}
+                                onAction={() => askToRevokeInvite(inv.id)}
+                              />
                             )}
                           </div>
                         );

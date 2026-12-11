@@ -26,7 +26,7 @@ import {
 import { DateField } from "@/components/date-field";
 import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
-import { Button, Card, Divider, Field, haptic, IconButton, Stepper, Text } from "@/components/ui";
+import { Button, Card, Divider, Field, haptic, Stepper, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -254,18 +254,26 @@ function SheetManager({
             {mealTrain ? " · The address shows only to people who sign up." : ""}
           </Text>
         </View>
+        {/* Editing and removing the sheet are rare, so they wait in one "…"
+            menu, as each row's do and as on the website. Remove still asks first. */}
         {!editingSheet ? (
-          <Button
-            title="Edit"
-            icon="edit"
+          <HeaderMenu
             size="small"
-            variant="secondary"
-            onPress={() => {
-              // Start from the sheet as it is now, in case it changed since this panel opened.
-              setTitle(sheet.title);
-              setNote(sheet.note ?? "");
-              setEditingSheet(true);
-            }}
+            accessibilityLabel="More actions for the sign-up sheet"
+            title={sheet.title}
+            choices={[
+              {
+                label: "Edit sheet",
+                icon: "edit",
+                onPress: () => {
+                  // Start from the sheet as it is now, in case it changed since this panel opened.
+                  setTitle(sheet.title);
+                  setNote(sheet.note ?? "");
+                  setEditingSheet(true);
+                },
+              },
+              { label: "Remove sheet", icon: "trash", destructive: true, onPress: () => !busy && removeSheet() },
+            ]}
           />
         ) : null}
       </View>
@@ -293,16 +301,6 @@ function SheetManager({
                 setNote(sheet.note ?? "");
                 setEditingSheet(false);
               }}
-            />
-            <Button
-              title="Remove sheet"
-              icon="trash"
-              size="small"
-              variant="danger"
-              style={{ marginLeft: "auto" }}
-              loading={working === "remove-sheet"}
-              disabled={busy}
-              onPress={removeSheet}
             />
           </View>
         </View>
@@ -412,7 +410,7 @@ function SignupRow({
   const theme = useTheme();
   const full = row.claims.length >= row.needed;
   const name = rowName(row);
-  // IconButton and the menu have no disabled state, so their presses wait here while a change runs.
+  // The menus have no disabled state, so their presses wait here while a change runs.
   const unlessBusy = (work: () => void) => () => {
     if (!busy) work();
   };
@@ -448,12 +446,20 @@ function SignupRow({
             </Text>
             {claim.note ? ` · ${claim.note}` : ""}
           </Text>
-          <IconButton
-            icon="close"
-            size={16}
-            color={theme.textTertiary}
-            accessibilityLabel={`Take ${claim.name} off ${name}`}
-            onPress={unlessBusy(() => onRemoveClaim(claim.guestId, claim.name))}
+          {/* Taking someone off is rare, so it waits in a "…" menu, as on the
+              website, instead of an X on every name. */}
+          <HeaderMenu
+            size="small"
+            accessibilityLabel={`More actions for ${claim.name}`}
+            title={claim.name}
+            choices={[
+              {
+                label: `Take ${claim.name} off`,
+                icon: "personRemove",
+                destructive: true,
+                onPress: unlessBusy(() => onRemoveClaim(claim.guestId, claim.name)),
+              },
+            ]}
           />
         </View>
       ))}

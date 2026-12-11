@@ -32,7 +32,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { EventResponses } from "@/components/event-responses";
 import { GuestTable, type GuestTableView } from "@/components/guest-table";
 import { GuestTodos } from "@/components/guest-todos";
-import { RowActionsMenu } from "@/components/row-actions-menu";
+import { DIALOG_FOOTER_MENU, RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
 import { TightSelect } from "@/components/ui/tight-select";
 import { GuestTagPicker, GuestTagsField, ManageTagsDialog } from "@/components/guest-tags";
@@ -2218,12 +2218,16 @@ function GuestDialog({
                 </Button>
               </div>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => setConfirmRemove(true)}>
-                <span className="inline-flex items-center gap-1.5 text-error-primary">
-                  <Trash2 className="size-4" />
-                  Remove guest
-                </span>
-              </Button>
+              // Removing a guest is rare, so it waits in a "…" menu, as in the
+              // edit item dialog. It still asks first, in this line.
+              <RowActionsMenu
+                label="More actions"
+                placement="top start"
+                className={DIALOG_FOOTER_MENU}
+                disabled={busy !== null}
+                actions={[{ id: "remove", label: "Remove guest", icon: Trash2, destructive: true }]}
+                onAction={() => setConfirmRemove(true)}
+              />
             )}
             <div className="flex gap-2">
               <Button variant="outline" onClick={onClose}>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, ClipboardList, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarPlus, ClipboardList, Loader2, Pencil, Plus, Trash2, UserMinus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
@@ -246,13 +246,18 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
             </p>
           </div>
         </div>
+        {/* Editing and removing the sheet are rare, so they wait in one "…"
+            menu, as each row's do. Remove still asks first. */}
         {!editingSheet && (
-          <Button variant="outline" size="sm" onClick={() => setEditingSheet(true)}>
-            <span className="inline-flex items-center gap-1.5">
-              <Pencil className="size-3.5" />
-              Edit
-            </span>
-          </Button>
+          <RowActionsMenu
+            label="More actions for the sign-up sheet"
+            disabled={busy}
+            actions={[
+              { id: "edit", label: "Edit sheet", icon: Pencil },
+              { id: "remove", label: "Remove sheet", icon: Trash2, destructive: true },
+            ]}
+            onAction={(id) => (id === "edit" ? setEditingSheet(true) : ask({ kind: "sheet" }))}
+          />
         )}
       </div>
 
@@ -281,12 +286,6 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
               disabled={busy}
             >
               Cancel
-            </Button>
-            <Button variant="ghost" className="ml-auto text-error-primary" onClick={() => ask({ kind: "sheet" })} disabled={busy}>
-              <span className="inline-flex items-center gap-1.5">
-                <Trash2 className="size-4" />
-                Remove sheet
-              </span>
             </Button>
           </div>
         </div>
@@ -335,20 +334,19 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
                 {row.claims.length > 0 && (
                   <ul className="flex flex-col gap-1">
                     {row.claims.map((claim) => (
-                      <li key={claim.guestId} className="flex items-center gap-2 text-sm">
+                      <li key={claim.guestId} className="flex items-center justify-between gap-2 text-sm">
                         <span className="min-w-0 text-secondary">
                           <span className="font-medium text-primary">{claim.name}</span>
                           {claim.note && <span> · {claim.note}</span>}
                         </span>
-                        <button
-                          type="button"
-                          aria-label={`Take ${claim.name} off ${rowName(row)}`}
-                          onClick={() => ask({ kind: "claim", row, guestId: claim.guestId, name: claim.name })}
+                        {/* Taking someone off is rare, so it waits in a "…" menu
+                            instead of an X on every name. */}
+                        <RowActionsMenu
+                          label={`More actions for ${claim.name}`}
                           disabled={busy}
-                          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-quaternary hover:bg-secondary hover:text-primary"
-                        >
-                          <X className="size-3.5" />
-                        </button>
+                          actions={[{ id: "take-off", label: `Take ${claim.name} off`, icon: UserMinus, destructive: true }]}
+                          onAction={() => ask({ kind: "claim", row, guestId: claim.guestId, name: claim.name })}
+                        />
                       </li>
                     ))}
                   </ul>

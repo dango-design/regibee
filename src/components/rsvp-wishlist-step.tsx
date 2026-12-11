@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check, Gift, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { saveEventWishlist, type EventWishlistInput } from "@/lib/actions/events";
 import { storeName } from "@/lib/events";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
@@ -77,6 +78,8 @@ export function RsvpWishlistStep({
   const [busy, setBusy] = useState<string | null>(null);
   const [justMade, setJustMade] = useState(false);
   const [error, setError] = useState("");
+  // The extra list waiting on "Take it off?", before it's saved.
+  const [takingOff, setTakingOff] = useState<{ id: string; title: string } | null>(null);
 
   const lists = account?.lists ?? [];
   const back = returnTo ?? `/e/${slug}?g=${encodeURIComponent(token)}#wishlist`;
@@ -121,13 +124,16 @@ export function RsvpWishlistStep({
     const menu: RowAction[] = [
       ...(current ? [{ id: "change", label: "Change wishlist" }] : []),
       ...(canAddMore ? [{ id: "add", label: "Add another list" }] : []),
-      ...more.map((list) => ({ id: `remove:${list.id}`, label: `Take off ${list.title}` })),
+      ...more.map((list) => ({ id: `remove:${list.id}`, label: `Take off ${list.title}`, destructive: true })),
     ];
     const onMenu = (id: string) => {
       setError("");
       if (id === "change") setChoosing(true);
       else if (id === "add") setAdding(true);
-      else if (id.startsWith("remove:")) save({ removeRegistryId: id.slice("remove:".length) }, id);
+      else if (id.startsWith("remove:")) {
+        const list = more.find((m) => m.id === id.slice("remove:".length));
+        if (list) setTakingOff({ id: list.id, title: list.title });
+      }
     };
     const listLink = "font-medium break-words text-primary underline-offset-2 hover:underline";
     return (
@@ -259,6 +265,20 @@ export function RsvpWishlistStep({
             {error}
           </p>
         )}
+
+        <ConfirmActionDialog
+          open={takingOff !== null}
+          onOpenChange={(open) => !open && setTakingOff(null)}
+          title={`Take off ${takingOff?.title ?? "this list"}?`}
+          description="Guests won't see it on the invitation."
+          confirmLabel="Take it off"
+          onConfirm={() => {
+            if (!takingOff) return;
+            const id = takingOff.id;
+            setTakingOff(null);
+            save({ removeRegistryId: id }, `remove:${id}`);
+          }}
+        />
       </section>
     );
   }
