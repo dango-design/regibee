@@ -13,6 +13,7 @@ import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
 import { FUNDS_POSITION_SETTING, type FundsPosition, type RecordedGiftInput } from "@shared/gifts";
 import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
+import { UPDATES_SHOWN } from "@shared/home-feed";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
 
@@ -44,10 +45,34 @@ export const keys = {
 // ---------------------------------------------------------------------------
 
 async function fetchDashboard(): Promise<DashboardData> {
-  if (isDemo()) return demo.dashboard();
+  if (isDemo()) return demoDashboard();
   const data = await loadPage<DashboardData>("dashboard");
   if (!data) throw new ApiError("You're signed out. Sign in again.");
   return data;
+}
+
+/**
+ * Home in the demo: its lists and their updates from the phone (src/lib/demo.ts),
+ * and Coming up, follow requests, RSVPs, friends' new items and birthdays
+ * from the website's demo (demoHome in src/lib/demo-app-loaders.ts there).
+ * Without the website's part, Home still shows the lists.
+ */
+async function demoDashboard(): Promise<DashboardData> {
+  const local = demo.dashboard();
+  const home = await loadPage<Partial<DashboardData>>("demoHome").catch(() => null);
+  if (!home) return local;
+  const updates = [...(local.updates ?? []), ...(home.updates ?? [])]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, UPDATES_SHOWN);
+  return {
+    ...local,
+    upcomingEvents: home.upcomingEvents ?? [],
+    followRequests: home.followRequests ?? [],
+    followRequestCount: home.followRequestCount ?? 0,
+    followingUpdates: home.followingUpdates ?? [],
+    birthdays: home.birthdays ?? [],
+    updates,
+  };
 }
 
 /** The home screen: the user's lists, the ones they help manage, and its notices. */
