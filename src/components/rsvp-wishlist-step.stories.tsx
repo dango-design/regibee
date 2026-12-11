@@ -126,6 +126,9 @@ export const WithAnotherList: Story = {
       "/dashboard/registry/list-3",
     );
     await chooseFromMenu(canvasElement, "Take off Nessa's Christmas List");
+    // It asks first, and saves only on the confirm.
+    await expect(args.saveAction).not.toHaveBeenCalled();
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Take it off" }));
     await expect(args.saveAction).toHaveBeenCalledWith(expect.objectContaining({ removeRegistryId: "list-3" }));
   },
 };

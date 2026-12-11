@@ -45,6 +45,7 @@ import { GuestFollow } from "@/components/event/guest-follow";
 import { FamilyCard } from "@/components/event/family-card";
 import { membersToSend, type MemberDraft } from "@/components/event/family-members";
 import { GuestTagsEditor } from "@/components/event/guest-tags";
+import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -352,7 +353,18 @@ function GuestForm({
     <>
       <Stack.Screen
         options={{
-          headerRight: () => <Button title="Save" size="small" loading={busy === "save"} disabled={!detailsChanged && !rsvpChanged && !familyChanged} onPress={save} />,
+          // Removing a guest is rare, so it waits in the header's "…" menu
+          // beside Save, as the website keeps it in its dialog's "…" menu.
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <HeaderMenu
+                accessibilityLabel="More actions"
+                title={guest.name}
+                choices={[{ label: "Remove guest", icon: "personRemove", destructive: true, onPress: () => busy === null && confirmRemove() }]}
+              />
+              <Button title="Save" size="small" loading={busy === "save"} disabled={!detailsChanged && !rsvpChanged && !familyChanged} onPress={save} />
+            </View>
+          ),
         }}
       />
       <KeyboardScrollView
@@ -581,8 +593,6 @@ function GuestForm({
             </View>
           </View>
         ) : null}
-
-        <Button title="Remove guest" icon="personRemove" variant="danger" size="medium" loading={busy === "remove"} onPress={confirmRemove} />
       </KeyboardScrollView>
 
       <ChoiceSheet

@@ -209,9 +209,16 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-3xl font-bold">{group.name}</h1>
-            <Button variant="ghost" size="sm" onClick={() => setRenaming(true)} aria-label="Rename the group">
-              <Pencil className="size-4" />
-            </Button>
+            {/* Renaming and deleting are rare, so they wait in one "…" menu
+                beside the name, as an event's page does. Delete still asks first. */}
+            <RowActionsMenu
+              label="More actions for the group"
+              actions={[
+                { id: "rename", label: "Rename group", icon: Pencil },
+                { id: "delete", label: "Delete group", icon: Trash2, destructive: true },
+              ]}
+              onAction={(id) => (id === "rename" ? setRenaming(true) : setConfirmDelete(true))}
+            />
           </div>
         )}
         <p className="mt-1 text-tertiary">
@@ -449,16 +456,6 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
             </CardContent>
           </Card>
 
-          <Card className="border-error-primary/50 py-0">
-            <CardContent className="flex flex-col gap-2 p-4">
-              <Button variant="ghost" size="sm" className="self-start" onClick={() => setConfirmDelete(true)}>
-                <span className="inline-flex items-center gap-1.5 text-error-primary">
-                  <Trash2 className="size-4" />
-                  Delete group
-                </span>
-              </Button>
-            </CardContent>
-          </Card>
         </aside>
       </div>
       <ConfirmDeleteDialog

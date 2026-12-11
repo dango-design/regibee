@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatGiftDate, giftActivityTag } from "@shared/gifts";
 
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
+import { HeaderMenu } from "@/components/header-menu";
 import { Button, Divider, EmptyState, Field, haptic, IconButton, Pill, Section, Text } from "@/components/ui";
 import { errorMessage, useDeleteFund, useRegistry, useSaveFund } from "@/lib/data";
 import { formatPrice, parsePrice } from "@/lib/format";
@@ -119,6 +120,17 @@ export default function FundScreen() {
             Platform.OS === "ios"
               ? () => <IconButton icon="close" accessibilityLabel="Cancel" onPress={() => router.back()} />
               : undefined,
+          // Deleting is rare, so it waits in the header's "…" menu, as the
+          // website keeps it in its dialog's "…" menu. It still asks first.
+          headerRight: fund
+            ? () => (
+                <HeaderMenu
+                  accessibilityLabel="More actions"
+                  title={fund.title}
+                  choices={[{ label: "Delete fund", icon: "trash", destructive: true, onPress: confirmDelete }]}
+                />
+              )
+            : undefined,
         }}
       />
       <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl })} keyboardShouldPersistTaps="handled">
@@ -243,7 +255,6 @@ export default function FundScreen() {
           </Section>
         ) : null}
 
-        {fund ? <Button title="Delete" variant="danger" icon="trash" onPress={confirmDelete} /> : null}
       </KeyboardScrollView>
       <KeyboardFooter {...keyboardFooter.footerProps} style={{ padding: spacing.lg, paddingBottom: Math.max(insets.bottom, spacing.lg), gap: spacing.sm }}>
         {error ? (
