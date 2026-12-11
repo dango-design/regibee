@@ -875,8 +875,8 @@ export function settingsWithOverride(settings: unknown, level: GiftVisibility, n
 /** An event holding a list, as the owner's settings describe it. */
 export interface HoldEvent {
   title: string;
-  /** YYYY-MM-DD. */
-  event_date: string;
+  /** YYYY-MM-DD, or null for an event with no date yet. */
+  event_date: string | null;
   /** The names of its hosts other than the list's owner. */
   hosts: string[];
 }
@@ -908,9 +908,10 @@ function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-/** The last day an event holds the list: the latest event's date. */
+/** The last day an event holds the list: the latest event's date. Null when one has no date yet. */
 export function holdThrough(events: Pick<HoldEvent, "event_date">[]): string | null {
-  return events.reduce<string | null>((latest, e) => (!latest || e.event_date > latest ? e.event_date : latest), null);
+  if (events.length === 0 || events.some((e) => !e.event_date)) return null;
+  return events.reduce<string | null>((latest, e) => (!latest || e.event_date! > latest ? e.event_date : latest), null);
 }
 
 /**
@@ -918,21 +919,25 @@ export function holdThrough(events: Pick<HoldEvent, "event_date">[]): string | n
  * before they choose to see gifts anyway. `before` is what they had chosen.
  */
 export function eventHoldText(events: HoldEvent[], before: GiftVisibility) {
-  const sorted = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date));
+  // Dated events first, in order; an event with no date yet last.
+  const sorted = [...events].sort((a, b) => (a.event_date ?? "9999").localeCompare(b.event_date ?? "9999"));
   const through = holdThrough(sorted);
   const titles = names(sorted.map((e) => e.title));
   const hosts = [...new Set(sorted.flatMap((e) => e.hosts))];
   const hostedBy = sorted.length === 1 && hosts.length > 0 ? `, hosted by ${names(hosts)}` : "";
+  // "through Dec 24", or "until the day after it" while an event has no date.
+  const until = through ? `through ${shortDate(through)}` : sorted.length === 1 ? "until the day after it" : "until the day after the last one";
+  const after = through ? `after ${shortDate(through)}` : sorted.length === 1 ? "the day after it" : "the day after the last one";
   const lines: string[] = [];
-  if (!through) return { line: "", warning: { title: "", body: [], keep: "Keep hidden" }, hosts };
+  if (sorted.length === 0) return { line: "", warning: { title: "", body: [], keep: "Keep hidden" }, hosts };
   if (before === "hidden") {
     lines.push(
       sorted.length === 1
-        ? `Stays hidden. Gifts for ${titles} show after ${shortDate(through)}.`
-        : `Stays hidden. Gifts reserved through an event's invitation show after that event. Everything else shows after ${shortDate(through)}.`,
+        ? `Stays hidden. Gifts for ${titles} show ${after}.`
+        : `Stays hidden. Gifts reserved through an event's invitation show after that event. Everything else shows ${after}.`,
     );
   } else {
-    lines.push(`Hidden through ${shortDate(through)} because you're in ${titles}${hostedBy}.`);
+    lines.push(`Hidden ${until} because you're in ${titles}${hostedBy}.`);
     lines.push(`Then it goes back to ${GIFT_VISIBILITY_TEXT[before].label}.`);
   }
   return {
@@ -940,7 +945,7 @@ export function eventHoldText(events: HoldEvent[], before: GiftVisibility) {
     warning: {
       title: "See your gifts now?",
       body: [
-        `This list is hidden through ${shortDate(through)} because you're in ${titles}${hostedBy}. ${
+        `This list is hidden ${until} because you're in ${titles}${hostedBy}. ${
           sorted.length === 1 ? "The event hides" : "These events hide"
         } gifts from the people they're for.`,
         "If you really need to, you can see what's been gifted, or everything, including who gave what.",

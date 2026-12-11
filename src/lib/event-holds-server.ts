@@ -14,7 +14,7 @@ import { revealMomentFor } from "@/lib/reveal";
 //
 // An event holds a list when the event hides gifts from the people they're
 // for (events.hide_gifts, on by default), isn't cancelled, its day after
-// hasn't come yet, and the list's owner put it there: they linked it, they
+// hasn't come yet (or it has no date yet), and the list's owner put it there: they linked it, they
 // host the event, the list was made for the event's list request, or it's
 // their own wishlist on their RSVP. Someone else pasting a list's link never
 // holds it.
@@ -124,8 +124,10 @@ export async function ownerEventsForLists(registryIds: string[], now: Date = new
     // A link someone else made counts when the list's owner hosts the event.
     const byOwner = pair.byOwner === "host" ? Boolean(owner && hostsOf.get(event.id)?.has(owner)) : pair.byOwner;
     if (!byOwner) continue;
-    const upcoming = Boolean(event.event_date) && revealMomentFor(event.event_date!).getTime() > now.getTime();
-    const holds = event.hide_gifts !== false && !event.cancelled_at && Boolean(event.event_date);
+    // An event with no date yet, such as a Secret Santa still being planned,
+    // holds the list until it gets one, or the list comes off it.
+    const upcoming = !event.event_date || revealMomentFor(event.event_date).getTime() > now.getTime();
+    const holds = event.hide_gifts !== false && !event.cancelled_at;
     const list = result.get(pair.registryId)!;
     if (!list.some((e) => e.id === event.id)) list.push({ ...event, holds, upcoming });
   }
@@ -199,7 +201,7 @@ export async function processEventHolds(now: Date = new Date()): Promise<{ held:
   const { data: events } = await supabaseAdmin
     .from("events")
     .select("id")
-    .gte("event_date", yesterday)
+    .or(`event_date.gte.${yesterday},event_date.is.null`)
     .is("cancelled_at", null)
     .neq("hide_gifts", false);
   const held = await applyEventHolds(await listIdsOnEvents((events ?? []).map((e) => e.id as string)), now);
@@ -258,7 +260,7 @@ export async function holdEventsFor(registryId: string, ownerId: string, now: Da
     return {
       id: event.id,
       title: event.title,
-      event_date: event.event_date!,
+      event_date: event.event_date,
       hostIds,
       hosts: hostIds.map((id) => nameOf.get(id)).filter((n): n is string => Boolean(n)),
     };

@@ -163,6 +163,13 @@ test("the owner's settings say which events hold the list and until when", () =>
   // Several events: through the last one, and gifts for each wait for it.
   assert.match(eventHoldText([birthday, christmas], "gifted").line, /^Hidden through Mar 14 because you're in Christmas and Jordan's Birthday\./);
   assert.match(eventHoldText([birthday, christmas], "hidden").line, /invitation show after that event\. Everything else shows after Mar 14\./);
+  // An event with no date yet holds the list until the day after it.
+  const santa = { title: "Secret Santa", event_date: null, hosts: ["Hal"] };
+  assert.equal(
+    eventHoldText([santa], "full").line,
+    "Hidden until the day after it because you're in Secret Santa, hosted by Hal. Then it goes back to Everything.",
+  );
+  assert.equal(eventHoldText([santa], "hidden").line, "Stays hidden. Gifts for Secret Santa show the day after it.");
   // An owner who hosts alone isn't told anyone gets an email.
   assert.doesNotMatch(eventHoldText([birthday], "full").warning.body.join(" "), /email/);
 });

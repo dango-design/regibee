@@ -364,7 +364,8 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
             typeof (registry.settings as Record<string, unknown> | null)?.[CHECK_IN_SETTING] === "string"
               ? ((registry.settings as Record<string, unknown>)[CHECK_IN_SETTING] as string)
               : null,
-          revealComing: upcomingReveal !== null,
+          // An event holding the list, even one with no date yet, keeps its gifts for later.
+          revealComing: upcomingReveal !== null || Boolean(readReservationPrivacy(registry.settings).event_hold),
           birthday: await ownerBirthday(registry.owner_id),
         })
       : false;

@@ -26,6 +26,8 @@ async function settingsOf(registryId: string) {
 }
 
 test("a wishlist added to a gift exchange hides reservations from its owner only", async ({ browser }) => {
+  // Five people in five browsers, and the hosts' email at the end.
+  test.setTimeout(90_000);
   const maya = await createAccount("Maya Owner");
   const sam = await createAccount("Sam Partner");
   const hal = await createAccount("Hal Host");
@@ -38,9 +40,12 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   const mayaGuest = await browser.newContext();
   await joinExchange(await mayaGuest.newPage(), guests[0].rsvpPath, `${SITE_URL}/r/${registry.slug}`);
   await mayaGuest.close();
+  // The exchange hides gifts from the people they're for, so it holds her
+  // list at Hidden, and remembers she saw everything before.
   await expect.poll(() => settingsOf(registry.id)).toMatchObject({
+    gift_visibility: "hidden",
     hide_reservations: true,
-    hide_reservations_source: "exchange",
+    event_hold: { before: "full" },
   });
 
   // A guest reserves the scarf and says they bought it.
@@ -92,7 +97,7 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await expect(
     page.getByRole("tabpanel", { name: "Gift Activity" }).getByText("What's been reserved is hidden from you"),
   ).toBeVisible();
-  await expect(page.getByText("Regibee turned this on for the gift exchange.")).toBeVisible();
+  await expect(page.getByText("Your event hides gifts from the people they're for.")).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   await page.goto(`/r/${registry.slug}`);
   await expect(page.getByText("What's been reserved is hidden from you")).toBeVisible();
@@ -107,15 +112,21 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await expect(samPage.getByText("Gifted by Glinda Guest")).toBeVisible();
   await samContext.close();
 
-  // After the holidays Maya turns it off, and sees who gave what.
+  // Maya chooses to see everything anyway. The Settings page says the event
+  // hides it, and asks first.
   await page.goto(`/dashboard/registry/${registry.id}/settings`);
-  const hideBox = page.getByRole("checkbox", { name: "Hide what's been reserved from me" });
-  await expect(hideBox).toBeChecked();
-  await waitForReact(hideBox);
-  // Unticking it saves it.
-  await hideBox.click({ force: true });
-  await expect(page.locator("#reservations").getByText("Saved", { exact: true })).toBeVisible();
-  expect(await settingsOf(registry.id)).toMatchObject({ hide_reservations: false, hide_reservations_source: "owner" });
+  const section = page.locator("#reservations");
+  await expect(section.getByText(/^Hidden until the day after it because you're in Family Secret Santa/)).toBeVisible();
+  const everything = section.getByRole("radio", { name: /^Everything/ });
+  await waitForReact(everything);
+  await everything.click();
+  const warning = page.getByRole("dialog", { name: "See your gifts now?" });
+  await expect(warning.getByText("We'll email Hal Host to let them know.")).toBeVisible();
+  await warning.getByRole("button", { name: "Show everything" }).click();
+  await expect(section.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await settingsOf(registry.id)).toMatchObject({ gift_visibility: "full", hide_reservations: false });
+  // The host hears about it.
+  await waitForEmail(hal.email, `Maya Owner chose to see their gifts on ${registry.title}`);
   await page.goto(`/dashboard/registry/${registry.id}`);
   await expect(page.getByText("Gifted by Glinda Guest")).toBeVisible();
   await mayaContext.close();

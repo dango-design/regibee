@@ -49,7 +49,8 @@ export async function checkInState(
   return {
     ...base,
     lastRevealAt,
-    revealComing: nextReveal(events, now) !== null,
+    // An event holding the list, even one with no date yet, keeps its gifts for later.
+    revealComing: nextReveal(events, now) !== null || Boolean(readReservationPrivacy(registry.settings).event_hold),
     birthday: ownBirthday,
   };
 }

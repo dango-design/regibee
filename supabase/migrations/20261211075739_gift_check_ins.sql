@@ -199,8 +199,9 @@ drop function if exists public.gift_hidden_from_owner(uuid, timestamptz);
 -- --------------------------------------------------------------------------
 
 -- The same lists ownerEventsForLists in src/lib/event-holds-server.ts finds:
--- personal wishlists not kept for a child, on an event coming up that hides
--- gifts and isn't cancelled, put there by their owner.
+-- personal wishlists not kept for a child, on an event that hides gifts,
+-- isn't cancelled and is still coming (or has no date yet), put there by
+-- their owner.
 with owner_links as (
   select er.registry_id, er.event_id
     from public.event_registries er
@@ -232,8 +233,10 @@ holding as (
     join public.events e on e.id = o.event_id
    where e.hide_gifts
      and e.cancelled_at is null
-     and e.event_date is not null
-     and ((e.event_date + 1)::timestamp + interval '12 hours') at time zone 'UTC' > now()
+     and (
+       e.event_date is null
+       or ((e.event_date + 1)::timestamp + interval '12 hours') at time zone 'UTC' > now()
+     )
    group by o.registry_id
 ),
 lists as (
