@@ -746,7 +746,8 @@ function GiftOff({ className }: { className?: string }) {
 /**
  * A grayed, crossed-out gift, shown when the owner hides what's been
  * reserved from themselves. Hovering shows why. A click opens the same words
- * with links to Gift activity and the setting. The words are the Gift
+ * with links to the setting and, once a gift has been revealed, to Gift
+ * activity. Until then the tab has nothing to show. The words are the Gift
  * Activity tab's (ReservationsHiddenNotice). The phone app's
  * HiddenGiftsButton does the same.
  */
@@ -777,9 +778,11 @@ function HiddenGiftsButton({ hidden }: { hidden: NonNullable<OwnerListTopProps["
               <p className="text-tertiary">{text.why}</p>
               {/* The links open their page in place, so the panel closes itself. */}
               <div className="mt-2 flex gap-4">
-                <Link href={hidden.href} onClick={close} className="font-medium text-brand-tertiary hover:underline">
-                  Gift activity
-                </Link>
+                {hidden.revealed > 0 && (
+                  <Link href={hidden.href} onClick={close} className="font-medium text-brand-tertiary hover:underline">
+                    Gift activity
+                  </Link>
+                )}
                 {hidden.settingsHref && (
                   <Link href={hidden.settingsHref} onClick={close} className="font-medium text-brand-tertiary hover:underline">
                     Change in settings

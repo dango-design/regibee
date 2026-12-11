@@ -134,7 +134,21 @@ export const HiddenGiftsExplained: Story = {
     const body = within(document.body);
     await expect(await body.findByRole("heading", { name: "What's been reserved is hidden from you" })).toBeVisible();
     await expect(body.getByText("Gifts reserved before Dorothy's 60th show on Dec 15.")).toBeVisible();
-    await expect(body.getByRole("link", { name: "Gift activity" })).toHaveAttribute("href", "?tab=purchases");
+    await expect(body.getByRole("link", { name: "Change in settings" })).toHaveAttribute("href", "#reservations");
+    // Nothing revealed yet, so Gift activity would be empty: no link to it.
+    await expect(body.queryByRole("link", { name: "Gift activity" })).toBeNull();
+  },
+};
+
+/** Once an event reveals gifts, the explanation links to them too. */
+export const HiddenGiftsExplainedRevealed: Story = {
+  ...HiddenGifts,
+  args: { ...HiddenGifts.args, hidden: { ...HiddenGifts.args!.hidden!, revealed: 2 } },
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Gifts hidden from you" }));
+    const body = within(document.body);
+    await expect(await body.findByRole("link", { name: "Gift activity" })).toHaveAttribute("href", "?tab=purchases");
   },
 };
 

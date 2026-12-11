@@ -694,7 +694,8 @@ function Band({ bleed, header, children }: { bleed: number; header: BandHeader; 
 /**
  * A grayed gift with a line through it, in the header beside Share, shown
  * when the owner hides what's been reserved from themselves. A tap explains
- * it in the gifts screen's words and offers Gift activity and Settings. The
+ * it in the gifts screen's words and offers Settings, and Gift activity once
+ * a gift has been revealed (until then that screen has nothing to show). The
  * website's band has the same icon (src/components/owner-list-top.tsx).
  */
 function HiddenGiftsButton({ detail, onSettings }: { detail: RegistryDetail; onSettings: () => void }) {
@@ -731,11 +732,15 @@ function HiddenGiftsButton({ detail, onSettings }: { detail: RegistryDetail; onS
         message={[text.revealed, text.next, text.why].filter(Boolean).join("\n\n")}
         cancelLabel="Close"
         choices={[
-          {
-            key: "gifts",
-            label: "Gift activity",
-            onPress: () => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } }),
-          },
+          ...((detail.revealedCount ?? 0) > 0
+            ? [
+                {
+                  key: "gifts",
+                  label: "Gift activity",
+                  onPress: () => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } }),
+                },
+              ]
+            : []),
           { key: "settings", label: "Settings", onPress: onSettings },
         ]}
       />
