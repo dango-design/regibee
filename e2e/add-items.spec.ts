@@ -130,7 +130,8 @@ test("an item's barcode stays only while it keeps the link it came from", async 
   await card.click();
   dialog = page.getByRole("dialog", { name: "Edit item" });
   // A filled-in item shows its link on one line until the owner changes it.
-  await dialog.getByRole("button", { name: "Change link" }).click();
+  await dialog.getByRole("button", { name: "Link options" }).click();
+  await page.getByRole("menuitem", { name: "Change link" }).click();
   await dialog.getByLabel("Product link").fill(`${shopUrl}/products/organic-cotton-swaddle-set`);
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden();
@@ -154,14 +155,15 @@ test("a new link replaces an item's name, price and picture, and each one can be
 
   // Its link sits on one line until the owner changes it.
   await expect(dialog.getByLabel("Product link")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Change link" }).click();
+  await dialog.getByRole("button", { name: "Link options" }).click();
+  await page.getByRole("menuitem", { name: "Change link" }).click();
   await fetchFromLink(dialog, `${shopUrl}/products/hatch-rest-sound-machine`);
 
   // The new page's details replace the old ones, and the link steps back.
   await expect(dialog.getByLabel("Item name")).toHaveValue("Hatch Rest Sound Machine");
   await expect(dialog.getByLabel("Price (optional)")).toHaveValue("59.99");
   await expect(dialog.getByText("Was $45.00")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Change link" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Link options" })).toBeVisible();
 
   // The owner keeps their own name.
   await dialog.locator("p", { hasText: `Was “${item.title}”` }).getByRole("button", { name: "Undo" }).click();
