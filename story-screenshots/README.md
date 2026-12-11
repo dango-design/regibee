@@ -13,7 +13,7 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 - It takes every story except the ones with `parameters: { storyScreenshot: { skip: true } }`. That is far more than Chromatic, which snapshots only the stories that set `chromatic: { disableSnapshot: false }` (see "Visual tests (Chromatic)" in CLAUDE.md).
 - A story with `globals: { viewport: { value: "mobile1" } }` is taken at that viewport's size, such as 320 pixels wide for `mobile1`. The sizes come from `parameters.viewport.options` in `.storybook/preview.ts`. Every other story is 1200 pixels wide.
 - Chromatic takes a story at another width only when the story sets a matching mode (`src/stories/viewports.ts`). A story whose viewport and Chromatic mode don't match fails, so the two checks picture the same layout, and a story can be added to Chromatic later without changing its width.
-- Any pixel that differs fails the story, however slightly its colour changed (`maxDiffPixels: 0` and `threshold: 0` in `playwright.config.ts`). Playwright's own default lets each pixel's colour move a little, and that hid a light grey outline taken off a button. The one thing Playwright still ignores is a pixel it reads as the soft edge of text or a curve (anti-aliasing).
+- Any pixel a person could see change fails the story (`maxDiffPixels: 0` and `_comparator: "ssim-cie94"` in `playwright.config.ts`). That's Playwright's perceptual comparison: a colour change smaller than the smallest one a person can see doesn't count, and nor does a shade's difference in the smoothing at a shape's edge, which used to fail rounded corners at random. It still catches a light grey outline taken off a button, which Playwright's default pixel comparison missed. `_comparator` isn't in Playwright's documentation, so check it after upgrading Playwright.
 
 ## When the check fails
 
@@ -58,13 +58,14 @@ The tests need no server and no port. Playwright answers the story's requests st
 - Requests to anything but the built Storybook are blocked. An image from another site shows as broken every time. The site's fonts are files in the repository (`src/assets/fonts`), so they're part of the built Storybook.
 - The test fails if a font didn't load.
 - The clock is fixed (`NOW` in `stories.spec.ts`), so text such as "in 3 days" doesn't change from day to day. If stories start to show dates that look wrong, move `NOW` and accept the changes.
-- CSS animations are stopped, and the browser reports that the person prefers reduced motion.
+- Every story starts with all of the site's fonts loaded. The test opens Storybook's page with no story, loads every font there, then switches to the story in that page. Opened straight from its address, a story could measure its layout before a font arrived, and a menu or a scrolled row came out a few pixels off on some runs.
+- Every CSS animation and transition ends the moment it starts, from before the story loads, so nothing is measured mid-animation, such as a menu opened while its dialog is still zooming in. Most of the site's animations don't check "reduce motion", so that setting alone didn't stop them. The browser still reports that the person prefers reduced motion.
 - Confetti is hidden, since its pieces land in random places.
 - A screenshot is used only once two in a row are identical, so a menu that is still opening doesn't get captured halfway.
 
 ## Unstable stories
 
-Some stories look different from one run to the next, mostly ones whose play function ends a moment before the page settles. Two things keep them from failing the check:
+Some stories look different from one run to the next. Most of the ones listed before 2026-12-11 were rounded corners a shade off, menus measured before fonts loaded or mid-animation, and a row of links centred before its fonts loaded: the perceptual comparison, the font loading and the stopped animations above fixed them. Two things keep the rest from failing the check:
 
 - On GitHub, a story that differs gets two more tries. A real change differs every time. A story that matches on a later try passes, and the run's summary page lists it as unstable.
 - The stories that differ often are in `UNSTABLE` in `stories.spec.ts`, each with the reason. They are opened and must render, but no picture is compared.

@@ -49,14 +49,26 @@ export default defineConfig({
   snapshotPathTemplate: path.join(BASELINES_DIR, "{arg}{ext}"),
   outputDir: path.join(RESULTS_DIR, "output"),
   expect: {
-    // Any pixel that differs fails the test. Both settings are needed.
-    // maxDiffPixels counts only the pixels whose colour moved by more than
-    // threshold. Playwright's default threshold is 0.2, which lets a grey move
-    // by about 50 of its 255 steps. At 0.2 a light grey button outline on
-    // white could vanish and the story still passed: PR 416 took the outline
-    // off the edit item dialog's Cancel and the Phone story matched its old
-    // picture. Playwright still ignores pixels it reads as anti-aliasing.
-    toMatchSnapshot: { maxDiffPixels: 0, threshold: 0 },
+    // Any pixel a person could see change fails the test.
+    //
+    // "ssim-cie94" is Playwright's perceptual comparison. A pixel counts as
+    // different when its colour moved by more than 1 on the CIE94 colour
+    // difference scale, where 1 is the smallest difference a person can see,
+    // and it uses SSIM, a measure of local structure, to tell smoothing at a
+    // shape's edge from a real change. It replaced pixelmatch at threshold 0,
+    // which failed on rounded corners whose smoothing came out 1 shade of 255
+    // different from run to run.
+    //
+    // It still fails where the old default didn't. Pixelmatch's default
+    // threshold of 0.2 let a grey move by about 50 of its 255 steps: PR 416
+    // took the outline off the edit item dialog's Cancel and the Phone story
+    // matched its old picture. This comparison fails that change by 620
+    // pixels, and the three others the old default hid (checked 2026-12-11).
+    //
+    // The leading underscore marks a setting Playwright hasn't documented, so
+    // check it after upgrading Playwright. An unknown comparator throws, so a
+    // rename fails every story instead of passing them.
+    toMatchSnapshot: { maxDiffPixels: 0, _comparator: "ssim-cie94" } as { maxDiffPixels: number },
   },
   use: {
     ...devices["Desktop Chrome"],

@@ -26,33 +26,8 @@ const NOW = new Date("2026-11-25T18:00:00Z");
 // They are still opened, and still fail when they don't render, but no
 // screenshot is compared. Take a story off this list once it is fixed.
 const UNSTABLE: Record<string, string> = {
-  "components-sectionnav--phone":
-    "The row of section links ends up scrolled to a different place from run to run.",
-  "pages-registry-settings--phone":
-    "The row of section links ends up scrolled to a different place from run to run.",
-  "components-eventform--editing-on-phone":
-    "The row of section links ends up scrolled to a different place from run to run.",
-  "components-rsvpform--wedding-questions":
-    "Its play function ends before focus settles, so the new person's name field sometimes has the focus ring.",
-  "components-rsvpform--public-message":
-    "The rounded corners of the chosen Going button differ by 17 pixels on some runs, after its play function picks it.",
-  "components-rsvpform--wrong-email": "A pixel at the corner of the RSVP card differs from run to run.",
-  "components-publicregistrygrid--fellow-guests-reserved":
-    "The item cards' rounded corners differ by 1 to 17 pixels from run to run. A new baseline matched for one run only.",
-  "pages-event-invitation-guest-view--photo-behind-phone":
-    "13 pixels at the left corners of the linked registry's card differ on some runs.",
-  "components-rsvpform--joins-the-waitlist":
-    "The rounded corners of the waitlist card shift by a fraction of a pixel from run to run.",
-  "components-edititemdialog--changing-the-photo": "The photo menu opens one pixel higher or lower from run to run.",
-  "components-edititemdialog--more-actions": "Its menu differs from run to run, like the photo menu.",
-  "components-rsvpwishliststep--add-another-list":
-    "A pixel at the corner of the card under the wishlist row differs from run to run.",
-  "components-missingdetailsnotice--reading":
-    "The notice's rounded corners differ by a few pixels from run to run.",
-  "components-edititemdialog--picking-a-list": "Its menu differs from run to run, like the photo menu.",
-  "components-invitationsectionsfield--arranging": "A few pixels of the open list differ from run to run.",
-  "components-eventcomments--add-a-reaction":
-    "A pixel differs from run to run after its play function picks an emoji. With Reactions shows the same look.",
+  "components-edititemdialog--picking-a-list":
+    "The menu and its submenu open two pixels higher or lower on some runs, with fonts loaded and animations off.",
 };
 
 // What the page reports about the story once Storybook has finished with it.
@@ -91,6 +66,24 @@ function stories(): IndexEntry[] {
 // Applied while a screenshot is taken. canvas-confetti draws on a canvas it
 // adds to <body>, with pieces in random places, so no two runs would match.
 const SCREENSHOT_STYLE = "body > canvas { visibility: hidden !important; }";
+
+// Runs in the page before anything loads. Every CSS animation and transition
+// ends the moment it starts, so a story is pictured in its final state, and
+// nothing a play function does is measured mid-animation: a menu opened in a
+// dialog that is still zooming in was placed one pixel off on some runs. A
+// zero duration still fires animationend and transitionend, which React Aria
+// waits for before it takes a closing dialog off the page. "Reduce motion" on
+// its own doesn't do this: most of the site's animations don't check it.
+function stopAnimations() {
+  const style = document.createElement("style");
+  style.textContent = `*, *::before, *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }`;
+  (document.head ?? document.documentElement).appendChild(style);
+}
 
 // A play function can end a moment before the page stops changing: focus
 // moves back to a button, or a menu finishes opening. Take screenshots until
@@ -132,8 +125,24 @@ function recordPlayErrors() {
 
 // Opens a story and waits until Storybook has rendered it and run its play
 // function, or shown an error.
+//
+// The story starts only once every font on the page has loaded. Opened
+// straight from its address, a story could measure its layout before the
+// site's fonts arrived: a menu then opened two pixels off, and the row of
+// section links centred its current link at a different place, depending on
+// which came first. So it opens Storybook's page with no story, loads every
+// font there, then asks Storybook to show the story in that same page.
 async function openStory(page: Page, id: string): Promise<StoryState> {
-  await page.goto(`${ORIGIN}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`);
+  await page.goto(`${ORIGIN}/iframe.html?viewMode=story`);
+  await page.waitForFunction(() => Boolean((window as unknown as { __STORYBOOK_ADDONS_CHANNEL__?: unknown }).__STORYBOOK_ADDONS_CHANNEL__));
+  await page.evaluate(async () => {
+    await Promise.all(Array.from(document.fonts).map((font) => font.load().catch(() => undefined)));
+  });
+  await page.evaluate((storyId) => {
+    type Channel = { emit: (event: string, payload: unknown) => void };
+    const channel = (window as unknown as { __STORYBOOK_ADDONS_CHANNEL__: Channel }).__STORYBOOK_ADDONS_CHANNEL__;
+    channel.emit("setCurrentStory", { storyId, viewMode: "story" });
+  }, id);
   const handle = await page.waitForFunction(() => {
     // Storybook's preview keeps the story it is showing here.
     const preview = (window as unknown as { __STORYBOOK_PREVIEW__?: { currentRender?: StoryRender } })
@@ -193,6 +202,7 @@ for (const story of stories()) {
     });
     await page.clock.setFixedTime(NOW);
     await page.addInitScript(recordPlayErrors);
+    await page.addInitScript(stopAnimations);
 
     let state = await openStory(page, story.id);
 
