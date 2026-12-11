@@ -67,6 +67,7 @@ import { listLook } from "@shared/list-look";
 import { fiveDigitZip } from "@shared/list-setup";
 import { checklistEntry, countedEntry } from "@shared/checklist-matching";
 import { NavRow } from "@/components/nav-row";
+import { leftToMark } from "@/components/item-row";
 import { formatPrice, parsePrice } from "@/lib/format";
 import { pickPhoto, uploadListPhoto } from "@/lib/photos";
 import { itemMatchKey, normalizeLink, parseSharedText, storeLabel, type ReadProduct } from "@/lib/product";
@@ -741,6 +742,18 @@ export function ItemEditor({
   ];
   const busyPlacing = addToList.isPending || moveToList.isPending;
   const moreActions: HeaderMenuChoice[] = [
+    // Opens the same screen as the item's long-press card, on top of this
+    // form, so unsaved changes stay. The website's edit dialog offers it too.
+    ...(item && leftToMark(item) > 0
+      ? [
+          {
+            label: "Mark as gifted",
+            icon: "gift" as const,
+            onPress: () =>
+              router.push({ pathname: "/registry/[id]/mark-gifted", params: { id: item.registry_id, itemId: item.id } }),
+          },
+        ]
+      : []),
     ...(openUrl && !readingUrl
       ? [
           { label: "Read the page again", icon: "refresh" as const, onPress: () => startReading(link) },
