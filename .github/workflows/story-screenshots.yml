@@ -34,7 +34,9 @@ jobs:
   changes:
     name: Story screenshots (needed?)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # It may wait for the previous commit's run, which takes up to about 20
+    # minutes.
+    timeout-minutes: 30
     outputs:
       run: ${{ steps.decide.outputs.run }}
       reused_run: ${{ steps.decide.outputs.reused_run }}

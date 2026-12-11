@@ -25,7 +25,10 @@ tests" in CLAUDE.md), so `chromatic` can be missing or on an older commit; step 
 says what to do then. A failed `End-to-end tests` makes the verdict
 **Check first**: name the failing test and link its run. If you opened the PR, the app wakes you
 when CI finishes; don't poll. `UI Tests` and `UI Review` stay pending until
-someone reviews in Chromatic, so don't wait for those. When Chromatic is paused, wait for
+someone reviews in Chromatic, so don't wait for those. A `Vercel` check that
+passed with "Canceled by Ignored Build Step" means the push changed nothing
+the site builds from (`scripts/vercel-ignore-build.sh`), so the preview stays
+at an earlier commit; count it as passed. When Chromatic is paused, wait for
 `Story screenshots` instead of `chromatic` (see "When Chromatic is paused").
 
 ## 2. Find the two builds
