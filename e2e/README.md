@@ -66,9 +66,19 @@ colima stop
 
 [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the same two commands on GitHub's servers, for every pull request that changes `src/` (except story files), `e2e/`, `supabase/`, `package.json` or `next.config.ts`, and for every push to `main`. It shows on the pull request as **End-to-end tests**. It needs no secrets.
 
-The tests are split across four machines that run at the same time, with `--shard=<n>/4`. Each machine starts its own local Supabase and its own site, then runs about a quarter of the test files. Playwright splits by file, so the tests in one file always run in order on one machine. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
+The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
 
-To run one machine's share here, add the same option: `npm run test:e2e -- --shard=2/4`.
+`shards.mjs` decides which files each machine runs, so each takes about as long. It reads how long each file took from `timings.json` and hands the slowest files out first, each to the machine with the least so far. Playwright's own `--shard` cuts the list into equal numbers of tests in name order, and since the slow files sit together, one machine took 3 minutes and another 8. A new file, missing from `timings.json`, counts as an average one. Out-of-date times only make the machines less even; every file still runs on one of them. When the machines drift apart by more than a minute or two, refresh the times from a passing run on `main` and commit the file:
+
+```bash
+node e2e/shards.mjs timings <run id>
+```
+
+To run one machine's share here: `npm run test:e2e -- $(node e2e/shards.mjs 2/4)`.
+
+Within a machine, the tests of one file run on both workers at once (`fullyParallel`), so a test must never count on another test in its file having run first.
+
+Starting local Supabase on GitHub now and then fails with "address already in use" on one of its ports. The workflow keeps the runner's own outgoing connections off those ports, and tries a second time if the start still fails. If a machine fails before its tests start, such as while starting Supabase or installing Chromium, run only the failed jobs again (`gh run rerun <id> --failed`), not the whole run.
 
 A push to a pull request that changes none of the files above, such as accepted screenshots or docs, doesn't run the tests again. The first job, `End-to-end tests (needed?)`, runs `e2e/reuse-result.sh`. That script waits for the previous commit's run to finish and, if it passed, the check passes and its summary links to the run it reused. A push that does change those files cancels any older run's machines and tests again. So does a force push, a previous run that failed or was cancelled, or any error in the script. GitHub can't tell which files a single push changed when it decides whether to start the workflow: it looks at the whole pull request. That's why the check runs inside the workflow.
 
@@ -84,6 +94,7 @@ These are the causes of the flaky failures seen on GitHub so far.
 - **Wait for React before the first click on a page.** After `page.goto` or `page.reload`, the page's buttons do nothing until React has taken over the page, and text typed into a field is cleared. On GitHub's runner that can take a few seconds after the page has loaded. Call `waitForReact(<the element>)` from `fixtures.ts` before the first click, fill or `chooseOption` on a page you just loaded. `chooseOption`, `reserveGift`, `joinExchange` and `signIn` already do it. Links work before React, so a click on a link needs no wait. A click in a dialog or menu that React opened needs none either.
 - **Sign in with `signIn`.** It returns only once the dashboard has finished loading. Navigating while the login page's redirect is still running can cancel the navigation (`net::ERR_ABORTED`).
 - **Make names exact when a longer name contains them.** `getByRole("heading", { name: "Your wishlist" })` also matches "Now add your wishlist", so the check passes before the change it waits for. Use `exact: true`, or wait for something only the new state shows.
+- **Make each test stand on its own.** Tests in one file can run at the same time on different workers, and in any order. Make the accounts, lists and events a test needs inside it, or in a `beforeAll` that every worker runs for itself, as `add-items.spec.ts` does for its test store.
 - **Don't count what one call to a daily job did.** Every test shares one database, and other tests call the same jobs, so another test's call can do the work first. Check the result instead: the saved row, or the email.
 
 ## What keeps tests away from production
