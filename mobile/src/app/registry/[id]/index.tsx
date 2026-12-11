@@ -729,7 +729,10 @@ function HiddenGiftsButton({ detail, onSettings }: { detail: RegistryDetail; onS
         visible={open}
         onClose={() => setOpen(false)}
         title={text.title}
-        message={[text.revealed, text.next, text.why].filter(Boolean).join("\n\n")}
+        // Not text.revealed: it says "shown below", which is only true on the
+        // gifts screen. Here the summary card's Gift activity row counts them,
+        // as on the website.
+        message={[text.next, text.why].filter(Boolean).join("\n\n")}
         cancelLabel="Close"
         choices={[
           ...((detail.revealedCount ?? 0) > 0
