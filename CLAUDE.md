@@ -705,4 +705,5 @@ From Chromatic's billing docs (checked 2026-12-06):
 
 ## After opening a pull request
 
+- Merge pull requests with squash (`gh pr merge <n> --squash`), so each one lands on `main` as a single commit named after it. Branches here are small, and most of their extra commits are accepted screenshots and merges of `main`. PRs merged before 2026-12-11 used merge commits. Keep merging `main` into a branch to update it, never rebase: that needs a force-push.
 - When the PR's `chromatic`, `Vercel`, `Story screenshots` and `End-to-end tests` checks finish (the last two run only on pull requests that change the site), publish a review page. While Chromatic is paused, don't wait for `chromatic`; the page uses the Story screenshots pictures instead. Publish it with the `pr-review-page` skill (`.claude/skills/pr-review-page`) and give the user the link. End that turn with an Accept and merge button. The skill says how to set it up and what to do when the user clicks it.

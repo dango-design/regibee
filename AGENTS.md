@@ -60,3 +60,4 @@ Publish a review page using the `pr-review-page` skill ([`.agents/skills/pr-revi
 
 - Summarize what changed, why it is safe to merge, check results, visual diffs (if UI/stories changed), and whether any PR migrations are already applied on production (verify read-only; never assume a migration ran).
 - Do not accept Chromatic/screenshot changes, run migrations, or merge automatically — share the review page link and end the turn asking the user to confirm before acting.
+- Merge pull requests with squash (`gh pr merge <n> --squash`), so each lands on `main` as one commit. To update a branch, merge `main` into it; never rebase, since that needs a force-push.
