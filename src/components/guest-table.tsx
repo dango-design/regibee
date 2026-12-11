@@ -149,6 +149,8 @@ export interface GuestTableProps {
   guests: EventGuest[];
   /** Every guest on the event, for naming each family. Defaults to `guests`. */
   everyone?: EventGuest[];
+  /** Keep families together under a family header row, even when sorted. */
+  groupFamilies?: boolean;
   view: GuestTableView;
   sort: Sort | null;
   onSort: (key: SortKey) => void;
@@ -174,15 +176,16 @@ export interface GuestTableProps {
 }
 
 /**
- * The host's guest list as a table: one row per person. A family's people
- * sit together under a line with the family's name (src/lib/households.ts),
- * unless a column sorts them; then each says which family they're in. Its
- * Emails view swaps the answer columns for one per email the host sent
- * (src/lib/guest-table.ts).
+ * The host's guest list as a table: one row per person. With `groupFamilies`,
+ * a family's people sit together under a line with the family's name
+ * (src/lib/households.ts), even when sorted; otherwise rows are flat and each
+ * person says which family they're in. Its Emails view swaps the answer columns
+ * for one per email the host sent (src/lib/guest-table.ts).
  */
 export function GuestTable({
   guests: shown,
   everyone,
+  groupFamilies = true,
   view,
   sort,
   onSort,
@@ -203,8 +206,8 @@ export function GuestTable({
   onSelect,
 }: GuestTableProps) {
   const all = everyone ?? shown;
-  // A family's people together, at the place its first person has, unless a column sorts them.
-  const guests = sort ? shown : familiesTogether(shown);
+  // With groupFamilies, keep each family's people contiguous under its header.
+  const guests = groupFamilies ? familiesTogether(shown) : shown;
   const familyOfGuest = (guest: EventGuest) => (guest.household_id ? familyOf(guest, all) : [guest]);
   const answers = view === "answers";
   // Only the columns some guest has something in.
@@ -215,10 +218,10 @@ export function GuestTable({
   const answerColumns = answers ? questions.filter((q) => guests.some((g) => storedAnswers(g.answers)[q.id] !== undefined)) : [];
 
   // Single RSVP-wide values (once-per-RSVP answers, a family-wide signup or
-  // message) lift onto the family's tree header row when unsorted, so they show
-  // once for the whole family instead of repeating or hiding on one person.
+  // message) lift onto the family's tree header row when families are grouped,
+  // so they show once for the whole family instead of repeating or hiding on one person.
   const familyFactsByKey = new Map<string, FamilySharedFacts>();
-  if (!sort && answers) {
+  if (groupFamilies && answers) {
     const visibleByKey = new Map<string, EventGuest[]>();
     for (const guest of guests) {
       if (familyOfGuest(guest).length < 2) continue;
@@ -278,7 +281,7 @@ export function GuestTable({
           {guests.map((guest, index) => {
             const family = familyOfGuest(guest);
             const inFamily = family.length >= 2;
-            const inFamilyTree = !sort && inFamily;
+            const inFamilyTree = groupFamilies && inFamily;
             const familyKey = householdKey(guest);
             // The first of a family's people on the list starts it with the family's name.
             const startsFamily = inFamilyTree && guests.findIndex((g) => householdKey(g) === familyKey) === index;
@@ -431,7 +434,7 @@ export function GuestTable({
                                   .filter(Boolean)
                                   .join(" · ")}
                           </p>
-                          {sort && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
+                          {!groupFamilies && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
                         </div>
                       </div>
                     </div>

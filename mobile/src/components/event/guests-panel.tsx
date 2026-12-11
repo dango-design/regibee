@@ -158,10 +158,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(capacity, guests);
   const [filter, setFilter] = useState<Filter>("all");
-  // The list's view, sort and search, as on the website's table (src/lib/guest-table.ts).
+  // The list's view, sort, family grouping and search, as on the website's table (src/lib/guest-table.ts).
   const [view, setView] = useState<"answers" | "emails">("answers");
   const [sort, setSort] = useState<Sort | null>(null);
+  const [groupFamilies, setGroupFamilies] = useState(true);
   const [search, setSearch] = useState("");
+  const hasFamilies = guests.some((g) => inFamily(g, guests));
   // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
   const [seen, setSeen] = useState<"all" | SeenState>("all");
   // The note for "Remind everyone who hasn't replied", while it's open.
@@ -219,8 +221,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const shown = byFilter
     .filter((g) => filter !== "pending" || seen === "all" || seenState(g) === seen)
     .filter((g) => matchesSearch(g, search));
-  // A family's people sit together under the family's name, unless a sort orders them.
-  const ordered = sort ? sortGuests(shown, sort) : familiesTogether(shown);
+  // With groupFamilies, a family's people stay together under the family's name even when sorted.
+  const ordered = sortGuests(shown, sort, { groupFamilies, everyone: guests });
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
   // Opens a guest's details, as tapping their row does. A co-host who can
@@ -863,19 +865,31 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             ))}
           </View>
         ) : null}
-        {guests.length > 0 && tags.length > 0 ? (
+        {guests.length > 0 && (tags.length > 0 || hasFamilies) ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, alignItems: "center" }}>
-            <Button
-              title={tagFilterOptions(tags, guests).find((o) => o.value === tagFilter)?.label ?? "All tags"}
-              icon="tag"
-              size="small"
-              variant={tagFilter === ALL_TAGS ? "secondary" : "primary"}
-              accessibilityLabel="Tag"
-              onPress={() => setChoosing("tag")}
-            />
-            {viewOnly ? null : (
-              <Button title="Edit tags" size="small" variant="ghost" onPress={() => setManagingTags(!managingTags)} />
-            )}
+            {tags.length > 0 ? (
+              <>
+                <Button
+                  title={tagFilterOptions(tags, guests).find((o) => o.value === tagFilter)?.label ?? "All tags"}
+                  icon="tag"
+                  size="small"
+                  variant={tagFilter === ALL_TAGS ? "secondary" : "primary"}
+                  accessibilityLabel="Tag"
+                  onPress={() => setChoosing("tag")}
+                />
+                {viewOnly ? null : (
+                  <Button title="Edit tags" size="small" variant="ghost" onPress={() => setManagingTags(!managingTags)} />
+                )}
+              </>
+            ) : null}
+            {hasFamilies ? (
+              <Chip
+                icon="people"
+                label="Group families"
+                selected={groupFamilies}
+                onPress={() => setGroupFamilies(!groupFamilies)}
+              />
+            ) : null}
           </View>
         ) : null}
         {managingTags && !viewOnly && tags.length > 0 ? (
@@ -957,7 +971,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             {ordered.map((guest, index) => {
               const family = guest.household_id ? familyOf(guest, guests) : [guest];
               const guestInFamily = family.length >= 2;
-              const familyHeader = !sort && startsFamily(guest, index, ordered, guests);
+              const familyHeader = groupFamilies && startsFamily(guest, index, ordered, guests);
               return (
                 <View key={guest.id}>
                   {index > 0 ? <Divider inset={familyHeader ? 0 : 64} /> : null}
@@ -975,7 +989,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     view={shownView}
                     sends={columns}
                     inFamily={guestInFamily}
-                    familyLabel={sort && guestInFamily ? householdName(family) : undefined}
+                    familyLabel={!groupFamilies && guestInFamily ? householdName(family) : undefined}
                     onEdit={openGuest ? () => openGuest(guest.id) : undefined}
                     selecting={selecting}
                     selected={selected.has(guest.id)}
@@ -1033,6 +1047,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                   label: `Reverse: ${SORT_CHOICES.find((c) => c.key === sort.key)?.[sort.dir === "asc" ? "desc" : "asc"] ?? ""}`,
                   separate: true,
                   onPress: () => setSort({ key: sort.key, dir: sort.dir === "asc" ? "desc" : "asc" }),
+                },
+              ]
+            : []),
+          ...(hasFamilies
+            ? [
+                {
+                  key: "groupFamilies",
+                  label: "Group families",
+                  detail: groupFamilies ? "Keeping families together" : "Sorting each person on their own",
+                  selected: groupFamilies,
+                  separate: true,
+                  onPress: () => setGroupFamilies(!groupFamilies),
                 },
               ]
             : []),

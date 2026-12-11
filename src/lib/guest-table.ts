@@ -10,12 +10,19 @@ import { remindableGuests } from "./event-updates.ts";
 import { seenState, type SeenState } from "./guest-opens.ts";
 import { messageOf, type GuestMessage } from "./guest-messages.ts";
 import { answerLines, storedAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
+import { byHousehold, familiesTogether, familyOf, householdName } from "./households.ts";
 
 /** The fields of a guest the table reads. EventGuest has them all. */
 export interface TableGuest {
   id: string;
   /** Their family (src/lib/households.ts): a guest with no address is reached through it. */
   household_id?: string | null;
+  /** The family's name, when the host gave it one. */
+  household_name?: string | null;
+  /** The person's place in their family, from 0. */
+  household_position?: number | null;
+  /** Someone a guest added without a name ("Maria's guest"). */
+  unnamed?: boolean | null;
   name: string;
   email: string | null;
   email_hidden?: boolean;
@@ -135,10 +142,17 @@ export function peopleComing(guest: TableGuest): number {
   return guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist" ? guest.party_size : 0;
 }
 
+export interface SortGuestsOptions<G extends TableGuest = TableGuest> {
+  /** Keep families together and sort each family as one unit. */
+  groupFamilies?: boolean;
+  /** Every guest on the event, for naming each family when a filter hides some members. */
+  everyone?: readonly G[];
+}
+
 function sortValue(guest: TableGuest, key: SortKey): number | string {
   switch (key) {
     case "name":
-      return guest.name.toLocaleLowerCase();
+      return guest.name.trim().toLocaleLowerCase();
     case "rsvp":
       return RSVP_ORDER[guest.rsvp_status] ?? 9;
     case "people":
@@ -152,13 +166,63 @@ function sortValue(guest: TableGuest, key: SortKey): number | string {
   }
 }
 
+/** Leading "The " doesn't count when sorting family names ("The Garcias" sorts under G). */
+function familyNameSortKey(name: string): string {
+  return name.trim().replace(/^the\s+(?=\S)/i, "").toLocaleLowerCase();
+}
+
+function familySortValue<G extends TableGuest>(members: readonly G[], key: SortKey, all: readonly G[]): number | string {
+  const first = members[0];
+  const fullFamily = first.household_id ? familyOf(first, all) : [first];
+  const isFamily = fullFamily.length >= 2;
+  if (!isFamily && members.length === 1) return sortValue(first, key);
+
+  switch (key) {
+    case "name":
+      return isFamily ? familyNameSortKey(householdName(fullFamily)) : first.name.trim().toLocaleLowerCase();
+    case "rsvp":
+      // Best/highest-priority status among visible members (e.g. Going before Maybe/No reply).
+      return Math.min(...members.map((m) => RSVP_ORDER[m.rsvp_status] ?? 9));
+    case "people":
+      return members.reduce((sum, m) => sum + peopleComing(m), 0);
+    case "sent":
+      // Most recent send timestamp so a member with no timestamp (e.g. a child) doesn't drag the family down.
+      return Math.max(...members.map((m) => time(lastSent(m).at)));
+    case "email": {
+      // Ignore members without an email/progress state; keep any bounce visible rather than hiding it behind an open.
+      const states = members.map(progressState).filter((s): s is SeenState => s !== null);
+      if (states.length === 0) return 9;
+      if (states.includes("bounced")) return PROGRESS_ORDER.bounced;
+      return Math.min(...states.map((s) => PROGRESS_ORDER[s]));
+    }
+  }
+}
+
 /**
  * The guests in the order a column asks for. Ties keep the order they came
- * in. Without a sort, the list is as it came.
+ * in. With `groupFamilies`, families stay together in their own member order
+ * and sort as one unit. Without a sort, `groupFamilies` keeps families together
+ * and flat mode leaves the list as it came.
  */
-export function sortGuests<G extends TableGuest>(guests: readonly G[], sort: Sort | null): G[] {
-  if (!sort) return [...guests];
+export function sortGuests<G extends TableGuest>(
+  guests: readonly G[],
+  sort: Sort | null,
+  options?: SortGuestsOptions<G>,
+): G[] {
+  const groupFamilies = options?.groupFamilies ?? false;
+  if (!sort) return groupFamilies ? familiesTogether(guests) : [...guests];
   const sign = sort.dir === "asc" ? 1 : -1;
+  if (groupFamilies) {
+    const all = options?.everyone ?? guests;
+    return byHousehold(guests)
+      .map((members, index) => ({ members, index, value: familySortValue(members, sort.key, all) }))
+      .sort((a, b) => {
+        if (a.value < b.value) return -sign;
+        if (a.value > b.value) return sign;
+        return a.index - b.index;
+      })
+      .flatMap((unit) => unit.members);
+  }
   return guests
     .map((guest, index) => ({ guest, index, value: sortValue(guest, sort.key) }))
     .sort((a, b) => {

@@ -423,10 +423,12 @@ export function EventGuestManager({
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...actionOverrides };
   const [filter, setFilter] = useState<Filter>("all");
-  // The table (src/components/guest-table.tsx): its view, sort and search.
+  // The table (src/components/guest-table.tsx): its view, sort, family grouping and search.
   const [view, setView] = useState<GuestTableView>("answers");
   const [sort, setSort] = useState<Sort | null>(null);
+  const [groupFamilies, setGroupFamilies] = useState(true);
   const [search, setSearch] = useState("");
+  const hasFamilies = guests.some((g) => inFamily(g, guests));
   // Guest tags (src/lib/guest-tags.ts): the tag filter, and choosing several
   // guests to tag at once.
   const [chosenTag, setTagFilter] = useState<TagFilter>(ALL_TAGS);
@@ -950,6 +952,22 @@ export function EventGuestManager({
                 )}
               </div>
             )}
+            {hasFamilies && (
+              <button
+                type="button"
+                aria-pressed={groupFamilies}
+                onClick={() => setGroupFamilies(!groupFamilies)}
+                className={cx(
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11",
+                  groupFamilies
+                    ? "border-brand-solid bg-brand-primary text-brand-secondary"
+                    : "border-secondary text-secondary hover:border-primary",
+                )}
+              >
+                <Users aria-hidden="true" className="size-3.5" />
+                Group families
+              </button>
+            )}
           </div>
         )}
 
@@ -1036,8 +1054,9 @@ export function EventGuestManager({
           <p className="mt-4 text-sm text-tertiary">{search.trim() ? "No guests match." : "No guests here yet."}</p>
         ) : (
           <GuestTable
-            guests={sortGuests(shown, sort)}
+            guests={sortGuests(shown, sort, { groupFamilies, everyone: guests })}
             everyone={guests}
+            groupFamilies={groupFamilies}
             view={columns.length > 0 ? view : "answers"}
             sort={sort}
             onSort={(key) => setSort(nextSort(sort, key))}

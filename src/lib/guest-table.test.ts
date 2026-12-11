@@ -85,6 +85,156 @@ test("sorting by a column keeps ties in the list's order, and a third click goes
   assert.deepEqual(nextSort({ key: "name", dir: "asc" }, "sent"), { key: "sent", dir: "desc" });
 });
 
+test("grouped alphabetical sorting treats each family as one unit and ignores a leading 'The '", () => {
+  const list = [
+    guest({ name: "Zoe Smith" }),
+    guest({ id: "g-luis", name: "Luis Garcia", household_id: "fam-g", household_name: "The Garcias", household_position: 1 }),
+    guest({ name: "Bob Adams" }),
+    guest({ id: "g-maria", name: "Maria Garcia", household_id: "fam-g", household_name: "The Garcias", household_position: 0 }),
+    guest({ id: "g-alex", name: "Alex Garcia", household_id: "fam-g", household_name: "The Garcias", household_position: 2 }),
+    guest({ id: "c-zoe", name: "Zoe Chen", household_id: "fam-c", household_position: 0 }),
+    guest({ id: "c-aaron", name: "Aaron Chen", household_id: "fam-c", household_position: 1 }),
+  ];
+
+  // Unsorted: grouped brings families together in family order; flat keeps raw list order.
+  assert.deepEqual(
+    sortGuests(list, null, { groupFamilies: true }).map((g) => g.name),
+    ["Zoe Smith", "Maria Garcia", "Luis Garcia", "Alex Garcia", "Bob Adams", "Zoe Chen", "Aaron Chen"],
+  );
+  assert.deepEqual(
+    sortGuests(list, null, { groupFamilies: false }).map((g) => g.name),
+    list.map((g) => g.name),
+  );
+
+  // Grouped A-Z: "Bob Adams", "The Garcias" (under G, members kept in household_position order), "Zoe & Aaron" (under Z), "Zoe Smith".
+  assert.deepEqual(
+    sortGuests(list, { key: "name", dir: "asc" }, { groupFamilies: true }).map((g) => g.name),
+    ["Bob Adams", "Maria Garcia", "Luis Garcia", "Alex Garcia", "Zoe Chen", "Aaron Chen", "Zoe Smith"],
+  );
+  // Grouped Z-A reverses unit order while preserving member order inside each family.
+  assert.deepEqual(
+    sortGuests(list, { key: "name", dir: "desc" }, { groupFamilies: true }).map((g) => g.name),
+    ["Zoe Smith", "Zoe Chen", "Aaron Chen", "Maria Garcia", "Luis Garcia", "Alex Garcia", "Bob Adams"],
+  );
+  // Flat A-Z sorts every individual regardless of family.
+  assert.deepEqual(
+    sortGuests(list, { key: "name", dir: "asc" }, { groupFamilies: false }).map((g) => g.name),
+    ["Aaron Chen", "Alex Garcia", "Bob Adams", "Luis Garcia", "Maria Garcia", "Zoe Chen", "Zoe Smith"],
+  );
+  // Filtered subset still sorts by the full family's name when `everyone` is provided.
+  const onlyLuisAndHugo = [list[1], guest({ name: "Hugo Bell" })];
+  assert.deepEqual(
+    sortGuests(onlyLuisAndHugo, { key: "name", dir: "asc" }, { groupFamilies: true, everyone: list }).map((g) => g.name),
+    ["Luis Garcia", "Hugo Bell"],
+  );
+});
+
+test("grouped sorting on RSVP, Last sent, Email and People aggregates each family", () => {
+  const list = [
+    // Mixed family: one Going + one Can't go; invited dec5 + child not invited; one opened + one bounced.
+    guest({
+      id: "m1",
+      name: "Mom",
+      household_id: "fam-mix",
+      household_position: 0,
+      rsvp_status: "yes",
+      party_size: 1,
+      invited_at: dec5,
+      first_opened_at: dec5,
+    }),
+    guest({
+      id: "m2",
+      name: "Dad",
+      household_id: "fam-mix",
+      household_position: 1,
+      rsvp_status: "no",
+      party_size: 0,
+      invited_at: nov24,
+      email_bounced_at: nov24,
+    }),
+    guest({
+      id: "m3",
+      name: "Kid",
+      household_id: "fam-mix",
+      household_position: 2,
+      rsvp_status: "yes",
+      party_size: 1,
+      email: null,
+      invited_at: null,
+    }),
+    // Solo Maybe, invited nov24, opened invite.
+    guest({
+      id: "s1",
+      name: "Solo",
+      rsvp_status: "maybe",
+      party_size: 1,
+      invited_at: nov24,
+      first_opened_at: nov24,
+    }),
+    // Pending family: one viewed invite + child with no email; invited nov3.
+    guest({
+      id: "p1",
+      name: "Pat",
+      household_id: "fam-pend",
+      household_position: 0,
+      rsvp_status: "pending",
+      party_size: 1,
+      invited_at: nov3,
+      first_opened_at: nov3,
+    }),
+    guest({
+      id: "p2",
+      name: "Pip",
+      household_id: "fam-pend",
+      household_position: 1,
+      rsvp_status: "pending",
+      party_size: 1,
+      email: null,
+      invited_at: null,
+    }),
+    // Unsent family: everyone Can't go, no emails.
+    guest({
+      id: "u1",
+      name: "Uma",
+      household_id: "fam-no",
+      household_position: 0,
+      rsvp_status: "no",
+      party_size: 0,
+      email: null,
+    }),
+    guest({
+      id: "u2",
+      name: "Uri",
+      household_id: "fam-no",
+      household_position: 1,
+      rsvp_status: "no",
+      party_size: 0,
+      email: null,
+    }),
+  ];
+
+  // RSVP asc: fam-mix (min=yes) -> Solo (maybe) -> fam-pend (pending) -> fam-no (no).
+  assert.deepEqual(
+    sortGuests(list, { key: "rsvp", dir: "asc" }, { groupFamilies: true }).map((g) => g.id),
+    ["m1", "m2", "m3", "s1", "p1", "p2", "u1", "u2"],
+  );
+  // Last sent desc: fam-mix (dec5) -> Solo (nov24) -> fam-pend (nov3) -> fam-no (0).
+  assert.deepEqual(
+    sortGuests(list, { key: "sent", dir: "desc" }, { groupFamilies: true }).map((g) => g.id),
+    ["m1", "m2", "m3", "s1", "p1", "p2", "u1", "u2"],
+  );
+  // Email asc (furthest first): fam-pend (opened, ignoring Pip's null) -> fam-mix (bounced surfaces!) -> Solo (answered w/o email tracking -> null/9) & fam-no (9).
+  assert.deepEqual(
+    sortGuests(list, { key: "email", dir: "asc" }, { groupFamilies: true }).map((g) => g.id),
+    ["p1", "p2", "m1", "m2", "m3", "s1", "u1", "u2"],
+  );
+  // People desc: fam-mix (2 coming) -> Solo (1 coming) -> fam-pend (0) & fam-no (0).
+  assert.deepEqual(
+    sortGuests(list, { key: "people", dir: "desc" }, { groupFamilies: true }).map((g) => g.id),
+    ["m1", "m2", "m3", "s1", "p1", "p2", "u1", "u2"],
+  );
+});
+
 test("the people column counts who's coming, and how many of a family", () => {
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, true), "4 · 2 children");
   assert.equal(peopleText(guest({ name: "A", rsvp_status: "yes", party_size: 4, kids_count: 2 }), 4, false), "4");
