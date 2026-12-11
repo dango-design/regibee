@@ -2,6 +2,9 @@
   "$schema": "https://www.chromatic.com/config-file.schema.json",
   "projectId": "Project:699985adca9a5d19b5523928",
   "onlyChanged": true,
+  "externals": [
+    "src/styles/*.css"
+  ],
   "untraced": [
     "src/lib/actions/**",
     "src/lib/*-server.ts",

@@ -1046,7 +1046,7 @@ export function RegistrySettingsView({
                   <Button
                     type="submit"
                     disabled={invitingEmail || !inviteEmail.trim()}
-                    className="shrink-0"
+                    className="h-10 shrink-0"
                   >
                     {invitingEmail ? "Sending..." : inviteEmailSuccess ? "Sent" : "Send invite"}
                   </Button>
@@ -1081,7 +1081,7 @@ export function RegistrySettingsView({
                     onClick={handleGenerateLink}
                     disabled={generatingLink}
                     variant="outline"
-                    className="shrink-0"
+                    className="h-10 shrink-0"
                   >
                     {generatingLink ? "Generating..." : "Generate"}
                   </Button>

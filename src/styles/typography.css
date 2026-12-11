@@ -1,3 +1,5 @@
+/* globals.css loads this file with a CSS @import, which Chromatic's TurboSnap can't follow.
+   So chromatic.config.json lists it under externals: a change here re-tests every story. */
 .prose:not(:where([class~="not-prose"], [class~="not-prose"] *)) {
     --tw-prose-body: var(--color-text-tertiary);
     --tw-prose-headings: var(--color-text-primary);

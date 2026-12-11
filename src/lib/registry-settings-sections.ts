@@ -19,7 +19,10 @@ export type RegistrySettingsSection =
   | "managers"
   | "delete-registry";
 
-/** A link to one section of a registry's settings page. */
-export function registrySettingsHref(registryId: string, section: RegistrySettingsSection) {
-  return `/dashboard/registry/${registryId}/settings#${section}`;
+/**
+ * A link to one section of a registry's settings page. The demo passes
+ * `basePath="/demo"` so the link stays in the demo.
+ */
+export function registrySettingsHref(registryId: string, section: RegistrySettingsSection, basePath = "") {
+  return `${basePath}/dashboard/registry/${registryId}/settings#${section}`;
 }

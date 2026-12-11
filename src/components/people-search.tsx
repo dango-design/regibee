@@ -199,7 +199,7 @@ export function PeopleSearch({
             />
           </div>
           {isEmailQuery && (
-            <Button type="submit" variant="outline" disabled={!looksLikeEmail(query) || searching}>
+            <Button type="submit" variant="outline" disabled={!looksLikeEmail(query) || searching} className="h-10">
               Look up
             </Button>
           )}
