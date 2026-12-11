@@ -4,7 +4,10 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 
 ## How it works
 
-- `.github/workflows/story-screenshots.yml` runs on pull requests that change `src/`, `public/`, `.storybook/`, this folder or `package.json`.
+- `.github/workflows/story-screenshots.yml` starts on every pull request, so the check always reports and can be required. Its first job, **Story screenshots (needed?)**, runs `reuse-result.sh`, which decides whether to take the screenshots. It takes them when the pull request changes `src/`, `public/`, `.storybook/`, this folder (except `.md` files), `package.json` or `package-lock.json`, with three exceptions:
+  - a pull request that changes none of those passes in a few seconds,
+  - a push that changes none of those reuses the previous commit's run if it passed,
+  - a push that only accepts the pictures the previous commit's run took reuses that run (see "When the check fails").
 - It builds Storybook, then `stories.spec.ts` opens each story in Chromium with Playwright and takes a picture of the whole page.
 - On GitHub the stories are split across two machines that run at the same time (`--shard=<n>/2`). Each builds Storybook and takes half the pictures. A last job, named **Story screenshots**, merges the two machines' results with `merge.config.ts`, runs `collect.mjs` and keeps the artifacts. That job is the check on the pull request.
 - It waits for each story's play function to finish. A story whose play function throws fails the check. Storybook itself only logs that error and shows the story as it was before the play function, so without this the picture would quietly miss what the play function sets up, such as an open dialog.
@@ -27,9 +30,11 @@ The run's summary page on GitHub lists the stories that changed, have no baselin
    npm run screenshots:accept
    ```
 
-   That downloads the new pictures from the run for the commit you are on and puts them in `baselines/`. It needs the `gh` CLI. Then commit and push `story-screenshots/baselines`. The pull request's Files tab shows each changed PNG before and after, and the check runs again and passes. The end-to-end tests don't run again for a push that only changes baselines: they reuse the previous commit's result (see "On pull requests" in e2e/README.md).
+   That downloads the new pictures from the run for the commit you are on and puts them in `baselines/`. It needs the `gh` CLI. Then commit and push `story-screenshots/baselines`. The pull request's Files tab shows each changed PNG before and after, and the check passes again. It doesn't take the screenshots again: when the push only accepts the pictures the previous commit's run took, byte for byte, the check reuses that run and passes in about a minute (`reuse-result.sh`). A push that also changes a file the stories use, or accepts only some of the pictures, takes them all again. The end-to-end tests don't run again for a push that only changes baselines: they reuse the previous commit's result (see "On pull requests" in e2e/README.md).
 
 A new story fails the check once, since it has no baseline. Accept it the same way. A deleted story's baseline is listed as having no story, and accepting removes it.
+
+The check can list a story your branch didn't touch. If a pull request merged into `main` since your branch started changed that story without accepting its picture, `main`'s baseline is out of date: accept it in your pull request, and don't open a separate one to fix it. Otherwise the story is unstable: see "What keeps the pictures the same from run to run".
 
 Two pull requests that change the same story's picture conflict on its PNG. Merge `main` into the branch, keep either copy, push, and accept again once the check has run.
 
@@ -70,7 +75,7 @@ The tests need no server and no port. Playwright answers the story's requests st
 
 Some stories look different from one run to the next. Most of the ones listed before 2026-12-11 were rounded corners a shade off, menus measured before fonts loaded or mid-animation, and a row of links centred before its fonts loaded. The font loading, the stopped animations, whole-tile redraws and `waitForAnimations` above fixed them. Two things keep the rest from failing the check:
 
-- On GitHub, a story that differs gets two more tries. A real change differs every time. A story that matches on a later try passes, and the run's summary page lists it as unstable.
+- On GitHub, a story that differs gets one more try. A real change differs both times. A story that matches on the second try passes, and the run's summary page lists it as unstable.
 - The stories that differ often are in `UNSTABLE` in `stories.spec.ts`, each with the reason. They are opened and must render, but no picture is compared.
 
 When a story shows up as unstable again and again, fix it, or add it to that list and note it on the issue that tracks them.
@@ -84,4 +89,5 @@ When a story shows up as unstable again and again, fix it, or add it to that lis
 | `merge.config.ts` | Merges the two GitHub machines' results into one report. |
 | `collect.mjs` | Runs after the tests on GitHub. Lists what changed and gathers the new pictures into `new-baselines/`. |
 | `accept.mjs` | `npm run screenshots:accept`. |
+| `reuse-result.sh` | Lets a push that only accepts the previous run's pictures reuse that run, for the workflow's `Story screenshots (needed?)` job. |
 | `baselines/` | The saved pictures. |

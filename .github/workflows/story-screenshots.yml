@@ -14,29 +14,66 @@ name: Story screenshots
 # doesn't render. To accept the changes, run `npm run screenshots:accept` on
 # the branch, then commit and push the baselines. The workflow never pushes
 # anything itself, so it needs no write access and no secrets.
+#
+# The workflow starts on every pull request, so the check always reports and
+# can be required. The first job decides whether the screenshots need taking
+# (see story-screenshots/reuse-result.sh). They're skipped, and the check
+# passes in a few seconds, when the pull request changes nothing the stories
+# use, when a push changes only files they don't use after a passing run, and
+# when a push only accepts the pictures the previous commit's run took.
 on:
   pull_request:
-    paths:
-      - src/**
-      - public/**
-      - .storybook/**
-      - story-screenshots/**
-      - package.json
-      - package-lock.json
-      - .github/workflows/story-screenshots.yml
   workflow_dispatch:
 
-# A newer push to the same pull request cancels the run it replaces.
-concurrency:
-  group: story-screenshots-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
+# The reuse check reads this repository's runs and their artifacts.
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  changes:
+    name: Story screenshots (needed?)
+    runs-on: ubuntu-24.04
+    # It may wait for the previous commit's run, which takes up to about 20
+    # minutes.
+    timeout-minutes: 30
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reused_run: ${{ steps.decide.outputs.reused_run }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          sparse-checkout: story-screenshots/reuse-result.sh
+          sparse-checkout-cone-mode: false
+      - name: Decide whether the screenshots need taking
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            bash story-screenshots/reuse-result.sh
+          fi
+
   screenshots:
     name: Story screenshots (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    # A newer push to the same pull request that takes the screenshots
+    # cancels the machines still taking them for an older commit. This sits
+    # on this job, not the whole workflow, so a push that reuses a result
+    # doesn't cancel the run it is waiting for.
+    concurrency:
+      group: story-screenshots-${{ github.event.pull_request.number || github.ref }}-${{ matrix.shard }}
+      cancel-in-progress: true
     # A named Ubuntu version, not ubuntu-latest. The baselines were drawn with
     # this version's system fonts, which emoji and other characters outside
     # the site's own fonts use. A new version could change every picture, so
@@ -65,6 +102,11 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-24.04-${{ steps.playwright.outputs.version }}
+      # GitHub's runner image lists Microsoft's package server, which Chromium
+      # doesn't need. When that server refuses the runner, as it did on
+      # 2026-12-11, apt fails and so does installing Chromium's packages.
+      - name: Leave out a package server Chromium doesn't need
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
       - name: Install Chromium for Playwright
         if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
@@ -104,47 +146,79 @@ jobs:
 
   result:
     name: Story screenshots
-    needs: screenshots
-    if: ${{ !cancelled() }}
+    needs: [changes, screenshots]
+    # Skipped when a newer push cancelled this commit's machines: that
+    # commit's own run gives the result.
+    if: ${{ !cancelled() && needs.screenshots.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      TAKEN: ${{ needs.changes.outputs.run == 'true' }}
     steps:
+      - name: Stop when the reuse check failed
+        if: needs.changes.result != 'success'
+        run: |
+          echo "The check that decides whether to take the screenshots failed. Run this workflow again."
+          exit 1
+
+      - name: Pass without taking the screenshots
+        if: env.TAKEN != 'true'
+        run: |
+          case "${{ needs.changes.outputs.run }}" in
+            stale)
+              # Fails on purpose, so a later push never reuses this run as if it had passed.
+              echo "A newer commit replaced this one before its screenshots were taken. That commit's run has the result."
+              exit 1
+              ;;
+            false)
+              echo "The screenshots weren't needed for this commit. The run's summary page says why."
+              ;;
+          esac
+
       - name: Stop when a machine didn't finish
-        if: needs.screenshots.result != 'success'
+        if: env.TAKEN == 'true' && needs.screenshots.result != 'success'
         run: |
           echo "A machine failed before it finished taking screenshots, such as while building Storybook. Open the failed 'Story screenshots (n/2)' job to see why."
           exit 1
 
       - uses: actions/checkout@v7
+        if: env.TAKEN == 'true'
       - uses: actions/setup-node@v7
+        if: env.TAKEN == 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: env.TAKEN == 'true'
 
       - uses: actions/download-artifact@v8
+        if: env.TAKEN == 'true'
         with:
           pattern: story-screenshots-blob-*
           path: blob-report/story-screenshots
           merge-multiple: true
       - uses: actions/download-artifact@v8
+        if: env.TAKEN == 'true'
         with:
           name: story-screenshots-index
           path: storybook-static
 
       - name: Merge the two machines' results
+        if: env.TAKEN == 'true'
         run: npx playwright merge-reports --config story-screenshots/merge.config.ts blob-report/story-screenshots
 
       # Lists what changed on the run's summary page, and gathers the new
       # pictures for `npm run screenshots:accept`.
       - name: Gather the new pictures
         id: gather
+        if: env.TAKEN == 'true'
         continue-on-error: true
         env:
           SCREENSHOTS_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node story-screenshots/collect.mjs
 
       - name: Keep the new pictures
+        if: env.TAKEN == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: story-screenshots-new-baselines

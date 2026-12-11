@@ -88,7 +88,9 @@ update.sort();
 remove.sort();
 writeFileSync(
   path.join(outDir, "manifest.json"),
-  JSON.stringify({ commit: process.env.SCREENSHOTS_COMMIT ?? null, update, remove }, null, 2) + "\n",
+  // reuse-result.sh reads `complete` and `broken` to decide whether a push
+  // that only accepts these pictures needs the screenshots taken again.
+  JSON.stringify({ commit: process.env.SCREENSHOTS_COMMIT ?? null, complete, update, remove, broken }, null, 2) + "\n",
 );
 
 console.log(`${ran} stories compared.`);
@@ -96,7 +98,7 @@ if (update.length) console.log(`\n${update.length} new or changed:\n${update.map
 if (remove.length) console.log(`\n${remove.length} baselines with no story:\n${remove.map((f) => `  ${f}`).join("\n")}`);
 if (broken.length) console.log(`\n${broken.length} failed without a picture:\n${broken.map((t) => `  ${t}`).join("\n")}`);
 if (!update.length && !remove.length && !broken.length) console.log("Every story matches its baseline.");
-if (flaky.length) console.log(`\n${flaky.length} matched only on a second or third try (unstable):\n${flaky.map((t) => `  ${t}`).join("\n")}`);
+if (flaky.length) console.log(`\n${flaky.length} matched only on the second try (unstable):\n${flaky.map((t) => `  ${t}`).join("\n")}`);
 
 // On GitHub Actions, show the same on the run's summary page.
 if (process.env.GITHUB_STEP_SUMMARY) {
@@ -106,7 +108,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     list("new or changed", update) +
     list("baselines with no story", remove) +
     list("failed without a picture", broken) +
-    list("matched only on a second or third try (unstable, see the README)", flaky) +
+    list("matched only on the second try (unstable, see the README)", flaky) +
     (update.length || remove.length
       ? "\nLook at the pictures in the `story-screenshots-report` artifact. If the changes are meant, run `npm run screenshots:accept` on the branch, then commit and push.\n"
       : "") +

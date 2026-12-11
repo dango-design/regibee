@@ -12,6 +12,11 @@ const onCI = !!process.env.CI;
 
 export default defineConfig({
   testDir: ".",
+  // Each test makes its own accounts and lists, so the tests in one file can
+  // run on different workers at once. Without this, a slow file kept one
+  // worker busy while the other sat idle: rsvp-and-messages.spec.ts alone
+  // takes almost 5 minutes.
+  fullyParallel: true,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   // On CI a test that fails once gets one more try. Playwright reports a

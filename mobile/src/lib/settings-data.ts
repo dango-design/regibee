@@ -96,7 +96,7 @@ export function useReplaceLink(registryId: string) {
   });
 }
 
-/** "Hide what's been reserved from me" and "I keep this list for my child". Only the owner can change them. */
+/** "Hide what's been reserved from me" and "I manage this list for someone else". Only the owner can change them. */
 export function useSaveReservationPrivacy(registryId: string) {
   return useSettingsChange(registryId, async (input: { hide: boolean; forChild: boolean }) => {
     if (isDemo()) {

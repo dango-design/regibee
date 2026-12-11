@@ -8,8 +8,14 @@ name: End-to-end tests
 #
 # The tests are split across four machines that run at the same time, each
 # with its own local Supabase and its own site. On one machine they took
-# 12 to 17 minutes. A last job, named "End-to-end tests", passes only when
-# all four pass, so the pull request still shows one check by that name.
+# 12 to 17 minutes. e2e/shards.mjs splits them by how long each file takes.
+# A last job, named "End-to-end tests", passes only when all four pass, so the
+# pull request still shows one check by that name.
+#
+# Every job runs on a named Ubuntu version, not ubuntu-latest. When
+# ubuntu-latest moved to 26.04, installing Chromium's system packages failed
+# now and then ("fonts-freefont-ttf has no installation candidate"). Move to a
+# newer version on purpose, in its own pull request.
 on:
   pull_request:
     paths:
@@ -50,7 +56,7 @@ jobs:
   # to main and runs started by hand always test.
   changes:
     name: End-to-end tests (needed?)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
       run: ${{ steps.decide.outputs.run }}
@@ -82,7 +88,7 @@ jobs:
     name: End-to-end tests (${{ matrix.shard }}/4)
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     # A newer push to the same pull request that runs the tests cancels the
     # machines still testing an older commit. This sits on the test job, not
@@ -113,17 +119,28 @@ jobs:
         with:
           version: 3.0.0
 
-      # Local Supabase listens on ports 54321 to 54329, which sit inside the
+      # Local Supabase listens on ports 54320 to 54329, which sit inside the
       # range Linux picks from for outgoing connections (32768 to 60999). While
       # the runner downloads Supabase's images, one of those connections can
       # hold a port just as a container tries to listen on it, and the start
       # fails with "address already in use". Moving outgoing connections to
-      # 60000 and up keeps them out of the way.
+      # 60000 and up keeps them out of the way, and reserving the ports keeps
+      # Linux from handing them out at all.
       - name: Keep outgoing connections off local Supabase's ports
-        run: sudo sysctl -w net.ipv4.ip_local_port_range="60000 65000"
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_port_range="60000 65000"
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports="54320-54329"
 
+      # Even so, about one start in 100 still failed with "address already in
+      # use" on 54322 or 54324 (December 2026). e2e/db.sh stops local Supabase
+      # and deletes its data before it starts, so a second try starts clean.
       - name: Start local Supabase and run the migrations
-        run: npm run e2e:db
+        run: |
+          if ! npm run e2e:db; then
+            echo "::warning::Local Supabase didn't start. Trying once more."
+            sleep 10
+            npm run e2e:db
+          fi
 
       # Chromium is kept between runs, under the Playwright version that
       # downloaded it. The system packages it needs are installed each time.
@@ -134,7 +151,12 @@ jobs:
         id: chromium
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-chromium-${{ runner.os }}-24.04-${{ steps.playwright.outputs.version }}
+      # GitHub's runner image lists Microsoft's package server, which Chromium
+      # doesn't need. When that server refuses the runner, as it did on
+      # 2026-12-11, apt fails and so does installing Chromium's packages.
+      - name: Leave out a package server Chromium doesn't need
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
       - name: Install Chromium for Playwright
         if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
@@ -142,10 +164,17 @@ jobs:
         if: steps.chromium.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
-      # Playwright splits the test files into four groups and runs this
-      # machine's group.
+      # e2e/shards.mjs hands out the test files so each machine takes about as
+      # long, from the times in e2e/timings.json, and lists this machine's.
       - name: Run the tests
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
+        run: |
+          mapfile -t files < <(node e2e/shards.mjs ${{ matrix.shard }}/4)
+          # With no files named, Playwright would run every test.
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "e2e/shards.mjs gave this machine no files."
+            exit 1
+          fi
+          npm run test:e2e -- "${files[@]}"
 
       # Each failed test keeps a trace: open it with `npx playwright show-trace`.
       - name: Keep the traces of failed tests
@@ -163,7 +192,7 @@ jobs:
     # Skipped when a newer push cancelled this commit's machines: that
     # commit's own run gives the result.
     if: ${{ !cancelled() && needs.e2e.result != 'cancelled' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Pass only when every machine passed, or a passing result was reused
         run: |

@@ -119,9 +119,11 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await page.goto(`/dashboard/registry/${registry.id}/settings`);
   const section = page.locator("#reservations");
   await expect(section.getByText(/^Hidden until the day after it because you're in Family Secret Santa/)).toBeVisible();
-  const everything = section.getByRole("radio", { name: /^Everything/ });
-  await waitForReact(everything);
-  await everything.click();
+  const picker = section.getByRole("button", { name: /What you see/ });
+  await waitForReact(picker);
+  await picker.click();
+  // Each option's name ends with its hint, so match the start.
+  await page.getByRole("option", { name: /^Everything/ }).click();
   const warning = page.getByRole("dialog", { name: "See your gifts now?" });
   await expect(warning.getByText("We'll email Hal Host to let them know.")).toBeVisible();
   await warning.getByRole("button", { name: "Show everything" }).click();

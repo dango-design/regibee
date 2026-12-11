@@ -34,6 +34,8 @@ import {
   giftVisibility,
   hidesGiftStatus,
   eventHoldText,
+  showsMore,
+  showMoreWarning,
 } from "./gifts.ts";
 
 const OWNER = "owner-id";
@@ -151,6 +153,19 @@ test("a new personal wishlist starts hidden", () => {
   assert.deepEqual(settingsForNewList("baby", { zip_code: "94110" }, NOW), { zip_code: "94110" });
   assert.deepEqual(settingsForNewList("personal", { for_child: true }, NOW), { for_child: true });
   assert.deepEqual(settingsForNewList("personal", { hide_reservations: false }, NOW), { hide_reservations: false });
+});
+
+test("seeing more asks first, with words for what it shows", () => {
+  assert.equal(showsMore("hidden", "gifted"), true);
+  assert.equal(showsMore("hidden", "full"), true);
+  assert.equal(showsMore("gifted", "full"), true);
+  assert.equal(showsMore("gifted", "hidden"), false);
+  assert.equal(showsMore("full", "gifted"), false);
+  assert.equal(showMoreWarning("hidden", "gifted").title, "See gifts already reserved?");
+  assert.match(showMoreWarning("hidden", "gifted").body[0], /not who gave it/);
+  assert.match(showMoreWarning("hidden", "full").body[0], /who gave each one/);
+  assert.equal(showMoreWarning("hidden", "full").confirm, "Show everything");
+  assert.equal(showMoreWarning("gifted", "full").title, "See who gave what?");
 });
 
 test("the owner's settings say which events hold the list and until when", () => {

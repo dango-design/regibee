@@ -80,7 +80,7 @@ export async function setGiftVisibility(
   const { registry, user } = found;
   if (registry.owner_id !== user.id) return { error: "Only the list's owner can change this." };
   const privacy = readReservationPrivacy(registry.settings);
-  if (privacy.for_child) return { error: "A list you keep for your child always shows what's been reserved." };
+  if (privacy.for_child) return { error: "A list you manage for someone else always shows what's been reserved." };
 
   const now = new Date();
   const events = await holdEventsFor(registry.id, user.id, now);
