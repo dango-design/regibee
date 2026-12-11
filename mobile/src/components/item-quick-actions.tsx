@@ -250,7 +250,7 @@ export function ItemQuickActions({
                   onPress={() => run(() => onOpen(current))}
                   style={({ pressed }) => [styles.preview, pressed && { backgroundColor: theme.surfaceAlt }]}
                 >
-                  <ItemImage uri={current.image_url} size={72} />
+                  <ItemImage uri={current.image_url} size={72} art={{ title: current.title, giftArt: current.gift_art }} />
                   <View style={{ flex: 1, gap: 4 }}>
                     <Text variant="headline" numberOfLines={2}>
                       {current.title}

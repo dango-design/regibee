@@ -48,6 +48,8 @@ interface RegistryItem {
   minimum_condition: string | null;
   notes: string | null;
   category_id: string | null;
+  /** The picture its owner picked for when it has no photo (src/lib/gift-art.ts). */
+  gift_art?: string | null;
 }
 
 interface Category {
@@ -711,6 +713,7 @@ function PublicItemCard({
               imageUrl={item.image_url}
               title={item.title}
               categoryName={categoryName}
+              giftArt={item.gift_art}
               className={cn("h-44", looksDone && "opacity-60")}
             />
             {itemPurchased && (

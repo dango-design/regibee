@@ -36,10 +36,11 @@ interface ItemRow {
   quantity_needed: number;
   quantity_fulfilled: number;
   is_parent_purchased: boolean;
+  gift_art: string | null;
 }
 
 const ITEM_COLUMNS =
-  "id, registry_id, category_id, sort_order, created_at, title, image_url, external_url, price, quantity_needed, quantity_fulfilled, is_parent_purchased";
+  "id, registry_id, category_id, sort_order, created_at, title, image_url, external_url, price, quantity_needed, quantity_fulfilled, is_parent_purchased, gift_art";
 
 export function isOwnWishlist(list: Pick<ListRow, "registry_type" | "event_type" | "settings">): boolean {
   return (
@@ -135,6 +136,7 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
         id: row.id,
         title: row.title,
         imageUrl: row.image_url,
+        giftArt: row.gift_art ?? null,
         externalUrl: row.external_url,
         price: row.price,
         createdAt: row.created_at,

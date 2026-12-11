@@ -57,6 +57,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-11",
     size: "small",
+    title: "Items without a photo show a picture that fits them, and you can pick another",
+  },
+  {
+    date: "2026-12-11",
+    size: "small",
     title: "Drag guests and families into your own order on the guest list",
     app: { title: "Put guests and families in your own order with Reorder guests, in the guest list's … menu" },
   },

@@ -417,6 +417,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     minimum_condition: i.minimum_condition,
     notes: i.notes,
     category_id: i.category_id,
+    gift_art: i.gift_art ?? null,
   }));
 
   // Group gifts (src/lib/group-gifts.ts): anyone but the list's managers can

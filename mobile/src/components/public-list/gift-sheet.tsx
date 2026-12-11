@@ -609,7 +609,7 @@ function CompactItemStrip({ item, shop }: { item: PublicListItem; shop: ItemShop
         padding: spacing.sm,
       }}
     >
-      <ItemImage uri={item.image_url} size={48} />
+      <ItemImage uri={item.image_url} size={48} art={{ title: item.title, giftArt: item.gift_art }} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="subhead" numberOfLines={1} style={{ fontWeight: "600" }}>
           {item.title}
@@ -636,7 +636,7 @@ function ItemPanel({ item, shop, showShop }: { item: PublicListItem; shop: ItemS
   return (
     <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, overflow: "hidden" }}>
       <View style={{ alignItems: "center", padding: spacing.lg, backgroundColor: theme.dark ? theme.surfaceAlt : "#FFFFFF" }}>
-        <ItemImage uri={item.image_url} size={160} />
+        <ItemImage uri={item.image_url} size={160} art={{ title: item.title, giftArt: item.gift_art }} />
       </View>
       {line ? (
         <View style={{ padding: spacing.md }}>

@@ -449,6 +449,7 @@ export default function RegistryScreen() {
                 selfPurchaseButton={selfPurchaseButton}
                 selfPurchasedOwnerTag={copy.selfPurchasedOwnerTag}
                 check={checks.get(item.id)}
+                categoryName={section.key === "other" ? null : section.title}
               />
             </GroupRow>
           )}

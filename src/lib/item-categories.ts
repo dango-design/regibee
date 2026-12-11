@@ -344,7 +344,7 @@ const FILLER_WORDS = new Set([
  * Lowercase words with only letters, digits and "&", one space apart, with a
  * space at each end so a phrase can be found on whole words.
  */
-function words(text: string): string {
+export function words(text: string): string {
   // Some phone builds have no normalize(). Accents stay there, which is fine.
   const unaccented = typeof text.normalize === "function" ? text.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : text;
   const plain = unaccented
@@ -378,7 +378,7 @@ function weight(phrase: string): number {
  * phrase inside a longer one that was found doesn't count again, so "home
  * decor" counts two, not four with "home" and "decor".
  */
-function score(text: string, phrases: string[]): number {
+export function score(text: string, phrases: string[]): number {
   const found: string[] = [];
   for (const phrase of phrases) {
     const form = forms(phrase).find((f) => text.includes(` ${f} `));
@@ -424,7 +424,7 @@ function broadScores(clues: CategoryClues): Map<string, number> {
 }
 
 /** The broad categories a list's category stands for, by its name. */
-function broadNamesOf(categoryName: string): string[] {
+export function broadNamesOf(categoryName: string): string[] {
   const key = categoryName.trim().toLowerCase();
   if (key in BABY_CATEGORY_COVERS) return BABY_CATEGORY_COVERS[key];
   const name = words(categoryName);

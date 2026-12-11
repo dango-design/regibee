@@ -245,7 +245,7 @@ export function CoverSheet({
 }
 
 /** The item's photo on a light tile, as on the website's dialogs. */
-export function ItemPhoto({ item }: { item: Pick<PublicListItem, "image_url"> }) {
+export function ItemPhoto({ item }: { item: Pick<PublicListItem, "image_url" | "title" | "gift_art"> }) {
   const theme = useTheme();
   return (
     <View
@@ -258,7 +258,7 @@ export function ItemPhoto({ item }: { item: Pick<PublicListItem, "image_url"> })
         backgroundColor: theme.dark ? theme.surfaceAlt : "#FFFFFF",
       }}
     >
-      <ItemImage uri={item.image_url} size={140} />
+      <ItemImage uri={item.image_url} size={140} art={{ title: item.title, giftArt: item.gift_art }} />
     </View>
   );
 }

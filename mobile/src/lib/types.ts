@@ -62,6 +62,8 @@ export interface Item {
   title: string;
   external_url: string | null;
   image_url: string | null;
+  /** The picture picked for it when it has no photo (@shared/gift-art). Missing from older servers' answers. */
+  gift_art?: string | null;
   price: number | null;
   quantity_needed: number;
   quantity_fulfilled: number;
@@ -259,4 +261,9 @@ export interface ItemInput {
   gtin?: string | null;
   /** The baby checklist entry it's added for, from the checklist. Only sent when adding. */
   checklist_entry?: string | null;
+  /**
+   * The picture picked for it when it has no photo, or null to guess it
+   * (@shared/gift-art). Left out, the saved pick stays.
+   */
+  gift_art?: string | null;
 }

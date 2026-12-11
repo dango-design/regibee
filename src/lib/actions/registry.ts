@@ -39,6 +39,7 @@ import {
 } from "@/lib/retailers";
 import { isUuid } from "@/lib/extension";
 import { gtinChange, normalizeGtin } from "@/lib/gtin";
+import { giftArtColumn } from "@/lib/gift-art";
 import { listsForItems } from "@/lib/list-items";
 import { fiveDigitZip } from "@/lib/list-setup";
 import { getEstimatedTax, isKnownZip } from "@/lib/tax";
@@ -632,6 +633,8 @@ export async function addRegistryItem(registryId: string, formData: FormData) {
     notes: notes || null,
     ...(gtin ? { gtin } : {}),
     ...(checklistEntry !== undefined ? { checklist_entry: checklistEntry } : {}),
+    // The picture picked for it when it has no photo. Without a pick, it's guessed when shown.
+    ...giftArtColumn(formData.get("giftArt") || null),
   }).select("id").single();
 
   if (error) {
@@ -715,6 +718,8 @@ export async function updateRegistryItem(
       notes: notes || null,
       ...gtinChange(sentGtin, savedLink, externalUrl || null),
       ...(checklistEntry !== undefined ? { checklist_entry: checklistEntry } : {}),
+      // The picture picked for it, or "" to go back to the guess. Older app builds never send it.
+      ...giftArtColumn(formData.get("giftArt")),
     })
     .eq("id", itemId)
     .select("id");

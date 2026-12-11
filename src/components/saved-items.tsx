@@ -359,7 +359,7 @@ function SavedItemCard({
           onChange={onSelect}
           className="-m-1 self-start p-1"
         />
-        <ItemImage imageUrl={item.imageUrl} title={item.title} />
+        <ItemImage imageUrl={item.imageUrl} title={item.title} giftArt={item.giftArt} />
         <div className="min-w-0 flex-1">
           <h3 className="line-clamp-2 text-sm font-semibold break-words text-primary">
             {href ? (

@@ -26,6 +26,8 @@ import { fetchProductDetails } from "@/lib/fetch-product";
 import { gtinForLink, type ReadGtin } from "@/lib/gtin";
 import { estimateTax } from "@/lib/actions/tax";
 import { suggestCategory } from "@/lib/item-categories";
+import type { GiftArtKey } from "@/lib/gift-art";
+import { GiftArtField } from "@/components/gift-art-picker";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 import { copyFor } from "@/lib/registry-copy";
 import { detectStore, type RetailerRegistry, type StoreId } from "@/lib/retailers";
@@ -174,6 +176,8 @@ export function AddItemDialog({
   const [title, setTitle] = useState(openWithLink?.title || defaultValues?.title || "");
   const [price, setPrice] = useState(defaultValues?.price ? parseFloat(defaultValues.price).toFixed(2) : "");
   const [imageUrl, setImageUrl] = useState("");
+  // The picture the owner picked for while there's no photo, or null to use the guess.
+  const [giftArt, setGiftArt] = useState<GiftArtKey | null>(null);
   const [imageCandidates, setImageCandidates] = useState<string[]>([]);
   const [brokenCandidates, setBrokenCandidates] = useState<Set<string>>(new Set());
   const [categoryId, setCategoryId] = useState<string | undefined>(defaultValues?.categoryId);
@@ -447,6 +451,7 @@ export function AddItemDialog({
     setTitle(defaultValues?.title || "");
     setPrice(defaultValues?.price ? parseFloat(defaultValues.price).toFixed(2) : "");
     setImageUrl("");
+    setGiftArt(null);
     setImageCandidates([]);
     setBrokenCandidates(new Set());
     setCategoryId(defaultValues?.categoryId);
@@ -739,6 +744,16 @@ export function AddItemDialog({
               </div>
             )}
           </div>
+
+          {/* Without a photo, the item shows a gift picture guessed from its name. */}
+          {!imageUrl.trim() && title.trim() && (
+            <GiftArtField
+              title={title}
+              categoryName={fieldCategories.find((c) => c.id === categoryId)?.name}
+              value={giftArt}
+              onChange={setGiftArt}
+            />
+          )}
 
           {/* The price gets the rest of the row after the quantity. */}
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">

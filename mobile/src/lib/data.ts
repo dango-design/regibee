@@ -250,6 +250,8 @@ function cleanInput(input: ItemInput) {
     gtin: input.gtin ?? null,
     // Only when adding from the checklist, so saving an edit leaves it alone.
     ...(input.checklist_entry ? { checklist_entry: input.checklist_entry } : {}),
+    // Only when the editor changed it, so a save never touches a pick it didn't change.
+    ...(input.gift_art !== undefined ? { gift_art: input.gift_art } : {}),
   };
 }
 
@@ -272,6 +274,8 @@ function itemForm(values: ReturnType<typeof cleanInput>, bought?: boolean) {
     // Only when adding from the baby checklist. Editing changes it with
     // useSetChecklistEntry instead.
     ...(values.checklist_entry ? { checklistEntry: values.checklist_entry } : {}),
+    // A picture's key, or "" to go back to the guess (@shared/gift-art).
+    ...(values.gift_art !== undefined ? { giftArt: values.gift_art ?? "" } : {}),
   });
 }
 

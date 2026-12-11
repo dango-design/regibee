@@ -23,12 +23,14 @@ import {
   type RetailerRegistry,
   type StoreId,
 } from "@shared/retailers";
+import { guessGiftArt, readGiftArt, type GiftArtKey } from "@shared/gift-art";
 import { copyForRegistry } from "@shared/registry-copy";
 import { nameFromProductUrl } from "@shared/shared-link";
 
 import { ChoiceSheet, type SheetChoice } from "@/components/choice-sheet";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
+import { GiftArtGrid } from "@/components/gift-art-grid";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
@@ -182,6 +184,10 @@ export function ItemEditor({
     initialProduct?.images.length ? initialProduct.images : item?.image_url ? [item.image_url] : []
   );
   const [imageUrl, setImageUrl] = useState<string | null>(item?.image_url ?? initialProduct?.images[0] ?? null);
+  // The gift picture it shows without a photo: the owner's pick, or null to guess it (@shared/gift-art).
+  const savedArt = readGiftArt(item?.gift_art);
+  const [giftArt, setGiftArt] = useState<GiftArtKey | null>(savedArt);
+  const [showArt, setShowArt] = useState(false);
 
   const [title, setTitle] = useState(item?.title ?? initialProduct?.title ?? initialTitle ?? "");
   const [titleTouched, setTitleTouched] = useState(mode === "edit");
@@ -579,6 +585,8 @@ export function ItemEditor({
       notes,
       gtin: readGtin?.gtin && link === readGtin.url ? readGtin.gtin : null,
       ...(mode === "add" && fromChecklist ? { checklist_entry: fromChecklist.entry } : {}),
+      // Only when it changed, so saving never touches a pick it didn't change.
+      ...(giftArt !== savedArt ? { gift_art: giftArt } : {}),
     };
   }
 
@@ -700,6 +708,8 @@ export function ItemEditor({
   const saveTitle =
     mode === "edit" ? "Save changes" : duplicate && confirmedDuplicate ? "Add it again" : "Add item";
 
+  // The category name a gift picture is guessed from.
+  const artCategory = categories.find((c) => c.id === categoryId)?.name ?? suggestedCategory;
   const categoryLabel =
     categories.find((c) => c.id === categoryId)?.name ??
     (suggestedCategory !== null ? `${suggestedCategory} (new)` : "None");
@@ -966,7 +976,39 @@ export function ItemEditor({
               </Pressable>
             </View>
           ) : (
-            <View style={{ flexDirection: "row", justifyContent: "center" }}>
+            <View style={{ alignItems: "center", gap: spacing.sm }}>
+              {/* Without a photo, the item shows a gift picture guessed from its name. Tapping it picks another. */}
+              {title.trim() ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Change picture"
+                  accessibilityState={{ expanded: showArt }}
+                  onPress={() => {
+                    haptic();
+                    setShowArt((open) => !open);
+                  }}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+                >
+                  <ItemImage uri={null} size={120} rounded={radius.lg} art={{ title, categoryName: artCategory, giftArt }} />
+                  <View style={[styles.photoBadge, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                    <Icon name="edit" size={15} color={theme.tint} weight="semibold" />
+                  </View>
+                </Pressable>
+              ) : null}
+              {showArt && title.trim() ? (
+                <>
+                  <Text variant="footnote" tone="tertiary">
+                    Choose a picture
+                  </Text>
+                  <GiftArtGrid
+                    value={giftArt ?? guessGiftArt({ title, categoryName: artCategory })}
+                    onChange={(art) => {
+                      haptic();
+                      setGiftArt(art);
+                    }}
+                  />
+                </>
+              ) : null}
               <Button
                 title="Add photo"
                 icon="camera"

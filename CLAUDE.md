@@ -332,6 +332,15 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - Entries where people compare brands, such as car seats and strollers, have picks instead of that question: a few points on what to think about, and two or three popular products (`src/lib/checklist-picks.ts`). Adding a pick opens the add item dialog with its link, which reads the page as if the owner had pasted it. The website's dialog is `src/components/checklist-picks-dialog.tsx`, and the app's screen is `mobile/src/app/registry/[id]/checklist-picks.tsx`.
 - Products change, sell out and get recalled. Check every pick's link, price and recalls (CPSC, and NHTSA for car seats) again when `PICKS_CHECKED` is more than three months old. Pick links carry no query string: no affiliate tags until that's decided, with a privacy policy change.
 
+## Pictures for items without a photo
+
+- An item with no photo shows a small drawing that fits it, such as a mug, a crib or a book, on the website and in the phone app. The drawings, their words and the rules are in `src/lib/gift-art.ts`, which the app shares, with tests in `src/lib/gift-art.test.ts`.
+- The owner can pick a drawing: "Change" beside the picture in the add item dialog, "Choose a picture" in the edit dialog's photo menu, and a tap on the picture in the app's item editor. The pick is saved in `registry_items.gift_art` (`20261211095846_item_gift_art.sql`). Null means no pick.
+- Without a pick, the drawing is guessed each time it's shown (`giftArtFor`): from the item's name first, then its category, then a present. A longer phrase beats a single word, as in category guessing, so "baby monitor" beats "monitor". To make a guess better, add words to a drawing's `words`.
+- The website draws each picture in the page as SVG, with CSS variables for its colors, so dark mode changes them (`GiftArt` in `src/components/item-image.tsx`). The app gets the same SVG with real colors and shows it with expo-image (`mobile/src/components/item-image.tsx`).
+- A drawing can be taken out of `gift-art.ts` without changing saved rows: a key it doesn't know is guessed again.
+- Pages that pass `gift_art` through: the list's page, the guest page, Saved and the edit dialog, on the website and in the app. Group gifts, gifts given, gift ideas and Home guess from the name only.
+
 ## Barcode numbers
 
 - Items and gift ideas have a `gtin` column: the product's barcode number (its UPC or EAN), saved as 14 digits. Nothing shows it yet. It's there so Regibee can later match the same product across stores.

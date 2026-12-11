@@ -37,6 +37,8 @@ export interface SavedItem {
   id: string;
   title: string;
   imageUrl: string | null;
+  /** The picture picked for it when it has no photo (src/lib/gift-art.ts). Missing from older servers' answers. */
+  giftArt?: string | null;
   externalUrl: string | null;
   price: number | null;
   createdAt: string;
