@@ -81,16 +81,14 @@ export default defineConfig({
     reducedMotion: "reduce",
     launchOptions: {
       args: [
-        // Skia, the library Chromium draws with, checks which instructions
-        // the processor has (such as AVX2 or AVX-512) and picks faster code
-        // for it. Each path rounds a little differently, so the smoothed edge
-        // of a rounded corner can come out 1 shade of 255 lighter or darker.
-        // GitHub gives each job a machine with one of several processors, so
-        // a story could match its baseline on one run and differ on the next,
-        // on every try in that run. This makes Skia use the same plain code
-        // on every processor. Chromium's own layout tests use it for the
-        // same reason.
-        "--disable-skia-runtime-opts",
+        // When part of a page changes, Chromium normally redraws only that
+        // part (partial raster), clipped to it, and keeps the rest of the
+        // tile. A rounded corner cut by that clip gets slightly different
+        // edge smoothing, 1 shade of 255 lighter or darker. Which parts get
+        // redrawn depends on timing, so the same story gave two or three
+        // different pictures over a dozen loads. With partial raster off,
+        // Chromium redraws whole tiles, and every load gives the same pixels.
+        "--disable-partial-raster",
       ],
     },
   },

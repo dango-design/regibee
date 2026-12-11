@@ -48,12 +48,6 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      # Which processor this machine has. GitHub's runners come with several,
-      # and before Skia's runtime optimisations were turned off
-      # (playwright.config.ts) a picture could depend on it.
-      - name: Show the processor
-        run: grep -m1 "model name" /proc/cpuinfo; grep -m1 -o -w -E "avx512f|avx2" /proc/cpuinfo | sort -u | tr '\n' ' '; echo
-
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
