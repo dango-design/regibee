@@ -6,7 +6,8 @@
 
 import { getChecklistProgress } from "@shared/checklist-matching";
 import { PLANNED_CATEGORY_PREFIX, sortPlan } from "@shared/item-categories";
-import type { DashboardCard, DashboardData } from "@shared/dashboard-page-types";
+import type { DashboardCard, DashboardData, DashboardUpdate } from "@shared/dashboard-page-types";
+import { UPDATE_DAYS } from "@shared/home-feed";
 import { listLook } from "@shared/list-look";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
@@ -289,6 +290,55 @@ function isoDaysAgo(days: number) {
   return new Date(Date.now() - days * 24 * HOUR_MS).toISOString();
 }
 
+/**
+ * Home's "On your lists" for the demo's lists: gifts and suggestions from the
+ * last two weeks, one update for each list, as loadUpdates on the website
+ * builds them (src/lib/home-feed-server.ts).
+ */
+function listUpdates(lists: DemoList[]): DashboardUpdate[] {
+  const since = new Date(Date.now() - UPDATE_DAYS * 24 * HOUR_MS).toISOString();
+  const updates: DashboardUpdate[] = [];
+  for (const list of lists) {
+    const r = list.registry;
+    if (hidesReservations(r.settings)) continue;
+    const gifts = giftsFor(r.id).filter((g) => g.status !== "cancelled" && g.created_at >= since);
+    if (gifts.length > 0) {
+      const one = gifts.length === 1;
+      updates.push({
+        id: `gifts:${r.id}`,
+        kind: "gifts",
+        targetId: r.id,
+        targetTitle: r.title,
+        count: gifts.length,
+        itemTitle: one ? gifts[0].for_title : null,
+        name: one ? giverNameForOwner(gifts[0]) : null,
+        photoUrl: null,
+        yes: 0,
+        at: gifts[0].created_at,
+      });
+    }
+    const suggestions = list.suggestions
+      .filter((s) => s.status === "pending" && s.created_at >= since)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    if (suggestions.length > 0) {
+      const one = suggestions.length === 1;
+      updates.push({
+        id: `suggestions:${r.id}`,
+        kind: "suggestions",
+        targetId: r.id,
+        targetTitle: r.title,
+        count: suggestions.length,
+        itemTitle: one ? suggestions[0].title : null,
+        name: one ? suggestions[0].suggested_by_name?.trim() || null : null,
+        photoUrl: null,
+        yes: 0,
+        at: suggestions[0].created_at,
+      });
+    }
+  }
+  return updates;
+}
+
 function savedList(list: DemoList): SavedList {
   const r = list.registry;
   const registryType = r.registry_type ?? "baby";
@@ -360,8 +410,10 @@ export const demo = {
         .filter((g) => g.status !== "cancelled" && Date.parse(g.created_at) >= weekAgo).length,
       followRequestCount: 0,
       showProfilePrompt: false,
-      // Home doesn't list the demo's events: those come from the website, on the Events tab.
+      // Coming up, follow requests and the rest come from the website's demo
+      // (fetchDashboard in src/lib/data.ts adds them).
       upcomingEvents: [],
+      updates: listUpdates(lists),
       today: day,
     };
   },

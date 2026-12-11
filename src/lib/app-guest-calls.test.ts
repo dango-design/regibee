@@ -72,6 +72,7 @@ test("the guest list holds only what the website's guest pages call", () => {
     "demoEventsTab",
     "demoFollowingTab",
     "demoGiftsGiven",
+    "demoHome",
     "invitationPage",
     "publicList",
   ]);

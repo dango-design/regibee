@@ -31,6 +31,7 @@ export const GUEST_LOADERS: readonly string[] = [
   "demoEventPage",
   "demoFollowingTab",
   "demoGiftsGiven",
+  "demoHome",
 ];
 
 /** Server actions ("<module>.<name>" in src/app/api/app/action/route.ts) a guest session may call. */
