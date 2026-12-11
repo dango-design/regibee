@@ -33,8 +33,8 @@ export const FLOWS: SavedFlow[] = [
       "pages-event-invitation-guest-view--with-registries-and-gift-note",
       "pages-public-registry-gift-giver-view--default",
       "components-reserveitemdialog--reserve",
-      "components-reserveitemdialog--buy",
-      "components-reserveitemdialog--confirm",
+      "components-reserveitemdialog--returned",
+      "components-reserveitemdialog--already-bought",
       "email-templates--buyer-item-given",
     ],
   },
@@ -45,6 +45,7 @@ export const FLOWS: SavedFlow[] = [
     steps: [
       "pages-public-registry-gift-giver-view--default",
       "components-reserveitemdialog--reserve",
+      "components-reserveitemdialog--reserve-form",
       "components-reserveitemdialog--buy",
       "email-templates--buyer-item-reservation-reminder",
       "email-templates--buyer-item-reservation-ended",

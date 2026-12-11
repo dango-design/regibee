@@ -217,6 +217,7 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
           // The real page sends the address only once this visitor reserved
           // something. The reserve dialog gets it back from the action here.
           shippingAddress={Object.keys(myItemGifts).length > 0 ? shippingAddress : undefined}
+          hasShippingAddress={Boolean(shippingAddress?.trim())}
           myGifts={{ funds: myFunds }}
           myItemGifts={myItemGifts}
           coverCounts={coverCounts}
