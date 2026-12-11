@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   answerLabel,
   answerLines,
+  answerCounts,
   answerRows,
   cleanQuestions,
   choiceCounts,
@@ -150,10 +151,18 @@ test("a guest sees every question that applies, answered or not", () => {
   const questions = [...wedding, song];
   const answers = { meal: ["Fish", "Chicken"], plus_ones: ["Sam"] };
   assert.deepEqual(answerRows(questions, answers, 2, "You"), [
-    { id: "meal", label: "Meal choice", value: "You: Fish, Sam: Chicken" },
-    { id: "plus_ones", label: "Who's coming with you?", value: "Sam" },
-    { id: "diet", label: "Allergies or dietary needs", value: null },
-    { id: "song", label: "Song request", value: null },
+    {
+      id: "meal",
+      label: "Meal choice",
+      value: "You: Fish, Sam: Chicken",
+      parts: [
+        { who: "You", text: "Fish" },
+        { who: "Sam", text: "Chicken" },
+      ],
+    },
+    { id: "plus_ones", label: "Who's coming with you?", value: "Sam", parts: null },
+    { id: "diet", label: "Allergies or dietary needs", value: null, parts: null },
+    { id: "song", label: "Song request", value: null, parts: null },
   ]);
   assert.deepEqual(
     missingAnswers(questions, answers, 2).map((q) => q.id),
@@ -200,12 +209,12 @@ test("choice counts add up everyone going, and count people with no answer", () 
 
 test("messages and change emails go to the right guests", () => {
   const guests = [
-    { name: "Yes", email: "y@example.com", rsvp_status: "yes", invited_at: null },
-    { name: "Maybe", email: "m@example.com", rsvp_status: "maybe", invited_at: null },
-    { name: "Invited", email: "i@example.com", rsvp_status: "pending", invited_at: "2026-11-01T00:00:00Z" },
-    { name: "Not sent", email: "n@example.com", rsvp_status: "pending", invited_at: null },
-    { name: "No", email: "no@example.com", rsvp_status: "no", invited_at: "2026-11-01T00:00:00Z" },
-    { name: "No email", email: null, rsvp_status: "yes", invited_at: null },
+    { id: "Yes", name: "Yes", email: "y@example.com", rsvp_status: "yes", invited_at: null },
+    { id: "Maybe", name: "Maybe", email: "m@example.com", rsvp_status: "maybe", invited_at: null },
+    { id: "Invited", name: "Invited", email: "i@example.com", rsvp_status: "pending", invited_at: "2026-11-01T00:00:00Z" },
+    { id: "Not sent", name: "Not sent", email: "n@example.com", rsvp_status: "pending", invited_at: null },
+    { id: "No", name: "No", email: "no@example.com", rsvp_status: "no", invited_at: "2026-11-01T00:00:00Z" },
+    { id: "No email", name: "No email", email: null, rsvp_status: "yes", invited_at: null },
   ];
   assert.deepEqual(messageRecipients(guests, "going").map((g) => g.name), ["Yes"]);
   assert.deepEqual(messageRecipients(guests, "going_maybe").map((g) => g.name), ["Yes", "Maybe"]);
@@ -215,13 +224,13 @@ test("messages and change emails go to the right guests", () => {
 
 test("a change notice goes to the audience the host picks", () => {
   const guests = [
-    { name: "Yes", email: "y@example.com", rsvp_status: "yes", invited_at: null },
-    { name: "Waiting", email: "w@example.com", rsvp_status: "waitlist", invited_at: null },
-    { name: "Maybe", email: "m@example.com", rsvp_status: "maybe", invited_at: null },
-    { name: "Invited", email: "i@example.com", rsvp_status: "pending", invited_at: "2026-11-01T00:00:00Z" },
-    { name: "Not sent", email: "n@example.com", rsvp_status: "pending", invited_at: null },
-    { name: "No", email: "no@example.com", rsvp_status: "no", invited_at: "2026-11-01T00:00:00Z" },
-    { name: "No email", email: null, rsvp_status: "no", invited_at: null },
+    { id: "Yes", name: "Yes", email: "y@example.com", rsvp_status: "yes", invited_at: null },
+    { id: "Waiting", name: "Waiting", email: "w@example.com", rsvp_status: "waitlist", invited_at: null },
+    { id: "Maybe", name: "Maybe", email: "m@example.com", rsvp_status: "maybe", invited_at: null },
+    { id: "Invited", name: "Invited", email: "i@example.com", rsvp_status: "pending", invited_at: "2026-11-01T00:00:00Z" },
+    { id: "Not sent", name: "Not sent", email: "n@example.com", rsvp_status: "pending", invited_at: null },
+    { id: "No", name: "No", email: "no@example.com", rsvp_status: "no", invited_at: "2026-11-01T00:00:00Z" },
+    { id: "No email", name: "No email", email: null, rsvp_status: "no", invited_at: null },
   ];
   assert.deepEqual(changeRecipients(guests, "going_maybe").map((g) => g.name), ["Yes", "Waiting", "Maybe"]);
   assert.deepEqual(changeRecipients(guests, "not_declined").map((g) => g.name), ["Yes", "Waiting", "Maybe", "Invited"]);
@@ -280,4 +289,16 @@ test("each person keeps their answers when someone before them stops coming", ()
   const answers = { meal: ["Fish", "Chicken", "Vegetarian"] };
   assert.deepEqual(movePersonAnswers([meal], answers, ["m1", "m2", "p1"], ["m1", "p1"]), { meal: ["Fish", "Vegetarian"] });
   assert.deepEqual(movePersonAnswers([meal], answers, ["m1", "m2", "p1"], ["m2", "p2"]), { meal: ["Chicken", ""] });
+});
+
+test("answerCounts counts the RSVPs that answered each question", () => {
+  assert.deepEqual(
+    answerCounts([
+      { meal: ["Fish", ""], song: "Dancing Queen" },
+      { meal: ["", ""], diet: [[], ["Vegan"]], song: "  " },
+      null,
+      { meal: "Chicken" },
+    ]),
+    { meal: 2, diet: 1, song: 1 },
+  );
 });

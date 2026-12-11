@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleHelp, Loader2, Pencil, Plus, X } from "lucide-react";
+import { CalendarCheck, Check, CircleHelp, Clock, ListChecks, Loader2, Pencil, Plus, X } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
+import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Button } from "@/components/ui/button";
 import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
@@ -25,7 +26,6 @@ import {
   MAX_ANSWER_LENGTH,
   MAX_NAME_LENGTH,
   MAX_OPTION_LENGTH,
-  answerLabel,
   answerRows,
   isChoice,
   isNamesQuestion,
@@ -40,35 +40,22 @@ import {
 } from "@/lib/rsvp-questions";
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
+import { AccountPrompt } from "@/components/account-prompt";
+import { AudienceButton } from "@/components/audience-button";
+import {
+  RSVP_MESSAGE_AUDIENCE_OPTIONS,
+  RSVP_MESSAGE_AUDIENCE_TITLE,
+  rsvpMessageAudienceLabel,
+  type RsvpMessageAudience,
+} from "@/lib/audience-icons";
 import { RsvpWishlistStep, type RsvpWishlist } from "@/components/rsvp-wishlist-step";
 import { RsvpGuestIdentity } from "@/components/rsvp-guest-identity";
 import type { EmailChangeInput } from "@/lib/actions/events";
-import {
-  comingLine,
-  extraSpots,
-  goingMembers,
-  greetingName,
-  initialGoing,
-  isHousehold,
-  type HouseholdMember,
-} from "@/lib/households";
-import type { RsvpGuest } from "@/lib/invitation-page-types";
-import {
-  MAX_PARTY_NAME_LENGTH,
-  initialParty,
-  partyKids,
-  partyLine,
-  partyNames,
-  partyPersonLabel,
-  type PartyPerson,
-} from "@/lib/rsvp-party";
+import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList, sendRsvpLabel } from "@/lib/households";
+import type { RsvpGuest, RsvpPerson } from "@/lib/invitation-page-types";
 import { SECTION_CARD } from "@/lib/invitation-style";
-import { partyEmailProblem } from "@/lib/family-emails";
 
 type Answer = "yes" | "maybe" | "no";
-
-/** A person coming, as a card on the RSVP form, with a key that stays with them. */
-type PartyCard = PartyPerson & { key: string };
 
 const PERSON_CARD = "flex flex-col gap-3 rounded-xl border bg-primary p-3.5";
 
@@ -102,6 +89,32 @@ const SPARK_CSS = `
 }
 @media (prefers-reduced-motion: reduce) {
   .rsvp-spark::before { animation: none; display: none; }
+}
+`;
+
+// The send button, once the guest has picked an answer: it pops in, then a
+// soft light sweeps across it every few seconds, since sending is the one
+// thing left to do. Still for people who ask for less motion. Kept here for
+// the same reason as SPARK_CSS.
+const SEND_CSS = `
+@keyframes rsvp-send-pop { from { transform: scale(0.96); } to { transform: scale(1); } }
+@keyframes rsvp-send-sheen { from { transform: translateX(-120%); } 45%, to { transform: translateX(120%); } }
+.rsvp-send { overflow: hidden; isolation: isolate; animation: rsvp-send-pop 400ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rsvp-send::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.4) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: rsvp-send-sheen 3.6s ease-in-out 0.8s infinite;
+  pointer-events: none;
+}
+.rsvp-send:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.35); }
+@media (prefers-reduced-motion: reduce) {
+  .rsvp-send { animation: none; }
+  .rsvp-send::after { display: none; }
+  .rsvp-send:not(:disabled):hover { transform: none; }
 }
 `;
 
@@ -140,6 +153,16 @@ const SUMMARY: Record<Shown, string> = {
 };
 
 export type { RsvpGuest };
+
+/** A family member's answer, on the answered RSVP. */
+const FAMILY_SUMMARY: Record<Shown, string> = {
+  yes: "Going",
+  maybe: "Maybe",
+  no: "Can't go",
+  waitlist: "On the waitlist",
+  requested: "Asked to come",
+  declined: "Not added",
+};
 
 export interface RsvpFormProps {
   slug: string;
@@ -185,10 +208,63 @@ export interface RsvpFormProps {
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
   /** For stories: sends a guest's new email to the host. */
   requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
+  /**
+   * The viewer is signed out: once they've answered, a card under the RSVP
+   * offers a free account (src/components/account-prompt.tsx).
+   */
+  offerAccount?: boolean;
 }
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
   return row.slotDate ? `${formatSlotDate(row.slotDate)}: ${row.label}` : row.label;
+}
+
+/** One person on the form: the guest, someone in their family, or someone they're adding. */
+interface PersonCard {
+  key: string;
+  /** Their guest id. Missing for someone being added. */
+  id?: string;
+  name: string;
+  unnamed: boolean;
+  kid: boolean;
+  email: string;
+  /** The family added them, so the guest can rename them, change their email or take them off. */
+  editable: boolean;
+  answer: Answer | null;
+  /** Hasn't answered and nobody picked for them yet: they follow the guest's own answer. */
+  follows: boolean;
+  /** What they were before, shown on their card: "waitlist" for someone waiting. */
+  saved: Shown | null;
+  /** Their own answers to the questions asked for each person. */
+  answers: RsvpAnswers;
+  /** A name draw: whether they're in the gift exchange, with their wishlist and address. */
+  join: boolean;
+  wishlistUrl: string;
+  giftIdeas: string;
+  address: string;
+}
+
+const COMING = new Set(["yes", "maybe", "waitlist"]);
+
+function cardFor(person: RsvpPerson, exchangeOpen: boolean): PersonCard {
+  const saved = person.status === "pending" || person.status === "requested" || person.status === "declined" ? null : (person.status as Shown);
+  return {
+    key: person.id,
+    id: person.id,
+    name: person.unnamed ? "" : person.name,
+    unnamed: Boolean(person.unnamed),
+    kid: Boolean(person.kid),
+    email: person.email ?? "",
+    editable: Boolean(person.addedByFamily),
+    answer: saved === "waitlist" ? "yes" : saved === "yes" || saved === "maybe" || saved === "no" ? saved : null,
+    follows: !saved,
+    saved,
+    answers: person.answers ?? {},
+    join: exchangeOpen && !saved ? true : Boolean(person.inExchange),
+    wishlistUrl: person.wishlistUrl ?? "",
+    giftIdeas: person.giftIdeas ?? "",
+    address: person.shippingAddress ?? "",
+  };
 }
 
 /** The RSVP box on the event page. */
@@ -213,55 +289,49 @@ export function RsvpForm({
   submitAction = submitRsvp,
   saveAnswersAction = saveRsvpAnswers,
   requestEmailChangeAction,
+  offerAccount = false,
 }: RsvpFormProps) {
   const router = useRouter();
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
   const everyone = exchange?.kind === "everyone";
   // Mailed gifts: there's no get-together, so the exchange is the whole event.
   const exchangeOnly = Boolean(exchange?.mailed);
-  // No party to come to: no party size, and answers that fit.
+  // No party to come to: nobody to add, and answers that fit.
   const noParty = exchangeOnly || mealTrain;
   const rows = signup?.rows ?? [];
   // The rows this guest has, with what they're bringing.
   const minePicks = () => new Map(rows.filter((r) => r.mine).map((r) => [r.id, r.mine?.note ?? ""]));
   const [picks, setPicks] = useState<Map<string, string>>(minePicks);
+  // A name draw people can still join or leave.
+  const exchangeOpen = Boolean(exchange) && !everyone && !exchangeOnly && !exchange?.drawn;
+  // Everyone else in the guest's family, who they can answer for (src/lib/family-rsvp.ts).
+  const savedFamily = guest?.family ?? [];
   // The answer just sent, shown until the refreshed page brings it back.
   const [saved, setSaved] = useState<{
     status: Shown;
-    partySize: number;
-    kidsCount: number;
     note: string | null;
     inExchange: boolean;
     picks: Map<string, string>;
     answers: RsvpAnswers;
-    /** A family's people going, by id. */
-    going: string[];
-    /** The people brought, by name, or null for an RSVP from before names were saved. */
-    party: PartyPerson[] | null;
+    family: { name: string; status: Shown }[];
     /** Only the answers to the questions changed, so there's no thanks line. */
     answersOnly?: boolean;
   } | null>(null);
-  // A family's invitation: the guest picks which of its people are coming
-  // (src/lib/households.ts). Not for an event with no get-together.
-  const members: HouseholdMember[] = !noParty && guest?.members && isHousehold(guest.members) ? guest.members : [];
-  const household = members.length > 0;
   const current =
     saved ??
     (guest && guest.status !== "pending"
       ? {
           status: guest.status as Shown,
-          partySize: guest.partySize,
-          kidsCount: guest.kidsCount ?? 0,
           note: guest.note,
           inExchange: Boolean(guest.inExchange),
           picks: minePicks(),
           answers: guest.answers ?? {},
-          going: goingMembers(members).map((m) => m.id),
-          party: guest.party ?? null,
+          family: savedFamily.filter((p) => p.status !== "pending").map((p) => ({ name: p.name, status: p.status as Shown })),
         }
       : null);
   const responded = current?.status ?? null;
   const [editing, setEditing] = useState(!responded);
+  const [editingAnswers, setEditingAnswers] = useState(false);
   // Someone on the waitlist said yes, so the form starts on Going.
   const [answer, setAnswer] = useState<Answer | null>(
     responded === "waitlist" ? "yes" : responded === "requested" || responded === "declined" ? null : responded,
@@ -271,30 +341,11 @@ export function RsvpForm({
   const asking = askToJoin && !guest;
   // RSVPs closed for good: the day passed, the host closed them, or the event is cancelled.
   const locked = passed || Boolean(closed);
-  // A family: who's going. Anyone else coming, a family or not, is one card
-  // each, with a name and whether they're a kid (src/lib/rsvp-party.ts).
-  const [going, setGoing] = useState<string[]>(() => initialGoing(members));
-  // How many people the guest can bring besides themselves or the family's people.
-  // A host may have lowered it since they answered.
-  const room = household ? extraSpots(maxPartySize, members.length) : Math.max(maxPartySize - 1, 0);
-  const [party, setParty] = useState<PartyCard[]>(() =>
-    !guest || guest.status === "pending" || guest.status === "no"
-      ? []
-      : initialParty({
-          party: guest.party,
-          partySize: guest.partySize,
-          kidsCount: guest.kidsCount ?? 0,
-          base: household ? goingMembers(members).length : 1,
-          plusOneNames: legacyPlusOnes(questions, guest.answers ?? {}),
-        })
-          .slice(0, room)
-          .map((person, i) => ({ ...person, key: `p${i}` })),
-  );
-  const nextKey = useRef(party.length);
-  const goingPeople = members.filter((m) => going.includes(m.id));
-  const named = goingPeople.map((m) => m.name);
-  // One message box. It goes to the comments, or with "Only the hosts can see
-  // this", to the hosts as a private note. A note already sent starts it private.
+  // Everyone else on the form: the family, then anyone the guest adds.
+  const [people, setPeople] = useState<PersonCard[]>(() => savedFamily.map((p) => cardFor(p, exchangeOpen)));
+  const nextKey = useRef(0);
+  // One message box. It goes to the comments, or with "Only the hosts" picked
+  // beside its label, to the hosts as a private note. A note already sent starts it private.
   const [message, setMessage] = useState(guest?.note ?? "");
   const [privateMessage, setPrivateMessage] = useState(Boolean(guest?.note) || !publicMessage || askToJoin);
   const [name, setName] = useState("");
@@ -304,7 +355,7 @@ export function RsvpForm({
   const [wishlistUrl, setWishlistUrl] = useState(guest?.wishlistUrl ?? "");
   const [giftIdeas, setGiftIdeas] = useState(guest?.giftIdeas ?? "");
   const [address, setAddress] = useState(guest?.shippingAddress ?? "");
-  // Answers to the host's questions.
+  // The guest's own answers to the host's questions: theirs, and the ones asked once.
   const [replies, setReplies] = useState<RsvpAnswers>(guest?.answers ?? {});
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -316,7 +367,7 @@ export function RsvpForm({
   const heading = asking
     ? "Ask to join"
     : guest
-      ? `Hi ${greetingName(guest.name, members)}, ${question}`
+      ? `Hi ${greetingName([{ name: guest.name }, ...savedFamily])}, ${question}`
       : question[0].toUpperCase() + question.slice(1);
 
   // A cancelled event's invitation says so at the top. There's nothing to answer.
@@ -333,7 +384,7 @@ export function RsvpForm({
 
   // Someone who asked to join sees their request, and nothing only guests see.
   if (current && (current.status === "requested" || current.status === "declined")) {
-    const size = current.partySize;
+    const others = savedFamily.filter((p) => p.status === current.status).map((p) => p.name);
     return (
       <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
@@ -341,7 +392,7 @@ export function RsvpForm({
         </h2>
         <p className="mt-1 text-tertiary">
           {current.status === "requested"
-            ? `You asked to come${!noParty && size > 1 ? ` with ${size} people` : ""}. We'll email you when the host answers.`
+            ? `You asked to come${others.length > 0 ? ` with ${namesList(others)}` : ""}. We'll email you when the host answers.`
             : "Get in touch with the host if you think this was a mistake."}
         </p>
       </section>
@@ -349,8 +400,6 @@ export function RsvpForm({
   }
 
   if (current && !editing) {
-    const size = current.partySize;
-    const kidsText = askKids && current.kidsCount > 0 ? `, ${current.kidsCount} ${current.kidsCount === 1 ? "kid" : "kids"}` : "";
     const signedUp = rows
       .filter((row) => current.picks.has(row.id))
       .map((row) => describeClaim({ label: row.label, slotDate: row.slotDate, note: current.picks.get(row.id) || null }));
@@ -360,96 +409,148 @@ export function RsvpForm({
         : signup && current.status !== "no"
           ? "Change RSVP or sign-ups"
           : "Change RSVP";
-    return (
+    const answeredHeading = exchangeOnly
+      ? current.status === "yes"
+        ? "You're in the gift exchange"
+        : "You're sitting this one out"
+      : mealTrain
+        ? current.status === "yes"
+          ? "You're signed up to help"
+          : "You're sitting this one out"
+        : SUMMARY[current.status];
+    // The thanks shows only right after saving. On a later visit the heading says it all.
+    const subline =
+      current.status === "waitlist"
+        ? "The event is full. If a spot opens up, you're in."
+        : saved && !saved.answersOnly
+          ? current.status === "no" && current.family.every((p) => p.status === "no")
+            ? "Thanks for letting the host know."
+            : "Thanks! The host has your answer."
+          : null;
+    const answerPeople: AnswerPerson[] = [
+      ...(current.status !== "no" ? [{ id: guest?.id ?? "", name: "you", answers: current.answers, me: true }] : []),
+      ...savedFamily
+        .filter((p) => COMING.has(p.status))
+        .map((p) => ({ id: p.id, name: p.unnamed ? p.name : firstName(p.name), answers: p.answers ?? {}, me: false })),
+    ];
+    // A guest changes their answers on their own link. Once RSVPs close, they only see them.
+    const answersToken = locked ? null : (token ?? newToken);
+    const canEditAnswers =
+      Boolean(answersToken) && answerPeople.length > 0 && questions.some((q) => !isNamesQuestion(q));
+    const answered = (
       <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
-        {/* Changing an answer is rare, so it's a small pencil beside the heading, not a button in the card. */}
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
-            {exchangeOnly
-              ? current.status === "yes"
-                ? "You're in the gift exchange"
-                : "You're sitting this one out"
-              : mealTrain
-                ? current.status === "yes"
-                  ? "You're signed up to help"
-                  : "You're sitting this one out"
-                : `${SUMMARY[current.status]}${current.status !== "no" && size > 1 ? ` (${size} people${kidsText})` : ""}`}
-          </h2>
+        <div className="flex items-start gap-3">
+          <StatusMark status={current.status} />
+          <div className="min-w-0 flex-1 self-center">
+            <h2 id="rsvp-heading" className="font-display text-xl font-semibold">
+              {answeredHeading}
+            </h2>
+            {subline && <p className="text-sm text-tertiary">{subline}</p>}
+          </div>
+          {/* One edit control. Changing the RSVP emails the host again; editing
+              the answers alone doesn't, so with answers to edit it offers both. */}
           {!locked && (
-            <Tooltip title={changeLabel} placement="bottom">
-              <AriaButton
-                aria-label={changeLabel}
-                onPress={() => setEditing(true)}
-                className="-mt-0.5 -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-tertiary transition outline-none hover:bg-primary_hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11"
-              >
-                <Pencil aria-hidden="true" className="size-4" />
-              </AriaButton>
-            </Tooltip>
+            <EditAnswered
+              changeLabel={changeLabel}
+              onChange={() => setEditing(true)}
+              onEditAnswers={canEditAnswers ? () => setEditingAnswers(true) : null}
+            />
           )}
         </div>
-        {household && current.status !== "no" && comingLine(members, current.going, current.partySize) && (
-          <p className="mt-1 text-secondary">{comingLine(members, current.going, current.partySize)}</p>
+        {/* Each person in the family, with their own answer. */}
+        {current.family.length > 0 && (
+          <ul className="mt-4 flex flex-col gap-2">
+            {current.family.map((person, i) => (
+              <li key={i} className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary"
+                >
+                  {person.name.trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">{person.name}</span>
+                <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", STATUS_BADGE[person.status])}>
+                  {FAMILY_SUMMARY[person.status]}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
-        {!household && current.status !== "no" && current.party && partyLine(current.party) && (
-          <p className="mt-1 text-secondary">{partyLine(current.party)}</p>
-        )}
-        {/* The thanks shows only right after saving. On a later visit the heading says it all. */}
-        {current.status === "waitlist" ? (
-          <p className="mt-1 text-tertiary">The event is full. If a spot opens up, you&apos;re in.</p>
-        ) : saved && !saved.answersOnly ? (
-          <p className="mt-1 text-tertiary">
-            {current.status === "no" ? "Thanks for letting the host know." : "Thanks! The host has your answer."}
-          </p>
-        ) : null}
         {closed === "deadline" && (
-          <p className="mt-1 text-sm text-tertiary">
+          <p className="mt-3 text-sm text-tertiary">
             RSVPs are closed. To change your answer, get in touch with the host.
           </p>
         )}
         {exchange && !everyone && !exchangeOnly && current.status !== "no" && (
-          <p className="mt-2 text-sm text-secondary">
+          <p className="mt-3 text-sm text-secondary">
             {current.inExchange ? "You're in the gift exchange." : "You're not in the gift exchange."}
           </p>
         )}
         {exchange && !everyone && current.inExchange && !exchange.drawn && (
           <p className="mt-1 text-sm text-tertiary">We&apos;ll email you when names are drawn.</p>
         )}
-        {current.status !== "no" && questions.length > 0 && (
-          <YourAnswers
-            questions={questions}
-            answers={current.answers}
-            partySize={Math.max(current.partySize, 1)}
-            named={members.filter((m) => current.going.includes(m.id)).map((m) => m.name)}
-            party={current.party}
-            // A guest changes their answers on their own link. Once RSVPs
-            // close, they only see them.
-            token={locked ? null : (token ?? newToken)}
-            slug={slug}
-            saveAction={saveAnswersAction}
-            onSaved={(next) => {
-              setReplies(next);
-              setSaved({ ...current, answers: next, answersOnly: true });
-            }}
-          />
-        )}
-        {signedUp.length > 0 && (
-          <div className="mt-3">
-            <p className="text-sm font-medium text-primary">You signed up for</p>
-            <ul className="mt-1 list-disc pl-5 text-sm text-secondary">
-              {signedUp.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {current.note && (
-          <p className="mt-3 text-sm whitespace-pre-line text-secondary">Your private note: {current.note}</p>
-        )}
+        {/* The answers, sign-ups and note, under a line. Empty, it hides. */}
+        <div className="mt-4 flex flex-col gap-3 border-t border-secondary pt-4 empty:hidden">
+          {questions.length > 0 && (
+            <YourAnswers
+              questions={questions}
+              people={answerPeople}
+              token={answersToken}
+              slug={slug}
+              saveAction={saveAnswersAction}
+              editing={editingAnswers}
+              onEditingChange={setEditingAnswers}
+              onSaved={(next) => {
+                setReplies(next);
+                setSaved({ ...current, answers: next, answersOnly: true });
+                router.refresh();
+              }}
+            />
+          )}
+          {(signedUp.length > 0 || current.note) && !editingAnswers && (
+            <dl className="flex flex-col gap-3">
+              {signedUp.length > 0 && (
+                <DetailRow label="You signed up for">
+                  <ul className="flex flex-col gap-0.5">
+                    {signedUp.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </DetailRow>
+              )}
+              {current.note && (
+                <DetailRow label="Your private note">
+                  <span className="whitespace-pre-line">{current.note}</span>
+                </DetailRow>
+              )}
+            </dl>
+          )}
+        </div>
         {/* The wishlist comes after the RSVP, as its own quieter part. */}
         {everyone && current.status !== "no" && wishlist && (
           <RsvpWishlistStep slug={slug} token={token ?? newToken ?? ""} {...wishlist} />
         )}
       </section>
+    );
+    // An account finds the event by the guest's email, so a guest the host
+    // added without one isn't offered it.
+    const guestEmail = guest ? (guest.email ?? null) : email.trim() || null;
+    if (!offerAccount || !guestEmail) return answered;
+    // Their name fills in the sign-up form too, but not "Maria's guest".
+    const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
+    // Signing up comes back to the guest's own link, where their answer shows.
+    const ownLink = token ?? newToken;
+    return (
+      <>
+        {answered}
+        <AccountPrompt
+          context="rsvp"
+          returnTo={ownLink ? `/e/${slug}?g=${encodeURIComponent(ownLink)}` : `/e/${slug}`}
+          email={guestEmail}
+          name={guestName}
+          className={SECTION_CARD}
+        />
+      </>
     );
   }
 
@@ -485,49 +586,36 @@ export function RsvpForm({
           : null;
 
   const attending = answer === "yes" || answer === "maybe";
-  // Everyone coming, in order: the guest or the family's people going, then the people they bring.
-  const base = household ? goingPeople.length : 1;
-  const size = base + party.length;
+  // Each person's answer: their own, or the guest's while they follow it.
+  const answerOf = (card: PersonCard): Answer | null => (card.follows ? answer : card.answer);
+  const comingOf = (card: PersonCard) => {
+    const a = answerOf(card);
+    return a === "yes" || a === "maybe";
+  };
   const perPerson = questions.filter((q) => q.per === "person" && !isNamesQuestion(q));
   const onceQuestions = questions.filter((q) => q.per === "party" && !isNamesQuestion(q));
-  // The cards show when there's someone to pick, someone to add, or something to ask each person.
-  const showPeople = !noParty && attending && (household || room > 0 || perPerson.length > 0);
-  const partyLabels = party.map((p, i) => partyPersonLabel(p, i, base));
-  // The people brought can have their own email, for copies of the guest's
-  // emails (src/lib/rsvp-party.ts). Those copies follow the guest's own
-  // address, so a guest without one isn't asked. Not for someone asking to
-  // join: they add them once a host lets them in.
-  const askEmails = !asking && (!guest || Boolean(guest.hasEmail));
-  // Who each answer is for, in the guest's words: "you", the family's people, then the others.
-  const who = (i: number) => (i < base ? (household ? (named[i] ?? `guest ${i + 1}`) : "you") : partyLabels[i - base]);
-  // Each person's key, in order, so their answers move with them when someone is added or taken off.
-  const keysFor = (goingIds: string[], cards: PartyCard[]) => [...(household ? goingIds : ["you"]), ...cards.map((c) => c.key)];
-  const changePeople = (goingIds: string[], cards: PartyCard[]) => {
+  // How many more the family can add: the form's people count toward its limit.
+  const room = noParty ? 0 : Math.max(maxPartySize - 1 - people.length, 0);
+  const anyoneComing = attending || people.some(comingOf);
+  // The cards show when there's a family, someone to add, or something to ask each person.
+  const showPeople = people.length > 0 || (!noParty && attending && (room > 0 || perPerson.length > 0));
+  const label = (card: PersonCard, i: number) => card.name.trim() || (card.unnamed ? `${firstName(guest?.name ?? (name || "Your"))}'s guest` : `Guest ${i + 2}`);
+  const update = (key: string, patch: Partial<PersonCard>) => {
     setError("");
-    setReplies((current) => movePersonAnswers(questions, current, keysFor(going, party), keysFor(goingIds, cards)));
-    setGoing(goingIds);
-    setParty(cards);
+    setPeople((list) => list.map((p) => (p.key === key ? { ...p, ...patch } : p)));
   };
-  const setAnswerFor = (question: RsvpQuestion, index: number, value: string | string[]) => {
-    setError("");
-    setReplies((current) => {
-      const next = Array.from({ length: size }, (_, i) => personAnswer(current, question.id, i));
-      next[index] = value;
-      return { ...current, [question.id]: next as string[] | string[][] };
-    });
-  };
-  /** The questions asked of the person at `index`, inside their card. */
-  const personQuestions = (index: number) =>
+  /** The questions asked of one person, inside their card. */
+  const personQuestions = (own: RsvpAnswers, onChange: (next: RsvpAnswers) => void, who: string) =>
     perPerson.length > 0 && (
       <div className="flex flex-col gap-3">
-        {perPerson.map((question) => (
-          <fieldset key={question.id} className="flex flex-col">
-            <QuestionLegend question={question} small />
+        {perPerson.map((q) => (
+          <fieldset key={q.id} className="flex flex-col">
+            <QuestionLegend question={q} small />
             <AnswerField
-              question={question}
-              value={personAnswer(replies, question.id, index)}
-              onChange={(value) => setAnswerFor(question, index, value)}
-              label={`${question.label}, for ${who(index)}`}
+              question={q}
+              value={personAnswer(own, q.id, 0)}
+              onChange={(value) => onChange({ ...own, [q.id]: [value] as string[] | string[][] })}
+              label={`${q.label}, for ${who}`}
             />
           </fieldset>
         ))}
@@ -538,7 +626,7 @@ export function RsvpForm({
   // After the draw nobody joins or leaves here, but people in it can still
   // update their wishlist and address.
   const alreadyIn = Boolean(guest?.inExchange);
-  const canChooseJoin = Boolean(exchange) && !everyone && !exchangeOnly && !exchange?.drawn && attending;
+  const canChooseJoin = exchangeOpen && attending;
   const inExchange = exchange
     ? everyone
       ? attending
@@ -548,6 +636,14 @@ export function RsvpForm({
           ? answer === "yes"
           : attending && join
     : false;
+  const exchangeFor = (card: PersonCard) => {
+    if (!exchange || asking) return undefined;
+    const a = answerOf(card) ?? "no";
+    const coming = a === "yes" || a === "maybe";
+    if (everyone) return { join: coming };
+    const isIn = exchange.drawn ? card.join : exchangeOnly ? a === "yes" : coming && card.join;
+    return { join: isIn, wishlistUrl: card.wishlistUrl, giftIdeas: card.giftIdeas, shippingAddress: card.address };
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -563,6 +659,11 @@ export function RsvpForm({
       );
       return;
     }
+    const unanswered = people.find((card) => !answerOf(card));
+    if (unanswered) {
+      setError(`Choose an answer for ${label(unanswered, people.indexOf(unanswered))}.`);
+      return;
+    }
     if (exchange?.mailed && inExchange && !address.trim()) {
       setError("Add a shipping address.");
       return;
@@ -571,47 +672,45 @@ export function RsvpForm({
       setError("Pick at least one day you can help.");
       return;
     }
-    if (household && attending && goingPeople.length === 0) {
-      setError("Pick who's coming, or choose Can't go.");
-      return;
+    // The same check the server makes, so a missing answer shows at once.
+    if (anyoneComing) {
+      const once = readAnswers(onceQuestions, replies, 1);
+      if ("error" in once) {
+        setError(once.error);
+        return;
+      }
     }
-    const sentParty: PartyPerson[] =
-      attending && !noParty
-        ? party.map(({ key: _key, email: personEmail, ...person }) => ({
-            ...person,
-            // Always sent, "" for none, so the server knows to remove one.
-            email: askEmails ? (personEmail ?? "").trim().toLowerCase() : "",
-          }))
-        : [];
-    const emailProblem = askEmails ? partyEmailProblem(sentParty, guest ? null : email, base) : null;
-    if (emailProblem) {
-      setError(emailProblem);
-      return;
-    }
-    const partySize = noParty ? 1 : base + sentParty.length;
-    // A family's own kids always count. The people added are kids only when the event asks.
-    const kidsCount = attending && !noParty ? goingPeople.filter((m) => m.kid).length + (askKids ? partyKids(sentParty) : 0) : 0;
-    // The same check the server makes, so a missing answer shows at once. An
-    // event that still asks for plus-ones' names gets them from the cards.
-    const namesQuestion = questions.find(isNamesQuestion);
-    const given = namesQuestion ? { ...replies, [namesQuestion.id]: partyNames(sentParty) } : replies;
-    const checked = attending && questions.length > 0 ? readAnswers(questions, given, partySize, named) : { answers: {} };
-    if ("error" in checked) {
-      setError(checked.error);
+    const check = (own: RsvpAnswers, who: string) => {
+      const read = readAnswers(perPerson, own, 1);
+      return "error" in read ? (people.length > 0 ? `${read.error.replace(/\.$/, "")} for ${who}.` : read.error) : null;
+    };
+    const problem =
+      (attending ? check(replies, "you") : null) ??
+      people.map((card, i) => (comingOf(card) ? check(card.answers, label(card, i)) : null)).find(Boolean) ??
+      null;
+    if (problem) {
+      setError(problem);
       return;
     }
     setSending(true);
     setError("");
+    const mine = { ...Object.fromEntries(perPerson.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) } as RsvpAnswers;
     const result = await submitAction({
       slug,
       token,
       name: guest ? undefined : name,
       email: guest ? undefined : email,
       status: answer,
-      partySize,
-      kidsCount,
-      ...(household ? { going: answer === "no" ? [] : going } : {}),
-      ...(!noParty ? { people: sentParty } : {}),
+      family: [
+        { id: guest?.id ?? "", status: answer, answers: mine, exchange: undefined },
+        ...people.map((card) => ({
+          ...(card.id ? { id: card.id } : {}),
+          ...(card.editable || !card.id ? { name: card.name.trim(), kid: card.kid, email: card.email.trim().toLowerCase() } : {}),
+          status: answerOf(card)!,
+          answers: card.answers,
+          exchange: exchangeFor(card),
+        })),
+      ],
       note: privateMessage ? message : "",
       ...(publicMessage && !asking && !privateMessage && message.trim() ? { publicMessage: message } : {}),
       // When everyone gives everyone, the wishlist comes after, in its own step.
@@ -625,7 +724,8 @@ export function RsvpForm({
           ? []
           : [...picks].map(([itemId, itemNote]) => ({ itemId, note: itemNote }))
         : undefined,
-      answers: checked.answers,
+      // The questions asked once, for everyone coming.
+      answers: Object.fromEntries(onceQuestions.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) as RsvpAnswers,
     });
     if (result.error) {
       setError(result.error);
@@ -641,14 +741,11 @@ export function RsvpForm({
     router.refresh();
     setSaved({
       status: result.requested ? "requested" : result.waitlisted ? "waitlist" : answer,
-      partySize: answer === "no" ? 0 : partySize,
-      kidsCount: answer === "no" ? 0 : kidsCount,
-      going: answer === "no" ? [] : going,
-      party: answer === "no" ? [] : sentParty,
+      family: people.map((card, i) => ({ name: label(card, i), status: answerOf(card)! })),
       note: privateMessage ? message.trim() || null : null,
       inExchange,
       picks: answer === "no" ? new Map() : new Map(picks),
-      answers: checked.answers,
+      answers: replies,
     });
     if (answer === "no") setPicks(new Map());
     // A public message is in the comments now. Another RSVP starts a new one.
@@ -670,6 +767,8 @@ export function RsvpForm({
   // Until they reply, a light circles the card's edge, since this is what a
   // guest needs to do first. Changing an answer later has no light.
   const spark = !responded;
+  // The send button stands out once there's an answer to send.
+  const ready = answer !== null && !sending;
   const replyBy = rsvpBy ? shortDate(rsvpBy) : null;
 
   return (
@@ -696,7 +795,7 @@ export function RsvpForm({
           aria-label="Your answer"
           className={cx("grid gap-2", answers.length === 3 ? "grid-cols-3" : "grid-cols-2")}
         >
-          {answers.map(({ value, label, icon: Icon }) => (
+          {answers.map(({ value, label: text, icon: Icon }) => (
             <button
               key={value}
               type="button"
@@ -713,7 +812,7 @@ export function RsvpForm({
               )}
             >
               <Icon aria-hidden="true" className="size-4" />
-              {label}
+              {text}
             </button>
           ))}
         </div>
@@ -742,96 +841,138 @@ export function RsvpForm({
         {showPeople && (
           <fieldset className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between gap-3">
-              <legend className="font-medium text-primary">Who&apos;s coming?</legend>
-              {room > 0 && <span className="text-sm text-tertiary">Up to {(household ? members.length : 1) + room}</span>}
+              <legend className="font-medium text-primary">Your party</legend>
+              {room > 0 && <span className="text-sm text-tertiary">Up to {maxPartySize} people</span>}
             </div>
 
-            {household ? (
-              members.map((member) => {
-                const on = going.includes(member.id);
-                const index = goingPeople.findIndex((m) => m.id === member.id);
-                return (
-                  <div key={member.id} className={cx(PERSON_CARD, on ? "border-brand-solid" : "border-secondary")}>
-                    <Checkbox
-                      size="md"
-                      isSelected={on}
-                      onChange={(value) => {
-                        const next = new Set(going);
-                        if (value) next.add(member.id);
-                        else next.delete(member.id);
-                        changePeople(members.filter((m) => next.has(m.id)).map((m) => m.id), party);
-                      }}
-                      label={
-                        <span className="font-medium text-primary">
-                          {member.name}
-                          {member.kid && <span className="font-normal text-tertiary"> · Kid</span>}
-                        </span>
-                      }
-                    />
-                    {on && personQuestions(index)}
-                  </div>
-                );
-              })
-            ) : (
-              <div className={cx(PERSON_CARD, "border-secondary")}>
-                <p className="font-medium text-primary">{guest?.name ?? (name.trim() || "You")}</p>
-                {personQuestions(0)}
+            {attending && perPerson.length > 0 && (
+              <div className={cx(PERSON_CARD, "border-brand-solid")}>
+                <p className="font-medium text-primary">
+                  {guest?.name ?? (name.trim() || "You")}
+                  <span className="font-normal text-tertiary"> · you</span>
+                </p>
+                {personQuestions(replies, setReplies, "you")}
               </div>
             )}
 
-            {party.map((person, i) => (
-              <div key={person.key} className={cx(PERSON_CARD, "border-secondary")}>
-                <div className="flex items-center gap-2">
-                  <Input
-                    aria-label={`Name of guest ${base + i + 1}`}
-                    placeholder={`Guest ${base + i + 1}'s name`}
-                    value={person.name}
-                    onChange={(value) => setParty(party.map((p) => (p.key === person.key ? { ...p, name: value } : p)))}
-                    maxLength={MAX_PARTY_NAME_LENGTH}
-                    className="min-w-0 flex-1"
-                  />
-                  {askKids && (
-                    <Checkbox
-                      isSelected={Boolean(person.kid)}
-                      onChange={(kid) => setParty(party.map((p) => (p.key === person.key ? { ...p, kid } : p)))}
-                      label={<span className="font-normal">Kid</span>}
-                      className="min-h-11 shrink-0 items-center px-1"
+            {people.map((card, i) => {
+              const a = answerOf(card);
+              const coming = comingOf(card);
+              const who = label(card, i);
+              return (
+                <div key={card.key} className={cx(PERSON_CARD, coming ? "border-brand-solid" : "border-secondary")}>
+                  {card.editable || !card.id ? (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        aria-label={`Name of ${who}`}
+                        placeholder="Name"
+                        value={card.name}
+                        onChange={(value) => update(card.key, { name: value })}
+                        maxLength={MAX_PERSON_NAME_LENGTH}
+                        className="min-w-0 flex-1"
+                      />
+                      {askKids && (
+                        <Checkbox
+                          isSelected={card.kid}
+                          onChange={(kid) => update(card.key, { kid })}
+                          label={<span className="font-normal">Child</span>}
+                          className="min-h-11 shrink-0 items-center px-1"
+                        />
+                      )}
+                      {!noParty && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove ${who}`}
+                          onClick={() => setPeople((list) => list.filter((p) => p.key !== card.key))}
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="font-medium text-primary">
+                      {card.name}
+                      {card.kid && <span className="font-normal text-tertiary"> · Child</span>}
+                    </p>
+                  )}
+                  <div role="group" aria-label={`Answer for ${who}`} className="flex flex-wrap gap-2">
+                    {allAnswers.map(({ value, label: text }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={a === value}
+                        onClick={() => update(card.key, { answer: value, follows: false })}
+                        className={cx(
+                          "min-h-9 cursor-pointer rounded-full border px-3 text-sm transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11",
+                          a === value
+                            ? "border-brand-solid bg-brand-primary font-medium text-brand-secondary"
+                            : "border-secondary bg-primary text-primary hover:border-primary",
+                        )}
+                      >
+                        {text}
+                      </button>
+                    ))}
+                    {card.saved === "waitlist" && a === "yes" && <span className="self-center text-sm text-tertiary">On the waitlist</span>}
+                  </div>
+                  {(card.editable || !card.id) && !asking && (
+                    <Input
+                      type="email"
+                      aria-label={`Email for ${who}`}
+                      placeholder={`${card.name.trim() ? `${firstName(card.name)}'s` : "Their"} email (optional)`}
+                      value={card.email}
+                      onChange={(value) => update(card.key, { email: value })}
+                      autoComplete="off"
+                      maxLength={254}
                     />
                   )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove ${partyLabels[i]}`}
-                    onClick={() => changePeople(going, party.filter((p) => p.key !== person.key))}
-                  >
-                    <X className="size-4" />
-                  </Button>
+                  {coming && personQuestions(card.answers, (next) => update(card.key, { answers: next }), who)}
+                  {exchangeOpen && coming && (
+                    <Checkbox
+                      isSelected={card.join}
+                      onChange={(on) => update(card.key, { join: on })}
+                      label={<span className="font-normal">In the gift exchange</span>}
+                    />
+                  )}
+                  {exchange && !everyone && (exchangeOpen ? coming && card.join : exchange.drawn ? card.join : exchangeOnly && a === "yes") && (
+                    <div className="flex flex-col gap-3">
+                      <Input label="Wishlist" value={card.wishlistUrl} onChange={(v) => update(card.key, { wishlistUrl: v })} />
+                      <TextArea label="Gift ideas" value={card.giftIdeas} onChange={(v) => update(card.key, { giftIdeas: v })} rows={2} maxLength={1000} />
+                      {exchange.mailed && (
+                        <TextArea label="Shipping address" value={card.address} onChange={(v) => update(card.key, { address: v })} rows={3} maxLength={300} />
+                      )}
+                    </div>
+                  )}
                 </div>
-                {askEmails && (
-                  <Input
-                    type="email"
-                    aria-label={`Email for ${partyLabels[i]}`}
-                    placeholder={`${person.name.trim() ? `${person.name.trim()}'s` : "Their"} email`}
-                    value={person.email ?? ""}
-                    onChange={(value) => {
-                      setError("");
-                      setParty(party.map((p) => (p.key === person.key ? { ...p, email: value } : p)));
-                    }}
-                    autoComplete="off"
-                    maxLength={254}
-                  />
-                )}
-                {personQuestions(base + i)}
-              </div>
-            ))}
+              );
+            })}
 
-            {party.length < room && (
+            {room > 0 && !noParty && (
               <button
                 type="button"
                 onClick={() => {
                   setError("");
-                  setParty([...party, { name: "", key: `p${nextKey.current++}` }]);
+                  const key = `new${nextKey.current++}`;
+                  setPeople((list) => [
+                    ...list,
+                    {
+                      key,
+                      name: "",
+                      unnamed: true,
+                      kid: false,
+                      email: "",
+                      editable: true,
+                      answer: attending ? answer : null,
+                      follows: true,
+                      saved: null,
+                      answers: {},
+                      join: exchangeOpen,
+                      wishlistUrl: "",
+                      giftIdeas: "",
+                      address: "",
+                    },
+                  ]);
                 }}
                 className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary text-sm font-medium text-brand-tertiary transition outline-none hover:border-brand-solid hover:bg-primary_hover focus-visible:ring-2 focus-visible:ring-brand-solid"
               >
@@ -839,13 +980,13 @@ export function RsvpForm({
                 Add a person
               </button>
             )}
-            {askEmails && party.length > 0 && (
-              <p className="text-sm text-tertiary">Anyone with an email gets the same updates you do.</p>
+            {people.some((p) => (p.editable || !p.id) && p.email.trim()) && (
+              <p className="text-sm text-tertiary">Anyone with an email gets their own invitation updates.</p>
             )}
           </fieldset>
         )}
 
-        {attending && onceQuestions.length > 0 && (
+        {anyoneComing && onceQuestions.length > 0 && (
           <QuestionFields
             questions={onceQuestions}
             answers={replies}
@@ -971,7 +1112,9 @@ export function RsvpForm({
           </fieldset>
         )}
 
-        <div className="flex flex-col gap-2">
+        {/* The message goes to the comments for guests and hosts to see, or to
+            the hosts alone. The choice sits on the label's row, beside the box it's about. */}
+        <div className="relative">
           <TextArea
             label={publicMessage && !asking ? "Message" : "Message to the host"}
             value={message}
@@ -980,12 +1123,17 @@ export function RsvpForm({
             maxLength={privateMessage ? 1000 : MAX_COMMENT_LENGTH}
             placeholder={answer === "no" ? "Sorry to miss it! Have a great time." : mealTrain ? "Happy to help!" : "Congrats! Can't wait."}
           />
-          {/* Without the box, a message goes to the comments for guests and hosts to see. */}
           {publicMessage && !asking && (
-            <Checkbox
-              isSelected={privateMessage}
-              onChange={setPrivateMessage}
-              label={<span className="font-normal">Only the hosts can see this</span>}
+            <AudienceButton<RsvpMessageAudience>
+              value={privateMessage ? "hosts" : "comments"}
+              options={RSVP_MESSAGE_AUDIENCE_OPTIONS}
+              title={RSVP_MESSAGE_AUDIENCE_TITLE}
+              ariaLabel={rsvpMessageAudienceLabel(privateMessage ? "hosts" : "comments")}
+              onChange={(next) => setPrivateMessage(next === "hosts")}
+              showLabel
+              small
+              savesOnChange={false}
+              className="absolute -top-1 right-0"
             />
           )}
         </div>
@@ -997,10 +1145,20 @@ export function RsvpForm({
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={sending} className={ACCENT_BUTTON}>
-            <span className="inline-flex items-center gap-1.5">
+          {ready && (
+            <style href="rsvp-send" precedence="default">
+              {SEND_CSS}
+            </style>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            disabled={sending}
+            className={cx(ACCENT_BUTTON, "min-h-12 flex-1 !px-6 !text-md", ready && "rsvp-send")}
+          >
+            <span className="relative inline-flex items-center gap-1.5">
               {sending && <Loader2 className="size-4 animate-spin" />}
-              {sending ? "Sending…" : asking ? "Ask to join" : noParty ? "Send" : "Send RSVP"}
+              {sending ? "Sending…" : asking ? "Ask to join" : noParty ? "Send" : sendRsvpLabel(1 + people.length)}
             </span>
           </Button>
           {responded && (
@@ -1014,84 +1172,116 @@ export function RsvpForm({
   );
 }
 
+/** Someone whose answers the answered RSVP shows: the guest, or someone in their family coming. */
+interface AnswerPerson {
+  id: string;
+  name: string;
+  answers: RsvpAnswers;
+  /** The guest whose link it is. */
+  me: boolean;
+}
+
 /**
- * The guest's answers to the host's questions, after they RSVP. Every question
- * that applies to their party shows, so they see what they skipped and what
- * the host added later. With their link and RSVPs still open, they can fill
- * in or change their answers here without redoing the whole RSVP.
+ * The family's answers as one set, the way the question fields read them: a
+ * question asked once has the guest's answer (everyone coming shares it),
+ * and a question asked for each person has a list, one answer per person in
+ * order.
+ */
+function combineAnswers(questions: RsvpQuestion[], people: AnswerPerson[]): RsvpAnswers {
+  const combined: RsvpAnswers = {};
+  for (const q of questions) {
+    if (isNamesQuestion(q)) continue;
+    if (q.per === "person") {
+      combined[q.id] = people.map((p) => personAnswer(p.answers, q.id, 0)) as string[] | string[][];
+    } else {
+      const value = people.find((p) => p.answers[q.id] !== undefined)?.answers[q.id];
+      if (value !== undefined) combined[q.id] = value;
+    }
+  }
+  return combined;
+}
+
+/**
+ * The family's answers to the host's questions, after they RSVP. Every
+ * question that applies shows, so they see what they skipped and what the
+ * host added later. With their link and RSVPs still open, they can fill in or
+ * change everyone's answers here without redoing the whole RSVP.
  */
 function YourAnswers({
   questions,
-  answers,
-  partySize,
-  named,
-  party,
+  people,
   token,
   slug,
   saveAction,
+  editing,
+  onEditingChange: setEditing,
   onSaved,
 }: {
   questions: RsvpQuestion[];
-  answers: RsvpAnswers;
-  partySize: number;
-  /** A family's people going, by name, so each meal says who it's for. */
-  named: string[];
-  /** The people brought, by name (src/lib/rsvp-party.ts), or null for an RSVP from before names were saved. */
-  party: PartyPerson[] | null;
+  /** The guest if they're coming, then everyone in their family coming. */
+  people: AnswerPerson[];
   /** The guest's token, or null when they can't change their answers. */
   token: string | null;
   slug: string;
   saveAction: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
+  /** The card's edit control opens the form, so the card holds whether it's open. */
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
   onSaved: (answers: RsvpAnswers) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const asked = questions.filter((q) => !isNamesQuestion(q));
+  const answers = combineAnswers(asked, people);
   const [replies, setReplies] = useState<RsvpAnswers>(answers);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const names = party ? partyNames(party) : null;
-  const rows = answerRows(questions, answers, partySize, "You", named, names);
+  if (people.length === 0) return null;
+  // Each answer for each person names them when there's more than one.
+  const named = people.length > 1 ? people.map((p) => (p.me ? "You" : p.name)) : [];
+  const rows = answerRows(asked, answers, people.length, "You", named, null);
   // Read-only, an unanswered question has nothing to show.
   const shown = token ? rows : rows.filter((row) => row.value);
-  const required = missingAnswers(questions, answers, partySize, named, Boolean(party)).filter((q) => q.required).length;
-  // Who each answer is for: "you" or the family's people, then the people brought.
-  const plusOnes = names ?? legacyPlusOnes(questions, answers);
-  const people = Array.from({ length: partySize }, (_, i) =>
-    named.length > 0 ? personName(i, plusOnes, named) : i === 0 ? "you" : plusOnes[i - 1]?.trim() || `guest ${i + 1}`,
-  );
+  const required = missingAnswers(asked, answers, people.length, named, false).filter((q) => q.required).length;
+  const labels = people.map((p) => (p.me ? "you" : p.name));
 
   if (editing) {
     const save = async (event: React.FormEvent) => {
       event.preventDefault();
       // The same check the server makes, so a missing answer shows at once.
-      // A saved party answers the old plus-ones' names question.
-      const namesQuestion = questions.find(isNamesQuestion);
-      const given = party && namesQuestion ? { ...replies, [namesQuestion.id]: partyNames(party) } : replies;
-      const checked = readAnswers(questions, given, partySize, named);
+      const checked = readAnswers(asked, replies, people.length, named);
       if ("error" in checked) {
         setError(checked.error);
         return;
       }
+      const once = Object.fromEntries(asked.filter((q) => q.per !== "person" && checked.answers[q.id] !== undefined).map((q) => [q.id, checked.answers[q.id]]));
+      const ownOf = (i: number) =>
+        Object.fromEntries(asked.filter((q) => q.per === "person").map((q) => [q.id, [personAnswer(checked.answers, q.id, i)]])) as RsvpAnswers;
+      const me = people.findIndex((p) => p.me);
       setSending(true);
       setError("");
-      const result = await saveAction({ slug, token: token ?? "", answers: checked.answers });
+      const result = await saveAction({
+        slug,
+        token: token ?? "",
+        answers: { ...once, ...(me >= 0 ? ownOf(me) : {}) } as RsvpAnswers,
+        people: people.flatMap((p, i) => (p.me ? [] : [{ id: p.id, answers: ownOf(i) }])),
+      });
       setSending(false);
       if (result.error) {
         setError(result.error);
         return;
       }
-      onSaved(checked.answers);
+      onSaved({ ...once, ...(me >= 0 ? ownOf(me) : {}) } as RsvpAnswers);
       setEditing(false);
     };
     return (
       <form onSubmit={save} aria-label="Your answers" className="mt-4 flex flex-col gap-4">
         <QuestionFields
-          questions={party ? questions.filter((q) => !isNamesQuestion(q)) : questions}
+          questions={asked}
           answers={replies}
           onChange={(id, value) => {
             setError("");
             setReplies((current) => ({ ...current, [id]: value }));
           }}
-          people={people}
+          people={labels}
           named={named}
         />
         {error && (
@@ -1111,6 +1301,8 @@ function YourAnswers({
             variant="outline"
             disabled={sending}
             onClick={() => {
+              // The form opens next time on the answers as saved.
+              setReplies(answers);
               setEditing(false);
               setError("");
             }}
@@ -1123,33 +1315,116 @@ function YourAnswers({
   }
 
   if (shown.length === 0) return null;
-  const open = () => {
-    setReplies(answers);
-    setEditing(true);
-  };
   return (
-    <div className="mt-3 flex flex-col items-start gap-3">
-      <dl className="flex flex-col gap-1 text-sm">
+    <>
+      <dl className="flex flex-col gap-3">
         {shown.map((row) => (
-          <div key={row.id}>
-            <dt className="inline font-medium text-primary">{answerLabel(row.label)} </dt>
-            <dd className={cx("inline", row.value ? "text-secondary" : "text-tertiary")}>
-              {row.value ?? "Not answered"}
-            </dd>
-          </div>
+          <DetailRow key={row.id} label={row.label}>
+            {row.parts ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {row.parts.map((part, i) => (
+                  <li key={i} className="rounded-full border border-secondary px-2.5 py-0.5">
+                    <span className="text-tertiary">{part.who}</span> {part.text}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              (row.value ?? <span className="text-tertiary italic">Not answered</span>)
+            )}
+          </DetailRow>
         ))}
       </dl>
-      {token &&
-        (required > 0 ? (
-          <Button size="sm" onClick={open}>
-            {`Answer ${required} ${required === 1 ? "question" : "questions"}`}
-          </Button>
-        ) : (
-          <Button size="sm" variant="link" onClick={open}>
-            Edit answers
-          </Button>
-        ))}
+      {token && required > 0 && (
+        <Button size="sm" onClick={() => setEditing(true)} className="self-start">
+          {`Answer ${required} ${required === 1 ? "question" : "questions"}`}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** One detail on the answered RSVP: a small label over its value. */
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium text-tertiary">{label}</dt>
+      <dd className="mt-1 text-sm text-primary">{children}</dd>
     </div>
+  );
+}
+
+/** The answer as a round mark beside the answered RSVP's heading. "Yes" takes the invitation's accent. */
+function StatusMark({ status }: { status: Shown }) {
+  const Icon = status === "yes" ? Check : status === "maybe" ? CircleHelp : status === "waitlist" ? Clock : X;
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        "flex size-10 shrink-0 items-center justify-center rounded-full",
+        status === "yes"
+          ? cx("bg-brand-solid text-primary_on-brand", "in-[.invitation-accent]:bg-(--invitation-accent) in-[.invitation-accent]:text-(--invitation-on-accent)")
+          : status === "maybe" || status === "waitlist"
+            ? "bg-warning-secondary text-fg-warning-primary"
+            : "bg-secondary text-fg-quaternary",
+      )}
+    >
+      <Icon className="size-5" strokeWidth={2.5} />
+    </span>
+  );
+}
+
+/** A family member's answer as a small colored badge. */
+const STATUS_BADGE: Record<Shown, string> = {
+  yes: "bg-success-secondary text-success-primary",
+  maybe: "bg-warning-secondary text-warning-primary",
+  no: "bg-secondary text-tertiary",
+  waitlist: "bg-warning-secondary text-warning-primary",
+  requested: "bg-secondary text-tertiary",
+  declined: "bg-secondary text-tertiary",
+};
+
+const EDIT_BUTTON =
+  "-mt-0.5 -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-tertiary transition outline-none hover:bg-primary_hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11";
+
+/**
+ * The answered RSVP's one edit control, a small pencil, since changing an
+ * answer is rare. With answers to edit, it opens a menu: changing the RSVP
+ * emails the host again, and editing the answers alone doesn't.
+ */
+function EditAnswered({
+  changeLabel,
+  onChange,
+  onEditAnswers,
+}: {
+  changeLabel: string;
+  onChange: () => void;
+  onEditAnswers: (() => void) | null;
+}) {
+  if (!onEditAnswers) {
+    return (
+      <Tooltip title={changeLabel} placement="bottom">
+        <AriaButton aria-label={changeLabel} onPress={onChange} className={EDIT_BUTTON}>
+          <Pencil aria-hidden="true" className="size-4" />
+        </AriaButton>
+      </Tooltip>
+    );
+  }
+  return (
+    <Dropdown.Root>
+      <AriaButton aria-label="Edit" className={EDIT_BUTTON}>
+        <Pencil aria-hidden="true" className="size-4" />
+      </AriaButton>
+      <Dropdown.Popover placement="bottom end" className="w-60">
+        <Dropdown.Menu
+          aria-label="Edit"
+          selectionMode="none"
+          onAction={(key) => (key === "answers" ? onEditAnswers() : onChange())}
+        >
+          <Dropdown.Item id="rsvp" icon={CalendarCheck} label={changeLabel} />
+          <Dropdown.Item id="answers" icon={ListChecks} label="Edit answers" />
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown.Root>
   );
 }
 

@@ -10,6 +10,8 @@ import {
   featuredEvent,
   followingUpdateText,
   homeUpdateText,
+  hostInvitePath,
+  hostInviteText,
   plainText,
   timeAgo,
 } from "./home-feed.ts";
@@ -119,4 +121,17 @@ test("birthdays within two weeks", () => {
   assert.equal(daysUntil("2026-11-20", TODAY), "Today");
   assert.equal(daysUntil("2026-11-21", TODAY), "Tomorrow");
   assert.equal(daysUntil("2026-11-30", TODAY), "In 10 days");
+});
+
+test("a co-host invitation names who asked and the event, in bold", () => {
+  const parts = hostInviteText({ inviterName: "Ana", title: "Game night" });
+  assert.equal(plainText(parts), "Ana asked you to co-host Game night");
+  assert.deepEqual(
+    parts.filter((part) => part.strong).map((part) => part.text),
+    ["Ana", "Game night"],
+  );
+});
+
+test("a co-host invitation opens its accept page", () => {
+  assert.equal(hostInvitePath({ token: "abc123" }), "/host-invite/abc123");
 });

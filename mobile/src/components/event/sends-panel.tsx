@@ -7,7 +7,7 @@
 
 import { router } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { defaultSendSubject, sendKindLabel, type EventSendSummary } from "@shared/event-sends";
@@ -47,7 +47,15 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
     }
   }
 
-  // Like the website, a draft goes without asking: nobody got it.
+  // Like the website, deleting a draft asks first. Nobody got it, so it
+  // only says the draft won't go.
+  function confirmDeleteDraft(send: EventSendSummary) {
+    Alert.alert("Delete this draft?", "It won't be sent.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete draft", style: "destructive", onPress: () => deleteDraft(send) },
+    ]);
+  }
+
   async function deleteDraft(send: EventSendSummary) {
     setWorking(true);
     setError(null);
@@ -75,7 +83,7 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
           label: "Delete draft",
           icon: "trash",
           destructive: true,
-          onPress: () => deleteDraft(send),
+          onPress: () => confirmDeleteDraft(send),
         },
       ];
     }

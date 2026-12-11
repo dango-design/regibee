@@ -12,8 +12,6 @@ import { Alert, Pressable, Share, StyleSheet, View } from "react-native";
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData } from "@shared/events-page-types";
 import {
-  exchangeKind,
-  guestPartyLimitNote,
   parseGuestList,
   RSVP_LABELS,
   summarizeRsvps,
@@ -21,21 +19,19 @@ import {
   type ParsedGuest,
   type RsvpStatus,
 } from "@shared/events";
-import { goingMembers, isHousehold, membersLine, storedMembers } from "@shared/households";
-import { canEmail, emailLabel } from "@shared/guest-emails";
-import { STOPPED_LABEL, stoppedNotice } from "@shared/email-bounces";
+import { familiesTogether, familyOf, householdKey, householdName, inFamily } from "@shared/households";
+import { canEmail } from "@shared/guest-emails";
+import { stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
-import { answerLabel, answerLines, choiceCounts, choiceSummary, storedAnswers, unansweredText } from "@shared/rsvp-questions";
-import { partyEmailsLine, partyLine, partyNames, storedParty } from "@shared/rsvp-party";
-import { formatPhone, textQueue } from "@shared/text-invites";
+import { storedAnswers } from "@shared/rsvp-questions";
+import { textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
   remindableGuests,
   unremindableGuests,
 } from "@shared/event-updates";
-import { guestSendState } from "@shared/event-sends";
 import { SEEN_LABELS, SEEN_STATES, seenCounts as countSeen, seenState, type SeenState } from "@shared/guest-opens";
 import {
   ALL_TAGS,
@@ -43,60 +39,37 @@ import {
   liveTagFilter,
   tagFilterOptions,
   tagsCsvCell,
-  tagsOf,
   tagsOnGuests,
   type GuestTag,
   type TagFilter,
 } from "@shared/guest-tags";
+import { gridSends, guestTodos, matchesSearch, nextSort, sortGuests, type Sort } from "@shared/guest-table";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { CombineSheet } from "@/components/event/combine-sheet";
+import { GuestRow, SORT_CHOICES, sortText } from "@/components/event/guest-row";
 import { GuestRowsFields, useGuestRows } from "@/components/event/guest-rows";
+import { GuestTodos } from "@/components/event/guest-todos";
 import { HeaderMenu } from "@/components/header-menu";
 import { CAN_PICK_CONTACTS, useContactPicker } from "@/components/contact-picker";
 import { InviteFollowed } from "@/components/event/invite-followed";
-import { ManageTags, SelectBox, TagChip, TagPicker } from "@/components/event/guest-tags";
+import { ManageTags, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
 import { EmailChangeRequests } from "@/components/event/email-change-requests";
+import { ResponsesCard } from "@/components/event/responses-card";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
-import { Button, Card, Chip, Divider, Field, haptic, Pill, Text } from "@/components/ui";
+import { SegmentedControl } from "@/components/segmented-control";
+import { Button, Card, Chip, Divider, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
-import { initials } from "@/lib/format";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
-type Filter = "all" | RsvpStatus;
-
-function formatShortDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-/**
- * What the guest was sent: "Not sent yet", "Save the date sent Oct 15",
- * "Invited Nov 15, reminded Dec 1" or "Invited in person". The website's sentLine.
- */
-function sentLine(guest: EventGuest): string {
-  const state = guestSendState(guest);
-  const at = state.at ? ` ${formatShortDate(state.at)}` : "";
-  const reminded = guest.invited_at && guest.reminded_at ? `, reminded ${formatShortDate(guest.reminded_at)}` : "";
-  return `${state.label}${at}${reminded}`;
-}
+type Filter = "all" | RsvpStatus | "not_sent";
 
 // The actions that add guests, whose notices show by the add card.
 const ADD_ACTIONS = new Set(["add", "group", "followed", "copy"]);
-
-const STATUS_TONE = {
-  yes: "success",
-  maybe: "accent",
-  no: "neutral",
-  pending: "tint",
-  waitlist: "accent",
-  // Requests show in JoinRequests, not on the list.
-  requested: "tint",
-  declined: "neutral",
-} as const;
 
 /** "Added 2 guests. 1 already on the list." */
 function addedText(added: number, skipped: number) {
@@ -114,14 +87,17 @@ function guestListCsv(data: EventPageData) {
   const askKids = data.event.ask_kids;
   const hasExchange = Boolean(data.exchange);
   const tags = data.tags ?? [];
-  const coming = (g: EventGuest) => g.rsvp_status === "yes" || g.rsvp_status === "maybe";
+  // One row per person, with their family when they're in one (src/lib/households.ts).
+  const familyName = (g: EventGuest) => (familyOf(g, guests).length >= 2 ? householdName(familyOf(g, guests)) : "");
+  const families = guests.some((g) => familyOf(g, guests).length >= 2);
+  const kids = askKids || guests.some((g) => g.is_kid);
   const rows = [
     [
       "Name",
+      ...(families ? ["Family"] : []),
       "Email",
       "RSVP",
-      "People",
-      ...(askKids ? ["Kids"] : []),
+      ...(kids ? ["Child"] : []),
       ...(hasExchange ? ["Gift exchange"] : []),
       ...(signups ? ["Signed up for"] : []),
       ...(tags.length > 0 ? ["Tags"] : []),
@@ -134,12 +110,12 @@ function guestListCsv(data: EventPageData) {
       "Viewed invite",
       "Last viewed",
     ],
-    ...guests.map((g) => [
+    ...familiesTogether(guests).map((g) => [
       g.name,
+      ...(families ? [familyName(g)] : []),
       g.email ?? (g.email_hidden ? "Private" : null),
       RSVP_LABELS[g.rsvp_status],
-      coming(g) ? g.party_size : "",
-      ...(askKids ? [coming(g) ? g.kids_count : ""] : []),
+      ...(kids ? [g.is_kid ? "Child" : ""] : []),
       ...(hasExchange ? [g.in_exchange ? "In" : ""] : []),
       ...(signups ? [(signups[g.id] ?? []).join("; ")] : []),
       ...(tags.length > 0 ? [tagsCsvCell(g, tags)] : []),
@@ -171,7 +147,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [managingTags, setManagingTags] = useState(false);
-  // "Combine into one invitation", while its sheet is open (planCombine in src/lib/households.ts).
+  // "Make a family", while its sheet is open (planCombine in src/lib/households.ts).
   const [combining, setCombining] = useState(false);
   // The RSVP filters count the guests with the chosen tag. The numbers at the top count everyone.
   const tagged = guestsWithTag(guests, tagFilter);
@@ -182,6 +158,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(capacity, guests);
   const [filter, setFilter] = useState<Filter>("all");
+  // The list's view, sort and search, as on the website's table (src/lib/guest-table.ts).
+  const [view, setView] = useState<"answers" | "emails">("answers");
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [search, setSearch] = useState("");
   // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
   const [seen, setSeen] = useState<"all" | SeenState>("all");
   // The note for "Remind everyone who hasn't replied", while it's open.
@@ -202,7 +182,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [groupForChosen, setGroupForChosen] = useState(false);
   const [pickingFollowed, setPickingFollowed] = useState(false);
   // Which list of choices is open: the host's groups, or their other events.
-  const [choosing, setChoosing] = useState<"group" | "copy" | "tag" | "addTo" | null>(null);
+  const [choosing, setChoosing] = useState<"group" | "copy" | "tag" | "addTo" | "sort" | null>(null);
   // The guests "Text invitations" walks through, taken when it started.
   const [texting, setTexting] = useState<EventGuest[] | null>(null);
   // Whether the list was empty when the screen opened (see addFirst below).
@@ -218,34 +198,37 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
   // When the panel opened, for "at most one reminder a day".
   const [now] = useState(() => Date.now());
-  // Matches sendEventInvites: guests who already replied, including people
-  // who added themselves from the event link, don't need the invitation. A
-  // guest whose email is private still gets it (src/lib/guest-emails.ts).
-  // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
+  // Matches sendEventReminders (src/lib/event-updates.ts), for older servers without the composer.
   const emailable = (g: (typeof guests)[number]) => canEmail(g) && !g.email_stopped;
-  const uninvited = guests.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
-  // Matches sendEventReminders (src/lib/event-updates.ts).
-  const remindable = remindableGuests(guests, now, emailable);
-  const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
+  const remindStopped = remindableGuests(guests, now, canEmail).length - remindableGuests(guests, now, emailable).length;
   const unremindable = unremindableGuests(guests, canEmail).length;
-  const withoutEmail = guests.filter((g) => !canEmail(g)).length;
   const textable = textQueue(guests);
-  // Everyone not sent the invitation yet, by email or by text.
-  const notSent = guests.filter((g) => !g.invited_at && g.rsvp_status === "pending" && (canEmail(g) || g.phone)).length;
+  // What needs the host, above the list (guestTodos in src/lib/guest-table.ts).
+  const todos = guestTodos(guests, now);
+  // Not sent anything that counts as an invitation, among the guests the tag filter shows.
+  const taggedTodos = guestTodos(tagged, now);
+  const notSentIds = new Set([...taggedTodos.toEmail, ...taggedTodos.toText, ...taggedTodos.noWay].map((g) => g.id));
+  // The Emails view: each email sent or waiting to go, oldest first. Older servers send no sends.
+  const columns = gridSends(data.sends ?? []);
+  const shownView = columns.length > 0 ? view : "answers";
   // How far each guest got with the invitation, among the guests the tag filter shows.
   const seenCounts = countSeen(tagged);
   const seenTotal = SEEN_STATES.reduce((sum, state) => sum + seenCounts[state], 0);
-  const shown = (filter === "all" ? tagged : tagged.filter((g) => g.rsvp_status === filter)).filter(
-    (g) => filter !== "pending" || seen === "all" || seenState(g) === seen
-  );
+  const byFilter =
+    filter === "all" ? tagged : filter === "not_sent" ? tagged.filter((g) => notSentIds.has(g.id)) : tagged.filter((g) => g.rsvp_status === filter);
+  const shown = byFilter
+    .filter((g) => filter !== "pending" || seen === "all" || seenState(g) === seen)
+    .filter((g) => matchesSearch(g, search));
+  // A family's people sit together under the family's name, unless a sort orders them.
+  const ordered = sort ? sortGuests(shown, sort) : familiesTogether(shown);
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
-  const tallies = choiceCounts(
-    data.questions,
-    guests.map((g) => ({ rsvp_status: g.rsvp_status, answers: storedAnswers(g.answers), party_size: g.party_size }))
-  );
+  // Opens a guest's details, as tapping their row does. A co-host who can
+  // only view has no details screen to open, so names don't open anything.
+  const openGuest = viewOnly
+    ? undefined
+    : (guestId: string) => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId } });
   const kidsComing = guests.filter((g) => g.rsvp_status === "yes").reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
-  const everyoneGives = exchangeKind(data.exchange) === "everyone";
 
   async function attempt<R>(key: string, work: () => Promise<R>, done?: (result: R) => string | void) {
     setBusy(key);
@@ -302,7 +285,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   }
 
   function sendInvites() {
-    const count = uninvited.length;
+    const count = todos.toEmail.length;
     Alert.alert(
       `Email the invitation to ${count === 1 ? "1 guest" : `${count} guests`} now?`,
       data.replyToEmail ? `Replies go to ${data.replyToEmail}.` : undefined,
@@ -368,7 +351,46 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     },
   }));
 
-  /** "Add to a group": the chosen guests go in a group, or a new one when groupId is null. */
+  /**
+   * Select → "Take out of family": each chosen guest in a family leaves it and
+   * keeps their own link and answer. A family left with one person is someone
+   * on their own again. Rare, so it asks first and names everyone it changes,
+   * as the website's TakeOutDialog does.
+   */
+  function confirmTakeOut() {
+    const leaving = selectedGuests.filter((g) => inFamily(g, guests));
+    if (leaving.length === 0) return;
+    const count = leaving.length;
+    Alert.alert(
+      count === 1 ? `Take ${leaving[0].name} out of their family?` : `Take ${count} people out of their families?`,
+      [
+        ...leaving.map((g) => `${g.name} · ${householdName(familyOf(g, guests))}`),
+        "",
+        "They keep their own link and answer, but can't answer for anyone else.",
+      ].join("\n"),
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Take out",
+          style: "destructive",
+          onPress: () =>
+            attempt(
+              "family",
+              async () => {
+                for (const g of leaving) await run("events.leaveFamily", event.id, g.id);
+              },
+              () => {
+                setSelected(new Set());
+                setSelecting(false);
+                return count === 1 ? "Took 1 person out of their family" : `Took ${count} people out of their families`;
+              },
+            ),
+        },
+      ],
+    );
+  }
+
+  /** "Save to a group": the chosen guests go in a group, or a new one when groupId is null. */
   function addChosenToGroup(groupId: string | null, groupName: string) {
     const ids = selectedGuests.map((g) => g.id);
     attempt(
@@ -584,35 +606,30 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      <View style={styles.stats}>
-        <Stat
-          label={capacity ? `Going, of ${capacity}` : "Going"}
-          value={allSummary.attending}
-          detail={[
-            `${allSummary.yes === 1 ? "1 RSVP" : `${allSummary.yes} RSVPs`}${
-              event.ask_kids && kidsComing > 0 ? `, ${kidsComing} ${kidsComing === 1 ? "kid" : "kids"}` : ""
-            }`,
+      {/* The counts, in one line: people going first, since that's what a host plans for. */}
+      <View style={{ gap: 2 }}>
+        <Text variant="title" style={{ fontSize: 24 }}>
+          {allSummary.attending} going
+          {capacity ? (
+            <Text variant="subhead" tone="tertiary" style={{ fontWeight: "500" }}>
+              {` of ${capacity}`}
+            </Text>
+          ) : null}
+        </Text>
+        <Text variant="footnote" tone="tertiary">
+          {[
+            event.ask_kids && kidsComing > 0 ? `${kidsComing} ${kidsComing === 1 ? "child" : "children"}` : null,
             spotsLeft === 0 ? "Full" : null,
             allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
+            `${allSummary.maybeHeadcount} maybe`,
+            `${allSummary.no} can't go`,
+            `${allSummary.pending} no reply`,
+            `${allSummary.invited} of ${allSummary.guests} invited`,
           ]
             .filter(Boolean)
             .join(" · ")}
-        />
-        <Stat label="Maybe" value={allSummary.maybeHeadcount} detail={allSummary.maybe === 1 ? "1 RSVP" : `${allSummary.maybe} RSVPs`} />
-        <Stat label="Can't go" value={allSummary.no} />
-        <Stat label="No reply" value={allSummary.pending} detail={`${allSummary.invited} of ${allSummary.guests} invited`} />
+        </Text>
       </View>
-      {tallies.map((tally) => (
-        <Card key={tally.question.id}>
-          <Text variant="subhead" style={{ fontWeight: "600" }}>
-            {tally.question.label}, for everyone going
-          </Text>
-          <Text variant="footnote" tone="secondary">
-            {choiceSummary(tally)}
-            {unansweredText(tally) ? ` · ${unansweredText(tally)}` : ""}
-          </Text>
-        </Card>
-      ))}
 
       {texting ? (
         <TextInvitesCard
@@ -623,96 +640,78 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             if (texted > 0) setMessage({ text: `Marked ${texted === 1 ? "1 guest" : `${texted} guests`} as invited`, error: false });
           }}
         />
-      ) : !viewOnly && (notSent > 0 || remindable.length > 0) ? (
+      ) : !viewOnly ? (
+        <GuestTodos
+          todos={todos}
+          textCount={textable.length}
+          sending={busy === "invite"}
+          onSendInvitations={() =>
+            sendSetup
+              ? // Stopped addresses go in too, so the composer says why they're
+                // skipped, and so does anyone their family's addresses reach.
+                openComposer(
+                  event.id,
+                  "invitation",
+                  guests
+                    .filter((g) => (canEmail(g) || todos.toEmail.includes(g)) && !g.invited_at && g.rsvp_status === "pending")
+                    .map((g) => g.id)
+                )
+              : sendInvites()
+          }
+          onText={() => {
+            setMessage(null);
+            setTexting(textable);
+          }}
+          onRemind={() => {
+            setMessage(null);
+            if (sendSetup) {
+              openComposer(
+                event.id,
+                "reminder",
+                remindableGuests(guests, now, (g) => canEmail(g) || todos.remind.includes(g)).map((g) => g.id)
+              );
+            } else {
+              setReminderNote(DEFAULT_REMINDER_NOTE);
+            }
+          }}
+          onOpen={openGuest}
+        />
+      ) : null}
+      {!viewOnly && !texting && reminderNote !== null && todos.remind.length > 0 ? (
         <Card>
-          <Text variant="subhead" style={{ fontWeight: "600" }}>
-            {notSent > 0
-              ? `${notSent === 1 ? "1 guest hasn't" : `${notSent} guests haven't`} been sent the invitation`
-              : `${remindable.length === 1 ? "1 guest hasn't" : `${remindable.length} guests haven't`} replied yet`}
+          <Text variant="headline">Remind everyone who hasn&apos;t replied</Text>
+          <Text variant="footnote" tone="secondary">
+            {todos.remind.length === 1 ? "1 guest gets" : `${todos.remind.length} guests get`} the invitation again, with your
+            note.{data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
           </Text>
-          {notSent === 0 ? (
-            <Text variant="footnote" tone="secondary">
-              Each guest gets at most one a day.
+          <Field
+            label="Note"
+            value={reminderNote}
+            onChangeText={setReminderNote}
+            multiline
+            maxLength={MAX_REMINDER_NOTE_LENGTH}
+          />
+          {unremindable > 0 ? (
+            <Text variant="footnote" tone="tertiary">
+              {unremindable === 1 ? "1 more has" : `${unremindable} more have`} no email address. Text them their link
+              instead.
             </Text>
           ) : null}
-          <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
-            {uninvited.length > 0 ? (
-              <Button
-                title="Send invitations"
-                icon="send"
-                size="small"
-                loading={busy === "invite"}
-                onPress={() =>
-                  sendSetup
-                    ? openComposer(event.id, "invitation", uninvited.map((g) => g.id))
-                    : sendInvites()
-                }
-              />
-            ) : null}
-            {textable.length > 0 ? (
-              <Button
-                title={`Text ${textable.length}`}
-                icon="message"
-                size="small"
-                variant={uninvited.length > 0 ? "secondary" : "primary"}
-                onPress={() => {
-                  setMessage(null);
-                  setTexting(textable);
-                }}
-              />
-            ) : null}
-            {remindable.length > 0 ? (
-              <Button
-                title={`Remind ${remindable.length}`}
-                icon="bell"
-                size="small"
-                variant={uninvited.length > 0 || textable.length > 0 ? "secondary" : "primary"}
-                onPress={() => {
-                  setMessage(null);
-                  if (sendSetup) openComposer(event.id, "reminder", remindable.map((g) => g.id));
-                  else setReminderNote(DEFAULT_REMINDER_NOTE);
-                }}
-              />
-            ) : null}
-          </View>
-          {reminderNote !== null && remindable.length > 0 ? (
-            <View style={{ gap: spacing.md }}>
-              <Divider />
-              <Text variant="headline">Remind everyone who hasn&apos;t replied</Text>
-              <Text variant="footnote" tone="secondary">
-                {remindable.length === 1 ? "1 guest gets" : `${remindable.length} guests get`} the invitation again, with your
-                note.{data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
-              </Text>
-              <Field
-                label="Note"
-                value={reminderNote}
-                onChangeText={setReminderNote}
-                multiline
-                maxLength={MAX_REMINDER_NOTE_LENGTH}
-              />
-              {unremindable > 0 ? (
-                <Text variant="footnote" tone="tertiary">
-                  {unremindable === 1 ? "1 more has" : `${unremindable} more have`} no email address. Text them their link
-                  instead.
-                </Text>
-              ) : null}
-              {remindStopped > 0 ? (
-                <Text variant="footnote" tone="tertiary">
-                  {stoppedNotice(remindStopped)}
-                </Text>
-              ) : null}
-              <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
-                <Button
-                  title={`Send ${remindable.length === 1 ? "1 reminder" : `${remindable.length} reminders`}`}
-                  icon="send"
-                  size="small"
-                  loading={busy === "remind"}
-                  onPress={() => sendReminders(reminderNote)}
-                />
-              </View>
-            </View>
+          {remindStopped > 0 ? (
+            <Text variant="footnote" tone="tertiary">
+              {stoppedNotice(remindStopped)}
+            </Text>
           ) : null}
+          <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
+            <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
+            <Button
+              title={`Send ${todos.remind.length === 1 ? "1 reminder" : `${todos.remind.length} reminders`}`}
+              icon="send"
+              size="small"
+              loading={busy === "remind"}
+              onPress={() => sendReminders(reminderNote)}
+            />
+          </View>
         </Card>
       ) : null}
 
@@ -762,10 +761,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         </View>
         {groupDraft !== null ? (
           <Card>
-            <Text variant="headline">{groupForChosen ? "Add to a new group" : "Save as a group"}</Text>
+            <Text variant="headline">{groupForChosen ? "Save to a new group" : "Save as a group"}</Text>
             <Text variant="footnote" tone="secondary">
               {groupForChosen
-                ? `Invite ${selectedGuests.length === 1 ? "this guest" : `these ${selectedGuests.length} guests`} together next time. Families stay together.`
+                ? selectedGuests.length === 1
+                  ? "This guest will be saved as a Group under your Events tab, so you can easily invite them to a future event."
+                  : `These ${selectedGuests.length} guests will be saved as a Group under your Events tab, so you can easily invite them to a future event.`
                 : filteringTag
                 ? `Invite the ${tagged.length === 1 ? "1 guest" : `${tagged.length} guests`} tagged ${filteringTag.name} together next time.`
                 : `Invite these ${guests.length === 1 ? "1 guest" : `${guests.length} guests`} together next time.`}
@@ -792,18 +793,62 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           </Card>
         ) : null}
         {guests.length > 0 ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {(["all", "yes", "maybe", ...(summary.waitlist > 0 ? ["waitlist"] : []), "no", "pending"] as Filter[]).map((value) => (
-              <Chip
-                key={value}
-                label={`${value === "all" ? "All" : RSVP_LABELS[value]} (${value === "all" ? tagged.length : value === "declined" ? 0 : summary[value]})`}
-                selected={filter === value}
-                onPress={() => {
-                  setFilter(value);
-                  setSeen("all");
-                }}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Field
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Search guests"
+                accessibilityLabel="Search guests"
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+                leading={<Icon name="search" size={16} color={theme.textTertiary} />}
+                trailing={
+                  search ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={12} onPress={() => setSearch("")}>
+                      <Icon name="close" size={14} color={theme.textTertiary} weight="semibold" />
+                    </Pressable>
+                  ) : null
+                }
               />
-            ))}
+            </View>
+            <Button
+              title={sort ? (SORT_CHOICES.find((c) => c.key === sort.key)?.label ?? "Sort") : "Sort"}
+              icon="sort"
+              size="small"
+              variant={sort ? "primary" : "secondary"}
+              accessibilityLabel={`Sort guests: ${sortText(sort)}`}
+              onPress={() => setChoosing("sort")}
+            />
+          </View>
+        ) : null}
+        {guests.length > 0 ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+            {(
+              [
+                "all",
+                "yes",
+                "maybe",
+                ...(summary.waitlist > 0 ? ["waitlist"] : []),
+                "no",
+                "pending",
+                ...(notSentIds.size > 0 || filter === "not_sent" ? ["not_sent"] : []),
+              ] as Filter[]
+            ).map((value) => {
+              const count = value === "all" ? tagged.length : value === "not_sent" ? notSentIds.size : value === "declined" ? 0 : summary[value];
+              return (
+                <Chip
+                  key={value}
+                  label={`${value === "all" ? "All" : value === "not_sent" ? "Not sent" : RSVP_LABELS[value]} (${count})`}
+                  selected={filter === value}
+                  onPress={() => {
+                    setFilter(value);
+                    setSeen("all");
+                  }}
+                />
+              );
+            })}
           </View>
         ) : null}
         {filter === "pending" && seenTotal > 0 ? (
@@ -842,15 +887,29 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             onClose={() => setManagingTags(false)}
           />
         ) : null}
+        {guests.length > 0 && columns.length > 0 ? (
+          <SegmentedControl<"answers" | "emails">
+            accessibilityLabel="Show"
+            role="tab"
+            value={shownView}
+            onChange={setView}
+            options={[
+              { value: "answers", label: "Answers" },
+              { value: "emails", label: "Emails" },
+            ]}
+          />
+        ) : null}
         {selecting ? (
           <SelectionCard
             tags={tags}
             shown={shown}
+            everyone={guests}
             selected={selectedGuests}
-            busy={busy === "tag"}
+            busy={busy === "tag" || busy === "family"}
             onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
+            onTakeOut={confirmTakeOut}
             onAddToGroup={() => setChoosing("addTo")}
             onEmail={
               sendSetup
@@ -891,44 +950,53 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           </View>
         ) : shown.length === 0 ? (
           <Text variant="footnote" tone="tertiary">
-            No guests here yet.
+            {search.trim() ? "No guests match." : "No guests here yet."}
           </Text>
         ) : (
           <View style={[styles.list, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            {shown.map((guest, index) => (
-              <View key={guest.id}>
-                {index > 0 ? <Divider inset={64} /> : null}
-                <GuestRow
-                  data={data}
-                  guest={guest}
-                  everyoneGives={everyoneGives}
-                  onEdit={
-                    viewOnly
-                      ? undefined
-                      : () => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId: guest.id } })
-                  }
-                  selecting={selecting}
-                  selected={selected.has(guest.id)}
-                  onSelect={() =>
-                    setSelected((current) => {
-                      const next = new Set(current);
-                      if (next.has(guest.id)) next.delete(guest.id);
-                      else next.add(guest.id);
-                      return next;
-                    })
-                  }
-                />
-              </View>
-            ))}
+            {ordered.map((guest, index) => {
+              const family = guest.household_id ? familyOf(guest, guests) : [guest];
+              const guestInFamily = family.length >= 2;
+              const familyHeader = !sort && startsFamily(guest, index, ordered, guests);
+              return (
+                <View key={guest.id}>
+                  {index > 0 ? <Divider inset={familyHeader ? 0 : 64} /> : null}
+                  {familyHeader ? (
+                    <View style={[styles.familyHeader, { backgroundColor: theme.surfaceAlt }]}>
+                      <Icon name="people" size={13} color={theme.textTertiary} />
+                      <Text variant="footnote" tone="secondary" style={{ fontWeight: "600", flex: 1 }} numberOfLines={1}>
+                        {householdName(family)} · {family.length} people
+                      </Text>
+                    </View>
+                  ) : null}
+                  <GuestRow
+                    data={data}
+                    guest={guest}
+                    view={shownView}
+                    sends={columns}
+                    inFamily={guestInFamily}
+                    familyLabel={sort && guestInFamily ? householdName(family) : undefined}
+                    onEdit={openGuest ? () => openGuest(guest.id) : undefined}
+                    selecting={selecting}
+                    selected={selected.has(guest.id)}
+                    onSelect={() =>
+                      setSelected((current) => {
+                        const next = new Set(current);
+                        if (next.has(guest.id)) next.delete(guest.id);
+                        else next.add(guest.id);
+                        return next;
+                      })
+                    }
+                  />
+                </View>
+              );
+            })}
           </View>
         )}
-        {!viewOnly && withoutEmail > 0 ? (
-          <Text variant="footnote" tone="tertiary">
-            {withoutEmail === 1 ? "1 guest has" : `${withoutEmail} guests have`} no email address. To invite them, tap their
-            name and use Share link.
-          </Text>
-        ) : null}
       </View>
+
+      {/* Below the list, as on the website: how guests answered each question. */}
+      <ResponsesCard questions={data.questions} guests={guests} onOpenGuest={openGuest} />
 
       {addFirst || viewOnly ? null : addSection}
       {addFirst || viewOnly ? null : followedPicker}
@@ -945,12 +1013,41 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           onPress: () => setTagFilter(option.value),
         }))}
       />
+      <ChoiceSheet
+        visible={choosing === "sort"}
+        onClose={() => setChoosing(null)}
+        title="Sort guests"
+        choices={[
+          { key: "list", label: "List order", selected: !sort, onPress: () => setSort(null) },
+          ...SORT_CHOICES.map((choice) => ({
+            key: choice.key,
+            label: choice.label,
+            detail: sort?.key === choice.key ? choice[sort.dir] : undefined,
+            selected: sort?.key === choice.key,
+            onPress: () => setSort(sort?.key === choice.key ? sort : nextSort(null, choice.key)),
+          })),
+          ...(sort
+            ? [
+                {
+                  key: "reverse",
+                  label: `Reverse: ${SORT_CHOICES.find((c) => c.key === sort.key)?.[sort.dir === "asc" ? "desc" : "asc"] ?? ""}`,
+                  separate: true,
+                  onPress: () => setSort({ key: sort.key, dir: sort.dir === "asc" ? "desc" : "asc" }),
+                },
+              ]
+            : []),
+        ]}
+      />
       <ChoiceSheet visible={choosing === "group"} onClose={() => setChoosing(null)} title="Invite a group" choices={groupChoices} />
       <ChoiceSheet
         visible={choosing === "addTo"}
         onClose={() => setChoosing(null)}
-        title="Add to a group"
-        message="Invite them together next time. Families stay together."
+        title="Save to a group"
+        message={
+          selectedGuests.length === 1
+            ? "This guest will be saved as a Group under your Events tab, so you can easily invite them to a future event."
+            : `These ${selectedGuests.length} guests will be saved as a Group under your Events tab, so you can easily invite them to a future event.`
+        }
         choices={addToGroupChoices}
       />
       <ChoiceSheet
@@ -962,13 +1059,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       <CombineSheet
         visible={combining}
         guests={selectedGuests}
+        everyone={data.guests}
         onClose={() => setCombining(false)}
         onCombine={async () => {
           await run("events.combineGuests", event.id, selectedGuests.map((g) => g.id));
           setCombining(false);
           setSelected(new Set());
           setSelecting(false);
-          setMessage({ text: "Combined into one invitation", error: false });
+          setMessage({ text: "Made a family", error: false });
         }}
       />
       {contacts.sheet}
@@ -984,11 +1082,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 function SelectionCard({
   tags,
   shown,
+  everyone,
   selected,
   busy,
   onSelectAll,
   onClear,
   onCombine,
+  onTakeOut,
   onAddToGroup,
   onEmail,
   onTag,
@@ -996,12 +1096,16 @@ function SelectionCard({
 }: {
   tags: GuestTag[];
   shown: EventGuest[];
+  /** Every guest, to tell who's in a family. */
+  everyone: EventGuest[];
   selected: EventGuest[];
   busy: boolean;
   onSelectAll: () => void;
   onClear: () => void;
   /** Opens the sheet that combines the chosen guests into one family. */
   onCombine: () => void;
+  /** Asks, then takes the chosen guests who are in a family out of it. */
+  onTakeOut: () => void;
   /** Opens the sheet that puts the chosen guests in a group. */
   onAddToGroup: () => void;
   /** Opens the composer for the chosen guests. Left out when the website has no composer. */
@@ -1012,10 +1116,11 @@ function SelectionCard({
   const count = selected.length;
   const removable = tagsOnGuests(selected, tags);
   const allShownSelected = shown.length > 0 && shown.every((g) => selected.some((s) => s.id === g.id));
+  const inAFamily = selected.some((g) => inFamily(g, everyone));
   return (
     <Card>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }}>
-        <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityLiveRegion="polite">
+        <Text variant="subhead" style={{ fontWeight: "600", flex: 1 }} accessibilityLiveRegion="polite">
           {count === 0 ? "Tap guests to choose them" : count === 1 ? "1 selected" : `${count} selected`}
         </Text>
         <Button
@@ -1024,6 +1129,18 @@ function SelectionCard({
           variant="ghost"
           onPress={allShownSelected ? onClear : onSelectAll}
         />
+        {count > 0 && !busy ? (
+          // Less-used and destructive actions wait in a menu so "Make a family" doesn't sit next to groups.
+          <HeaderMenu
+            size="small"
+            accessibilityLabel="More for the selected guests"
+            title={count === 1 ? "1 selected" : `${count} selected`}
+            choices={[
+              { label: "Save to a group", icon: "personAdd", onPress: onAddToGroup },
+              ...(inAFamily ? [{ label: "Take out of family", icon: "personRemove" as const, destructive: true, onPress: onTakeOut }] : []),
+            ]}
+          />
+        ) : null}
       </View>
       {count > 0 ? (
         <>
@@ -1044,20 +1161,12 @@ function SelectionCard({
         </>
       ) : null}
       <Button
-        title="Combine into one invitation"
-        icon="people"
+        title="Make a family"
+        icon="home"
         size="small"
         variant="secondary"
         disabled={count < 2 || busy}
         onPress={onCombine}
-      />
-      <Button
-        title="Add to a group"
-        icon="personAdd"
-        size="small"
-        variant="secondary"
-        disabled={count === 0 || busy}
-        onPress={onAddToGroup}
       />
       {onEmail ? (
         <Button
@@ -1072,181 +1181,22 @@ function SelectionCard({
   );
 }
 
-function Stat({ label, value, detail }: { label: string; value: number; detail?: string }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.stat, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <Text variant="caption" tone="tertiary">
-        {label}
-      </Text>
-      <Text variant="title" style={{ fontSize: 22 }}>
-        {value}
-      </Text>
-      {detail ? (
-        <Text variant="caption" tone="tertiary">
-          {detail}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function GuestRow({
-  data,
-  guest,
-  everyoneGives,
-  onEdit,
-  selecting = false,
-  selected = false,
-  onSelect,
-}: {
-  data: EventPageData;
-  guest: EventGuest;
-  everyoneGives: boolean;
-  /** Left out for a co-host who can only view: the row doesn't open. */
-  onEdit?: () => void;
-  selecting?: boolean;
-  selected?: boolean;
-  onSelect?: () => void;
-}) {
-  const theme = useTheme();
-  const guestTags = tagsOf(guest, data.tags ?? []);
-  const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe";
-  // A waitlisted party shows its size too, so the host knows how many spots it needs.
-  const showsParty = coming || guest.rsvp_status === "waitlist";
-  // Like the website, answers show only for guests who are or might be coming.
-  // A family: one invitation naming its people (src/lib/households.ts).
-  const members = storedMembers(guest.members);
-  const family = isHousehold(members);
-  const lines = coming
-    ? answerLines(
-        data.questions,
-        storedAnswers(guest.answers),
-        guest.name,
-        goingMembers(members).map((m) => m.name),
-        Array.isArray(guest.party) ? partyNames(storedParty(guest.party)) : null
-      )
-    : [];
-  const signups = data.signupsByGuest?.[guest.id] ?? [];
-  const opened = seenState(guest);
-  return (
-    <Pressable
-      accessibilityRole={selecting ? "checkbox" : onEdit ? "button" : undefined}
-      accessibilityState={selecting ? { checked: selected } : undefined}
-      accessibilityLabel={selecting ? `Select ${guest.name}` : onEdit ? `Edit ${guest.name}` : undefined}
-      disabled={!selecting && !onEdit}
-      onPress={() => {
-        haptic();
-        if (selecting) onSelect?.();
-        else onEdit?.();
-      }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? theme.surfaceAlt : selected ? theme.tintSoft : "transparent" },
-      ]}
-    >
-      {selecting ? <SelectBox selected={selected} /> : null}
-      <View style={[styles.avatar, { backgroundColor: theme.tintSoft }]}>
-        {family ? (
-          <Icon name="people" size={18} color={theme.tint} />
-        ) : (
-          <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
-            {initials(guest.name)}
-          </Text>
-        )}
-      </View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <Text variant="subhead" style={{ fontWeight: "600" }}>
-            {guest.name}
-          </Text>
-          <Pill
-            tone={STATUS_TONE[guest.rsvp_status]}
-            label={`${RSVP_LABELS[guest.rsvp_status]}${showsParty && guest.party_size > 1 ? ` · ${guest.party_size}` : ""}${
-              data.event.ask_kids && coming && guest.kids_count > 0 ? ` (${guest.kids_count} ${guest.kids_count === 1 ? "kid" : "kids"})` : ""
-            }`}
-          />
-          {opened ? (
-            <Pill
-              label={opened === "bounced" && guest.email_stopped ? STOPPED_LABEL : SEEN_LABELS[opened]}
-              tone={opened === "bounced" ? "danger" : "neutral"}
-            />
-          ) : null}
-          {data.exchange && guest.in_exchange ? (
-            <Pill
-              label={
-                everyoneGives
-                  ? guest.wishlist_url
-                    ? "Wishlist added"
-                    : "No wishlist yet"
-                  : `Gift exchange${guest.wishlist_url || guest.gift_ideas ? " · wishlist added" : ""}`
-              }
-            />
-          ) : null}
-          {guestTags.map((tag) => (
-            <TagChip key={tag.id} name={tag.name} />
-          ))}
-        </View>
-        {family ? (
-          <Text variant="footnote" tone="secondary">
-            {membersLine(members, guest.rsvp_status)}
-          </Text>
-        ) : null}
-        {!family && (guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") && partyLine(storedParty(guest.party)) ? (
-          <Text variant="footnote" tone="secondary">
-            {partyLine(storedParty(guest.party))}
-          </Text>
-        ) : null}
-        {(guest.rsvp_status === "yes" || guest.rsvp_status === "maybe") &&
-        partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1) ? (
-          <Text variant="footnote" tone="tertiary">
-            {partyEmailsLine(storedParty(guest.party), family ? goingMembers(members).length : 1)}
-          </Text>
-        ) : null}
-        <Text variant="footnote" tone="tertiary" numberOfLines={1}>
-          {emailLabel(guest)}
-          {guest.phone ? ` · ${formatPhone(guest.phone)}` : ""}
-          {guestPartyLimitNote(guest.max_party_size) ? ` · ${guestPartyLimitNote(guest.max_party_size)}` : ""}
-          {" · "}
-          {guest.added_by_guest ? "RSVPed from the event link" : sentLine(guest)}
-        </Text>
-        {lines.map((line) => (
-          <Text key={line.label} variant="footnote" tone="secondary">
-            <Text variant="footnote" style={{ fontWeight: "600" }}>
-              {answerLabel(line.label)}
-            </Text>{" "}
-            {line.value}
-          </Text>
-        ))}
-        {signups.length > 0 ? (
-          <Text variant="footnote" tone="secondary">
-            <Text variant="footnote" style={{ fontWeight: "600" }}>
-              Signed up for:
-            </Text>{" "}
-            {signups.join(" · ")}
-          </Text>
-        ) : null}
-        {guest.rsvp_note ? (
-          <Text variant="footnote" tone="secondary" style={{ fontStyle: "italic" }}>
-            “{guest.rsvp_note}”
-          </Text>
-        ) : null}
-      </View>
-    </Pressable>
-  );
+/**
+ * Whether `guest` is the first of their family in the list shown, so the
+ * family's name goes above them. Only for a family of two or more on the event.
+ */
+function startsFamily(guest: EventGuest, index: number, ordered: EventGuest[], all: EventGuest[]): boolean {
+  if (!guest.household_id || familyOf(guest, all).length < 2) return false;
+  return index === 0 || householdKey(ordered[index - 1]) !== householdKey(guest);
 }
 
 const styles = StyleSheet.create({
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  stat: {
-    flexGrow: 1,
-    flexBasis: "45%",
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 2,
-  },
   list: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  row: { flexDirection: "row", gap: spacing.md, padding: spacing.md, alignItems: "flex-start" },
-  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  familyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
 });

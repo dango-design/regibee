@@ -55,9 +55,103 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-10",
+    size: "small",
+    title: "Giving a gift while signed in starts with your name and email filled in",
+    // The phone app already did this.
+    app: false,
+  },
+  {
+    date: "2026-12-09",
+    size: "small",
+    title: "Your guest list shows the message each guest left with their RSVP, or their latest comment",
+  },
+  {
+    date: "2026-12-09",
+    size: "small",
+    title: "Give a family its own name and put its people in order, from any guest's details",
+  },
+  {
+    date: "2026-12-08",
+    size: "big",
+    icon: "event",
+    title: "Everyone in a family is their own guest",
+    body: "Each person has their own row, email, RSVP and answers, and anyone in the family can still RSVP for everyone. People a guest brings join their family, so you can fill in their details later.",
+    // The phone app shows each person, but its family editor comes with its next update.
+    app: false,
+  },
+  {
+    date: "2026-12-08",
+    size: "small",
+    title: "Secret Santa can let people in the same family draw each other, or not",
+  },
+  {
+    date: "2026-12-08",
+    size: "big",
+    icon: "event",
+    title: "A guest list you can scan",
+    body: "The Guests tab is now a table you can sort and search, with families grouped together. It opens on what needs you, and the Emails view shows which email each guest got and whether it arrived.",
+    // The app's guest list is a list, not a table.
+    app: {
+      body: "The guest list now sorts and searches, with families grouped together. It opens on what needs you, and the Emails view shows which email each guest got and whether it arrived.",
+    },
+  },
+  {
+    date: "2026-12-08",
+    size: "small",
+    title: "See the gifts you've given under Saved → Given",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Invitations to co-host an event show on Home, under Needs you",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Change your account's email address on your Account page",
+  },
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "See your guests' answers at a glance",
+    body: "The Guests tab has a Responses section: how many gave each answer, and who. Switch to By guest to see each guest's answers side by side.",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Guests and hosts can react to each other's comments on an invitation with an emoji",
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Click anywhere on an item on someone's list to gift it",
+    app: { title: "Tap anywhere on an item on someone's list to gift it" },
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "An Elfster wishlist kept in sync now adds its new wishes to your list",
+    // The sync runs in the Chrome extension, not on a phone.
+    app: false,
+  },
+  {
+    date: "2026-12-07",
+    size: "small",
+    title: "Pick any mix of Going, Maybe, Can't go and Invited for your event's guest list",
+  },
+  {
     date: "2026-12-07",
     size: "small",
     title: "Invitations show each linked gift list in its own header colors",
+  },
+  {
+    date: "2026-12-07",
+    size: "big",
+    icon: "event",
+    title: "Choose who \"Hosted by\" names",
+    body: "Pick your co-hosts, yourself and anyone helping in person, in any order. Guests can tap a host's name to see their profile, unless you turn that off.",
   },
   {
     date: "2026-12-07",
@@ -90,7 +184,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Keep families together in your groups",
-    body: "Select guests on any guest list and choose Add to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
+    body: "Select guests on any guest list and choose Save to a group, so the same people are quick to invite next time. A group's page can add a family or change one, with each person's own email.",
   },
   {
     date: "2026-12-05",
@@ -134,7 +228,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "An easier invitation designer",
-    body: "Add a photo and pick a look, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
+    body: "Add a photo and pick a design, and you're done. To change more, \"Change anything\" lists each part of the invitation from top to bottom, and the preview outlines the part you're changing.",
   },
   {
     date: "2026-12-05",
@@ -177,10 +271,10 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Invite a family as one",
-    body: "Type \"Maria & Luis Garcia\" or add each person, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+    body: "Type \"Maria & Luis Garcia\" or add each person, children included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     app: {
       title: "Invite a family as one",
-      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, kids included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
+      body: "Type \"Maria & Luis Garcia\" or add each person on the guest's screen, children included. The family gets one link and picks who's coming. To join guests you already added, select them and combine them.",
     },
   },
   {

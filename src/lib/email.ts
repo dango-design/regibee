@@ -1,6 +1,5 @@
 import { guestEmailTags, invitationTags, openPixelUrl, withOpenPixel } from "./email-tracking";
-import { withoutStopped, withoutStoppedCopies } from "./email-bounces-server";
-import type { GuestCopy } from "./family-emails";
+import { withoutStopped } from "./email-bounces-server";
 import { getMailer, sendEmail } from "./mailer";
 import { eventIcs } from "./event-ics";
 import { parseGiftEmails, type GiftEmails } from "./gift-emails";
@@ -472,6 +471,7 @@ export async function notifyItemGiven(opts: {
     const push = sendPush(
       managers.map((m) => m.userId),
       { title: `🎁 ${buyerName} bought “${opts.itemTitle}”`, body: managers[0].registryTitle, path: `/registry/${managers[0].registryId}` },
+      "item_given",
     );
 
     await Promise.all([
@@ -570,6 +570,7 @@ export async function notifyCashFundContribution(opts: {
         body: managers[0].registryTitle,
         path: `/registry/${managers[0].registryId}`,
       },
+      "fund_contribution",
     );
 
     await Promise.all([
@@ -633,6 +634,7 @@ export async function notifyItemCovered(opts: {
         body: managers[0].registryTitle,
         path: `/registry/${managers[0].registryId}`,
       },
+      "item_covered",
     );
 
     await Promise.all([
@@ -793,7 +795,7 @@ export async function notifyFollowRequest(opts: { followerId: string; followeeId
       title: `${followerName} wants to follow you`,
       body: "Approve or decline the request.",
       path: "/account/follows",
-    });
+    }, "follow_request");
 
     if (!followee.email_follow_requests) {
       await push;
@@ -1001,22 +1003,18 @@ async function stillEmailed(event: BounceEvent, email: string): Promise<boolean>
   return (await withoutStopped(event, [email], (e) => e)).length > 0;
 }
 
-/**
- * The addresses one guest's email goes to: their own, then their family's
- * people's (src/lib/family-emails.ts), leaving out any Regibee stopped
- * emailing. None when the guest's own address stopped.
- */
-async function addressesFor(event: BounceEvent, guest: { email: string; copies?: GuestCopy[] }): Promise<string[]> {
-  const [live] = await withoutStoppedCopies(event, [guest], (g) => g.email);
-  return live ? [live.email, ...(live.copies ?? []).map((c) => c.email)] : [];
+/** The guest's address, or none when Regibee stopped emailing it. */
+async function addressesFor(event: BounceEvent, guest: { email: string }): Promise<string[]> {
+  return (await stillEmailed(event, guest.email)) ? [guest.email] : [];
 }
 
 /**
  * Emails invitations (or reminders) to guests, in batches. Returns the tokens
  * of the guests whose emails Resend accepted, so the caller marks only those
- * as invited, and how many emails went, copies included. Replies go to the
- * host's own address. A family's `copies` each get the same invitation, with
- * their own open image and tags (src/lib/family-emails.ts).
+ * (and the family they were for) as invited, and how many emails went.
+ * Replies go to the host's own address. An email for family members with no
+ * address of their own names them in its greeting (reachFamilies in
+ * src/lib/households.ts).
  */
 export async function sendEventInvitations(opts: {
   event: EventDetails;
@@ -1030,9 +1028,8 @@ export async function sendEventInvitations(opts: {
     name: string;
     email: string;
     token: string;
-    copies?: GuestCopy[];
-    /** A family's people, for the greeting (greetingName in src/lib/event-sends.ts). */
-    members?: { name: string; kid?: boolean }[] | null;
+    /** Everyone the email is for, when that's more than the guest, for the greeting (greetingName in src/lib/event-sends.ts). */
+    people?: { name: string; kid?: boolean }[] | null;
   }[];
   reminder?: boolean;
   /** For a reminder: the host's own note, shown first. */
@@ -1058,19 +1055,15 @@ export async function sendEventInvitations(opts: {
   // An address that bounced too often is skipped, and its guest isn't
   // marked as invited or reminded. Callers leave these out first, so their
   // counts are right; this catches anything that slips past.
-  const guests = await withoutStoppedCopies(opts.event, opts.guests, (g) => g.email);
-  // One email per address: the guest's own, then each copy. The image and
-  // the tags name the copy, so each address is tracked on its own.
-  const sends = guests.flatMap((guest) => [
-    { guest, to: guest.email, trackId: guest.id, copyId: undefined as string | undefined },
-    ...(guest.copies ?? []).map((copy) => ({ guest, to: copy.email, trackId: copy.id, copyId: copy.id })),
-  ]);
+  const guests = await withoutStopped(opts.event, opts.guests, (g) => g.email);
+  // One email per guest, tracked on that guest.
+  const sends = guests.map((guest) => ({ guest, to: guest.email }));
 
   for (let start = 0; start < sends.length; start += BATCH_SIZE) {
     const chunk = sends.slice(start, start + BATCH_SIZE);
     try {
       const { error } = await getMailer().sendBatch(
-        chunk.map(({ guest, to, trackId, copyId }) => ({
+        chunk.map(({ guest, to }) => ({
           from: fromHost(opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
@@ -1086,11 +1079,11 @@ export async function sendEventInvitations(opts: {
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
               reminder: opts.reminder,
               note: opts.reminder ? opts.note : null,
-              send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.members) },
+              send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.people) },
             }),
-            openPixelUrl(siteUrl(), trackId, opts.send?.id),
+            openPixelUrl(siteUrl(), guest.id, opts.send?.id),
           ),
-          tags: invitationTags(guest.id, copyId, opts.send?.id),
+          tags: invitationTags(guest.id, opts.send?.id),
         })),
       );
       if (error) {
@@ -1109,9 +1102,9 @@ export async function sendEventInvitations(opts: {
 }
 
 /**
- * Confirms a guest's RSVP, with their link to change it. A family's people
- * with their own address get it too, since the family shares one link and
- * any of them could have answered (src/lib/family-emails.ts).
+ * Confirms a guest's RSVP, with their link to change it. When one person
+ * answered for their family, each of the others with an address gets their
+ * own confirmation too (submitRsvp).
  */
 export async function confirmRsvpToGuest(opts: {
   event: EventDetails;
@@ -1120,7 +1113,7 @@ export async function confirmRsvpToGuest(opts: {
   inExchange?: boolean;
   /** When everyone gives everyone: whether the guest has added a wishlist or gift ideas. */
   hasWishlist?: boolean;
-  guest: { name: string; email: string; token: string; copies?: GuestCopy[] };
+  guest: { name: string; email: string; token: string };
   /** "waitlist" for a yes that didn't fit under the event's limit. */
   status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
@@ -1257,7 +1250,7 @@ async function notifyOneHostOfRsvp(hostId: string, opts: Parameters<typeof notif
 /** Tells a waitlisted guest a spot opened and they're going now. */
 export async function notifyWaitlistAdmitted(opts: {
   event: EventDetails;
-  guest: { name: string; email: string; token: string; copies?: GuestCopy[] };
+  guest: { name: string; email: string; token: string };
   partySize: number;
 } & Limited) {
   try {
@@ -1459,13 +1452,13 @@ export async function notifyJoinDeclined(opts: {
 
 // ── Updates to guests (#100) ─────────────────────────────────
 
-/** One guest's email, and the family's people's addresses that get a copy (src/lib/family-emails.ts). */
-type GuestEmail = { to: string; subject: string; html: string; copies?: GuestCopy[] };
+/** One guest's email. */
+type GuestEmail = { to: string; subject: string; html: string };
 
 /**
- * Sends one email per guest, and one per copy, in batches, from the host's
- * name. Returns how many guests Resend accepted an email for, how many emails
- * that was with copies (for settleEmails), and an error to show when a batch
+ * Sends one email per guest, in batches, from the host's name. Returns how
+ * many guests Resend accepted an email for, how many emails that was (for
+ * settleEmails), and an error to show when a batch
  * failed. Addresses that bounced too often are left out
  * (src/lib/email-bounces.ts).
  */
@@ -1473,11 +1466,8 @@ async function sendGuestEmails(
   allEmails: GuestEmail[],
   opts: { hostName: string; replyTo: string | null; event: BounceEvent },
 ): Promise<{ sent: number; emails: number; error: string | null }> {
-  const live = await withoutStoppedCopies(opts.event, allEmails, (e) => e.to);
-  const sends = live.flatMap((email, index) => [
-    { index, to: email.to, email },
-    ...(email.copies ?? []).map((copy) => ({ index, to: copy.email, email })),
-  ]);
+  const live = await withoutStopped(opts.event, allEmails, (e) => e.to);
+  const sends = live.map((email, index) => ({ index, to: email.to, email }));
   const reached = new Set<number>();
   let emails = 0;
   for (let start = 0; start < sends.length; start += BATCH_SIZE) {
@@ -1514,12 +1504,11 @@ export async function sendGuestMessage(opts: {
   replyTo: string | null;
   subject: string;
   body: string;
-  guests: { name: string; email: string; token: string; copies?: GuestCopy[] }[];
+  guests: { name: string; email: string; token: string }[];
 }): Promise<{ sent: number; emails: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
-      copies: guest.copies,
       subject: opts.subject,
       html: guestMessageHtml({
         guestName: guest.name,
@@ -1552,7 +1541,7 @@ export async function sendEventChangeEmails(opts: {
   parts: ChangedPart[];
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token: string; signedUp: boolean; copies?: GuestCopy[] }[];
+  guests: { name: string; email: string; token: string; signedUp: boolean }[];
 }): Promise<{ sent: number; emails: number; error: string | null }> {
   const what = opts.parts.map((p) => PART_LABELS[p].toLowerCase());
   const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${opts.after.title}`;
@@ -1568,7 +1557,6 @@ export async function sendEventChangeEmails(opts: {
     if (parts.length === 0) continue;
     emails.push({
       to: guest.email,
-      copies: guest.copies,
       subject,
       html: eventChangedHtml({
         guestName: guest.name,
@@ -1597,13 +1585,12 @@ export async function sendEventCancelledEmails(opts: {
   event: EventDetails;
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token?: string; copies?: GuestCopy[] }[];
+  guests: { name: string; email: string; token?: string }[];
   pageStaysUp?: boolean;
 }): Promise<{ sent: number; emails: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
-      copies: guest.copies,
       subject: `Cancelled: ${opts.event.title}`,
       html: eventCancelledHtml({
         guestName: guest.name,
@@ -1624,7 +1611,7 @@ export async function sendDayBeforeReminders(opts: {
   hostName: string;
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
-  guests: { name: string; email: string; token: string; signups: string[]; copies?: GuestCopy[] }[];
+  guests: { name: string; email: string; token: string; signups: string[] }[];
 }): Promise<number> {
   const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
   const { sent } = await sendGuestEmails(
@@ -1632,8 +1619,7 @@ export async function sendDayBeforeReminders(opts: {
       const event = withAddressFor(opts.event, guest.signups.length > 0);
       return {
         to: guest.email,
-        copies: guest.copies,
-        subject: `Tomorrow: ${opts.event.title}`,
+          subject: `Tomorrow: ${opts.event.title}`,
         html: dayBeforeReminderHtml({
           guestName: guest.name,
           hostName: opts.hostName,

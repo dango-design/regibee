@@ -1,16 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  COMMENT_REACTIONS,
+  REACTION_NAMES_SENT,
+  isCommentReaction,
+  reactionLabel,
+  summarizeReactions,
+  toggleReaction,
   buildFeed,
   cleanComment,
   commentAnswer,
   commentsSummary,
   feedRsvpSentences,
   guestListCounts,
+  cleanGuestListGroups,
+  guestListGroups,
   guestListName,
-  guestListShows,
   guestListSummary,
   invitationGuestList,
+  isInvitedGuest,
+  legacyGuestListShows,
   MAX_COMMENT_LENGTH,
   seesGuestNames,
 } from "./event-guest-list.ts";
@@ -22,6 +31,9 @@ const guests = [
   { id: "c", name: "Ana", rsvp_status: "yes", party_size: 1 },
   { id: "d", name: "Sam", rsvp_status: "waitlist", party_size: 2 },
   { id: "e", name: "Kai", rsvp_status: "no", party_size: 0 },
+  { id: "f", name: "Noor", rsvp_status: "pending", party_size: 1, invited_at: "2027-03-01T10:00:00Z" },
+  { id: "g", name: "Ravi", rsvp_status: "pending", party_size: 1, first_opened_at: "2027-03-02T10:00:00Z" },
+  { id: "h", name: "Tess", rsvp_status: "pending", party_size: 1 },
 ];
 
 test("guests on their own link see names, with themselves first", () => {
@@ -45,21 +57,63 @@ test("someone on the plain link sees only how many are going", () => {
   assert.equal(list.goingCount, 4);
 });
 
-test("the host picks which answers the guest list shows", () => {
-  const going = invitationGuestList(guests, { you: null, showNames: true, shows: "going" });
+test("the host picks which groups the guest list shows", () => {
+  const going = invitationGuestList(guests, { you: null, showNames: true, groups: ["yes"] });
   assert.equal(going.maybe, null);
   assert.equal(going.cantGo, undefined);
+  assert.equal(going.invited, undefined);
   assert.equal(guestListCounts(going), "4 going · 2 on the waitlist");
 
-  const all = invitationGuestList(guests, { you: null, showNames: true, shows: "all" });
+  const all = invitationGuestList(guests, { you: null, showNames: true, groups: ["yes", "maybe", "no", "invited"] });
   assert.deepEqual(all.cantGo?.map((g) => g.name), ["Kai"]);
-  assert.equal(guestListCounts(all), "4 going · 1 maybe · 1 can't go · 2 on the waitlist");
+  assert.equal(guestListCounts(all), "4 going · 1 maybe · 1 can't go · 2 invited · 2 on the waitlist");
+
+  const cantGoOnly = invitationGuestList(guests, { you: null, showNames: true, groups: ["no"] });
+  assert.equal(cantGoOnly.maybe, null);
+  assert.deepEqual(cantGoOnly.cantGo?.map((g) => g.name), ["Kai"]);
 });
 
-test("an event saved before the choice shows going and maybe", () => {
-  assert.equal(guestListShows({}), "going_maybe");
-  assert.equal(guestListShows({ guest_list_shows: "nonsense" }), "going_maybe");
-  assert.equal(guestListShows({ guest_list_shows: "all" }), "all");
+test("invited lists guests who have the invitation and haven't replied", () => {
+  const list = invitationGuestList(guests, { you: null, showNames: true });
+  assert.deepEqual(list.invited?.map((g) => g.name), ["Noor", "Ravi"]);
+  assert.equal(list.invitedCount, 2);
+  // The viewer on their own link has it, even before their open is saved.
+  const mine = invitationGuestList(guests, { you: "h", showNames: true });
+  assert.deepEqual(mine.invited?.map((g) => guestListName(g)), ["Tess (you)", "Noor", "Ravi"]);
+  // Someone on the plain link gets the count only.
+  const plain = invitationGuestList(guests, { you: null, showNames: false });
+  assert.equal(plain.invited, null);
+  assert.equal(plain.invitedCount, 2);
+  assert.equal(isInvitedGuest({ rsvp_status: "yes", invited_at: "2027-03-01T10:00:00Z" }), false);
+});
+
+test("a new event shows going, maybe and invited", () => {
+  const list = invitationGuestList(guests, { you: null, showNames: true });
+  assert.ok(list.maybe);
+  assert.equal(list.cantGo, undefined);
+  assert.ok(list.invited);
+});
+
+test("an event saved before the groups keeps its single choice", () => {
+  assert.deepEqual(guestListGroups({}), ["yes", "maybe"]);
+  assert.deepEqual(guestListGroups({ guest_list_shows: "nonsense" }), ["yes", "maybe"]);
+  assert.deepEqual(guestListGroups({ guest_list_shows: "all" }), ["yes", "maybe", "no"]);
+  assert.deepEqual(guestListGroups({ guest_list_shows: "all", guest_list_groups: ["invited", "yes"] }), ["yes", "invited"]);
+  assert.deepEqual(guestListGroups({ guest_list_shows: "going", guest_list_groups: [] }), ["yes"]);
+});
+
+test("groups from a form keep their order and drop what isn't one", () => {
+  assert.deepEqual(cleanGuestListGroups("invited,yes,yes,nope"), ["yes", "invited"]);
+  assert.deepEqual(cleanGuestListGroups(["no", "maybe"]), ["maybe", "no"]);
+  assert.equal(cleanGuestListGroups(""), null);
+  assert.equal(cleanGuestListGroups(null), null);
+});
+
+test("older app builds get the nearest single choice", () => {
+  assert.equal(legacyGuestListShows(["yes", "maybe", "invited"]), "going_maybe");
+  assert.equal(legacyGuestListShows(["yes"]), "going");
+  assert.equal(legacyGuestListShows(["invited"]), "going");
+  assert.equal(legacyGuestListShows(["yes", "no"]), "all");
 });
 
 test("names wait for an answer only when the host asks", () => {
@@ -78,6 +132,11 @@ test("the host's settings say what each choice is", () => {
   assert.equal(guestListSummary({ show_guest_list: false }), "Off");
   assert.equal(guestListSummary({ show_guest_list: true }), "Going and maybe");
   assert.equal(guestListSummary({ show_guest_list: true, guest_list_shows: "going", guest_list_after_rsvp: true }), "Going, after they RSVP");
+  assert.equal(
+    guestListSummary({ show_guest_list: true, guest_list_groups: ["yes", "maybe", "invited"] }),
+    "Going, maybe and invited",
+  );
+  assert.equal(guestListSummary({ show_guest_list: true, guest_list_groups: ["no", "invited"] }), "Can't go and invited");
   assert.equal(commentsSummary({ allow_comments: true, show_guest_list: true }), "On, with RSVPs");
   assert.equal(commentsSummary({ allow_comments: true, show_guest_list: false, feed_times: false }), "On, no times");
 });
@@ -162,4 +221,57 @@ test("Text invitations walks through guests with a number who haven't been invit
     textQueue(list).map((g) => g.id),
     ["a", "e"],
   );
+});
+
+test("only the offered emoji count as reactions", () => {
+  for (const emoji of COMMENT_REACTIONS) assert.equal(isCommentReaction(emoji), true);
+  assert.equal(isCommentReaction("💩"), false);
+  assert.equal(isCommentReaction("❤"), false);
+  assert.equal(isCommentReaction(""), false);
+  assert.equal(isCommentReaction(null), false);
+});
+
+test("reaction rows become one chip per emoji, in the offered order", () => {
+  const chips = summarizeReactions([
+    { emoji: "🎉", name: "Maya", mine: false },
+    { emoji: "❤️", name: "Leo", mine: false },
+    { emoji: "🎉", name: "Jo", mine: true },
+    { emoji: "🎉", name: "Sam", mine: false },
+    { emoji: "🦄", name: "Old", mine: false },
+  ]);
+  assert.deepEqual(chips, [
+    { emoji: "❤️", count: 1, mine: false, names: ["Leo"] },
+    { emoji: "🎉", count: 3, mine: true, names: ["Maya", "Sam"] },
+  ]);
+  const many = summarizeReactions(Array.from({ length: 15 }, (_, i) => ({ emoji: "👍", name: `G${i}`, mine: false })));
+  assert.equal(many[0].count, 15);
+  assert.equal(many[0].names.length, REACTION_NAMES_SENT);
+});
+
+test("a reaction's label names who added it", () => {
+  assert.equal(reactionLabel({ emoji: "❤️", count: 1, mine: true, names: [] }), "You reacted with ❤️");
+  assert.equal(reactionLabel({ emoji: "❤️", count: 2, mine: true, names: ["Maya"] }), "You and Maya reacted with ❤️");
+  assert.equal(reactionLabel({ emoji: "🎉", count: 1, mine: false, names: ["Maya"] }), "Maya reacted with 🎉");
+  assert.equal(
+    reactionLabel({ emoji: "🎉", count: 3, mine: false, names: ["Maya", "Leo", "Sam"] }),
+    "Maya, Leo and 1 other reacted with 🎉",
+  );
+  assert.equal(
+    reactionLabel({ emoji: "👍", count: 14, mine: true, names: ["Maya", "Leo"] }),
+    "You, Maya and 12 others reacted with 👍",
+  );
+  assert.equal(reactionLabel({ emoji: "👍", count: 2, mine: false, names: [] }), "2 people reacted with 👍");
+});
+
+test("toggling a reaction adds or takes away the viewer's own", () => {
+  const start = [{ emoji: "🎉" as const, count: 1, mine: false, names: ["Maya"] }];
+  const added = toggleReaction(start, "❤️");
+  assert.deepEqual(added.map((r) => [r.emoji, r.count, r.mine]), [
+    ["❤️", 1, true],
+    ["🎉", 1, false],
+  ]);
+  const joined = toggleReaction(added, "🎉");
+  assert.deepEqual(joined.find((r) => r.emoji === "🎉"), { emoji: "🎉", count: 2, mine: true, names: ["Maya"] });
+  const removed = toggleReaction(toggleReaction(joined, "🎉"), "❤️");
+  assert.deepEqual(removed, start);
 });

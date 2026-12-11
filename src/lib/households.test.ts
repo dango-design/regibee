@@ -3,25 +3,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanMembers,
-  comingLine,
-  extraSpots,
+  byHousehold,
+  familiesTogether,
+  familyLimit,
+  familyOf,
   greetingName,
-  householdLimit,
-  householdLimitOptions,
+  householdKey,
   householdName,
-  householdParty,
-  initialGoing,
+  defaultHouseholdName,
+  cleanHouseholdName,
+  inFamilyOrder,
+  familyPositions,
+  inFamily,
   isHousehold,
-  membersFromNames,
-  membersLine,
-  membersToStore,
   parseHouseholdName,
   planCombine,
-  type CombinableGuest,
+  reachFamilies,
+  reachGreeting,
+  reachedIds,
+  roomToAdd,
+  sendRsvpLabel,
   storedMembers,
-  withGoing,
-  type HouseholdMember,
+  unnamedGuestName,
 } from "./households.ts";
 
 test("reads several people out of one name", () => {
@@ -41,248 +44,149 @@ test("a single name is not a household", () => {
 });
 
 test("names a household from its people", () => {
-  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Luis Garcia" }]), "Maria & Luis Garcia");
-  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Ana Ruiz" }]), "Maria Garcia & Ana Ruiz");
+  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Luis Garcia" }]), "Maria & Luis");
+  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Ana Ruiz" }]), "Maria & Ana");
   assert.equal(
     householdName([{ name: "Maria Garcia" }, { name: "Luis Garcia" }, { name: "Sofia Garcia" }]),
-    "The Garcia family",
+    "Maria Garcia & family",
   );
-  assert.equal(householdName([{ name: "Maria Garcia" }, { name: "Ana Ruiz" }, { name: "Sam" }]), "Maria Garcia & family");
   assert.equal(householdName([{ name: "Mom" }, { name: "Dad" }]), "Mom & Dad");
   assert.equal(householdName([{ name: "Sam" }]), "Sam");
 });
 
-test("gives new people ids and keeps each saved person's answer", () => {
-  const saved: HouseholdMember[] = [
-    { id: "m1", name: "Maria", going: true },
-    { id: "m2", name: "Luis", going: false },
+test("a family the host named keeps its name", () => {
+  const family = [
+    { name: "Maria Garcia", household_name: "The Garcias" },
+    { name: "Luis Garcia", household_name: "The Garcias" },
   ];
-  const result = cleanMembers(
-    [
-      { id: "m1", name: " Maria G " },
-      { name: "Sofia", kid: true },
-      { name: "  " },
-    ],
-    saved,
-  );
-  assert.deepEqual(result, {
-    members: [
-      { id: "m1", name: "Maria G", going: true },
-      { id: "m3", name: "Sofia", kid: true },
-    ],
-  });
+  assert.equal(householdName(family), "The Garcias");
+  assert.equal(defaultHouseholdName(family), "Maria & Luis");
+  assert.equal(householdName([{ name: "Maria Garcia", household_name: "  " }, { name: "Luis Garcia" }]), "Maria & Luis");
+  assert.equal(cleanHouseholdName("  The   Garcias "), "The Garcias");
+  assert.equal(cleanHouseholdName("   "), null);
+  assert.equal(cleanHouseholdName(null), null);
 });
 
-test("fewer than two people is no household", () => {
-  assert.deepEqual(cleanMembers([{ name: "Maria" }]), { members: [] });
-  assert.deepEqual(cleanMembers(null), { members: [] });
-  assert.ok("error" in cleanMembers("nope"));
-  assert.ok("error" in cleanMembers(Array.from({ length: 13 }, (_, i) => ({ name: `P${i}` }))));
-  assert.equal(isHousehold([{}]), false);
-  assert.equal(isHousehold([{}, {}]), true);
-});
-
-test("skips saved members that don't fit", () => {
-  assert.deepEqual(
-    storedMembers([
-      { id: "m1", name: "Maria", going: true },
-      { id: "m1", name: "Again" },
-      { id: "x", name: "Bad id" },
-      { id: "m2", name: "" },
-      { id: "m3", name: "Sofia", kid: true, going: "yes" },
-    ]),
-    [
-      { id: "m1", name: "Maria", going: true },
-      { id: "m3", name: "Sofia", kid: true },
-    ],
-  );
-  assert.deepEqual(storedMembers(null), []);
-});
-
-test("a household can RSVP for its people, or the host's bigger limit", () => {
-  assert.equal(householdLimit(1, null, 4), 4);
-  assert.equal(householdLimit(8, null, 4), 4);
-  assert.equal(householdLimit(1, 6, 4), 6);
-  assert.equal(householdLimit(1, 2, 4), 4);
-  assert.equal(householdLimit(3, null, 0), 3);
-  assert.equal(householdLimit(3, 5, 0), 5);
-  assert.equal(extraSpots(6, 4), 2);
-  assert.equal(extraSpots(4, 4), 0);
-  assert.equal(extraSpots(4, 0), 0);
-});
-
-test("counts the people going and the kids among them", () => {
-  const members = membersFromNames([{ name: "Maria" }, { name: "Luis" }, { name: "Sofia", kid: true }, { name: "Leo", kid: true }]);
-  const going = withGoing(members, ["m1", "m3", "m4"], "yes");
-  assert.deepEqual(householdParty(going, 0, 0), { partySize: 3, kidsCount: 2 });
-  assert.deepEqual(householdParty(going, 2, 1), { partySize: 5, kidsCount: 3 });
-  assert.deepEqual(householdParty(going, 1, 5), { partySize: 4, kidsCount: 3 });
-  assert.deepEqual(householdParty(withGoing(members, null, "no"), 0, 0), { partySize: 0, kidsCount: 0 });
-});
-
-test("an RSVP form starts with whoever said yes, or everyone", () => {
-  const members = membersFromNames([{ name: "Maria" }, { name: "Luis" }, { name: "Sofia" }]);
-  assert.deepEqual(initialGoing(members), ["m1", "m2", "m3"]);
-  assert.deepEqual(initialGoing(withGoing(members, ["m2"], "yes")), ["m2"]);
-  assert.deepEqual(initialGoing(withGoing(members, null, "no")), ["m1", "m2", "m3"]);
-  assert.deepEqual(withGoing(withGoing(members, ["m2"], "yes"), null, "pending"), members);
-});
-
-test("describes the people for the host", () => {
-  const members = membersFromNames([{ name: "Maria Garcia" }, { name: "Luis Garcia" }, { name: "Sofia", kid: true }]);
-  assert.equal(membersLine(members, "pending"), "Maria, Luis, Sofia (kid)");
-  assert.equal(membersLine(withGoing(members, ["m1", "m3"], "yes"), "yes"), "Maria, Sofia (kid) going · Luis not going");
-  assert.equal(membersLine(withGoing(members, null, "no"), "no"), "Maria, Luis, Sofia (kid)");
-});
-
-const guest = (id: string, name: string, extra: Partial<CombinableGuest> = {}): CombinableGuest => ({
-  id,
-  name,
-  email: null,
-  rsvp_status: "pending",
-  invited_at: null,
-  ...extra,
-});
-
-test("combines guests into one family, keeping the one who replied", () => {
-  const plan = planCombine([
-    guest("a", "Maria Garcia", { email: "maria@example.com" }),
-    guest("b", "Luis Garcia", { rsvp_status: "yes", invited_at: "2026-12-01" }),
-    guest("c", "Sofia Garcia", { invited_at: "2026-12-01" }),
-  ]);
-  assert.deepEqual(plan, {
-    error: null,
-    keepId: "b",
-    removeIds: ["a", "c"],
-    name: "The Garcia family",
-    email: "maria@example.com",
-    members: [
-      { id: "m1", name: "Maria Garcia" },
-      { id: "m2", name: "Luis Garcia" },
-      { id: "m3", name: "Sofia Garcia" },
-    ],
-    sentLinks: 1,
-  });
-});
-
-test("adds guests to a family that already has people", () => {
-  const family = guest("f", "Maria & Luis", {
-    members: [
-      { id: "m1", name: "Maria", going: true },
-      { id: "m2", name: "Luis", going: false },
-    ],
-    rsvp_status: "yes",
-  });
-  const plan = planCombine([guest("k", "Sofia"), family]);
-  assert.equal(plan.error, null);
-  if (plan.error !== null) return;
-  assert.equal(plan.keepId, "f");
-  assert.deepEqual(plan.members, [
-    { id: "m3", name: "Sofia" },
-    { id: "m1", name: "Maria", going: true },
-    { id: "m2", name: "Luis", going: false },
-  ]);
-});
-
-test("won't combine guests in a way that loses an answer", () => {
-  assert.match(String(planCombine([guest("a", "A")]).error), /two or more/);
-  assert.match(
-    String(planCombine([guest("a", "Ana", { rsvp_status: "yes" }), guest("b", "Bo", { rsvp_status: "no" })]).error),
-    /Ana and Bo have each replied/,
-  );
-  assert.match(String(planCombine([guest("a", "Ana", { invited_at: "x" }), guest("b", "Bo", { in_exchange: true })]).error), /Bo out of the gift exchange/);
-  assert.match(String(planCombine([guest("a", "Ana"), guest("b", "Bo", { rsvp_status: "requested" })]).error), /requests/);
-});
-
-test("greets a family by first names", () => {
-  const members = membersFromNames([{ name: "Maria Garcia" }, { name: "Luis Garcia" }, { name: "Sofia" }]);
-  assert.equal(greetingName("The Garcia family", members), "Maria, Luis & Sofia");
-  assert.equal(greetingName("Sam", []), "Sam");
-  assert.equal(greetingName("Big family", membersFromNames("abcde".split("").map((name) => ({ name })))), "everyone");
-});
-
-test("says who's coming from a family", () => {
-  const members = membersFromNames([{ name: "Maria Garcia" }, { name: "Luis" }, { name: "Sofia" }]);
-  assert.equal(comingLine(members, ["m1", "m2", "m3"], 3), "Maria, Luis & Sofia");
-  assert.equal(comingLine(members, ["m1"], 2), "Maria + 1 guest");
-  assert.equal(comingLine(members, ["m3", "m2"], 4), "Luis & Sofia + 2 guests");
-});
-
-test("offers how many others a family can bring", () => {
-  assert.deepEqual(
-    householdLimitOptions(3, null, 20).map((o) => o.label),
-    ["Nobody else", "1 more person", "2 more people", "3 more people", "4 more people", "No limit"],
-  );
-  assert.deepEqual(householdLimitOptions(3, 10, 20).find((o) => o.limit === 10), { limit: 10, label: "7 more people" });
-  assert.equal(householdLimitOptions(18, null, 20).length, 3);
-});
-
-test("keeps each person's own email, unless the host sends a new one", () => {
-  const saved: HouseholdMember[] = [
-    { id: "m1", name: "Maria", email: "maria@example.com" },
-    { id: "m2", name: "Luis", going: true, email: "luis@example.com" },
+test("a family's people go in the host's order, then in list order", () => {
+  const people = [
+    { id: "a", household_id: "h", household_position: null },
+    { id: "b", household_id: "h", household_position: 1 },
+    { id: "c", household_id: "h", household_position: 0 },
+    { id: "d", household_id: "h" },
   ];
-  // An older phone app sends no email: the saved ones stay.
-  assert.deepEqual(cleanMembers([{ id: "m1", name: "Maria" }, { id: "m2", name: "Luis" }], saved), {
-    members: saved,
-  });
-  // A new address, typed with capitals, and an emptied one.
   assert.deepEqual(
-    cleanMembers(
-      [
-        { id: "m1", name: "Maria", email: " Maria.G@Example.com " },
-        { id: "m2", name: "Luis", email: "" },
-        { name: "Sofia", email: null },
-      ],
-      saved,
-    ),
-    {
-      members: [
-        { id: "m1", name: "Maria", email: "maria.g@example.com" },
-        { id: "m2", name: "Luis", going: true },
-        { id: "m3", name: "Sofia" },
-      ],
-    },
+    inFamilyOrder(people).map((p) => p.id),
+    ["c", "b", "a", "d"],
   );
-  // Nobody's email is stored on the guest row, or read back from it.
-  assert.deepEqual(membersToStore(saved), [
-    { id: "m1", name: "Maria" },
-    { id: "m2", name: "Luis", going: true },
-  ]);
-  assert.deepEqual(storedMembers(saved), membersToStore(saved));
+  assert.deepEqual(
+    familyOf(people[0], people).map((p) => p.id),
+    ["c", "b", "a", "d"],
+  );
+  assert.deepEqual(
+    byHousehold([{ id: "x" }, ...people]).map((family) => family.map((p) => p.id)),
+    [["x"], ["c", "b", "a", "d"]],
+  );
 });
 
-test("combining keeps everyone's address", () => {
-  const plan = planCombine([
-    guest("a", "Maria Garcia", { email: "maria@example.com", invited_at: "2026-12-01" }),
-    guest("b", "Luis Garcia", { email: "luis@example.com" }),
-    guest("c", "Sofia Garcia"),
+test("a new order saves a place for each of the family's people", () => {
+  const people = [
+    { id: "a", household_id: "h" },
+    { id: "b", household_id: "h" },
+    { id: "c", household_id: "h" },
+  ];
+  assert.deepEqual(familyPositions(people, ["c", "a", "b"]), [
+    { id: "c", position: 0 },
+    { id: "a", position: 1 },
+    { id: "b", position: 2 },
   ]);
-  assert.equal(plan.error, null);
-  if (plan.error !== null) return;
-  assert.equal(plan.email, "maria@example.com");
-  assert.deepEqual(plan.members, [
-    { id: "m1", name: "Maria Garcia" },
-    { id: "m2", name: "Luis Garcia", email: "luis@example.com" },
-    { id: "m3", name: "Sofia Garcia" },
+  // Someone left out goes last, and an id from outside the family is dropped.
+  assert.deepEqual(familyPositions(people, ["b", "z", "b"]), [
+    { id: "b", position: 0 },
+    { id: "a", position: 1 },
+    { id: "c", position: 2 },
   ]);
+});
 
-  // A family that isn't kept hands its address to its first person without one.
-  const family = guest("f", "Ana & Tom Lee", {
-    email: "lees@example.com",
-    members: [
-      { id: "m1", name: "Ana Lee" },
-      { id: "m2", name: "Tom Lee" },
-    ],
-    memberEmails: { m1: "ana@example.com" },
-  });
-  const merged = planCombine([guest("k", "Sam Lee", { email: "sam@example.com", rsvp_status: "yes" }), family]);
-  assert.equal(merged.error, null);
-  if (merged.error !== null) return;
-  assert.equal(merged.email, "sam@example.com");
-  assert.deepEqual(merged.members, [
-    { id: "m1", name: "Sam Lee" },
-    { id: "m2", name: "Ana Lee", email: "ana@example.com" },
-    { id: "m3", name: "Tom Lee", email: "lees@example.com" },
-  ]);
+test("a person added without a name is left out of the family's name", () => {
+  assert.equal(householdName([{ name: "Mimi Ho" }, { name: "Mimi's guest", unnamed: true }]), "Mimi Ho");
+  assert.equal(unnamedGuestName("Mimi Ho"), "Mimi's guest");
+  assert.equal(unnamedGuestName("Chris Nguyen"), "Chris' guest");
+});
+
+const rows = [
+  { id: "a", household_id: null },
+  { id: "b", household_id: "c" },
+  { id: "d", household_id: null },
+  { id: "c", household_id: "c" },
+];
+
+test("a family is the guests who share a household id", () => {
+  assert.equal(householdKey(rows[0]), "a");
+  assert.equal(householdKey(rows[1]), "c");
+  assert.deepEqual(familyOf(rows[1], rows).map((r) => r.id), ["b", "c"]);
+  assert.deepEqual(familyOf(rows[0], rows).map((r) => r.id), ["a"]);
+  assert.equal(inFamily(rows[3], rows), true);
+  assert.equal(inFamily(rows[2], rows), false);
+  assert.deepEqual(byHousehold(rows).map((f) => f.map((r) => r.id)), [["a"], ["b", "c"], ["d"]]);
+  assert.deepEqual(familiesTogether(rows).map((r) => r.id), ["a", "b", "c", "d"]);
+});
+
+test("a family can be its people, or the host's bigger limit; someone alone the event's", () => {
+  assert.equal(familyLimit(1, null, 3), 3);
+  assert.equal(familyLimit(1, 5, 3), 5);
+  assert.equal(familyLimit(1, 2, 3), 3);
+  assert.equal(familyLimit(4, null, 1), 4);
+  assert.equal(familyLimit(4, 2, 1), 2);
+  assert.equal(familyLimit(99, null, 1), 20);
+  assert.equal(roomToAdd(4, 1), 3);
+  assert.equal(roomToAdd(2, 3), 0);
+});
+
+test("combining puts guests in one family, bringing the families they're in", () => {
+  const all = [
+    { id: "a", name: "A", rsvp_status: "yes", household_id: null },
+    { id: "b", name: "B", rsvp_status: "pending", household_id: "f" },
+    { id: "c", name: "C", rsvp_status: "no", household_id: "f" },
+    { id: "d", name: "D", rsvp_status: "requested", household_id: null },
+  ];
+  assert.deepEqual(planCombine([all[0], all[1]], all), { error: null, householdId: "f", ids: ["a", "b", "c"] });
+  assert.deepEqual(planCombine([all[0]], all), { error: "Pick two or more guests to combine." });
+  assert.match(String((planCombine([all[0], all[3]], all) as { error: string }).error), /requests to join/);
+  assert.match(String((planCombine([all[1], all[2]], all) as { error: string }).error), /already one family/);
+});
+
+test("greets a family by first names, without people added unnamed", () => {
+  assert.equal(greetingName([{ name: "Maria Garcia" }]), "Maria Garcia");
+  assert.equal(greetingName([{ name: "Maria Garcia" }, { name: "Luis Garcia" }, { name: "Sofia Garcia" }]), "Maria, Luis & Sofia");
+  assert.equal(greetingName([{ name: "Maria Garcia" }, { name: "Maria's guest", unnamed: true }]), "Maria Garcia");
+  assert.equal(greetingName([1, 2, 3, 4, 5].map((n) => ({ name: `P${n}` }))), "everyone");
+});
+
+test("still reads the old members list, for the split", () => {
+  const members = storedMembers([{ id: "m1", name: " Maria ", going: true }, { id: "x", name: "Bad" }, { id: "m2", name: "Luis", kid: true }]);
+  assert.deepEqual(members, [{ id: "m1", name: "Maria", going: true }, { id: "m2", name: "Luis", kid: true }]);
+  assert.equal(isHousehold(members), true);
+});
+
+test("a kid with no address is reached through their family's addresses", () => {
+  const all = [
+    { id: "maria", name: "Maria Garcia", household_id: "f", email: "m@x.com" },
+    { id: "luis", name: "Luis Garcia", household_id: "f", email: "l@x.com" },
+    { id: "sofia", name: "Sofia Garcia", household_id: "f", email: null },
+    { id: "ana", name: "Ana", household_id: null, email: null },
+  ];
+  const can = (g: { email: string | null }) => Boolean(g.email);
+  const { reached, unreached } = reachFamilies([all[2], all[0], all[3]], all, can);
+  assert.deepEqual(unreached.map((g) => g.id), ["ana"]);
+  assert.deepEqual(reached.map((r) => [r.to.id, r.covers.map((c) => c.id)]), [["maria", ["sofia", "maria"]], ["luis", ["sofia"]]]);
+  assert.equal(reachGreeting(reached[0]), "Maria & Sofia");
+  assert.equal(reachGreeting(reached[1]), "Luis & Sofia");
+  assert.deepEqual(reachedIds(reached).sort(), ["maria", "sofia"]);
+});
+
+test("the send button names how many people the RSVP is for", () => {
+  assert.equal(sendRsvpLabel(1), "Send RSVP");
+  assert.equal(sendRsvpLabel(0), "Send RSVP");
+  assert.equal(sendRsvpLabel(2), "Send RSVPs for 2 people");
+  assert.equal(sendRsvpLabel(4), "Send RSVPs for 4 people");
 });

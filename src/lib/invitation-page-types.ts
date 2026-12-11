@@ -10,11 +10,10 @@ import type { InvitationUpdate } from "./event-updates";
 import type { AddressAudience } from "./exchange-addresses";
 import type { InvitationComments, InvitationGuestList } from "./event-guest-list";
 import type { RsvpClosedReason } from "./event-rsvp-rules";
-import type { PartyPerson } from "./rsvp-party";
 import type { EventGroupGift } from "./group-gifts";
 import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
-import type { HouseholdMember } from "./households";
+import type { HostedByPerson } from "./shown-hosts";
 import type { ListLook } from "./list-look";
 
 /**
@@ -49,7 +48,14 @@ export type InvitationEvent = Pick<
       | "location_place_id"
       | "design"
     >
-  >;
+  > & {
+    /**
+     * The "Hosted by" line, each person with a link to their profile or none
+     * (src/lib/shown-hosts.ts). Missing when nobody on it links, and from
+     * older servers: then hosted_by is the line.
+     */
+    hosted_by_people?: HostedByPerson[] | null;
+  };
 
 /** A registry linked to the event, as the invitation shows it. */
 export interface InvitationRegistry extends LinkedRegistry {
@@ -86,7 +92,14 @@ export interface InvitationSignup {
 
 /** The guest on a personal RSVP link, as the RSVP form shows them. */
 export interface RsvpGuest {
+  /** Their guest id, which their family's RSVP names them by. Missing from older servers. */
+  id?: string;
   name: string;
+  /**
+   * Added by another guest without a name, so `name` reads "Maria's guest"
+   * (src/lib/households.ts). Missing from older servers.
+   */
+  unnamed?: boolean;
   /**
    * The email the host has for them, shown locked on their own link. Anyone
    * holding the link sees it. Missing from older servers.
@@ -103,31 +116,62 @@ export interface RsvpGuest {
   status: RsvpStatus;
   /** On a request: the answer it asked with. */
   requestedStatus?: "yes" | "maybe";
-  partySize: number;
   note: string | null;
-  kidsCount?: number;
+  /** Their own answer about the gift exchange, with their wishlist and address. */
   inExchange?: boolean;
   wishlistUrl?: string | null;
   giftIdeas?: string | null;
   shippingAddress?: string | null;
   /** Their answers to the host's questions. */
   answers?: RsvpAnswers;
+  /** The guest is a child. */
+  kid?: boolean;
   /**
-   * The people they bring, by name (src/lib/rsvp-party.ts), each with the
-   * email address the guest gave them. Missing for an RSVP from before names
-   * were saved.
+   * Everyone else in the guest's family, who the guest can answer for
+   * (src/lib/family-rsvp.ts), in the family's order. Empty for a guest on
+   * their own. Missing from older servers.
    */
-  party?: PartyPerson[];
+  family?: RsvpPerson[];
   /**
-   * The guest has an email address of their own, so the people they bring
-   * can have one too. Missing from an older server.
+   * Older app builds: how many people the RSVP counts, the family's people
+   * coming included, and the kids among them.
    */
+  partySize: number;
+  kidsCount?: number;
+  /**
+   * Older app builds: the family's people, for picking who's coming. Each
+   * id is a guest's id now. Only for a family.
+   */
+  members?: { id: string; name: string; kid?: boolean; going?: boolean }[];
+  /** Older app builds: the people brought, now guests in the family. Always empty. */
+  party?: { name: string; kid?: boolean; email?: string }[];
+  /** Older app builds: the guest has an email address of their own. */
   hasEmail?: boolean;
+}
+
+/** Someone in the guest's family, on their RSVP form. */
+export interface RsvpPerson {
+  /** Their guest id. */
+  id: string;
+  name: string;
+  /** Added without a name: their name is "Maria's guest". */
+  unnamed?: boolean;
+  kid?: boolean;
+  /** Their own answer: pending before anyone answered for them. */
+  status: RsvpStatus;
+  /** Their own answers to the questions asked for each person. */
+  answers?: RsvpAnswers;
   /**
-   * A family's people, for picking who's coming (src/lib/households.ts).
-   * Only on a family's own link.
+   * The family added them on the RSVP form, so it can rename them, change
+   * their email or take them off. The host's people stay as the host has them.
    */
-  members?: HouseholdMember[];
+  addedByFamily?: boolean;
+  /** For someone the family added: the email the family gave them. Nobody else's address goes to the page. */
+  email?: string | null;
+  inExchange?: boolean;
+  wishlistUrl?: string | null;
+  giftIdeas?: string | null;
+  shippingAddress?: string | null;
 }
 
 /** What the wishlist step after an RSVP needs, on an everyone-gives-everyone event. */
@@ -165,8 +209,13 @@ export interface InvitationRsvp {
    * (`publicMessage` on submitRsvp). Missing from older servers.
    */
   publicMessage?: boolean;
+  /**
+   * How many people the guest's family can grow to on the form (familyLimit
+   * in src/lib/households.ts), them and their family included. Older app
+   * builds read it as how many one RSVP can count.
+   */
   maxPartySize: number;
-  /** Ask how many of the party are kids. */
+  /** Ask whether each person is a kid. */
   askKids: boolean;
   /**
    * The event's gift exchange, when it has one. `addresses` says who sees the
@@ -203,7 +252,7 @@ export interface InvitationPageData {
   event: InvitationEvent;
   /** The registries the event links, in order. */
   registries: InvitationRegistry[];
-  exchange: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
+  exchange: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience" | "family_can_draw"> | null;
   /**
    * Everyone gives everyone: each guest's wishlist, for the event's guests
    * and hosts only. Null for anyone else, who sees only the host's lists.

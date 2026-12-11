@@ -12,9 +12,8 @@ import {
   listGroupsForOwner,
   listRegistryGroupIds,
 } from "@/lib/groups-server";
-import { getGroupEmailRows, replaceGroupMemberEmails } from "@/lib/family-emails-server";
-import { memberEmailProblem, withoutFamilyEmail } from "@/lib/family-emails";
-import { cleanMembers, isHousehold, membersToStore, storedMembers } from "@/lib/households";
+import { MAX_FAMILY, householdKey, planCombine, type MemberInput } from "@/lib/households";
+import { isEmail } from "@/lib/events";
 import { readGroupName, type GroupSummary, type Person } from "@/lib/groups";
 
 // Changes to groups (see src/lib/groups.ts). Only a group's owner can change
@@ -36,28 +35,45 @@ function revalidateGroup(groupId: string) {
   revalidatePath(`/dashboard/groups/${groupId}`);
 }
 
+/** Someone the browser sent: one person, or a family as `members`. */
+type TypedPerson = Person & { members?: MemberInput[] };
+
 /**
  * What the browser sent, without an account link: only the server sets
- * those. A family keeps its people, each with their own address if they have
- * one (src/lib/households.ts, src/lib/family-emails.ts).
+ * those. A family sent as one entry with its people in `members` becomes a
+ * person each, who share a family (src/lib/households.ts). The family's
+ * address goes to its first grown-up without one of their own.
  */
-function typedPeople(people: Person[]): { people: Person[] } | { error: string } {
+function typedPeople(people: TypedPerson[]): { people: Person[] } | { error: string } {
   const out: Person[] = [];
-  for (const person of Array.isArray(people) ? people : []) {
+  for (const [index, person] of (Array.isArray(people) ? people : []).entries()) {
     const name = typeof person?.name === "string" ? person.name : "";
     const email = typeof person?.email === "string" && person.email.trim() ? person.email.trim().toLowerCase() : null;
-    const cleaned = cleanMembers(Array.isArray(person?.members) ? person.members : null);
-    if ("error" in cleaned) return { error: cleaned.error };
-    const members = withoutFamilyEmail(cleaned.members, email);
-    const problem = memberEmailProblem(members, email, new Set(), "in this group");
-    if (problem) return { error: problem };
-    out.push({ name, email, ...(isHousehold(members) ? { members } : {}) });
+    const members = (Array.isArray(person?.members) ? person.members : [])
+      .map((m) => ({
+        name: typeof m?.name === "string" ? m.name.trim().slice(0, 100) : "",
+        email: typeof m?.email === "string" && m.email.trim() ? m.email.trim().toLowerCase() : null,
+        kid: m?.kid === true,
+      }))
+      .filter((m) => m.name);
+    if (members.length >= 2) {
+      if (members.length > MAX_FAMILY) return { error: `A family can have up to ${MAX_FAMILY} people.` };
+      let familyEmail = email && !members.some((m) => m.email === email) ? email : null;
+      for (const m of members) {
+        if (m.email && !isEmail(m.email)) return { error: `${m.name}'s email doesn't look right.` };
+        const own = m.email ?? (!m.kid && familyEmail ? familyEmail : null);
+        if (own === familyEmail) familyEmail = null;
+        out.push({ name: m.name, email: own, household: `new:${index}`, is_kid: m.kid });
+      }
+      continue;
+    }
+    out.push({ name, email });
   }
   return { people: out };
 }
 
 /** "New group": makes a group with these people in it. Returns the new group's id. */
-export async function createGroup(name: string, people: Person[] = []): Promise<Result<{ id: string }>> {
+export async function createGroup(name: string, people: TypedPerson[] = []): Promise<Result<{ id: string }>> {
   const { user, error: authError } = await requireAccount();
   if (authError || !user) return { error: authError ?? "You need an account to do this." };
   const typed = typedPeople(people);
@@ -94,12 +110,12 @@ export async function deleteGroup(groupId: string): Promise<Result> {
 }
 
 /**
- * Adds people to a group, skipping anyone already in it. A person with two
+ * Adds people to a group, skipping anyone already in it. An entry with two
  * or more people in `members` is a family, kept together.
  */
 export async function addGroupMembers(
   groupId: string,
-  people: Person[],
+  people: TypedPerson[],
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
   const access = await requireGroupOwner(groupId);
   if (access.error !== null) return { error: access.error };
@@ -112,20 +128,20 @@ export async function addGroupMembers(
 }
 
 /**
- * Changes one person in a group: their name, email, and for a family its
- * people and each one's own address. Leave `email` out to keep it, as the
- * page does for an email the owner isn't shown (src/lib/guest-emails.ts).
- * Leave `members` out to keep the family as it is; an empty list makes them
- * one person again.
+ * Changes one person in a group: their name, email and whether they're a
+ * kid. Leave `email` out to keep it, as the page does for an email the owner
+ * isn't shown (src/lib/guest-emails.ts). Older app builds also send a
+ * family's people as `members`, from when a family was one entry; each
+ * person is their own entry now, so it's ignored.
  */
 export async function updateGroupMember(
   groupId: string,
   memberId: string,
-  input: { name: string; email?: string | null; members?: unknown },
+  input: { name: string; email?: string | null; kid?: boolean; members?: unknown },
 ): Promise<Result> {
   const access = await requireGroupOwner(groupId);
   if (access.error !== null) return { error: access.error };
-  const [members, familyRows] = await Promise.all([getGroupMembers(groupId), getGroupEmailRows(groupId)]);
+  const members = await getGroupMembers(groupId);
   const member = members.find((m) => m.id === memberId);
   if (!member) return { error: "That person isn't in this group anymore." };
 
@@ -138,27 +154,8 @@ export async function updateGroupMember(
       : null;
   const problem = checkPeople([{ name, email }]);
   if (problem) return { error: problem };
-
-  // Every other address in the group: other people's and their families'.
-  const others = new Set<string>([
-    ...members.filter((m) => m.id !== memberId && m.email).map((m) => m.email!.trim().toLowerCase()),
-    ...familyRows.filter((row) => row.group_member_id !== memberId).map((row) => row.email),
-  ]);
+  const others = new Set(members.filter((m) => m.id !== memberId && m.email).map((m) => m.email!.trim().toLowerCase()));
   if (email && others.has(email)) return { error: "That email is already in this group." };
-
-  const saved = storedMembers(member.members);
-  let people = saved.map(({ going: _going, ...m }) => {
-    const row = familyRows.find((r) => r.group_member_id === memberId && r.member_id === m.id);
-    return row ? { ...m, email: row.email } : m;
-  });
-  if (input?.members !== undefined) {
-    const cleaned = cleanMembers(Array.isArray(input.members) ? input.members : null, saved);
-    if ("error" in cleaned) return { error: cleaned.error };
-    people = cleaned.members.map(({ going: _going, ...m }) => m);
-  }
-  people = withoutFamilyEmail(people, email);
-  const emailProblem = memberEmailProblem(people, email, others, "in this group");
-  if (emailProblem) return { error: emailProblem };
 
   const { error } = await supabaseAdmin
     .from("group_members")
@@ -167,17 +164,88 @@ export async function updateGroupMember(
       email,
       // The account link came with the old address, so a new one drops it.
       ...(keepEmail || email === member.email ? {} : { profile_id: null }),
-      members: isHousehold(people) ? membersToStore(people) : null,
+      ...(typeof input?.kid === "boolean" ? { is_kid: input.kid } : {}),
     })
     .eq("id", memberId)
     .eq("group_id", groupId);
   if (error) {
     return { error: error.code === "23505" ? "That email is already in this group." : "That wasn't saved. Try again." };
   }
-  const emails = await replaceGroupMemberEmails(groupId, memberId, email, isHousehold(people) ? people : []);
-  if (emails.error) return { error: emails.error };
   revalidateGroup(groupId);
   revalidatePath("/dashboard/following");
+  return { error: null };
+}
+
+/** Adds people to someone's family in a group. Someone on their own becomes a family. */
+export async function addToGroupFamily(
+  groupId: string,
+  memberId: string,
+  people: MemberInput[],
+): Promise<Result<{ added: number }>> {
+  const access = await requireGroupOwner(groupId);
+  if (access.error !== null) return { error: access.error };
+  const members = await getGroupMembers(groupId);
+  const member = members.find((m) => m.id === memberId);
+  if (!member) return { error: "That person isn't in this group anymore." };
+  const householdId = member.household_id ?? member.id;
+  const typed = (Array.isArray(people) ? people : [])
+    .map((p) => ({
+      name: typeof p?.name === "string" ? p.name.trim().slice(0, 100) : "",
+      email: typeof p?.email === "string" && p.email.trim() ? p.email.trim().toLowerCase() : null,
+      kid: p?.kid === true,
+    }))
+    .filter((p) => p.name);
+  if (typed.length === 0) return { error: "Add a name for each person." };
+  const problem = checkPeople(typed);
+  if (problem) return { error: problem };
+  const family = members.filter((m) => householdKey(m) === householdId || m.id === memberId);
+  if (family.length + typed.length > MAX_FAMILY) return { error: `A family can have up to ${MAX_FAMILY} people.` };
+  const taken = new Set(members.map((m) => m.email?.toLowerCase()).filter(Boolean));
+  for (const p of typed) {
+    if (p.email && taken.has(p.email)) return { error: `${p.email} is already in this group.` };
+    if (p.email) taken.add(p.email);
+  }
+  if (!member.household_id) await supabaseAdmin.from("group_members").update({ household_id: householdId }).eq("id", memberId);
+  const { error } = await supabaseAdmin.from("group_members").insert(
+    typed.map((p) => ({ group_id: groupId, name: p.name, email: p.email, is_kid: p.kid, household_id: householdId })),
+  );
+  if (error) return { error: "They weren't added. Try again." };
+  revalidateGroup(groupId);
+  return { error: null, added: typed.length };
+}
+
+/** Puts people in a group in one family. Someone already in a family brings it along. */
+export async function combineGroupMembers(groupId: string, memberIds: string[]): Promise<Result> {
+  const access = await requireGroupOwner(groupId);
+  if (access.error !== null) return { error: access.error };
+  const members = await getGroupMembers(groupId);
+  const picked = members.filter((m) => Array.isArray(memberIds) && memberIds.includes(m.id));
+  const plan = planCombine(
+    picked.map((m) => ({ ...m, rsvp_status: "pending" })),
+    members.map((m) => ({ ...m, rsvp_status: "pending" })),
+  );
+  if (plan.error !== null) return { error: plan.error };
+  const { error } = await supabaseAdmin
+    .from("group_members")
+    .update({ household_id: plan.householdId })
+    .eq("group_id", groupId)
+    .in("id", plan.ids);
+  if (error) return { error: "That wasn't saved. Try again." };
+  revalidateGroup(groupId);
+  return { error: null };
+}
+
+/** Takes someone out of their family in a group. A family left with one person is someone on their own again. */
+export async function leaveGroupFamily(groupId: string, memberId: string): Promise<Result> {
+  const access = await requireGroupOwner(groupId);
+  if (access.error !== null) return { error: access.error };
+  const members = await getGroupMembers(groupId);
+  const member = members.find((m) => m.id === memberId);
+  if (!member?.household_id) return { error: null };
+  await supabaseAdmin.from("group_members").update({ household_id: null }).eq("id", memberId);
+  const rest = members.filter((m) => m.id !== memberId && m.household_id === member.household_id);
+  if (rest.length === 1) await supabaseAdmin.from("group_members").update({ household_id: null }).eq("id", rest[0].id);
+  revalidateGroup(groupId);
   return { error: null };
 }
 

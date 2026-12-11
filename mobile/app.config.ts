@@ -1,6 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
 import { readBuildInfo } from "./scripts/build-info";
+import { googleServicesFile } from "./scripts/google-services";
 import productReader from "./src/generated/product-reader.json";
 
 // The Expo project that runs EAS builds and over-the-air updates.
@@ -45,9 +46,14 @@ const config: ExpoConfig = {
     bundleIdentifier: "com.regibee.app",
     supportsTablet: true,
     config: { usesNonExemptEncryption: false },
+    // Sign in with Apple (src/lib/social-sign-in.ts). EAS turns the capability
+    // on for the bundle id when it builds.
+    usesAppleSignIn: true,
   },
   android: {
     package: "com.regibee.app",
+    // Firebase's config for push notifications (scripts/google-services.js).
+    googleServicesFile: googleServicesFile(),
     adaptiveIcon: {
       backgroundColor: "#FAC515",
       foregroundImage: "./assets/images/android-icon-foreground.png",
@@ -86,6 +92,8 @@ const config: ExpoConfig = {
       },
     ],
     "expo-sqlite",
+    // Sign in with Apple's entitlement.
+    "expo-apple-authentication",
     // Added with posthog-react-native (analytics), which reads the phone's language.
     "expo-localization",
     [

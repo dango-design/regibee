@@ -312,7 +312,20 @@ function DrawPanel({
                 key={g.id}
                 label={g.name}
                 removeLabel={`Take ${g.name} out of the exchange`}
-                onRemove={drawn ? undefined : () => act("participant", "events.setExchangeParticipant", eventId, g.id, false)}
+                onRemove={
+                  drawn
+                    ? undefined
+                    : () =>
+                        // Asks first. The X only shows before names are drawn.
+                        Alert.alert(`Take ${g.name} out of the gift exchange?`, "You can add them back before names are drawn.", [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Take out",
+                            style: "destructive",
+                            onPress: () => act("participant", "events.setExchangeParticipant", eventId, g.id, false),
+                          },
+                        ])
+                }
               />
             ))}
           </View>
@@ -348,7 +361,19 @@ function DrawPanel({
                     key={`${x.guest_a}-${x.guest_b}`}
                     label={`${a} & ${b}`}
                     removeLabel={`Let ${a} and ${b} draw each other`}
-                    onRemove={drawn ? undefined : () => act("exclusion", "events.removeExchangeExclusion", eventId, x.guest_a, x.guest_b)}
+                    onRemove={
+                      drawn
+                        ? undefined
+                        : () =>
+                            Alert.alert("Remove this pair?", `${a} and ${b} could draw each other.`, [
+                              { text: "Cancel", style: "cancel" },
+                              {
+                                text: "Remove pair",
+                                style: "destructive",
+                                onPress: () => act("exclusion", "events.removeExchangeExclusion", eventId, x.guest_a, x.guest_b),
+                              },
+                            ])
+                    }
                   />
                 );
               })}

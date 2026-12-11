@@ -7,7 +7,7 @@ import { EventComments } from "@/components/event-comments";
 import { invitationReplyCta, type GiftExchange } from "@/lib/events";
 import { dateIn } from "@/lib/event-updates";
 import type { RsvpQuestion } from "@/lib/rsvp-questions";
-import type { GuestListShows } from "@/lib/event-guest-list";
+import type { GuestListGroup } from "@/lib/event-guest-list";
 import { sampleComments, sampleGuestList } from "@/lib/invitation-samples";
 import { cx } from "@/lib/utils/cx";
 import type { InvitationPart } from "@/components/invitation-designer";
@@ -31,8 +31,8 @@ export interface InvitationPreviewProps {
   rsvp: PreviewRsvp;
   showGuestList: boolean;
   allowComments: boolean;
-  /** Which answers the guest list shows. Going and maybe when left out. */
-  guestListShows?: GuestListShows;
+  /** Which groups the guest list shows. A new event's when left out. */
+  guestListGroups?: GuestListGroup[];
   /** The comments show who answered. */
   feedRsvps?: boolean;
   /** The comments show when each was posted. */
@@ -111,7 +111,7 @@ export function InvitationPreview({
   rsvp,
   showGuestList,
   allowComments,
-  guestListShows = "going_maybe",
+  guestListGroups,
   feedRsvps = true,
   feedTimes = true,
   device,
@@ -154,7 +154,7 @@ export function InvitationPreview({
             exchange={exchange}
             replyCta={invitationReplyCta(reply)}
             today={today}
-            guestList={showGuestList ? sampleGuestList(guestListShows) : null}
+            guestList={showGuestList ? sampleGuestList(guestListGroups) : null}
             comments={
               allowComments ? (
                 <EventComments
@@ -164,12 +164,13 @@ export function InvitationPreview({
                   wall={sampleComments({
                     today: today ?? "2027-01-01",
                     showGuestList,
-                    shows: guestListShows,
+                    groups: guestListGroups,
                     feedRsvps,
                     feedTimes,
                   })}
                   postAction={notSaved}
                   deleteAction={notSaved}
+                  reactAction={notSaved}
                 />
               ) : null
             }

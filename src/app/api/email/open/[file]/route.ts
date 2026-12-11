@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 // The 1x1 image at the end of a guest's invitation and reminder emails
 // (src/lib/email-tracking.ts). Loading it records the first time the guest's
-// email app opened one. A copy to a family person's own address names the
-// copy's id instead (src/lib/family-emails.ts). It always answers with the image, so an unknown id
+// email app opened one. An older copy to a family person's own address names
+// the copy's id, which that person's guest row now has. It always answers with the image, so an unknown id
 // looks the same as a known one. The address ends in .gif, so the middleware
 // skips it and no session is read.
 const PIXEL_GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");

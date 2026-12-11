@@ -1213,6 +1213,28 @@ export const ExchangeWishlistAdded: Story = {
   },
 };
 
+// Supabase sends this to the new address when someone changes their account's email.
+export const AuthChangeEmail: Story = {
+  args: {
+    subject: AUTH_EMAILS.email_change.subject,
+    to: "max.new@example.com",
+    html: AUTH_EMAILS.email_change.html(sampleAuthLink.replace("type=signup", "type=email_change"), {
+      from: "max@example.com",
+      to: "max.new@example.com",
+    }),
+  },
+};
+
+// And this to the old address once the new one is confirmed.
+export const AuthEmailChanged: Story = {
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: {
+    subject: AUTH_NOTIFICATIONS.email_changed.subject,
+    to: "max@example.com",
+    html: AUTH_NOTIFICATIONS.email_changed.html({ from: "max@example.com", to: "max.new@example.com" }),
+  },
+};
+
 // Supabase sends this after a password changes.
 export const AuthPasswordChanged: Story = {
   parameters: { storyScreenshot: { skip: true } },

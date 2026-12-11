@@ -8,9 +8,10 @@
 
 import {
   buildFeed,
+  DEFAULT_GUEST_LIST_GROUPS,
   invitationGuestList,
   shownAnswers,
-  type GuestListShows,
+  type GuestListGroup,
   type InvitationComments,
   type InvitationGuestList,
 } from "./event-guest-list";
@@ -21,11 +22,13 @@ const SAMPLE_GUESTS = [
   { id: "priya", name: "Priya", rsvp_status: "yes", party_size: 1 },
   { id: "alex", name: "Alex", rsvp_status: "maybe", party_size: 1 },
   { id: "chris", name: "Chris", rsvp_status: "no", party_size: 0 },
+  { id: "sam", name: "Sam", rsvp_status: "pending", party_size: 1, invited_at: "2027-01-01T00:00:00Z" },
+  { id: "dana", name: "Dana", rsvp_status: "pending", party_size: 1, invited_at: "2027-01-01T00:00:00Z" },
 ];
 
-/** Who's coming, with sample names, as the host's choice shows it. */
-export function sampleGuestList(shows: GuestListShows = "going_maybe"): InvitationGuestList {
-  return invitationGuestList(SAMPLE_GUESTS, { you: null, showNames: true, shows });
+/** Who's coming, with sample names, as the host's groups show it. */
+export function sampleGuestList(groups?: GuestListGroup[]): InvitationGuestList {
+  return invitationGuestList(SAMPLE_GUESTS, { you: null, showNames: true, groups });
 }
 
 /** Two sample comments, with sample answers between them when the host shows them. */
@@ -33,12 +36,12 @@ export function sampleComments(opts: {
   /** Today's date (YYYY-MM-DD), for the sample times. */
   today: string;
   showGuestList: boolean;
-  shows?: GuestListShows;
+  groups?: GuestListGroup[];
   feedRsvps?: boolean;
   feedTimes?: boolean;
 }): InvitationComments {
   const at = (hour: number) => `${opts.today}T${String(hour).padStart(2, "0")}:00:00Z`;
-  const answers = shownAnswers(opts.shows ?? "going_maybe");
+  const answers = shownAnswers(opts.groups ?? DEFAULT_GUEST_LIST_GROUPS);
   const withRsvps = opts.showGuestList && opts.feedRsvps !== false;
   const showTimes = opts.feedTimes !== false;
   const comments = [
@@ -50,6 +53,10 @@ export function sampleComments(opts: {
       fromHost: false,
       mine: false,
       rsvp: opts.showGuestList ? ("yes" as const) : null,
+      reactions: [
+        { emoji: "❤️" as const, count: 2, mine: false, names: ["Priya", "Jordan"] },
+        { emoji: "🎉" as const, count: 1, mine: false, names: ["Alex"] },
+      ],
     },
     {
       id: "sample-2",
@@ -75,6 +82,7 @@ export function sampleComments(opts: {
     feed: buildFeed(comments, [...rsvps], { showTimes }),
     showTimes,
     canPost: true,
+    canReact: true,
     canModerate: false,
   };
 }

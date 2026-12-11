@@ -14,8 +14,8 @@ export interface ParsedGuest {
   name: string;
   email: string | null;
   /**
-   * The people on one invitation, for a family (src/lib/households.ts). Read
-   * from a name like "Maria & Luis Garcia", or typed by the host.
+   * A family's people (src/lib/households.ts), each of whom becomes a guest.
+   * Read from a name like "Maria & Luis Garcia", or typed by the host.
    */
   members?: MemberInput[];
 }
@@ -30,7 +30,7 @@ function membersIn(name: string): MemberInput[] | undefined {
  * Reads a pasted guest list, one guest per line. Understands the ways people
  * copy addresses: "Glinda Upland <glinda@example.com>", "Glinda, glinda@…",
  * a tab between them (from a spreadsheet), or a name or an address alone.
- * A name like "Maria & Luis Garcia" is one invitation for both of them.
+ * A name like "Maria & Luis Garcia" is a family of two: a guest each.
  * Lines it can't make sense of come back in `skipped`.
  */
 export function parseGuestList(text: string): { guests: ParsedGuest[]; skipped: string[] } {
@@ -92,8 +92,8 @@ export type GuestRowsResult =
  * on each row. Rows left blank are skipped. Every other row needs a name, and
  * an email has to look like one. On the first problem it says which row
  * (counting from 0) and which field, so the form can point at it. A row with
- * two or more people listed, or a name that names them, is one invitation for
- * a family.
+ * two or more people listed, or a name that names them, is a family: a
+ * guest each.
  */
 export function readGuestRows(rows: GuestRow[]): GuestRowsResult {
   const guests: ParsedGuest[] = [];

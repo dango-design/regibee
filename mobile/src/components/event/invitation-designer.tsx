@@ -1,4 +1,4 @@
-// The invitation designer's controls. It opens on ready-made looks, with the
+// The invitation designer's controls. It opens on ready-made designs, with the
 // photo first: one tap and the invitation is done. "Change anything" opens
 // the invitation's parts in order, top to bottom (Cover, Title, Words,
 // Background, Sections). Each says what it's set to, and the open one is
@@ -146,7 +146,7 @@ function ChoiceChips({
   );
 }
 
-/** A check in the corner of the chosen look. */
+/** A check in the corner of the chosen design. */
 function Chosen() {
   const theme = useTheme();
   return (
@@ -306,13 +306,13 @@ function PhotoSlot({
 }
 
 /**
- * One ready-made look, drawn small: the cover in its color and pattern with
+ * One ready-made design, drawn small: the cover in its color and pattern with
  * the event's name in its font, on its background. With a photo, it follows
  * where the photo goes: on top, the photo on its background in place of the
  * cover; behind it all, the photo with the name on it; in a frame, the cover
  * with the photo in a circle.
  */
-function LookTile({
+function DesignTile({
   style,
   eventType,
   title,
@@ -537,7 +537,7 @@ export function InvitationDesigner({
   onPartChange,
 }: {
   eventType: EventType;
-  /** The event's name, for the looks and the summaries. */
+  /** The event's name, for the designs and the summaries. */
   title: string;
   value: InvitationDesign;
   onChange: (value: InvitationDesign) => void;
@@ -566,12 +566,12 @@ export function InvitationDesigner({
   const theme = useTheme();
   const chosenStyle = matchingStyle(value, design);
   // A design of the host's own opens on its parts, so they see what they picked.
-  const [view, setViewState] = useState<"looks" | "parts">(() =>
-    !chosenStyle && !isDefaultDesign(value, design) ? "parts" : "looks",
+  const [view, setViewState] = useState<"designs" | "parts">(() =>
+    !chosenStyle && !isDefaultDesign(value, design) ? "parts" : "designs",
   );
   // The other screen starts at its top, not where this one was scrolled to.
   const scrollToTop = useStudioScrollToTop();
-  const setView = (next: "looks" | "parts") => {
+  const setView = (next: "designs" | "parts") => {
     setViewState(next);
     requestAnimationFrame(scrollToTop);
   };
@@ -622,25 +622,25 @@ export function InvitationDesigner({
     <PhotoSlot picture={picture} uploading={uploading} error={pictureError} onAdd={onAddPicture} onRemove={onRemovePicture} />
   );
 
-  if (view === "looks") {
-    const looks = stylesFor(eventType);
+  if (view === "designs") {
+    const designs = stylesFor(eventType);
     return (
       <View style={{ gap: spacing.xl }}>
         {photo}
         <View style={{ gap: spacing.md }}>
           <View>
             <Text variant="headline" accessibilityRole="header">
-              Pick a look
+              Pick a design
             </Text>
             <Text variant="footnote" tone="tertiary">
               You can change any part after.
             </Text>
           </View>
-          <View accessibilityLabel="Looks" style={{ gap: spacing.md }}>
-            {rowsOf(looks, 2).map((row) => (
+          <View accessibilityLabel="Designs" style={{ gap: spacing.md }}>
+            {rowsOf(designs, 2).map((row) => (
               <View key={row.map((style) => style.id).join()} style={{ flexDirection: "row", gap: spacing.md }}>
                 {row.map((style) => (
-                  <LookTile
+                  <DesignTile
                     key={style.id}
                     style={style}
                     eventType={eventType}
@@ -892,13 +892,13 @@ export function InvitationDesigner({
           accessibilityRole="button"
           onPress={() => {
             haptic();
-            setView("looks");
+            setView("designs");
           }}
           style={({ pressed }) => [styles.link, { marginLeft: -4, opacity: pressed ? 0.6 : 1 }]}
         >
           <Icon name="chevronLeft" size={14} color={theme.tint} />
           <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
-            Looks
+            Designs
           </Text>
         </Pressable>
         {chosenStyle ? (

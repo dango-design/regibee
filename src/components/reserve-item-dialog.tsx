@@ -32,6 +32,7 @@ import {
   type MyItemGift,
 } from "@/lib/gifts";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
+import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { ItemPhotoPanel } from "@/components/item-image";
 import { ReservedUntil } from "@/components/reserved-until";
 import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
@@ -116,6 +117,8 @@ export interface ReserveItemDialogProps {
   initialStep?: OpenGift["step"];
   /** Replaces the card's buttons, as the reservation banner does. */
   renderTrigger?: (controls: GiftTriggerControls) => React.ReactNode;
+  /** On a clickable card: a click anywhere on it does what the main button does. */
+  wholeCard?: boolean;
 }
 
 function hostName(url: string): string {
@@ -211,6 +214,22 @@ const dangerTextButton =
 const noteText = "text-center text-xs text-tertiary";
 const infoCallout = "rounded-lg border border-secondary bg-secondary/60 px-3.5 py-2.5 text-left text-sm text-secondary";
 
+/**
+ * Makes a click anywhere on the card do what its main button does (card-link
+ * in globals.css). The button stays the one keyboards and screen readers use.
+ */
+export function CardClickLayer({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-hidden="true"
+      tabIndex={-1}
+      className="card-link absolute inset-0"
+      onClick={onClick}
+    />
+  );
+}
+
 export function ReserveItemDialog({
   item,
   parentName = LIST_OWNER,
@@ -223,12 +242,19 @@ export function ReserveItemDialog({
   actions,
   initialStep,
   renderTrigger,
+  wholeCard,
 }: ReserveItemDialogProps) {
   const act: GiftActions = { ...SERVER_ACTIONS, ...actions };
   // A guest from an event invitation: their name and email start filled in.
   const prefill = useGuestPrefill();
   // Who the owners see the gift is from.
   const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
+  // Signed out: the thank-you step offers a free account. Not for a secret
+  // giver, whose gift is saved without their email, so no account finds it.
+  const accountOffer = useAccountOffer();
+  const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
+  const [giverEmail, setGiverEmail] = useState<string | null>(null);
+  const [giverName, setGiverName] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("shop");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
@@ -331,6 +357,8 @@ export function ReserveItemDialog({
     formData.set("itemId", item.id);
     if (hold) formData.set("listId", hold.listId);
     if (step === "already") formData.set("alreadyBought", "1");
+    setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
+    setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
     const result = await act.reserve(formData);
     setLoading(false);
@@ -445,6 +473,9 @@ export function ReserveItemDialog({
     );
   };
 
+  // On a clickable card the buttons sit above the click layer, so they keep
+  // their own hover and press, and a test's click lands on the button.
+  const ownClick = wholeCard ? "card-action" : undefined;
   // The buttons on the card, or the banner's.
   let trigger: React.ReactNode = null;
   if (renderTrigger) {
@@ -452,28 +483,37 @@ export function ReserveItemDialog({
   } else if (!gift) {
     if (remaining > 0) {
       trigger = (
-        <Button onClick={() => openAt("shop")}>
-          <span className="inline-flex items-center gap-1.5">
-            <Gift className="h-4 w-4 shrink-0" />
-            Gift this
-          </span>
-        </Button>
+        <>
+          {wholeCard && <CardClickLayer onClick={() => openAt("shop")} />}
+          <Button className={ownClick} onClick={() => openAt("shop")}>
+            <span className="inline-flex items-center gap-1.5">
+              <Gift className="h-4 w-4 shrink-0" />
+              Gift this
+            </span>
+          </Button>
+        </>
       );
     }
   } else if (gift.status === "reserved") {
     trigger = (
       <div className="flex items-center gap-3">
-        <button type="button" className={mutedTextButton} onClick={() => openAt("release")}>
+        {wholeCard && <CardClickLayer onClick={() => openAt("buy")} />}
+        <button type="button" className={`${mutedTextButton} card-action`} onClick={() => openAt("release")}>
           Cancel
         </button>
-        <Button onClick={() => openAt("buy")}>Complete gift</Button>
+        <Button className={ownClick} onClick={() => openAt("buy")}>
+          Complete gift
+        </Button>
       </div>
     );
   } else {
     trigger = (
-      <button type="button" className={textButton} onClick={() => openAt("details")}>
-        View your gift
-      </button>
+      <>
+        {wholeCard && <CardClickLayer onClick={() => openAt("details")} />}
+        <button type="button" className={`${textButton} ${ownClick ?? ""}`} onClick={() => openAt("details")}>
+          View your gift
+        </button>
+      </>
     );
   }
 
@@ -754,6 +794,15 @@ export function ReserveItemDialog({
           {parentName} will see the {item.title} is from {fromWhom}. We emailed you a copy. ❤️
         </p>
         <Button onClick={close}>Done</Button>
+        {offerAccount && (
+          <AccountPrompt
+            variant="compact"
+            context="gift"
+            returnTo={offerAccount.returnTo}
+            email={giverEmail ?? prefill?.email}
+            name={giverName ?? prefill?.name}
+          />
+        )}
       </div>
     );
   } else if (step === "release") {

@@ -183,7 +183,9 @@ export function parseImportItem(raw: unknown): ImportItem | null {
 // the owner opens the extension on the wishlist, it sends every wish, and
 // the server saves which item each wish is and how many of it have been
 // given on Elfster (elfster_wishes, 20261128070237_elfster_sync.sql). The
-// guest page counts those as taken. Managers never see them.
+// guest page counts those as taken. Managers never see them. The server also
+// adds wishes the list hasn't seen before (planNewWishes,
+// 20261207044350_elfster_new_wishes.sql).
 
 /** An item on the list, as a sync sees it. */
 export interface SyncListItem {
@@ -252,6 +254,55 @@ export function planWishlistSync(
     if (item && !seenWishes.has(row.wishId) && !matchedItems.has(item.id) && !gone.includes(item)) gone.push(item);
   }
   return { matched, gone };
+}
+
+/** The most new wishes one sync adds. The rest wait for the next sync. */
+export const MAX_NEW_WISHES = 200;
+
+export interface NewWishesPlan {
+  /** Wishes to add to the list as items, in the wishlist's order. */
+  add: (ImportItem & { wishId: string })[];
+  /** Every wish to record as seen, the added ones included. Wishes left for the next sync aren't. */
+  seen: string[];
+}
+
+/**
+ * The wishes a sync adds to a list kept in sync with the wishlist: those the
+ * list has never seen (`seen`, from elfster_seen_wishes), that matched no
+ * item, that the owner hasn't marked as received on Elfster, and whose link
+ * or name isn't on the list already. Elfster lets the same wish be added
+ * twice, so only the first of those is added. A wish seen before is never
+ * added again: the owner left it out at import, or deleted its item.
+ */
+export function planNewWishes(
+  wishes: ImportItem[],
+  plan: WishlistSyncPlan,
+  listItems: SyncListItem[],
+  seen: Set<string>,
+  keyOf: (item: { url: string | null; title: string | null }) => string | null,
+): NewWishesPlan {
+  const matched = new Set(plan.matched.map((m) => m.wishId));
+  const onList = new Set(listItems.map((item) => keyOf(item)).filter((key): key is string => key !== null));
+  const add: NewWishesPlan["add"] = [];
+  const later = new Set<string>();
+  const ids: string[] = [];
+
+  for (const wish of wishes) {
+    const wishId = wish.wishId;
+    if (!wishId || ids.includes(wishId)) continue;
+    ids.push(wishId);
+    if (matched.has(wishId) || seen.has(wishId) || wish.received >= wish.quantity) continue;
+    const key = keyOf(wish);
+    if (!key || onList.has(key)) continue;
+    if (add.length >= MAX_NEW_WISHES) {
+      later.add(wishId);
+      continue;
+    }
+    onList.add(key);
+    add.push({ ...wish, wishId });
+  }
+
+  return { add, seen: ids.filter((id) => !later.has(id)) };
 }
 
 /**

@@ -8,7 +8,7 @@
 import { View } from "react-native";
 
 import { exchangeKind, type GiftExchange } from "@shared/events";
-import type { GuestListShows } from "@shared/event-guest-list";
+import type { GuestListGroup } from "@shared/event-guest-list";
 import { sampleComments, sampleGuestList } from "@shared/invitation-samples";
 import type { InvitationEvent, InvitationPageData, InvitationRegistry } from "@shared/invitation-page-types";
 import type { RsvpQuestion } from "@shared/rsvp-questions";
@@ -39,7 +39,7 @@ export function InvitationPreview({
   rsvp,
   showGuestList,
   allowComments,
-  guestListShows = "going_maybe",
+  guestListGroups,
   feedRsvps = true,
   feedTimes = true,
   today,
@@ -52,8 +52,8 @@ export function InvitationPreview({
   rsvp: PreviewRsvp;
   showGuestList: boolean;
   allowComments: boolean;
-  /** Which answers the guest list shows. */
-  guestListShows?: GuestListShows;
+  /** Which groups the guest list shows. A new event's when left out. */
+  guestListGroups?: GuestListGroup[];
   /** The comments show who answered. */
   feedRsvps?: boolean;
   /** The comments show when each was posted. */
@@ -96,9 +96,9 @@ export function InvitationPreview({
       questions: rsvp.questions,
     },
     groupGifts: [],
-    guestList: showGuestList ? sampleGuestList(guestListShows) : null,
+    guestList: showGuestList ? sampleGuestList(guestListGroups) : null,
     comments: allowComments
-      ? sampleComments({ today, showGuestList, shows: guestListShows, feedRsvps, feedTimes })
+      ? sampleComments({ today, showGuestList, groups: guestListGroups, feedRsvps, feedTimes })
       : null,
   };
   const backdrop = useInvitationBackdrop(page);

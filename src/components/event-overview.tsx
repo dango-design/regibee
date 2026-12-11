@@ -233,7 +233,7 @@ export function EventOverview({
             <ul className="flex flex-col gap-1 border-t border-secondary pt-3 text-tertiary">
               <li>{joinModeText(joinMode(event))}</li>
               {event.hide_address && <li>Only guests see the address and video link.</li>}
-              {event.show_guest_list && <li>Guests see who&apos;s coming.</li>}
+              {event.show_guest_list && <li>Guests see the guest list.</li>}
               {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
             </ul>
           </CardContent>

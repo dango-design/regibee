@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarCheck, Cake, ChevronRight, Gift, Lightbulb, Tag, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Cake, ChevronRight, Gift, Lightbulb, Tag, UsersRound, type LucideIcon } from "lucide-react";
 import { HomeSection } from "@/components/home-section";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { eventHref } from "@/components/upcoming-events";
@@ -8,10 +8,20 @@ import type {
   DashboardDetailReview,
   DashboardEvent,
   DashboardFollowingUpdate,
+  DashboardHostInvite,
   DashboardUpdate,
 } from "@/lib/dashboard-page-types";
 import type { UpcomingBirthday } from "@/lib/gift-profile";
-import { daysUntil, followingUpdateText, homeUpdateText, plainText, timeAgo, type TextPart } from "@/lib/home-feed";
+import {
+  daysUntil,
+  followingUpdateText,
+  homeUpdateText,
+  hostInvitePath,
+  hostInviteText,
+  plainText,
+  timeAgo,
+  type TextPart,
+} from "@/lib/home-feed";
 import { cx } from "@/lib/utils/cx";
 
 // The sections of Home past the user's own lists: the event happening today
@@ -132,6 +142,28 @@ export function FeaturedEvent({
         Open event
       </Link>
     </section>
+  );
+}
+
+/**
+ * Co-host invitations waiting for the user's answer. Each opens the
+ * invitation's page, where they accept it. The Events tab lists them too.
+ */
+export function HostInviteRows({ invites, basePath = "" }: { invites: DashboardHostInvite[]; basePath?: string }) {
+  if (invites.length === 0) return null;
+  return (
+    <RowCard>
+      {invites.map((invite) => (
+        <LinkRow
+          key={invite.id}
+          href={`${basePath}${hostInvitePath(invite)}`}
+          leading={<RowIcon icon={UsersRound} tone="brand" />}
+          sub={invite.dateText ?? undefined}
+        >
+          <Sentence parts={hostInviteText(invite)} />
+        </LinkRow>
+      ))}
+    </RowCard>
   );
 }
 

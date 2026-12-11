@@ -208,15 +208,19 @@ function SheetManager({
 
   function removeRow(row: HostSignupRow) {
     const remove = () => act(`remove-${row.id}`, "signups.removeSignupRow", eventId, row.id);
-    // Like the website, a row nobody signed up for goes without asking.
+    // Like the website, removing a row always asks first. A row people signed
+    // up for names them.
     if (row.claims.length === 0) {
-      remove();
+      Alert.alert(`Remove "${rowName(row)}"?`, "It comes off the sign-up sheet.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove row", style: "destructive", onPress: remove },
+      ]);
       return;
     }
     const names = row.claims.map((c) => c.name).join(", ");
     Alert.alert(`Remove "${rowName(row)}"?`, `${names} signed up for it. They aren't told.`, [
       { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: remove },
+      { text: "Remove row", style: "destructive", onPress: remove },
     ]);
   }
 

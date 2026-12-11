@@ -35,11 +35,11 @@ import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/
 import { startingExchange } from "@/lib/occasions";
 import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
 import {
-  GUEST_LIST_SHOWS,
+  DEFAULT_GUEST_LIST_GROUPS,
+  GUEST_LIST_GROUPS,
   GUEST_LIST_WHEN,
-  guestListShows,
-  isGuestListShows,
-  type GuestListShows,
+  guestListGroups,
+  type GuestListGroup,
 } from "@/lib/event-guest-list";
 import { hidesAddressUntilSignup } from "@/lib/signups";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
@@ -61,6 +61,9 @@ import {
 import { InvitationStudio } from "@/components/invitation-studio";
 import { InvitationPreview } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
+import { HostedByField } from "@/components/hosted-by-field";
+import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
+import type { EventFormHost } from "@/lib/events-page-types";
 import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
@@ -87,6 +90,7 @@ type Values = Pick<
   | "event_type"
   | "title"
   | "hosted_by"
+  | "hosts_shown"
   | "event_date"
   | "start_time"
   | "end_time"
@@ -114,6 +118,7 @@ type Values = Pick<
   | "video_url"
   | "show_guest_list"
   | "guest_list_shows"
+  | "guest_list_groups"
   | "guest_list_after_rsvp"
   | "allow_comments"
   | "feed_rsvps"
@@ -153,9 +158,17 @@ export interface EventFormProps {
    */
   startRegistryId?: string | null;
   /** The event's gift exchange, when it has one. */
-  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience"> | null;
+  exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience" | "family_can_draw"> | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. */
   hasSignup?: boolean;
+  /**
+   * The event's owner and co-hosts (for a new event, the person making it),
+   * whom "Hosted by" can name with a link to their profile. Without it, as in
+   * the demo, "Hosted by" is a text box.
+   */
+  hosts?: EventFormHost[];
+  /** How many guests answered each RSVP question, for the warning before one is removed. */
+  answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
@@ -212,6 +225,8 @@ export function EventForm({
   startRegistryId = null,
   exchange = null,
   hasSignup = false,
+  hosts,
+  answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
@@ -225,7 +240,18 @@ export function EventForm({
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
   const [title, setTitle] = useState(initial.title ?? "");
-  const [hostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
+  // "Hosted by": a list of people (src/lib/shown-hosts.ts) or, without
+  // `hosts`, the text box it used to be. A new event starts with whoever is
+  // making it.
+  const [typedHostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
+  const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
+    const start = startingShownHosts(initial, new Set((hosts ?? []).map((h) => h.userId)));
+    if (start.length > 0 || editing) return start;
+    const you = hosts?.find((h) => h.isYou);
+    return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
+  });
+  const cleanHosts = readShownHosts(shownHosts) ?? [];
+  const hostedBy = hosts ? hostedByText(cleanHosts) : typedHostedBy;
   const [eventDate, setEventDate] = useState(initial.event_date ?? "");
   const [startTime, setStartTime] = useState(initial.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(initial.end_time?.slice(0, 5) ?? "");
@@ -271,7 +297,14 @@ export function EventForm({
   const [showGuestList, setShowGuestList] = useState(eventId ? Boolean(initial.show_guest_list) : true);
   const [allowComments, setAllowComments] = useState(eventId ? Boolean(initial.allow_comments) : true);
   // Who the guest list shows, and what the comments show (src/lib/event-guest-list.ts).
-  const [shows, setShows] = useState<GuestListShows>(guestListShows(initial));
+  // A new event shows going, maybe and invited.
+  const [groups, setGroups] = useState<GuestListGroup[]>(eventId ? guestListGroups(initial) : DEFAULT_GUEST_LIST_GROUPS);
+  // The guest list always lists one group at least, so the last ticked box stays ticked.
+  const toggleGroup = (group: GuestListGroup, on: boolean) =>
+    setGroups((current) => {
+      const next = GUEST_LIST_GROUPS.map((g) => g.value).filter((g) => (g === group ? on : current.includes(g)));
+      return next.length > 0 ? next : current;
+    });
   const [afterRsvp, setAfterRsvp] = useState(Boolean(initial.guest_list_after_rsvp));
   const [feedRsvps, setFeedRsvps] = useState(initial.feed_rsvps !== false);
   const [feedTimes, setFeedTimes] = useState(initial.feed_times !== false);
@@ -306,6 +339,7 @@ export function EventForm({
   const [budget, setBudget] = useState(exchange?.budget ?? "");
   const [drawBy, setDrawBy] = useState(exchange?.draw_by ?? "");
   const [mailed, setMailed] = useState(exchange?.mailed ?? false);
+  const [familyCanDraw, setFamilyCanDraw] = useState(exchange?.family_can_draw ?? false);
   const [addresses, setAddresses] = useState<AddressAudience>(addressAudience(exchange));
   const drawn = Boolean(exchange?.drawn_at);
   // Choosing an occasion on a new event sets its defaults, but never undoes
@@ -399,7 +433,7 @@ export function EventForm({
   // The steps and what they say are shared with the phone app (src/lib/event-steps.ts).
   // Editing an event shows every section at once instead.
   const hidesAddress = hidesAddressUntilSignup(eventType);
-  // The look's name for the Invitation step and section: a style's, or "Custom look".
+  // The design's name for the Invitation step and section: a style's, or "Custom design".
   const look = { color: themeColor, ...design };
   const chosenStyle = matchingStyle(look, layout);
   const defaultLook = eventDesign(null);
@@ -408,7 +442,7 @@ export function EventForm({
     design.pattern !== DEFAULT_EVENT_PATTERN ||
     design.font !== DEFAULT_TITLE_FONT ||
     (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
-  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom look" : "";
+  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
   const stepValues: EventStepValues = {
     eventType,
     title,
@@ -477,6 +511,7 @@ export function EventForm({
     data.set("eventType", eventType);
     data.set("title", title);
     data.set("hostedBy", hostedBy);
+    if (hosts) data.set("hostsShown", JSON.stringify(cleanHosts));
     data.set("eventDate", eventDate);
     data.set("startTime", startTime);
     data.set("endTime", endTime);
@@ -509,7 +544,7 @@ export function EventForm({
     data.set("videoUrl", videoUrl);
     data.set("showGuestList", String(showGuestList));
     data.set("allowComments", String(allowComments));
-    data.set("guestListShows", shows);
+    data.set("guestListGroups", groups.join(","));
     data.set("guestListAfterRsvp", String(afterRsvp));
     data.set("feedRsvps", String(feedRsvps));
     data.set("feedTimes", String(feedTimes));
@@ -519,6 +554,7 @@ export function EventForm({
     data.set("exchangeBudget", budget);
     data.set("exchangeDrawBy", drawBy);
     data.set("exchangeMailed", String(mailed));
+    data.set("exchangeFamilyCanDraw", String(familyCanDraw));
     data.set("exchangeAddresses", addresses);
     return data;
   };
@@ -775,6 +811,19 @@ export function EventForm({
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview beside them shows each change as it's made.
   const trimmedHost = hostedBy.trim();
+  const hostedByField = (hint?: string) =>
+    hosts ? (
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+    ) : (
+      <Input
+        label="Hosted by (optional)"
+        value={typedHostedBy}
+        onChange={setHostedBy}
+        maxLength={120}
+        placeholder='e.g., "Aunt Linda & Grandma Jo"'
+        hint={hint}
+      />
+    );
   const invitationControls = (
     <>
       {pictureInput}
@@ -810,13 +859,7 @@ export function EventForm({
         }
         wordsFields={
           <>
-            <Input
-              label="Hosted by (optional)"
-              value={hostedBy}
-              onChange={setHostedBy}
-              maxLength={120}
-              placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            />
+            {hostedByField()}
             <TextArea
               label="Message to guests (optional)"
               value={message}
@@ -840,6 +883,7 @@ export function EventForm({
     event_type: eventType,
     title,
     hosted_by: hostedBy.trim() || null,
+    hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
     event_date: eventDate || null,
     start_time: startTime || null,
     end_time: endTime || null,
@@ -867,7 +911,8 @@ export function EventForm({
     imageUrl,
     imageFile,
     title,
-    hostedBy,
+    hostedBy: typedHostedBy,
+    shownHosts,
     message,
     showGuestList,
     allowComments,
@@ -891,6 +936,7 @@ export function EventForm({
       setImageFile(designerStart.imageFile);
       setTitle(designerStart.title);
       setHostedBy(designerStart.hostedBy);
+      setShownHosts(designerStart.shownHosts);
       setMessage(designerStart.message);
       setShowGuestList(designerStart.showGuestList);
       setAllowComments(designerStart.allowComments);
@@ -933,7 +979,7 @@ export function EventForm({
           }}
           showGuestList={showGuestList}
           allowComments={allowComments}
-          guestListShows={shows}
+          guestListGroups={groups}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={today}
@@ -1032,7 +1078,7 @@ export function EventForm({
       <Checkbox
         isSelected={askKids}
         onChange={changeAskKids}
-        label={<span className="font-normal">Ask how many kids are coming</span>}
+        label={<span className="font-normal">Ask how many children are coming</span>}
       />
       {rsvpBy && (
         <Checkbox
@@ -1047,23 +1093,36 @@ export function EventForm({
           <Checkbox
             isSelected={showGuestList}
             onChange={setShowGuestList}
-            label={<span className="font-normal">Guests see who&apos;s coming</span>}
+            label={<span className="font-normal">Guests see the guest list</span>}
             hint="Their names, to other guests on the list."
           />
           {showGuestList && (
-            <div className="grid gap-4 pl-7 sm:grid-cols-2">
-              <SelectField
-                label="Show"
-                value={shows}
-                onChange={(value) => setShows(isGuestListShows(value) ? value : "going_maybe")}
-                options={GUEST_LIST_SHOWS}
-              />
-              <SelectField
-                label="When"
-                value={afterRsvp ? "after" : "before"}
-                onChange={(value) => setAfterRsvp(value === "after")}
-                options={GUEST_LIST_WHEN}
-              />
+            <div className="flex flex-col gap-4 pl-7">
+              <fieldset>
+                <legend className="text-sm font-medium text-secondary">Show</legend>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                  {GUEST_LIST_GROUPS.map((group) => {
+                    const on = groups.includes(group.value);
+                    return (
+                      <Checkbox
+                        key={group.value}
+                        isSelected={on}
+                        isReadOnly={on && groups.length === 1}
+                        onChange={(checked) => toggleGroup(group.value, checked)}
+                        label={<span className="font-normal">{group.label}</span>}
+                      />
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <div className="sm:w-1/2 sm:pr-2">
+                <SelectField
+                  label="When"
+                  value={afterRsvp ? "after" : "before"}
+                  onChange={(value) => setAfterRsvp(value === "after")}
+                  options={GUEST_LIST_WHEN}
+                />
+              </div>
             </div>
           )}
           <Checkbox
@@ -1117,7 +1176,7 @@ export function EventForm({
           />
         </div>
       </fieldset>
-      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} />
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} answerCounts={answerCounts} />
     </>
   );
 
@@ -1216,6 +1275,13 @@ export function EventForm({
             <p className="text-sm text-tertiary">
               Nobody sees what&apos;s been reserved from their own list until the day after.
             </p>
+          )}
+          {kind === "draw" && (
+            <Checkbox
+              isSelected={familyCanDraw}
+              onChange={setFamilyCanDraw}
+              label={<span className="font-normal">People in the same family can draw each other</span>}
+            />
           )}
           <Checkbox
             isSelected={mailed}
@@ -1463,14 +1529,7 @@ export function EventForm({
             maxLength={120}
             placeholder={typeOption.titlePlaceholder}
           />
-          <Input
-            label="Hosted by (optional)"
-            value={hostedBy}
-            onChange={setHostedBy}
-            maxLength={120}
-            placeholder='e.g., "Aunt Linda & Grandma Jo"'
-            hint="Emails to guests come from this name."
-          />
+          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
         </Section>
 
         <Section id="invitation" title="Invitation">

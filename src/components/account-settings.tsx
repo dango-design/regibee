@@ -12,6 +12,7 @@ import {
   type PageSection,
 } from "@/components/section-nav";
 import { Button } from "@/components/ui/button";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { SavedStatus, useSavedFlash } from "@/components/saved-status";
@@ -22,6 +23,8 @@ import { FollowLists } from "@/components/follow-lists";
 import { GiftProfileForm, type SaveGiftProfile } from "@/components/gift-profile-form";
 import { BirthdayEmailsSetting } from "@/components/birthday-emails-setting";
 import { GiftEmailsSetting } from "@/components/gift-emails-setting";
+import { EmailChangeForm } from "@/components/email-change-form";
+import { EMAIL_CHANGE_WORDS, type AccountEmail } from "@/lib/account-email";
 import type { GiftEmails } from "@/lib/gift-emails";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { AudienceButton } from "@/components/audience-button";
@@ -206,6 +209,8 @@ export function AccountSettings({
   birthdayEmailsAction,
   giftEmails,
   giftEmailsAction,
+  email,
+  emailActions,
   deleteAccountActions,
   basePath = "",
   readOnly,
@@ -250,6 +255,10 @@ export function AccountSettings({
   /** How they hear about gifts on their lists. Leave out to hide the section. */
   giftEmails?: GiftEmails;
   giftEmailsAction?: React.ComponentProps<typeof GiftEmailsSetting>["action"];
+  /** The account's email address and any change waiting. Leave out to hide the section. */
+  email?: AccountEmail;
+  /** Stand-ins for changing the address. Stories pass them. */
+  emailActions?: Pick<React.ComponentProps<typeof EmailChangeForm>, "changeAction" | "cancelAction">;
   /** Stand-ins for the account API in the Account management card. The demo passes them. */
   deleteAccountActions?: React.ComponentProps<typeof DeleteAccountCard>;
   /** Put in front of every link. The demo passes "/demo". */
@@ -265,6 +274,7 @@ export function AccountSettings({
   const [photoUrl, setPhotoUrl] = useState(profile.avatar_url ?? null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [confirmingPhoto, setConfirmingPhoto] = useState(false);
   const [photoSaved, flashPhotoSaved] = useSavedFlash();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -331,6 +341,7 @@ export function AccountSettings({
   // links from elsewhere use them, like /dashboard/account#follow-requests.
   const sections: PageSection[] = [
     { id: "profile", label: "Your profile" },
+    ...(email ? [{ id: "email", label: EMAIL_CHANGE_WORDS.title }] : []),
     ...(giftProfile ? [{ id: "gift-profile", label: "Gift profile" }] : []),
     ...(follows
       ? [
@@ -393,15 +404,25 @@ export function AccountSettings({
                         variant="ghost"
                         className="h-10"
                         disabled={removingPhoto}
-                        onClick={async () => {
-                          setRemovingPhoto(true);
-                          await savePhoto(null);
-                          setRemovingPhoto(false);
-                        }}
+                        onClick={() => setConfirmingPhoto(true)}
                       >
-                        {removingPhoto ? "Removing..." : "Remove"}
+                        Remove
                       </Button>
                     )}
+                    <ConfirmActionDialog
+                      open={confirmingPhoto}
+                      onOpenChange={setConfirmingPhoto}
+                      title="Remove your photo?"
+                      description="Your initials show instead."
+                      confirmLabel="Remove photo"
+                      working={removingPhoto}
+                      onConfirm={async () => {
+                        setRemovingPhoto(true);
+                        await savePhoto(null);
+                        setRemovingPhoto(false);
+                        setConfirmingPhoto(false);
+                      }}
+                    />
                     <SavedStatus show={photoSaved} />
                   </div>
                   {photoError && <p className="text-xs text-error-primary">{photoError}</p>}
@@ -470,6 +491,17 @@ export function AccountSettings({
               </div>
             </CardContent>
           </Card>
+
+          {email && (
+            <Card id="email" className={SECTION_SCROLL_MARGIN}>
+              <CardHeader>
+                <SectionTitle sectionId="email">{EMAIL_CHANGE_WORDS.title}</SectionTitle>
+              </CardHeader>
+              <CardContent>
+                <EmailChangeForm email={email} {...emailActions} />
+              </CardContent>
+            </Card>
+          )}
 
           {giftProfile && (
             <Card id="gift-profile" className={SECTION_SCROLL_MARGIN}>

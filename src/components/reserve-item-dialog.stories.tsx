@@ -3,6 +3,8 @@ import { screen } from "storybook/test";
 import { ReserveItemDialog, type GiftActions } from "./reserve-item-dialog";
 import type { MyItemGift } from "@/lib/gifts";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { AccountOfferProvider } from "./account-prompt";
+import { ACCOUNT_PROMPT_CLOSED_KEY } from "@/lib/account-prompt";
 
 // A fixed end date keeps the snapshots the same from day to day. Noon UTC
 // shows the same date in any time zone the snapshot browser uses.
@@ -276,6 +278,28 @@ export const Confirm: Story = {
   ),
   play: async () => {
     await screen.findByRole("dialog");
+  },
+};
+
+// A signed-out guest says they bought it. Under Done, the thank-you offers a
+// free account (account-prompt.tsx).
+export const ThankYouSignedOut: Story = {
+  args: { item: soundMachine, gift: reserved, initialStep: "confirm" },
+  decorators: [
+    (Story) => (
+      <AccountOfferProvider returnTo="/r/remi-and-max-abc123">
+        <Story />
+      </AccountOfferProvider>
+    ),
+  ],
+  // Closing the card is saved in the browser, so it starts open here.
+  beforeEach: () => {
+    localStorage.removeItem(ACCOUNT_PROMPT_CLOSED_KEY);
+  },
+  play: async ({ userEvent }) => {
+    await screen.findByRole("dialog");
+    await userEvent.click(screen.getByRole("button", { name: "Yes, I bought it" }));
+    await screen.findByRole("link", { name: "Make a free account" });
   },
 };
 

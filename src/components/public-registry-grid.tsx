@@ -16,6 +16,8 @@ import {
   type OpenGift,
 } from "@/components/reserve-item-dialog";
 import { ReservationBanner, type ReservationBannerEntry } from "@/components/reservation-banner";
+import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
+import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { guestItemStatus, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
 import { CoverItemDialog, type CoverActions } from "@/components/cover-item-dialog";
 import { ContributeFundDialog } from "@/components/contribute-fund-dialog";
@@ -188,6 +190,8 @@ export function PublicRegistryGrid({
   sharedItemId,
 }: Props) {
   const [search, setSearch] = useState("");
+  const accountOffer = useAccountOffer();
+  const prefill = useGuestPrefill();
   const shared = findSharedItem(items, sharedItemId);
   const sharedRef = useRef<HTMLElement>(null);
   // On a phone the list's header can push the shared item off the screen, so
@@ -366,6 +370,12 @@ export function PublicRegistryGrid({
 
   const showCategoryNav = navItems.length >= 1;
 
+  // Signed out, with a gift on this list: the account card (account-prompt.tsx).
+  // A secret giver's gifts are saved without their email, so no account finds them.
+  const hasGivenHere =
+    !prefill?.secretGiver &&
+    (Object.keys(myItemGifts).length > 0 || Object.keys(myGifts.funds ?? {}).length > 0);
+
   // Reservations this visitor hasn't confirmed yet, for the banner.
   const openReservations: ReservationBannerEntry[] = items
     .filter((item) => !item.is_parent_purchased && myItemGifts[item.id]?.status === "reserved")
@@ -393,6 +403,12 @@ export function PublicRegistryGrid({
           shippingAddress={shippingAddress}
           className=""
         />
+
+        {/* Once a signed-out guest has given on this list, the card stays
+            on the page until they close it. */}
+        {accountOffer && hasGivenHere && (
+          <AccountPrompt context="gift" returnTo={accountOffer.returnTo} email={prefill?.email} name={prefill?.name} />
+        )}
 
         {/* From an item's link: that item first, with the same card and
             buttons as in its category below. */}
@@ -665,10 +681,18 @@ function PublicItemCard({
     endedLinkOpen: openStep === "ended",
   });
   const { availableToGift, itemPurchased, myGroupGift, looksDone, canStartGroupGift } = status;
+  // A click anywhere on the card does what its main button does. A card with
+  // no button, like one that's all gifted, isn't clickable.
+  const opensGift =
+    status.showsActions &&
+    (Boolean(myGroupGift) ||
+      Boolean(myItemGift) ||
+      (item.is_parent_purchased ? availableToGift > 0 : status.remaining > 0));
 
   return (
     <Card
-      className={`py-0 gap-0 rounded-2xl shadow-none ${
+      // Always relative: the click layer must never reach past its card.
+      className={`relative py-0 gap-0 rounded-2xl shadow-none ${opensGift ? "clickable-card " : ""}${
         looksDone
           ? "border-tertiary"
           : item.is_parent_purchased
@@ -706,7 +730,8 @@ function PublicItemCard({
                   path={itemSharePath(itemShare.slug, item.id)}
                   itemTitle={item.title}
                   listTitle={itemShare.listTitle}
-                  className="-mt-2 -mr-2"
+                  // On a clickable card, this button keeps its own click.
+                  className="card-action -mt-2 -mr-2"
                 />
               )}
             </div>
@@ -756,15 +781,23 @@ function PublicItemCard({
         {status.showsActions && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             {myGroupGift ? (
-              <Link
-                href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
-                className={buttonVariants({ variant: "outline" })}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Open group gift
-                </span>
-              </Link>
+              <>
+                <Link
+                  href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  className="card-link absolute inset-0"
+                />
+                <Link
+                  href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
+                  className={`${buttonVariants({ variant: "outline" })} card-action`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Open group gift
+                  </span>
+                </Link>
+              </>
             ) : item.is_parent_purchased ? (
               // Pay first, then say so: the gift is saved as given at once.
               <CoverItemDialog
@@ -778,6 +811,7 @@ function PublicItemCard({
                 initialStep={openStep}
                 actions={actions?.cover?.(item.id)}
                 demo={demo}
+                wholeCard
               />
             ) : (
               // One way in: the dialog takes the guest through reserving,
@@ -807,6 +841,7 @@ function PublicItemCard({
                   hold={giftHold}
                   initialStep={openStep}
                   actions={actions?.reserve?.(item.id)}
+                  wholeCard
                 />
               </>
             )}

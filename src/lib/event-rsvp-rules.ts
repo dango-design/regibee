@@ -83,10 +83,11 @@ export function admitRsvp(opts: {
 
 /**
  * The waitlisted guests who now fit, in the order they asked: earliest first.
- * A party too big for the spots left is skipped, and a smaller one after it
+ * A family's people waiting get in together (src/lib/households.ts), so a
+ * family too big for the spots left is skipped, and a smaller one after it
  * can still get in. With no limit, everyone waiting gets in.
  */
-export function waitlistToAdmit<G extends CountedGuest & { responded_at: string | null }>(
+export function waitlistToAdmit<G extends CountedGuest & { responded_at: string | null; household_id?: string | null }>(
   capacity: number | null | undefined,
   guests: G[],
 ): G[] {
@@ -96,14 +97,37 @@ export function waitlistToAdmit<G extends CountedGuest & { responded_at: string 
   if (!capacity) return waiting;
   let left = spotsLeft(capacity, guests) ?? 0;
   const admitted: G[] = [];
+  const families = new Map<string, G[]>();
   for (const guest of waiting) {
-    const size = Math.max(guest.party_size, 1);
+    const key = guest.household_id ?? guest.id;
+    families.set(key, [...(families.get(key) ?? []), guest]);
+  }
+  for (const family of families.values()) {
+    const size = family.reduce((sum, g) => sum + Math.max(g.party_size, 1), 0);
     if (size <= left) {
-      admitted.push(guest);
+      admitted.push(...family);
       left -= size;
     }
   }
   return admitted;
+}
+
+/**
+ * What each person's answer saves as when one RSVP answers for a family
+ * (src/lib/family-rsvp.ts). The family's "yes" answers fit together or wait
+ * together, so a family isn't split at the door. People already going keep
+ * their spots either way; only the new ones wait. `others` is everyone on the
+ * event outside this family.
+ */
+export function admitFamily(opts: {
+  capacity: number | null | undefined;
+  others: CountedGuest[];
+  people: { status: "yes" | "no" | "maybe"; current: string | null }[];
+}): ("yes" | "no" | "maybe" | "waitlist")[] {
+  const left = spotsLeft(opts.capacity, opts.others);
+  const yeses = opts.people.filter((p) => p.status === "yes").length;
+  if (left === null || yeses <= left) return opts.people.map((p) => p.status);
+  return opts.people.map((p) => (p.status === "yes" && p.current !== "yes" ? "waitlist" : p.status));
 }
 
 /** The capacity a form sent: a whole number from 1 to MAX_CAPACITY, or null for no limit. */

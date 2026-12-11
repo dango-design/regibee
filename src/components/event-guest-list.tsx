@@ -16,13 +16,13 @@ function NamePills({ entries, label, pill }: { entries: GuestListEntry[]; label:
 }
 
 /**
- * Who's coming, on the invitation, when the host shows the guest list: the
- * answers the host chose to show. Hosts and guests on their own link see
+ * The guest list, on the invitation, when the host shows it: the
+ * groups the host chose to show (going, maybe, can't go, invited). Hosts and guests on their own link see
  * names, unless the host shows them only after the guest answers. Anyone
  * else sees how many are going.
  */
 export function EventGuestList({ guestList }: { guestList: InvitationGuestList }) {
-  const { going, maybe, cantGo } = guestList;
+  const { going, maybe, cantGo, invited } = guestList;
   return (
     <section aria-labelledby="guest-list-heading" className={cx("flex flex-col gap-3 rounded-2xl border border-secondary p-4 sm:p-5", SECTION_CARD)}>
       <div className="flex items-center gap-3">
@@ -31,7 +31,7 @@ export function EventGuestList({ guestList }: { guestList: InvitationGuestList }
         </span>
         <div className="min-w-0">
           <h2 id="guest-list-heading" className="font-medium text-primary">
-            Who&apos;s coming
+            Guest list
           </h2>
           <p className="text-sm text-tertiary">{guestListCounts(guestList)}</p>
         </div>
@@ -50,6 +50,12 @@ export function EventGuestList({ guestList }: { guestList: InvitationGuestList }
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-secondary">Can&apos;t go</p>
           <NamePills entries={cantGo} label="Can't go" pill="bg-secondary text-tertiary" />
+        </div>
+      )}
+      {invited && invited.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium text-secondary">Invited</p>
+          <NamePills entries={invited} label="Invited" pill="bg-secondary text-tertiary" />
         </div>
       )}
       {going && going.length === 0 && (!maybe || maybe.length === 0) && (

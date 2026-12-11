@@ -92,6 +92,8 @@ export function StartGroupGiftDialog({
     <>
       <Button
         variant="outline"
+        // On a clickable card, this button keeps its own click.
+        className="card-action"
         onClick={() => {
           setError("");
           setOpen(true);

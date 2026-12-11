@@ -13,8 +13,9 @@
 // - No touch capture, session replay, surveys or feature flags.
 //
 // EXPO_PUBLIC_POSTHOG_KEY comes from the build's EAS environment: production
-// builds send to the main PostHog project, preview and testing builds to a
-// second one, and development builds without the variable send nothing.
+// builds send to the PostHog project, and so do preview and testing builds
+// while testers are the app's only users (see "Analytics" in CLAUDE.md).
+// Development builds don't have the variable, so they send nothing.
 
 import { usePathname } from "expo-router";
 import PostHog from "posthog-react-native";

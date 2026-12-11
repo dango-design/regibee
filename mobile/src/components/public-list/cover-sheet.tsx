@@ -13,6 +13,7 @@ import { SECRET_GIVER_NAME, type MyItemGift } from "@shared/gifts";
 import { paymentNote } from "@shared/payment-links";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
+import { AccountPrompt } from "@/components/account-prompt";
 import { ItemImage } from "@/components/item-image";
 import { Button, Field, haptic, Stepper, Text } from "@/components/ui";
 import { useSession } from "@/lib/auth";
@@ -193,6 +194,11 @@ export function CoverSheet({
           We emailed you a copy. ❤️
         </Text>
         <Button title="Done" onPress={onClose} />
+        {/* Signed out: a free account keeps track of this gift. A secret
+            giver's gifts are saved without their email, so no account finds them. */}
+        {!prefill?.secretGiver ? (
+          <AccountPrompt variant="compact" context="gift" returnTo={`/r/${page.registry.slug}`} email={email} name={name} />
+        ) : null}
       </>
     );
   } else if (step === "details") {

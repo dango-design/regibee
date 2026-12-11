@@ -1,10 +1,12 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
-import { displayName } from "@/lib/profile-link";
+import { displayName, profilePath } from "@/lib/profile-link";
+import { hostedByPeople, readShownHosts, type HostedByPerson } from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
   exchangeKind,
@@ -112,6 +114,8 @@ export async function getEventForEditor(
  * email, reminder, count and copy of the guest list skips them this way.
  */
 export async function getEventGuests(eventId: string, opts: { withRequests?: boolean } = {}): Promise<EventGuest[]> {
+  // Families saved the old way become a guest per person first (src/lib/household-split.ts).
+  await splitEventFamilies(eventId);
   let query = supabaseAdmin.from("event_guests").select("*").eq("event_id", eventId);
   if (!opts.withRequests) query = query.not("rsvp_status", "in", "(requested,declined)");
   const { data } = await query.order("created_at");
@@ -614,6 +618,8 @@ export interface EventHost {
   isOwner: boolean;
   /** "owner" for the owner, or the co-host's role. */
   role: EventHostRole;
+  /** Their profile's path (/u/…), for the "Hosted by" line (src/lib/shown-hosts.ts). */
+  path: string;
 }
 
 /** The owner and co-hosts, owner first. */
@@ -629,14 +635,32 @@ export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">
     [event.owner_id, "owner"],
     ...coHosts.map((r) => [r.user_id as string, readCoHostRole(r.role)] as [string, EventHostRole]),
   ]);
-  const { data: profiles } = await supabaseAdmin.from("profiles").select("id, full_name").in("id", ids);
-  const names = new Map((profiles || []).map((p) => [p.id as string, (p.full_name as string | null)?.trim() || "Someone"]));
-  return ids.map((id) => ({
-    userId: id,
-    name: names.get(id) ?? "Someone",
-    isOwner: id === event.owner_id,
-    role: roles.get(id) ?? "edit",
-  }));
+  const { data: profiles } = await supabaseAdmin.from("profiles").select("id, public_id, full_name").in("id", ids);
+  const byId = new Map((profiles || []).map((p) => [p.id as string, p as { public_id: string; full_name: string | null }]));
+  return ids.map((id) => {
+    const profile = byId.get(id);
+    return {
+      userId: id,
+      name: profile?.full_name?.trim() || "Someone",
+      isOwner: id === event.owner_id,
+      role: roles.get(id) ?? "edit",
+      path: profile ? profilePath(profile) : "",
+    };
+  });
+}
+
+/**
+ * The invitation's "Hosted by" line with links to the profiles of the hosts
+ * who asked for one (src/lib/shown-hosts.ts). Only accounts that still host
+ * the event link. Null when nobody links: the invitation shows hosted_by.
+ */
+export async function getHostedByPeople(
+  event: Pick<EventDetails, "id" | "owner_id" | "hosts_shown">,
+): Promise<HostedByPerson[] | null> {
+  const shown = readShownHosts(event.hosts_shown);
+  if (!shown?.some((h) => h.user_id && h.link !== false)) return null;
+  const hosts = await getEventHosts(event);
+  return hostedByPeople(shown, new Map(hosts.filter((h) => h.path).map((h) => [h.userId, h.path])));
 }
 
 export interface HostInvite {
@@ -850,7 +874,7 @@ export async function eventGuestFromToken(
   if (!event) return null;
   const { data: guest } = await supabaseAdmin
     .from("event_guests")
-    .select("id, name, email, giftee_id")
+    .select("id, name, unnamed, email, giftee_id")
     .eq("event_id", event.id)
     .eq("token", token)
     // A request to join isn't a guest until a host approves it.
@@ -879,6 +903,7 @@ export async function eventGuestFromToken(
     eventId: event.id as string,
     guestId: guest.id as string,
     name: guest.name as string,
+    ...(guest.unnamed ? { unnamed: true } : {}),
     email: (guest.email as string | null) ?? null,
     santa,
   };

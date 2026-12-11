@@ -34,6 +34,7 @@ export function AudienceButton<T extends string>({
   note,
   onChange,
   showLabel = false,
+  small = false,
   savesOnChange = true,
   className,
 }: {
@@ -48,6 +49,8 @@ export function AudienceButton<T extends string>({
   onChange: AudienceChange<T>;
   /** Shows the choice's label next to its icon, for a row with no room for a hint. */
   showLabel?: boolean;
+  /** With `showLabel`, a shorter pill that fits beside a field's label. */
+  small?: boolean;
   /**
    * Whether a pick saves straight away. Without it, there's no "Saved" and
    * no live region, for a choice a form's Save saves later.
@@ -111,15 +114,17 @@ export function AudienceButton<T extends string>({
         className={cx(
           "inline-flex shrink-0 cursor-pointer items-center justify-center text-tertiary outline-focus-ring transition hover:bg-primary_hover hover:text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60",
           showLabel
-            ? "h-9 gap-1.5 rounded-lg border border-primary px-2.5 text-sm font-medium text-secondary"
+            ? small
+              ? "h-7 gap-1 rounded-md border border-primary px-2 text-xs font-medium text-secondary"
+              : "h-9 gap-1.5 rounded-lg border border-primary px-2.5 text-sm font-medium text-secondary"
             : "size-9 rounded-full",
         )}
       >
-        <Icon className="size-4.5" aria-hidden />
+        <Icon className={showLabel && small ? "size-3.5" : "size-4.5"} aria-hidden />
         {showLabel && (
           <>
             <span>{current?.label}</span>
-            <ChevronDown className="size-4 text-quaternary" aria-hidden />
+            <ChevronDown className={cx(small ? "size-3.5" : "size-4", "text-quaternary")} aria-hidden />
           </>
         )}
       </button>

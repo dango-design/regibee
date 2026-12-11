@@ -277,7 +277,8 @@ export function GiftIdeaDialog({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" showCloseButton={false}>
+      {/* ph-no-capture keeps the dialog out of PostHog's session recordings. */}
+      <DialogContent className="ph-no-capture max-h-[90vh] overflow-y-auto sm:max-w-lg" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{editing ? "Edit gift idea" : "Save a gift idea"}</DialogTitle>
           <DialogDescription>

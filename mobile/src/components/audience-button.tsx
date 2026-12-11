@@ -15,7 +15,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { Sheet } from "@/components/sheet";
 import { Divider, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
-import { spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme } from "@/lib/theme";
 
 export const AUDIENCE_ICONS: Record<AudienceIcon, IconName> = {
   lock: "lock",
@@ -142,8 +142,9 @@ export function useSavedFlash(): [boolean, () => void] {
 
 /**
  * The button and its sheet. `row` shows the choice's label too, with a
- * chevron, for a row that's about one list; without it, it's a round icon
- * button for a section's header.
+ * chevron, for a row that's about one list. `pill` is a small button with the
+ * choice's icon and label, to sit beside a field's label. Without either, it's
+ * a round icon button for a section's header.
  */
 export function AudienceButton<T extends string>({
   value,
@@ -153,6 +154,7 @@ export function AudienceButton<T extends string>({
   note,
   onChange,
   row,
+  pill,
   disabled,
 }: {
   value: T;
@@ -165,6 +167,7 @@ export function AudienceButton<T extends string>({
   onChange: AudienceChange<T>;
   /** A row with a label on the left, such as the list's name or "On your profile". */
   row?: { label: string; detail?: string };
+  pill?: boolean;
   disabled?: boolean;
 }) {
   const theme = useTheme();
@@ -249,6 +252,35 @@ export function AudienceButton<T extends string>({
     );
   }
 
+  if (pill) {
+    return (
+      <View style={{ alignItems: "flex-end", gap: 2 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint="Opens the choices"
+          disabled={disabled || pending !== null}
+          hitSlop={8}
+          onPress={() => {
+            haptic();
+            setOpen(true);
+          }}
+          style={({ pressed }) => [
+            styles.pill,
+            { borderColor: theme.border, backgroundColor: pressed ? theme.surfaceAlt : theme.surface },
+          ]}
+        >
+          <Icon name={icon} size={14} color={theme.textSecondary} />
+          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+            {current?.label}
+          </Text>
+          <Icon name="chevronDown" size={12} color={theme.textTertiary} />
+        </Pressable>
+        {sheet}
+      </View>
+    );
+  }
+
   return (
     <View style={{ alignItems: "flex-end", gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
@@ -285,5 +317,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 60 },
   iconCircle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   iconButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  pill: { flexDirection: "row", alignItems: "center", gap: 4, height: 28, paddingHorizontal: spacing.sm, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth },
   listRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 56 },
 });

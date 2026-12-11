@@ -7,7 +7,6 @@ import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
 import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
-import type { HouseholdMember } from "./households";
 import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
@@ -210,7 +209,24 @@ export interface SendSetup {
   gifts: { titles: string[]; note: string | null };
 }
 
+/** A host of the event, who the "Hosted by" line can name with a link to their profile (src/lib/shown-hosts.ts). */
+export interface EventFormHost {
+  userId: string;
+  /** Their profile name. */
+  name: string;
+  isOwner: boolean;
+  /** The person using the form. */
+  isYou: boolean;
+  /** Their profile's path (/u/…), for the invitation's preview. */
+  path: string;
+}
+
 export interface EventFormData {
+  /**
+   * The event's owner and co-hosts; for a new event, the viewer. Missing from
+   * older servers, where "Hosted by" is only text.
+   */
+  hosts?: EventFormHost[];
   /** Lists the viewer owns or manages, to link. */
   registries: PickableList[];
   /** The event being edited, or null for a new one. */
@@ -219,6 +235,8 @@ export interface EventFormData {
   exchange: GiftExchange | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. Missing from older servers. */
   hasSignup?: boolean;
+  /** How many guests answered each RSVP question, by question id. Missing from older servers. */
+  answerCounts?: Record<string, number>;
 }
 
 export interface PlanPickerData {
@@ -234,12 +252,9 @@ export interface GroupPageMember {
   email: string | null;
   email_hidden?: boolean;
   from_account?: boolean;
-  /**
-   * A family's people (src/lib/households.ts), each with their own email
-   * address when they have one (src/lib/family-emails.ts). Missing for
-   * someone on their own. Only the group's owner gets this page.
-   */
-  members?: HouseholdMember[];
+  /** Their family in the group (src/lib/households.ts), or null for someone on their own. */
+  household_id?: string | null;
+  is_kid?: boolean;
 }
 
 export interface GroupPageData {

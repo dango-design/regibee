@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 7, 2026",
+  effectiveDate: "December 8, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -105,9 +105,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 can make it better.
               </li>
               <li>
-                There are no ads and no tracking cookies. We count things like how many lists are made and which
-                pages are opened, with PostHog, without your name, your email or anything about your gift ideas.
-                Our emails record whether they&apos;re opened and clicked. We don&apos;t sell your information or
+                There are no ads and no tracking cookies. With PostHog, we count things like how many lists are made
+                and which pages are opened, without your name, your email or anything about your gift ideas. We also
+                record some visits to the website to see how people use its pages. A recording shows what was on the
+                page and where you clicked, but never what you type into a field, your gift ideas or the private part
+                of a link. Our emails record whether they&apos;re opened and clicked. We don&apos;t sell your information or
                 share it for advertising.
               </li>
               <li>Regibee never handles money. Guests pay owners directly, with Venmo, PayPal, Zelle or however the owner asks.</li>
@@ -139,6 +141,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               To make an account you give your name, email address and a password. Supabase, which runs our
               sign-in, keeps only a scrambled form of the password (a hash), so nobody at Regibee can read it.
+            </P>
+            <P>
+              You can sign in with Google or Apple instead. Then you don&apos;t make a password with us. Google or
+              Apple gives us your name and email address, and Supabase keeps an ID for your Google or Apple account
+              so it knows you next time. With Apple you can hide your email address: Apple then gives us an address
+              of its own that forwards our emails to you. We don&apos;t take your Google photo or anything else from
+              your Google or Apple account. Google or Apple knows that you signed in to Regibee.
             </P>
             <P>
               When you use Regibee to email other people, such as invitations or messages to your guests, we keep
@@ -296,8 +305,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
-                invitation, and they all see each comment with the name of the person who posted it. Hosts can
-                delete any comment. You choose which answers the guest list shows, whether guests see it before
+                invitation, and they all see each comment with the name of the person who posted it. They can
+                also react to each other&apos;s comments with an emoji, shown with their name. Hosts can delete any
+                comment. You choose which answers the guest list shows, whether guests see it before
                 they reply, whether the comments say who replied, and whether they show when each was posted.
               </li>
               <li>
@@ -378,7 +388,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 <strong className="font-semibold text-primary">RSVPing.</strong> A host may add your name and email
                 address to their guest list to invite you. When you reply, the host and their co-hosts see your
-                answer, how many people are coming (and how many are kids, if the host asks) and any note you add.
+                answer, how many people are coming (and how many are children, if the host asks) and any note you add.
                 They also see your answers to any questions they ask, such as meal choices, allergies or dietary
                 needs, and the names of the people coming with you. Other guests don&apos;t, except that if the host
                 shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,
@@ -404,8 +414,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 you post on the invitation shows to the event&apos;s guests and hosts, with your name. A public message
                 you share with your RSVP is a comment too, shown with your answer. A private note to the host goes
                 only to the hosts. If the host shows the guest list, the comments can also say that you replied and
-                how, to the guests who can see the guest list. You can delete your own comments, and the hosts can
-                delete any.
+                how, to the guests who can see the guest list. An emoji you add to someone&apos;s comment shows to
+                the same people, with your name, until you take it away. You can delete your own comments, and the
+                hosts can delete any.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Sign-up sheets.</strong> If an event has one, you can
@@ -443,6 +454,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 When you give a gift or suggest an item, your browser gets an anonymous Regibee session: a random
                 ID with no name or email attached. A cookie also remembers which gifts you gave from that browser,
                 so the registry can show you your own gifts.
+              </li>
+              <li>
+                If you have an account with a confirmed email address, its Saved tab lists the gifts given and the
+                group gifts chipped in to with that email address, on any list. Only you see that list.
               </li>
             </List>
           </Section>
@@ -486,7 +501,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 copy of what you last saw, such as your registries and events, so the app opens quickly, the
                 registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
                 they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
-                new on, so it shows only once. With notifications on, it also keeps the phone&apos;s notification token
+                new on, so it shows only once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
+                show again, and while you sign up or log in from the offer, it keeps the page to go back to, for up to a day. With notifications on, it also keeps the phone&apos;s notification token
                 and whether you turned notifications off. Signing out removes the session, the copy and the token. Deleting the app removes everything it kept.
               </li>
               <li>
@@ -514,7 +530,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 invitation, or gives a gift on your registry. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
-                your phone&apos;s settings. Signing out or turning them off deletes the token.
+                your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification
+                we send you, we keep a record of what kind it was, such as a new RSVP, and whether Expo delivered it,
+                not what it said, so we can check that notifications work.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Usage counts.</strong> The app tells PostHog which
@@ -553,8 +571,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 Elfster: their names, prices, pictures, quantities, notes and the links to their shops. It compares
                 them with your Regibee registry and adds the ones you pick. If you keep a list in sync with the
                 wishlist, it also reads how many of each item have been bought or received on Elfster, and sends
-                those counts to Regibee each time you open the wishlist there. Regibee uses them only to show
-                those items as taken to your guests, and never shows them to you.
+                the wishlist and those counts to Regibee each time you open the wishlist there. Regibee adds
+                items that are new on the wishlist to your list. It uses the counts only to show those items as
+                taken to your guests, and never shows them to you.
               </li>
               <li>
                 <strong className="font-semibold text-primary">A Babylist registry, when you ask.</strong> When you
@@ -668,24 +687,28 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 What&apos;s new box on, so the box shows only once.
               </li>
               <li>
+                If you close the box that suggests making an account after you RSVP or give a gift, your browser
+                remembers it, so the box stays closed. It stays in your browser and isn&apos;t sent to us.
+              </li>
+              <li>
                 In the Regibee app, a cookie tells a regibee.com page that it&apos;s showing inside the app, so the
                 page leaves out the website&apos;s top bar.
               </li>
               <li>
                 There are no advertising or tracking cookies. The website runs PostHog&apos;s script to count which
-                pages are opened (see{" "}
+                pages are opened, see where people click and scroll, and record some visits (see{" "}
                 <a href="#sharing" className={linkClass}>
                   who else handles it
                 </a>
-                ). It stores nothing in your browser: PostHog tells visits apart with a code made from your IP
-                address and browser, which changes every day. Our fonts load from regibee.com itself.
+                ). It keeps a random visitor ID and visit ID in your browser&apos;s session storage, which your
+                browser clears when you close the tab. Our fonts load from regibee.com itself.
               </li>
             </List>
             <P>The app and the extension keep the things listed in their sections above.</P>
             <P>
               Regibee doesn&apos;t follow you across other sites, and doesn&apos;t let advertising companies collect
               information about you on Regibee. If your browser sends &ldquo;Do Not Track&rdquo;, the website&apos;s
-              PostHog script doesn&apos;t count your page visits.
+              PostHog script doesn&apos;t count or record your visits.
             </P>
           </Section>
 
@@ -709,6 +732,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 photos, and runs sign-in.
               </li>
               <li>
+                <strong className="font-semibold text-primary">Google and Apple</strong> sign you in when you choose
+                &ldquo;Continue with Google&rdquo; or &ldquo;Continue with Apple&rdquo;, and send us your name and
+                email address. They don&apos;t get anything from your Regibee account.
+              </li>
+              <li>
                 <strong className="font-semibold text-primary">Vercel</strong> hosts the website and runs its server.
               </li>
               <li>
@@ -730,13 +758,20 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and
-                stores the counts in the United States. It gets events such as &ldquo;made a registry&rdquo;,
+                stores what it collects in the United States. It gets events such as &ldquo;made a registry&rdquo;,
                 &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo; or &ldquo;opened a page&rdquo;, with your
-                account&apos;s ID if you&apos;re signed in, the kind of device and browser, which website or app it
-                came from, and which store a product came from. It never gets your name, your email, messages, what
-                a registry holds, the words of a comment, the private part of a registry&apos;s or invitation&apos;s
-                link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted without any ID that ties them to each other
-                or to a person. PostHog doesn&apos;t keep IP addresses.
+                account&apos;s ID if you&apos;re signed in, the kind of device and browser, your rough location (country,
+                region and city), which website or app it came from, and which store a product came from. These counts never include your name, your email,
+                messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
+                invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted
+                without any ID that ties them to each other or to a person. On the website, PostHog also gets where
+                people click and scroll on each page, and records some visits: the page as it looked, how it changed,
+                and where the mouse moved and clicked. A recording shows the words and pictures on the page, so it
+                can show the names of registries, items and people, and messages and comments that were on the
+                screen. It never shows what you type into a field, your gift ideas or the support team&apos;s pages,
+                and the private part of every registry&apos;s and invitation&apos;s link is hidden. Recordings
+                aren&apos;t tied to your account. The app isn&apos;t recorded. PostHog works out the rough location
+                from your IP address when an event arrives, then throws the address away without keeping it.
               </li>
             </List>
             <P>
@@ -780,7 +815,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                   Account page
                 </Link>
                 , or on the Account tab in the app. That deletes your sign-in and profile, your follows, follow
-                requests and blocks, your groups, your gift ideas, your phones&apos; notification tokens, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
+                requests and blocks, your groups, your gift ideas, your phones&apos; notification tokens and the records of notifications sent to them, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
                 the website, the app and the extension.
               </li>
               <li>
@@ -815,20 +850,21 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               the item or cash fund it was for. A group gift and the pledges on it stay until the registry is deleted
               or the person who started it deletes their account, and so does its reservation of the item, even if
               the owner deletes the item. We keep a note of
-              each birthday email we send for 60 days, so the same one is never sent twice. Deleted information can
+              each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
+              notification we send for 30 days. Deleted information can
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
-              until they expire on those providers&apos; own schedules. Usage counts stay in PostHog until its
-              plan&apos;s retention period removes them, and those under your account&apos;s ID are deleted with
-              your account.
+              until they expire on those providers&apos; own schedules. Usage counts and recordings stay in PostHog
+              until its plan&apos;s retention period removes them. Counts under your account&apos;s ID are deleted
+              with your account. Recordings aren&apos;t tied to an account, so they stay until that period ends.
             </P>
           </Section>
 
           <Section id="security">
             <P>
               Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
-              they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks and the
-              notes of birthday emails sent can be read only by our server. Our support team can access the
+              they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
+              notes of birthday emails sent and the records of notifications sent can be read only by our server. Our support team can access the
               information in your account, including private registries and gift ideas, when they need to help with
               a problem. No system
               is perfectly secure, so if you find a problem, please email us at <ContactEmail />.

@@ -12,6 +12,7 @@
     "@tanstack/react-query-persist-client": "^5.107.1",
     "eslint-config-expo": "~58.0.4",
     "expo": "~58.0.23",
+    "expo-apple-authentication": "~58.0.3",
     "expo-application": "~58.1.2",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.15",
@@ -65,6 +66,7 @@
     "typecheck": "tsc --noEmit",
     "product-reader": "node scripts/build-product-reader.mjs",
     "icons": "node scripts/build-icons.mjs",
+    "eas-build-pre-install": "node scripts/copy-google-services.mjs",
     "check": "node scripts/check-update-paths.mjs && node scripts/build-product-reader.mjs --check && tsc --noEmit && expo export --platform ios --platform android --output-dir dist --clear"
   },
   "private": true

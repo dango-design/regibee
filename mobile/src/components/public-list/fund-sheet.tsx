@@ -12,6 +12,7 @@ import { View } from "react-native";
 import { paymentNote } from "@shared/payment-links";
 import type { PublicListFund, PublicListPageData } from "@shared/public-list-page-types";
 
+import { AccountPrompt } from "@/components/account-prompt";
 import { Button, Field, haptic, ProgressBar, Text } from "@/components/ui";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -106,6 +107,11 @@ export function FundSheet({
           </View>
         ) : null}
         <Button title="Done" onPress={onClose} />
+        {/* Signed out: a free account keeps track of this gift. A secret
+            giver's gifts are saved without their email, so no account finds them. */}
+        {!prefill?.secretGiver ? (
+          <AccountPrompt variant="compact" context="gift" returnTo={`/r/${page.registry.slug}`} email={email} name={name} />
+        ) : null}
       </SheetFrame>
     );
   }

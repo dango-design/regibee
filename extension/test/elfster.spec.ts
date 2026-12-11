@@ -292,3 +292,35 @@ test("a registry kept in sync syncs each time, lists wishes that left, and can s
   await popup.getByRole("button", { name: "Keep in sync with Elfster" }).click();
   await expect(popup.getByText("Synced with this wishlist")).toBeVisible();
 });
+
+test("a sync that adds new wishes says so, and doesn't offer them again", async ({ context, worker, extensionId }) => {
+  const calls = await connect(context, worker);
+  await context.route("https://www.regibee.com/api/extension/import**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    calls.push({ method: request.method(), path, body: request.postDataJSON() });
+    if (path.endsWith("/check")) {
+      // Checked before the sync, so the new wish isn't on the list yet.
+      const { items } = request.postDataJSON() as ImportCheckRequest;
+      const existing = items.filter((item) => item.title !== "Board game").map((item) => importItemKey(item)!);
+      const check: ImportCheckResponse = { existing, synced: true };
+      return route.fulfill({ json: check });
+    }
+    if (path.endsWith("/sync")) {
+      const { items } = request.postDataJSON() as WishlistSyncRequest;
+      const game = items.find((item) => item.title === "Board game")!;
+      const sync: WishlistSyncResponse = {
+        gone: [],
+        added: [{ id: "00000000-0000-4000-8000-0000000000a1", title: game.title, key: importItemKey(game)! }],
+      };
+      return route.fulfill({ json: sync });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+
+  const popup = await openPopup(context, worker, extensionId);
+  await expect(popup.getByText(`Added "Board game" to ${REGISTRY.title}.`)).toBeVisible();
+  await expect(popup.getByText(`Everything on this wishlist is already on ${REGISTRY.title}.`)).toBeVisible();
+  await expect(popup.getByRole("button", { name: /^Add \d+ item/ })).toHaveCount(0);
+  expect(calls.filter((call) => call.path === "/api/extension/import")).toHaveLength(0);
+});

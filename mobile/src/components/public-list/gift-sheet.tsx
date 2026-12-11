@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, formatReservedUntil, holdLength, type MyItemGift } from "@shared/gifts";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
+import { AccountPrompt } from "@/components/account-prompt";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -504,6 +505,11 @@ export function GiftSheet({
           {parentName} will see the {item.title} is from {fromWhom}. We emailed you a copy. ❤️
         </Text>
         <Button title="Done" onPress={onClose} />
+        {/* Signed out: a free account keeps track of this gift. A secret
+            giver's gifts are saved without their email, so no account finds them. */}
+        {!prefill?.secretGiver ? (
+          <AccountPrompt variant="compact" context="gift" returnTo={`/r/${page.registry.slug}`} email={email} name={name} />
+        ) : null}
       </>
     );
   } else if (step === "release") {

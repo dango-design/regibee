@@ -28,6 +28,7 @@ export default async function SupportAccountSettingsPage({ params }: { params: P
         giftProfile={data.giftProfile}
         birthdayEmails={data.birthdayEmails}
         giftEmails={data.giftEmails ?? "instant"}
+        email={data.email}
         readOnly
       />
     </SupportSubpage>

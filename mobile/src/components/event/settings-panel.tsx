@@ -71,7 +71,7 @@ export function SettingsPanel({
     {
       title: "Invitation",
       rows: [
-        { label: "Look", value: event.image_url ? "Your picture" : "Color and pattern", section: "invitation" },
+        { label: "Design", value: event.image_url ? "Your picture" : "Color and pattern", section: "invitation" },
         { label: "Message to guests", value: event.message ? "Added" : "None", section: "message" },
       ],
     },
@@ -114,7 +114,7 @@ export function SettingsPanel({
           value: questionCount === 0 ? "None" : questionCount === 1 ? "1 question" : `${questionCount} questions`,
           section: "rsvps",
         },
-        { label: "Guests see who's coming", value: guestListSummary(event), section: "rsvps" },
+        { label: "Guests see the guest list", value: guestListSummary(event), section: "rsvps" },
         { label: "Comments", value: commentsSummary(event), section: "rsvps" },
         { label: "Email me each RSVP", value: onOff(event.email_host_on_rsvp), section: "rsvps" },
         { label: "Reminder the day before", value: onOff(event.remind_day_before ?? true), section: "rsvps" },

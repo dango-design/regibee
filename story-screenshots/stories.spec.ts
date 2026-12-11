@@ -33,7 +33,14 @@ const UNSTABLE: Record<string, string> = {
   "components-eventform--editing-on-phone":
     "The row of section links ends up scrolled to a different place from run to run.",
   "components-rsvpform--wedding-questions":
-    "Its play function ends before focus settles, so the party size field sometimes has the focus ring.",
+    "Its play function ends before focus settles, so the new person's name field sometimes has the focus ring.",
+  "components-rsvpform--public-message":
+    "The rounded corners of the chosen Going button differ by 17 pixels on some runs, after its play function picks it.",
+  "components-rsvpform--wrong-email": "A pixel at the corner of the RSVP card differs from run to run.",
+  "components-publicregistrygrid--fellow-guests-reserved":
+    "The item cards' rounded corners differ by 1 to 17 pixels from run to run. A new baseline matched for one run only.",
+  "pages-event-invitation-guest-view--photo-behind-phone":
+    "13 pixels at the left corners of the linked registry's card differ on some runs.",
   "components-rsvpform--joins-the-waitlist":
     "The rounded corners of the waitlist card shift by a fraction of a pixel from run to run.",
   "components-edititemdialog--changing-the-photo": "The photo menu opens one pixel higher or lower from run to run.",
@@ -44,8 +51,8 @@ const UNSTABLE: Record<string, string> = {
     "The notice's rounded corners differ by a few pixels from run to run.",
   "components-edititemdialog--picking-a-list": "Its menu differs from run to run, like the photo menu.",
   "components-invitationsectionsfield--arranging": "A few pixels of the open list differ from run to run.",
-  "pages-registry-management--default":
-    "The page comes out 26px taller on some runs, which moves everything under the change.",
+  "components-eventcomments--add-a-reaction":
+    "A pixel differs from run to run after its play function picks an emoji. With Reactions shows the same look.",
 };
 
 // What the page reports about the story once Storybook has finished with it.

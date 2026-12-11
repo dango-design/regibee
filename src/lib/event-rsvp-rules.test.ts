@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  admitFamily,
   admitRsvp,
   approvedStatus,
   isIn,
@@ -175,4 +176,27 @@ test("a guest's own party limit wins over the event's", () => {
   assert.equal(partyLimitFor(2, undefined), 2);
   assert.equal(partyLimitFor(1, 4), 4);
   assert.equal(partyLimitFor(6, 1), 1);
+});
+
+test("a family's yeses fit together or wait together, and people going keep their spots", () => {
+  const others = [{ id: "x", rsvp_status: "yes", party_size: 1 }];
+  const people = [
+    { status: "yes" as const, current: "yes" },
+    { status: "yes" as const, current: "pending" },
+    { status: "maybe" as const, current: null },
+  ];
+  assert.deepEqual(admitFamily({ capacity: 3, others, people }), ["yes", "yes", "maybe"]);
+  assert.deepEqual(admitFamily({ capacity: 2, others, people }), ["yes", "waitlist", "maybe"]);
+  assert.deepEqual(admitFamily({ capacity: null, others, people }), ["yes", "yes", "maybe"]);
+});
+
+test("a waiting family gets in together", () => {
+  const guests = [
+    { id: "x", rsvp_status: "yes", party_size: 1, responded_at: "1" },
+    { id: "a", household_id: "f", rsvp_status: "waitlist", party_size: 1, responded_at: "2" },
+    { id: "b", household_id: "f", rsvp_status: "waitlist", party_size: 1, responded_at: "3" },
+    { id: "c", rsvp_status: "waitlist", party_size: 1, responded_at: "4" },
+  ];
+  assert.deepEqual(waitlistToAdmit(2, guests).map((g) => g.id), ["c"]);
+  assert.deepEqual(waitlistToAdmit(3, guests).map((g) => g.id), ["a", "b"]);
 });

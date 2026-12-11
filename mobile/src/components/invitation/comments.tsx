@@ -1,25 +1,32 @@
 // The comments on an invitation: the website's EventComments
 // (src/components/event-comments.tsx). Guests on their own link and the
-// event's hosts read and post. Between the comments, one small line says who
-// answered, when the host shows that. Hosts can delete any comment, and
-// everyone their own. The host's event screen shows the same comments.
+// event's hosts read and post, and react to each other's comments with an
+// emoji. Between the comments, one small line says who answered, when the
+// host shows that. Hosts can delete any comment, and everyone their own. The
+// host's event screen shows the same comments.
 //
-// It sends the website's own server actions, eventComments.postEventComment
-// and deleteEventComment. A guest passes their token. A host passes none and
-// is found by their account.
+// It sends the website's own server actions, eventComments.postEventComment,
+// deleteEventComment and toggleCommentReaction. A guest passes their token. A
+// host passes none and is found by their account.
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import {
+  COMMENT_REACTIONS,
   MAX_COMMENT_LENGTH,
   answerTag,
   feedRsvpSentences,
+  reactionLabel,
+  toggleReaction,
+  type CommentReaction,
+  type CommentReactionEmoji,
   type FeedItem,
   type InvitationComment,
   type InvitationComments,
 } from "@shared/event-guest-list";
 
+import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { Button, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -66,6 +73,13 @@ export function CommentWall({
   const [posted, setPosted] = useState<InvitationComment[]>([]);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Reactions changed here, by comment, shown until the reloaded page brings them back.
+  const [reacted, setReacted] = useState<Record<string, CommentReaction[]>>({});
+  const [reactedFor, setReactedFor] = useState(wall);
+  if (reactedFor !== wall) {
+    setReactedFor(wall);
+    setReacted({});
+  }
 
   const showTimes = wall.showTimes !== false;
   const mint = useSectionColors("mint");
@@ -117,6 +131,25 @@ export function CommentWall({
       setDeleted((current) => new Set(current).add(id));
     } catch (e) {
       haptic("warning");
+      setError(errorMessage(e));
+    }
+  };
+
+  const react = async (comment: InvitationComment, emoji: CommentReactionEmoji) => {
+    const before = reacted[comment.id] ?? comment.reactions ?? [];
+    setError("");
+    setReacted((current) => ({ ...current, [comment.id]: toggleReaction(before, emoji) }));
+    try {
+      const result = await run<{ reactions: CommentReaction[] }>("eventComments.toggleCommentReaction", {
+        slug,
+        token,
+        commentId: comment.id,
+        emoji,
+      });
+      setReacted((current) => ({ ...current, [comment.id]: result.reactions }));
+    } catch (e) {
+      haptic("warning");
+      setReacted((current) => ({ ...current, [comment.id]: before }));
       setError(errorMessage(e));
     }
   };
@@ -218,6 +251,11 @@ export function CommentWall({
                   <Text variant="callout" tone="secondary">
                     {comment.body}
                   </Text>
+                  <CommentReactions
+                    reactions={reacted[comment.id] ?? comment.reactions ?? []}
+                    canReact={Boolean(wall.canReact)}
+                    onToggle={(emoji) => react(comment, emoji)}
+                  />
                   {comment.mine || wall.canModerate ? (
                     confirming === comment.id ? (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.lg }}>
@@ -227,11 +265,19 @@ export function CommentWall({
                         <TextButton label="Delete" color={theme.danger} onPress={() => remove(comment.id)} />
                         <TextButton label="Keep" color={theme.textTertiary} onPress={() => setConfirming(null)} />
                       </View>
-                    ) : (
-                      <TextButton label="Delete" color={theme.textTertiary} onPress={() => setConfirming(comment.id)} />
-                    )
+                    ) : null
                   ) : null}
                 </View>
+                {/* Delete is in a "…" menu, as on the website, so it isn't one
+                    stray tap away. It still asks first, in the comment. */}
+                {comment.mine || wall.canModerate ? (
+                  <HeaderMenu
+                    size="small"
+                    accessibilityLabel={`More actions for the comment from ${comment.mine ? "you" : name}`}
+                    title="Comment"
+                    choices={[{ label: "Delete comment", icon: "trash", destructive: true, onPress: () => setConfirming(comment.id) }]}
+                  />
+                ) : null}
               </View>
             );
           })}
@@ -241,6 +287,101 @@ export function CommentWall({
         <Text variant="footnote" tone="tertiary">
           No comments yet.
         </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A comment's emoji reactions, and a button to add one. Each chip toggles the
+ * viewer's own reaction. When they can't react, the chips only show.
+ */
+function CommentReactions({
+  reactions,
+  canReact,
+  onToggle,
+}: {
+  reactions: CommentReaction[];
+  canReact: boolean;
+  onToggle: (emoji: CommentReactionEmoji) => void;
+}) {
+  const theme = useTheme();
+  const [picking, setPicking] = useState(false);
+  if (reactions.length === 0 && !canReact) return null;
+
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.xs }}>
+      {reactions.map((reaction) => {
+        const look = {
+          borderColor: reaction.mine ? theme.tint : theme.border,
+          backgroundColor: reaction.mine ? theme.tintSoft : "transparent",
+        };
+        const content = (
+          <>
+            <Text variant="footnote">{reaction.emoji}</Text>
+            <Text variant="footnote" style={{ fontWeight: "600", color: reaction.mine ? theme.tint : theme.textSecondary }}>
+              {reaction.count}
+            </Text>
+          </>
+        );
+        return canReact ? (
+          <Pressable
+            key={reaction.emoji}
+            accessibilityRole="button"
+            accessibilityLabel={reactionLabel(reaction)}
+            accessibilityState={{ selected: reaction.mine }}
+            hitSlop={4}
+            onPress={() => {
+              haptic();
+              onToggle(reaction.emoji);
+            }}
+            style={({ pressed }) => [styles.chip, look, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            {content}
+          </Pressable>
+        ) : (
+          <View key={reaction.emoji} accessible accessibilityLabel={reactionLabel(reaction)} style={[styles.chip, look]}>
+            {content}
+          </View>
+        );
+      })}
+      {canReact ? (
+        picking ? (
+          <View
+            accessibilityLabel="Pick a reaction"
+            style={[styles.picker, { borderColor: theme.border, backgroundColor: theme.surface }]}
+          >
+            {COMMENT_REACTIONS.map((emoji) => (
+              <Pressable
+                key={emoji}
+                accessibilityRole="button"
+                accessibilityLabel={`React with ${emoji}`}
+                onPress={() => {
+                  haptic();
+                  setPicking(false);
+                  // Picking one already added leaves it, rather than taking it away.
+                  if (!reactions.some((r) => r.emoji === emoji && r.mine)) onToggle(emoji);
+                }}
+                style={({ pressed }) => [styles.pickerEmoji, { opacity: pressed ? 0.5 : 1 }]}
+              >
+                <Text variant="headline">{emoji}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add a reaction"
+            hitSlop={6}
+            onPress={() => {
+              haptic();
+              setPicking(true);
+            }}
+            style={({ pressed }) => [styles.chip, { borderColor: "transparent", opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Icon name="addReaction" size={16} color={theme.textTertiary} />
+          </Pressable>
+        )
       ) : null}
     </View>
   );
@@ -270,4 +411,21 @@ const styles = StyleSheet.create({
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   tag: { borderRadius: 999, paddingHorizontal: spacing.sm, paddingVertical: 2 },
   avatar: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 32,
+    paddingHorizontal: spacing.sm,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
+  picker: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 2,
+  },
+  pickerEmoji: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
 });

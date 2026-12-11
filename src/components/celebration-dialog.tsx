@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PaymentOptions } from "@/components/payment-methods-display";
+import { AccountPrompt } from "@/components/account-prompt";
 import { paymentNote } from "@/lib/payment-links";
 import { formatPrice } from "@/lib/money";
 import type { PaymentMethods } from "@/lib/types";
@@ -28,6 +29,8 @@ interface CelebrationDialogProps {
   shopUrl?: string;
   /** The demo registry: pay buttons don't open anything. */
   demo?: boolean;
+  /** A signed-out guest: under Done, a card offers a free account (src/components/account-prompt.tsx). */
+  account?: { returnTo: string; email: string | null; name?: string | null } | null;
 }
 
 function getMessage(
@@ -53,6 +56,7 @@ export function CelebrationDialog({
   paymentMethods,
   shopUrl,
   demo,
+  account = null,
 }: CelebrationDialogProps) {
   const [copied, setCopied] = useState(false);
 
@@ -176,6 +180,9 @@ export function CelebrationDialog({
           >
             Done
           </Button>
+          {account && (
+            <AccountPrompt variant="compact" context="gift" returnTo={account.returnTo} email={account.email} name={account.name} />
+          )}
         </div>
       </DialogContent>
     </Dialog>

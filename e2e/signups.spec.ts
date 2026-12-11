@@ -120,7 +120,9 @@ test("a guest signs up to bring a side from their RSVP, and the host sees it", a
   await expect(sheet.getByText("Mac and cheese")).toBeVisible();
   // The guest list says what each guest signed up for.
   await hostPage.getByRole("navigation", { name: "Event" }).getByRole("link", { name: /^Guests/ }).click();
-  await expect(hostPage.getByText("Signed up for: Side (Mac and cheese)")).toBeVisible();
+  const table = hostPage.getByRole("table");
+  await expect(table.getByRole("columnheader", { name: "Signed up for" })).toBeVisible();
+  await expect(table.getByText("Side (Mac and cheese)")).toBeVisible();
 
   // Saying she can't go after all frees the spot.
   await page.getByRole("button", { name: "Change RSVP or sign-ups" }).click();

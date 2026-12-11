@@ -23,6 +23,7 @@ import { changeNotice, type InvitationUpdate } from "@/lib/event-updates";
 import { buildFeed, invitationGuestList, type InvitationComments } from "@/lib/event-guest-list";
 import { formatEventDate, formatEventTime } from "@/lib/events";
 import { PHONE_MODES } from "@/stories/viewports";
+import { sampleHostedByPeople } from "@/stories/sample-hosts";
 
 // The public event page (src/app/e/[slug]/page.tsx) without its header and
 // footer. The page reads the event on the server, which Storybook can't render.
@@ -85,6 +86,27 @@ export const NoPictureAlreadyReplied: Story = {
       }
     />
   ),
+};
+
+/**
+ * "Hosted by" names a co-host, someone helping in person and the host who
+ * made the event. The hosts who asked for it link to their profiles.
+ */
+export const HostedByWithProfileLinks: Story = {
+  args: {
+    event: {
+      ...sampleEvent,
+      image_url: null,
+      hosted_by: "Dana, Ben & Sandra",
+      hosted_by_people: sampleHostedByPeople,
+    },
+    registry: null,
+    calendar: null,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Dana" })).toHaveAttribute("href", "/u/dana-reyes-h3j8w2rn5v");
+    await expect(canvas.queryByRole("link", { name: "Ben" })).toBeNull();
+  },
 };
 
 /**
@@ -166,7 +188,7 @@ export const ChoosingGoing: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Going" }));
     await expect(canvas.getByRole("button", { name: "Add a person" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Send RSVP" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("This is a story");
   },
 };
@@ -345,7 +367,7 @@ export const WithRegistriesPhone: Story = {
 
 /**
  * A holiday party with a gift exchange, before names are drawn. This guest
- * replied, said how many kids are coming and joined the exchange.
+ * replied, said how many children are coming and joined the exchange.
  */
 export const WithGiftExchange: Story = {
   parameters: leadsTo(
@@ -699,6 +721,10 @@ const storyComments = [
     created_at: "2026-03-08T18:30:00Z",
     fromHost: true,
     mine: false,
+    reactions: [
+      { emoji: "❤️" as const, count: 3, mine: false, names: ["Elphaba", "Nessa", "Boq"] },
+      { emoji: "👍" as const, count: 2, mine: true, names: ["Fiyero"] },
+    ],
   },
   {
     id: "c1",
@@ -725,6 +751,7 @@ const sampleComments: InvitationComments = {
   showTimes: true,
   canPost: true,
   canModerate: false,
+  canReact: true,
 };
 
 const sampleGuestList = {
@@ -737,6 +764,12 @@ const sampleGuestList = {
     { name: "Boq", extra: 1, isYou: false },
   ],
   maybe: [{ name: "Madame Morrible", extra: 0, isYou: false }],
+  maybeCount: 1,
+  invited: [
+    { name: "Dorothy", extra: 0, isYou: false },
+    { name: "Toto", extra: 0, isYou: false },
+  ],
+  invitedCount: 2,
   waitlistCount: 0,
 };
 
@@ -781,6 +814,7 @@ export const DesignedWithGuestListAndComments: Story = {
           timeZone="America/Los_Angeles"
           postAction={fn(async () => ({ error: "This is a story, so nothing was posted." }))}
           deleteAction={fn(async () => ({ error: null }))}
+          reactAction={fn(async () => ({ error: "This is a story, so nothing was saved." }))}
         />
       }
     />
@@ -804,7 +838,7 @@ export const GuestListAfterRsvpAndNoTimes: Story = {
         { id: "g3", name: "Boq", rsvp_status: "maybe", party_size: 1 },
         { id: "g4", name: "Fiyero", rsvp_status: "no", party_size: 0 },
       ],
-      { you: "g5", showNames: false, shows: "all", afterRsvp: true },
+      { you: "g5", showNames: false, groups: ["yes", "maybe", "no"], afterRsvp: true },
     ),
   },
   render: (args) => (
@@ -836,17 +870,19 @@ export const GuestListAfterRsvpAndNoTimes: Story = {
             showTimes: false,
             canPost: true,
             canModerate: false,
+            canReact: true,
           }}
           timeZone="America/Los_Angeles"
           postAction={fn(async () => ({ error: "This is a story, so nothing was posted." }))}
           deleteAction={fn(async () => ({ error: null }))}
+          reactAction={fn(async () => ({ error: "This is a story, so nothing was saved." }))}
         />
       }
     />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const guests = canvas.getByRole("region", { name: "Who's coming" });
+    const guests = canvas.getByRole("region", { name: "Guest list" });
     await expect(within(guests).getByText("4 going · 1 maybe · 1 can't go")).toBeVisible();
     await expect(within(guests).getByText("RSVP to see who's coming.")).toBeVisible();
     await expect(canvas.getByRole("region", { name: "Comments" }).querySelectorAll("time")).toHaveLength(0);
