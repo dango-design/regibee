@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventGuestManager } from "./event-guest-manager";
 import { guestForHost } from "@/lib/events";
+import type { EventSendSummary } from "@/lib/event-sends";
 import {
   sampleEvent,
   sampleExchangeEvent,
@@ -922,6 +923,43 @@ export const Families: Story = {
     await expect(canvas.getByText(/Frex Thropp & family · 4 people/)).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Edit Shell Thropp" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Edit Nanny" })).toBeInTheDocument();
+  },
+};
+
+// A family that hasn't replied, where only Frex has an email address. The
+// invitation went to Frex for all three, and Frex opened it.
+const throppsWaiting = [
+  { ...thropps[0], rsvp_status: "pending" as const, responded_at: null, email_delivered_at: "2026-02-03T18:01:00Z", first_opened_at: "2026-02-04T09:00:00Z" },
+  { ...thropps[1], rsvp_status: "pending" as const, responded_at: null, email: null, email_delivered_at: null },
+  { ...thropps[2], rsvp_status: "pending" as const, responded_at: null, kids_count: 0 },
+];
+const throppInvitation: EventSendSummary = {
+  ...sampleSends.find((s) => s.id === "s2")!,
+  id: "s-thropp",
+  guestIds: throppsWaiting.map((g) => g.id),
+  results: { g8: "opened", g9: "sent", g10: "sent" },
+};
+
+/**
+ * People with no email address of their own get the family's email through
+ * someone who has one, so their line says who it went to and how it went
+ * (reachedVia in src/lib/guest-table.ts).
+ */
+export const FamilyReachedThroughOneEmail: Story = {
+  args: { guests: [...sampleGuests, ...throppsWaiting], askKids: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findAllByText("Via Frex")).toHaveLength(2);
+  },
+};
+
+/** In the Emails view, they show how the email to Frex went. */
+export const FamilyReachedThroughOneEmailEmails: Story = {
+  args: { guests: [...sampleGuests, ...throppsWaiting], askKids: true, sendSetup: sampleSendSetup, sends: [...sampleSends, throppInvitation] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("radio", { name: "Emails" }));
+    await expect(await canvas.findAllByText("via Frex")).toHaveLength(2);
   },
 };
 

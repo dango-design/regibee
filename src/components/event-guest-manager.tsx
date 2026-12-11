@@ -99,7 +99,16 @@ import {
   type RsvpQuestion,
 } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
-import { gridSends, guestTodos, matchesSearch, nextSort, sortGuests, type Sort } from "@/lib/guest-table";
+import {
+  familySeenCounts,
+  familySeenState,
+  gridSends,
+  guestTodos,
+  matchesSearch,
+  nextSort,
+  sortGuests,
+  type Sort,
+} from "@/lib/guest-table";
 import { moveFamilyInOrder, moveInFamily, withLocalOrder } from "@/lib/guest-order";
 import type { DropTarget } from "@/lib/manual-order";
 import { smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
@@ -115,7 +124,7 @@ import {
   remindableGuests,
   unremindableGuests,
 } from "@/lib/event-updates";
-import { EMAIL_OPEN_HINT, SEEN_LABELS, SEEN_STATES, guestTimeline, seenCounts as countSeen, seenState, type SeenState } from "@/lib/guest-opens";
+import { EMAIL_OPEN_HINT, SEEN_LABELS, SEEN_STATES, guestTimeline, seenState, type SeenState } from "@/lib/guest-opens";
 import { deleteGuestTag, renameGuestTag, tagGuests, untagGuests } from "@/lib/actions/guest-tags";
 import { setGuestInviteMethod } from "@/lib/actions/event-sends";
 import { EventSendComposer, type ComposerStart, type SendActions } from "@/components/event-send-composer";
@@ -521,10 +530,11 @@ export function EventGuestManager({
   const byFilter =
     filter === "all" ? tagged : filter === "not_sent" ? tagged.filter((g) => notSentIds.has(g.id)) : tagged.filter((g) => g.rsvp_status === filter);
   const shown = byFilter
-    .filter((g) => filter !== "pending" || seen === "all" || seenState(g) === seen)
+    // Someone reached through a family member's email counts as far as that email got.
+    .filter((g) => filter !== "pending" || seen === "all" || familySeenState(g, guests) === seen)
     .filter((g) => matchesSearch(g, search));
   // How far each guest got, among the guests the tag filter shows.
-  const seenCounts = countSeen(tagged);
+  const seenCounts = familySeenCounts(tagged, guests);
   const seenTotal = SEEN_STATES.reduce((sum, state) => sum + seenCounts[state], 0);
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const filteringTag = tagFilter === ALL_TAGS || tagFilter === "none" ? null : (tags.find((t) => t.id === tagFilter) ?? null);

@@ -20,9 +20,9 @@ import { sendKindLabel, type EventSendSummary, type SendKind } from "@shared/eve
 import { tagsOf } from "@shared/guest-tags";
 import {
   SEND_CELL_LABELS,
+  familySendCell,
   guestProgress,
   lastSent,
-  sendCell,
   type ProgressTone,
   type SendCell,
   type Sort,
@@ -207,7 +207,7 @@ export function GuestRow({
             {familyLabel}
           </Text>
         ) : null}
-        {answers ? <AnswerFacts data={data} guest={guest} /> : <EmailFacts guest={guest} sends={sends} />}
+        {answers ? <AnswerFacts data={data} guest={guest} /> : <EmailFacts guest={guest} everyone={data.guests} sends={sends} />}
       </View>
     </Pressable>
   );
@@ -218,7 +218,8 @@ function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }
   const theme = useTheme();
   const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
   const sent = lastSent(guest);
-  const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL);
+  // Someone with no address, reached through family, says "Via Krystal" (src/lib/guest-table.ts).
+  const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, data.guests);
   const lines = coming ? answerLines(data.questions, storedAnswers(guest.answers)) : [];
   const signups = data.signupsByGuest?.[guest.id] ?? [];
   const guestTags = tagsOf(guest, data.tags ?? []);
@@ -229,7 +230,11 @@ function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: spacing.md, rowGap: 4 }}>
         <Pill tone={STATUS_TONE[guest.rsvp_status]} label={RSVP_LABELS[guest.rsvp_status]} />
         {progress ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View
+            style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+            accessible={Boolean(progress.detail)}
+            accessibilityLabel={progress.detail ? `${progress.label}. ${progress.detail}` : undefined}
+          >
             <Dot kind={progress.tone} />
             <Text
               variant="footnote"
@@ -291,10 +296,11 @@ function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }
 }
 
 /** The Emails view: each email sent to the guest or waiting to go, oldest first, with how it went. */
-function EmailFacts({ guest, sends }: { guest: EventGuest; sends: EventSendSummary[] }) {
+function EmailFacts({ guest, everyone, sends }: { guest: EventGuest; everyone: EventGuest[]; sends: EventSendSummary[] }) {
   const rows = sends.flatMap((send) => {
-    const cell = sendCell(send, guest.id);
-    return cell ? [{ send, cell }] : [];
+    // Someone with no address shows how the family member's email went.
+    const { cell, via } = familySendCell(send, guest, everyone);
+    return cell ? [{ send, cell, via }] : [];
   });
   if (rows.length === 0) {
     return (
@@ -305,7 +311,7 @@ function EmailFacts({ guest, sends }: { guest: EventGuest; sends: EventSendSumma
   }
   return (
     <View style={{ gap: 4 }}>
-      {rows.map(({ send, cell }) => {
+      {rows.map(({ send, cell, via }) => {
         const label = send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind);
         const when =
           send.status === "sent" && send.sentAt ? shortDate(send.sentAt) : send.sendAt ? shortDate(send.sendAt) : null;
@@ -325,6 +331,7 @@ function EmailFacts({ guest, sends }: { guest: EventGuest; sends: EventSendSumma
               >
                 {SEND_CELL_LABELS[cell]}
               </Text>
+              {via ? <Text variant="footnote" tone="tertiary">{` ${via}`}</Text> : null}
             </Text>
           </View>
         );
