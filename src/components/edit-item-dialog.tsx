@@ -2,7 +2,7 @@
 
 import { startTransition, useEffect, useId, useOptimistic, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { Camera, Check, CornerUpRight, DollarSign, ExternalLink, ImagePlus, Images, Info, ListPlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { Clipboard, DotsHorizontal, Link01 } from "@untitledui/icons";
+import { Clipboard, DotsHorizontal, Edit05, Link01 } from "@untitledui/icons";
 import { Button as AriaButton, SubmenuTrigger } from "react-aria-components";
 import { Button } from "@/components/ui/button";
 import { Input, InputBase } from "@/components/base/input/input";
@@ -49,6 +49,7 @@ import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { ListSwatch } from "@/components/list-swatch";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import type { PickableList } from "@/lib/list-look";
 
 interface Category {
@@ -224,7 +225,8 @@ function WasLine({ children, onUndo }: { children: ReactNode; onUndo: () => void
  * Editing an item. Most owners only paste a link and let it fill in the rest,
  * so the link leads: a big box when there's no link yet, while a link is read
  * and when it couldn't be. Once the details are filled in, it steps back to
- * one line with a Change link button. A new link replaces the name, price and
+ * one line that opens the store's page, with Read again and Change link in
+ * its "…" menu. A new link replaces the name, price and
  * photo, and each change can be undone.
  */
 export function EditItemDialog({
@@ -628,10 +630,16 @@ export function EditItemDialog({
     setScrapeStatus("");
     setScrapeIsError(false);
     // Selected, so pasting replaces it.
-    requestAnimationFrame(() => {
+    const focusLink = () => {
       urlRef.current?.focus();
       urlRef.current?.select();
-    });
+    };
+    requestAnimationFrame(focusLink);
+    // Change link is in the link's "…" menu, which keeps focus while it fades
+    // out (100ms) and then hands it to the dialog. So focus again after that.
+    window.setTimeout(() => {
+      if (document.activeElement !== urlRef.current) focusLink();
+    }, 200);
   };
 
   /** Reads the saved link again, say to pick up a new price. */
@@ -954,55 +962,42 @@ export function EditItemDialog({
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-secondary bg-secondary py-1 pr-1 pl-3">
-                {/* On phones the link itself is hidden, and the buttons move
-                    to a second line when the store and badge need the room. */}
-                <div className="flex min-w-0 items-center gap-2 max-sm:flex-auto sm:flex-1">
+              <div className="flex min-h-11 items-center gap-1 rounded-lg border border-secondary bg-secondary p-1">
+                {/* Owners open the store's page far more often than they change
+                    the link, so the whole line opens it, and the rest sits in
+                    the "…" menu. On phones the link itself is hidden. */}
+                <a
+                  href={openUrl ?? undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={externalUrl}
+                  aria-disabled={!openUrl}
+                  className={cn(
+                    "group flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 outline-brand transition duration-100 focus-visible:outline-2",
+                    openUrl ? "hover:bg-secondary_hover" : "pointer-events-none",
+                  )}
+                >
                   <Link01 className="h-4 w-4 shrink-0 text-fg-quaternary max-sm:hidden" aria-hidden="true" />
-                  <span className="shrink-0 text-sm font-semibold text-primary">{storeName}</span>
+                  <span className="shrink-0 text-sm font-semibold text-primary group-hover:underline">{storeName}</span>
                   {isRegistryLink && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-200 dark:border-success-800 bg-success-primary px-2 py-0.5 text-xs font-semibold text-success-800 dark:text-success-300">
                       <Check className="h-3 w-3" aria-hidden="true" />
                       Registry link
                     </span>
                   )}
-                  <span className="min-w-0 flex-1 truncate text-sm text-tertiary max-sm:hidden" title={externalUrl}>
-                    {shortLink(externalUrl)}
-                  </span>
-                </div>
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={readAgain}
-                    title="Read the page again"
-                    className={cn("size-9", barButton)}
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={!openUrl}
-                    onClick={() => {
-                      if (openUrl) window.open(openUrl, "_blank", "noopener,noreferrer");
-                    }}
-                    title="Open link in a new tab"
-                    className={cn("size-9", barButton)}
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={changeLink}
-                    className={cn("h-9 px-3 text-brand-secondary hover:text-brand-secondary_hover", barButton)}
-                  >
-                    Change link
-                  </Button>
-                </div>
+                  <span className="min-w-0 flex-1 truncate text-sm text-tertiary max-sm:hidden">{shortLink(externalUrl)}</span>
+                  <ExternalLink className="ml-auto h-4 w-4 shrink-0 text-fg-quaternary group-hover:text-fg-secondary" aria-hidden="true" />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+                <RowActionsMenu
+                  label="Link options"
+                  actions={[
+                    { id: "read", label: "Read the page again", icon: RefreshCw },
+                    { id: "change", label: "Change link", icon: Edit05 },
+                  ]}
+                  onAction={(id) => (id === "read" ? readAgain() : changeLink())}
+                  className={cn("size-9 shrink-0", barButton)}
+                />
               </div>
               {scrapeStatus && (
                 <p role="status" className="text-xs text-brand-tertiary">
