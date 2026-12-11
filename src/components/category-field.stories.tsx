@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { CategoryField } from "./category-field";
+import { typeInto } from "@/stories/type-into";
 
 const CATEGORIES = [
   { id: "cat-1", name: "Nursery & Sleep" },
@@ -65,7 +66,7 @@ export const AddingTheFirst: Story = {
     // did, got the first letters selected and replaced. Wait one frame: the
     // field asked for its frame first, so it runs first.
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    await userEvent.type(field, "Kitchen", { skipClick: true });
+    await typeInto(field, "Kitchen", { skipClick: true });
     await userEvent.click(await within(document.body).findByRole("option", { name: "Add “Kitchen”" }));
     await expect(field).toHaveValue("Kitchen");
   },

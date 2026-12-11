@@ -15,9 +15,12 @@ import { userEvent } from "storybook/test";
  *
  * The Story screenshots check runs in Playwright, whose pages always act as
  * if they have focus, so it doesn't see this problem.
+ *
+ * Pass `skipClick` when the story has already clicked the field, for example
+ * to wait a frame between the click and the typing.
  */
-export async function typeInto(field: HTMLElement, text: string) {
-  await userEvent.click(field);
+export async function typeInto(field: HTMLElement, text: string, { skipClick = false } = {}) {
+  if (!skipClick) await userEvent.click(field);
   // Sends the focus event the browser skipped. user-event's listener for it
   // adds the setter.
   if (!field.ownerDocument.hasFocus()) field.dispatchEvent(new FocusEvent("focus"));

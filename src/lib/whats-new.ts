@@ -58,7 +58,7 @@ export const UPDATES: Update[] = [
     date: "2026-12-11",
     size: "small",
     title: "Drag guests and families into your own order on the guest list",
-    app: false,
+    app: { title: "Put guests and families in your own order with Reorder guests, in the guest list's … menu" },
   },
   {
     date: "2026-12-10",

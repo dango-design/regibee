@@ -16,6 +16,7 @@ import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
 import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { typeInto } from "@/stories/type-into";
 
 const ok = fn(async () => ({ error: null }));
 
@@ -45,7 +46,7 @@ const TAGGED: Record<string, string[]> = {
 const typeTag = async (field: HTMLElement, text: string) => {
   await userEvent.click(field);
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  await userEvent.type(field, text, { skipClick: true });
+  await typeInto(field, text, { skipClick: true });
 };
 const taggedGuests = sampleGuests.map((g) => ({ ...g, tag_ids: TAGGED[g.id] ?? [] }));
 
@@ -169,7 +170,7 @@ export const Searching: Story = {
   parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByRole("searchbox", { name: "Search guests" }), "nessa");
+    await typeInto(await canvas.findByRole("searchbox", { name: "Search guests" }), "nessa");
     await expect(canvas.getByText("Nessa Thropp")).toBeInTheDocument();
     await expect(canvas.queryByText("Glinda Upland")).not.toBeInTheDocument();
   },
