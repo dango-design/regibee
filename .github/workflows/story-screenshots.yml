@@ -15,25 +15,15 @@ name: Story screenshots
 # the branch, then commit and push the baselines. The workflow never pushes
 # anything itself, so it needs no write access and no secrets.
 #
-# A push that only accepts the pictures the previous commit's run took
-# doesn't take them again: it reuses that run (see
-# story-screenshots/reuse-result.sh), and the check passes in about a minute.
+# The workflow starts on every pull request, so the check always reports and
+# can be required. The first job decides whether the screenshots need taking
+# (see story-screenshots/reuse-result.sh). They're skipped, and the check
+# passes in a few seconds, when the pull request changes nothing the stories
+# use, when a push changes only files they don't use after a passing run, and
+# when a push only accepts the pictures the previous commit's run took.
 on:
   pull_request:
-    paths:
-      - src/**
-      - public/**
-      - .storybook/**
-      - story-screenshots/**
-      - package.json
-      - package-lock.json
-      - .github/workflows/story-screenshots.yml
   workflow_dispatch:
-
-# A newer push to the same pull request cancels the run it replaces.
-concurrency:
-  group: story-screenshots-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 # The reuse check reads this repository's runs and their artifacts.
 permissions:
@@ -59,7 +49,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
           ACTION: ${{ github.event.action }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -73,6 +65,13 @@ jobs:
     name: Story screenshots (${{ matrix.shard }}/2)
     needs: changes
     if: needs.changes.outputs.run == 'true'
+    # A newer push to the same pull request that takes the screenshots
+    # cancels the machines still taking them for an older commit. This sits
+    # on this job, not the whole workflow, so a push that reuses a result
+    # doesn't cancel the run it is waiting for.
+    concurrency:
+      group: story-screenshots-${{ github.event.pull_request.number || github.ref }}-${{ matrix.shard }}
+      cancel-in-progress: true
     # A named Ubuntu version, not ubuntu-latest. The baselines were drawn with
     # this version's system fonts, which emoji and other characters outside
     # the site's own fonts use. A new version could change every picture, so
@@ -141,7 +140,9 @@ jobs:
   result:
     name: Story screenshots
     needs: [changes, screenshots]
-    if: ${{ !cancelled() }}
+    # Skipped when a newer push cancelled this commit's machines: that
+    # commit's own run gives the result.
+    if: ${{ !cancelled() && needs.screenshots.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -153,9 +154,19 @@ jobs:
           echo "The check that decides whether to take the screenshots failed. Run this workflow again."
           exit 1
 
-      - name: Reuse the previous commit's run
+      - name: Pass without taking the screenshots
         if: env.TAKEN != 'true'
-        run: echo "This push only accepts the pictures run ${{ needs.changes.outputs.reused_run }} took, so every story matches its baseline."
+        run: |
+          case "${{ needs.changes.outputs.run }}" in
+            stale)
+              # Fails on purpose, so a later push never reuses this run as if it had passed.
+              echo "A newer commit replaced this one before its screenshots were taken. That commit's run has the result."
+              exit 1
+              ;;
+            false)
+              echo "The screenshots weren't needed for this commit. The run's summary page says why."
+              ;;
+          esac
 
       - name: Stop when a machine didn't finish
         if: env.TAKEN == 'true' && needs.screenshots.result != 'success'

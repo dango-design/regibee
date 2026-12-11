@@ -1,5 +1,6 @@
 {
   "regions": ["pdx1"],
+  "ignoreCommand": "bash scripts/vercel-ignore-build.sh",
   "crons": [
     { "path": "/api/cron/store-perks", "schedule": "0 16 * * *" },
     { "path": "/api/cron/gift-reservations", "schedule": "0 17 * * *" },
