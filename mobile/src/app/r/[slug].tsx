@@ -420,7 +420,7 @@ function ReservationBanner({
       icon="clock"
       tone="accent"
       title={`You reserved the ${item.title}`}
-      message={`${gift.reservedUntil ? `It's held for you until ${formatReservedUntil(gift.reservedUntil)}. ` : ""}Did you buy it?`}
+      message={`${gift.reservedUntil ? `Reserved for you until ${formatReservedUntil(gift.reservedUntil)}. ` : ""}Did you buy it?`}
     >
       {error ? (
         <Text variant="footnote" tone="danger" style={{ paddingLeft: 46 }}>
@@ -429,8 +429,8 @@ function ReservationBanner({
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, paddingLeft: 46 }}>
         <Button title="Yes, I bought it" size="small" loading={busy} onPress={onBought} />
-        <Button title="Buy it now" size="small" variant="secondary" onPress={onBuy} />
-        <Button title="Release" size="small" variant="ghost" onPress={onRelease} />
+        <Button title={item.external_url ? "Shop at store" : "View details"} size="small" variant="secondary" onPress={onBuy} />
+        <Button title="Cancel reservation" size="small" variant="ghost" onPress={onRelease} />
       </View>
     </Notice>
   );

@@ -126,6 +126,8 @@ export interface PublicListPageData {
   paymentMethods: PaymentMethods | null;
   /** Only for a guest with a live reservation on this list. */
   shippingAddress: string | null;
+  /** True when the list has a shipping address on file, even before this visitor unlocks it. Older loaders sent none. */
+  hasShippingAddress?: boolean;
   /** Stores where the owner has their own registry. Ids only: guests never get the links. */
   linkedStores: StoreId[];
   /** Tell guests when a gift is on the owner's store registry. Baby registries only. */

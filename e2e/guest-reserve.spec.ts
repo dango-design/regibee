@@ -114,10 +114,11 @@ test("a list's managers choose how long a reservation holds an item", async ({ p
   await waitForReact(giftThis);
   await giftThis.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("We'll hold it for you for 3 days.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Reserve for 3 days" }).click();
+  await expect(dialog.getByText(/We'll hold it for you for 3 days/)).toBeVisible();
   await dialog.getByLabel("Your Name").fill("Glinda Guest");
   await dialog.getByLabel("Your Email").fill(guestEmail);
-  await dialog.getByRole("button", { name: "Reserve and buy" }).click();
+  await dialog.getByRole("button", { name: "Reserve for 3 days" }).click();
   await expect(dialog.getByText("123 Main St")).toBeVisible();
   await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 3 days`);
 

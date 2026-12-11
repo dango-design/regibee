@@ -265,6 +265,7 @@ export default async function PublicRegistryPage({
               parentName={parentName}
               paymentMethods={page.paymentMethods ?? undefined}
               shippingAddress={page.shippingAddress ?? undefined}
+              hasShippingAddress={page.hasShippingAddress}
               giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
               myGifts={page.myGifts}
               myItemGifts={page.myItemGifts}

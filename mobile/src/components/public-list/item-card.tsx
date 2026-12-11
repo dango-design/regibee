@@ -94,14 +94,14 @@ export const GuestItemCard = memo(function GuestItemCard({
           {s.canStartGroupGift ? (
             <Button title="Group gift" icon="people" variant="secondary" size="small" onPress={() => actions.startGroupGift(item)} />
           ) : null}
-          {s.remaining > 0 ? <Button title="Gift this" icon="gift" size="small" onPress={() => actions.openGift(item, "reserve")} /> : null}
+          {s.remaining > 0 ? <Button title="Gift this" icon="gift" size="small" onPress={() => actions.openGift(item, "shop")} /> : null}
         </>
       );
     } else if (gift.status === "reserved") {
       buttons = (
         <>
-          <Button title="Release" variant="ghost" size="small" onPress={() => actions.openGift(item, "release")} />
-          <Button title="Finish gift" size="small" onPress={() => actions.openGift(item, "buy")} />
+          <Button title="Cancel" variant="ghost" size="small" onPress={() => actions.openGift(item, "release")} />
+          <Button title="Complete gift" size="small" onPress={() => actions.openGift(item, "buy")} />
         </>
       );
     } else {
