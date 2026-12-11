@@ -920,6 +920,28 @@ export const Families: Story = {
   },
 };
 
+/** Sorting by Guest keeps families together by default, and toggling Group families off flattens them. */
+export const SortedFamilies: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggle = await canvas.findByRole("button", { name: "Group families" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    // Sort alphabetically by Guest: family stays grouped under its header row.
+    await userEvent.click(canvas.getByRole("button", { name: "Guest" }));
+    await expect(canvas.getByRole("columnheader", { name: /Guest/ })).toHaveAttribute("aria-sort", "ascending");
+    await expect(canvas.getByText(/Frex Thropp & family · 4 people/)).toBeInTheDocument();
+
+    // Turning Group families off flattens rows and shows the family name under each member.
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(canvas.queryByText(/Frex Thropp & family · 4 people/)).not.toBeInTheDocument();
+    await expect(canvas.getAllByText("Frex Thropp & family").length).toBe(4);
+  },
+};
+
 // Opens Add guests, types a family's name and lists their kid too.
 const typeAFamily = async (canvas: ReturnType<typeof within>) => {
   await openAdd(canvas);
