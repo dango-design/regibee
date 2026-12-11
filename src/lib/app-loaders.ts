@@ -4,6 +4,7 @@
 // app's user (src/lib/app-request.ts). Return null for "not found".
 
 import { loadDashboard } from "@/lib/dashboard-page";
+import { demoEventPage, demoEventsTab, demoFollowingTab, demoGiftsGiven, demoHome } from "@/lib/demo-app-loaders";
 import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
 import { loadInvitationPage } from "@/lib/invitation-page";
@@ -50,6 +51,14 @@ export const APP_LOADERS = {
     typeof slug === "string"
       ? loadPublicList(slug, { gifts: { items: purchaseIds(items), funds: fundAmounts(funds) }, eventLink: eventLinkFrom(eventLink) })
       : null,
+  // The demo's Events and Friends tabs, Saved → Given and Home's sections
+  // about events and people, from the website demo's sample data
+  // (src/lib/demo-app-loaders.ts). They read nothing from the database.
+  demoEventsTab: () => demoEventsTab(),
+  demoEventPage: (eventId: unknown) => (typeof eventId === "string" ? demoEventPage(eventId) : null),
+  demoFollowingTab: () => demoFollowingTab(),
+  demoGiftsGiven: () => demoGiftsGiven(),
+  demoHome: () => demoHome(),
 };
 
 /** Purchase ids by item id, keeping only string pairs. */

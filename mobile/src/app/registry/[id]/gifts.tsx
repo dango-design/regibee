@@ -238,13 +238,17 @@ function giftActions(gift: Gift, cancel: (gift: Gift) => void) {
     });
   } else if (gift.kind === "item" && gift.status !== "cancelled") {
     const what = isOpenReservation(gift) ? "reservation" : "gift";
+    // registry.cancelReservation emails the guest only about an open
+    // reservation (reservationToCancel), so say so only then.
+    const told =
+      what === "reservation" && gift.buyer_email ? `${gift.buyer_name} gets an email saying so.` : `${gift.buyer_name} isn't told.`;
     buttons.push({
       text: `Cancel this ${what}`,
       style: "destructive",
       onPress: () =>
         Alert.alert(
           `Cancel this ${what}?`,
-          `The item goes back on your registry so someone else can give it. ${gift.buyer_name} isn't told.`,
+          `The item goes back on your registry so someone else can give it. ${told}`,
           [
             { text: "Keep it", style: "cancel" },
             { text: `Cancel ${what}`, style: "destructive", onPress: () => cancel(gift) },

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DemoPublicRegistry } from "./_components/demo-public-registry";
 
 export const metadata: Metadata = {
-  title: "See an example registry | Regibee",
+  title: "See an example registry",
   description:
     "What your guests see on a Regibee registry: gifts from any store, gift funds, group gifts, and reserving a gift so nobody buys it twice.",
   robots: { index: true, follow: true },

@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SupportGroupView } from "@/components/support/support-group";
 import { loadGroupPageForSupport } from "@/lib/events-page";
 import { loadEventFactsForSupport, recordSupportView, requireSupport } from "@/lib/support";
+
+export const metadata: Metadata = { title: "Group" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

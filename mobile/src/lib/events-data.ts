@@ -20,6 +20,7 @@ import type { PlacePick, PlaceSuggestion } from "@shared/place-search";
 
 import { ApiError, loadPage, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
+import { DEMO_NOT_SAVED } from "@/lib/demo";
 
 export const eventKeys = {
   tab: (userId: string) => ["events", "tab", userId] as const,
@@ -31,20 +32,29 @@ export const eventKeys = {
     ["events", "invitation", slug, token ?? "", accountId] as const,
 };
 
-/** The demo has no events in the app. Making an account brings them. */
+/** The demo shows events, but saves no change to them. */
 export function eventsInDemo(): never {
-  throw new ApiError("Make an account to plan events.");
+  throw new ApiError(DEMO_NOT_SAVED);
 }
+
+/**
+ * The loaders the demo has its own copy of, from the website demo's sample
+ * events (src/lib/demo-app-loaders.ts on the website). The demo has no
+ * form, plan picker or groups.
+ */
+const DEMO_LOADERS: Record<string, string> = { eventsTab: "demoEventsTab", eventPage: "demoEventPage" };
 
 function usePage<T>(key: readonly unknown[], loader: string, ...args: unknown[]) {
   const { userId, demo } = useSession();
+  const demoLoader = demo ? DEMO_LOADERS[loader] : undefined;
   return useQuery({
-    queryKey: key,
+    // The demo's events are kept apart, so a real account never sees them.
+    queryKey: demoLoader ? ["events", "demo", ...key] : key,
     // The invitation is a guest page, which works signed out and in the demo
-    // too (src/lib/api.ts). The rest need an account.
-    enabled: loader === "invitationPage" || (Boolean(userId) && !demo),
+    // too (src/lib/api.ts). The rest need an account, or are the demo's.
+    enabled: loader === "invitationPage" || Boolean(demoLoader) || (Boolean(userId) && !demo),
     queryFn: async () => {
-      const data = await loadPage<T>(loader, ...args);
+      const data = await loadPage<T>(demoLoader ?? loader, ...args);
       if (!data) throw new ApiError("This is gone, or you can't open it anymore.");
       return data;
     },

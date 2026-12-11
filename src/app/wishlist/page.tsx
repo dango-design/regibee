@@ -6,7 +6,7 @@ import { occasionPage } from "@/lib/occasion-pages";
 const page = occasionPage("/wishlist");
 
 export const metadata: Metadata = {
-  title: `${page.title} | Regibee`,
+  title: page.title,
   description: page.description,
   alternates: { canonical: page.path },
 };

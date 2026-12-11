@@ -161,7 +161,14 @@ export default function EventFormScreen() {
 
   let body;
   if (demo) {
-    body = <EmptyState icon="party" title="Events need an account" message="Make an account to plan events." />;
+    // The demo shows sample events, but has nowhere to save one.
+    body = (
+      <EmptyState
+        icon="party"
+        title={editing ? "Editing needs an account" : "Events need an account"}
+        message="This is the demo, so nothing is saved. Make an account to plan your own."
+      />
+    );
   } else if (query.data) {
     body = <EventForm eventId={eventId} startRegistryId={registryId ?? null} startSection={section ?? null} data={query.data} />;
   } else if (query.error) {

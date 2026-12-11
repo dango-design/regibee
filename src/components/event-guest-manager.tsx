@@ -20,6 +20,7 @@ import {
   UserPlus,
   Users,
   UsersRound,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { EventResponses } from "@/components/event-responses";
 import { GuestTable, type GuestTableView } from "@/components/guest-table";
 import { GuestTodos } from "@/components/guest-todos";
-import { RowActionsMenu } from "@/components/row-actions-menu";
+import { DIALOG_FOOTER_MENU, RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
 import { TightSelect } from "@/components/ui/tight-select";
 import { GuestTagPicker, GuestTagsField, ManageTagsDialog } from "@/components/guest-tags";
@@ -51,6 +52,7 @@ import {
   combineGuests,
   leaveFamily,
   updateFamily,
+  moveGuestInList,
   copyGuestsFromEvent,
   inviteFollowedPeople,
   inviteGroupToEvent,
@@ -98,6 +100,8 @@ import {
 } from "@/lib/rsvp-questions";
 import { cx } from "@/lib/utils/cx";
 import { gridSends, guestTodos, matchesSearch, nextSort, sortGuests, type Sort } from "@/lib/guest-table";
+import { moveFamilyInOrder, moveInFamily, withLocalOrder } from "@/lib/guest-order";
+import type { DropTarget } from "@/lib/manual-order";
 import { smsLink, smsPlatform, textInviteMessage, textQueue } from "@/lib/text-invites";
 import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites-dialog";
 import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
@@ -162,6 +166,8 @@ export interface GuestManagerActions {
   leaveFamily: (eventId: string, guestId: string) => Promise<ActionResult>;
   /** Names a guest's family (null for the name made from its people) and puts its people in order. */
   updateFamily: (eventId: string, guestId: string, changes: { name?: string | null; order?: string[] }) => Promise<ActionResult>;
+  /** Moves a guest's whole family, or the guest alone, on the guest list (src/lib/guest-order.ts). */
+  moveGuest: (eventId: string, guestId: string, target: DropTarget) => Promise<ActionResult>;
   /** The host texted the guest their link from their own phone, so they count as invited. */
   markTexted: (eventId: string, guestId: string) => Promise<ActionResult>;
   /** The host invites the guest in person or by mail, so sends skip them, or null for email or text (src/lib/event-sends.ts). */
@@ -206,6 +212,7 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
   addToFamily,
   leaveFamily,
   updateFamily,
+  moveGuest: moveGuestInList,
   markTexted: markTextInvited,
   setInviteMethod: setGuestInviteMethod,
   removeGuest: removeEventGuest,
@@ -391,7 +398,7 @@ function downloadCsv(
 export function EventGuestManager({
   eventId,
   eventSlug,
-  guests,
+  guests: serverGuests,
   requests = [],
   requestActions,
   emailChangeActions,
@@ -422,6 +429,30 @@ export function EventGuestManager({
 }: EventGuestManagerProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...actionOverrides };
+  // A row the host just dragged shows in its new place at once, until the
+  // server's list comes back with it (src/lib/guest-order.ts). A new list
+  // from the server replaces it.
+  const serverKey = serverGuests.map((g) => `${g.id}:${g.household_position ?? ""}`).join(",");
+  const [moved, setMoved] = useState<{ key: string; order: string[] | null; positions: Record<string, number> | null } | null>(null);
+  const guests = moved && moved.key === serverKey ? withLocalOrder(serverGuests, moved.order, moved.positions) : serverGuests;
+  const moveGuests = async (
+    next: { order?: string[]; positions?: Record<string, number> },
+    save: () => Promise<ActionResult>,
+  ) => {
+    const before = moved && moved.key === serverKey ? moved : null;
+    setMoved({
+      key: serverKey,
+      order: next.order ?? before?.order ?? null,
+      positions: next.positions ? { ...before?.positions, ...next.positions } : (before?.positions ?? null),
+    });
+    const result = await save();
+    if (result.error) {
+      toast.error(result.error);
+      setMoved(before);
+      return;
+    }
+    router.refresh();
+  };
   const [filter, setFilter] = useState<Filter>("all");
   // The table (src/components/guest-table.tsx): its view, sort, family grouping and search.
   const [view, setView] = useState<GuestTableView>("answers");
@@ -968,6 +999,17 @@ export function EventGuestManager({
                 Group families
               </button>
             )}
+            {/* A sort shows another order only while it's on. Clearing it shows the list's own order, as the hosts dragged it. */}
+            {sort && (
+              <button
+                type="button"
+                onClick={() => setSort(null)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-secondary px-3 py-1 text-sm font-medium text-secondary transition outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11"
+              >
+                <X aria-hidden="true" className="size-3.5" />
+                Clear sort
+              </button>
+            )}
           </div>
         )}
 
@@ -1060,6 +1102,23 @@ export function EventGuestManager({
             view={columns.length > 0 ? view : "answers"}
             sort={sort}
             onSort={(key) => setSort(nextSort(sort, key))}
+            reorder={
+              readOnly || sort || !groupFamilies || selecting
+                ? undefined
+                : {
+                    moveFamily: (guestId, target) =>
+                      moveGuests({ order: moveFamilyInOrder(guests, guestId, target) }, () =>
+                        actions.moveGuest(eventId, guestId, target),
+                      ),
+                    moveInFamily: (guestId, target) => {
+                      const order = moveInFamily(guests, guestId, target);
+                      if (!order) return;
+                      moveGuests({ positions: Object.fromEntries(order.map((id, index) => [id, index])) }, () =>
+                        actions.updateFamily(eventId, guestId, { order }),
+                      );
+                    },
+                  }
+            }
             sends={columns}
             askKids={askKids}
             questions={questions}
@@ -2159,12 +2218,16 @@ function GuestDialog({
                 </Button>
               </div>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => setConfirmRemove(true)}>
-                <span className="inline-flex items-center gap-1.5 text-error-primary">
-                  <Trash2 className="size-4" />
-                  Remove guest
-                </span>
-              </Button>
+              // Removing a guest is rare, so it waits in a "…" menu, as in the
+              // edit item dialog. It still asks first, in this line.
+              <RowActionsMenu
+                label="More actions"
+                placement="top start"
+                className={DIALOG_FOOTER_MENU}
+                disabled={busy !== null}
+                actions={[{ id: "remove", label: "Remove guest", icon: Trash2, destructive: true }]}
+                onAction={() => setConfirmRemove(true)}
+              />
             )}
             <div className="flex gap-2">
               <Button variant="outline" onClick={onClose}>

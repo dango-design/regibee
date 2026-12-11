@@ -3,6 +3,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { EventCoHosts } from "./event-co-hosts";
 import { sampleEvent } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
+import { typeInto } from "@/stories/type-into";
 
 // The Hosts card in the side column of the host's event page.
 
@@ -69,7 +70,7 @@ export const ChoosingARole: Story = {
     await expect(within(roles).getByRole("radio", { name: "Can edit" })).toBeChecked();
     await userEvent.click(within(roles).getByRole("radio", { name: "Can view" }));
     await expect(within(roles).getByRole("radio", { name: "Can view" })).toBeChecked();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Email" }), "dorothy@example.com");
+    await typeInto(canvas.getByRole("textbox", { name: "Email" }), "dorothy@example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Send invite" }));
     await expect(args.actions?.invite).toHaveBeenCalledWith(expect.any(String), "dorothy@example.com", "view");
   },

@@ -46,7 +46,7 @@ test("last sent names the latest thing a guest got, with its date", () => {
   assert.equal(lastSent(guest({ name: "A", added_by_guest: true, rsvp_status: "yes" })).label, "From the event link");
 });
 
-test("the email column follows how far a guest who hasn't replied got, and only the email after", () => {
+test("the line under the RSVP follows how far a guest who hasn't replied got, and only a bounce after", () => {
   assert.equal(guestProgress(guest({ name: "A" }), SEEN_LABELS, "Email stopped"), null);
   assert.deepEqual(guestProgress(guest({ name: "A", invited_at: nov24, first_opened_at: nov24 }), SEEN_LABELS, "Email stopped"), {
     state: "opened",
@@ -57,14 +57,23 @@ test("the email column follows how far a guest who hasn't replied got, and only 
     guestProgress(guest({ name: "A", invited_at: nov24, email_bounced_at: nov24, email_stopped: true }), SEEN_LABELS, "Email stopped")?.label,
     "Email stopped",
   );
-  // Answering isn't an email reply: the column says how the email went, and nothing more.
+  // Once they've answered, only a bounce or a stopped address matters: later emails won't reach them.
   assert.equal(guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, responded_at: dec5, first_opened_at: dec5 }), SEEN_LABELS, "x"), null);
   assert.equal(
-    guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, email_delivered_at: nov24, email_opened_at: dec5 }), SEEN_LABELS, "x")?.label,
-    "Opened email",
+    guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, email_delivered_at: nov24, email_opened_at: dec5 }), SEEN_LABELS, "x"),
+    null,
   );
   assert.equal(guestProgress(guest({ name: "A", rsvp_status: "no", invited_at: nov24, email_bounced_at: nov24 }), SEEN_LABELS, "x")?.tone, "error");
+  assert.equal(
+    guestProgress(guest({ name: "A", rsvp_status: "yes", invited_at: nov24, email_bounced_at: dec5, email_stopped: true }), SEEN_LABELS, "Email stopped")?.label,
+    "Email stopped",
+  );
   assert.equal(guestProgress(guest({ name: "A", rsvp_status: "yes", added_by_guest: true, responded_at: dec5 }), SEEN_LABELS, "x"), null);
+  // A guest who answered from the event link can still bounce on a host's message.
+  assert.equal(
+    guestProgress(guest({ name: "A", rsvp_status: "yes", added_by_guest: true, responded_at: dec5, email_bounced_at: dec5 }), SEEN_LABELS, "x")?.state,
+    "bounced",
+  );
 });
 
 test("sorting by a column keeps ties in the list's order, and a third click goes back to it", () => {
@@ -85,6 +94,25 @@ test("sorting by a column keeps ties in the list's order, and a third click goes
   assert.deepEqual(nextSort({ key: "name", dir: "asc" }, "sent"), { key: "sent", dir: "desc" });
 });
 
+test("the RSVP sort orders each answer by the line under it, furthest first", () => {
+  const list = [
+    guest({ name: "Bounced", invited_at: nov24, email_bounced_at: nov24 }),
+    guest({ name: "Going bounced", rsvp_status: "yes", invited_at: nov24, email_bounced_at: dec5 }),
+    guest({ name: "Not sent" }),
+    guest({ name: "Delivered", invited_at: nov24, email_delivered_at: nov24 }),
+    guest({ name: "Going", rsvp_status: "yes", invited_at: nov24 }),
+    guest({ name: "Viewed", invited_at: nov24, first_opened_at: dec5 }),
+  ];
+  assert.deepEqual(sortGuests(list, { key: "rsvp", dir: "asc" }).map((g) => g.name), [
+    "Going bounced",
+    "Going",
+    "Viewed",
+    "Delivered",
+    "Bounced",
+    "Not sent",
+  ]);
+});
+
 test("grouped alphabetical sorting treats each family as one unit and ignores a leading 'The '", () => {
   const list = [
     guest({ name: "Zoe Smith" }),
@@ -96,15 +124,16 @@ test("grouped alphabetical sorting treats each family as one unit and ignores a 
     guest({ id: "c-aaron", name: "Aaron Chen", household_id: "fam-c", household_position: 1 }),
   ];
 
-  // Unsorted: grouped brings families together in family order; flat keeps raw list order.
+  // Unsorted: families sit together in family order, grouped or not.
+  const together = ["Zoe Smith", "Maria Garcia", "Luis Garcia", "Alex Garcia", "Bob Adams", "Zoe Chen", "Aaron Chen"];
+  assert.deepEqual(sortGuests(list, null, { groupFamilies: true }).map((g) => g.name), together);
+  assert.deepEqual(sortGuests(list, null, { groupFamilies: false }).map((g) => g.name), together);
+  // An order the host set by hand stays as it is once families aren't grouped.
   assert.deepEqual(
-    sortGuests(list, null, { groupFamilies: true }).map((g) => g.name),
-    ["Zoe Smith", "Maria Garcia", "Luis Garcia", "Alex Garcia", "Bob Adams", "Zoe Chen", "Aaron Chen"],
-  );
-  assert.deepEqual(
-    sortGuests(list, null, { groupFamilies: false }).map((g) => g.name),
+    sortGuests(list, null, { groupFamilies: false, manualOrder: true }).map((g) => g.name),
     list.map((g) => g.name),
   );
+  assert.deepEqual(sortGuests(list, null, { groupFamilies: true, manualOrder: true }).map((g) => g.name), together);
 
   // Grouped A-Z: "Bob Adams", "The Garcias" (under G, members kept in household_position order), "Zoe & Aaron" (under Z), "Zoe Smith".
   assert.deepEqual(
@@ -129,7 +158,7 @@ test("grouped alphabetical sorting treats each family as one unit and ignores a 
   );
 });
 
-test("grouped sorting on RSVP, Last sent, Email and People aggregates each family", () => {
+test("grouped sorting on RSVP, Last sent and People aggregates each family", () => {
   const list = [
     // Mixed family: one Going + one Can't go; invited dec5 + child not invited; one opened + one bounced.
     guest({
@@ -222,11 +251,6 @@ test("grouped sorting on RSVP, Last sent, Email and People aggregates each famil
   assert.deepEqual(
     sortGuests(list, { key: "sent", dir: "desc" }, { groupFamilies: true }).map((g) => g.id),
     ["m1", "m2", "m3", "s1", "p1", "p2", "u1", "u2"],
-  );
-  // Email asc (furthest first): fam-pend (opened, ignoring Pip's null) -> fam-mix (bounced surfaces!) -> Solo (answered w/o email tracking -> null/9) & fam-no (9).
-  assert.deepEqual(
-    sortGuests(list, { key: "email", dir: "asc" }, { groupFamilies: true }).map((g) => g.id),
-    ["p1", "p2", "m1", "m2", "m3", "s1", "u1", "u2"],
   );
   // People desc: fam-mix (2 coming) -> Solo (1 coming) -> fam-pend (0) & fam-no (0).
   assert.deepEqual(

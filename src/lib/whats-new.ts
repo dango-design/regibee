@@ -62,6 +62,12 @@ export const UPDATES: Update[] = [
     body: "New wishlists hide what's been reserved from you, and events hide gifts from the people they're for until the day after. You can also see what's been gifted without who gave it.",
   },
   {
+    date: "2026-12-11",
+    size: "small",
+    title: "Drag guests and families into your own order on the guest list",
+    app: { title: "Put guests and families in your own order with Reorder guests, in the guest list's … menu" },
+  },
+  {
     date: "2026-12-10",
     size: "small",
     title: "Giving a gift while signed in starts with your name and email filled in",

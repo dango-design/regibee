@@ -20,7 +20,6 @@ import { KeyboardScrollView } from "@/components/keyboard";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, IconButton, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
-import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { useEventsTab, useRunEventAction } from "@/lib/events-data";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -30,20 +29,9 @@ import { Grid, pageContent } from "@/lib/layout";
 
 export default function EventsScreen() {
   const theme = useTheme();
-  const { demo } = useSession();
   const tab = useEventsTab();
   const pull = usePullToRefresh(tab.refetch);
   const update = useUpdateStatus(tab, pull.refreshing);
-
-  if (demo) {
-    return (
-      <EmptyState
-        icon="party"
-        title="Events are for accounts"
-        message="Make an account to send invitations and track RSVPs."
-      />
-    );
-  }
 
   const data = tab.data;
   // A server from before invitations were listed sends none.

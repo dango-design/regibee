@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventGuestManager } from "./event-guest-manager";
 import { guestForHost } from "@/lib/events";
 import {
@@ -16,12 +16,13 @@ import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
 import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { typeInto } from "@/stories/type-into";
 
 const ok = fn(async () => ({ error: null }));
 
-// Sets a text field's value. userEvent.type doesn't reach React in these
-// fields (see create-registry-form.stories.tsx). Real typing works.
-const fill = (field: HTMLElement, value: string) => fireEvent.input(field, { target: { value } });
+// Replaces a text field's value by typing, with typeInto, so it also works
+// when the preview frame doesn't have focus (see src/stories/type-into.ts).
+const fill = (field: HTMLElement, value: string) => typeInto(field, value, { replace: true });
 
 // With guests on the list, Add guests starts closed below it.
 const openAdd = (canvas: ReturnType<typeof within>) =>
@@ -45,7 +46,7 @@ const TAGGED: Record<string, string[]> = {
 const typeTag = async (field: HTMLElement, text: string) => {
   await userEvent.click(field);
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  await userEvent.type(field, text, { skipClick: true });
+  await typeInto(field, text, { skipClick: true });
 };
 const taggedGuests = sampleGuests.map((g) => ({ ...g, tag_ids: TAGGED[g.id] ?? [] }));
 
@@ -74,6 +75,7 @@ const meta: Meta<typeof EventGuestManager> = {
       addToFamily: fn(async () => ({ error: null, added: 1 })),
       leaveFamily: ok,
       updateFamily: ok,
+      moveGuest: ok,
       removeGuest: ok,
       copyGuests: fn(async () => ({ error: null, added: 3, alreadyListed: 1 })),
       inviteGroup: fn(async () => ({ error: null, added: 4, alreadyListed: 2 })),
@@ -168,7 +170,7 @@ export const Searching: Story = {
   parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByRole("searchbox", { name: "Search guests" }), "nessa");
+    await typeInto(await canvas.findByRole("searchbox", { name: "Search guests" }), "nessa");
     await expect(canvas.getByText("Nessa Thropp")).toBeInTheDocument();
     await expect(canvas.queryByText("Glinda Upland")).not.toBeInTheDocument();
   },
@@ -532,11 +534,11 @@ export const AddingSeveralGuests: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await openAdd(canvas);
-    fill(canvas.getByRole("textbox", { name: "Name" }), "Fiyero Tigelaar");
+    await fill(canvas.getByRole("textbox", { name: "Name" }), "Fiyero Tigelaar");
     await userEvent.click(canvas.getByRole("button", { name: "Add another guest" }));
     await expect(canvas.getByRole("textbox", { name: "Guest 2 name" })).toHaveFocus();
-    fill(canvas.getByRole("textbox", { name: "Guest 2 name" }), "Boq Woodsman");
-    fill(canvas.getByRole("textbox", { name: "Guest 2 email" }), "Boq@Example.com");
+    await fill(canvas.getByRole("textbox", { name: "Guest 2 name" }), "Boq Woodsman");
+    await fill(canvas.getByRole("textbox", { name: "Guest 2 email" }), "Boq@Example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Add another guest" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add 2 guests" }));
     await expect(args.actions?.addGuests).toHaveBeenCalledWith(sampleEvent.id, [
@@ -555,10 +557,10 @@ export const FixingAGuestRow: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await openAdd(canvas);
-    fill(canvas.getByRole("textbox", { name: "Name" }), "Fiyero Tigelaar");
-    fill(canvas.getByRole("textbox", { name: "Email (optional)" }), "fiyero@example.com");
+    await fill(canvas.getByRole("textbox", { name: "Name" }), "Fiyero Tigelaar");
+    await fill(canvas.getByRole("textbox", { name: "Email (optional)" }), "fiyero@example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Add another guest" }));
-    fill(canvas.getByRole("textbox", { name: "Guest 2 email" }), "boq@example.com");
+    await fill(canvas.getByRole("textbox", { name: "Guest 2 email" }), "boq@example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Add 2 guests" }));
     await expect(canvas.getByRole("alert")).toHaveTextContent("Add a name for each guest.");
     await expect(canvas.getByRole("textbox", { name: "Guest 2 name" })).toHaveAttribute("aria-invalid", "true");
@@ -945,11 +947,11 @@ export const SortedFamilies: Story = {
 // Opens Add guests, types a family's name and lists their kid too.
 const typeAFamily = async (canvas: ReturnType<typeof within>) => {
   await openAdd(canvas);
-  fill(canvas.getByRole("textbox", { name: "Name" }), "Frex & Melena Thropp");
+  await fill(canvas.getByRole("textbox", { name: "Name" }), "Frex & Melena Thropp");
   await expect(canvas.getByText(/A family: Frex Thropp and Melena Thropp/)).toBeInTheDocument();
   await userEvent.click(canvas.getByRole("button", { name: "Edit people" }));
   await userEvent.click(canvas.getByRole("button", { name: "Add a child" }));
-  fill(canvas.getByRole("textbox", { name: "Person 3 name" }), "Shell");
+  await fill(canvas.getByRole("textbox", { name: "Person 3 name" }), "Shell");
 };
 
 /**
@@ -1010,7 +1012,7 @@ export const AddingToAFamilySaved: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Add person" }));
-    fill(dialog.getByRole("textbox", { name: "Person 1 name" }), "Nessa Thropp");
+    await fill(dialog.getByRole("textbox", { name: "Person 1 name" }), "Nessa Thropp");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.actions?.addToFamily).toHaveBeenCalledWith(sampleEvent.id, "g8", [
       { id: undefined, name: "Nessa Thropp", kid: false, email: null },
@@ -1028,7 +1030,7 @@ export const NamingAFamilySaved: Story = {
     const dialog = within(await screen.findByRole("dialog"));
     const name = dialog.getByRole("textbox", { name: "Family name" });
     await expect(name).toHaveAttribute("placeholder", "Frex Thropp & family");
-    fill(name, "The Thropps");
+    await fill(name, "The Thropps");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.actions?.updateFamily).toHaveBeenCalledWith(sampleEvent.id, "g8", { name: "The Thropps" });
   },
@@ -1141,8 +1143,8 @@ export const StartingAFamily: Story = {
     const canvas = within(canvasElement);
     await openAdd(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Add a family" }));
-    fill(canvas.getByRole("textbox", { name: "Person 1 name" }), "Boq Woodsman");
-    fill(canvas.getByRole("textbox", { name: "Person 2 name" }), "Nessa Thropp");
+    await fill(canvas.getByRole("textbox", { name: "Person 1 name" }), "Boq Woodsman");
+    await fill(canvas.getByRole("textbox", { name: "Person 2 name" }), "Nessa Thropp");
     await expect(canvas.getByRole("textbox", { name: "Person 2 name" })).toHaveValue("Nessa Thropp");
   },
 };
@@ -1154,8 +1156,8 @@ export const StartingAFamilySaved: Story = {
     const canvas = within(canvasElement);
     await openAdd(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Add a family" }));
-    fill(canvas.getByRole("textbox", { name: "Person 1 name" }), "Boq Woodsman");
-    fill(canvas.getByRole("textbox", { name: "Person 2 name" }), "Nessa Thropp");
+    await fill(canvas.getByRole("textbox", { name: "Person 1 name" }), "Boq Woodsman");
+    await fill(canvas.getByRole("textbox", { name: "Person 2 name" }), "Nessa Thropp");
     await userEvent.click(canvas.getByRole("button", { name: "Add" }));
     await expect(args.actions?.addGuests).toHaveBeenCalledWith(sampleEvent.id, [
       {

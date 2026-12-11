@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DemoGroupGift } from "../../_components/demo-group-gift";
 
-export const metadata: Metadata = { title: "Demo group gift | Regibee", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Demo group gift", robots: { index: false, follow: false } };
 
 /** A demo group gift. `?as=organizer` shows it as the person who started it. */
 export default async function DemoGroupGiftRoute({

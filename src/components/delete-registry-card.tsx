@@ -89,7 +89,7 @@ export function DeleteRegistryCard({
           </SectionTitle>
         </CardHeader>
         <CardContent>
-          <Button variant="destructive" onClick={openDialog}>
+          <Button variant="destructive-outline" onClick={openDialog}>
             Delete {noun}
           </Button>
         </CardContent>

@@ -46,7 +46,7 @@ export async function generateMetadata({
   if (!registry || (await listHiddenFromViewer(registry))) return { title: "Registry Not Found" };
 
   const base: Metadata = {
-    title: `${registry.title} | Regibee`,
+    title: registry.title,
     description: registry.description || `View and shop ${registry.title}`,
     ...(!registry.is_public && { robots: { index: false, follow: false } }),
   };

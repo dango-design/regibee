@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SavedItems } from "@/components/saved-items";
 import { loadSavedItems } from "@/lib/saved-items";
 import { getSessionUser } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Saved" };
 
 // Every item on every list you own, once each, with the lists it's on.
 export default async function SavedPage() {

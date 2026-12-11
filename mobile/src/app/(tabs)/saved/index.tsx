@@ -21,7 +21,6 @@ import { Button, Chip, CHIP_ROW, EmptyState, ErrorState, Field, haptic, IconButt
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
-import { useSession } from "@/lib/auth";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import {
   setSavedNotice,
@@ -43,23 +42,12 @@ type View_ = "items" | "ideas" | "given";
 const VIEW_LABELS: Record<View_, string> = { items: "For me", ideas: "Gift ideas", given: "Given" };
 
 export default function SavedScreen() {
-  const { demo } = useSession();
   const [view, setView] = useState<View_>("items");
   // The key of the person whose gift ideas are shown, or null for everyone's.
   // Ideas saved without a person have the key "". It's kept here so the +
   // button can start a new idea for that person, as the website does.
   const [person, setPerson] = useState<string | null>(null);
   const [personName, setPersonName] = useState<string | null>(null);
-
-  if (demo) {
-    return (
-      <EmptyState
-        icon="bookmark"
-        title="Saved is for accounts"
-        message="Make an account to save items and gift ideas."
-      />
-    );
-  }
 
   return (
     <>

@@ -12,6 +12,7 @@ import type { AccountPageData, FollowingTabData } from "@shared/people-page-type
 
 import { act, ApiError, form, loadPage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
+import { DEMO_NOT_SAVED, isDemo } from "@/lib/demo";
 import { supabase } from "@/lib/supabase";
 
 export const peopleKeys = {
@@ -19,13 +20,18 @@ export const peopleKeys = {
   account: (userId: string) => ["account", userId] as const,
 };
 
+/** The Friends tab in the demo, from the website demo's sample people (src/lib/demo-app-loaders.ts on the website). */
+const DEMO_LOADERS: Record<string, string> = { followingTab: "demoFollowingTab" };
+
 function usePeoplePage<T>(key: readonly unknown[], loader: string) {
   const { userId, demo } = useSession();
+  const demoLoader = demo ? DEMO_LOADERS[loader] : undefined;
   return useQuery({
-    queryKey: key,
-    enabled: Boolean(userId) && !demo,
+    queryKey: demoLoader ? ["following", "demo"] : key,
+    // The Account page isn't loaded in the demo: its screen shows the demo's own.
+    enabled: Boolean(demoLoader) || (Boolean(userId) && !demo),
     queryFn: async () => {
-      const data = await loadPage<T>(loader);
+      const data = await loadPage<T>(demoLoader ?? loader);
       if (!data) throw new ApiError("You're signed out. Sign in again.");
       return data;
     },
@@ -88,8 +94,9 @@ export interface SearchResult {
   state: "self" | "none" | "pending" | "approved";
 }
 
-/** "Find people": by name, or by a whole email address. */
-export function searchPeople(query: string) {
+/** "Find people": by name, or by a whole email address. The demo has no account to search with. */
+export async function searchPeople(query: string) {
+  if (isDemo()) throw new ApiError("Make an account to find people.");
   return act<{ results: SearchResult[]; kind?: "name" | "email" }>("follows.searchPeople", query);
 }
 
@@ -103,7 +110,7 @@ export function usePeopleAction() {
   const { demo } = useSession();
   return useMutation({
     mutationFn: async ({ action, args }: { action: string; args: unknown[] }) => {
-      if (demo) throw new ApiError("Make an account to follow people.");
+      if (demo) throw new ApiError(DEMO_NOT_SAVED);
       return act(action, ...args);
     },
     onSettled: () =>

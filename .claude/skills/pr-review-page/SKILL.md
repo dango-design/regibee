@@ -317,8 +317,9 @@ When the user clicks the button, or asks for the same thing in words:
    Pass `status: "ACCEPTED"`. Check that each test comes back in
    `updatedTests` as `ACCEPTED`. On any `userErrors`, stop and report them.
    Don't merge.
-5. Merge, refusing if the branch moved:
-   `gh pr merge <n> --repo dango-design/regibee --merge --match-head-commit <head sha>`.
+5. Squash-merge, refusing if the branch moved:
+   `gh pr merge <n> --repo dango-design/regibee --squash --match-head-commit <head sha>`.
+   Pass the full 40-character sha: `--match-head-commit` refuses a short one.
 6. Tell the user how many changes were accepted on which build (or how many
    screenshots were accepted, in which commit), and that the PR merged. `main` then deploys to regibee.com. Name any migration you ran. If a
    migration runs after the deploy, say it still has to run once regibee.com has

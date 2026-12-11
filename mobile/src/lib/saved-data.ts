@@ -13,7 +13,7 @@ import type { SavedItemsData, SavedList } from "@shared/saved-items-types";
 
 import { act, ApiError, loadPage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
-import { isDemo } from "@/lib/demo";
+import { demo as demoData, DEMO_NOT_SAVED, isDemo } from "@/lib/demo";
 import { supabase } from "@/lib/supabase";
 
 export const savedKeys = {
@@ -68,17 +68,19 @@ export function useSavedNotice(view: SavedView): string {
   );
 }
 
-/** The demo has no Saved tab, as on the website. */
+/** The demo shows sample saved items, gift ideas and gifts given, but changes none of them. */
 function notInDemo(): never {
-  throw new ApiError("Make an account to save items and gift ideas.");
+  throw new ApiError(DEMO_NOT_SAVED);
 }
 
 export function useSavedItems() {
-  const { userId, demo } = useSession();
+  const { userId } = useSession();
   return useQuery({
     queryKey: savedKeys.items(userId),
-    enabled: Boolean(userId) && !demo,
+    enabled: Boolean(userId),
     queryFn: async () => {
+      // The demo's own lists, kept on the phone (src/lib/demo.ts).
+      if (isDemo()) return demoData.savedItems();
       const data = await loadPage<SavedItemsData>("saved");
       if (!data) throw new ApiError("You're signed out. Sign in again.");
       return data;
@@ -88,12 +90,13 @@ export function useSavedItems() {
 
 /** Saved → Given: the gifts this account gave, by list, matched by its confirmed email. */
 export function useGiftsGiven() {
-  const { userId, demo } = useSession();
+  const { userId } = useSession();
   return useQuery({
     queryKey: savedKeys.given(userId),
-    enabled: Boolean(userId) && !demo,
+    enabled: Boolean(userId),
     queryFn: async () => {
-      const data = await loadPage<GiftsGivenData>("giftsGiven");
+      // The demo's sample gifts, on the website demo's lists (src/lib/demo-app-loaders.ts on the website).
+      const data = await loadPage<GiftsGivenData>(isDemo() ? "demoGiftsGiven" : "giftsGiven");
       if (!data) throw new ApiError("You're signed out. Sign in again.");
       return data;
     },
@@ -201,11 +204,12 @@ export function useDismissWishlistPrompt() {
 
 /** Your gift ideas. The table's access rules return only your own. */
 export function useGiftIdeas() {
-  const { userId, demo } = useSession();
+  const { userId } = useSession();
   return useQuery({
     queryKey: savedKeys.ideas(userId),
-    enabled: Boolean(userId) && !demo,
+    enabled: Boolean(userId),
     queryFn: async (): Promise<GiftIdea[]> => {
+      if (isDemo()) return demoData.giftIdeas();
       const { data, error } = await supabase
         .from("gift_ideas")
         .select(GIFT_IDEA_COLUMNS)

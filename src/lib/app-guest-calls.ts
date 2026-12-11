@@ -19,8 +19,20 @@
 // left off still needs a signed-in account: starting a group gift does on the
 // website too ("Sign in to start a group gift."), so it isn't here.
 
-/** Page loaders (src/lib/app-loaders.ts) anyone may call. */
-export const GUEST_LOADERS: readonly string[] = ["invitationPage", "publicList"];
+/**
+ * Page loaders (src/lib/app-loaders.ts) anyone may call. The demo ones build
+ * the app's "Look around first" from sample data and read no database
+ * (src/lib/demo-app-loaders.ts).
+ */
+export const GUEST_LOADERS: readonly string[] = [
+  "invitationPage",
+  "publicList",
+  "demoEventsTab",
+  "demoEventPage",
+  "demoFollowingTab",
+  "demoGiftsGiven",
+  "demoHome",
+];
 
 /** Server actions ("<module>.<name>" in src/app/api/app/action/route.ts) a guest session may call. */
 export const GUEST_ACTIONS: readonly string[] = [

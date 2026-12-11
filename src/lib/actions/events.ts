@@ -78,6 +78,8 @@ import {
   waitlistToAdmit,
 } from "@/lib/event-rsvp-rules";
 import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
+import { parseDropTarget } from "@/lib/manual-order";
+import { MAX_GUEST_ORDER, moveFamilyInOrder, orderGuests } from "@/lib/guest-order";
 import { cleanPhone } from "@/lib/text-invites";
 import { dateIn } from "@/lib/event-updates";
 import {
@@ -1558,6 +1560,28 @@ export async function updateFamily(
   if (Array.isArray(changes.order)) {
     await savePositions(eventId, familyPositions(family, changes.order.filter((id) => typeof id === "string")));
   }
+  revalidateEvent(access.event);
+  return { error: null };
+}
+
+/**
+ * Moves a guest, with their whole family, on the guest list: where the host
+ * dropped them on the Guests tab (src/lib/guest-order.ts). `target` says
+ * where they landed: `{ before: guestId }`, `{ after: guestId }` or
+ * `{ end: true }`. The server works out the new order from the list as it is
+ * now, so a page that's a little out of date still moves only this family.
+ * Moving people inside a family is updateFamily's `order`.
+ */
+export async function moveGuestInList(eventId: string, guestId: string, target: unknown): Promise<Result> {
+  const drop = parseDropTarget(target);
+  if (!drop || typeof guestId !== "string") return { error: "That move didn't save. Try again." };
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const guests = await getEventGuests(eventId);
+  if (!guests.some((g) => g.id === guestId)) return { error: "That guest isn't on the list anymore." };
+  const order = moveFamilyInOrder(orderGuests(guests, access.event.guest_order), guestId, drop).slice(0, MAX_GUEST_ORDER);
+  const { error } = await supabaseAdmin.from("events").update({ guest_order: order }).eq("id", eventId);
+  if (error) return { error: "That move didn't save. Try again." };
   revalidateEvent(access.event);
   return { error: null };
 }

@@ -133,7 +133,8 @@ test("an owner saves gift ideas, and nobody else can see them", async ({ page })
 
   await dad.getByRole("button", { name: "Edit Pour-over coffee set" }).click();
   dialog = page.getByRole("dialog", { name: "Edit gift idea" });
-  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete gift idea" }).click();
   await dialog.getByRole("button", { name: "Delete it" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Deleted “Pour-over coffee set”.")).toBeVisible();

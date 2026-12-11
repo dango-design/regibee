@@ -6,7 +6,7 @@ import { getViewer } from "@/lib/viewer";
 import { createClient } from "@/utils/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Connect the extension | Regibee",
+  title: "Connect the extension",
   robots: { index: false, follow: false },
 };
 

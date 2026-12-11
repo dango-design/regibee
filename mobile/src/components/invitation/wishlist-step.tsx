@@ -12,7 +12,7 @@
 
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { storeName } from "@shared/events";
 import type { InvitationPageData, RsvpWishlistData } from "@shared/invitation-page-types";
@@ -113,7 +113,12 @@ export function WishlistStep({ page, wishlist, token }: { page: InvitationPageDa
       ...(canAddMore ? [{ label: "Add another list", icon: "add" as const, onPress: () => setAdding(true) }] : []),
       ...more.map((list) => ({
         label: `Take off ${list.title}`,
-        onPress: () => save({ removeRegistryId: list.id }, `remove:${list.id}`),
+        destructive: true,
+        onPress: () =>
+          Alert.alert(`Take off ${list.title}?`, "Guests won't see it on the invitation.", [
+            { text: "Cancel", style: "cancel" },
+            { text: "Take it off", style: "destructive", onPress: () => save({ removeRegistryId: list.id }, `remove:${list.id}`) },
+          ]),
       })),
     ];
     const listLink = (key: string, title: string, href: string | null) =>

@@ -1,10 +1,13 @@
 // "Look around first": the app with the website's sample registry
 // (src/lib/demo-data.ts), kept in memory. Nothing in the demo reaches the
-// database, and closing the app resets it.
+// database, and closing the app resets it. Saved's items and gift ideas come
+// from here too. Events, Friends and Saved → Given come from the website's
+// demo loaders (src/lib/demo-app-loaders.ts there), which change nothing.
 
 import { getChecklistProgress } from "@shared/checklist-matching";
 import { PLANNED_CATEGORY_PREFIX, sortPlan } from "@shared/item-categories";
-import type { DashboardCard, DashboardData } from "@shared/dashboard-page-types";
+import type { DashboardCard, DashboardData, DashboardUpdate } from "@shared/dashboard-page-types";
+import { UPDATE_DAYS } from "@shared/home-feed";
 import { listLook } from "@shared/list-look";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
@@ -24,13 +27,17 @@ import {
   DEFAULT_GIFT_HOLD_HOURS,
   giftActivityAction,
   giverNameForOwner,
+  hidesReservations,
   leftToMarkGifted,
   listProgress,
+  readReservationPrivacy,
   type RecordedGiftInput,
 } from "@shared/gifts";
 import { detailChanges, isMissingDetails, shownSide, type DetailChange, type DetailField, type ShownSide } from "@shared/item-details";
 import { visibilityColumns, type ListVisibility } from "@shared/list-access";
-import { copyForRegistry } from "@shared/registry-copy";
+import type { GiftIdea } from "@shared/gift-ideas";
+import { copyForRegistry, occasionLabel } from "@shared/registry-copy";
+import type { SavedItem, SavedItemsData, SavedList } from "@shared/saved-items-types";
 import {
   parseHiddenPlainLinkItems,
   parseRetailerRegistries,
@@ -42,6 +49,9 @@ import { buildStorePerks, parseStorePerksState, readyPerkCount } from "@shared/s
 import type { CashFund, Category, Gift, Item, Registry, RegistryDetail, Suggestion } from "@/lib/types";
 
 export const DEMO_USER_ID = "demo-user";
+
+/** What a change the demo can't keep says, such as adding a guest to a sample event. */
+export const DEMO_NOT_SAVED = "This is the demo, so this isn't saved. Make an account to do it for real.";
 
 let active = false;
 
@@ -231,7 +241,158 @@ let demoListOrder: string[] = [];
 let nextId = 1;
 const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
+/** A few gift ideas for other people, as Saved → Gift ideas shows them. Days ago, newest first. */
+const DEMO_GIFT_IDEAS: (Omit<GiftIdea, "createdAt" | "boughtAt"> & { daysAgo: number; boughtDaysAgo?: number })[] = [
+  {
+    id: "idea-1",
+    recipient: "Glinda",
+    title: "Bubble wand candle holder",
+    externalUrl: null,
+    imageUrl: null,
+    price: 38,
+    notes: "For her birthday. She loves anything that sparkles.",
+    daysAgo: 2,
+  },
+  {
+    id: "idea-2",
+    recipient: "Oz",
+    title: "Vintage hot air balloon print",
+    externalUrl: null,
+    imageUrl: null,
+    price: 65,
+    notes: null,
+    daysAgo: 9,
+  },
+  {
+    id: "idea-3",
+    recipient: "Oz",
+    title: "Green tea sampler",
+    externalUrl: null,
+    imageUrl: null,
+    price: 30,
+    notes: "Already on his Christmas list, so check it first.",
+    daysAgo: 20,
+    boughtDaysAgo: 3,
+  },
+  {
+    id: "idea-4",
+    recipient: "",
+    title: "Personalized storybook",
+    externalUrl: null,
+    imageUrl: null,
+    price: 42,
+    notes: "A good baby shower gift for friends.",
+    daysAgo: 30,
+  },
+];
+
+function isoDaysAgo(days: number) {
+  return new Date(Date.now() - days * 24 * HOUR_MS).toISOString();
+}
+
+/**
+ * Home's "On your lists" for the demo's lists: gifts and suggestions from the
+ * last two weeks, one update for each list, as loadUpdates on the website
+ * builds them (src/lib/home-feed-server.ts).
+ */
+function listUpdates(lists: DemoList[]): DashboardUpdate[] {
+  const since = new Date(Date.now() - UPDATE_DAYS * 24 * HOUR_MS).toISOString();
+  const updates: DashboardUpdate[] = [];
+  for (const list of lists) {
+    const r = list.registry;
+    if (hidesReservations(r.settings)) continue;
+    const gifts = giftsFor(r.id).filter((g) => g.status !== "cancelled" && g.created_at >= since);
+    if (gifts.length > 0) {
+      const one = gifts.length === 1;
+      updates.push({
+        id: `gifts:${r.id}`,
+        kind: "gifts",
+        targetId: r.id,
+        targetTitle: r.title,
+        count: gifts.length,
+        itemTitle: one ? gifts[0].for_title : null,
+        name: one ? giverNameForOwner(gifts[0]) : null,
+        photoUrl: null,
+        yes: 0,
+        at: gifts[0].created_at,
+      });
+    }
+    const suggestions = list.suggestions
+      .filter((s) => s.status === "pending" && s.created_at >= since)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    if (suggestions.length > 0) {
+      const one = suggestions.length === 1;
+      updates.push({
+        id: `suggestions:${r.id}`,
+        kind: "suggestions",
+        targetId: r.id,
+        targetTitle: r.title,
+        count: suggestions.length,
+        itemTitle: one ? suggestions[0].title : null,
+        name: one ? suggestions[0].suggested_by_name?.trim() || null : null,
+        photoUrl: null,
+        yes: 0,
+        at: suggestions[0].created_at,
+      });
+    }
+  }
+  return updates;
+}
+
+function savedList(list: DemoList): SavedList {
+  const r = list.registry;
+  const registryType = r.registry_type ?? "baby";
+  const forChild = readReservationPrivacy(r.settings).for_child ? r.honoree_names?.trim() || null : null;
+  return {
+    id: r.id,
+    title: r.title,
+    registryType,
+    eventType: r.event_type ?? null,
+    kindLabel: occasionLabel(registryType, r.event_type ?? null),
+    forChild,
+    isOwnWishlist: registryType === "personal" && (r.event_type === "other" || r.event_type === null) && !forChild,
+    hidesReservations: hidesReservations(r.settings),
+    categories: list.categories.map((c) => ({ id: c.id, name: c.name })),
+    look: listLook(r),
+  };
+}
+
 export const demo = {
+  /** Saved → For me: every item on the demo's lists, once each, as loadSavedItems on the website builds it. */
+  savedItems(): SavedItemsData {
+    const lists = [...current().lists.values()];
+    const items: SavedItem[] = [];
+    for (const list of lists) {
+      const active = giftsFor(list.registry.id).filter((g) => g.status !== "cancelled" && g.kind === "item");
+      for (const item of list.items) {
+        const covered = coveredQuantity(active.filter((g) => g.registry_item_id === item.id));
+        items.push({
+          id: item.id,
+          title: item.title,
+          imageUrl: item.image_url,
+          externalUrl: item.external_url,
+          price: item.price,
+          createdAt: item.created_at,
+          listIds: [list.registry.id],
+          status: item.is_parent_purchased ? "have" : covered >= item.quantity_needed ? "gifted" : "wanted",
+        });
+      }
+    }
+    return {
+      lists: lists.map(savedList),
+      items: items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      // Starting a wishlist can't be saved in the demo, so it isn't offered.
+      wishlistPromptClosed: true,
+    };
+  },
+  /** Saved → Gift ideas. */
+  giftIdeas(): GiftIdea[] {
+    return DEMO_GIFT_IDEAS.map(({ daysAgo, boughtDaysAgo, ...idea }) => ({
+      ...idea,
+      createdAt: isoDaysAgo(daysAgo),
+      boughtAt: boughtDaysAgo === undefined ? null : isoDaysAgo(boughtDaysAgo),
+    }));
+  },
   setListOrder(ids: string[]) {
     demoListOrder = [...ids];
   },
@@ -249,8 +410,10 @@ export const demo = {
         .filter((g) => g.status !== "cancelled" && Date.parse(g.created_at) >= weekAgo).length,
       followRequestCount: 0,
       showProfilePrompt: false,
-      // The demo has no events, so "Coming up" stays empty.
+      // Coming up, follow requests and the rest come from the website's demo
+      // (fetchDashboard in src/lib/data.ts adds them).
       upcomingEvents: [],
+      updates: listUpdates(lists),
       today: day,
     };
   },
