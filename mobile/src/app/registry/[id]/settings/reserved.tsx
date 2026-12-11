@@ -1,7 +1,8 @@
 // Reserved gifts: how long a reservation holds an item, and how much the
 // owner sees of what's been reserved (@shared/gifts). Each saves as soon as
-// it changes, as on the website's Settings page. While an event holds the
-// list, seeing gifts asks first, and the event's hosts are emailed.
+// it changes, as on the website's Settings page. Seeing more asks first,
+// since gifts can't be unseen (showMoreWarning). While an event holds the
+// list, the question names the event, and the event's hosts are emailed.
 
 import { useState } from "react";
 import { Alert, View } from "react-native";
@@ -15,6 +16,8 @@ import {
   giftVisibility,
   holdLength,
   readReservationPrivacy,
+  showMoreWarning,
+  showsMore,
   type GiftVisibility,
 } from "@shared/gifts";
 
@@ -114,10 +117,26 @@ function WhatsReserved({ detail }: { detail: RegistryDetail }) {
     ]);
   }
 
+  // Seeing more with no event holding the list, as the website asks.
+  function askShowMore(next: GiftVisibility, then: () => void) {
+    const warning = showMoreWarning(level, next);
+    Alert.alert(warning.title, warning.body.join("\n\n"), [
+      { text: warning.keep, style: "cancel" },
+      { text: warning.confirm, onPress: then },
+    ]);
+  }
+
   function choose(next: GiftVisibility) {
     if (next === level) return;
     if (hold && next !== "hidden" && !hold.overridden) return warn(next);
+    if (showsMore(level, next)) return askShowMore(next, () => void save(next, Boolean(hold?.overridden)));
     void save(next, Boolean(hold?.overridden));
+  }
+
+  function chooseForChild(on: boolean) {
+    // Turning it on shows everything, so it asks first like choosing Everything.
+    if (on && level !== "full") return askShowMore("full", () => void changeForChild(true));
+    void changeForChild(on);
   }
 
   async function changeForChild(on: boolean) {
@@ -142,7 +161,7 @@ function WhatsReserved({ detail }: { detail: RegistryDetail }) {
             </Text>
           ) : null}
           <Section>
-            {/* Greyed out while the list is kept for a child, as on the website. */}
+            {/* Greyed out while the list is managed for someone else, as on the website. */}
             <View style={{ opacity: forChild ? 0.45 : 1 }} pointerEvents={forChild ? "none" : "auto"}>
               <NavRow
                 icon="eyeSlash"
@@ -155,11 +174,11 @@ function WhatsReserved({ detail }: { detail: RegistryDetail }) {
               <>
                 <Divider inset={spacing.lg} />
                 <SwitchRow
-                  label="I keep this list for my child"
+                  label="I manage this list for someone else"
                   description="You always see what's reserved, even during an event."
                   value={forChild}
                   disabled={status.saving}
-                  onValueChange={(on) => void changeForChild(on)}
+                  onValueChange={chooseForChild}
                 />
               </>
             ) : null}

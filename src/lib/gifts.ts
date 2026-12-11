@@ -646,6 +646,40 @@ export const GIFT_VISIBILITY_TEXT: Record<GiftVisibility, { label: string; hint:
   full: { label: "Everything", hint: "You see who gave what, and when." },
 };
 
+/** True when going from `from` to `to` shows the owner more than before. */
+export function showsMore(from: GiftVisibility, to: GiftVisibility): boolean {
+  return GIFT_VISIBILITIES.indexOf(to) > GIFT_VISIBILITIES.indexOf(from);
+}
+
+/**
+ * The warning before the owner chooses to see more, when no event holds the
+ * list (an event has its own, eventHoldText). Seeing gifts can't be undone,
+ * so it asks first, on the website and in the app.
+ */
+export function showMoreWarning(from: GiftVisibility, to: GiftVisibility) {
+  const undo = "You can hide them again, but you can't unsee them.";
+  const confirm = to === "full" ? "Show everything" : "Show what's been gifted";
+  if (from === "gifted") {
+    return {
+      title: "See who gave what?",
+      body: ["You'll see who gave each gift on this list, and when.", undo],
+      keep: "Keep as is",
+      confirm,
+    };
+  }
+  return {
+    title: "See gifts already reserved?",
+    body: [
+      to === "full"
+        ? "You'll see what people have already reserved or bought for you, who gave each one and when."
+        : "You'll see what people have already reserved or bought for you, but not who gave it.",
+      undo,
+    ],
+    keep: "Keep hidden",
+    confirm,
+  };
+}
+
 /**
  * An event holding the list at hidden (registries.settings.event_hold).
  * Its end isn't saved: it's the day after the last event coming that hides
@@ -680,7 +714,7 @@ export interface ReservationPrivacy {
   hidden_since?: string;
   /** An event is holding it at hidden. */
   event_hold?: EventHold;
-  /** "I keep this list for my child". The owner always sees reservations. */
+  /** "I manage this list for someone else", such as a child. The owner always sees reservations. */
   for_child?: boolean;
 }
 

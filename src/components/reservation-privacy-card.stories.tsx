@@ -30,9 +30,9 @@ export const AllStates: Story = {
       <ReservationPrivacyCard {...args} isOwner isPersonal privacy={{ gift_visibility: "hidden" }} />
       {/* The owner sees what's taken, but not who gave it. */}
       <ReservationPrivacyCard {...args} isOwner isPersonal privacy={{ gift_visibility: "gifted" }} />
-      {/* A list kept for a child: always everything. */}
+      {/* A list managed for someone else: always everything. */}
       <ReservationPrivacyCard {...args} isOwner isPersonal privacy={{ gift_visibility: "full", for_child: true }} />
-      {/* A baby registry has no "for my child" choice. */}
+      {/* A baby registry has no "for someone else" choice. */}
       <ReservationPrivacyCard {...args} isOwner isPersonal={false} privacy={{}} />
       {/* What a co-manager sees when the owner hides reservations. */}
       <ReservationPrivacyCard {...args} isOwner={false} isPersonal privacy={{ gift_visibility: "hidden" }} />
@@ -52,8 +52,27 @@ export const HeldByEvent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Hidden through Dec 24 because you're in Christmas at Aunt Linda's, hosted by Linda/)).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("radio", { name: /What's been gifted/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /What you see/ }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: /What's been gifted/ }));
     await expect(await screen.findByRole("dialog", { name: "See your gifts now?" })).toBeInTheDocument();
     await expect(screen.getByText("We'll email Linda to let them know.")).toBeInTheDocument();
+  },
+};
+
+// No event holds the list, but seeing more still asks first: gifts people
+// already bought can't be unseen.
+export const ShowMoreAsks: Story = {
+  args: {
+    isOwner: true,
+    isPersonal: true,
+    privacy: { gift_visibility: "hidden" },
+    levelAction: save as never,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /What you see/ }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: /What's been gifted/ }));
+    await expect(await screen.findByRole("dialog", { name: "See gifts already reserved?" })).toBeInTheDocument();
+    await expect(screen.getByRole("button", { name: "Show what's been gifted" })).toBeInTheDocument();
   },
 };
