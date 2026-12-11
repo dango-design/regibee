@@ -1095,7 +1095,10 @@ export const TakingSomeoneOutOfAFamily: Story = {
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "More for Nanny" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Take out of family" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     await expect(dialog.getByRole("group", { name: "Take Nanny out of the family?" })).toBeInTheDocument();
+    // Move focus off the menu trigger so its focus ring doesn't flicker across runs.
+    await userEvent.click(dialog.getByText(/Take Nanny out of the family\?/));
   },
 };
 
