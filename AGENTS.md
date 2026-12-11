@@ -1,0 +1,60 @@
+# Regibee Agent Instructions
+
+[`CLAUDE.md`](CLAUDE.md) is the canonical reference for Regibee's live services, architecture, feature rules, and workflows. Read the relevant sections of `CLAUDE.md` before changing code. See [`README.md`](README.md) for local setup and [`mobile/AGENTS.md`](mobile/AGENTS.md) when working in `mobile/`.
+
+## Production and data safety
+
+- **Single database:** Supabase `regibee` (`ibfvmgpfwhhyrhnxaxig`) is the only hosted database; preview deploys and `.env.local` pulled from Vercel talk to it too. Use `/demo` (no writes) or local Docker Supabase (`npm run e2e:db`) for testing instead of mutating production data.
+- **Keys and RLS:** The anon key ships in the browser, so table RLS is the boundary for client/app/extension queries. Use `SUPABASE_SERVICE_ROLE_KEY` only in server code, and always authorize or filter by an ID or slug the viewer may access.
+
+## Public-repo privacy guardrails
+
+This repository is public (`dango-design/regibee`). Anyone can read commits, branches, PRs, issues, and files. Keep out anything that might not be public:
+
+- Registry, user, purchase, or event IDs, slugs, or invite tokens
+- Names, email addresses (including support team emails), or anything else about owners, guests, or other accounts
+- Real user data (such as gift counts or registry contents)
+- Preview/deployment URLs or links to Vercel, Supabase, Resend, or Chromatic dashboards
+- Keys, tokens, or env values (even partial ones)
+- Screenshots of real pages, text copied from them, or saved store pages (`~/.regibee/extension-test-pages`)
+
+Describe problems through the code and pages instead. If you aren't sure whether something is public, leave it out. Track follow-up work as GitHub Issues (`gh issue create`), and put `Fixes #N` in PR descriptions that close an issue.
+
+## Database migration safety
+
+- Migrations live in `supabase/migrations/`. **Nothing runs them automatically on deploy**, and production has no migration history table — inspect production before running any file.
+- Create new migrations with `supabase migration new <name>` (UTC timestamp prefix; never pick a number by hand) and verify with `npm run check:migrations`.
+- There is no staging database: read new SQL closely before running on production (`supabase db query --remote -f supabase/migrations/<file>.sql`, or inspect first with `supabase db query --remote=ibfvmgpfwhhyrhnxaxig --read-only ...`).
+- **Deploy order:**
+  - Migrations that add schema, functions, triggers, or policies used by new code must run **before** merging the PR.
+  - Migrations that restrict access or drop schema still used by live code must run **after** the new code deploys.
+- **Avoid `PGRST201` ambiguous joins:** Adding a table with foreign keys to two tables that already link creates a second PostgREST route and breaks unadorned joins. Explicitly name the relationship in every join across the website and `mobile/src/lib/data.ts` before running the migration.
+- Test RLS on production without persisting changes by wrapping queries in a `DO` block (`set local role`, `request.jwt.claims`) ending in `raise exception`.
+
+## Pre-PR verification commands
+
+Always run before opening a PR:
+
+- `npx tsc --noEmit`
+- `npm run build`
+
+Run additional checks matching what changed:
+
+- **Components or stories:** `npm run build-storybook`. Do not add `chromatic: { disableSnapshot: false }` to new stories unless requested (Chromatic stays around ~40 snapshots). Never commit macOS screenshots to `story-screenshots/baselines` (baselines must come from CI's Ubuntu runner via `npm run screenshots:accept`).
+- **Migrations (`supabase/migrations`):** `npm run check:migrations`.
+- **`src/lib/` or `supabase/`:** `npm test` (Node test runner).
+- **`src/lib/auth-email-templates.ts`:** `npm run auth-emails`, and copy any new subject into `supabase/config.toml` (update production templates after merging).
+- **E2E flows / emails / `supabase/migrations` / `e2e/`:** if Docker is running and port `3100` is free (do not stop another session's test run), run relevant specs with `npm run test:e2e -- e2e/<file>.spec.ts` (run `npm run e2e:db` first only after adding a migration and when port `3100` is free). Otherwise let CI run **End-to-end tests**.
+- **`extension/` or shared extension libs (`extension.ts`, `gtin.ts`, `item-categories.ts`, `retailers.ts`, `store-item-name.ts`, `wishlist-import.ts`):** `npm run extension:build` and `npm run test:extension` (skips if saved store pages are absent).
+- **`mobile/`, `extension/src/product-reader.ts`, `@shared/*` files, or app-called loaders/actions:** run `npm run lint` and `npm run check` in `mobile/` (run `npm run product-reader` in `mobile/` first if `extension/src/product-reader.ts` changed; add new `@shared/*` files to `.github/workflows/mobile-update.yml` paths).
+
+*(Note: root `npm run lint` currently fails because `eslint.config.mjs` imports `eslint-plugin-storybook`, which is not in `package.json`.)*
+
+## Post-PR review page workflow
+
+After opening a PR, wait for checks to finish (`chromatic` when active, `Vercel`, `Story screenshots`, and `End-to-end tests` — the latter two run only on PRs that change site/app code; while Chromatic is paused / `isLimited: true`, skip waiting on `chromatic`, `UI Tests`, and `UI Review` and use `Story screenshots` instead).
+
+Publish a review page using the `pr-review-page` skill ([`.agents/skills/pr-review-page/SKILL.md`](.agents/skills/pr-review-page/SKILL.md) / [`.claude/skills/pr-review-page/SKILL.md`](.claude/skills/pr-review-page/SKILL.md)):
+
+- Summarize what changed, why it is safe to merge, check results, visual diffs (if UI/stories changed), and whether any PR migrations are already applied on production (verify read-only; never assume a migration ran).
+- Do not accept Chromatic/screenshot changes, run migrations, or merge automatically — share the review page link and end the turn asking the user to confirm before acting.
