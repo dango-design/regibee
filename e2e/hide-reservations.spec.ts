@@ -79,16 +79,18 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await expect(page.getByText("What's been reserved is hidden from you")).toBeVisible();
   await page.goto(`/dashboard/registry/${registry.id}`);
   // The registry page says so with a crossed-out gift in the band. A click
-  // explains it and links to the Gift Activity tab, which has the whole notice.
+  // explains it. Nothing has been revealed, so it doesn't link to the Gift
+  // Activity tab. The tab has the whole notice.
   await expect(page.getByRole("button", { name: "Gifts hidden from you" })).toBeVisible();
   await expect(page.getByText("1 of 1 available")).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   const hidden = page.getByRole("button", { name: "Gifts hidden from you" });
   await waitForReact(hidden);
   await hidden.click();
-  await page.getByRole("dialog").getByRole("link", { name: "Gift activity" }).click();
-  await expect(page).toHaveURL(/\?tab=purchases$/);
-  // In the tab, not the explanation, which can still be closing and says the same.
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Change in settings" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Gift activity" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.goto(`/dashboard/registry/${registry.id}?tab=purchases`);
   await expect(
     page.getByRole("tabpanel", { name: "Gift Activity" }).getByText("What's been reserved is hidden from you"),
   ).toBeVisible();
