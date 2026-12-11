@@ -1,8 +1,14 @@
+import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { ListManageView } from "@/components/list-manage-view";
 import { findSharedLink } from "@/lib/shared-link";
 import { getSessionUser } from "@/lib/viewer";
 import { loadListPage } from "@/lib/list-page";
+import { managedListTitle } from "@/lib/page-titles-server";
+
+export async function generateMetadata({ params }: { params: Promise<{ registryId: string }> }): Promise<Metadata> {
+  return { title: (await managedListTitle((await params).registryId)) ?? "Gift list" };
+}
 
 export default async function RegistryManagePage({
   params,

@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { EventsOverview } from "@/components/events-overview";
 import { GroupsSection } from "@/components/groups-section";
 import { loadEventsTab } from "@/lib/events-page";
+
+export const metadata: Metadata = { title: "Events" };
 
 export default async function EventsPage() {
   // The phone app loads the same data (src/lib/events-page.ts).

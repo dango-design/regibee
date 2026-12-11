@@ -5,7 +5,7 @@ import { getFollowStatus } from "@/lib/follows";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = {
-  title: "Follow invite | Regibee",
+  title: "Follow invite",
   robots: { index: false, follow: false },
 };
 

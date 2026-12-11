@@ -11,7 +11,13 @@ import "./globals.css";
 export const metadata: Metadata = {
   // Canonical links and the share picture's address are built from it.
   metadataBase: new URL(SITE_ORIGIN),
-  title: "Regibee - One Registry, Every Occasion",
+  // A page sets only its own name ("Gift lists", an event's name) and Next
+  // adds " | Regibee". Pages without a title, like the home page, use the
+  // default. A page that names Regibee already uses `absolute`.
+  title: {
+    default: "Regibee - One Registry, Every Occasion",
+    template: "%s | Regibee",
+  },
   description:
     "Create a registry for a baby shower, birthday, Christmas, wedding, or any occasion — with items from any store. Share one link with friends and family.",
   // The web app manifest comes from manifest.ts and the home screen icon

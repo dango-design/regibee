@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SupportAccountView } from "@/components/support/support-account";
 import { loadAccountForSupport, recordSupportView, requireSupport } from "@/lib/support";
+
+export const metadata: Metadata = { title: "Account" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

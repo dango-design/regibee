@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SupportGroupGiftView } from "@/components/support/support-group-gift";
 import { groupGiftUrl } from "@/lib/group-gifts";
 import { loadEventFactsForSupport, loadGroupGiftForSupport, recordSupportView, requireSupport } from "@/lib/support";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+
+export const metadata: Metadata = { title: "Group gift" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

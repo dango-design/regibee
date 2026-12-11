@@ -5,7 +5,7 @@ import { EventForm } from "@/components/event-form";
 import { loadEventForm } from "@/lib/events-page";
 import { getViewer } from "@/lib/viewer";
 
-export const metadata = { title: "New event | Regibee" };
+export const metadata = { title: "New event" };
 
 export default async function NewEventPage({
   searchParams,

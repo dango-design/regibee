@@ -3,7 +3,13 @@ import { requireSupport } from "@/lib/support";
 
 // The support team's pages. See "Support view" in CLAUDE.md. Each page also
 // checks on its own, since a layout doesn't run again on every navigation.
-export const metadata: Metadata = { title: "Support | Regibee", robots: { index: false, follow: false } };
+// Support pages name what kind of thing they show, never whose it is: a page
+// fails when it can't record the look in support_views, and the title could
+// reach the browser before that.
+export const metadata: Metadata = {
+  title: { default: "Support", template: "%s · Support | Regibee" },
+  robots: { index: false, follow: false },
+};
 
 export default async function SupportLayout({ children }: { children: React.ReactNode }) {
   await requireSupport();

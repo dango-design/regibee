@@ -10,7 +10,7 @@ import { occasionFor } from "@/lib/occasions";
 import { getSessionUser } from "@/lib/viewer";
 import { MakeListButton } from "./make-list-button";
 
-export const metadata: Metadata = { title: "Make your list | Regibee", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Make your list", robots: { index: false, follow: false } };
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (

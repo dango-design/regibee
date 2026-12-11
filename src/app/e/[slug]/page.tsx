@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     .join(" · ");
 
   return {
-    title: `${event.title} | Regibee`,
+    title: event.title,
     description: description || `You're invited to ${event.title}`,
     // Event pages can show a home address, so they're never in search results.
     robots: { index: false, follow: false },
