@@ -18,8 +18,9 @@ or comment on the PR from this skill.
 ## 1. Wait for the checks
 
 `gh pr checks <n> --repo dango-design/regibee`. Wait until `chromatic` (GitHub
-Actions), `Vercel`, `Story screenshots` and `End-to-end tests` (GitHub Actions,
-the last two only on pull requests that change the site) have finished.
+Actions), `Vercel`, `Story screenshots` and `End-to-end tests` (GitHub Actions)
+have finished. The last two report on every pull request, and pass in seconds
+when it changes nothing they test.
 Chromatic builds a branch once, when its PR opens or leaves draft (see "Visual
 tests (Chromatic)" in `.claude/rules/visual-tests.md`), so `chromatic` can be missing or on an older commit; step 2
 says what to do then. A failed `End-to-end tests` makes the verdict
@@ -72,9 +73,9 @@ build's `isLimited` is true, it takes Chromatic's place for the whole review:
 
 - **Waiting**: don't wait for `chromatic`, `UI Tests`, `UI Review` or the
   Storybook. Wait for `Story screenshots`, `End-to-end tests` and `Vercel`.
-  `Story screenshots` runs only on pull requests that change `src/`, `public/`,
-  `.storybook/`, `story-screenshots/` or `package.json`. Without it, say the
-  PR's look wasn't checked.
+  `Story screenshots` passes without taking pictures when the pull request
+  changes nothing the stories use. The run's summary page says so. Then say the
+  PR changes nothing the stories show.
 - **Pictures**: skip steps 3 and 4's Chromatic queries. Get the check's run for
   the head commit and download its new pictures:
 
