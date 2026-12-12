@@ -55,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-12",
+    size: "big",
+    icon: "palette",
+    title: "Illustrated scenes for invitations",
+    body: "Put your event's name on a painted, cut paper or storybook scene, with six made for baby showers. Snow falls, balloons float, and a burst of petals or confetti plays when a guest says they're coming.",
+  },
+  {
     date: "2026-12-11",
     size: "big",
     icon: "eye",

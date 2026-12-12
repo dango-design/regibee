@@ -14,7 +14,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-families-and-groups.md](.claude/rules/event-families-and-groups.md): "Families and groups" (families on the guest list and the RSVP form, saved groups).
 - [event-guest-list.md](.claude/rules/event-guest-list.md): "The guest list", "Texts and tags" (the host's Guests tab, its order and columns, text invites, guest tags).
 - [event-messages-and-sends.md](.claude/rules/event-messages-and-sends.md): "Updates, messages and invitation emails", "Sending to guests" (invitations, reminders, messages and change notices to guests, who they reach, opens, bounces and the Resend webhook).
-- [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation" (the invitation designer, its colors, photo, fonts and sections).
+- [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation", "Scenes, the card and motion" (the invitation designer, its colors, photo, fonts and sections, the illustrated scenes and what moves).
 - [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Lists on a profile", "Gift profiles".

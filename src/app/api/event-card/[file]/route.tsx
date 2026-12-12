@@ -1,10 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import sharp from "sharp";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { eventTheme, formatEventDate, type EventDetails } from "@/lib/events";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { bandIcon, eventDesign, eventPattern, titleFont } from "@/lib/event-design";
+import { bandIcon, eventDesign, eventPattern, invitationScene, titleFont } from "@/lib/event-design";
+import type { EventScene } from "@/lib/event-scenes";
 import { patternTile, patternTileSvg } from "@/lib/list-headers";
 import type { LucideIcon } from "lucide-react";
 import { eventIconComponent } from "@/lib/event-icons";
@@ -15,7 +17,8 @@ import { isGuestId } from "@/lib/email-tracking";
 // its font or its icon, so the server draws the band here, the way the
 // invitation page does (EventInvitation in src/components/event-invitation.tsx):
 // the host's color with the pattern in white, the icon on a white circle,
-// the name in the host's font, "Hosted by" and the date.
+// the name in the host's font, "Hosted by" and the date. An invitation on a
+// scene with no card shows the same words straight on the scene.
 //
 // The address names the event's id, not its link, since image proxies log
 // the addresses they load. designCardUrl (src/lib/event-sends-server.ts) adds
@@ -87,6 +90,16 @@ function iconDataUrl(icon: LucideIcon, color: string): string | null {
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
 
+/**
+ * The scene's picture, cropped to the card from the bottom up, as the page
+ * crops it. The renderer can't read WebP, so it goes in as a JPEG.
+ */
+async function scenePictureUrl(scene: EventScene): Promise<string> {
+  const picture = await readFile(join(process.cwd(), "public/scenes", `${scene.id}-wide.webp`));
+  const jpeg = await sharp(picture).resize(WIDTH, HEIGHT, { fit: "cover", position: "bottom" }).jpeg({ quality: 85 }).toBuffer();
+  return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+}
+
 /** A smaller name for a longer title, so it fits in three lines. */
 function titleSize(title: string, font: string): number {
   const base = font === "poster" ? 110 : font === "script" || font === "handwritten" ? 96 : 84;
@@ -110,13 +123,71 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
     "id" | "title" | "hosted_by" | "event_type" | "event_date" | "theme_color" | "header_pattern" | "title_font" | "design"
   >;
 
+  const headers = {
+    // `v` in the address changes with the design, so each picture can be kept for good.
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Robots-Tag": "noindex",
+  };
+
+  const design = eventDesign(event.design);
+  // The picture on top of the email is a design, not the host's photo, so a photo doesn't matter here.
+  const scene = design.cover === "none" ? invitationScene(design) : null;
+  if (scene) {
+    const ink = scene.ink === "light" ? "#ffffff" : INK;
+    const font = titleFont(event.title_font).id;
+    const image = new ImageResponse(
+      (
+        <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", justifyContent: "center", fontFamily: "body", color: ink }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not a page */}
+          <img src={await scenePictureUrl(scene)} width={WIDTH} height={HEIGHT} alt="" style={{ position: "absolute", top: 0, left: 0 }} />
+          {/* A soft shade of the scene's own color behind the words. */}
+          <div
+            style={{
+              position: "absolute",
+              top: 60,
+              left: 120,
+              width: WIDTH - 240,
+              height: 430,
+              display: "flex",
+              opacity: 0.6,
+              backgroundImage: `radial-gradient(ellipse at center, ${scene.wash} 0%, ${scene.wash}00 70%)`,
+            }}
+          />
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", height: 520, padding: "0 130px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                fontFamily: font,
+                fontSize: titleSize(event.title, font) * 1.1,
+                lineHeight: 1.12,
+                textWrap: "balance",
+                textShadow: `0 0 24px ${scene.wash}`,
+              }}
+            >
+              {event.title}
+            </div>
+            {event.hosted_by && <div style={{ display: "flex", marginTop: 22, fontSize: 36 }}>Hosted by {event.hosted_by}</div>}
+            {event.event_date && (
+              <div style={{ display: "flex", marginTop: event.hosted_by ? 10 : 24, fontSize: 32 }}>{formatEventDate(event.event_date)}</div>
+            )}
+          </div>
+        </div>
+      ),
+      { width: WIDTH, height: HEIGHT, fonts: await loadFonts() },
+    );
+    // A painting as a PNG is well over a megabyte, too much for an email.
+    const jpeg = await sharp(Buffer.from(await image.arrayBuffer())).jpeg({ quality: 82 }).toBuffer();
+    return new Response(new Uint8Array(jpeg), { headers: { ...headers, "Content-Type": "image/jpeg" } });
+  }
+
   const hostColor = normalizeThemeColor(event.theme_color);
   const colors = hostColor ? themeColors(hostColor) : (TINTS[eventTheme(event.event_type).bg.split(" ")[0]] ?? TEAL);
   const fill = colors.fill;
   const ink = colors.ink;
   const tile = patternTile(eventPattern(event.header_pattern).id, "#ffffff");
   const font = titleFont(event.title_font).id;
-  const iconId = bandIcon(eventDesign(event.design), event.event_type);
+  const iconId = bandIcon(design, event.event_type);
   const iconSrc = iconId ? iconDataUrl(eventIconComponent(iconId), ink) : null;
   // Tiles are drawn at twice their size, since the picture shows at about half its width.
   const pattern = tile
@@ -197,11 +268,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
       width: WIDTH,
       height: HEIGHT,
       fonts: await loadFonts(),
-      headers: {
-        // `v` in the address changes with the design, so each picture can be kept for good.
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "X-Robots-Tag": "noindex",
-      },
+      headers,
     },
   );
 }

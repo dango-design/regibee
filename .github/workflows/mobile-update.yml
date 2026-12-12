@@ -26,6 +26,7 @@ on:
       - src/lib/audience-icons.ts
       - src/lib/app-guest-calls.ts
       - src/lib/delete-confirmation.ts
+      - src/lib/card-snow.ts
       - src/lib/checklist-data.ts
       - src/lib/checklist-matching.ts
       - src/lib/checklist-picks.ts
@@ -35,6 +36,8 @@ on:
       - src/lib/email-address.ts
       - src/lib/event-colors.ts
       - src/lib/event-design.ts
+      - src/lib/event-scene-parts.ts
+      - src/lib/event-scenes.ts
       - src/lib/event-guest-list.ts
       - src/lib/invitation-samples.ts
       - src/lib/event-host-roles.ts

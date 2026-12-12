@@ -36,7 +36,15 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { EditEventSection } from "@shared/edit-event-sections";
-import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, designToSend, eventDesign, matchingStyle, type EventDesign } from "@shared/event-design";
+import {
+  DEFAULT_EVENT_PATTERN,
+  DEFAULT_TITLE_FONT,
+  designToSend,
+  eventDesign,
+  matchingStyle,
+  startingReplyEffect,
+  type EventDesign,
+} from "@shared/event-design";
 import { JOIN_MODES, MAX_CAPACITY, joinMode, type JoinMode } from "@shared/event-rsvp-rules";
 import {
   DEFAULT_GUEST_LIST_GROUPS,
@@ -112,7 +120,7 @@ import { HostedByField } from "@/components/event/hosted-by-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { Icon } from "@/components/icon";
-import { InvitationPreview } from "@/components/invitation/invitation-preview";
+import { InvitationPreview, type PreviewPlay } from "@/components/invitation/invitation-preview";
 import type { InvitationPart } from "@/components/invitation/part-outline";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
@@ -396,11 +404,17 @@ function EventForm({
   const [headerPattern, setHeaderPattern] = useState(data.event?.header_pattern ?? DEFAULT_EVENT_PATTERN);
   const [titleFont, setTitleFont] = useState(data.event?.title_font ?? DEFAULT_TITLE_FONT);
   // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
-  const [layout, setLayout] = useState<EventDesign>(() => eventDesign(data.event?.design));
+  const [layout, setLayout] = useState<EventDesign>(() => {
+    const saved = eventDesign(data.event?.design);
+    // A new event starts with something for Going and Maybe. One planned again keeps what it had.
+    return editing || data.event?.design ? saved : { ...saved, replyEffect: startingReplyEffect(eventType) };
+  });
   // The invitation designer, which fills the screen (InvitationStudio).
   const [studioOpen, setStudioOpen] = useState(false);
   // The part of the invitation open in the designer, which its preview outlines.
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
+  // Each goes up to play the opening or the reply effect in the preview.
+  const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -456,6 +470,10 @@ function EventForm({
   const pickable = registries.filter((r) => !linked.some((l) => l.id === r.id));
 
   const chooseType = (type: EventType) => {
+    // The reply effect follows the kind of event until the host picks another.
+    if (!editing && layout.replyEffect === startingReplyEffect(eventType)) {
+      setLayout({ ...layout, replyEffect: startingReplyEffect(type) });
+    }
     setEventType(type);
     if (editing) return;
     const defaults = EVENT_TYPE_OPTIONS.find((o) => o.value === type)?.defaults ?? {};
@@ -561,8 +579,8 @@ function EventForm({
     Boolean(themeColor) ||
     headerPattern !== DEFAULT_EVENT_PATTERN ||
     titleFont !== DEFAULT_TITLE_FONT ||
-    (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
-  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
+    (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown", "scene", "cover", "opening", "coverMotion"] as const).some((key) => layout[key] !== defaultLook[key]);
+  const lookLabel = chosenStyle ? (layout.scene ? chosenStyle.label : `${chosenStyle.label} style`) : customLook ? "Custom design" : "";
 
   // ── A new event's steps (@shared/event-steps) ────────────────
 
@@ -983,6 +1001,7 @@ function EventForm({
       wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
       sectionsField={sectionsField}
       onPartChange={setDesignPart}
+      onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}
     />
   );
 
@@ -1102,6 +1121,7 @@ function EventForm({
           feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
           highlight={designPart}
+          play={previewPlay}
         />
       )}
     />

@@ -16,6 +16,7 @@
 import { backdropColors, normalizeThemeColor, type BackdropColors } from "./event-colors.ts";
 import { HEADER_PATTERNS, patternsFor, type HeaderOccasion, type HeaderPattern } from "./list-headers.ts";
 import { occasionFor, type OccasionId, type OccasionTint } from "./occasions.ts";
+import { EVENT_SCENES, eventScene, scenesFor, type EventScene } from "./event-scenes.ts";
 
 export interface TitleFont {
   id: string;
@@ -107,6 +108,14 @@ export function eventPatternsFor(eventType: string): HeaderPattern[] {
 //   accent     a "#rrggbb" color for the RSVP buttons, the countdown pill
 //              and the everyone's-wishlists box. Missing means Regibee's
 //              own teal for the button (accentColor).
+//   scene      an EVENT_SCENES id (src/lib/event-scenes.ts): the picture
+//              behind the invitation, in place of the backdrop
+//   cover      "none" for no card: the name sits straight on the background
+//   opening    an OPENINGS id: what happens when a guest first opens it
+//   cover_motion  a COVER_MOTIONS id: a small thing that keeps moving on it
+//   reply_effect  a REPLY_EFFECTS id: what happens when a guest replies Going
+//              or Maybe. New events start with one (startingReplyEffect);
+//              missing means none, as invitations were before it existed.
 //   sections   the INVITATION_SECTIONS ids, in the host's order
 //
 // Read it with eventDesign, which fills in the defaults and skips anything
@@ -208,30 +217,192 @@ export function photoPlacement(
 }
 
 /**
+ * The scene behind the invitation, or null for none. A photo behind it all
+ * takes the scene's place.
+ */
+export function invitationScene(
+  design: Pick<EventDesign, "scene" | "photoPlacement">,
+  imageUrl?: string | null,
+): EventScene | null {
+  return photoPlacement(design, imageUrl) === "behind" ? null : eventScene(design.scene);
+}
+
+/**
  * How solid the sections' fill is at least on a photo behind the invitation,
  * so their text stays readable on any photo.
  */
 export const PHOTO_BEHIND_OPACITY = 90;
 
-/**
- * Whether the sections take the host's layout, opacity and border: on a
- * background, or on a photo behind the invitation.
- */
-export function hasSectionSurface(
-  design: Pick<EventDesign, "backdrop" | "photoPlacement">,
-  imageUrl?: string | null,
-): boolean {
-  return design.backdrop !== "none" || photoPlacement(design, imageUrl) === "behind";
-}
+/** The same on a scene, which is calmer than most photos. */
+export const SCENE_OPACITY = 85;
 
-/** How solid the sections' fill is: the host's, and at least PHOTO_BEHIND_OPACITY on a photo behind. */
-export function sectionOpacity(
-  design: Pick<EventDesign, "sectionOpacity" | "photoPlacement">,
+/** The least solid the sections' fill can be: on a photo or a scene behind it, nearly solid. */
+export function minSectionOpacity(
+  design: Pick<EventDesign, "scene" | "photoPlacement">,
   imageUrl?: string | null,
 ): number {
-  return photoPlacement(design, imageUrl) === "behind"
-    ? Math.max(design.sectionOpacity, PHOTO_BEHIND_OPACITY)
-    : design.sectionOpacity;
+  if (photoPlacement(design, imageUrl) === "behind") return PHOTO_BEHIND_OPACITY;
+  return invitationScene(design, imageUrl) ? SCENE_OPACITY : 0;
+}
+
+/**
+ * Whether the sections take the host's layout, opacity and border: on a
+ * background, a scene, or a photo behind the invitation.
+ */
+export function hasSectionSurface(
+  design: Pick<EventDesign, "backdrop" | "scene" | "photoPlacement">,
+  imageUrl?: string | null,
+): boolean {
+  return (
+    design.backdrop !== "none" ||
+    photoPlacement(design, imageUrl) === "behind" ||
+    invitationScene(design, imageUrl) !== null
+  );
+}
+
+/** How solid the sections' fill is: the host's, and at least minSectionOpacity. */
+export function sectionOpacity(
+  design: Pick<EventDesign, "sectionOpacity" | "scene" | "photoPlacement">,
+  imageUrl?: string | null,
+): number {
+  return Math.max(design.sectionOpacity, minSectionOpacity(design, imageUrl));
+}
+
+/**
+ * The card the name sits on. Without one, the name, who's hosting and the
+ * RSVP button sit straight on the background. On a scene that's the better
+ * look, since the card covers much of the picture, so picking a scene picks
+ * it (withScene) and the designer recommends it.
+ */
+export const COVERS: (DesignChoice & { id: CoverKind })[] = [
+  { id: "none", label: "No card" },
+  { id: "card", label: "Card" },
+];
+
+export type CoverKind = "card" | "none";
+
+/**
+ * The design with a scene, or with none (""). The first scene drops the card,
+ * and taking the scene away brings it back. From one scene to another, the
+ * host's own choice of card stays.
+ */
+export function withScene(design: EventDesign, scene: string): EventDesign {
+  if (!scene) return { ...design, scene, cover: "card" };
+  return { ...design, scene, cover: design.scene ? design.cover : "none" };
+}
+
+// ---------------------------------------------------------------------------
+// What moves. Guests whose device asks for less motion see none of it. The
+// phone app plays the closest it can (mobile/src/components/invitation/motion.tsx).
+
+export interface MotionChoice extends DesignChoice {
+  /** Only offered, and only played, when the invitation has this. */
+  needs?: "card" | "scene" | "frame" | "pattern" | "icon";
+}
+
+/** What a guest sees the first time they open the invitation. It plays once. */
+export const OPENINGS: MotionChoice[] = [
+  { id: "none", label: "None" },
+  { id: "words", label: "Words fade in" },
+  { id: "write", label: "Title writes in" },
+  { id: "settle", label: "Scene first", needs: "scene" },
+  { id: "puff", label: "Puff of confetti" },
+  { id: "envelope", label: "Envelope", needs: "card" },
+  { id: "fold", label: "Folded card", needs: "card" },
+  { id: "sweep", label: "Light sweep", needs: "card" },
+  { id: "frame", label: "Frame draws in", needs: "frame" },
+  { id: "bloom", label: "Pattern blooms", needs: "pattern" },
+];
+
+/** A small thing that keeps moving on the card or the title. */
+export const COVER_MOTIONS: MotionChoice[] = [
+  { id: "none", label: "None" },
+  { id: "foil", label: "Foil title" },
+  { id: "snow", label: "Snow on the card", needs: "card" },
+  { id: "twinkle", label: "Twinkles", needs: "card" },
+  { id: "icon", label: "Moving icon", needs: "icon" },
+  { id: "drift", label: "Drifting pattern", needs: "pattern" },
+  { id: "tilt", label: "Card tilts", needs: "card" },
+];
+
+/** What happens when a guest replies Going or Maybe. */
+export const REPLY_EFFECTS: MotionChoice[] = [
+  { id: "none", label: "None" },
+  { id: "scene", label: "Match the scene", needs: "scene" },
+  { id: "confetti", label: "Confetti" },
+];
+
+type MotionDesign = Pick<EventDesign, "scene" | "cover" | "frame" | "icon" | "photoPlacement">;
+
+function hasWhatItNeeds(choice: MotionChoice, design: MotionDesign, pattern: string, imageUrl?: string | null): boolean {
+  const card = hasColoredCover(design, imageUrl);
+  switch (choice.needs) {
+    case "card":
+      return card;
+    case "scene":
+      return invitationScene(design, imageUrl) !== null;
+    case "frame":
+      return card && design.frame !== "none";
+    case "pattern":
+      return card && pattern !== "plain";
+    case "icon":
+      // In a frame, the photo takes the icon's place.
+      return card && design.icon !== "none" && !imageUrl;
+    default:
+      return true;
+  }
+}
+
+/** The choices that work with this invitation, in order. */
+export function motionsFor(
+  choices: MotionChoice[],
+  design: MotionDesign,
+  pattern: string | null | undefined,
+  imageUrl?: string | null,
+): MotionChoice[] {
+  return choices.filter((choice) => hasWhatItNeeds(choice, design, eventPattern(pattern).id, imageUrl));
+}
+
+/**
+ * What to play of a saved choice. One that no longer works, such as Envelope
+ * after the host took the card away, falls back to words fading in for an
+ * opening, confetti for a reply, and nothing for the rest.
+ */
+export function playedOpening(
+  design: MotionDesign & Pick<EventDesign, "opening">,
+  pattern: string | null | undefined,
+  imageUrl?: string | null,
+): string {
+  if (motionsFor(OPENINGS, design, pattern, imageUrl).some((choice) => choice.id === design.opening)) return design.opening;
+  return "words";
+}
+
+export function playedCoverMotion(
+  design: MotionDesign & Pick<EventDesign, "coverMotion">,
+  pattern: string | null | undefined,
+  imageUrl?: string | null,
+): string {
+  const works = motionsFor(COVER_MOTIONS, design, pattern, imageUrl).some((choice) => choice.id === design.coverMotion);
+  return works ? design.coverMotion : "none";
+}
+
+/** What falls when a guest replies: the scene's own snow, petals or leaves, confetti, or nothing. */
+export function replyBurst(
+  design: Pick<EventDesign, "scene" | "photoPlacement" | "replyEffect">,
+  imageUrl?: string | null,
+): "snow" | "petals" | "leaves" | "confetti" | null {
+  if (design.replyEffect === "none") return null;
+  const motion = design.replyEffect === "scene" ? invitationScene(design, imageUrl)?.motion : null;
+  return motion === "snow" || motion === "petals" || motion === "leaves" ? motion : "confetti";
+}
+
+// Help after a birth, an illness or a loss isn't a party, and Regibee can't
+// tell what a get-together or "something else" is for.
+const QUIET_EVENTS: string[] = ["meal_train", "gathering", "other"];
+
+/** The reply effect a new event starts with. */
+export function startingReplyEffect(eventType: string): string {
+  return QUIET_EVENTS.includes(eventType) ? "none" : "scene";
 }
 
 /**
@@ -355,6 +526,16 @@ export interface EventDesign {
   photoPlacement: PhotoPlacement;
   /** The accent color, "#rrggbb", or "" for Regibee's own (accentColor). */
   accent: string;
+  /** An EVENT_SCENES id, or "" for none (invitationScene). */
+  scene: string;
+  /** Whether the name sits on a card. */
+  cover: CoverKind;
+  /** An OPENINGS id (playedOpening). */
+  opening: string;
+  /** A COVER_MOTIONS id (playedCoverMotion). */
+  coverMotion: string;
+  /** A REPLY_EFFECTS id (replyBurst). */
+  replyEffect: string;
   /** Every section id, in the order to show them. */
   sections: InvitationSectionId[];
 }
@@ -371,11 +552,19 @@ export const DEFAULT_DESIGN: EventDesign = {
   sectionBorder: "light",
   photoPlacement: "top",
   accent: "",
+  scene: "",
+  cover: "card",
+  opening: "none",
+  coverMotion: "none",
+  replyEffect: "none",
   sections: SECTION_IDS,
 };
 
 /** The parts of events.design a ready-made style sets. The countdown and the sections stay the host's. */
-export type StyleLook = Pick<EventDesign, "backdrop" | "shape" | "frame" | "bodyFont">;
+export type StyleLook = Pick<
+  EventDesign,
+  "backdrop" | "shape" | "frame" | "bodyFont" | "scene" | "cover" | "opening" | "coverMotion"
+>;
 
 export interface InvitationStyle {
   id: string;
@@ -394,19 +583,19 @@ export interface InvitationStyle {
  * together. Picking one sets all of them, and the host can change each after.
  */
 export const INVITATION_STYLES: InvitationStyle[] = [
-  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic", suits: ["wedding", "housewarming"] },
-  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful", suits: ["birthday", "party"] },
-  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script", suits: ["baby", "wedding"] },
-  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic", suits: ["baby"] },
-  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter", suits: ["christmas"] },
-  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern" },
+  { id: "garden", label: "Garden party", color: "#a0e4d4", pattern: "flowers", font: "classic", look: { opening: "bloom" }, suits: ["wedding", "housewarming"] },
+  { id: "confetti", label: "Confetti", color: "#f9eb80", pattern: "confetti", font: "playful", look: { opening: "puff" }, suits: ["birthday", "party"] },
+  { id: "sweet", label: "Sweet", color: "#f9b8b9", pattern: "hearts", font: "script", look: { opening: "write" }, suits: ["baby", "wedding"] },
+  { id: "starry", label: "Starry night", color: "#d9c8f0", pattern: "dreams", font: "classic", look: { opening: "words", coverMotion: "twinkle" }, suits: ["baby"] },
+  { id: "cozy", label: "Cozy winter", color: "#c3e3e8", pattern: "snowflakes", font: "typewriter", look: { opening: "words", coverMotion: "snow" }, suits: ["christmas"] },
+  { id: "simple", label: "Simple", color: "#ffd2b3", pattern: "plain", font: "modern", look: { opening: "words" } },
   {
     id: "elegant",
     label: "Elegant",
     color: "#e6dccf",
     pattern: "plain",
     font: "elegant",
-    look: { shape: "arch", frame: "double", backdrop: "cream", bodyFont: "elegant" },
+    look: { shape: "arch", frame: "double", backdrop: "cream", bodyFont: "elegant", opening: "envelope", coverMotion: "foil" },
     suits: ["wedding"],
   },
   {
@@ -415,7 +604,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     color: "#f1cd78",
     pattern: "cheers",
     font: "poster",
-    look: { frame: "line", backdrop: "butter" },
+    look: { frame: "line", backdrop: "butter", opening: "sweep" },
     suits: ["party", "wedding"],
   },
   {
@@ -424,7 +613,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     color: "#ff9f8a",
     pattern: "gingham",
     font: "handwritten",
-    look: { frame: "dashed", backdrop: "cream", bodyFont: "handwritten" },
+    look: { frame: "dashed", backdrop: "cream", bodyFont: "handwritten", opening: "frame" },
     suits: ["food", "party"],
   },
   {
@@ -433,7 +622,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     color: "#a0e4d4",
     pattern: "games",
     font: "poster",
-    look: { shape: "square", frame: "dotted" },
+    look: { shape: "square", frame: "dotted", opening: "fold" },
     suits: ["party"],
   },
   {
@@ -442,7 +631,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     color: "#eeb2d1",
     pattern: "music",
     font: "playful",
-    look: { shape: "arch", backdrop: "blush" },
+    look: { shape: "arch", backdrop: "blush", opening: "words", coverMotion: "icon" },
     suits: ["birthday", "party"],
   },
   {
@@ -451,7 +640,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     color: "#93c4e8",
     pattern: "grad",
     font: "poster",
-    look: { frame: "double", backdrop: "sky" },
+    look: { frame: "double", backdrop: "sky", opening: "puff" },
     suits: ["graduation"],
   },
   {
@@ -460,7 +649,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     color: "#93c4e8",
     pattern: "beach",
     font: "handwritten",
-    look: { shape: "arch", backdrop: "sand", bodyFont: "handwritten" },
+    look: { shape: "arch", backdrop: "sand", bodyFont: "handwritten", opening: "write" },
   },
   {
     id: "spooky",
@@ -468,9 +657,24 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     color: "#d9c8f0",
     pattern: "spooky",
     font: "typewriter",
-    look: { frame: "dashed", backdrop: "lavender", bodyFont: "typewriter" },
+    look: { frame: "dashed", backdrop: "lavender", bodyFont: "typewriter", opening: "words" },
   },
 ];
+
+/**
+ * Each scene as a ready-made design: the scene with no card on it, and the
+ * title's font that suits it. The color and pattern are for the card, if the
+ * host turns it on.
+ */
+export const SCENE_DESIGNS: InvitationStyle[] = EVENT_SCENES.map((scene) => ({
+  id: scene.id,
+  label: scene.label,
+  color: scene.color,
+  pattern: scene.pattern,
+  font: scene.font,
+  look: { scene: scene.id, cover: "none", opening: "words" },
+  suits: scene.suits,
+}));
 
 /** A style's whole look: what it sets, and the defaults for the rest. */
 export function styleLook(style: InvitationStyle): StyleLook {
@@ -479,6 +683,10 @@ export function styleLook(style: InvitationStyle): StyleLook {
     shape: style.look?.shape ?? DEFAULT_DESIGN.shape,
     frame: style.look?.frame ?? DEFAULT_DESIGN.frame,
     bodyFont: style.look?.bodyFont ?? DEFAULT_DESIGN.bodyFont,
+    scene: style.look?.scene ?? DEFAULT_DESIGN.scene,
+    cover: style.look?.cover ?? DEFAULT_DESIGN.cover,
+    opening: style.look?.opening ?? DEFAULT_DESIGN.opening,
+    coverMotion: style.look?.coverMotion ?? DEFAULT_DESIGN.coverMotion,
   };
 }
 
@@ -489,14 +697,15 @@ export function withStyle(design: EventDesign, style: InvitationStyle): EventDes
 
 /**
  * The ready-made style the invitation looks like, if it's one of them: the
- * same color, pattern, font and look.
+ * same color, pattern, font and look. What moves on it doesn't count, so an
+ * invitation from before that existed still matches its style.
  */
 export function matchingStyle(
   value: { color: string; pattern: string; font: string },
   design: EventDesign,
 ): InvitationStyle | undefined {
   const color = normalizeThemeColor(value.color);
-  return INVITATION_STYLES.find((style) => {
+  return [...INVITATION_STYLES, ...SCENE_DESIGNS].find((style) => {
     const look = styleLook(style);
     return (
       color === style.color &&
@@ -505,7 +714,9 @@ export function matchingStyle(
       design.backdrop === look.backdrop &&
       design.shape === look.shape &&
       design.frame === look.frame &&
-      design.bodyFont === look.bodyFont
+      design.bodyFont === look.bodyFont &&
+      design.scene === look.scene &&
+      design.cover === look.cover
     );
   });
 }
@@ -517,6 +728,19 @@ export function stylesFor(eventType: string): InvitationStyle[] {
   const suits = INVITATION_STYLES.filter((style) => style.suits?.includes(occasion));
   return [...suits, ...INVITATION_STYLES.filter((style) => !suits.includes(style))];
 }
+
+/** The scenes as designs, in the order to show for an event: the ones that suit it first. */
+export function sceneDesignsFor(eventType: string): InvitationStyle[] {
+  return eventScenesFor(eventType).map((scene) => SCENE_DESIGNS.find((style) => style.id === scene.id)!);
+}
+
+/** The scenes in the order to show for an event: the ones that suit it first. */
+export function eventScenesFor(eventType: string): EventScene[] {
+  return scenesFor(EVENT_OCCASIONS[eventType] ?? null);
+}
+
+/** How many scenes the picker shows before "More scenes". */
+export const SCENES_SHOWN = 6;
 
 /** How many styles the picker shows before "More styles". */
 export const STYLES_SHOWN = 6;
@@ -560,6 +784,11 @@ export function eventDesign(saved: unknown): EventDesign {
     sectionBorder: choice(SECTION_BORDERS, raw.section_border, DEFAULT_DESIGN.sectionBorder),
     photoPlacement: choice(PHOTO_PLACEMENTS, raw.photo_placement, DEFAULT_DESIGN.photoPlacement) as PhotoPlacement,
     accent: normalizeThemeColor(raw.accent) ?? DEFAULT_DESIGN.accent,
+    scene: eventScene(typeof raw.scene === "string" ? raw.scene : null)?.id ?? DEFAULT_DESIGN.scene,
+    cover: raw.cover === "none" ? "none" : "card",
+    opening: choice(OPENINGS, raw.opening, DEFAULT_DESIGN.opening),
+    coverMotion: choice(COVER_MOTIONS, raw.cover_motion, DEFAULT_DESIGN.coverMotion),
+    replyEffect: choice(REPLY_EFFECTS, raw.reply_effect, DEFAULT_DESIGN.replyEffect),
     sections: sectionOrder(raw.sections),
   };
 }
@@ -579,6 +808,11 @@ export function storedDesign(design: EventDesign): Record<string, unknown> | nul
   if (design.photoPlacement !== DEFAULT_DESIGN.photoPlacement) stored.photo_placement = design.photoPlacement;
   const accent = normalizeThemeColor(design.accent);
   if (accent) stored.accent = accent;
+  if (design.scene) stored.scene = design.scene;
+  if (design.cover !== DEFAULT_DESIGN.cover) stored.cover = design.cover;
+  if (design.opening !== DEFAULT_DESIGN.opening) stored.opening = design.opening;
+  if (design.coverMotion !== DEFAULT_DESIGN.coverMotion) stored.cover_motion = design.coverMotion;
+  if (design.replyEffect !== DEFAULT_DESIGN.replyEffect) stored.reply_effect = design.replyEffect;
   if (design.sections.some((id, index) => id !== SECTION_IDS[index])) stored.sections = design.sections;
   return Object.keys(stored).length > 0 ? stored : null;
 }
@@ -596,6 +830,14 @@ export function readEventDesign(value: unknown): Record<string, unknown> | null 
   return storedDesign(eventDesign(parsed));
 }
 
+/** Whether a picture fills the page behind the invitation: a scene, or the host's photo. */
+export function hasPictureBehind(
+  design: Pick<EventDesign, "scene" | "photoPlacement">,
+  imageUrl?: string | null,
+): boolean {
+  return photoPlacement(design, imageUrl) === "behind" || invitationScene(design, imageUrl) !== null;
+}
+
 /** The body font to draw, from what's saved. */
 export function bodyFont(id: string | null | undefined): TitleFont {
   return BODY_FONTS.find((f) => f.id === id) ?? BODY_FONTS[0];
@@ -611,16 +853,27 @@ const TINT_COLORS: Record<OccasionTint, string> = {
 };
 
 /**
- * Whether the invitation has a cover in its own color: no photo, or a photo
- * in a frame. A photo on top or behind it all takes the cover's place, so
- * the cover's color (events.theme_color) shows nowhere on the invitation.
+ * Whether the cover is the host's to design: no photo, or a photo in a
+ * frame. A photo on top or behind it all takes the cover's place.
  */
-export function hasColoredCover(
+export function hasDesignedCover(
   design: Pick<EventDesign, "photoPlacement">,
   imageUrl: string | null | undefined,
 ): boolean {
   const placement = photoPlacement(design, imageUrl);
   return placement === null || placement === "frame";
+}
+
+/**
+ * Whether the invitation has a card in its own color. Without one, because a
+ * photo takes its place or the host chose no card, the cover's color
+ * (events.theme_color) shows nowhere on the invitation.
+ */
+export function hasColoredCover(
+  design: Pick<EventDesign, "photoPlacement"> & Partial<Pick<EventDesign, "cover">>,
+  imageUrl: string | null | undefined,
+): boolean {
+  return design.cover !== "none" && hasDesignedCover(design, imageUrl);
 }
 
 /** The host's accent color, or null for Regibee's own. */
@@ -633,7 +886,7 @@ export function accentColor(design: Pick<EventDesign, "accent">): string | null 
  * color while the invitation has a colored cover. Null for no fill.
  */
 export function giftListsColor(
-  design: Pick<EventDesign, "accent" | "photoPlacement">,
+  design: Pick<EventDesign, "accent" | "photoPlacement"> & Partial<Pick<EventDesign, "cover">>,
   themeColor: string | null | undefined,
   imageUrl: string | null | undefined,
 ): string | null {
@@ -646,14 +899,17 @@ export function giftListsColor(
  * occasion's. With a photo in the cover's place, it follows the accent.
  */
 export function eventBackdrop(
-  design: Pick<EventDesign, "backdrop"> & Partial<Pick<EventDesign, "accent" | "photoPlacement">>,
+  design: Pick<EventDesign, "backdrop"> & Partial<Pick<EventDesign, "accent" | "photoPlacement" | "cover">>,
   themeColor: string | null | undefined,
   eventType: string,
   imageUrl?: string | null,
 ): BackdropColors | null {
   const option = BACKDROPS.find((b) => b.id === design.backdrop);
   if (!option || option.id === "none") return null;
-  const covered = hasColoredCover({ photoPlacement: design.photoPlacement ?? DEFAULT_DESIGN.photoPlacement }, imageUrl);
+  const covered = hasColoredCover(
+    { photoPlacement: design.photoPlacement ?? DEFAULT_DESIGN.photoPlacement, cover: design.cover },
+    imageUrl,
+  );
   const match = covered ? normalizeThemeColor(themeColor) : normalizeThemeColor(design.accent);
   const color = option.color ?? match ?? TINT_COLORS[occasionFor(eventType as OccasionId).tint];
   return backdropColors(color);
@@ -743,6 +999,11 @@ export function designToSend(saved: unknown, edited: EventDesign): Record<string
     ["sectionBorder", "section_border"],
     ["photoPlacement", "photo_placement"],
     ["accent", "accent"],
+    ["scene", "scene"],
+    ["cover", "cover"],
+    ["opening", "opening"],
+    ["coverMotion", "cover_motion"],
+    ["replyEffect", "reply_effect"],
     ["sections", "sections"],
   ];
   for (const [field, key] of keys) {

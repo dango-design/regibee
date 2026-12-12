@@ -7,7 +7,18 @@ import { Image } from "expo-image";
 import { Fragment, type ReactNode } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
-import { accentColor, eventBackdrop, eventDesign, giftListsColor, photoPlacement, type InvitationSectionId } from "@shared/event-design";
+import {
+  accentColor,
+  eventBackdrop,
+  eventDesign,
+  giftListsColor,
+  hasPictureBehind,
+  invitationScene,
+  photoPlacement,
+  playedOpening,
+  replyBurst,
+  type InvitationSectionId,
+} from "@shared/event-design";
 import { dateIn } from "@shared/event-updates";
 import { invitationReplyCta } from "@shared/events";
 import type { InvitationPageData } from "@shared/invitation-page-types";
@@ -23,38 +34,59 @@ import { RsvpForm, SaveTheDateCard } from "@/components/invitation/rsvp-form";
 import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
 import { PartOutline } from "@/components/invitation/part-outline";
 import { AccentProvider } from "@/components/invitation/accent";
+import { confettiColors, OpeningProvider, ReplyEffectProvider } from "@/components/invitation/motion";
+import { SceneBackground } from "@/components/invitation/scene";
 import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 /**
  * The color behind the invitation, from the host's background, or null for
- * the screen's own. Transparent when the host's photo is behind it all, so
- * PhotoBehind shows through.
+ * the screen's own. Transparent when a scene or the host's photo is behind
+ * it all, so PictureBehind shows through.
  */
 export function useInvitationBackdrop(page: InvitationPageData | undefined): string | null {
   const theme = useTheme();
   if (!page) return null;
   const design = eventDesign(page.event.design);
-  if (photoPlacement(design, page.event.image_url) === "behind") return "transparent";
+  if (hasPictureBehind(design, page.event.image_url)) return "transparent";
   return backdropFor(eventBackdrop(design, page.event.theme_color, page.event.event_type, page.event.image_url), theme.dark);
 }
 
 /**
- * The host's photo behind the whole invitation, when they put it there. The
- * screen puts it behind its scroll view, which is transparent then
- * (useInvitationBackdrop), so the photo stays put while the invitation
- * scrolls over it. A dark wash keeps the white words on it readable.
- * Nothing for any other placement.
+ * The picture behind the whole invitation: the host's photo, when they put
+ * it there, or a scene. The screen puts it behind its scroll view, which is
+ * transparent then (useInvitationBackdrop), so the picture stays put while
+ * the invitation scrolls over it. A dark wash keeps the white words on a
+ * photo readable. Nothing without either. `maxHeight` is for the designer's
+ * preview, where the box is as tall as the whole invitation.
  */
-export function PhotoBehind({ page }: { page: InvitationPageData | undefined }) {
+export function PictureBehind({ page, maxHeight }: { page: InvitationPageData | undefined; maxHeight?: number }) {
   const theme = useTheme();
-  if (!page || photoPlacement(eventDesign(page.event.design), page.event.image_url) !== "behind") return null;
+  if (!page) return null;
+  const design = eventDesign(page.event.design);
+  const scene = invitationScene(design, page.event.image_url);
+  if (scene) return <SceneBackground key={scene.id} scene={scene} maxHeight={maxHeight} />;
+  if (photoPlacement(design, page.event.image_url) !== "behind") return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#111827" }]}>
       <Image source={{ uri: page.event.image_url! }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.55)" : "rgba(0, 0, 0, 0.35)" }]} />
     </View>
+  );
+}
+
+/**
+ * Around the invitation's screen: plays the host's reply effect over it
+ * after Going or Maybe. In the designer's preview, `demo` going up plays it.
+ */
+export function InvitationEffects({ page, demo, children }: { page: InvitationPageData; demo?: number; children: ReactNode }) {
+  const colors = useInvitationColors(page.event.theme_color, page.event.event_type ?? "other");
+  const burst = page.event.cancelled_at ? null : replyBurst(eventDesign(page.event.design), page.event.image_url);
+  return (
+    <ReplyEffectProvider burst={burst} colors={confettiColors(colors)} demo={demo}>
+      {children}
+    </ReplyEffectProvider>
   );
 }
 
@@ -67,6 +99,7 @@ export function InvitationBody({
   onNewToken,
   onNotYou = () => {},
   notice,
+  preview = null,
 }: {
   page: InvitationPageData;
   /** Today's date (YYYY-MM-DD) for the countdown. Defaults to today where the event is. */
@@ -83,6 +116,8 @@ export function InvitationBody({
   onNotYou?: () => void;
   /** Shown under the top, such as a failed refresh. */
   notice?: ReactNode;
+  /** In the designer's preview: the opening always plays, and again each time this goes up. */
+  preview?: number | null;
 }) {
   const theme = useTheme();
   const colors = useInvitationColors(page.event.theme_color, page.event.event_type ?? "other");
@@ -147,7 +182,13 @@ export function InvitationBody({
   return (
     // The accent reaches buttons inside the sections, like the RSVP form's (accent.tsx).
     <AccentProvider value={accentColor(design)}>
-      <InvitationHero page={page} colors={colors} top={top} />
+      <OpeningProvider
+        key={preview ?? undefined}
+        opening={playedOpening(design, page.event.header_pattern, page.event.image_url)}
+        slug={preview === null ? page.slug : null}
+      >
+        <InvitationHero page={page} colors={colors} top={top} />
+      </OpeningProvider>
       {notice}
       <InvitationTitle page={page} colors={colors} top={top} />
       {/* The sections in the host's order. Each shows only when it has something.

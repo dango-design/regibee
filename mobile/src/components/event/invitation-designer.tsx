@@ -1,7 +1,7 @@
 // The invitation designer's controls. It opens on ready-made designs, with the
 // photo first: one tap and the invitation is done. "Change anything" opens
 // the invitation's parts in order, top to bottom (Cover, Title, Words,
-// Background, Sections). Each says what it's set to, and the open one is
+// Background and colors, Sections), then Motion. Each says what it's set to, and the open one is
 // outlined in the preview (onPartChange, and InvitationPreview's highlight).
 // The website's InvitationDesigner (src/components/invitation-designer.tsx),
 // with the same choices (@shared/event-design), words and order.
@@ -21,17 +21,29 @@ import {
   BODY_FONTS,
   CARD_FRAMES,
   CARD_SHAPES,
+  COVER_MOTIONS,
+  COVERS,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
   EVENT_ICONS,
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
+  eventScenesFor,
+  hasDesignedCover,
   hasSectionSurface,
+  invitationScene,
   matchingStyle,
-  PHOTO_BEHIND_OPACITY,
+  minSectionOpacity,
+  motionsFor,
+  OPENINGS,
   PHOTO_PLACEMENTS,
   photoPlacement,
+  playedCoverMotion,
+  playedOpening,
+  REPLY_EFFECTS,
+  sceneDesignsFor,
+  SCENES_SHOWN,
   accentColor,
   hasColoredCover,
   sectionOpacity,
@@ -42,16 +54,18 @@ import {
   stylesFor,
   TITLE_FONTS,
   titleFont,
+  withScene,
   withStyle,
   type DesignChoice,
   type EventDesign,
   type InvitationStyle,
   type PhotoPlacement,
 } from "@shared/event-design";
+import { eventScene, scenePicture } from "@shared/event-scenes";
 import type { EventType } from "@shared/events";
 
 import { BandPattern } from "@/components/band-pattern";
-import { isDefaultDesign, type InvitationDesign } from "@/components/event/invitation-design-field";
+import { isDefaultDesign, SmallScene, type InvitationDesign } from "@/components/event/invitation-design-field";
 import { useStudioScrollToTop } from "@/components/event/invitation-studio";
 import { PhotoPlacementField } from "@/components/event/photo-placement-field";
 import { ThemeColorField } from "@/components/event/theme-color-field";
@@ -61,6 +75,7 @@ import { useInvitationColors } from "@/components/invitation/colors";
 import { eventIconName } from "@/components/invitation/event-icon";
 import type { InvitationPart } from "@/components/invitation/part-outline";
 import { haptic, SwitchRow, Text } from "@/components/ui";
+import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { bodyFontStyle, titleFontPreviewStyle, titleFontStyle } from "@/lib/title-fonts";
 
@@ -70,6 +85,7 @@ const PARTS: { id: InvitationPart; label: string }[] = [
   { id: "words", label: "Words" },
   { id: "background", label: "Background and colors" },
   { id: "sections", label: "Sections" },
+  { id: "motion", label: "Motion" },
 ];
 
 /** The words for SECTION_LAYOUTS here: Cards and Sheet don't say what they do. */
@@ -421,6 +437,53 @@ function DesignTile({
   );
 }
 
+/** One scene as a ready-made design: its picture with the event's name on it. */
+function SceneTile({ style, title, selected, onPick }: { style: InvitationStyle; title: string; selected: boolean; onPick: () => void }) {
+  const theme = useTheme();
+  const scene = eventScene(style.id);
+  if (!scene) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={style.label}
+      accessibilityState={{ selected }}
+      onPress={() => {
+        haptic();
+        onPick();
+      }}
+      style={({ pressed }) => [styles.lookTile, { opacity: pressed ? 0.8 : 1 }]}
+    >
+      <View style={[styles.lookFrame, { borderWidth: selected ? 2 : 1, borderColor: selected ? theme.tint : theme.border, padding: 0 }]}>
+        <SmallScene scene={scene} title={title} font={style.font} />
+        {selected ? <Chosen /> : null}
+      </View>
+      <Text variant="footnote" style={{ fontWeight: "500" }}>
+        {style.label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Shows the scenes that don't suit the event so well. */
+function MoreScenes({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        haptic();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.link, { alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
+        More scenes
+      </Text>
+      <Icon name="chevronDown" size={14} color={theme.tint} />
+    </Pressable>
+  );
+}
+
 /** One part of the invitation in the list: its name and what it's set to, opening to its choices. */
 function PartRow({
   label,
@@ -535,6 +598,7 @@ export function InvitationDesigner({
   wordsSummary,
   sectionsField,
   onPartChange,
+  onPlay,
 }: {
   eventType: EventType;
   /** The event's name, for the designs and the summaries. */
@@ -562,6 +626,8 @@ export function InvitationDesigner({
   sectionsField: ReactNode;
   /** The part that's open, for the preview to outline, or null for none. */
   onPartChange?: (part: InvitationPart | null) => void;
+  /** Play the opening or the reply effect in the preview, after the host picks one. */
+  onPlay?: (what: "opening" | "reply") => void;
 }) {
   const theme = useTheme();
   const chosenStyle = matchingStyle(value, design);
@@ -576,6 +642,7 @@ export function InvitationDesigner({
     requestAnimationFrame(scrollToTop);
   };
   const [open, setOpen] = useState<InvitationPart | null>("cover");
+  const [allScenes, setAllScenes] = useState(false);
   const part = view === "parts" ? open : null;
   useEffect(() => {
     onPartChange?.(part);
@@ -587,6 +654,7 @@ export function InvitationDesigner({
   const pick = (style: InvitationStyle) => {
     onChange({ color: style.color, pattern: style.pattern, font: style.font });
     onDesignChange(withStyle(design, style));
+    onPlay?.("opening");
   };
 
   const color = normalizeThemeColor(value.color);
@@ -603,19 +671,41 @@ export function InvitationDesigner({
   const accent = accentColor(design);
   const accentName = accent ? (THEME_COLOR_PRESETS.find((p) => p.color === accent)?.label ?? "Your color") : null;
   const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
+  // The scene behind it all, and whether the host can choose a card or none.
+  const scene = invitationScene(design, picture);
+  const canDropCard = hasDesignedCover(design, picture);
+  const opening = playedOpening(design, value.pattern, picture);
+  const coverMotion = playedCoverMotion(design, value.pattern, picture);
+  const labelOf = (choices: DesignChoice[], id: string) => choices.find((c) => c.id === id)?.label ?? "";
+  // The scenes that suit the event, and the rest behind a button. One picked from the rest still shows.
+  const shownScenes = <T extends { id: string }>(scenes: T[]) =>
+    allScenes ? scenes : scenes.filter((s, i) => i < SCENES_SHOWN || s.id === design.scene);
   const onBackground = hasSectionSurface(design, picture);
   const fillPercent = sectionOpacity(design, picture);
   const summaries: Record<InvitationPart, string> = {
-    cover: picture ? `Your photo · ${placementLabel}` : `${colorName} · ${patternName}`,
+    cover: [
+      picture ? `Your photo · ${placementLabel}` : null,
+      canDropCard && design.cover === "none" ? "No card" : picture ? null : `${colorName} · ${patternName}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     title: `${title.trim() || "Your event"} · ${titleFont(value.font).label}`,
     words: wordsSummary,
     background: [
-      placement === "behind" ? "Your photo" : backdrop.id === "none" ? "No background" : backdropLabel(backdrop.id, backdrop.label),
+      placement === "behind" ? "Your photo" : scene ? scene.label : backdrop.id === "none" ? "No background" : backdropLabel(backdrop.id, backdrop.label),
       accentName ? `${accentName} accent` : null,
     ]
       .filter(Boolean)
       .join(" · "),
     sections: onBackground ? `${boxesLabel(design.sectionLayout)} · ${fillPercent}% fill` : "Order and what shows",
+    motion:
+      [
+        opening === "none" ? null : labelOf(OPENINGS, opening),
+        coverMotion === "none" ? null : labelOf(COVER_MOTIONS, coverMotion),
+        design.replyEffect === "none" ? null : "Replies",
+      ]
+        .filter(Boolean)
+        .join(" · ") || "Nothing moves",
   };
 
   const photo = (
@@ -636,7 +726,29 @@ export function InvitationDesigner({
               You can change any part after.
             </Text>
           </View>
-          <View accessibilityLabel="Designs" style={{ gap: spacing.md }}>
+          {/* A photo behind it all takes the scene's place. */}
+          {placement !== "behind" ? (
+            <>
+              <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+                Scenes
+              </Text>
+              <View accessibilityLabel="Scenes" style={{ gap: spacing.md }}>
+                {rowsOf(shownScenes(sceneDesignsFor(eventType)), 2).map((row) => (
+                  <View key={row.map((style) => style.id).join()} style={{ flexDirection: "row", gap: spacing.md }}>
+                    {row.map((style) => (
+                      <SceneTile key={style.id} style={style} title={title} selected={chosenStyle?.id === style.id} onPick={() => pick(style)} />
+                    ))}
+                    {row.length < 2 ? <View style={{ flex: 1 }} /> : null}
+                  </View>
+                ))}
+              </View>
+              {allScenes ? null : <MoreScenes onPress={() => setAllScenes(true)} />}
+              <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+                Cards
+              </Text>
+            </>
+          ) : null}
+          <View accessibilityLabel="Cards" style={{ gap: spacing.md }}>
             {rowsOf(designs, 2).map((row) => (
               <View key={row.map((style) => style.id).join()} style={{ flexDirection: "row", gap: spacing.md }}>
                 {row.map((style) => (
@@ -673,7 +785,7 @@ export function InvitationDesigner({
               Change anything
             </Text>
             <Text variant="footnote" tone="tertiary">
-              Cover, title, words, background and colors, sections
+              Cover, title, words, background and colors, sections, motion
             </Text>
           </View>
           <Icon name="chevronRight" size={16} color={theme.textTertiary} />
@@ -690,6 +802,21 @@ export function InvitationDesigner({
         {picture ? (
           <ChoiceGroup label="Where it goes">
             <PhotoPlacementField value={design.photoPlacement} onChange={(next) => set({ photoPlacement: next })} picture={picture} />
+          </ChoiceGroup>
+        ) : null}
+        {canDropCard ? (
+          <ChoiceGroup label="Card">
+            <ChoiceChips
+              choices={COVERS}
+              selected={design.cover}
+              onSelect={(id) => set({ cover: id === "none" ? "none" : "card" })}
+              label={(choice) => (scene && choice.id === "none" ? `${choice.label} (recommended)` : choice.label)}
+            />
+            {scene && design.cover === "card" ? (
+              <Text variant="footnote" tone="tertiary">
+                A card covers much of the scene, most of all on a phone.
+              </Text>
+            ) : null}
           </ChoiceGroup>
         ) : null}
         {!designedTop ? null : (
@@ -816,7 +943,37 @@ export function InvitationDesigner({
         Your photo fills the background.
       </Text>
     ) : (
-      <ChoiceGroup label="Background">
+      <>
+      <ChoiceGroup label="Scene">
+        <TileGrid
+          items={[{ id: "none", label: "None" }, ...shownScenes(eventScenesFor(eventType))]}
+          renderItem={(option) => (
+            <Tile
+              key={option.id}
+              label={option.label}
+              selected={option.id === (scene?.id ?? "none")}
+              onPress={() => set(withScene(design, option.id === "none" ? "" : option.id))}
+            >
+              {option.id === "none" ? (
+                <View style={[styles.tileSwatch, { backgroundColor: theme.surfaceAlt, alignItems: "center", justifyContent: "center" }]}>
+                  <Icon name="block" size={18} color={theme.textTertiary} />
+                </View>
+              ) : (
+                <Image
+                  source={{ uri: `${SITE_URL}${scenePicture(option.id, "small")}` }}
+                  style={styles.tileSwatch}
+                  contentFit="cover"
+                  accessible={false}
+                  accessibilityIgnoresInvertColors
+                />
+              )}
+            </Tile>
+          )}
+        />
+        {allScenes ? null : <MoreScenes onPress={() => setAllScenes(true)} />}
+      </ChoiceGroup>
+      {/* A scene takes the plain background's place. */}
+      {scene ? null : <ChoiceGroup label="Background">
         <TileGrid
           items={BACKDROPS}
           renderItem={(option) => {
@@ -837,7 +994,8 @@ export function InvitationDesigner({
             );
           }}
         />
-      </ChoiceGroup>
+      </ChoiceGroup>}
+      </>
       )}
       <ThemeColorField
         label="Accent"
@@ -869,10 +1027,10 @@ export function InvitationDesigner({
                 label={edgeLabel}
               />
             </ChoiceGroup>
-            {/* On a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
+            {/* On a scene or a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
             <FillStepper
               value={fillPercent}
-              min={placement === "behind" ? PHOTO_BEHIND_OPACITY : 0}
+              min={minSectionOpacity(design, picture)}
               onChange={(next) => set({ sectionOpacity: next })}
             />
           </>
@@ -881,6 +1039,40 @@ export function InvitationDesigner({
             Pick a background to change how the boxes look.
           </Text>
         )}
+      </>
+    ),
+    motion: (
+      <>
+        <ChoiceGroup label="When a guest opens it">
+          <ChoiceChips
+            choices={motionsFor(OPENINGS, design, value.pattern, picture)}
+            selected={opening}
+            onSelect={(id) => {
+              set({ opening: id });
+              onPlay?.("opening");
+            }}
+          />
+        </ChoiceGroup>
+        <ChoiceGroup label={designedTop ? "On the card" : "On the title"}>
+          <ChoiceChips
+            choices={motionsFor(COVER_MOTIONS, design, value.pattern, picture)}
+            selected={coverMotion}
+            onSelect={(id) => set({ coverMotion: id })}
+          />
+        </ChoiceGroup>
+        <ChoiceGroup label="After Going or Maybe">
+          <ChoiceChips
+            choices={motionsFor(REPLY_EFFECTS, design, value.pattern, picture)}
+            selected={design.replyEffect === "scene" && !scene ? "confetti" : design.replyEffect}
+            onSelect={(id) => {
+              set({ replyEffect: id });
+              if (id !== "none") onPlay?.("reply");
+            }}
+          />
+        </ChoiceGroup>
+        <Text variant="footnote" tone="tertiary">
+          Guests whose device asks for less motion see none of this. Some look simpler in the app than on the website.
+        </Text>
       </>
     ),
   };

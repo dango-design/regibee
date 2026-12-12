@@ -1,7 +1,25 @@
 "use client";
 
-import { DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, bandIcon, eventBackdrop, eventPattern, type EventDesign } from "@/lib/event-design";
-import { BACKDROP_FILL, SECTION_CARD, backdropVars, bandFrameLines, bandShapeClass, sectionSurface } from "@/lib/invitation-style";
+import {
+  DEFAULT_EVENT_PATTERN,
+  DEFAULT_TITLE_FONT,
+  bandIcon,
+  eventBackdrop,
+  eventPattern,
+  invitationScene,
+  type EventDesign,
+} from "@/lib/event-design";
+import { scenePicture, type EventScene } from "@/lib/event-scenes";
+import {
+  BACKDROP_FILL,
+  SCENE_INK,
+  SECTION_CARD,
+  backdropVars,
+  bandFrameLines,
+  bandShapeClass,
+  sceneInkVars,
+  sectionSurface,
+} from "@/lib/invitation-style";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { eventTheme, type EventType } from "@/lib/events";
 import { eventIconComponent } from "@/lib/event-icons";
@@ -40,7 +58,49 @@ export function isDefaultDesign(value: InvitationDesign, design: EventDesign) {
     design.sectionLayout === "cards" &&
     design.sectionOpacity === 55 &&
     design.sectionBorder === "light" &&
-    !design.accent
+    !design.accent &&
+    !design.scene &&
+    design.cover === "card" &&
+    design.opening === "none" &&
+    design.coverMotion === "none"
+  );
+}
+
+/** A scene drawn small with the event's name on it, for the designs and the form's summary. */
+export function SmallScene({
+  scene,
+  title,
+  font,
+  className,
+  textClass = "text-lg",
+}: {
+  scene: EventScene;
+  /** Left out, only the picture shows. */
+  title?: string;
+  font?: string;
+  className?: string;
+  textClass?: string;
+}) {
+  return (
+    <span className={cx("relative flex aspect-[1.6] w-full items-center justify-center overflow-hidden", className)}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small picture, already the right size */}
+      <img
+        src={scenePicture(scene.id, "small")}
+        alt=""
+        loading="lazy"
+        className="absolute inset-0 size-full object-cover dark:brightness-[0.58]"
+      />
+      {title !== undefined && (
+        <span className={cx("relative isolate mb-[14%] px-3 text-center", SCENE_INK)} style={sceneInkVars(scene)}>
+          <span
+            className={cx("line-clamp-2 transform-gpu leading-tight font-bold text-balance", textClass)}
+            style={titleFontStyle(font)}
+          >
+            {title.trim() || "Your event"}
+          </span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -122,6 +182,14 @@ export function InvitationTopPreview({
   const iconId = bandIcon(design, eventType);
   const BandIcon = iconId ? eventIconComponent(iconId) : null;
   const backdrop = eventBackdrop(design, value.color, eventType);
+  const scene = invitationScene(design);
+  if (scene) {
+    return (
+      <div role="img" aria-label="Preview of the invitation's top" className={cx("overflow-hidden rounded-xl", className)}>
+        <SmallScene scene={scene} title={title} font={value.font} textClass="text-2xl" />
+      </div>
+    );
+  }
   return (
     <div
       role="img"

@@ -15,12 +15,20 @@ const nextConfig: NextConfig = {
       { source: "/ingest/:path*", destination: "https://us.i.posthog.com/:path*" },
     ];
   },
+  // The invitations' scenes (src/lib/event-scenes.ts). Their addresses carry a
+  // version, so browsers and the phone app can keep them.
+  async headers() {
+    return [
+      { source: "/scenes/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+    ];
+  },
   // PostHog's API paths end in a slash, which Next.js would otherwise redirect.
   skipTrailingSlashRedirect: true,
   // The invitation picture for emails reads its fonts from disk
-  // (src/app/api/event-card/[file]/route.tsx), so they go in its function.
+  // (src/app/api/event-card/[file]/route.tsx), and the scene behind it, so
+  // they go in its function.
   outputFileTracingIncludes: {
-    "/api/event-card/[file]": ["./src/assets/fonts/card/**"],
+    "/api/event-card/[file]": ["./src/assets/fonts/card/**", "./public/scenes/*-wide.webp"],
   },
 };
 

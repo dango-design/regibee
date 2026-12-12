@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 11, 2026",
+  effectiveDate: "December 12, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -501,7 +501,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 copy of what you last saw, such as your registries and events, so the app opens quickly, the
                 registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
                 they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
-                new on, so it shows only once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
+                new on, so it shows only once. It keeps which invitations were opened on the phone, so each one&apos;s opening
+                animation plays once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
                 show again, and while you sign up or log in from the offer, it keeps the page to go back to, for up to a day. With notifications on, it also keeps the phone&apos;s notification token
                 and whether you turned notifications off. Signing out removes the session, the copy and the token. Deleting the app removes everything it kept.
               </li>
@@ -685,6 +686,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 When you&apos;re signed in, your browser remembers the date of the newest update you closed the
                 What&apos;s new box on, so the box shows only once.
+              </li>
+              <li>
+                Some invitations open with a short animation. Your browser remembers which invitations you&apos;ve
+                opened, so each plays only once. It stays in your browser and isn&apos;t sent to us.
               </li>
               <li>
                 If you close the box that suggests making an account after you RSVP or give a gift, your browser
