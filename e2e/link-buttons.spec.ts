@@ -1,6 +1,6 @@
 // A button that holds a link (src/components/ui/button.tsx) moves to the next
 // page inside the app, like any other Next.js link, instead of loading the
-// whole site again. On a page that asks about unsaved changes
+// whole site again. So does a link in a menu. On a page that asks about unsaved changes
 // (src/components/unsaved-changes-warning.tsx), it does so only once.
 
 import { expect, test, type Page } from "@playwright/test";
@@ -78,4 +78,31 @@ test("after saving a list's settings, Back to list adds the list to the history 
   await page.goBack();
   await page.waitForURL(settingsUrl);
   await expect(title).toHaveValue("Sol's New Title");
+});
+
+test("a link in a list's menus opens the page without loading the site again", async ({ page }) => {
+  const owner = await createAccount("Mo Menu");
+  const { registry } = await createWishlist(owner.id);
+  await signIn(page, owner);
+  await page.goto(`/dashboard/registry/${registry.id}`);
+
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await waitForReact(more);
+  await markDocument(page);
+  await more.click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.waitForURL(new RegExp(`/dashboard/registry/${registry.id}/settings$`));
+  expect(await isSameDocument(page)).toBe(true);
+
+  // On a phone, the buttons above the items are in a menu. Only the demo has
+  // a link there.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo/dashboard/registry/baby");
+  const moreActions = page.getByRole("button", { name: "More actions" }).first();
+  await waitForReact(moreActions);
+  await markDocument(page);
+  await moreActions.click();
+  await page.getByRole("menuitem", { name: "Checklist" }).click();
+  await page.waitForURL(/\/demo\/dashboard\/registry\/baby\/checklist$/);
+  expect(await isSameDocument(page)).toBe(true);
 });

@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Button as AriaButton,
   Dialog as AriaDialog,
   DialogTrigger,
   Heading as AriaHeading,
   Popover as AriaPopover,
+  RouterProvider,
   type PopoverProps as AriaPopoverProps,
 } from "react-aria-components";
 import {
@@ -809,27 +811,31 @@ function HiddenGiftsButton({ hidden }: { hidden: NonNullable<OwnerListTopProps["
 
 /** The ⋯ menu: the owner's tools that don't need a button of their own. */
 function MoreMenu({ links }: { links: OwnerListTopProps["links"] }) {
+  const router = useRouter();
   return (
-    <Dropdown.Root>
-      <AriaButton aria-label="More" className={TOOL}>
-        <MoreHorizontal aria-hidden="true" className="size-[18px]" />
-      </AriaButton>
-      <Dropdown.Popover placement="bottom end" className="w-56">
-        <Dropdown.Menu aria-label="More" selectionMode="none">
-          <Dropdown.Item
-            id="preview"
-            href={links.preview}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon={ExternalLink}
-            label="Preview as a guest"
-          />
-          {links.plan ? <Dropdown.Item id="plan" href={links.plan} icon={CalendarHeart} label="Plan an event" /> : null}
-          <Dropdown.Separator />
-          <Dropdown.Item id="settings" href={links.settings} icon={Settings} label="Settings" />
-        </Dropdown.Menu>
-      </Dropdown.Popover>
-    </Dropdown.Root>
+    // Without it, the menu's links load the whole site again.
+    <RouterProvider navigate={router.push}>
+      <Dropdown.Root>
+        <AriaButton aria-label="More" className={TOOL}>
+          <MoreHorizontal aria-hidden="true" className="size-[18px]" />
+        </AriaButton>
+        <Dropdown.Popover placement="bottom end" className="w-56">
+          <Dropdown.Menu aria-label="More" selectionMode="none">
+            <Dropdown.Item
+              id="preview"
+              href={links.preview}
+              target="_blank"
+              rel="noopener noreferrer"
+              icon={ExternalLink}
+              label="Preview as a guest"
+            />
+            {links.plan ? <Dropdown.Item id="plan" href={links.plan} icon={CalendarHeart} label="Plan an event" /> : null}
+            <Dropdown.Separator />
+            <Dropdown.Item id="settings" href={links.settings} icon={Settings} label="Settings" />
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown.Root>
+    </RouterProvider>
   );
 }
 
