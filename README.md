@@ -188,7 +188,7 @@ supabase/                 # Migrations, local config and auth email templates
 
 ## Database Schema
 
-The files in `supabase/migrations` hold the full schema, the access rules (RLS) and the database functions, such as the one that reserves gifts. Every table has RLS turned on. Many tables have no access policies at all, so only server code using the service-role key can read or write them. [CLAUDE.md](CLAUDE.md) explains which rules each part of the app depends on.
+The files in `supabase/migrations` hold the full schema, the access rules (RLS) and the database functions, such as the one that reserves gifts. Every table has RLS turned on. Many tables have no access policies at all, so only server code using the service-role key can read or write them. [CLAUDE.md](CLAUDE.md) and the files it lists under "Rules by area" explain which rules each part of the app depends on.
 
 ## Deployment
 
@@ -210,8 +210,8 @@ The files in `supabase/migrations` hold the full schema, the access rules (RLS) 
 | `RESEND_API_KEY` | Server only | Resend key for notification emails |
 | `RESEND_TEST_RECIPIENT` | Server only | Optional. Sends every email to this address instead, for testing |
 | `CRON_SECRET` | Server only | Needed by the four daily jobs in `vercel.json`. Vercel Cron sends it, and without it the jobs don't run: no reservation reminders, no releasing reservations that ran out, no completion discount emails, no event reminders the day before, no birthday reminders. Supabase's account email check sends it too, from the `cron_secret` secret in Supabase Vault |
-| `ALERT_EMAIL` | Server only | Where to send warnings about the site itself: when Supabase's hourly limit on account emails is nearly used up, or used up. Without it, nothing is sent. See "Account emails" in [CLAUDE.md](CLAUDE.md) |
+| `ALERT_EMAIL` | Server only | Where to send warnings about the site itself: when Supabase's hourly limit on account emails is nearly used up, or used up. Without it, nothing is sent. See "Account emails" in [.claude/rules/emails.md](.claude/rules/emails.md) |
 | `AUTH_EMAIL_HOURLY_LIMIT` | Server only | Optional. The number set under Authentication → Rate Limits in Supabase, for those warnings. Defaults to 30 |
 | `EMAIL_TRANSPORT`, `MAILPIT_URL` | Server only | End-to-end tests only. `mailpit` sends every email to the local Mailpit inbox instead of Resend. See [e2e/README.md](e2e/README.md) |
 
-For how the live site, database and visual tests are run, see [CLAUDE.md](CLAUDE.md).
+For how the live site and database are run, see [CLAUDE.md](CLAUDE.md). It lists a file of rules for each area, such as [.claude/rules/visual-tests.md](.claude/rules/visual-tests.md).

@@ -1,8 +1,21 @@
 # Regibee Agent Instructions
 
-[`CLAUDE.md`](CLAUDE.md) is the canonical reference for Regibee's live services, architecture, feature rules, and workflows. Read the relevant sections of `CLAUDE.md` before changing code. See [`README.md`](README.md) for local setup and [`mobile/AGENTS.md`](mobile/AGENTS.md) when working in `mobile/`.
+[`CLAUDE.md`](CLAUDE.md) is the canonical reference for Regibee's live services, safety rules, and workflows. The rules for each feature are in [`.claude/rules/`](.claude/rules), one file per area. Read `CLAUDE.md`, then the files for what you are changing, before changing code. Only Claude Code loads those files by itself. See [`README.md`](README.md) for local setup and [`mobile/AGENTS.md`](mobile/AGENTS.md) when working in `mobile/`.
 
 This file repeats some rules from `CLAUDE.md`. When you change a rule here, make the same change in `CLAUDE.md` in the same pull request, and the other way round.
+
+## Feature rules by area
+
+Each file is in `.claude/rules/`. "Rules by area" in `CLAUDE.md` lists the sections in each one.
+
+- **Events:** `event-hosting.md`, `event-rsvps.md`, `event-guest-list.md`, `event-families-and-groups.md`, `event-messages-and-sends.md`, `event-invitation-design.md`
+- **Lists and gifts:** `lists.md`, `gifts.md`, `gift-ideas.md`, `products.md`
+- **People and accounts:** `home-and-profiles.md`, `sign-in.md`, `emails.md`, `support-view.md`
+- **Website:** `website-ui.md`, `search-engines.md`, `analytics.md`
+- **Phone app and extension:** `mobile-app.md`, `browser-extension.md`
+- **Tests:** `visual-tests.md`, `end-to-end-tests.md`
+
+A change that shows a list, a gift or a guest's details somewhere new needs the file for that data, not only the one for the page.
 
 ## Production and data safety
 
