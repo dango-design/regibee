@@ -31,19 +31,34 @@ async function readRegistry(registryId: string): Promise<RegistrySettingsRegistr
   return data as unknown as RegistrySettingsRegistry | null;
 }
 
+/** Whether this account manages the list: a row in registry_managers, or its owner. */
+async function managesList(registryId: string, userId: string): Promise<boolean> {
+  const { data: manager, error } = await supabaseAdmin
+    .from("registry_managers")
+    .select("role")
+    .eq("registry_id", registryId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (manager) return true;
+  const { data: registry } = await supabaseAdmin.from("registries").select("owner_id").eq("id", registryId).maybeSingle();
+  return registry?.owner_id === userId;
+}
+
 /**
  * Loads a list's Settings page for the signed-in user. Null when they don't
  * manage the list or it doesn't exist, which the page shows as not found.
+ *
+ * It checks that before it reads anything else. React's development server
+ * can put what a page has loaded into the HTML as debug information, even
+ * when the page then shows not found.
  */
 export async function loadRegistrySettingsPage(registryId: string): Promise<RegistrySettingsData | null> {
-  const [user, registry] = await Promise.all([getSessionUser(), readRegistry(registryId)]);
-  if (!user || !registry) return null;
-  const data = await buildRegistrySettings(registryId, registry, {
-    userId: user.id,
-    hasProfile: !user.is_anonymous,
-  });
-  const manages = registry.owner_id === user.id || data.managers.some((manager) => manager.userId === user.id);
-  return manages ? data : null;
+  const user = await getSessionUser();
+  if (!user || !UUID.test(registryId) || !(await managesList(registryId, user.id))) return null;
+  const registry = await readRegistry(registryId);
+  if (!registry) return null;
+  return buildRegistrySettings(registryId, registry, { userId: user.id, hasProfile: !user.is_anonymous });
 }
 
 /**
