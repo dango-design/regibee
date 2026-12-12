@@ -1,0 +1,94 @@
+---
+paths:
+  - "src/lib/checklist-*"
+  - "src/lib/gift-art*"
+  - "src/lib/gtin*"
+  - "src/lib/product-page*"
+  - "src/lib/item-categories*"
+  - "src/lib/item-details*"
+  - "src/lib/new-item-categories-server.ts"
+  - "src/lib/list-categories*"
+  - "src/lib/store-item-name*"
+  - "src/lib/fetch-product.ts"
+  - "src/lib/retailers*"
+  - "src/lib/actions/categories.ts"
+  - "src/lib/actions/item-details.ts"
+  - "src/lib/actions/saved.ts"
+  - "src/lib/actions/scrape.ts"
+  - "src/lib/actions/registry.ts"
+  - "src/components/checklist-*"
+  - "src/components/item-image*"
+  - "src/components/gift-art-*"
+  - "src/components/missing-details-*"
+  - "src/components/detail-review*"
+  - "src/components/price-check*"
+  - "src/components/add-item-dialog*"
+  - "src/components/edit-item-dialog*"
+  - "src/components/category-*"
+  - "src/components/sort-into-categories-*"
+  - "src/app/*/dashboard/registry/*/checklist/**"
+  - "src/app/api/extension/product/**"
+  - "src/app/api/extension/items/**"
+  - "extension/src/product-reader.ts"
+  - "extension/src/background.ts"
+  - "mobile/src/app/registry/*/checklist*"
+  - "mobile/src/app/item/**"
+  - "mobile/src/components/item-*"
+  - "mobile/src/components/gift-art-*"
+  - "mobile/src/components/product-reader*"
+  - "e2e/fill-in-details*"
+  - "e2e/add-items*"
+---
+
+# Items and product details
+
+## Baby checklist
+
+- A baby registry has a checklist of what most new parents need (`src/lib/checklist-data.ts`). The website's page is `src/components/checklist-manager.tsx`, loaded by `src/lib/checklist-page.ts`. The phone app's screen is `mobile/src/app/registry/[id]/checklist.tsx`.
+- Each item or gift fund counts for at most one entry. `checklist_entry` on `registry_items` and `cash_funds` saves the owner's choice: an entry's key, `none`, or null to match by its name. The rules and their tests are in `src/lib/checklist-matching.ts`, which the app shares.
+- Never change an entry's `key`: saved choices point at it. To rename an entry, change its `name` and add the old one to `formerNames`. Add the words stores use for it to `aliases`.
+- Adding from the checklist asks whether the owner has a specific one in mind. Yes opens the add item dialog with a link field. No adds the entry with no product, and guests choose one. Neither marks it Most wanted.
+- Entries where people compare brands, such as car seats and strollers, have picks instead of that question: a few points on what to think about, and two or three popular products (`src/lib/checklist-picks.ts`). Adding a pick opens the add item dialog with its link, which reads the page as if the owner had pasted it. The website's dialog is `src/components/checklist-picks-dialog.tsx`, and the app's screen is `mobile/src/app/registry/[id]/checklist-picks.tsx`.
+- Products change, sell out and get recalled. Check every pick's link, price and recalls (CPSC, and NHTSA for car seats) again when `PICKS_CHECKED` is more than three months old. Pick links carry no query string: no affiliate tags until that's decided, with a privacy policy change.
+
+## Pictures for items without a photo
+
+- An item with no photo shows a small drawing that fits it, such as a mug, a crib or a book, on the website and in the phone app. The drawings, their words and the rules are in `src/lib/gift-art.ts`, which the app shares, with tests in `src/lib/gift-art.test.ts`.
+- The owner can pick a drawing: "Change" beside the picture in the add item dialog, "Choose a picture" in the edit dialog's photo menu, and a tap on the picture in the app's item editor. The pick is saved in `registry_items.gift_art` (`20261211095846_item_gift_art.sql`). Null means no pick.
+- Without a pick, the drawing is guessed each time it's shown (`giftArtFor`): from the item's name first, then its category, then a present. A longer phrase beats a single word, as in category guessing, so "baby monitor" beats "monitor". To make a guess better, add words to a drawing's `words`.
+- The website draws each picture in the page as SVG, with CSS variables for its colors, so dark mode changes them (`GiftArt` in `src/components/item-image.tsx`). The app gets the same SVG with real colors and shows it with expo-image (`mobile/src/components/item-image.tsx`).
+- A drawing can be taken out of `gift-art.ts` without changing saved rows: a key it doesn't know is guessed again.
+- Pages that pass `gift_art` through: the list's page, the guest page, Saved and the edit dialog, on the website and in the app. Group gifts, gifts given, gift ideas and Home guess from the name only.
+
+## Barcode numbers
+
+- Items and gift ideas have a `gtin` column: the product's barcode number (its UPC or EAN), saved as 14 digits. Nothing shows it yet. It's there so Regibee can later match the same product across stores.
+- The product readers fill it in when the page has one: `src/lib/product-page.ts` on the server, and `extension/src/product-reader.ts` in the extension and the phone app. The rules and their tests are in `src/lib/gtin.ts`. The extension's reader can't import, so it has its own copy: change both.
+- A barcode belongs to the link it was read from. The dialogs send it only with that link, and the server actions clear a saved one when the link changes without a new one (`gtinChange`). Swapping a store link for its registry link keeps it, since that's the same product.
+
+## Guessing categories
+
+- Adding an item guesses its category on the website, in the extension and in the phone app, from its name and the store's own category (the page's breadcrumbs). The rules and their tests are in `src/lib/item-categories.ts`.
+- The guess prefers a category the list already has. When none fits, it names a broad one, such as "Food & Drink", which shows as chosen and marked new. It's added to the list only when the item is saved, so a closed dialog leaves no empty category.
+- Adding or moving an item to another list (`addItemsToList` and `moveItemToList` in `src/lib/actions/saved.ts`, from the edit item dialog, the Saved tab and the app) puts it in a category there. A category with the same name as its old one comes first, then the guess (`categoryOnNewList`). A guessed new category is added to that list. If nothing fits, it goes under Other.
+- "Sort into categories", next to a list's Other heading on the website and in the app, does the same for the items that have none (`src/lib/actions/categories.ts`), with an Undo.
+- The product readers fill in `storeCategory`: `src/lib/product-page.ts` on the server, and `extension/src/product-reader.ts` in the extension and the app. The extension's reader can't import, so it has its own copy of `storeCategoryPath`: change both. Nothing saves the store's category.
+
+## Filling in details later
+
+- Some stores, Amazon above all, block Regibee's server. An item added without the extension, such as from an iPad, then keeps its link and a name guessed from it, with no photo or price.
+- On a computer with the extension, the list's page offers to fill those in (`MissingDetailsNotice`). The extension reads each link in a background tab, and `saveReadDetails` (`src/lib/actions/item-details.ts`) saves what it found.
+- The rules are in `src/lib/item-details.ts`: a read replaces the name and price when the store's are different, fills in a photo only when there's none, and never changes the price of an item the owner marked as bought.
+- `item_detail_reads` keeps each item's last read and the value before each change, so `DetailReview` can show the new and old values and switch back. Only the server reads it, with the service-role client. An item is offered again only when its link changes.
+
+## Checking prices
+
+- On a computer with the extension, a list's page checks a few prices each time a manager opens it (`PriceCheck`, `src/components/price-check.tsx`). A few seconds after the page opens, the extension reads up to 5 items' links in background tabs, one at a time. A line on the page says so while it reads, with a Stop button.
+- The rules and their tests are in `src/lib/item-details.ts` (`priceCheckDue`). An item is checked when its price hasn't been checked for 7 days: since its last read of the same link, or since it was added. The longest unchecked go first. Items the owner bought, items every one of which has been given, items missing a photo or price (the fill-in notice handles those) and items waiting for review are skipped.
+- A check changes only the price, never the name or photo (`savePriceCheck`). The new price shows to guests straight away, and `DetailReview` shows it with the old one, headed "New prices".
+- If the owner switches back to their own price, checks go on. A later check that finds the price they turned down changes nothing (`turnedDownBefore`). One that finds a different price offers it.
+- Each replaced price on the review has "Don't check this price again" (`setPriceChecks`), on the website and in the app. It saves the item's link in `item_detail_reads.price_checks_off_url`, and checks stay off while the item has that link.
+- The item's edit dialog shows the same setting as "Check the store's price weekly", on the website and in the app, so checks can be turned back on or off later. It shows once the extension has read the item's current link, or while checks are off (`priceCheckSetting`, sent as `priceChecks` on each item), and not for a bought item or while the link is being changed.
+- Names change only on the one fill-in read of each link, never on a price check. So the review has no such box for names.
+- Each check saves its time in `item_detail_reads`, even when the price was the same.
+- The phone app has no extension, so it doesn't check prices. It shows the review and the checkbox.

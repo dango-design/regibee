@@ -1,0 +1,136 @@
+---
+paths:
+  - "src/app/r/**"
+  - "mobile/src/app/*tabs*/saved/**"
+  - "src/app/api/cron/gift-*/**"
+  - "src/app/*/dashboard/*/saved/given/**"
+  - "src/lib/gifts*"
+  - "src/lib/gift-checkin*"
+  - "src/lib/gift-digest*"
+  - "src/lib/gift-emails*"
+  - "src/lib/gift-reservations*"
+  - "src/lib/gift-reveals*"
+  - "src/lib/gift-note-*"
+  - "src/lib/event-holds-server.ts"
+  - "src/lib/group-gift*"
+  - "src/lib/registry-copy*"
+  - "src/lib/reveal*"
+  - "src/lib/account-prompt*"
+  - "src/lib/public-list-page*"
+  - "src/lib/list-page*"
+  - "src/lib/email.ts"
+  - "src/lib/my-gifts-cookie*"
+  - "src/lib/actions/registry.ts"
+  - "src/lib/actions/gift-visibility.ts"
+  - "src/lib/actions/gift-check-in.ts"
+  - "src/lib/actions/group-gifts.ts"
+  - "src/components/gift-check-in-*"
+  - "src/components/gift-detail-*"
+  - "src/components/gift-emails-*"
+  - "src/components/gift-hold-*"
+  - "src/components/gifts-given*"
+  - "src/components/group-gift-*"
+  - "src/components/mark-gifted-*"
+  - "src/components/reserv*"
+  - "src/components/cover-item-*"
+  - "src/components/contribute-fund-*"
+  - "src/components/start-group-gift-*"
+  - "src/components/account-prompt*"
+  - "src/components/item-card*"
+  - "src/components/edit-item-dialog*"
+  - "src/components/item-gifts*"
+  - "src/components/list-progress-bar*"
+  - "src/components/rsvp-form*"
+  - "mobile/src/app/r/**"
+  - "mobile/src/app/registry/**"
+  - "mobile/src/app/item/**"
+  - "mobile/src/components/public-list/**"
+  - "mobile/src/components/account-prompt*"
+  - "mobile/src/components/gift-check-in-*"
+  - "mobile/src/components/item-gifts*"
+  - "mobile/src/components/list-progress*"
+  - "mobile/src/lib/account-return.ts"
+  - "mobile/src/lib/my-gifts.ts"
+  - "e2e/bought-items*"
+  - "e2e/gift-counts*"
+  - "e2e/gift-funds*"
+  - "e2e/guest-reserve*"
+  - "e2e/hide-reservations*"
+  - "e2e/mark-gifted*"
+  - "e2e/gift-edits*"
+  - "e2e/deleted-item-gifts*"
+  - "e2e/account-prompt*"
+  - "e2e/group-gifts*"
+---
+
+# Gifts and reservations
+
+## Gift holds
+
+- A guest's reservation holds an item while they buy it. Each list's managers choose how long on its Settings page, in the website and the app: 12 hours, 24 hours, 2 days, 3 days or a week (`GIFT_HOLD_CHOICES` in `src/lib/gifts.ts`, which the app shares). It's saved in `registries.settings.gift_hold_hours`, and a list with nothing saved holds for 24 hours (`giftHoldHours`). `setGiftHold` saves it.
+- The gift dialog sends the id of the list the guest is on, and `giftHoldHoursFor` (`src/lib/gift-reservations-server.ts`) uses that list's choice when the item is on it, or the item's home list's otherwise. `reserve_registry_item` takes it as `p_hold_hours` (`20261201233703_gift_hold_hours.sql`). Reservations already made keep the end time they were given.
+- A pg_cron job in Supabase calls `/api/cron/gift-holds` every hour, to release reservations that ran out and send each one's reminder. The same call sends hosts' emails to guests that are due (`processDueSends`, see "Sending to guests" in [event-messages-and-sends.md](event-messages-and-sends.md)). It reads `site_url` and `cron_secret` from Vault, like the auth email job (see "Account emails" in [emails.md](emails.md)). The daily `/api/cron/gift-reservations` still runs the same work once a day, in case the hourly job isn't set up. Running both is safe: each release and reminder is claimed before its email goes.
+- The one reminder goes out a third of the way from the end of the hold, and at most a day before it ends (`reminderDue`).
+- The guest's dialog and the reservation banner show the end time with the hour, through `ReservedUntil` (`src/components/reserved-until.tsx`). The server draws pages in UTC and React keeps the server's text, so `ReservedUntil` shows only the day until the page runs in the browser, then adds the hour. Tags and activity lines show only the day (`formatReservedUntil(…, "short")`). Never show the hour in text the server draws.
+
+## Hiding gifts from a list's owner
+
+- A list's owner picks how much they see of what's been reserved (`gift_visibility` in `registries.settings`, rules in `src/lib/gifts.ts`): Hidden, What's been gifted (what's taken, not who gave it or when), or Everything. Guests and co-managers always see everything. `hide_reservations` stays in step for older app builds, and decides for lists saved before the levels. Read it with `giftVisibility`. `hidesReservations` means who gave what is hidden (Hidden or What's been gifted); `hidesGiftStatus` means what's taken is hidden too (Hidden). Pick the one that fits: a count or an item's status uses `hidesGiftStatus`, a giver's name or a gift's date uses `hidesReservations`. `itemsHiddenFromOwner` takes `"details"` or `"status"` the same way.
+- The owner picks the level from a dropdown on the list's Settings page. Choosing to see more, or turning on "I manage this list for someone else" (`for_child`), asks first, since gifts can't be unseen (`showsMore`, `showMoreWarning` in `src/lib/gifts.ts`). During an event hold, the event's own warning asks instead (see below).
+- At What's been gifted, the owner's gift emails and pushes say "Someone" and leave out the message (`anonymous` on `getRegistryManagerEmails` in `src/lib/email.ts`). At Hidden they get none.
+- A new personal wishlist starts at Hidden (`settingsForNewList`, called by `insertRegistry`). Baby registries and lists kept for a child (`for_child`) show everything, and no event holds them.
+- Each event has "Hide gifts from the people they're for" (`events.hide_gifts`, on by default, on the event form's Gifts section on the website and in the app). While a list is on such an event, isn't cancelled, and its day after hasn't come (or it has no date yet), the event holds the list at Hidden, whatever the owner chose (`settingsWithEventHold`, `src/lib/event-holds-server.ts`). It only holds a list its owner put there: they linked it, they host the event, it was made for the event's list request, or it's their own wishlist on their RSVP. The hold is saved as `event_hold` with the owner's earlier choice, and the events it covers.
+- The hold ends at the last event's day after, and the owner's earlier choice comes back. A list taken off its events some other way (unlinked, the event deleted or cancelled, the switch turned off) waits a day first, in case it was a mistake (`RELEASE_WAIT_MS`). The hourly gift job (`processEventHolds`) holds and releases lists; event saves and RSVPs hold at once.
+- During a hold, the owner's Settings page says which events and through when (`eventHoldText`). Picking another level shows a warning first, and confirming emails the events' other hosts (`setGiftVisibility` in `src/lib/actions/gift-visibility.ts`, `giftsShownHostHtml`). That choice stands until an event the hold hasn't covered comes along. Older app builds call `updateReservationPrivacy`, which can't turn hiding off during a hold.
+- The owner sees gifts once they're revealed (`isGiftRevealed` in `src/lib/gifts.ts`, `gift_hidden_from_owner` and `gifts_revealed_through` in `20261211075739_gift_check_ins.sql`; change both). A gift reserved through an event's invitation (`purchases.event_guest_id`) shows the day after that event. A gift from the list's own link waits for the day after the last event the list is on, since nothing says which event it was for. A gift the owner recorded themselves always shows. Once shown, a gift stays shown: the daily job logs each reveal in `gift_reveals`, and only once no other event the list is on is still coming.
+- The list cards on Home and the Gift lists tab, on the website and in the app, follow the same rule (`cardGiftCounts` in `src/lib/gifts.ts`). At Hidden, a card says what's been reserved is hidden until something is revealed. Then it counts only the revealed gifts ("2 of 8 gifted · New gifts hidden", `revealedGifts` on each card). When an item is also on another list that hides gifts, a gift from a list's own link waits while that other list has an event coming (`revealedThroughForItem` in `src/lib/reveal.ts`). An event made after the gift was revealed doesn't hide it again.
+- The gift check-in (`src/lib/gift-checkin.ts`, which the phone app shares). Every 6 months after hiding started, the last reveal or the owner's last answer, the owner is asked "See what's been reserved?" on Home and on the list's page (`GiftCheckInCard` on the website and in the app). It's never asked while an event the list is on hasn't revealed its gifts, or from a month before the owner's birthday to a month after it (their gift profile's birthday): they may have a party then, and a question right after a birthday would point at gifts that may not have come. "Show gifts" (`showHiddenGifts`) saves a row in `gift_reveals` with no event, then the card lists the items still open, each with Gifted, Bought and Remove. "Not now" (`dismissGiftCheckIn`) asks again in 6 months. Both save `gift_check_in_at` in the list's settings. The tidy-up says how many gifts were reserved only when there were some.
+
+## Gift emails
+
+- Each account chooses how it hears about gifts on lists it manages: each gift, once a day, or off (`profiles.gift_emails`, on the Account page and in the app). Phone pushes don't change. The rules are in `src/lib/gift-emails.ts`.
+- A gift for a manager who chose "once a day" goes into `gift_email_digest` instead of an email (`managersToEmailNow` in `src/lib/email.ts`). The daily gift cron sends one summary per manager and deletes the rows (`src/lib/gift-digest-server.ts`). A new kind of gift email to managers should go through `managersToEmailNow` too.
+- Three days after a list's date, its managers get a thank-you reminder with who gave what, once per date (`registries.thanks_reminded_for`). Lists that hide what's been reserved get the gifts revealed email instead.
+
+## Items a manager bought
+
+- A list's manager can mark an item as bought by them (`is_parent_purchased`). That isn't a gift: nobody gave it to them. Guests can't reserve it.
+- The manager then chooses, and can change at any time: guests can cover it by sending its price (`guests_can_cover`, on by default), or guests can't. `setBoughtItemChoice` saves it on the website and in the phone app. The manager can also mark it as gifted and say who paid them back (see "Gifts a manager marks"). Unmarking the item as bought puts both back (`20261127093601_bought_item_choices.sql`).
+- A baby registry's words for it are "Bought early": "Bought early for baby" on the guest page, and a gift dialog that says the parents already ordered it, so guests cover the cost instead of buying it at a store. Other lists say "Already bought". The words are in `src/lib/registry-copy.ts`, which the phone app shares.
+- An item a manager bought counts as gifted only once guests cover every one, counting gifts a manager marked. Until then it counts as "bought by you". `quantity_fulfilled` still equals `quantity_needed` for it, since nothing is left for guests to reserve, so never count gifts from `quantity_fulfilled` alone. Use `listProgress` and `itemProgress` in `src/lib/gifts.ts`, as the managers' progress bar, the dashboard cards and the guest page's count do.
+
+## Gifts a manager marks
+
+- A list's manager can mark any item as gifted, bought or not, while some of it is left to give (`leftToMarkGifted` in `src/lib/gifts.ts`). A form asks who gave it, and takes their email, a note and how many. `recordGift` saves it on the website and in the phone app.
+- It's saved in `purchases` like a guest's gift, with `recorded_by` set to the manager (`20261201082102_record_gifts.sql`). So it counts in the progress bar, Gift Activity and the thank-you reminder, and guests see the item as gifted. On an item a manager bought, it covers the item instead, like a guest's cover.
+- Nobody is emailed about a recorded gift: not when it's saved, removed, or deleted with its item. The giver never gave Regibee their address. `giftsOnItems` leaves these gifts out. A new email to gift givers must leave out gifts with `recorded_by` set.
+- Loaders send `recorded: true` instead of the manager's id. A manager fixes or removes one like any other gift (see "Fixing a gift").
+- It isn't offered on an item whose gifts are hidden from the viewer (`giftsHidden`): the owner can't tell how many are left. The gift check-in's tidy-up is the exception, since its gifts were just revealed (see "Hiding gifts from a list's owner").
+- `marked_gifted`, the older one-tap "Mark as gifted" for bought items, is no longer set. Items that have it still offer "Mark as not gifted".
+
+## Fixing a gift
+
+- An item's Edit item dialog shows its gifts under the photo: who gave each one, their email, when, how many and their message (`GiftDetails`, `src/components/item-gifts.tsx`). The "Gifts for …" window, opened from the item's tag, shows the same, with cancelled gifts too. The app shows them on the item's screen (`mobile/src/components/item-gifts.tsx`).
+- A guest can ask a manager to fix a mistake, so each gift's "…" menu has "Edit gift details" and "Remove gift". Gift activity in the app offers both too. Both are slow on purpose. Editing shows what will change, before and after, and saves from there. Removing a gift that was given asks for a typed sentence (`deletePhrase("gift")`); cancelling an open reservation only asks.
+- `updateGift` saves an edit through `update_registry_gift` (`20261212045038_edit_gifts.sql`), which changes the item's count in the same step when the number changes. Removing is still `cancelReservation`: the gift stays in Gift Activity as cancelled. The rules and their tests are in `src/lib/gifts.ts` (`checkGiftEdit`, `giftEditChanges`, `removeGiftText`), which the app shares.
+- An edit emails nobody. Removing emails the guest only about an open reservation. Once an email address is changed, later emails about that gift go to the new one, and it shows in the Given tab of the account with that address.
+- A Secret Santa's gift can be removed but not edited, since the managers don't know who gave it. Gifts to a gift fund can't be edited or removed here.
+- An owner who hides who gave what can fix only a gift that's been revealed to them. Its count and its day can't change then: the count could tell them about gifts still hidden, and a later day could hide it again (`detailsOnly`). The server checks this, not only the page.
+- An open reservation's day can't change, since its reminder is worked out from when it started.
+
+## Offering guests an account
+
+- A signed-out guest is offered a free account after they RSVP or give a gift (`AccountPrompt`, `src/components/account-prompt.tsx`). On the invitation it's a card under their answered RSVP (`offerAccount` on `RsvpForm`). On a list, it's in the thank-you step of the reserve, cover and gift fund dialogs, and a card under the reservation banner once the guest has a gift on that list. The list's page turns it on with `AccountOfferProvider`, for signed-out visitors only.
+- It shows on every visit until the guest closes it. Closing saves `regibee_account_prompt_closed` in the browser's localStorage, and it doesn't show again in that browser. The thank-you steps have no X and stay hidden once it's closed. The server draws it hidden, so it never flashes for someone who closed it.
+- Its words are in `src/lib/account-prompt.ts`. Each benefit it names must work for an account made with the email the guest gave: the event on the Events tab (matched by confirmed email, `listInvitedEventsForUser`), the gifts on Saved → Given (below), following people with birthday reminders, and their own wishlist. Don't add a benefit that doesn't. The sign-up link fills in that email and the guest's name (`/signup?email=&name=`), so they only pick a password. A guest added without a name ("Maria's guest") gets no name filled in.
+- A secret giver's gifts are saved without their email, so no account finds them: the dialogs and the list's card leave the offer out for them.
+- The phone app shows the same card, signed out only, in the same places: under the answered RSVP on its invitation screen, under the reservation banners on its list screen, and in the thank-you step of its gift, cover and gift fund sheets (`AccountPrompt`, `mobile/src/components/account-prompt.tsx`). Closing it saves the same key on the phone. Its buttons open the app's sign-up and sign-in screens with the guest's email filled in, and their name too on sign-up, and save the page to come back to (`mobile/src/lib/account-return.ts`). The root navigator opens that page again after the next sign-in, within a day. The sign-up's confirmation email opens that page on the website too.
+
+## Gifts you've given
+
+- Saved → Given (`/dashboard/saved/given`, `GiftsGiven` in `src/components/gifts-given.tsx`) lists the gifts an account has given, by list. `loadGiftsGiven` (`src/lib/gifts-given-server.ts`) loads them; the rules and their tests are in `src/lib/gifts-given.ts`.
+- `purchases` has no account id, so a gift is the account's when its `buyer_email` matches the account's confirmed email, without case, like invitations on the Events tab. It reads with the service-role client and keeps only those rows (`isGiftGivenBy`): never gifts a manager recorded (`recorded_by`), released gifts or reservations that ran out. The database narrows the rows with `ilike` first (`emailLikePattern`), which can match a little more than the email, so always check each row after.
+- Group gifts show once each, as the group gift, for the account that started it (`organizer_id`) or chipped in (`group_gift_pledges.user_id`, or its email). The organizer's reservation that holds the item doesn't show on its own.
+- An account that changes its email stops seeing gifts given with the old one, since `buyer_email` keeps the address the guest typed.
+- A gift on a list that's private now shows without a link. Each other gift opens its item on the list (`itemSharePath`).
+- The phone app's Saved tab has the same view, as its third segment (`GiftsGiven` in `mobile/src/app/(tabs)/saved/index.tsx`), from the same loader (`giftsGiven` in `src/lib/app-loaders.ts`).
