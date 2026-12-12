@@ -769,6 +769,7 @@ export async function notifyGiftsRevealed(opts: {
   registryTitle: string;
   eventTitle: string;
   giftCount: number;
+  showsEverything: boolean;
 }): Promise<boolean> {
   try {
     await sendEmail({
@@ -781,6 +782,7 @@ export async function notifyGiftsRevealed(opts: {
         eventTitle: opts.eventTitle,
         giftCount: opts.giftCount,
         listUrl: `${siteUrl()}/dashboard/registry/${opts.registryId}?tab=purchases`,
+        showsEverything: opts.showsEverything,
       }),
     });
     return true;

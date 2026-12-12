@@ -5,18 +5,28 @@ import { addDays, nextReveal, REVEAL_HOUR_UTC, revealedThroughForItem, revealMom
 import { getEventsForReveal, otherHidingLists } from "@/lib/events-server";
 import { listsForItems } from "@/lib/list-items";
 
-// The daily reveal. When a list hides what's been reserved from its owner
+// The reveal. When a list hides what's been reserved from its owner
 // and is linked to an event, its owner sees the gifts reserved before the
 // event from the day after it (src/lib/reveal.ts). The database shows them
 // as soon as the moment passes (gifts_revealed_through in
-// 20261114035445_everyone_gives_everyone.sql). This job logs each reveal in
+// 20261211075739_gift_check_ins.sql). This job logs each reveal in
 // gift_reveals, which keeps it in place if the event is later moved or
 // unlinked, and sends the owner one "your gifts are revealed" email.
 //
-// The cron route src/app/api/cron/gift-reservations calls it once a day.
+// processEventHolds (src/lib/event-holds-server.ts) calls it every hour, just
+// before it ends the holds of events that are over. It has to come first: a
+// list that goes back to showing everything no longer counts as hidden.
 
 /** How far back the job looks, so a missed day or two still gets its reveal. */
 const LOOKBACK_DAYS = 14;
+
+/** A list whose event hold is about to end, and that then shows its owner everything. */
+export interface OpeningList {
+  /** The last event that held it. Its reveal is the one that sends the email. */
+  eventId: string;
+  /** When the hold started. The owner could already see gifts reserved before it. */
+  since: string;
+}
 
 interface RevealedList {
   id: string;
@@ -26,7 +36,7 @@ interface RevealedList {
 
 /** The lists linked to an event that hide reservations from their owners. */
 async function hiddenListsFor(eventId: string): Promise<RevealedList[]> {
-  const [{ data: links }, { data: wishlists }, { data: more }] = await Promise.all([
+  const [links, wishlists, more] = await Promise.all([
     supabaseAdmin.from("event_registries").select("registry_id").eq("event_id", eventId),
     supabaseAdmin
       .from("event_guests")
@@ -39,15 +49,18 @@ async function hiddenListsFor(eventId: string): Promise<RevealedList[]> {
       .select("registry_id, event_guests!inner(event_id)")
       .eq("event_guests.event_id", eventId),
   ]);
+  const linksError = links.error ?? wishlists.error ?? more.error;
+  if (linksError) throw new Error(`Couldn't read an event's lists: ${linksError.message}`);
   const ids = [
     ...new Set([
-      ...(links || []).map((l) => l.registry_id as string),
-      ...(wishlists || []).map((w) => w.wishlist_registry_id as string),
-      ...(more || []).map((m) => m.registry_id as string),
+      ...(links.data || []).map((l) => l.registry_id as string),
+      ...(wishlists.data || []).map((w) => w.wishlist_registry_id as string),
+      ...(more.data || []).map((m) => m.registry_id as string),
     ]),
   ];
   if (ids.length === 0) return [];
-  const { data } = await supabaseAdmin.from("registries").select("id, title, owner_id, settings").in("id", ids);
+  const { data, error } = await supabaseAdmin.from("registries").select("id, title, owner_id, settings").in("id", ids);
+  if (error) throw new Error(`Couldn't read an event's lists: ${error.message}`);
   return (data || [])
     .filter((r) => hidesReservations(r.settings))
     .map((r) => ({ id: r.id as string, title: r.title as string, owner_id: r.owner_id as string }));
@@ -58,21 +71,30 @@ async function hiddenListsFor(eventId: string): Promise<RevealedList[]> {
  * now sees: not ones reserved through another event's invitation that hasn't
  * revealed its gifts yet (isGiftRevealed in src/lib/gifts.ts), and not ones
  * from the list's own link on an item another hiding list keeps back
- * (revealedThroughForItem).
+ * (revealedThroughForItem). `since` leaves out gifts the owner could already
+ * see.
  */
-async function giftsBefore({ id: registryId, owner_id: ownerId }: RevealedList, before: string, now: Date): Promise<number> {
+async function giftsBefore(
+  { id: registryId, owner_id: ownerId }: RevealedList,
+  before: string,
+  now: Date,
+  since?: string,
+): Promise<number> {
+  const after = since ?? new Date(0).toISOString();
   const [{ data: items }, { data: funds }] = await Promise.all([
     supabaseAdmin
       .from("purchases")
       .select("id, event_guest_id, registry_item_id, registry_items!registry_item_id!inner(registry_id)")
       .eq("registry_items.registry_id", registryId)
       .neq("status", "cancelled")
+      .gte("created_at", after)
       .lt("created_at", before),
     supabaseAdmin
       .from("purchases")
       .select("id, event_guest_id, cash_funds!cash_fund_id!inner(registry_id)")
       .eq("cash_funds.registry_id", registryId)
       .neq("status", "cancelled")
+      .gte("created_at", after)
       .lt("created_at", before),
   ]);
   const gifts = [...(items ?? []), ...(funds ?? [])] as {
@@ -116,9 +138,15 @@ async function ownerContact(ownerId: string): Promise<{ email: string; name: str
 
 /**
  * Reveals the hidden gifts of events whose day-after has come, and emails
- * each list's owner once. Returns how many lists were revealed and emailed.
+ * each list's owner once. `opening` is the lists whose holds are about to end
+ * and that then show everything, by id. Returns how many lists were revealed
+ * and emailed, and the ids of lists whose reveal couldn't be saved, to try
+ * again. Throws when it can't read the events or their lists.
  */
-export async function revealGiftsAfterEvents(now = new Date()): Promise<{ revealed: number; emailed: number }> {
+export async function revealGiftsAfterEvents(
+  now: Date = new Date(),
+  opening: Map<string, OpeningList> = new Map(),
+): Promise<{ revealed: number; emailed: number; failed: string[] }> {
   // An event on day D reveals at 12:00 UTC on D + 1. So every event before
   // this date has revealed: the date it is at UTC-12, the last place on
   // earth to reach a new day.
@@ -128,19 +156,20 @@ export async function revealGiftsAfterEvents(now = new Date()): Promise<{ reveal
     .select("id, title, event_date")
     .lt("event_date", lastPlaceToday)
     .gte("event_date", addDays(lastPlaceToday, -LOOKBACK_DAYS));
-  if (error) {
-    console.error("[reveal] Failed to read events:", error);
-    return { revealed: 0, emailed: 0 };
-  }
+  if (error) throw new Error(`Couldn't read events to reveal: ${error.message}`);
 
   let revealed = 0;
   let emailed = 0;
+  const failed: string[] = [];
   for (const event of events || []) {
     const revealedAt = revealMomentFor(event.event_date as string).toISOString();
     for (const list of await hiddenListsFor(event.id as string)) {
       // A gift from the list's own link waits for the last event the list is
-      // on, so another event still coming keeps the reveal for later.
-      if (nextReveal(await getEventsForReveal(list.id), now)) continue;
+      // on, so another event still coming keeps the reveal for later. That
+      // doesn't go for a list about to show everything: its owner sees those
+      // gifts as soon as the hold ends.
+      const opens = opening.get(list.id);
+      if (!opens && nextReveal(await getEventsForReveal(list.id), now)) continue;
       // Claim the reveal first: a list already revealed for this event, by
       // an earlier run, comes back empty and gets no second email.
       const { data: claimed, error: claimError } = await supabaseAdmin
@@ -152,13 +181,16 @@ export async function revealGiftsAfterEvents(now = new Date()): Promise<{ reveal
         .select("id");
       if (claimError) {
         console.error("[reveal] Failed to log a reveal:", claimError);
+        failed.push(list.id);
         continue;
       }
       if (!claimed || claimed.length === 0) continue;
       revealed++;
+      // One email for the whole hold, however many events it covered.
+      if (opens && opens.eventId !== event.id) continue;
 
       // A failure here skips this list's email, not the lists after it.
-      const count = await giftsBefore(list, revealedAt, now).catch((error) => {
+      const count = await giftsBefore(list, revealedAt, now, opens?.since).catch((error) => {
         console.error("[reveal] Failed to count a list's gifts:", error);
         return 0;
       });
@@ -172,6 +204,7 @@ export async function revealGiftsAfterEvents(now = new Date()): Promise<{ reveal
         registryTitle: list.title,
         eventTitle: event.title as string,
         giftCount: count,
+        showsEverything: Boolean(opens),
       });
       if (sent) {
         emailed++;
@@ -182,5 +215,5 @@ export async function revealGiftsAfterEvents(now = new Date()): Promise<{ reveal
       }
     }
   }
-  return { revealed, emailed };
+  return { revealed, emailed, failed };
 }
