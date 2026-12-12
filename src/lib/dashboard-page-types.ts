@@ -49,6 +49,12 @@ export interface DashboardCard {
   /** The owner hides what's been reserved from themselves. */
   reservationsHidden: boolean;
   /**
+   * With reservations hidden: how many gifts have been revealed to the owner,
+   * after an event or a gift check-in. The counts above hold only those.
+   * Missing from older servers' answers.
+   */
+  revealedGifts?: number;
+  /**
    * Everyone else who manages the list, owner first. Empty when only the
    * viewer manages it. Missing from older servers' answers.
    */
