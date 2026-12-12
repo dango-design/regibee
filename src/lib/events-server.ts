@@ -1138,17 +1138,17 @@ export async function eventIdsForRegistry(registryId: string): Promise<{ linked:
  */
 export async function getEventsForReveal(
   registryId: string,
-): Promise<Pick<EventDetails, "id" | "slug" | "title" | "event_date">[]> {
+): Promise<Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "created_at">[]> {
   const { linked, guestLists } = await eventIdsForRegistry(registryId);
   const ids = [...linked, ...guestLists];
   if (ids.length === 0) return [];
   // A cancelled event reveals nothing, as in gifts_revealed_through.
   const { data } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_date")
+    .select("id, slug, title, event_date, created_at")
     .in("id", ids)
     .is("cancelled_at", null);
-  return (data || []) as Pick<EventDetails, "id" | "slug" | "title" | "event_date">[];
+  return (data || []) as Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "created_at">[];
 }
 
 /**

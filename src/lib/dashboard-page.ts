@@ -11,6 +11,7 @@ import { countFollowRequests } from "@/lib/follows";
 import { formatEventTime, formatShortEventDate, summarizeRsvps } from "@/lib/events";
 import {
   eventRevealsFor,
+  getEventsForReveal,
   getGiftsRevealedThrough,
   listEventsForUser,
   listHostInvitesForUser,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadPlacements, type Placement } from "@/lib/list-items";
 import { orderLists } from "@/lib/list-order";
+import { revealedThroughForItem } from "@/lib/reveal";
 import { displayName } from "@/lib/profile-link";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import type {
@@ -78,7 +80,7 @@ function toCard(
   registry: any,
   viewerId: string,
   hiddenItemIds: Set<string>,
-  reveals: CardReveals,
+  reveals: CardReveals | undefined,
   role: DashboardCard["role"],
   weekAgo: number,
   managers: DashboardManager[],
@@ -92,7 +94,10 @@ function toCard(
   const visiblePurchases = detailsHidden
     ? []
     : activePurchases({ registry_items: allItems.filter((item) => !hiddenItemIds.has(item.id)) });
-  const { progress, revealedGifts } = cardGiftCounts(allItems, { reveals: hidden ? reveals : null, hiddenItemIds });
+  const { progress, revealedGifts } = cardGiftCounts(allItems, {
+    reveals: hidden ? (reveals ?? { ownerId: viewerId, throughByItem: new Map(), eventReveals: new Map() }) : null,
+    hiddenItemIds,
+  });
   const recentPurchases = [...visiblePurchases].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);
 
   return {
@@ -163,46 +168,57 @@ async function withPlacedItems(
 
 /**
  * What decides which gifts show on the cards of lists that hide what's taken
- * from this owner. A list whose reveal moment can't be read reveals nothing
- * from its own link, and without the placements nothing is revealed at all:
- * an item could be on another list that still hides it.
+ * from this owner, by list id. A list that's missing reveals nothing. Without
+ * the placements none are here, since an item could be on another list whose
+ * event is still coming.
  */
 async function loadCardReveals(
   registries: any[],
   placements: Placement[] | null,
   viewerId: string,
-): Promise<CardReveals> {
-  const nothing: CardReveals = {
-    ownerId: viewerId,
-    throughByList: new Map(),
-    hiddenListsByItem: new Map(),
-    eventReveals: new Map(),
-  };
+): Promise<Map<string, CardReveals>> {
   const hiding = registries.filter((registry) => giftStatusHiddenFrom(registry, viewerId));
-  if (hiding.length === 0 || !placements) return nothing;
+  if (hiding.length === 0 || !placements) return new Map();
 
-  // All of an item's lists have one owner, so every list it's on is here.
-  const hidingIds = new Set(hiding.map((registry) => registry.id as string));
-  const hiddenListsByItem = new Map<string, string[]>();
-  const addList = (itemId: string, listId: string) => {
-    const lists = hiddenListsByItem.get(itemId) ?? [];
-    if (!lists.includes(listId)) hiddenListsByItem.set(itemId, [...lists, listId]);
-  };
-  for (const registry of hiding) {
+  // The lists each item is on that hide who gave what. All of an item's
+  // lists have one owner, so every one of them is here.
+  const listsByItem = new Map<string, Set<string>>();
+  const addList = (itemId: string, listId: string) =>
+    listsByItem.set(itemId, (listsByItem.get(itemId) ?? new Set<string>()).add(listId));
+  const hidingIds = new Set<string>();
+  for (const registry of registries) {
+    if (!reservationsHiddenFrom(registry, viewerId)) continue;
+    hidingIds.add(registry.id);
     for (const item of (registry.registry_items as CardItem[] | null) ?? []) addList(item.id, registry.id);
   }
   for (const placement of placements) {
     if (hidingIds.has(placement.registry_id)) addList(placement.item_id, placement.registry_id);
   }
+  const sharing = [...new Set([...listsByItem.values()].filter((lists) => lists.size > 1).flatMap((lists) => [...lists]))];
+
   try {
-    const [through, eventReveals] = await Promise.all([
-      Promise.all(hiding.map(async (registry) => [registry.id as string, await getGiftsRevealedThrough(registry.id)] as const)),
+    const [throughs, events, eventReveals] = await Promise.all([
+      Promise.all(hiding.map((registry) => getGiftsRevealedThrough(registry.id))),
+      Promise.all(sharing.map(async (id) => [id, await getEventsForReveal(id)] as const)),
       eventRevealsFor(hiding.flatMap(activePurchases)),
     ]);
-    return { ownerId: viewerId, throughByList: new Map(through), hiddenListsByItem, eventReveals };
+    const eventsByList = new Map(events);
+    return new Map(
+      hiding.map((registry, index) => {
+        const throughByItem = new Map<string, string | null>();
+        for (const item of (registry.registry_items as CardItem[] | null) ?? []) {
+          const others = [...(listsByItem.get(item.id) ?? [])].filter((id) => id !== registry.id);
+          throughByItem.set(
+            item.id,
+            revealedThroughForItem(throughs[index], others.flatMap((id) => eventsByList.get(id) ?? [])),
+          );
+        }
+        return [registry.id as string, { ownerId: viewerId, throughByItem, eventReveals }];
+      }),
+    );
   } catch (error) {
     console.error("[dashboard] Failed to load revealed gifts:", error);
-    return nothing;
+    return new Map();
   }
 }
 
@@ -513,7 +529,7 @@ async function buildDashboard(
 
   const reveals = await cardReveals;
   const card = (registry: any, role: DashboardCard["role"]) =>
-    toCard(registry, user.id, hiddenItemIds, reveals, role, weekAgo, managers.get(registry.id) ?? []);
+    toCard(registry, user.id, hiddenItemIds, reveals.get(registry.id), role, weekAgo, managers.get(registry.id) ?? []);
   const ownedCards = owned.map((registry) => card(registry, "owner"));
   const sharedCards = sharedRegistries.map((registry) => card(registry, "manager"));
 

@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addDays, formatRevealDate, nextReveal, revealDateFor, revealMomentFor } from "./reveal.ts";
-import { cardGiftCounts, fundAsRevealed, isGiftRevealed, itemAsRevealed, revealedThroughAll, type CardReveals } from "./gifts.ts";
+import { addDays, formatRevealDate, nextReveal, revealDateFor, revealMomentFor, revealedThroughForItem } from "./reveal.ts";
+import { cardGiftCounts, fundAsRevealed, isGiftRevealed, itemAsRevealed, type CardReveals } from "./gifts.ts";
 
 const christmas = { title: "Christmas", event_date: "2026-12-25" };
 const birthday = { title: "Birthday", event_date: "2027-03-02" };
@@ -72,8 +72,7 @@ const cardItem = (id: string, purchases: ReturnType<typeof gift>[], extra = {}) 
 });
 const reveals = (extra: Partial<CardReveals> = {}): CardReveals => ({
   ownerId: "maya",
-  throughByList: new Map([["christmas", through]]),
-  hiddenListsByItem: new Map([["scarf", ["christmas"]], ["mittens", ["christmas"]]]),
+  throughByItem: new Map([["scarf", through], ["mittens", through]]),
   eventReveals: new Map(),
   ...extra,
 });
@@ -90,8 +89,8 @@ test("a hidden list's card counts the gifts revealed and leaves out newer ones",
 
 test("a hidden list's card counts nothing before a reveal, or when the reveal can't be read", () => {
   const items = [cardItem("scarf", [gift()])];
-  const notYet = reveals({ throughByList: new Map([["christmas", null]]) });
-  const unread = reveals({ throughByList: new Map(), hiddenListsByItem: new Map() });
+  const notYet = reveals({ throughByItem: new Map([["scarf", null]]) });
+  const unread = reveals({ throughByItem: new Map() });
   for (const r of [notYet, unread]) {
     const { progress, revealedGifts } = cardGiftCounts(items, { reveals: r, now: afterChristmas });
     assert.equal(progress.gifted, 0);
@@ -99,16 +98,25 @@ test("a hidden list's card counts nothing before a reveal, or when the reveal ca
   }
 });
 
-test("a gift on two hidden lists waits for both on a card", () => {
-  const items = [cardItem("scarf", [gift()])];
-  const both = new Map([["scarf", ["christmas", "birthday"]]]);
-  const waiting = reveals({ hiddenListsByItem: both, throughByList: new Map([["christmas", through], ["birthday", null]]) });
-  assert.equal(cardGiftCounts(items, { reveals: waiting, now: afterChristmas }).revealedGifts, 0);
-  const done = reveals({ hiddenListsByItem: both, throughByList: new Map([["christmas", through], ["birthday", "2027-01-01T12:00:00Z"]]) });
-  assert.equal(cardGiftCounts(items, { reveals: done, now: afterChristmas }).revealedGifts, 1);
+test("an item on another hidden list waits while that list has an event coming", () => {
+  const coming = { event_date: birthday.event_date, created_at: "2026-11-01T00:00:00Z" };
+  assert.equal(revealedThroughForItem(through, [coming], afterChristmas), null);
+  // Once the birthday is over, the gift shows.
+  assert.equal(revealedThroughForItem(through, [coming], new Date("2027-03-04T00:00:00Z")), through);
+  // This list hasn't revealed anything itself.
+  assert.equal(revealedThroughForItem(null, [], afterChristmas), null);
+});
 
-  assert.equal(revealedThroughAll([through, "2027-01-01T12:00:00Z"]), through);
-  assert.equal(revealedThroughAll([]), null);
+test("another hidden list with no event coming holds nothing back", () => {
+  // An all-year wishlist on no event, one whose event is over, and one whose event has no date.
+  assert.equal(revealedThroughForItem(through, [], afterChristmas), through);
+  assert.equal(revealedThroughForItem(through, [{ event_date: "2026-12-01", created_at: "2026-11-01T00:00:00Z" }], afterChristmas), through);
+  assert.equal(revealedThroughForItem(through, [{ event_date: null, created_at: "2026-11-01T00:00:00Z" }], afterChristmas), through);
+});
+
+test("an event made after the reveal doesn't hide a gift the owner has seen", () => {
+  const later = { event_date: birthday.event_date, created_at: "2027-01-02T00:00:00Z" };
+  assert.equal(revealedThroughForItem(through, [later], afterChristmas), through);
 });
 
 test("a gift from a coming event's invitation stays off the card", () => {
@@ -118,7 +126,7 @@ test("a gift from a coming event's invitation stays off the card", () => {
 });
 
 test("a card counts a gift its owner recorded, not one a co-manager did, and no cancelled ones", () => {
-  const nothingYet = reveals({ throughByList: new Map([["christmas", null]]) });
+  const nothingYet = reveals({ throughByItem: new Map([["scarf", null]]) });
   const count = (g: ReturnType<typeof gift>, r = nothingYet) =>
     cardGiftCounts([cardItem("scarf", [g])], { reveals: r, now: afterChristmas }).revealedGifts;
   assert.equal(count(gift({ recorded_by: "maya" })), 1);

@@ -1136,28 +1136,17 @@ export interface CardGift {
   recorded_by?: string | null;
 }
 
-/** What decides which hidden gifts a card can count. */
+/** What decides which hidden gifts one list's card can count. */
 export interface CardReveals {
   ownerId: string;
   /**
-   * The reveal moment (gifts_revealed_through) of each list that hides what's
-   * taken from its owner, by list id. Null: nothing revealed yet.
+   * Each item's reveal moment on this list, by item id
+   * (revealedThroughForItem in src/lib/reveal.ts). Null or missing: nothing
+   * from the list's own link is revealed.
    */
-  throughByList: Map<string, string | null>;
-  /** The hidden lists each item is on, by item id. */
-  hiddenListsByItem: Map<string, string[]>;
+  throughByItem: Map<string, string | null>;
   /** When the event a gift was reserved through reveals its gifts, by event guest id. */
   eventReveals: Map<string, string>;
-}
-
-/**
- * The reveal moment for an item on several lists that hide what's taken: the
- * earliest of theirs, since its gifts wait for every one of them. Null when
- * any of them has revealed nothing, or when no list is known.
- */
-export function revealedThroughAll(moments: (string | null | undefined)[]): string | null {
-  if (moments.length === 0 || moments.some((moment) => !moment)) return null;
-  return (moments as string[]).reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
 }
 
 /**
@@ -1186,8 +1175,7 @@ export function cardGiftCounts<
   const shown = items.map((item) => {
     const gifts = item.purchases ?? [];
     if (reveals) {
-      const lists = reveals.hiddenListsByItem.get(item.id) ?? [];
-      const through = revealedThroughAll(lists.map((id) => reveals.throughByList.get(id)));
+      const through = reveals.throughByItem.get(item.id);
       const revealed = gifts.filter(
         (gift) =>
           gift.status !== "cancelled" &&
