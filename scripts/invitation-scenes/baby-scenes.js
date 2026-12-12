@@ -790,7 +790,7 @@ Object.assign(PrintScenes, {
       : [
           [0.12, 0.2, 0.22, 0.1],
           [0.6, 0.1, 0.18, 0.07],
-          [0.95, 0.42, 0.22, 0.1],
+          [0.93, 0.22, 0.22, 0.1],
           [0.22, 0.48, 0.16, 0.06],
         ])
       prcloud(W * x, H * y, W * w, H * h, "#fffaf3", "#b9cfe2");
@@ -895,9 +895,10 @@ Object.assign(PrintScenes, {
     });
     printAnimal(
       "stork",
-      W * (port ? 0.5 : 0.7),
-      H * (port ? 0.21 : 0.43),
-      H * (port ? 0.12 : 0.23),
+      // To the right of the name and below it, so a long one never meets the stork.
+      W * (port ? 0.5 : 0.81),
+      H * (port ? 0.21 : 0.52),
+      H * (port ? 0.12 : 0.2),
       { a: "#fffaf2", b: "#e6e3ec", l: "#f8dd9c" },
       false,
     );
