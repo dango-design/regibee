@@ -6,6 +6,7 @@ import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
 import { displayName, profilePath } from "@/lib/profile-link";
+import { revealMomentFor } from "@/lib/reveal";
 import { hostedByPeople, readShownHosts, type HostedByPerson } from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
@@ -1148,6 +1149,29 @@ export async function getEventsForReveal(
     .in("id", ids)
     .is("cancelled_at", null);
   return (data || []) as Pick<EventDetails, "id" | "slug" | "title" | "event_date">[];
+}
+
+/**
+ * For purchases reserved through an event's invitation, the moment each
+ * one's event reveals its gifts (revealMomentFor), by event guest id.
+ */
+export async function eventRevealsFor(
+  purchases: { event_guest_id?: string | null }[],
+): Promise<Map<string, string>> {
+  const ids = [...new Set(purchases.map((p) => p.event_guest_id).filter((id): id is string => Boolean(id)))];
+  const reveals = new Map<string, string>();
+  if (ids.length === 0) return reveals;
+  // Two reads, not a join: event_guests and events have more than one link.
+  const { data: guests } = await supabaseAdmin.from("event_guests").select("id, event_id").in("id", ids);
+  const eventIds = [...new Set((guests ?? []).map((g) => g.event_id as string))];
+  if (eventIds.length === 0) return reveals;
+  const { data: events } = await supabaseAdmin.from("events").select("id, event_date").in("id", eventIds);
+  const dates = new Map((events ?? []).map((e) => [e.id as string, e.event_date as string | null]));
+  for (const guest of guests ?? []) {
+    const date = dates.get(guest.event_id as string);
+    if (date) reveals.set(guest.id as string, revealMomentFor(date).toISOString());
+  }
+  return reveals;
 }
 
 /**

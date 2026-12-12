@@ -10,6 +10,8 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { countFollowRequests } from "@/lib/follows";
 import { formatEventTime, formatShortEventDate, summarizeRsvps } from "@/lib/events";
 import {
+  eventRevealsFor,
+  getGiftsRevealedThrough,
   listEventsForUser,
   listHostInvitesForUser,
   listInvitedEventsForUser,
@@ -23,15 +25,14 @@ import { pickUpcomingEvents } from "@/lib/upcoming-events";
 import { getSessionUser } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
 import {
-  coveredQuantity,
+  cardGiftCounts,
   giftActivityAction,
   giftStatusHiddenFrom,
   giverNameForOwner,
-  itemAsUnreserved,
-  listProgress,
   reservationsHiddenFrom,
+  type CardReveals,
 } from "@/lib/gifts";
-import { itemsHiddenFromOwner, loadPlacements } from "@/lib/list-items";
+import { itemsHiddenFromOwner, loadPlacements, type Placement } from "@/lib/list-items";
 import { orderLists } from "@/lib/list-order";
 import { displayName } from "@/lib/profile-link";
 import { profilePhotoUrl } from "@/lib/profile-photos";
@@ -52,6 +53,8 @@ type CardPurchase = {
   buyer_name: string;
   hide_giver?: boolean | null;
   quantity?: number | null;
+  event_guest_id?: string | null;
+  recorded_by?: string | null;
 };
 type CardItem = {
   id: string;
@@ -75,25 +78,21 @@ function toCard(
   registry: any,
   viewerId: string,
   hiddenItemIds: Set<string>,
+  reveals: CardReveals,
   role: DashboardCard["role"],
   weekAgo: number,
   managers: DashboardManager[],
 ): DashboardCard {
-  // An owner at "Hidden" sees nothing reserved yet. At "What's been gifted"
-  // they see what's taken, but no gifts, since those name who gave them.
+  // An owner at "Hidden" sees only the gifts revealed to them, as on the
+  // list's page. At "What's been gifted" they see what's taken, but no gifts,
+  // since those name who gave them.
   const hidden = giftStatusHiddenFrom(registry, viewerId);
   const detailsHidden = reservationsHiddenFrom(registry, viewerId);
   const allItems = (registry.registry_items as CardItem[] | null) || [];
-  const items: CardItem[] = allItems.map((item) =>
-    hidden || hiddenItemIds.has(item.id) ? itemAsUnreserved(item) : item
-  );
   const visiblePurchases = detailsHidden
     ? []
     : activePurchases({ registry_items: allItems.filter((item) => !hiddenItemIds.has(item.id)) });
-  // Covers on an item hidden from the owner stay hidden too.
-  const progress = listProgress(items, (item) =>
-    hidden || hiddenItemIds.has(item.id) ? 0 : coveredQuantity(item.purchases ?? []),
-  );
+  const { progress, revealedGifts } = cardGiftCounts(allItems, { reveals: hidden ? reveals : null, hiddenItemIds });
   const recentPurchases = [...visiblePurchases].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);
 
   return {
@@ -112,13 +111,14 @@ function toCard(
     settings: registry.settings ?? null,
     created_at: registry.created_at,
     role,
-    totalItems: items.length,
+    totalItems: allItems.length,
     fulfilledItems: progress.gifted,
     progress,
-    totalValue: items.reduce((sum, item) => sum + (item.price || 0), 0),
+    totalValue: allItems.reduce((sum, item) => sum + (item.price || 0), 0),
     recentActivity: recentPurchases.map((p) => ({ id: p.id, name: giverNameForOwner(p), action: giftActivityAction(p) })),
     giftsThisWeek: visiblePurchases.filter((p) => Date.parse(p.created_at) >= weekAgo).length,
     reservationsHidden: hidden,
+    revealedGifts,
     managers,
   };
 }
@@ -126,19 +126,24 @@ function toCard(
 // The person's own session, or the service-role client for the support team's copy.
 type ServerClient = Awaited<ReturnType<typeof createClient>> | typeof supabaseAdmin;
 
-// The title is for Home's updates ("Ana is giving Rain jacket").
+// The title is for Home's updates ("Ana is giving Rain jacket"). A gift's
+// event_guest_id and recorded_by decide when it's revealed, and go no further.
 const CARD_ITEM_FIELDS =
-  "id, title, quantity_needed, quantity_fulfilled, is_parent_purchased, guests_can_cover, marked_gifted, price, purchases(id, status, reserved_until, created_at, buyer_name, hide_giver, quantity)";
+  "id, title, quantity_needed, quantity_fulfilled, is_parent_purchased, guests_can_cover, marked_gifted, price, purchases(id, status, reserved_until, created_at, buyer_name, hide_giver, quantity, event_guest_id, recorded_by)";
 
 /**
  * Adds the items placed on each list from its owner's other lists
  * (src/lib/list-items.ts), so the cards count every item on the list. Also
  * returns the items whose gifts are hidden from this person because another
- * list they're on hides what's been reserved from its owner.
+ * list they're on hides what's been reserved from its owner, and the
+ * placements, or null when they couldn't be read.
  */
-async function withPlacedItems(registries: any[], viewerId: string): Promise<Set<string>> {
-  const placements = await loadPlacements(registries.map((r) => r.id as string)).catch(() => []);
-  if (placements.length === 0) return new Set();
+async function withPlacedItems(
+  registries: any[],
+  viewerId: string,
+): Promise<{ hiddenItemIds: Set<string>; placements: Placement[] | null }> {
+  const placements = await loadPlacements(registries.map((r) => r.id as string)).catch(() => null);
+  if (!placements || placements.length === 0) return { hiddenItemIds: new Set(), placements };
 
   const ids = [...new Set(placements.map((p) => p.item_id))];
   const [{ data: placedItems }, hiddenItemIds] = await Promise.all([
@@ -153,7 +158,52 @@ async function withPlacedItems(registries: any[], viewerId: string): Promise<Set
     if (!registry || !item || item.registry_id === p.registry_id) continue;
     registry.registry_items = [...(registry.registry_items ?? []), item];
   }
-  return hiddenItemIds;
+  return { hiddenItemIds, placements };
+}
+
+/**
+ * What decides which gifts show on the cards of lists that hide what's taken
+ * from this owner. A list whose reveal moment can't be read reveals nothing
+ * from its own link, and without the placements nothing is revealed at all:
+ * an item could be on another list that still hides it.
+ */
+async function loadCardReveals(
+  registries: any[],
+  placements: Placement[] | null,
+  viewerId: string,
+): Promise<CardReveals> {
+  const nothing: CardReveals = {
+    ownerId: viewerId,
+    throughByList: new Map(),
+    hiddenListsByItem: new Map(),
+    eventReveals: new Map(),
+  };
+  const hiding = registries.filter((registry) => giftStatusHiddenFrom(registry, viewerId));
+  if (hiding.length === 0 || !placements) return nothing;
+
+  // All of an item's lists have one owner, so every list it's on is here.
+  const hidingIds = new Set(hiding.map((registry) => registry.id as string));
+  const hiddenListsByItem = new Map<string, string[]>();
+  const addList = (itemId: string, listId: string) => {
+    const lists = hiddenListsByItem.get(itemId) ?? [];
+    if (!lists.includes(listId)) hiddenListsByItem.set(itemId, [...lists, listId]);
+  };
+  for (const registry of hiding) {
+    for (const item of (registry.registry_items as CardItem[] | null) ?? []) addList(item.id, registry.id);
+  }
+  for (const placement of placements) {
+    if (hidingIds.has(placement.registry_id)) addList(placement.item_id, placement.registry_id);
+  }
+  try {
+    const [through, eventReveals] = await Promise.all([
+      Promise.all(hiding.map(async (registry) => [registry.id as string, await getGiftsRevealedThrough(registry.id)] as const)),
+      eventRevealsFor(hiding.flatMap(activePurchases)),
+    ]);
+    return { ownerId: viewerId, throughByList: new Map(through), hiddenListsByItem, eventReveals };
+  } catch (error) {
+    console.error("[dashboard] Failed to load revealed gifts:", error);
+    return nothing;
+  }
 }
 
 // What each registry card needs: the registry, its items, and their purchases.
@@ -413,7 +463,7 @@ async function buildDashboard(
   ]);
 
   const owned = registries || [];
-  const [hiddenItemIds, managers] = await Promise.all([
+  const [{ hiddenItemIds, placements }, managers] = await Promise.all([
     withPlacedItems([...owned, ...sharedRegistries], user.id),
     loadOtherManagers(
       [...owned, ...sharedRegistries].map((registry) => registry.id as string),
@@ -439,6 +489,7 @@ async function buildDashboard(
   ).size;
 
   const managed = [...owned, ...sharedRegistries];
+  const cardReveals = loadCardReveals(owned, placements, user.id);
   const [detailReviews, updates, giftCheckIns] = withFeed
     ? await Promise.all([
         loadDetailReviews(managed).catch(() => []),
@@ -460,8 +511,9 @@ async function buildDashboard(
       ])
     : [[], [], []];
 
+  const reveals = await cardReveals;
   const card = (registry: any, role: DashboardCard["role"]) =>
-    toCard(registry, user.id, hiddenItemIds, role, weekAgo, managers.get(registry.id) ?? []);
+    toCard(registry, user.id, hiddenItemIds, reveals, role, weekAgo, managers.get(registry.id) ?? []);
   const ownedCards = owned.map((registry) => card(registry, "owner"));
   const sharedCards = sharedRegistries.map((registry) => card(registry, "manager"));
 

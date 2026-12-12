@@ -1122,6 +1122,97 @@ export function fundAsRevealed<T extends { current_amount: number }>(fund: T, re
 }
 
 /**
+ * On a hidden list's card once some gifts are revealed, after "2 of 8
+ * gifted": the count holds only the revealed ones.
+ */
+export const NEW_GIFTS_HIDDEN = "New gifts hidden";
+
+/** What a list's card reads about one gift. */
+export interface CardGift {
+  status: string;
+  created_at: string;
+  quantity?: number | null;
+  event_guest_id?: string | null;
+  recorded_by?: string | null;
+}
+
+/** What decides which hidden gifts a card can count. */
+export interface CardReveals {
+  ownerId: string;
+  /**
+   * The reveal moment (gifts_revealed_through) of each list that hides what's
+   * taken from its owner, by list id. Null: nothing revealed yet.
+   */
+  throughByList: Map<string, string | null>;
+  /** The hidden lists each item is on, by item id. */
+  hiddenListsByItem: Map<string, string[]>;
+  /** When the event a gift was reserved through reveals its gifts, by event guest id. */
+  eventReveals: Map<string, string>;
+}
+
+/**
+ * The reveal moment for an item on several lists that hide what's taken: the
+ * earliest of theirs, since its gifts wait for every one of them. Null when
+ * any of them has revealed nothing, or when no list is known.
+ */
+export function revealedThroughAll(moments: (string | null | undefined)[]): string | null {
+  if (moments.length === 0 || moments.some((moment) => !moment)) return null;
+  return (moments as string[]).reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
+}
+
+/**
+ * What a list's card on Home and the Gift lists tab counts.
+ *
+ * - `reveals` is set for an owner who hides what's taken. Only gifts already
+ *   revealed count, by the same rule as the list's page (isGiftRevealed).
+ * - `hiddenItemIds` are items another list hides from this owner. They count
+ *   as not reserved, unless `reveals` decides.
+ *
+ * `revealedGifts` is how many hidden gifts the owner can see now. It's 0
+ * when nothing is hidden.
+ */
+export function cardGiftCounts<
+  T extends ProgressItem & { id: string; purchases?: CardGift[] | null },
+>(
+  items: T[],
+  {
+    reveals = null,
+    hiddenItemIds = new Set<string>(),
+    now = new Date(),
+  }: { reveals?: CardReveals | null; hiddenItemIds?: Set<string>; now?: Date } = {},
+): { progress: ListProgress; revealedGifts: number } {
+  let revealedGifts = 0;
+  const covered = new Map<string, number>();
+  const shown = items.map((item) => {
+    const gifts = item.purchases ?? [];
+    if (reveals) {
+      const lists = reveals.hiddenListsByItem.get(item.id) ?? [];
+      const through = revealedThroughAll(lists.map((id) => reveals.throughByList.get(id)));
+      const revealed = gifts.filter(
+        (gift) =>
+          gift.status !== "cancelled" &&
+          isGiftRevealed(
+            gift.created_at,
+            through,
+            {
+              recorded: Boolean(gift.recorded_by) && gift.recorded_by === reveals.ownerId,
+              eventRevealAt: gift.event_guest_id ? reveals.eventReveals.get(gift.event_guest_id) : null,
+            },
+            now,
+          ),
+      );
+      revealedGifts += revealed.length;
+      covered.set(item.id, coveredQuantity(revealed));
+      return itemAsRevealed(item, revealed);
+    }
+    if (hiddenItemIds.has(item.id)) return itemAsUnreserved(item);
+    covered.set(item.id, coveredQuantity(gifts));
+    return item;
+  });
+  return { progress: listProgress(shown, (item) => covered.get(item.id) ?? 0), revealedGifts };
+}
+
+/**
  * A new list's settings, hidden for a personal wishlist that isn't kept for
  * a child: owners don't see what's been reserved unless they choose to. Baby
  * registries show everything, as before.
