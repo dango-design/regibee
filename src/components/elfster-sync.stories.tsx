@@ -36,9 +36,12 @@ export const OnAPhone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
 };
 
-// Stopping asks first, since guests could then buy something twice. The line goes once it has stopped.
+// Stopping asks first, since guests could then buy something twice. The line
+// goes once it has stopped, which leaves nothing to take a picture of.
+// CouldNotStop shows the dialog, and e2e/elfster-sync.spec.ts stops a real sync.
 export const StopSyncing: Story = {
   ...Synced,
+  parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Stop syncing" }));
