@@ -1,6 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { Nav } from "@/components/nav";
+import { eventDesign, hasPictureBehind } from "@/lib/event-design";
 import { EventInvitation, InvitationBackdrop } from "@/components/event-invitation";
 import { SaveTheDateNotice } from "@/components/save-the-date-notice";
 import { RsvpForm } from "@/components/rsvp-form";
@@ -10,6 +11,7 @@ import { EventGroupGifts } from "@/components/event-group-gifts";
 import { EventComments } from "@/components/event-comments";
 import { getEventBySlug, loadInvitationPage } from "@/lib/invitation-page";
 import { formatEventDate, invitationReplyCta } from "@/lib/events";
+import { queryString } from "@/lib/link-names";
 import { dateIn } from "@/lib/event-updates";
 import { eventCardUrl } from "@/lib/share-links-server";
 import { getViewer } from "@/lib/viewer";
@@ -52,7 +54,12 @@ export default async function PublicEventPage({
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ g?: string }>;
 }) {
-  const [{ slug }, { g: token }] = await Promise.all([params, searchParams]);
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const { g: token } = query;
+  // A link from before the event was renamed goes to its current one, with
+  // the guest's own token kept.
+  const named = await getEventBySlug(slug);
+  if (named && named.slug !== slug) redirect(`/e/${named.slug}${queryString(query)}`);
   // loadInvitationPage reads the viewer too, and getViewer is cached per request.
   const [page, viewer] = await Promise.all([loadInvitationPage(slug, token ?? null), getViewer()]);
   if (!page) notFound();
@@ -68,6 +75,7 @@ export default async function PublicEventPage({
       <main id="main-content" className="container mx-auto px-4 py-8 sm:py-12">
         <EventInvitation
           belowNav
+          openingOnce={page.slug}
           event={page.event}
           registries={page.registries}
           exchange={page.exchange}
@@ -135,7 +143,7 @@ export default async function PublicEventPage({
         </EventInvitation>
       </main>
 
-      <PoweredByFooter />
+      <PoweredByFooter solid={hasPictureBehind(eventDesign(page.event.design), page.event.image_url)} />
     </InvitationBackdrop>
   );
 }

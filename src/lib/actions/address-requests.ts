@@ -9,6 +9,7 @@ import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
 import { notifyAddressRequest, sendAddressToGuest } from "@/lib/email";
 import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
 import { isUuid } from "@/lib/extension";
+import { findListBySlug } from "@/lib/list-links";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { RegistrySettings } from "@/lib/types";
@@ -34,11 +35,14 @@ export async function askForAddress(input: { slug: string; name: string; email: 
   if (!name || !email) return { error: "Add your name and email." };
   if (!looksLikeEmail(email)) return { error: "Enter a whole email address." };
 
-  // By its link, not its id, so someone with an old link can't ask.
+  // By its link, not its id, so someone with a link that was turned off can't
+  // ask. A link from before the list was renamed still works.
+  const link = await findListBySlug(String(input?.slug ?? ""));
+  if (!link) return { error: "This list isn't here anymore." };
   const { data: list } = await supabaseAdmin
     .from("registries")
     .select("id, owner_id, title, is_private, settings")
-    .eq("slug", String(input?.slug ?? ""))
+    .eq("id", link.id)
     .maybeSingle();
   if (!list || list.is_private) return { error: "This list isn't here anymore." };
   if ((list.settings as RegistrySettings | null)?.shipping_address?.trim()) {

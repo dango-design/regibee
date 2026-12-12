@@ -57,6 +57,27 @@ export async function elfsterSyncsDue(registryId: string, userId: string): Promi
 }
 
 /**
+ * What the list's page says about its sync: how many Elfster wishlists it's
+ * kept in sync with, and when. With several, it's the one synced longest ago,
+ * so the page never makes the others look newer than they are. Null when it
+ * isn't kept in sync. Never what's been given. Fails soft: the page still
+ * loads without it.
+ */
+export async function elfsterSyncStatus(registryId: string): Promise<{ wishlists: number; syncedAt: string } | null> {
+  const { data, error } = await supabaseAdmin
+    .from("elfster_wishlists")
+    .select("synced_at")
+    .eq("registry_id", registryId)
+    .order("synced_at");
+  if (error) {
+    console.error("[elfster] Couldn't read the list's Elfster sync:", error.message);
+    return null;
+  }
+  if (!data || data.length === 0) return null;
+  return { wishlists: data.length, syncedAt: data[0].synced_at as string };
+}
+
+/**
  * Starts keeping the list in sync with the wishlist, if it wasn't already,
  * and saves which item each wish is and how many have been given on Elfster.
  * Then adds the wishes the list hasn't seen before (planNewWishes), with
@@ -234,22 +255,35 @@ async function addNewWishes(
  * what's been given on Elfster, so guests can choose them again.
  */
 export async function stopWishlistSync(registryId: string, wishlistId: string): Promise<void> {
+  // The link goes last. If anything here fails, the list still shows as
+  // synced, so the manager can try again.
+  const rows = await loadListItems<LinkRow>(registryId, LINK_COLUMNS);
+  const ids = rows.map((row) => row.id);
+  if (ids.length > 0) {
+    const { error: wishError } = await supabaseAdmin
+      .from("elfster_wishes")
+      .delete()
+      .eq("wishlist_id", wishlistId)
+      .in("item_id", ids);
+    if (wishError) throw new Error(`Couldn't stop the Elfster sync: ${wishError.message}`);
+  }
+
   const { error } = await supabaseAdmin
     .from("elfster_wishlists")
     .delete()
     .eq("registry_id", registryId)
     .eq("wishlist_id", wishlistId);
   if (error) throw new Error(`Couldn't stop the Elfster sync: ${error.message}`);
+}
 
-  const rows = await loadListItems<LinkRow>(registryId, LINK_COLUMNS);
-  const ids = rows.map((row) => row.id);
-  if (ids.length === 0) return;
-  const { error: wishError } = await supabaseAdmin
-    .from("elfster_wishes")
-    .delete()
-    .eq("wishlist_id", wishlistId)
-    .in("item_id", ids);
-  if (wishError) throw new Error(`Couldn't stop the Elfster sync: ${wishError.message}`);
+/** Stops keeping the list in sync with every Elfster wishlist it's linked to. */
+export async function stopElfsterSyncs(registryId: string): Promise<void> {
+  const { data, error } = await supabaseAdmin
+    .from("elfster_wishlists")
+    .select("wishlist_id")
+    .eq("registry_id", registryId);
+  if (error) throw new Error(`Couldn't read the Elfster sync: ${error.message}`);
+  for (const row of data ?? []) await stopWishlistSync(registryId, row.wishlist_id as string);
 }
 
 /**

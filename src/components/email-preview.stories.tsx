@@ -370,6 +370,22 @@ export const OwnerGiftsRevealed: Story = {
   },
 };
 
+/** The same, for an owner who saw everything before the event hid it. */
+export const OwnerGiftsRevealedShowsEverything: Story = {
+  args: {
+    subject: "🎁 Your gifts from Christmas at Aunt Linda's are revealed",
+    to: "elphaba@example.com",
+    html: giftsRevealedOwnerHtml({
+      ownerName: "Elphaba",
+      registryTitle: "Elphaba's Christmas List",
+      eventTitle: "Christmas at Aunt Linda's",
+      giftCount: 5,
+      listUrl: "https://regibee.com/dashboard/registry/abc?tab=purchases",
+      showsEverything: true,
+    }),
+  },
+};
+
 /** To a host, when a guest chooses to see their gifts while the event hides them. */
 export const HostGiftsShown: Story = {
   args: {

@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8" />
+<body>
+  <script src="core.js"></script>
+  <script src="painted.js"></script>
+  <script src="paper.js"></script>
+  <script src="print.js"></script>
+  <script src="painted-scenes.js"></script>
+  <script src="baby-scenes.js"></script>
+  <script>
+    // Balloons come out as their own small pictures, so the page can float them.
+    const asSprite = (draw) =>
+      function (x, y, r, ...rest) {
+        const canvas = cv(Math.ceil(r * 2.7), Math.ceil(r * 3.5));
+        const before = X;
+        X = canvas.getContext("2d");
+        draw(r * 1.35, r * 1.45, r, ...rest);
+        X = before;
+        sprites.push({ canvas, x: (x - r * 1.35) / W, y: (y - r * 1.45) / H });
+      };
+    let sprites = [];
+    Painted.balloon = asSprite(Painted.balloon);
+    const PB = asSprite(pballoon);
+
+    // Draws one scene and hands back the picture, a small one for the picker,
+    // the balloons, and where the lights are.
+    window.drawScene = (style, scene, width, height, quality) => {
+      W = width;
+      H = height;
+      port = height > width;
+      u = port ? height / 1450 : height / 1000;
+      _tile = {};
+      rs(42);
+      meta = { lights: [] };
+      sprites = [];
+      const canvas = cv(width, height);
+      X = canvas.getContext("2d");
+      ({ painted: Scenes, paper: PaperScenes, print: PrintScenes })[style][scene]();
+      const picture = canvas.toDataURL("image/webp", quality);
+      for (const s of sprites) X.drawImage(s.canvas, s.x * width, s.y * height);
+      const small = cv(640, Math.round((640 * height) / width));
+      const g = small.getContext("2d");
+      g.imageSmoothingQuality = "high";
+      g.drawImage(canvas, 0, 0, small.width, small.height);
+      return {
+        picture,
+        small: small.toDataURL("image/webp", 0.8),
+        sprites: sprites.map((s) => ({
+          picture: s.canvas.toDataURL("image/webp", 0.86),
+          x: s.x,
+          y: s.y,
+          w: s.canvas.width / width,
+          h: s.canvas.height / height,
+        })),
+        lights: meta.lights,
+      };
+    };
+  </script>
+</body>

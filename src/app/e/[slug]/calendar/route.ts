@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { icsResponse } from "@/lib/event-ics";
-import type { EventDetails } from "@/lib/events";
+import { findEventBySlug } from "@/lib/event-links";
 import { isRequest, withPrivateDetailsFor } from "@/lib/event-rsvp-rules";
 import { withAddressFor } from "@/lib/signups";
 
@@ -11,8 +11,7 @@ import { withAddressFor } from "@/lib/signups";
 // (`?g=`, as the guest's own invitation and their emails link it).
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { data } = await supabaseAdmin.from("events").select("*").eq("slug", slug).maybeSingle();
-  const event = data as EventDetails | null;
+  const event = await findEventBySlug(slug);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   if (!event) return icsResponse(null, `${siteUrl}/e/${slug}`);
 
@@ -27,5 +26,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       .maybeSingle();
     viewerIsIn = Boolean(guest && !isRequest(guest.rsvp_status as string));
   }
-  return icsResponse(withPrivateDetailsFor(withAddressFor(event, false), viewerIsIn), `${siteUrl}/e/${slug}`);
+  return icsResponse(withPrivateDetailsFor(withAddressFor(event, false), viewerIsIn), `${siteUrl}/e/${event.slug}`);
 }

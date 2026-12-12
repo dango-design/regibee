@@ -16,7 +16,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
 import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
 import { generateRegistrySlug, insertRegistry } from "@/lib/registry-create";
-import { canKeepOldLinks } from "@/lib/list-links";
+import { canKeepOldLinks, renameListLink, updateWishlistLinks } from "@/lib/list-links";
 import { HEADER_SETTING, headerChoice, mergeHeaderChoice, parseHeaderChoice } from "@/lib/list-headers";
 import {
   DEFAULT_LIST_VISIBILITY,
@@ -383,6 +383,7 @@ export async function updateRegistry(registryId: string, formData: FormData) {
     return { error: error.message };
   }
 
+  await renameListLink(registryId);
   revalidatePath(`/dashboard/registry/${registryId}`);
   return { success: true };
 }
@@ -392,12 +393,14 @@ export async function updateRegistry(registryId: string, formData: FormData) {
  * phone app: the title, the honoree, the welcome message and the date. Only
  * the fields sent change, so the date can save on its own when it's picked
  * while the text fields keep their own Save. Who can open the list is saved
- * apart, by updateListSharing. Any manager can change these.
+ * apart, by updateListSharing. Any manager can change these. A new title
+ * changes the list's link too, and the old one redirects
+ * (src/lib/list-links.ts), so saving a title returns the link's slug.
  */
 export async function updateListDetails(
   registryId: string,
   changes: { title?: string; honoreeNames?: string; description?: string; eventDate?: string | null },
-): Promise<{ error: string } | { error: null }> {
+): Promise<{ error: string } | { error: null; slug?: string }> {
   const { user, error: authError } = await requireManager(registryId);
   if (authError || !user) return { error: authError || "Not authenticated" };
 
@@ -426,10 +429,11 @@ export async function updateListDetails(
     console.error("[registry] Failed to save details:", error);
     return { error: "We couldn't save that. Try again." };
   }
+  const slug = columns.title ? await renameListLink(registryId) : null;
 
   revalidatePath(`/dashboard/registry/${registryId}`, "layout");
   revalidatePath("/dashboard");
-  return { error: null };
+  return { error: null, ...(slug ? { slug } : {}) };
 }
 
 /**
@@ -505,16 +509,7 @@ export async function replaceRegistryLink(
     return { error: "We couldn't make a new link. Try again." };
   }
 
-  // Gift exchange guests who added this list as their wishlist keep its link
-  // on their RSVP, and their Secret Santa finds the list through it. Those
-  // people were given the list on purpose, so their copy gets the new link.
-  const { error: wishlistError } = await supabaseAdmin
-    .from("event_guests")
-    .update({ wishlist_url: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/r/${slug}` })
-    .eq("wishlist_registry_id", registryId);
-  if (wishlistError) {
-    console.error("[registry] Failed to update wishlist links on RSVPs:", wishlistError);
-  }
+  await updateWishlistLinks(registryId, slug);
 
   revalidatePath(`/dashboard/registry/${registryId}`, "layout");
   revalidatePath("/dashboard");

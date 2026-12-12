@@ -1,3 +1,5 @@
+import { findEventBySlug } from "@/lib/event-links";
+import { findListBySlug } from "@/lib/list-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventDesign } from "@/lib/event-design";
@@ -631,11 +633,13 @@ export async function resolveRegistryLink(
 ): Promise<{ id: string; slug: string; title: string; honoree: string | null } | null> {
   const slug = registrySlugFromLink(input);
   if (!slug) return null;
+  const list = await findListBySlug(slug);
+  if (!list) return null;
   // A private list's link doesn't work for anyone else, here too.
   const { data } = await supabaseAdmin
     .from("registries")
     .select("id, slug, title, honoree_names, parent_names")
-    .eq("slug", slug)
+    .eq("id", list.id)
     .eq("is_private", false)
     .maybeSingle();
   if (!data) return null;
@@ -917,7 +921,7 @@ export async function eventGuestFromToken(
   registryIds: string[],
 ): Promise<EventGuestContext | null> {
   if (!eventSlug || !token) return null;
-  const { data: event } = await supabaseAdmin.from("events").select("id").eq("slug", eventSlug).maybeSingle();
+  const event = await findEventBySlug(eventSlug);
   if (!event) return null;
   const { data: guest } = await supabaseAdmin
     .from("event_guests")
@@ -940,14 +944,14 @@ export async function eventGuestFromToken(
       .maybeSingle();
     const wishlistSlug = giftee?.wishlist_url ? registrySlugFromLink(giftee.wishlist_url) : null;
     if (giftee && wishlistSlug) {
-      const { data: wishlist } = await supabaseAdmin.from("registries").select("id").eq("slug", wishlistSlug).maybeSingle();
-      if (wishlist && registryIds.includes(wishlist.id as string)) {
-        santa = { registryId: wishlist.id as string, gifteeName: giftee.name as string };
+      const wishlist = await findListBySlug(wishlistSlug);
+      if (wishlist && registryIds.includes(wishlist.id)) {
+        santa = { registryId: wishlist.id, gifteeName: giftee.name as string };
       }
     }
   }
   return {
-    eventId: event.id as string,
+    eventId: event.id,
     guestId: guest.id as string,
     name: guest.name as string,
     ...(guest.unnamed ? { unnamed: true } : {}),

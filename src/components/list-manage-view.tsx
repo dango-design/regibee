@@ -41,6 +41,7 @@ import type { PaymentMethods } from "@/lib/types";
 import { PandaMark } from "@/components/panda-mark";
 import { copyForRegistry, occasionLabel } from "@/lib/registry-copy";
 import { formatPrice } from "@/lib/money";
+import { timeAgo } from "@/lib/home-feed";
 import { formatGiftDate, giftActivityFor, giftActivityTag } from "@/lib/gifts";
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { OwnerListTop } from "@/components/owner-list-top";
@@ -93,6 +94,7 @@ export function ListManageView({
     priceChecks = [],
     detailReview = [],
     elfsterSyncs = [],
+    elfsterSync = null,
   } = data;
   const registryLinkStores = data.storesWithRegistryLinks;
   const allSuggestions = data.suggestions;
@@ -377,7 +379,7 @@ export function ListManageView({
 
             <DetailReview registryId={registryId} reviews={detailReview} className="mb-6" />
 
-            {/* These three ask the browser's extension to read store pages,
+            {/* These two ask the browser's extension to read store pages,
                 so the support team's copy leaves them out. */}
             {!readOnly && (
               <>
@@ -386,11 +388,18 @@ export function ListManageView({
 
                 {/* Always there too, so a page refresh after a new price doesn't start it again. */}
                 <PriceCheck registryId={registryId} items={priceChecks} className="mb-6" />
-
-                {/* The same, for a list kept in sync with an Elfster wishlist. */}
-                <ElfsterSync registryId={registryId} wishlistIds={elfsterSyncs} className="mb-6" />
               </>
             )}
+
+            {/* Also always there. It asks the extension to sync the wishlists
+                that are due. The support team's copy has none, so it only
+                shows when the list last synced. */}
+            <ElfsterSync
+              registryId={registryId}
+              wishlistIds={readOnly ? [] : elfsterSyncs}
+              status={elfsterSync ? { ...elfsterSync, ago: timeAgo(elfsterSync.syncedAt, new Date()) } : null}
+              className="mb-6"
+            />
 
             {plainLinkGroups.length > 0 && (
               <div className="mb-6">

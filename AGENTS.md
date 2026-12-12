@@ -43,6 +43,7 @@ Describe problems through the code and pages instead. If you aren't sure whether
 - **Deploy order:**
   - Migrations that add schema, functions, triggers, or policies used by new code must run **before** merging the PR.
   - Migrations that restrict access or drop schema still used by live code must run **after** the new code deploys.
+  - So must migrations that change data only the new code handles. `20261212193700_links_follow_names.sql` is one: it changes links that the older code doesn't redirect.
 - **Avoid `PGRST201` ambiguous joins:** Adding a table with foreign keys to two tables that already link creates a second PostgREST route and breaks unadorned joins. Explicitly name the relationship in every join across the website and `mobile/src/lib/data.ts` before running the migration.
 - Test RLS on production without persisting changes by wrapping queries in a `DO` block (`set local role`, `request.jwt.claims`) ending in `raise exception`.
 

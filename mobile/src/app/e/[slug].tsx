@@ -13,7 +13,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Platform, RefreshControl, Share, View, type ScrollViewInstance } from "react-native";
 
-import { InvitationBody, PhotoBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
+import { InvitationBody, InvitationEffects, PictureBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Button, EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -65,7 +65,7 @@ export default function InvitationScreen() {
     Share.share(Platform.OS === "ios" ? { url: link } : { message: link });
   };
   return (
-    <>
+    <InvitationEffects page={data}>
       <Stack.Screen
         options={{
           title: data.event.title,
@@ -73,8 +73,8 @@ export default function InvitationScreen() {
           headerRight: () => <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />,
         }}
       />
-      {/* The host's photo, when it's behind it all. The scroll view is transparent then. */}
-      <PhotoBehind page={data} />
+      {/* The host's photo or a scene, when one is behind it all. The scroll view is transparent then. */}
+      <PictureBehind page={data} />
       <KeyboardScrollView
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
@@ -93,6 +93,6 @@ export default function InvitationScreen() {
           notice={update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
         />
       </KeyboardScrollView>
-    </>
+    </InvitationEffects>
   );
 }

@@ -7,20 +7,24 @@
 // The preview draws the band as the invitation does (InvitationHero in
 // src/components/invitation/details.tsx): the pattern in white over the color.
 
+import { Image } from "expo-image";
 import { StyleSheet, View } from "react-native";
 
 import { normalizeThemeColor } from "@shared/event-colors";
-import { bandIcon, DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, eventBackdrop, eventPattern, type EventDesign } from "@shared/event-design";
+import { bandIcon, DEFAULT_EVENT_PATTERN, DEFAULT_TITLE_FONT, eventBackdrop, eventPattern, invitationScene, type EventDesign } from "@shared/event-design";
+import { scenePicture, type EventScene } from "@shared/event-scenes";
 import type { EventType } from "@shared/events";
 
 import { Icon } from "@/components/icon";
 import { BandCard, backdropFor } from "@/components/invitation/band-card";
 import { useInvitationColors } from "@/components/invitation/colors";
 import { eventIconName } from "@/components/invitation/event-icon";
+import { sceneInk } from "@/components/invitation/scene";
 import { SectionSurfaceProvider, useSectionBox } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
+import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { titleFontStyle } from "@/lib/title-fonts";
+import { titleFontPreviewStyle, titleFontStyle } from "@/lib/title-fonts";
 
 export interface InvitationDesign {
   /** The band's color: "" for the occasion's, or "#rrggbb". */
@@ -46,7 +50,38 @@ export function isDefaultDesign(value: InvitationDesign, design: EventDesign) {
     design.sectionLayout === "cards" &&
     design.sectionOpacity === 55 &&
     design.sectionBorder === "light" &&
-    !design.accent
+    !design.accent &&
+    !design.scene &&
+    design.cover === "card" &&
+    design.opening === "none" &&
+    design.coverMotion === "none"
+  );
+}
+
+/** A scene drawn small, with the event's name on it when there's a title. */
+export function SmallScene({ scene, title, font = "modern", fontSize = 17 }: { scene: EventScene; title?: string; font?: string; fontSize?: number }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.smallScene}>
+      <Image
+        source={{ uri: `${SITE_URL}${scenePicture(scene.id, "small")}` }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={150}
+        accessible={false}
+        accessibilityIgnoresInvertColors
+      />
+      {theme.dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0, 0, 0, 0.42)" }]} /> : null}
+      {title !== undefined ? (
+        <Text
+          variant="headline"
+          numberOfLines={2}
+          style={[{ textAlign: "center", fontSize, lineHeight: Math.round(fontSize * 1.3), marginBottom: "14%", paddingHorizontal: spacing.sm }, sceneInk(scene, theme.dark), titleFontPreviewStyle(font)]}
+        >
+          {title.trim() || "Your event"}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -83,6 +118,14 @@ export function InvitationTopPreview({
   const colors = useInvitationColors(value.color, eventType);
   const backdrop = backdropFor(eventBackdrop(design, value.color, eventType), theme.dark);
   const iconId = bandIcon(design, eventType);
+  const scene = invitationScene(design);
+  if (scene) {
+    return (
+      <View accessible accessibilityRole="image" accessibilityLabel="Preview of the invitation's top" style={{ borderRadius: radius.lg, overflow: "hidden" }}>
+        <SmallScene scene={scene} title={title} font={value.font} fontSize={26} />
+      </View>
+    );
+  }
   return (
     <View
       accessible
@@ -126,5 +169,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl,
     paddingHorizontal: spacing.lg,
   },
+  smallScene: { width: "100%", aspectRatio: 1.6, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   previewIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
 });

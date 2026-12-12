@@ -57,6 +57,13 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "big",
+    icon: "event",
+    title: "Illustrated scenes for invitations",
+    body: "Put your event's name on a painted, cut paper or storybook scene, with six made for baby showers. Snow falls, balloons float, and a burst of petals or confetti plays when a guest says they're coming.",
+  },
+  {
+    date: "2026-12-12",
+    size: "big",
     icon: "palette",
     title: "Profiles and lists get your look",
     body: "Pick a color and pattern for your profile with the paintbrush on it. On a list, Header now has bolder colors, title fonts and your photo as the cover.",
@@ -68,12 +75,24 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Rename a list or event and its link changes to match. Links you already sent still work",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Links you send show your invitation, list or profile in the preview",
   },
   {
     date: "2026-12-12",
     size: "small",
     title: "Guests can ask for your address when a list has none, and you choose whether to send it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "A list kept in sync with Elfster shows when it last synced, and you can stop it there",
+    // The phone app's list screen doesn't show the sync.
+    app: false,
   },
   {
     date: "2026-12-11",

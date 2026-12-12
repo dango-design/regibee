@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { BackdropColors } from "./event-colors";
 import { hasSectionSurface, sectionOpacity, type EventDesign } from "./event-design";
+import type { EventScene } from "./event-scenes";
 
 // The parts of an invitation's design (src/lib/event-design.ts) that the
 // website draws with classes: the page behind it, and the band's shape and
@@ -101,12 +102,12 @@ export interface SectionSurface {
 
 /**
  * The classes that draw the sections in the host's layout, opacity and
- * border. Null without a background or a photo behind the invitation: the
- * sections keep their own look. On a photo behind, the fill is more solid
- * (sectionOpacity in src/lib/event-design.ts).
+ * border. Null without a background, a scene or a photo behind the
+ * invitation: the sections keep their own look. On a scene or a photo, the
+ * fill is more solid (sectionOpacity in src/lib/event-design.ts).
  */
 export function sectionSurface(
-  design: Pick<EventDesign, "backdrop" | "photoPlacement" | "sectionLayout" | "sectionOpacity" | "sectionBorder">,
+  design: Pick<EventDesign, "backdrop" | "scene" | "photoPlacement" | "sectionLayout" | "sectionOpacity" | "sectionBorder">,
   imageUrl?: string | null,
 ): SectionSurface | null {
   if (!hasSectionSurface(design, imageUrl)) return null;
@@ -119,4 +120,24 @@ export function sectionSurface(
   return design.sectionLayout === "sheet"
     ? { outer: `${SHEET_OUTER} ${vars}`, inner: SHEET_INNER, style }
     : { outer: `${CARDS} ${vars}`, inner: "", style };
+}
+
+// ---------------------------------------------------------------------------
+// Words straight on a scene (src/lib/event-scenes.ts), with no card under
+// them: the scene's ink, with a soft shade of the picture's own color behind.
+// In dark mode the picture is dimmed, so the words are always white.
+
+/** Put on the words' box, with sceneInkVars. */
+export const SCENE_INK =
+  "[--scene-ink:var(--scene-ink-light)] [--scene-wash:var(--scene-wash-light)] dark:[--scene-ink:#fff] dark:[--scene-wash:#05070f] text-(--scene-ink) [text-shadow:0_0_26px_var(--scene-wash),0_0_10px_var(--scene-wash)] dark:[text-shadow:0_1px_12px_rgb(5_7_15/0.7)]";
+
+/** The shade behind the words, for an element behind them. */
+export const SCENE_WASH =
+  "pointer-events-none absolute -inset-x-10 -inset-y-14 -z-10 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--scene-wash)_58%,transparent),transparent)] dark:opacity-50";
+
+export function sceneInkVars(scene: Pick<EventScene, "ink" | "wash">): CSSProperties {
+  return {
+    "--scene-ink-light": scene.ink === "light" ? "#fff" : "rgb(35 27 24)",
+    "--scene-wash-light": scene.wash,
+  } as CSSProperties;
 }

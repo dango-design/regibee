@@ -7,11 +7,15 @@ import {
   BODY_FONTS,
   CARD_FRAMES,
   CARD_SHAPES,
+  COVERS,
+  COVER_MOTIONS,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
   EVENT_ICONS,
-  PHOTO_BEHIND_OPACITY,
+  OPENINGS,
   PHOTO_PLACEMENTS,
+  REPLY_EFFECTS,
+  SCENES_SHOWN,
   SECTION_BORDERS,
   SECTION_LAYOUTS,
   SECTION_OPACITY_STEP,
@@ -20,23 +24,34 @@ import {
   eventBackdrop,
   eventPattern,
   eventPatternsFor,
+  eventScenesFor,
+  hasDesignedCover,
   hasSectionSurface,
+  invitationScene,
   matchingStyle,
+  minSectionOpacity,
+  motionsFor,
   photoPlacement,
+  playedCoverMotion,
+  playedOpening,
   accentColor,
   hasColoredCover,
+  sceneDesignsFor,
   sectionOpacity,
   stylesFor,
   styleLook,
   titleFont,
+  withScene,
   withStyle,
   type EventDesign,
   type InvitationStyle,
+  type MotionChoice,
   type PhotoPlacement,
 } from "@/lib/event-design";
+import { SCENE_STYLES, eventScene, scenePicture } from "@/lib/event-scenes";
 import { BACKDROP_FILL, backdropVars } from "@/lib/invitation-style";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { ShapeIcon, LayoutIcon, isDefaultDesign, type InvitationDesign } from "@/components/invitation-design-field";
+import { LayoutIcon, ShapeIcon, SmallScene, isDefaultDesign, type InvitationDesign } from "@/components/invitation-design-field";
 import { eventPatternMaskStyle, eventPatternStyle } from "@/lib/event-band-style";
 import { eventIconComponent } from "@/lib/event-icons";
 import { THEME_COLOR_PRESETS, normalizeThemeColor, themeColors } from "@/lib/event-colors";
@@ -48,11 +63,11 @@ import { PhotoPlacementField } from "@/components/photo-placement-field";
 import { cx } from "@/lib/utils/cx";
 
 /**
- * The parts of the invitation, top to bottom. The designer lists them in this
- * order, and the preview outlines the one that's open (InvitationPreview's
- * `highlight`).
+ * The parts of the invitation, top to bottom, then what moves on it. The
+ * designer lists them in this order, and the preview outlines the one that's
+ * open (InvitationPreview's `highlight`), or plays it for Motion.
  */
-export type InvitationPart = "cover" | "title" | "words" | "background" | "sections";
+export type InvitationPart = "cover" | "title" | "words" | "background" | "sections" | "motion";
 
 const PARTS: { id: InvitationPart; label: string }[] = [
   { id: "cover", label: "Cover" },
@@ -60,6 +75,7 @@ const PARTS: { id: InvitationPart; label: string }[] = [
   { id: "words", label: "Words" },
   { id: "background", label: "Background and colors" },
   { id: "sections", label: "Sections" },
+  { id: "motion", label: "Motion" },
 ];
 
 /** The words for SECTION_LAYOUTS here: Cards and Sheet don't say what they do. */
@@ -111,6 +127,29 @@ function WordChoice({
     >
       {children}
     </button>
+  );
+}
+
+/** The choices of one kind of motion. Picking one plays it in the preview. */
+function MotionChoices({
+  label,
+  choices,
+  value,
+  onPick,
+}: {
+  label: string;
+  choices: MotionChoice[];
+  value: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <ChoiceGroup label={label}>
+      {choices.map((choice) => (
+        <WordChoice key={choice.id} selected={value === choice.id} onPress={() => onPick(choice.id)}>
+          {choice.label}
+        </WordChoice>
+      ))}
+    </ChoiceGroup>
   );
 }
 
@@ -294,14 +333,55 @@ function DesignTile({
             </span>
           </span>
         )}
-        {selected && (
-          <span className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-brand-solid">
-            <Check aria-hidden="true" className="size-3 text-primary_on-brand" />
-          </span>
-        )}
+        {selected && <PickedMark />}
       </span>
       <span className="text-sm font-medium text-primary">{style.label}</span>
     </button>
+  );
+}
+
+/** One scene as a ready-made design: its picture with the event's name on it. */
+function SceneTile({
+  style,
+  title,
+  selected,
+  onPick,
+}: {
+  style: InvitationStyle;
+  title: string;
+  selected: boolean;
+  onPick: () => void;
+}) {
+  const scene = eventScene(style.id);
+  if (!scene) return null;
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      aria-label={style.label}
+      onClick={onPick}
+      className="group flex cursor-pointer flex-col gap-1.5 rounded-xl text-left outline-none"
+    >
+      <span
+        className={cx(
+          "relative block w-full overflow-hidden rounded-xl ring-1 transition group-focus-visible:ring-2 group-focus-visible:ring-brand-solid",
+          selected ? "ring-2 ring-brand-solid" : "ring-secondary group-hover:ring-primary",
+        )}
+      >
+        <SmallScene scene={scene} title={title} font={style.font} />
+        {selected && <PickedMark />}
+      </span>
+      <span className="text-sm font-medium text-primary">{style.label}</span>
+    </button>
+  );
+}
+
+/** The check in the corner of the design the invitation has. */
+function PickedMark() {
+  return (
+    <span className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-brand-solid">
+      <Check aria-hidden="true" className="size-3 text-primary_on-brand" />
+    </span>
   );
 }
 
@@ -357,8 +437,8 @@ function PartRow({
  * The invitation designer's controls. It opens on ready-made designs, with the
  * photo first: one click and the invitation is done. "Change anything" opens
  * the invitation's parts in order, top to bottom (Cover, Title, Words,
- * Background and colors, Sections). Each says what it's set to, and the open one is
- * outlined in the preview (onPartChange).
+ * Background and colors, Sections), then Motion. Each says what it's set to,
+ * and the open one is outlined in the preview (onPartChange).
  *
  * The event form holds the values and the fields it shares with the rest of
  * the form (the name, who's hosting, the message and the section order), and
@@ -380,6 +460,7 @@ export function InvitationDesigner({
   wordsSummary,
   sectionsField,
   onPartChange,
+  onPlay,
   readOnly = false,
 }: {
   eventType: EventType;
@@ -406,6 +487,8 @@ export function InvitationDesigner({
   sectionsField: React.ReactNode;
   /** The part that's open, for the preview to outline, or null for none. */
   onPartChange?: (part: InvitationPart | null) => void;
+  /** Play the opening or the reply effect in the preview, after the host picks one. */
+  onPlay?: (what: "opening" | "reply") => void;
   /** The support pages: open on the parts, all of them open, to look at. */
   readOnly?: boolean;
 }) {
@@ -415,6 +498,7 @@ export function InvitationDesigner({
     readOnly || (!chosenStyle && !isDefaultDesign(value, design)) ? "parts" : "designs",
   );
   const [open, setOpen] = useState<InvitationPart | null>("cover");
+  const [allScenes, setAllScenes] = useState(false);
   const part = view === "parts" && !readOnly ? open : null;
   useEffect(() => {
     onPartChange?.(part);
@@ -430,6 +514,7 @@ export function InvitationDesigner({
   const pick = (style: InvitationStyle) => {
     onChange({ color: style.color, pattern: style.pattern, font: style.font });
     onDesignChange(withStyle(design, style));
+    onPlay?.("opening");
   };
 
   const colorName = color ? (THEME_COLOR_PRESETS.find((p) => p.color === color)?.label ?? "Your color") : "Default color";
@@ -445,14 +530,25 @@ export function InvitationDesigner({
   const accent = accentColor(design);
   const accentName = accent ? (THEME_COLOR_PRESETS.find((p) => p.color === accent)?.label ?? "Your color") : null;
   const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
+  // The scene behind it all, and whether the host can choose a card or none.
+  const scene = invitationScene(design, picture);
+  const canDropCard = hasDesignedCover(design, picture);
+  const opening = playedOpening(design, value.pattern, picture);
+  const coverMotion = playedCoverMotion(design, value.pattern, picture);
+  const motionLabel = (choices: MotionChoice[], id: string) => choices.find((c) => c.id === id)?.label ?? "";
   const onBackground = hasSectionSurface(design, picture);
   const fillPercent = sectionOpacity(design, picture);
   const summaries: Record<InvitationPart, string> = {
-    cover: picture ? `Your photo · ${placementLabel}` : `${colorName} · ${patternName}`,
+    cover: [
+      picture ? `Your photo · ${placementLabel}` : null,
+      canDropCard && design.cover === "none" ? "No card" : picture ? null : `${colorName} · ${patternName}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     title: `${title.trim() || "Your event"} · ${titleFont(value.font).label}`,
     words: wordsSummary,
     background: [
-      placement === "behind" ? "Your photo" : backdrop.id === "none" ? "No background" : backdropLabel(backdrop.id, backdrop.label),
+      placement === "behind" ? "Your photo" : scene ? scene.label : backdrop.id === "none" ? "No background" : backdropLabel(backdrop.id, backdrop.label),
       accentName ? `${accentName} accent` : null,
     ]
       .filter(Boolean)
@@ -460,11 +556,30 @@ export function InvitationDesigner({
     sections: onBackground
       ? `${boxesLabel(design.sectionLayout)} · ${fillPercent}% fill`
       : "Order and what shows",
+    motion:
+      [
+        opening === "none" ? null : motionLabel(OPENINGS, opening),
+        coverMotion === "none" ? null : motionLabel(COVER_MOTIONS, coverMotion),
+        design.replyEffect === "none" ? null : "Replies",
+      ]
+        .filter(Boolean)
+        .join(" · ") || "Nothing moves",
   };
 
   const photo = (
     <PhotoSlot picture={picture} onAdd={onAddPicture} onDrop={onDropPicture} onRemove={onRemovePicture} />
   );
+
+  // The scenes that suit the event, and the rest behind a button. One picked
+  // from the rest still shows.
+  const moreScenes = (
+    <button type="button" onClick={() => setAllScenes(true)} className={cx(link, "self-start")}>
+      More scenes
+      <ChevronDown aria-hidden="true" className="size-4" />
+    </button>
+  );
+  const shownScenes = <T extends { id: string }>(scenes: T[]) =>
+    allScenes || readOnly ? scenes : scenes.filter((s, i) => i < SCENES_SHOWN || s.id === design.scene);
 
   if (view === "designs") {
     const styles = stylesFor(eventType);
@@ -476,7 +591,26 @@ export function InvitationDesigner({
             <h3 className="text-md font-semibold text-primary">Pick a design</h3>
             <p className="text-sm text-tertiary">You can change any part after.</p>
           </div>
-          <div role="group" aria-label="Designs" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {/* A photo behind it all takes the scene's place. */}
+          {placement !== "behind" && (
+            <>
+              <h4 className="text-sm font-medium text-secondary">Scenes</h4>
+              <div role="group" aria-label="Scenes" className="grid grid-cols-2 gap-3">
+                {shownScenes(sceneDesignsFor(eventType)).map((style) => (
+                  <SceneTile
+                    key={style.id}
+                    style={style}
+                    title={title}
+                    selected={chosenStyle?.id === style.id}
+                    onPick={() => pick(style)}
+                  />
+                ))}
+              </div>
+              {!allScenes && moreScenes}
+              <h4 className="mt-3 text-sm font-medium text-secondary">Cards</h4>
+            </>
+          )}
+          <div role="group" aria-label="Cards" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {styles.map((style) => (
               <DesignTile
                 key={style.id}
@@ -499,7 +633,7 @@ export function InvitationDesigner({
         >
           <span className="flex flex-col">
             <span className="font-semibold text-primary">Change anything</span>
-            <span className="text-sm text-tertiary">Cover, title, words, background and colors, sections</span>
+            <span className="text-sm text-tertiary">Cover, title, words, background and colors, sections, motion</span>
           </span>
           <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-tertiary" />
         </button>
@@ -522,6 +656,23 @@ export function InvitationDesigner({
             onChange={(photoPlacement) => set({ photoPlacement })}
             picture={picture}
           />
+        )}
+        {canDropCard && (
+          <ChoiceGroup label="Card">
+            {COVERS.map((cover) => (
+              <WordChoice key={cover.id} selected={design.cover === cover.id} onPress={() => set({ cover: cover.id })}>
+                {cover.label}
+                {scene && cover.id === "none" && (
+                  <span className="rounded-full bg-mint-100 px-2 py-0.5 text-xs font-medium text-mint-900 dark:bg-mint-500/15 dark:text-mint-200">
+                    Recommended
+                  </span>
+                )}
+              </WordChoice>
+            ))}
+            {scene && design.cover === "card" && (
+              <p className="w-full text-sm text-tertiary">A card covers much of the scene, most of all on a phone.</p>
+            )}
+          </ChoiceGroup>
         )}
         {designedTop && (
           <>
@@ -640,7 +791,39 @@ export function InvitationDesigner({
       {placement === "behind" ? (
       <p className="text-sm text-tertiary">Your photo fills the background.</p>
     ) : (
-      <ChoiceGroup label="Background" className="grid grid-cols-4 sm:grid-cols-6">
+      <>
+      <div className="flex flex-col gap-3">
+        <ChoiceGroup label="Scene" className="grid grid-cols-3 sm:grid-cols-4">
+          <button
+            type="button"
+            aria-pressed={!scene}
+            onClick={() => set(withScene(design, ""))}
+            className={cx(chip, "flex flex-col items-center gap-1.5 p-1.5 pb-2", !scene ? on : off)}
+          >
+            <span aria-hidden="true" className="flex aspect-[1.6] w-full items-center justify-center rounded-lg bg-secondary">
+              <Ban className="size-5 text-quaternary" />
+            </span>
+            <span className="text-center text-xs leading-tight font-medium text-secondary">None</span>
+          </button>
+          {shownScenes(eventScenesFor(eventType)).map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={scene?.id === option.id}
+              title={SCENE_STYLES.find((s) => s.id === option.style)?.label}
+              onClick={() => set(withScene(design, option.id))}
+              className={cx(chip, "flex flex-col items-center gap-1.5 p-1.5 pb-2", scene?.id === option.id ? on : off)}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small picture, already the right size */}
+              <img src={scenePicture(option.id, "small")} alt="" loading="lazy" className="aspect-[1.6] w-full rounded-lg object-cover" />
+              <span className="text-center text-xs leading-tight font-medium text-secondary">{option.label}</span>
+            </button>
+          ))}
+        </ChoiceGroup>
+        {!allScenes && !readOnly && moreScenes}
+      </div>
+      {/* A scene takes the plain background's place. */}
+      {!scene && <ChoiceGroup label="Background" className="grid grid-cols-4 sm:grid-cols-6">
         {BACKDROPS.map((option) => {
           const selected = design.backdrop === option.id;
           const colors = eventBackdrop({ ...design, backdrop: option.id }, value.color, eventType, picture);
@@ -663,7 +846,8 @@ export function InvitationDesigner({
             </button>
           );
         })}
-      </ChoiceGroup>
+      </ChoiceGroup>}
+      </>
       )}
       <ThemeColorField
         label="Accent"
@@ -707,11 +891,11 @@ export function InvitationDesigner({
                 </label>
                 <span className="text-sm text-tertiary tabular-nums">{fillPercent}%</span>
               </div>
-              {/* On a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
+              {/* On a scene or a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
               <input
                 id="invitation-opacity"
                 type="range"
-                min={placement === "behind" ? PHOTO_BEHIND_OPACITY : 0}
+                min={minSectionOpacity(design, picture)}
                 max={100}
                 step={SECTION_OPACITY_STEP}
                 value={fillPercent}
@@ -723,6 +907,35 @@ export function InvitationDesigner({
         ) : (
           <p className="text-sm text-tertiary">Pick a background to change how the boxes look.</p>
         )}
+      </>
+    ),
+    motion: (
+      <>
+        <MotionChoices
+          label="When a guest opens it"
+          choices={motionsFor(OPENINGS, design, value.pattern, picture)}
+          value={opening}
+          onPick={(id) => {
+            set({ opening: id });
+            onPlay?.("opening");
+          }}
+        />
+        <MotionChoices
+          label={designedTop ? "On the card" : "On the title"}
+          choices={motionsFor(COVER_MOTIONS, design, value.pattern, picture)}
+          value={coverMotion}
+          onPick={(id) => set({ coverMotion: id })}
+        />
+        <MotionChoices
+          label="After Going or Maybe"
+          choices={motionsFor(REPLY_EFFECTS, design, value.pattern, picture)}
+          value={design.replyEffect === "scene" && !scene ? "confetti" : design.replyEffect}
+          onPick={(id) => {
+            set({ replyEffect: id });
+            if (id !== "none") onPlay?.("reply");
+          }}
+        />
+        <p className="text-sm text-tertiary">Guests whose device asks for less motion see none of this.</p>
       </>
     ),
   };
