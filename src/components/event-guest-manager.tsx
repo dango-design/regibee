@@ -19,7 +19,6 @@ import {
   UserMinus,
   UserPlus,
   Users,
-  UsersRound,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -1553,7 +1552,7 @@ function SelectionBar({
                 else if (key === "take-out") onTakeOut?.();
               }}
             >
-              <Dropdown.Item id="save-to-group" icon={UsersRound} label="Save to a group" />
+              <Dropdown.Item id="save-to-group" icon={Users} label="Save to a group" />
               {onTakeOut && <Dropdown.Separator />}
               {onTakeOut && <Dropdown.Item id="take-out" icon={UserMinus} label="Take out of family" destructive />}
             </Dropdown.Menu>

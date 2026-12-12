@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CalendarHeart, Gift, Plus, UsersRound } from "lucide-react";
+import { CalendarHeart, Gift, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AcceptHostInviteButton } from "@/app/host-invite/[token]/accept-host-invite-button";
@@ -59,7 +59,7 @@ function HostInvites({ invites }: { invites: NonNullable<EventsOverviewProps["ho
     <section aria-labelledby="host-invites-heading" className="mt-8 rounded-2xl bg-brand-primary p-4">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary">
-          <UsersRound aria-hidden="true" className="size-4.5 text-brand-tertiary" />
+          <Users aria-hidden="true" className="size-4.5 text-brand-tertiary" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 id="host-invites-heading" className="font-medium text-primary">

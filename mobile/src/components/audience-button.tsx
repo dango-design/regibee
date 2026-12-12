@@ -22,6 +22,7 @@ export const AUDIENCE_ICONS: Record<AudienceIcon, IconName> = {
   users: "people",
   "user-check": "personCheck",
   globe: "public",
+  message: "chat",
 };
 
 // iPhone can't open an alert while a sheet is still closing, so a pick runs

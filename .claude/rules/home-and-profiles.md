@@ -7,6 +7,7 @@ paths:
   - "src/lib/dashboard-page*"
   - "src/lib/home-feed*"
   - "src/lib/list-access*"
+  - "src/lib/audience-icons*"
   - "src/lib/registry-listing*"
   - "src/lib/gift-profile*"
   - "src/lib/list-gift-profile*"
@@ -30,12 +31,14 @@ paths:
   - "src/components/birthday*"
   - "src/components/account-settings*"
   - "src/components/list-access-field*"
+  - "src/components/audience-button*"
   - "mobile/src/app/*tabs*/**"
   - "mobile/src/app/account/**"
   - "mobile/src/components/home/**"
   - "mobile/src/components/gift-profile-*"
   - "mobile/src/components/profile-*"
   - "mobile/src/components/list-access-*"
+  - "mobile/src/components/audience-button*"
   - "mobile/src/lib/people-data.ts"
   - "e2e/home*"
   - "e2e/profile-*"
@@ -67,6 +70,7 @@ paths:
 
 - A person's gift profile (birthday, sizes, colors, likes, things to skip, notes) is in `profiles.gift_profile`. The rules are in `src/lib/gift-profile.ts`.
 - The person chooses who sees each of three parts: the birthday, the sizes, and likes and dislikes (colors, likes, things to skip and notes). Each is only them, friends, followers or everyone, saved in `gift_profile.audience`. A part they haven't chosen uses the old rule: the birthday shows to followers, the rest to friends.
+- Each choice has one icon everywhere, on the website and in the app: a lock for only me, two people for friends, a person with a check for followers, a globe for everyone. Take it from `audienceIcon` (`src/lib/audience-icons.ts`) and `AUDIENCE_ICONS` (`audience-button.tsx`), never from a list of your own. Elsewhere, two people (`Users` on the website, `people` in the app) marks families, groups and co-hosts, beside words that say which. Don't use Lucide's `UsersRound` for them: it's a second drawing of the same thing.
 - Pass a gift profile through `visibleGiftProfile` on the server before it reaches a page, so the hidden parts never leave the server. The birthday's choice also decides who gets it on the Following page and in reminder emails (`src/lib/birthdays-server.ts`).
 - Older phone app builds save a gift profile without `audience`. `saveGiftProfile` keeps the saved choices then.
 - A list managed for someone else, such as a child (`for_child`), keeps its own gift profile in its settings, with no choices: it shows to anyone who opens the list, and its birthday only to approved followers while the list is on the owner's profile. The settings' words for it are in `someoneElsesProfileWords` (`src/lib/gift-profile.ts`), which the phone app shares. They say "them" and "their" when the list has no name, since the person can be an adult.
