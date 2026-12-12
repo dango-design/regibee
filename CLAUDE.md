@@ -78,6 +78,23 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - Old links are kept in `registry_old_links`, only so guests' gift emails still work (`src/lib/list-links.ts`). Don't use them to send anyone else to the new link.
 - One item can be shared with its own link, `/r/<slug>?item=<id>` (`src/lib/item-share.ts`, which the phone app shares). It's the list's link with the item named, so it opens for exactly the people the list's link opens for. The guest page shows that item first, under "Shared with you", and its link preview shows the item's name and photo. Managers share it from the item's "…" menu, or its long-press card in the app, and guests from the share button on each item. A private list offers neither (`canShareItems`).
 
+## Link previews
+
+- When someone sends a Regibee link in iMessage, Slack or a similar app, the app shows the page's `openGraph` title and picture. Invitations, lists and profiles each have their own picture, drawn on the server: `src/app/api/event-card`, `list-card` and `profile-card`, all through `cardResponse` (`src/lib/share-card-server.tsx`). Their addresses come from `src/lib/share-links-server.ts`. An invitation or an item's link with a photo uses the photo.
+- A picture shows only what anyone with the page's link sees. A list's never names its owner, since a list that isn't on their profile doesn't name them on its page. Its address holds a code made from the list's link (`listCardKey`), so it stops working when the list gets a new link, and a private list's answers 404.
+- A group gift's preview is the same for every group gift (`src/app/api/group-gift-card`) and says nothing about the gift or who it's for: they could see the message it's in. Keep it that way.
+- A picture route needs two more lines: its fonts in `outputFileTracingIncludes` (`next.config.ts`), and its path in the `allow` list in `src/app/robots.ts`, since some apps' preview robots follow that file and `/api/` is closed.
+- The renderer reads only JPEG and PNG photos, and `cardPhoto` fetches only from our own storage.
+
+## Profiles and invite links
+
+- A profile (`PublicProfile`, `src/components/public-profile.tsx`) has a band in a color and pattern from `src/lib/list-headers.ts`. The person picks it with the Header button on their own profile (`setProfileHeader`), saved in `profiles.profile_header` (`20261212054712_profile_header.sql`). Until then they get a color made from their profile's id (`profileHeader`).
+- Under the name, one line says what's next: the birthday, when the viewer may see it, or the soonest date of a list they can see, up to 90 days ahead (`nextUp` in `src/lib/profile-next-up.ts`).
+- Each list is a card in its own look (`ProfileListCard`). A list that isn't for everyone has a badge with who it shows to: Friends, Followers or Your group (`listedFor` in `src/lib/registry-listing.ts`). The Following page and the app's Friends tab use the same badge.
+- `LISTED_REGISTRY_COLUMNS` takes only the band out of a list's settings (`header:settings->header`). Never add `settings` itself: it holds the owner's address and payment handles.
+- The pages behind invite links (co-manage, co-host, follow, make a list) all use `InviteCard` (`src/components/invite-card.tsx`): the event or list in its own look, with the face of whoever asked. A link that opens nothing shows `DeadLink`, and so do the not-found pages for `/r`, `/e`, `/u`, `/group-gift` and the whole site. A not-found page says the same for a typo, something deleted and something hidden from the viewer.
+- The home page and the occasion pages show a list and an invitation drawn from the real pages' parts (`src/components/product-shots.tsx`), not image files.
+
 ## Lists on a profile
 
 - Who can open a list and who sees it on its owner's profile are separate choices. The profile choice is nobody, friends, followers or everyone (`profileAudience` in `src/lib/list-access.ts`). It only decides who finds the list on the profile, on the Following page and in birthday reminders. Anyone with a link-only or public list's link can still open it, so say "on your profile" wherever the choice is shown.
@@ -111,11 +128,15 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - It's saved as `registries.item_order`, a list of item ids that includes items placed from other lists (`20261130100430_item_order.sql`). `moveListItem` (`src/lib/actions/item-order.ts`) saves a move. It takes where the item landed (before or after another item) and works out the new order from the list as it is now, so a page that's out of date still moves only that item.
 - `loadItemsForLists` (`src/lib/list-items.ts`) applies the order, so every page and the phone app get items in it. Items missing from it, like new ones, go after the rest, oldest first. The rules and their tests are in `src/lib/manual-order.ts`, which has no imports so the phone app can share it.
 - In the phone app, a long press doesn't drag. Items are moved in Reorder mode, from the list's "…" menu (`mobile/src/components/item-reorder-list.tsx`), and the Gift lists tab's and profile screen's Reorder buttons drag the same way. A long press on an item opens its quick-actions card instead (`mobile/src/components/item-quick-actions.tsx`).
+- On the guest page and in the app's copy of it, items nobody can give any more go last in their section (`takenLast` and `takenByOthers` in `src/lib/gifts.ts`). The guest's own gift stays where it was. The saved order doesn't change, and managers' pages don't do this.
+- Each item has one button on the guest page. A group gift starts from the gift dialog ("Start a group gift"), on the website and in the app.
 - A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts, and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
 
 ## List headers
 
-- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern }`. A list with nothing saved keeps the light teal with dots.
+- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern, font, photo }`. A list with nothing saved keeps the light teal with dots.
+- `font` is the title's font, from the same fonts as an invitation's name (`src/lib/title-font-choices.ts`). `photo` says where the list's own photo goes: `circle`, or `cover` for across the whole band, with the words in white on a dark wash. Older app builds send neither, so `mergeHeaderChoice` keeps the saved ones. The website draws the band with `ListHeroBand` (`src/components/list-hero-band.tsx`), and the app with `ListBandFill` (`mobile/src/components/list-band.tsx`).
+- Put a new color after the first six in `HEADER_COLORS`: those are the ones profiles get by default, and moving them would change people's profiles.
 - The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
 - `setListHeader` saves it, and any manager can change it. The owner's page, the wishlist guest page and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header until the owner picks a band.
 - The phone app draws the band with `BandPattern` (`mobile/src/components/band-pattern.tsx`): it lays the same SVG tiles out in rows of expo-image images, since React Native has no repeating background. Its picker is `mobile/src/app/registry/[id]/header.tsx`.

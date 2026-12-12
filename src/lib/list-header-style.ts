@@ -9,6 +9,7 @@ import { patternTile, patternTileSvg, type ListHeader } from "./list-headers";
 export const HEADER_BAND =
   "bg-(--header-bg) [background-image:var(--header-image)] [background-size:var(--header-size)] dark:bg-(--header-bg-dark) dark:[background-image:var(--header-image-dark)]";
 export const HEADER_INK = "text-(--header-ink) dark:text-(--header-ink-dark)";
+export const HEADER_TINT = "bg-(--header-tint) dark:bg-(--header-tint-dark)";
 
 /** A pattern tile as a CSS background image, or none for Plain. */
 function tileImage(patternId: string, color: string, scale: number): { image: string; size: string } {
@@ -40,6 +41,9 @@ export function listHeaderVars({ color, pattern }: ListHeader, scale = 1): CSSPr
     "--header-image-dark": dark.image,
     // Both modes use the same tile, so one size does.
     "--header-size": light.size,
+    // The pattern's color on its own, for a fill on or beside the band.
+    "--header-tint": color.light.pattern,
+    "--header-tint-dark": color.dark.pattern,
     "--header-ink": color.light.ink,
     "--header-ink-dark": color.dark.ink,
   } as CSSProperties;

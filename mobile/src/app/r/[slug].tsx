@@ -23,7 +23,7 @@ import { useMemo, useState } from "react";
 import { Platform, Pressable, RefreshControl, Share, View } from "react-native";
 
 import { eventTypeLabel, formatShortEventDate } from "@shared/events";
-import { guestItemStatus, reservationsHiddenText, formatReservedUntil, type MyItemGift } from "@shared/gifts";
+import { guestItemStatus, reservationsHiddenText, formatReservedUntil, type MyItemGift, takenByOthers, takenLast } from "@shared/gifts";
 import { groupGiftPath } from "@shared/group-gifts";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 import { classifyStoreLink, registryStoreFor } from "@shared/retailers";
@@ -57,6 +57,9 @@ type OtherSheet = { kind: "fund"; fundId: string; again?: boolean } | { kind: "c
 const PART_LABEL = { host: "You're hosting", yes: "You're going", maybe: "You said maybe", pending: "You haven't replied" } as const;
 
 /** The store names for an item: where it's from, and whether it's on the owners' own registry there. */
+// iPhone opens a sheet only once the one before it has slid away.
+const AFTER_CLOSE_MS = Platform.OS === "ios" ? 600 : 0;
+
 function shopFor(item: PublicListItem, page: PublicListPageData): ItemShop {
   if (!item.external_url) return {};
   let host = item.external_url;
@@ -136,7 +139,6 @@ export default function PublicListScreen() {
   const actions: GuestItemActions = {
     openGift: (item, step) => setSheet({ itemId: item.id, step }),
     cover: (item) => setOther({ kind: "cover", itemId: item.id }),
-    startGroupGift: (item) => setOther({ kind: "groupGift", itemId: item.id }),
     openGroupGift: (token) => openSite(groupGiftPath(token)),
     // A private list's link opens only for its managers, so its items get no
     // links. An older website doesn't say, and gets none either.
@@ -159,7 +161,6 @@ export default function PublicListScreen() {
       coveredQty={data.coverCounts[item.id] ?? 0}
       claimedBy={data.fellowGuests?.claims[item.id]}
       groupGift={data.groupGifts?.mine[item.id]}
-      groupGiftsOn={Boolean(data.groupGifts)}
       selfPurchasedLabel={data.selfPurchasedLabel}
       shop={shopFor(item, data)}
       actions={actions}
@@ -177,10 +178,26 @@ export default function PublicListScreen() {
   // Reservations this guest hasn't confirmed yet, for the banner.
   const openReservations = data.items.filter((i) => !i.is_parent_purchased && data.myItemGifts[i.id]?.status === "reserved");
 
+  const statusFor = (item: PublicListItem) =>
+    guestItemStatus(item, {
+      gift: data.myItemGifts[item.id],
+      cookieValue: data.myGifts.items?.[item.id],
+      reservedQty: data.reservedCounts[item.id] ?? 0,
+      coveredQty: data.coverCounts[item.id] ?? 0,
+      groupGift: data.groupGifts?.mine[item.id],
+      groupGiftsOn: Boolean(data.groupGifts),
+    });
+  const canStartGroupGift = (item: PublicListItem) => statusFor(item).canStartGroupGift;
+  const startGroupGift = (item: PublicListItem) => {
+    setSheet(null);
+    setTimeout(() => setOther({ kind: "groupGift", itemId: item.id }), AFTER_CLOSE_MS);
+  };
+
   const query = search.trim().toLowerCase();
   const shown = query ? data.items.filter((i) => `${i.title} ${i.notes ?? ""}`.toLowerCase().includes(query)) : data.items;
   const byCategory = new Map<string | null, PublicListItem[]>();
-  for (const item of shown) {
+  // What's taken goes last in each section, as on the website.
+  for (const item of takenLast(shown, (i) => takenByOthers(statusFor(i)))) {
     const list = byCategory.get(item.category_id) ?? [];
     list.push(item);
     byCategory.set(item.category_id, list);
@@ -358,6 +375,7 @@ export default function PublicListScreen() {
           step={sheet.step}
           link={link}
           onClose={() => setSheet(null)}
+          onGroupGift={canStartGroupGift(sheetItem) ? () => startGroupGift(sheetItem) : undefined}
         />
       ) : null}
       {otherSheet(other, data, link, () => setOther(null))}

@@ -1,23 +1,43 @@
+import { cache } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Logo } from "@/components/logo";
+import { DeadLink, EVENT_COVER_COLUMNS, EventCover, InviteCard } from "@/components/invite-card";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { formatEventDate, type EventType } from "@/lib/events";
+import { formatEventDate, type EventDetails, type EventType } from "@/lib/events";
+import { getInviter } from "@/lib/inviters-server";
 import { occasionFor } from "@/lib/occasions";
+import { eventCardUrl } from "@/lib/share-links-server";
 import { getSessionUser } from "@/lib/viewer";
 import { MakeListButton } from "./make-list-button";
 
-export const metadata: Metadata = { title: "Make your list", robots: { index: false, follow: false } };
+const getListRequest = cache(async (token: string) => {
+  const { data: request } = await supabaseAdmin
+    .from("event_list_requests")
+    .select("event_id, requested_by, name, registry_id, fulfilled_at")
+    .eq("token", token)
+    .maybeSingle();
+  if (!request) return null;
+  const { data: event } = await supabaseAdmin
+    .from("events")
+    .select(`${EVENT_COVER_COLUMNS}, slug`)
+    .eq("id", request.event_id)
+    .maybeSingle();
+  return event ? { request, event: event as unknown as EventDetails } : null;
+});
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-md">{children}</Card>
-    </div>
-  );
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const base: Metadata = { title: "Make your list", robots: { index: false, follow: false } };
+  const found = await getListRequest(token);
+  if (!found) return base;
+  return {
+    ...base,
+    openGraph: {
+      title: `Make your list for ${found.event.title}`,
+      images: [{ url: found.event.image_url || eventCardUrl(found.event) }],
+    },
+  };
 }
 
 /**
@@ -26,83 +46,61 @@ function Shell({ children }: { children: React.ReactNode }) {
  */
 export default async function ListRequestPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const { data: request } = await supabaseAdmin
-    .from("event_list_requests")
-    .select("event_id, requested_by, name, registry_id, fulfilled_at")
-    .eq("token", token)
-    .maybeSingle();
-  const { data: event } = request
-    ? await supabaseAdmin.from("events").select("title, event_date, event_type, slug").eq("id", request.event_id).maybeSingle()
-    : { data: null };
+  const [found, user] = await Promise.all([getListRequest(token), getSessionUser()]);
+  const signedIn = Boolean(user && !user.is_anonymous);
 
-  if (!request || !event) {
+  if (!found) {
     return (
-      <Shell>
-        <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-          <AlertCircle aria-hidden="true" className="mb-2 size-12 text-error-primary" />
-          <h1 className="text-xl font-semibold">This link doesn&apos;t work anymore</h1>
-          <p className="text-tertiary">The event may have been deleted. Ask the host to send it again.</p>
-          <Button asChild className="mt-4">
-            <Link href="/dashboard">Go to your dashboard</Link>
-          </Button>
-        </CardContent>
-      </Shell>
+      <DeadLink title="This link doesn't work anymore">
+        The event may have been deleted. Ask the host to send it again.
+      </DeadLink>
     );
   }
 
-  const [{ data: host }, user] = await Promise.all([
-    request.requested_by
-      ? supabaseAdmin.from("profiles").select("full_name").eq("id", request.requested_by).maybeSingle()
-      : Promise.resolve({ data: null }),
-    getSessionUser(),
-  ]);
-  const hostName = (host?.full_name as string | null)?.trim() || "Your host";
+  const { request, event } = found;
+  const host = await getInviter(request.requested_by);
+  const hostName = host?.name || "Your host";
   const noun = occasionFor(event.event_type as EventType).list.noun;
-  const signedIn = Boolean(user && !user.is_anonymous);
-  const back = `/list-request/${token}`;
+  const back = encodeURIComponent(`/list-request/${token}`);
 
   return (
-    <Shell>
-      <CardHeader className="text-center">
-        <Link href={signedIn ? "/dashboard" : "/"} className="mx-auto mb-4 flex items-center gap-2 font-semibold">
-          <Logo size="lg" />
-        </Link>
-        <CardTitle className="text-2xl">Make your {noun}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-center">
-        <p className="text-secondary">
-          <strong>{hostName}</strong> is planning <strong>{event.title}</strong>
-          {event.event_date ? ` on ${formatEventDate(event.event_date)}` : ""} and asked you to make a {noun}.
-        </p>
-        {request.fulfilled_at ? (
-          <>
-            <p className="text-sm text-tertiary">A list was already made from this link, and it&apos;s on the invitation.</p>
-            <Button asChild>
-              <Link href={`/e/${event.slug}`}>See the invitation</Link>
-            </Button>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-tertiary">
-              It goes on the invitation when you make it. {hostName} can&apos;t change it.
-            </p>
-            {signedIn ? (
-              <MakeListButton token={token} label={`Make my ${noun}`} />
-            ) : (
-              <>
-                <div className="flex justify-center gap-3">
-                  <Button asChild>
-                    <Link href={`/signup?redirect=${encodeURIComponent(back)}`}>Create account</Link>
-                  </Button>
-                  <Button variant="outline" asChild>
-                    <Link href={`/login?redirect=${encodeURIComponent(back)}`}>Sign in</Link>
-                  </Button>
-                </div>
-              </>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Shell>
+    <InviteCard
+      cover={<EventCover event={event} />}
+      inviter={{ name: hostName, photoUrl: host?.photoUrl }}
+      inviterHeader={host?.header}
+      title={`Make your ${noun}`}
+      logoHref={signedIn ? "/dashboard" : "/"}
+    >
+      <p className="text-secondary">
+        <strong>{hostName}</strong> is planning <strong>{event.title}</strong>
+        {event.event_date ? ` on ${formatEventDate(event.event_date)}` : ""} and asked you to make a {noun}.
+      </p>
+      {request.fulfilled_at ? (
+        <>
+          <p className="text-sm text-tertiary">A list was already made from this link, and it&apos;s on the invitation.</p>
+          <Button asChild>
+            <Link href={`/e/${event.slug}`}>See the invitation</Link>
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-tertiary">
+            It goes on the invitation when you make it. {hostName} can&apos;t change it.
+          </p>
+          {signedIn ? (
+            <MakeListButton token={token} label={`Make my ${noun}`} />
+          ) : (
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button asChild>
+                <Link href={`/signup?redirect=${back}`}>Create account</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link href={`/login?redirect=${back}`}>Sign in</Link>
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </InviteCard>
   );
 }

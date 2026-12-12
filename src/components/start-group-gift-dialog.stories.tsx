@@ -1,5 +1,5 @@
+import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
-import { screen } from "storybook/test";
 import { StartGroupGiftDialog } from "./start-group-gift-dialog";
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -21,11 +21,13 @@ const meta: Meta<typeof StartGroupGiftDialog> = {
     signedIn: true,
     returnTo: "/r/remi-and-max",
     action,
+    open: true,
+    onOpenChange: () => {},
   },
-  // The dialog starts closed. Open it so the snapshot shows what's inside.
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /group gift/i }));
-    await screen.findByRole("dialog");
+  // It has no button of its own: the gift dialog opens it.
+  render: function Render(args) {
+    const [open, setOpen] = useState(args.open);
+    return <StartGroupGiftDialog {...args} open={open} onOpenChange={setOpen} />;
   },
 };
 export default meta;

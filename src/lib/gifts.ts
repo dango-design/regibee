@@ -566,6 +566,20 @@ export function guestItemStatus(
   };
 }
 
+/**
+ * Whether an item goes after the ones a guest can still give, at the end of
+ * its category: nothing is left to do on it, and it isn't the guest's own
+ * gift, which stays where they found it.
+ */
+export function takenByOthers(status: Pick<GuestItemStatus, "looksDone" | "itemPurchased">): boolean {
+  return status.looksDone && !status.itemPurchased;
+}
+
+/** The items with the taken ones last, each half in the order it came in. */
+export function takenLast<T>(items: T[], taken: (item: T) => boolean): T[] {
+  return [...items.filter((item) => !taken(item)), ...items.filter(taken)];
+}
+
 // ── A gift in its owner's gift activity ─────────────────────────────────
 //
 // The website's Gift Activity tab and dashboard cards, and the app's Gifts tab

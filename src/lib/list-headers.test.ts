@@ -6,9 +6,11 @@ import {
   headerChoice,
   headerOccasion,
   listHeader,
+  mergeHeaderChoice,
   parseHeaderChoice,
   patternTile,
   patternsFor,
+  profileHeader,
 } from "./list-headers.ts";
 
 test("a list with nothing saved gets the light teal with dots", () => {
@@ -75,4 +77,37 @@ test("colors and patterns have unique ids and every color has hex tones", () => 
       for (const value of Object.values(tones)) assert.match(value, /^#[0-9a-f]{6}$/);
     }
   }
+});
+
+test("the title's font and the photo's place are saved and read back", () => {
+  const choice = { color: "rose", pattern: "dots", font: "script", photo: "cover" };
+  assert.deepEqual(parseHeaderChoice(choice), choice);
+  const header = listHeader(headerChoice({ header: choice }));
+  assert.equal(header.font, "script");
+  assert.equal(header.photo, "cover");
+  // A list from before them, and values this version doesn't know.
+  assert.equal(listHeader(null).font, "modern");
+  assert.equal(listHeader(null).photo, "circle");
+  assert.deepEqual(parseHeaderChoice({ color: "rose", pattern: "dots", font: "wingdings", photo: "tiled" }), {
+    color: "rose",
+    pattern: "dots",
+  });
+});
+
+test("an older app build that sends no font or photo place keeps the saved ones", () => {
+  const saved = headerChoice({ header: { color: "rose", pattern: "dots", font: "script", photo: "cover" } });
+  assert.deepEqual(mergeHeaderChoice(saved, { color: "mint", pattern: "waves" }), {
+    color: "mint",
+    pattern: "waves",
+    font: "script",
+    photo: "cover",
+  });
+  assert.equal(mergeHeaderChoice(saved, { color: "mint", pattern: "waves", photo: "circle" }).photo, "circle");
+});
+
+test("a profile with nothing picked keeps one color, and different people get different ones", () => {
+  assert.equal(profileHeader(null, "k7m2p9qx4t").color.id, profileHeader(null, "k7m2p9qx4t").color.id);
+  const colors = new Set(["k7m2p9qx4t", "g4n8r2wd6h", "z5t7q3mc9k", "e2h6w9pa4r"].map((id) => profileHeader(null, id).color.id));
+  assert.ok(colors.size > 1);
+  assert.equal(profileHeader({ color: "iris", pattern: "stars" }, "k7m2p9qx4t").color.id, "iris");
 });

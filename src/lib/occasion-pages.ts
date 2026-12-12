@@ -26,6 +26,9 @@ export type OccasionPageIcon =
   | "shuffle"
   | "users";
 
+/** The pictures of a list or an invitation (src/components/product-shots.tsx). */
+export type ProductShot = "baby" | "birthday" | "christmas" | "shower" | "party";
+
 export interface OccasionPage {
   /** The page's address, such as "/baby-registry". */
   path: string;
@@ -42,6 +45,8 @@ export interface OccasionPage {
   cta: string;
   /** A demo page that shows this kind of thing, as a guest sees it. */
   demo: { href: string; label: string };
+  /** The picture beside the headline. */
+  shot: ProductShot;
   features: { icon: OccasionPageIcon; title: string; text: string }[];
   steps: [string, string, string];
 }
@@ -58,6 +63,7 @@ export const OCCASION_PAGES: OccasionPage[] = [
     intro: "Add anything from any shop to one list. Guests see what's left and reserve it, so nothing comes twice.",
     cta: "Start your baby registry",
     demo: { href: "/demo", label: "See an example registry" },
+    shot: "baby",
     features: [
       { icon: "link", title: "Any store", text: "Paste a link from any shop, and Regibee fills in the details." },
       { icon: "checklist", title: "Baby checklist", text: "A checklist of what most new parents need, with picks for car seats and strollers." },
@@ -83,6 +89,7 @@ export const OCCASION_PAGES: OccasionPage[] = [
     intro: "Keep one list for each occasion, or one for your kids. Family and friends see what you'd like and what's already taken.",
     cta: "Make your wishlist",
     demo: { href: "/demo/r/max-turns-30", label: "See an example wishlist" },
+    shot: "birthday",
     features: [
       { icon: "link", title: "Any store", text: "Add gifts from any shop, or write in something with no link." },
       { icon: "eye-off", title: "Keep it a surprise", text: "Hide what's been bought from yourself. Guests still see it." },
@@ -108,6 +115,7 @@ export const OCCASION_PAGES: OccasionPage[] = [
     intro: "Make an invitation for a party, a shower or a potluck. Guests answer from their own link, and you see who's coming.",
     cta: "Make an invitation",
     demo: { href: "/demo/e/max-turns-30-dinner", label: "See an example invitation" },
+    shot: "shower",
     features: [
       { icon: "palette", title: "Your design", text: "Pick a color, a pattern and a font for the invitation." },
       { icon: "mail", title: "Invite by email or text", text: "Email guests from Regibee, or text them their link from your own phone." },
@@ -133,6 +141,7 @@ export const OCCASION_PAGES: OccasionPage[] = [
     intro: "Invite everyone, draw names in one click, and let each person see only who they got.",
     cta: "Start a gift exchange",
     demo: { href: "/demo/e/friendsmas-secret-santa", label: "See an example exchange" },
+    shot: "party",
     features: [
       { icon: "shuffle", title: "Draw names", text: "Everyone gets one person. Nobody draws themselves." },
       { icon: "users", title: "Keep pairs apart", text: "Stop couples drawing each other, and avoid last year's matches." },

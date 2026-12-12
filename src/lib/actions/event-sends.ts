@@ -21,7 +21,8 @@ import {
   sendTimeProblem,
   type SendKind,
 } from "@/lib/event-sends";
-import { deliverSend, designCardUrl, getSend, loadSendContext, senderName } from "@/lib/event-sends-server";
+import { designCardUrl } from "@/lib/share-links-server";
+import { deliverSend, getSend, loadSendContext, senderName } from "@/lib/event-sends-server";
 import type { EventDetails } from "@/lib/events";
 
 // Sends (src/lib/event-sends.ts): a host emails an invitation, a save the

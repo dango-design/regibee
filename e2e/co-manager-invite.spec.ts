@@ -162,11 +162,11 @@ test("someone whose dashboard accepted an emailed invite is told they already he
   await page.goto(invitePath);
   await expect(page.getByRole("heading", { name: "You Already Help Manage This" })).toBeVisible();
   await expect(page.getByText(`You already help manage ${registry.title}`)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Registry" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Open the list" })).toHaveAttribute(
     "href",
     `/dashboard/registry/${registry.id}`,
   );
-  await expect(page.getByText("Invite Fully Used")).toHaveCount(0);
+  await expect(page.getByText("This invite was already used")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Accept Invitation" })).toHaveCount(0);
 
   // Anyone else who opens the used link is still told it's used.
@@ -174,7 +174,7 @@ test("someone whose dashboard accepted an emailed invite is told they already he
   try {
     const strangerPage = await stranger.newPage();
     await strangerPage.goto(invitePath);
-    await expect(strangerPage.getByRole("heading", { name: "Invite Fully Used" })).toBeVisible();
+    await expect(strangerPage.getByRole("heading", { name: "This invite was already used" })).toBeVisible();
     await expect(strangerPage.getByText("You Already Help Manage This")).toHaveCount(0);
   } finally {
     await stranger.close();

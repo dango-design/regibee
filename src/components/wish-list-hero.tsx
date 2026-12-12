@@ -3,10 +3,10 @@ import { LockOpen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { ClampedText } from "@/components/clamped-text";
 import { GiftProfileChips } from "@/components/gift-profile-card";
+import { hasCoverPhoto, heroWords, ListHeroBand, ListHeroTitle } from "@/components/list-hero-band";
 import { RegistryAvatar } from "@/components/registry-avatar";
 import { formatBirthday, sizeSummary, type GiftProfile } from "@/lib/gift-profile";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
-import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
 import { cx } from "@/lib/utils/cx";
 
 export interface WishListHeroProps {
@@ -26,7 +26,7 @@ export interface WishListHeroProps {
   giftProfileName?: string;
   /** Shows the birthday: only for the person and the followers they approved. */
   showBirthday?: boolean;
-  /** The band's color and pattern, as the owner chose. Defaults to the light teal with dots. */
+  /** The band as the owner chose: its color and pattern, the title's font, and the photo's place. */
   header?: ListHeader;
 }
 
@@ -69,6 +69,8 @@ export function WishListHero({
   showBirthday = false,
   header = listHeader(),
 }: WishListHeroProps) {
+  const cover = hasCoverPhoto(header, photoUrl);
+  const words = heroWords(cover);
   const progress = totalItems > 0 ? (fulfilledItems / totalItems) * 100 : 0;
 
   const summary = giftProfileSummary(giftProfile, showBirthday);
@@ -82,16 +84,20 @@ export function WishListHero({
 
   return (
     <>
-      <section className={cx(HEADER_BAND, "px-4 pt-8 pb-20 sm:pt-10 sm:pb-24")} style={listHeaderVars(header)}>
+      <ListHeroBand
+        header={header}
+        photoUrl={photoUrl}
+        className={cover ? "px-4 pt-24 pb-24 sm:pt-32 sm:pb-32" : "px-4 pt-8 pb-20 sm:pt-10 sm:pb-24"}
+      >
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 text-center">
-          {photoUrl && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
-          <p className={cx(HEADER_INK, "text-xs font-semibold tracking-[0.08em] uppercase")}>
+          {photoUrl && !cover && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
+          <p className={cx(words.label, "text-xs font-semibold tracking-[0.08em] uppercase")}>
             Wishlist · {totalItems} {totalItems === 1 ? "item" : "items"}
           </p>
-          <h1 className="break-words text-3xl font-bold tracking-tight text-primary sm:text-4xl lg:text-5xl">{title}</h1>
+          <ListHeroTitle header={header} cover={cover}>{title}</ListHeroTitle>
           {ownerChip && <div className="mt-1 max-w-full">{ownerChip}</div>}
         </div>
-      </section>
+      </ListHeroBand>
 
       <div className="container mx-auto px-4">
         {/* The 1px gaps show the card's background through as dividers, in

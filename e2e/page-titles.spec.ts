@@ -22,7 +22,7 @@ test("a list's pages name the list in the tab, only for its managers", async ({ 
   const strangerPage = await browser.newPage();
   await signIn(strangerPage, stranger);
   await strangerPage.goto(`/dashboard/registry/${registry.id}`);
-  await expect(strangerPage.getByText("This page could not be found.")).toBeVisible();
+  await expect(strangerPage.getByText("There's nothing here")).toBeVisible();
   await expect(strangerPage).toHaveTitle("Gift list | Regibee");
   await strangerPage.close();
 });
@@ -49,7 +49,7 @@ test("an event's pages name the event in the tab, only for its hosts", async ({ 
   const strangerPage = await browser.newPage();
   await signIn(strangerPage, stranger);
   await strangerPage.goto(`/dashboard/events/${event.id}`);
-  await expect(strangerPage.getByText("This page could not be found.")).toBeVisible();
+  await expect(strangerPage.getByText("There's nothing here")).toBeVisible();
   await expect(strangerPage).toHaveTitle("Event | Regibee");
   await strangerPage.close();
 });

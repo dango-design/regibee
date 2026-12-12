@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { notFound } from "next/navigation";
 import { FollowButton } from "@/components/follow-button";
 import { PublicProfile } from "@/components/public-profile";
-import { demoFollowState, demoOk, demoProfilePath, findDemoPerson } from "@/lib/demo-people";
+import { listHeader, profileHeader, type ListHeader } from "@/lib/list-headers";
+import { demoFollowState, demoOk, demoProfileAbout, demoProfilePath, findDemoPerson } from "@/lib/demo-people";
 import { demoProfileRegistries } from "@/lib/demo-registries";
 import { publicIdFromPath } from "@/lib/profile-link";
 import { sortListedRegistries } from "@/lib/registry-listing";
@@ -16,12 +18,15 @@ import { DemoOwnerShell } from "./demo-shell";
  */
 export function DemoProfile({ segment }: { segment: string }) {
   const today = useDemoToday();
+  // The band picked on the demo's own profile lasts until you leave the page.
+  const [header, setHeader] = useState<ListHeader | null>(null);
   const publicId = publicIdFromPath(segment);
   const person = publicId ? findDemoPerson(publicId) : null;
   if (!person) notFound();
 
   const state = demoFollowState(person.public_id);
   const isOwnProfile = state === "self";
+  const about = demoProfileAbout(person.public_id, today);
 
   return (
     <DemoOwnerShell>
@@ -30,6 +35,15 @@ export function DemoProfile({ segment }: { segment: string }) {
         registries={sortListedRegistries(demoProfileRegistries(today, person, isOwnProfile || state === "approved"), today)}
         today={today}
         isOwnProfile={isOwnProfile}
+        canSeeMore={!isOwnProfile && state !== "approved"}
+        publicNote={about.publicNote}
+        giftProfile={about.giftProfile}
+        showBirthday
+        header={header ?? profileHeader(about.header, person.public_id)}
+        saveHeaderAction={async (choice) => {
+          setHeader(listHeader(choice));
+          return { error: null };
+        }}
         basePath="/demo"
         followAction={
           isOwnProfile ? null : (

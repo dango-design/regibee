@@ -1,0 +1,171 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { titleFontStyle } from "@/app/invitation-fonts";
+import { ListHeroBand, hasCoverPhoto, heroWords } from "@/components/list-hero-band";
+import { Logo } from "@/components/logo";
+import { PandaMark } from "@/components/panda-mark";
+import { ProfileAvatar } from "@/components/profile-avatar";
+import { Button } from "@/components/ui/button";
+import { eventPatternStyle } from "@/lib/event-band-style";
+import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
+import { bandIcon, eventDesign, eventPattern } from "@/lib/event-design";
+import { eventIconComponent } from "@/lib/event-icons";
+import { eventTheme, formatEventDate, type EventDetails } from "@/lib/events";
+import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
+import { HEADER_BAND, HEADER_INK, HEADER_TINT, listHeaderVars } from "@/lib/list-header-style";
+import { listHeader, type ListHeader } from "@/lib/list-headers";
+import type { ListLook } from "@/lib/list-look";
+import { cx } from "@/lib/utils/cx";
+
+// The page behind an invite link: helping manage a list, co-hosting an event,
+// making a list for an event, or letting someone follow you. For many people
+// it's the first page of Regibee they see, so it shows the list or event in
+// its own look, and the face of whoever asked.
+
+export interface Inviter {
+  name: string;
+  photoUrl?: string | null;
+}
+
+const COVER = "relative flex h-44 flex-col items-center justify-center gap-3 overflow-hidden px-6 pb-6 text-center";
+const COVER_TITLE = "line-clamp-2 max-w-full font-display text-2xl leading-tight font-bold break-words";
+
+/** What an event's cover needs, for the pages that read it from the database. */
+export const EVENT_COVER_COLUMNS =
+  "id, title, hosted_by, event_date, event_type, image_url, theme_color, header_pattern, title_font, design";
+export type EventCoverData = Pick<
+  EventDetails,
+  "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "title_font" | "design"
+>;
+
+/** The event's picture, or its invitation's band with its name in its font. */
+export function EventCover({ event }: { event: EventCoverData }) {
+  const theme = eventTheme(event.event_type);
+  const hostColor = normalizeThemeColor(event.theme_color);
+  const colors = hostColor ? themeColors(hostColor) : null;
+  const pattern = eventPatternStyle(eventPattern(event.header_pattern).id);
+  const iconId = bandIcon(eventDesign(event.design), event.event_type);
+  const Icon = iconId ? eventIconComponent(iconId) : null;
+  if (event.image_url) {
+    return (
+      <div className="h-44 bg-secondary">
+        {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage */}
+        <img src={event.image_url} alt="" className="size-full object-cover" />
+      </div>
+    );
+  }
+  return (
+    <div className={cx(COVER, colors ? HOST_FILL : theme.bg)} style={colors ? hostColorVars(colors) : undefined}>
+      {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
+      {Icon && (
+        <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary">
+          <Icon aria-hidden="true" className={cx("size-5", colors ? HOST_INK : theme.icon)} />
+        </span>
+      )}
+      <p className={cx("relative text-primary", COVER_TITLE)} style={titleFontStyle(event.title_font)}>
+        {event.title}
+      </p>
+      {event.event_date && <p className="relative -mt-2 text-sm text-secondary">{formatEventDate(event.event_date)}</p>}
+    </div>
+  );
+}
+
+/** The top of the list's page, smaller. */
+export function ListCover({ title, look }: { title: string; look: ListLook }) {
+  const header = listHeader(look.header);
+  const cover = hasCoverPhoto(header, look.photoUrl);
+  const words = heroWords(cover);
+  const Icon = eventIconComponent(look.icon);
+  return (
+    <ListHeroBand header={header} photoUrl={look.photoUrl} className={COVER}>
+      {look.photoUrl && !cover ? (
+        // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
+        <img src={look.photoUrl} alt="" className="size-14 rounded-full object-cover ring-4 ring-bg-primary" />
+      ) : (
+        !cover && (
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary">
+            <Icon aria-hidden="true" className={cx("size-5", HEADER_INK)} />
+          </span>
+        )
+      )}
+      <p className={cx(COVER_TITLE, words.title)} style={titleFontStyle(header.font)}>
+        {title}
+      </p>
+    </ListHeroBand>
+  );
+}
+
+/** The band from the top of someone's profile. */
+export function PersonCover({ header }: { header: ListHeader }) {
+  return <div className={cx(HEADER_BAND, "h-28")} style={listHeaderVars(header)} />;
+}
+
+export function InviteCard({
+  cover,
+  inviter,
+  inviterHeader = listHeader(),
+  title,
+  children,
+  logoHref = "/",
+}: {
+  cover: ReactNode;
+  /** Whoever asked. Their photo, or initials, sits over the cover's edge. */
+  inviter?: Inviter | null;
+  /** The color behind the inviter's initials: their profile's. */
+  inviterHeader?: ListHeader;
+  title: ReactNode;
+  children?: ReactNode;
+  logoHref?: string;
+}) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-secondary px-4 py-10">
+      <Link href={logoHref} className="flex items-center gap-2 font-semibold">
+        <Logo size="lg" />
+      </Link>
+      <main
+        id="main-content"
+        className="w-full max-w-md overflow-hidden rounded-3xl border border-secondary bg-primary shadow-[0_8px_24px_rgba(35,27,24,0.06)]"
+      >
+        {cover}
+        <div className="flex flex-col items-center gap-4 px-6 pb-8 text-center">
+          {inviter && (
+            <span className="relative -mt-10" style={listHeaderVars(inviterHeader)}>
+              <ProfileAvatar
+                name={inviter.name}
+                photoUrl={inviter.photoUrl}
+                className="size-20 ring-4 ring-bg-primary"
+                fallbackClassName={cx("font-display text-2xl font-bold", HEADER_TINT, HEADER_INK)}
+              />
+            </span>
+          )}
+          <h1 className={cx("font-display text-2xl font-bold break-words text-primary", !inviter && "pt-6")}>{title}</h1>
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/** For a link that doesn't lead anywhere any more, and the site's not-found pages. */
+export function DeadLink({
+  title,
+  children,
+  action = { href: "/", label: "Go to Regibee" },
+}: {
+  title: string;
+  children: ReactNode;
+  action?: { href: string; label: string };
+}) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-primary px-4 py-10 text-center">
+      <PandaMark className="h-24 w-auto" />
+      <main id="main-content" className="flex max-w-md flex-col items-center gap-3">
+        <h1 className="font-display text-display-xs font-semibold text-primary">{title}</h1>
+        <p className="text-tertiary">{children}</p>
+        <Button asChild className="mt-3">
+          <Link href={action.href}>{action.label}</Link>
+        </Button>
+      </main>
+    </div>
+  );
+}

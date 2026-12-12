@@ -83,7 +83,7 @@ test("adding, changing and removing a profile photo", async ({ page }) => {
   await expect(photo).toHaveAttribute("src", new RegExp(`/storage/v1/object/public/${BUCKET}/${publicId}/[0-9a-f-]+\\.jpg$`));
   const firstUrl = (await photo.getAttribute("src"))!;
   const facts = await imageFacts(page, firstUrl);
-  expect(facts).toMatchObject({ width: 320, height: 320, type: "image/jpeg" });
+  expect(facts).toMatchObject({ width: 384, height: 384, type: "image/jpeg" });
   expect(facts.bytes).toBeLessThan(80 * 1024);
   const { data: saved } = await db.from("profiles").select("avatar_url").eq("id", account.id).single();
   expect(saved?.avatar_url).toBe(firstUrl);

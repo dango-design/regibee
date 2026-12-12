@@ -11,10 +11,11 @@ import { Alert, RefreshControl, View, type StyleProp, type ViewStyle } from "rea
 import { looksLikeEmail } from "@shared/email-address";
 import { birthdayCountdown, formatBirthdayDate, sortBirthdays } from "@shared/gift-profile";
 import { profilePath, displayName } from "@shared/profile-link";
-import { isPastEvent, sortListedRegistries, type ListedRegistry } from "@shared/registry-listing";
+import { isPastEvent, LISTED_FOR_LABELS, listedLook, sortListedRegistries, type ListedRegistry } from "@shared/registry-listing";
 import { occasionLabel } from "@shared/registry-copy";
 
 import { KeyboardScrollView } from "@/components/keyboard";
+import { ListSwatch } from "@/components/list-swatch";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -105,7 +106,6 @@ export default function FollowingScreen() {
                     owner={displayName(registry.owner)}
                     today={data.today}
                     extra={registry.groupNames.join(", ")}
-                    privateLabel="Your group only"
                   />
                 ))}
               </Grid>
@@ -175,15 +175,12 @@ function RegistryCard({
   owner,
   today,
   extra,
-  privateLabel = "Followers only",
   style,
 }: {
   registry: ListedRegistry;
   owner: string;
   today: string;
   extra?: string;
-  /** The badge on a list that isn't public: who can see it. */
-  privateLabel?: string;
   /** Lets a grid make the cards in a row the same height. */
   style?: StyleProp<ViewStyle>;
 }) {
@@ -192,6 +189,7 @@ function RegistryCard({
   return (
     <Card onPress={() => open(`/r/${registry.slug}`)} accessibilityRole="button" style={[{ opacity: past ? 0.7 : 1 }, style]}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
+        <ListSwatch look={listedLook(registry)} size={48} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="headline">{registry.title}</Text>
           <Text variant="footnote" tone="secondary">
@@ -211,7 +209,7 @@ function RegistryCard({
                 icon="calendar"
               />
             ) : null}
-            {!registry.is_public ? <Pill label={privateLabel} tone="neutral" icon="lock" /> : null}
+            {registry.listed_for ? <Pill label={LISTED_FOR_LABELS[registry.listed_for]} tone="neutral" /> : null}
             {past ? <Pill label="Past" tone="neutral" /> : null}
           </View>
         </View>

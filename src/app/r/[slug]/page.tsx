@@ -27,6 +27,7 @@ import { ListEventsNotice } from "@/components/list-events-notice";
 import { MY_GIFTS_COOKIE } from "@/lib/my-gifts-cookie";
 import { getPublicRegistry, listHiddenFromViewer, loadPublicList, sharedItemPreview } from "@/lib/public-list-page";
 import { sharedItemParam } from "@/lib/item-share";
+import { listCardUrl } from "@/lib/share-links-server";
 import type { GuestGifts } from "@/lib/public-list-page-types";
 
 // Someone else's list, as its guests see it. What it shows comes from
@@ -45,16 +46,21 @@ export async function generateMetadata({
 
   if (!registry || (await listHiddenFromViewer(registry))) return { title: "Registry Not Found" };
 
+  const description = registry.description || `View and shop ${registry.title}`;
+  // A private list keeps Regibee's own picture: its picture opens for nobody
+  // who isn't signed in as a manager, and link previews never are.
+  const listImage = registry.is_private ? "/opengraph-image" : listCardUrl(registry);
   const base: Metadata = {
     title: registry.title,
-    description: registry.description || `View and shop ${registry.title}`,
+    description,
+    openGraph: { title: registry.title, description, images: [{ url: listImage }] },
     ...(!registry.is_public && { robots: { index: false, follow: false } }),
   };
 
   // An item's link (src/lib/item-share.ts), texted or posted to a friend,
-  // shows the item's name and photo. The list's own link keeps Regibee's
-  // share image. A private list never gets here, since only its managers
-  // can open it.
+  // shows the item's name and photo. The list's own link shows its band and
+  // name (listCardUrl). A private list never gets here, since only its
+  // managers can open it.
   const itemId = sharedItemParam((await searchParams).item);
   const item = itemId && !registry.is_private ? await sharedItemPreview(registry.id, itemId) : null;
   if (!item) return base;
@@ -62,12 +68,10 @@ export async function generateMetadata({
     ...base,
     title: `${item.title} | ${registry.title}`,
     description: `From ${registry.title}`,
-    // This openGraph replaces the site-wide one, so it names Regibee's share
-    // image when the item has no photo (src/app/opengraph-image.tsx).
     openGraph: {
       title: item.title,
       description: `From ${registry.title}`,
-      images: [{ url: item.image_url || "/opengraph-image" }],
+      images: [{ url: item.image_url || listImage }],
     },
   };
 }

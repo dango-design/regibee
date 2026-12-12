@@ -1,90 +1,90 @@
+import { cache } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Logo } from "@/components/logo";
+import { DeadLink, EVENT_COVER_COLUMNS, EventCover, InviteCard } from "@/components/invite-card";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { formatEventDate } from "@/lib/events";
+import { formatEventDate, type EventDetails } from "@/lib/events";
+import { getInviter } from "@/lib/inviters-server";
+import { eventCardUrl } from "@/lib/share-links-server";
 import { getSessionUser } from "@/lib/viewer";
 import { readCoHostRole } from "@/lib/event-host-roles";
 import { AcceptHostInviteButton } from "./accept-host-invite-button";
 
-export const metadata: Metadata = { title: "Co-host an event", robots: { index: false, follow: false } };
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-md">{children}</Card>
-    </div>
-  );
-}
-
-/** Where someone lands from a co-host invitation, by email or a shared link. */
-export default async function HostInvitePage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+/** The invitation and its event, while it can still be accepted. */
+const getHostInvite = cache(async (token: string) => {
   const { data: invite } = await supabaseAdmin
     .from("event_host_invites")
     .select("event_id, invited_by, expires_at, role")
     .eq("token", token)
     .maybeSingle();
+  if (!invite || Date.parse(invite.expires_at) < Date.now()) return null;
+  const { data: event } = await supabaseAdmin
+    .from("events")
+    .select(EVENT_COVER_COLUMNS)
+    .eq("id", invite.event_id)
+    .maybeSingle();
+  return event ? { invite, event: event as unknown as EventDetails } : null;
+});
 
-  if (!invite || Date.parse(invite.expires_at) < Date.now()) {
-    return (
-      <Shell>
-        <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-          <AlertCircle aria-hidden="true" className="mb-2 size-12 text-error-primary" />
-          <h1 className="text-xl font-semibold">This invitation has expired</h1>
-          <p className="text-tertiary">Ask the host for a new one.</p>
-          <Button asChild className="mt-4">
-            <Link href="/dashboard">Go to your dashboard</Link>
-          </Button>
-        </CardContent>
-      </Shell>
-    );
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const base: Metadata = { title: "Co-host an event", robots: { index: false, follow: false } };
+  const found = await getHostInvite(token);
+  if (!found) return base;
+  const title = `Co-host ${found.event.title}`;
+  return {
+    ...base,
+    title,
+    openGraph: { title, images: [{ url: found.event.image_url || eventCardUrl(found.event) }] },
+  };
+}
+
+/** Where someone lands from a co-host invitation, by email or a shared link. */
+export default async function HostInvitePage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const [found, user] = await Promise.all([getHostInvite(token), getSessionUser()]);
+  const signedIn = Boolean(user && !user.is_anonymous);
+
+  if (!found) {
+    return <DeadLink title="This invitation has expired">Ask the host for a new one.</DeadLink>;
   }
 
-  const [{ data: event }, { data: inviter }, user] = await Promise.all([
-    supabaseAdmin.from("events").select("title, event_date").eq("id", invite.event_id).maybeSingle(),
-    supabaseAdmin.from("profiles").select("full_name").eq("id", invite.invited_by).maybeSingle(),
-    getSessionUser(),
-  ]);
-  const eventTitle = event?.title ?? "an event";
-  const inviterName = (inviter?.full_name as string | null)?.trim() || "Someone";
-  const back = `/host-invite/${token}`;
+  const { invite, event } = found;
+  const inviter = await getInviter(invite.invited_by);
+  const inviterName = inviter?.name || "Someone";
+  const back = encodeURIComponent(`/host-invite/${token}`);
 
   return (
-    <Shell>
-      <CardHeader className="text-center">
-        <Link href={user && !user.is_anonymous ? "/dashboard" : "/"} className="mx-auto mb-4 flex items-center gap-2 font-semibold">
-          <Logo size="lg" />
-        </Link>
-        <CardTitle className="text-2xl">Co-host {eventTitle}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-center">
-        <p className="text-secondary">
-          <strong>{inviterName}</strong> asked you to co-host <strong>{eventTitle}</strong>
-          {event?.event_date ? ` on ${formatEventDate(event.event_date)}` : ""}.
-        </p>
-        {readCoHostRole(invite.role) === "view" && (
-          <p className="text-sm text-tertiary">You&apos;ll see the guest list and RSVPs, but won&apos;t be able to change the event.</p>
-        )}
-        {user && !user.is_anonymous ? (
-          <AcceptHostInviteButton token={token} />
-        ) : (
-          <>
-            <p className="text-sm text-tertiary">Sign in or make a free account to accept.</p>
-            <div className="flex justify-center gap-3">
-              <Button asChild>
-                <Link href={`/login?redirect=${encodeURIComponent(back)}`}>Sign in</Link>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link href={`/signup?redirect=${encodeURIComponent(back)}`}>Create account</Link>
-              </Button>
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Shell>
+    <InviteCard
+      cover={<EventCover event={event} />}
+      inviter={{ name: inviterName, photoUrl: inviter?.photoUrl }}
+      inviterHeader={inviter?.header}
+      title={`Co-host ${event.title}`}
+      logoHref={signedIn ? "/dashboard" : "/"}
+    >
+      <p className="text-secondary">
+        <strong>{inviterName}</strong> asked you to co-host <strong>{event.title}</strong>
+        {event.event_date ? ` on ${formatEventDate(event.event_date)}` : ""}.
+      </p>
+      {readCoHostRole(invite.role) === "view" && (
+        <p className="text-sm text-tertiary">You&apos;ll see the guest list and RSVPs, but won&apos;t be able to change the event.</p>
+      )}
+      {signedIn ? (
+        <AcceptHostInviteButton token={token} />
+      ) : (
+        <>
+          <p className="text-sm text-tertiary">Sign in or make a free account to accept.</p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button asChild>
+              <Link href={`/login?redirect=${back}`}>Sign in</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href={`/signup?redirect=${back}`}>Create account</Link>
+            </Button>
+          </div>
+        </>
+      )}
+    </InviteCard>
   );
 }

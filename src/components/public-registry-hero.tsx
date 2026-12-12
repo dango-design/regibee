@@ -2,8 +2,8 @@ import Link from "next/link";
 import { Calendar, LockOpen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { RegistryAvatar } from "@/components/registry-avatar";
-import type { ListHeader } from "@/lib/list-headers";
-import { HEADER_BAND, listHeaderVars } from "@/lib/list-header-style";
+import { hasCoverPhoto, heroWords, ListHeroBand, ListHeroTitle } from "@/components/list-hero-band";
+import { listHeader, type ListHeader } from "@/lib/list-headers";
 import { cx } from "@/lib/utils/cx";
 
 export interface PublicRegistryHeroProps {
@@ -47,18 +47,20 @@ export function PublicRegistryHero({
   header,
 }: PublicRegistryHeroProps) {
   const progress = totalItems > 0 ? (fulfilledItems / totalItems) * 100 : 0;
+  const cover = hasCoverPhoto(header, photoUrl);
+  const words = heroWords(cover);
 
   return (
     // Baby registries reserve 400px for the decorative illustrations;
     // personal registries size to content with a looser minimum, and tighten
     // further when there's no welcome message.
-    <section
+    <Band
+      header={header}
+      photoUrl={photoUrl}
       className={cx(
-        "relative flex items-center justify-center overflow-hidden py-12",
-        header ? HEADER_BAND : "bg-primary",
+        "flex items-center justify-center overflow-hidden py-12",
         isBabyRegistry ? "min-h-[400px]" : description ? "min-h-[260px]" : "min-h-[200px]",
       )}
-      style={header ? listHeaderVars(header) : undefined}
     >
       {/* Decorative illustrations — baby-specific; personal registries keep
           a clean hero. Pinned to a 1440px canvas centred on the page, so on a
@@ -85,10 +87,10 @@ export function PublicRegistryHero({
       )}
       {/* Center content */}
       <div className="relative z-10 flex max-w-[575px] flex-col items-center gap-4 px-4 text-center">
-        <RegistryAvatar photoUrl={photoUrl} names={names} />
-        <h1 className="text-4xl font-bold leading-[44px] tracking-tight text-primary">{title}</h1>
+        {!cover && <RegistryAvatar photoUrl={photoUrl} names={names} />}
+        <ListHeroTitle header={header ?? listHeader()} cover={cover}>{title}</ListHeroTitle>
         {eventDate && (
-          <p className="flex items-center gap-2 text-secondary">
+          <p className={cx("flex items-center gap-2", words.secondary)}>
             <Calendar className="h-4 w-4" />
             {new Date(eventDate + "T00:00:00").toLocaleDateString("en-US", {
               month: "long",
@@ -97,9 +99,9 @@ export function PublicRegistryHero({
             })}
           </p>
         )}
-        {description && <p className="text-secondary whitespace-pre-line">{description}</p>}
+        {description && <p className={cx("whitespace-pre-line", words.secondary)}>{description}</p>}
         <div className="w-full max-w-[566px]">
-          <div className="flex justify-between text-sm text-secondary mb-1">
+          <div className={cx("mb-1 flex justify-between text-sm", words.secondary)}>
             <span>
               {fulfilledItems} of {totalItems} items gifted
             </span>
@@ -107,15 +109,15 @@ export function PublicRegistryHero({
           </div>
           <Progress value={progress} aria-label="Items gifted" />
         </div>
-        <p className="inline-flex items-center gap-1.5 text-xs text-tertiary">
+        <p className={cx("inline-flex items-center gap-1.5 text-xs", words.secondary)}>
           <LockOpen className="h-3.5 w-3.5" />
           No sign-up needed to give a gift.
         </p>
         {owner && (
           <div className="flex flex-col items-center gap-2 border-t border-secondary pt-4">
-            <p className="text-sm text-secondary">
+            <p className={cx("text-sm", words.secondary)}>
               Shared by{" "}
-              <Link href={owner.path} className="font-medium text-primary underline-offset-2 hover:underline">
+              <Link href={owner.path} className={cx("font-medium underline-offset-2 hover:underline", words.title)}>
                 {owner.name}
               </Link>
             </p>
@@ -123,6 +125,26 @@ export function PublicRegistryHero({
           </div>
         )}
       </div>
-    </section>
+    </Band>
+  );
+}
+
+/** The owner's band, or a plain white one with the illustrations while they haven't picked one. */
+function Band({
+  header,
+  photoUrl,
+  className,
+  children,
+}: {
+  header?: ListHeader | null;
+  photoUrl?: string | null;
+  className: string;
+  children: React.ReactNode;
+}) {
+  if (!header) return <section className={cx("relative bg-primary", className)}>{children}</section>;
+  return (
+    <ListHeroBand header={header} photoUrl={photoUrl} className={className}>
+      {children}
+    </ListHeroBand>
   );
 }
