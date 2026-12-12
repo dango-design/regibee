@@ -23,6 +23,7 @@ const WEB_VIEW_PATHS = [
   "/host-invite/",
   "/follow-invite/",
   "/list-request/",
+  "/address-request/",
   "/privacy",
 ];
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { AccountSettings } from "@/components/account-settings";
+import { DEMO_REGISTRY } from "@/lib/demo-data";
 import { DEMO_FOLLOWS, DEMO_GIFT_PROFILE, DEMO_ME, demoOk } from "@/lib/demo-people";
 import { DEMO_ME_ID, demoEvents } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
@@ -46,6 +47,8 @@ export default function DemoAccountPage() {
           unblockAction: demoOk,
           followAction: demoOk,
         }}
+        shippingAddress={DEMO_REGISTRY.settings.shipping_address}
+        shippingAddressAction={demoOk}
         giftProfile={DEMO_GIFT_PROFILE}
         giftProfileAction={demoOk}
         birthdayEmails

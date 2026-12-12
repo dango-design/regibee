@@ -2,8 +2,9 @@
 // loads (loadPublicList in src/lib/public-list-page.ts on the website), and
 // the website's actions for guests: reserveItem, confirmGift, releaseGift,
 // contributeToCashFund, coverParentPurchasedItem and suggestItem in
-// src/lib/actions/registry.ts, and startGroupGift in
-// src/lib/actions/group-gifts.ts. The gifts this account gives are kept on
+// src/lib/actions/registry.ts, startGroupGift in
+// src/lib/actions/group-gifts.ts, and askForAddress in
+// src/lib/actions/address-requests.ts. The gifts this account gives are kept on
 // the phone (src/lib/my-gifts.ts), in place of the website's cookie.
 //
 // From an invitation's gift link, the gift actions get the event's slug and
@@ -250,6 +251,17 @@ export function useSuggestItem(link: EventLink | null) {
           ...rsvpFields(link),
         }),
       ),
+  });
+}
+
+/**
+ * Asks the list's owner where to send a gift. The address goes to the email
+ * given here, never back to the app (src/lib/actions/address-requests.ts on
+ * the website).
+ */
+export function useAskForAddress() {
+  return useMutation({
+    mutationFn: (input: { slug: string; name: string; email: string }) => act("addressRequests.askForAddress", input),
   });
 }
 

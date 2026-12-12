@@ -1,4 +1,5 @@
-// "Needs you" on Home: follow requests to answer, co-host invitations, lists
+// "Needs you" on Home: follow requests to answer, co-host invitations,
+// guests asking for the person's address, lists
 // with new prices or details to review, lists whose gift check-in is due, and
 // the prompt to put a list on the profile. Shows nothing when none of them has anything.
 
@@ -7,7 +8,8 @@ import { useCallback, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import type { DashboardData, DashboardDetailReview, DashboardFollowRequest } from "@shared/dashboard-page-types";
-import { hostInvitePath, hostInviteText, plainText } from "@shared/home-feed";
+import { addressRequestText, hostInvitePath, hostInviteText, plainText } from "@shared/home-feed";
+import { addressRequestPath } from "@shared/address-requests";
 import { checkInHomeText } from "@shared/gift-checkin";
 
 import { HomeNote } from "@/components/home/home-note";
@@ -40,22 +42,25 @@ export function NeedsYou({ data }: { data: DashboardData }) {
   const checkIns = data.giftCheckIns ?? [];
   // Older servers send none.
   const hostInvites = data.hostInvites ?? [];
+  // Older servers send none.
+  const addressRequests = data.addressRequests ?? [];
   const hiddenRequests = requests ? data.followRequestCount - requests.length : 0;
-  // A co-host invitation is accepted on the website's page, which the app
-  // doesn't hear about. Coming back to Home after opening one reloads it, so
-  // an accepted invitation goes away.
+  // A co-host invitation or a request for an address is answered on the
+  // website's page, which the app doesn't hear about. Coming back to Home
+  // after opening one reloads it, so an answered one goes away.
   const { refetch } = useDashboard();
-  const openedInvite = useRef(false);
+  const openedPage = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      if (!openedInvite.current) return;
-      openedInvite.current = false;
+      if (!openedPage.current) return;
+      openedPage.current = false;
       refetch();
     }, [refetch]),
   );
   const hasAny =
     data.followRequestCount > 0 ||
     hostInvites.length > 0 ||
+    addressRequests.length > 0 ||
     reviews.length > 0 ||
     checkIns.length > 0 ||
     data.showProfilePrompt;
@@ -100,8 +105,21 @@ export function NeedsYou({ data }: { data: DashboardData }) {
             text={plainText(hostInviteText(invite)) + (invite.dateText ? ` · ${invite.dateText}` : "")}
             action="Open"
             onPress={() => {
-              openedInvite.current = true;
+              openedPage.current = true;
               openSite(hostInvitePath(invite));
+            }}
+          />
+        ))}
+        {addressRequests.map((request) => (
+          <HomeNote
+            key={request.id}
+            icon="location"
+            tint="tealSoft"
+            text={`${plainText(addressRequestText(request))} · ${request.listTitle}`}
+            action="Answer"
+            onPress={() => {
+              openedPage.current = true;
+              openSite(addressRequestPath(request.id));
             }}
           />
         ))}
