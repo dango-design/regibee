@@ -708,6 +708,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     paymentMethods,
     shippingAddress,
     hasShippingAddress,
+    canAskForAddress: !hasShippingAddress && !viewerManages && !registry.is_private,
     linkedStores,
     showStoreRegistries: isBabyRegistry,
     myGifts,

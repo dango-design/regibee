@@ -9,6 +9,8 @@
 // 3. Guests buying later, buying in person, or needing the owner's private
 //    shipping address first can optionally reserve the item for the list's
 //    hold length, then confirm or cancel cleanly.
+// 4. When the list has no address, a guest can ask its owner for it. The
+//    address goes to the guest's email, never to this sheet.
 
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
@@ -18,6 +20,7 @@ import { Modal, Platform, Pressable, StatusBar, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, formatReservedUntil, holdLength, type MyItemGift } from "@shared/gifts";
+import { ADDRESS_REQUEST_WORDS } from "@shared/address-requests";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
 import { AccountPrompt } from "@/components/account-prompt";
@@ -28,7 +31,7 @@ import { Button, Field, haptic, IconButton, Stepper, Text } from "@/components/u
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
-import { useConfirmGift, useReleaseGift, useReserveItem, type EventLink } from "@/lib/public-list-data";
+import { useAskForAddress, useConfirmGift, useReleaseGift, useReserveItem, type EventLink } from "@/lib/public-list-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 import { midSentence } from "@shared/registry-copy";
@@ -43,7 +46,9 @@ export type GiftStep =
   | "notyet"
   | "done"
   | "release"
-  | "details";
+  | "details"
+  | "ask"
+  | "asked";
 
 /** The store names the sheet uses for one item. */
 export interface ItemShop {
@@ -60,6 +65,8 @@ export function GiftSheet({
   shop,
   step: initialStep,
   link,
+  askedAs,
+  onAsked,
   onClose,
 }: {
   item: PublicListItem;
@@ -69,6 +76,9 @@ export function GiftSheet({
   /** The step it opens at. */
   step: GiftStep;
   link: EventLink | null;
+  /** The email this guest asked for the owner's address with, on this screen. */
+  askedAs: string | null;
+  onAsked: (email: string) => void;
   onClose: () => void;
 }) {
   const theme = useTheme();
@@ -77,6 +87,7 @@ export function GiftSheet({
   const reserve = useReserveItem(link);
   const confirm = useConfirmGift();
   const release = useReleaseGift();
+  const ask = useAskForAddress();
 
   // A guest from an event invitation starts with the name and email they
   // gave the host. Anyone else starts with their account's.
@@ -96,6 +107,11 @@ export function GiftSheet({
   const [formBackTo, setFormBackTo] = useState<"shop" | "returned">("shop");
   // Where "Keep reservation" / "Keep it" goes back to from the cancel step.
   const [releaseFrom, setReleaseFrom] = useState<GiftStep | null>(null);
+
+  // Where asking for the address goes back to.
+  const [askFrom, setAskFrom] = useState<GiftStep>("shop");
+  // Not for a Secret Santa: the request would name them.
+  const canAsk = Boolean(page.canAskForAddress) && !prefill?.secretGiver;
 
   const parentName = page.parentName;
   // Who the owners see the gift is from.
@@ -155,6 +171,29 @@ export function GiftSheet({
           if (result.shippingAddress) setAddress(result.shippingAddress);
           if (result.status === "purchased") setStep("done");
           else setStep("buy");
+        },
+        onError: (e) => {
+          haptic("warning");
+          setError(errorMessage(e));
+        },
+      },
+    );
+  };
+
+  const askForAddress = () => {
+    if (ask.isPending) return;
+    if (!name.trim() || !email.trim()) {
+      setError("Add your name and email.");
+      return;
+    }
+    setError("");
+    ask.mutate(
+      { slug: page.registry.slug, name: name.trim(), email: email.trim() },
+      {
+        onSuccess: () => {
+          haptic("success");
+          onAsked(email.trim());
+          setStep("asked");
         },
         onError: (e) => {
           haptic("warning");
@@ -283,12 +322,49 @@ export function GiftSheet({
         </View>
       );
     }
+    if (canAsk && !askedAs) {
+      return (
+        <View
+          style={{
+            borderRadius: radius.md,
+            borderWidth: 1,
+            borderColor: theme.border,
+            backgroundColor: theme.surfaceAlt,
+            padding: spacing.md,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: spacing.sm,
+          }}
+        >
+          <Text variant="footnote" tone="secondary" style={{ flex: 1, minWidth: 180 }}>
+            {ADDRESS_REQUEST_WORDS.none(parentName)}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={ADDRESS_REQUEST_WORDS.askLabel(parentName)}
+            hitSlop={8}
+            onPress={() => {
+              setAskFrom(step);
+              go("ask");
+            }}
+          >
+            <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+              {ADDRESS_REQUEST_WORDS.ask}
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
     return (
       <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surfaceAlt, padding: spacing.md }}>
         <Text variant="footnote" tone="secondary">
-          {prefill?.secretGiver
-            ? "No shipping address on file. Bring it to the gift exchange, or ask the host."
-            : `No shipping address on file. Ship it to yourself to bring in person, or ask ${midSentence(parentName)} where to send it.`}
+          {canAsk && askedAs
+            ? ADDRESS_REQUEST_WORDS.waiting(parentName, askedAs)
+            : prefill?.secretGiver
+              ? "No shipping address on file. Bring it to the gift exchange, or ask the host."
+              : ADDRESS_REQUEST_WORDS.none(parentName)}
         </Text>
       </View>
     );
@@ -539,9 +615,48 @@ export function GiftSheet({
           {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
         </Text>
         <ItemPanel item={item} shop={shop} showShop={false} />
-        {!registryStoreName ? shipTo(true) : null}
+        {registryStoreName ? null : address ? shipTo(true) : canAsk ? renderShippingBlock(false) : null}
         <Button title="Done" onPress={onClose} />
         <Button title="Undo this gift" variant="ghost" size="medium" onPress={goToRelease} />
+      </>
+    );
+  } else if (step === "ask") {
+    title = ADDRESS_REQUEST_WORDS.title(parentName);
+    content = (
+      <>
+        <Text variant="callout" tone="secondary">
+          {ADDRESS_REQUEST_WORDS.hint(parentName)}
+        </Text>
+        <Field label="Your Name" value={name} onChangeText={setName} placeholder="Alex Kim" autoComplete="name" textContentType="name" returnKeyType="next" />
+        <Field
+          label="Your Email"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="alex@example.com"
+          autoComplete="email"
+          textContentType="emailAddress"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          returnKeyType="send"
+          onSubmitEditing={askForAddress}
+        />
+        <Text variant="footnote" tone="tertiary">
+          {ADDRESS_REQUEST_WORDS.emailHint}
+        </Text>
+        {errorLine}
+        <Button title={ADDRESS_REQUEST_WORDS.submit} loading={ask.isPending} onPress={askForAddress} />
+        <Button title="Back" variant="ghost" size="medium" onPress={() => go(askFrom)} />
+      </>
+    );
+  } else if (step === "asked") {
+    title = ADDRESS_REQUEST_WORDS.askedTitle(parentName);
+    content = (
+      <>
+        <Text variant="callout" tone="secondary">
+          {ADDRESS_REQUEST_WORDS.asked(askedAs ?? email.trim())}
+        </Text>
+        <CompactItemStrip item={item} shop={shop} />
+        <Button title="Back to the gift" onPress={() => go(askFrom)} />
       </>
     );
   }

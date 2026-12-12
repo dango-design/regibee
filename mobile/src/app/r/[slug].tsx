@@ -115,6 +115,8 @@ export default function PublicListScreen() {
   const update = useUpdateStatus(page, pull.refreshing);
   const confirm = useConfirmGift();
   const [sheet, setSheet] = useState<{ itemId: string; step: GiftStep } | null>(null);
+  // The email this guest asked for the owner's address with, so every item's sheet says so.
+  const [askedAs, setAskedAs] = useState<string | null>(null);
   // The other sheets: one at a time, like the gift sheet.
   const [other, setOther] = useState<OtherSheet | null>(null);
   const [search, setSearch] = useState("");
@@ -384,6 +386,8 @@ export default function PublicListScreen() {
           shop={shopFor(sheetItem, data)}
           step={sheet.step}
           link={link}
+          askedAs={askedAs}
+          onAsked={setAskedAs}
           onClose={() => setSheet(null)}
         />
       ) : null}

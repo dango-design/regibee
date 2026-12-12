@@ -13,6 +13,8 @@ import {
   itemCoveredOwnerHtml,
   cashFundContributionOwnerHtml,
   newSuggestionOwnerHtml,
+  addressRequestOwnerHtml,
+  addressSentGuestHtml,
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   completionDiscountOwnerHtml,
@@ -321,6 +323,34 @@ export const OwnerNewSuggestion: Story = {
       title: "Baby Monitor Pro",
       price: 129.99,
       notes: "This is the one we used and it's amazing!",
+    }),
+  },
+};
+
+/** A guest asked where to send a gift. */
+export const OwnerAddressRequest: Story = {
+  args: {
+    subject: "Alex Kim asked for your address",
+    to: "max@example.com",
+    html: addressRequestOwnerHtml({
+      name: "Alex Kim",
+      email: "alex@example.com",
+      registryTitle: "Remi & Max's Baby Registry",
+      answerUrl: "https://regibee.com/address-request/abc",
+    }),
+  },
+};
+
+/** The owner sent their address to the guest who asked. */
+export const GuestAddressSent: Story = {
+  args: {
+    subject: "Remi & Max sent you their address",
+    to: "alex@example.com",
+    html: addressSentGuestHtml({
+      ownerName: "Remi & Max",
+      registryTitle: "Remi & Max's Baby Registry",
+      address: "Remi & Max Porter\n123 Oak Street, Apt 4B\nSan Francisco, CA 94102",
+      listUrl: "https://regibee.com/r/remi-and-max",
     }),
   },
 };

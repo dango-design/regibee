@@ -27,7 +27,7 @@ const readProductInSafari = `
 // (public/.well-known/assetlinks.json on the website), which lists the keys
 // the app is signed with. Only www.regibee.com: regibee.com redirects there,
 // and Android doesn't follow redirects when it checks.
-const APP_LINK_PATHS = ["/r/", "/e/", "/u/", "/group-gift/", "/invite/", "/host-invite/", "/follow-invite/", "/list-request/"];
+const APP_LINK_PATHS = ["/r/", "/e/", "/u/", "/group-gift/", "/invite/", "/host-invite/", "/follow-invite/", "/list-request/", "/address-request/"];
 
 const config: ExpoConfig = {
   name: "Regibee",

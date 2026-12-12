@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import * as accountEmail from "@/lib/actions/account-email";
+import * as addressRequests from "@/lib/actions/address-requests";
 import * as categories from "@/lib/actions/categories";
 import * as eventComments from "@/lib/actions/event-comments";
 import * as eventMessages from "@/lib/actions/event-messages";
@@ -45,6 +46,7 @@ export const dynamic = "force-dynamic";
 // src/lib/app-guest-calls.ts, and a request with no token none at all.
 const MODULES: Record<string, Record<string, unknown>> = {
   accountEmail,
+  addressRequests,
   categories,
   eventComments,
   eventMessages,

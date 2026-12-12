@@ -6,6 +6,7 @@
 
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
+import { loadOpenAddressRequests } from "@/lib/address-requests-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { countFollowRequests } from "@/lib/follows";
 import { formatEventTime, formatShortEventDate, summarizeRsvps } from "@/lib/events";
@@ -453,6 +454,7 @@ async function buildDashboard(
     followingUpdates,
     birthdays,
     hostInvites,
+    addressRequests,
   ] = await Promise.all([
     supabase
       .from("registries")
@@ -476,6 +478,7 @@ async function buildDashboard(
     withFeed ? loadFollowingUpdates(user.id, since).catch(() => []) : [],
     withFeed ? loadSoonBirthdays(user.id, today) : [],
     withFeed ? loadHostInvites(user, today) : [],
+    withFeed ? loadOpenAddressRequests(user.id) : [],
   ]);
 
   const owned = registries || [];
@@ -550,6 +553,7 @@ async function buildDashboard(
     today,
     followRequests,
     hostInvites,
+    addressRequests,
     detailReviews,
     giftCheckIns,
     updates,

@@ -31,6 +31,7 @@ export default async function AccountPage() {
       giftProfile={data.giftProfile}
       birthdayEmails={data.birthdayEmails}
       giftEmails={data.giftEmails ?? "instant"}
+      shippingAddress={data.shippingAddress ?? null}
       email={data.email}
     />
   );

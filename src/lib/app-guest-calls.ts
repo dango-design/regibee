@@ -55,6 +55,9 @@ export const GUEST_ACTIONS: readonly string[] = [
   "registry.contributeToCashFund",
   "registry.coverParentPurchasedItem",
   "registry.suggestItem",
+  // A guest asks the list's owner where to send a gift. The address goes to
+  // the email they type, never back to the app.
+  "addressRequests.askForAddress",
 ];
 
 export type AppCaller = "account" | "guest" | "nobody";

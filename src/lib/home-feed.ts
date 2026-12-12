@@ -2,7 +2,7 @@
 // and the phone app's Home tab. The loader is src/lib/dashboard-page.ts.
 // Shared with the app through @shared/*, so only relative type imports.
 
-import type { DashboardEvent, DashboardFollowingUpdate, DashboardHostInvite, DashboardUpdate } from "./dashboard-page-types";
+import type { DashboardAddressRequest, DashboardEvent, DashboardFollowingUpdate, DashboardHostInvite, DashboardUpdate } from "./dashboard-page-types";
 
 /** How far back Home looks for updates. */
 export const UPDATE_DAYS = 14;
@@ -74,6 +74,11 @@ export function hostInviteText(invite: Pick<DashboardHostInvite, "inviterName" |
     { text: " asked you to co-host " },
     { text: invite.title, strong: true },
   ];
+}
+
+/** The sentence for a guest who asked for the user's address: "Alex Kim asked for your address". */
+export function addressRequestText(request: Pick<DashboardAddressRequest, "name">): TextPart[] {
+  return [{ text: request.name, strong: true }, { text: " asked for your address" }];
 }
 
 /** Where a co-host invitation is accepted: the website's /host-invite/<token>. */

@@ -33,8 +33,10 @@ import {
 } from "@/lib/gifts";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
+import { useAddressAsk } from "@/components/address-ask";
 import { ItemPhotoPanel } from "@/components/item-image";
 import { ReservedUntil } from "@/components/reserved-until";
+import { ADDRESS_REQUEST_WORDS } from "@/lib/address-requests";
 import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
 
 // Giving an item (shop-first flow):
@@ -46,6 +48,8 @@ import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
 // 3. Guests buying later, buying in person, or needing the owner's private
 //    shipping address first can optionally reserve the item for the list's
 //    hold length, then come back to confirm or cancel cleanly.
+// 4. When the list has no address, a guest can ask its owner for it. The
+//    address goes to the guest's email, never to this dialog.
 
 type Step =
   | "shop"
@@ -58,7 +62,9 @@ type Step =
   | "done"
   | "release"
   | "details"
-  | "ended";
+  | "ended"
+  | "ask"
+  | "asked";
 
 /** Where a link from a guest's email opens the dialog. */
 export interface OpenGift {
@@ -253,6 +259,10 @@ export function ReserveItemDialog({
   // giver, whose gift is saved without their email, so no account finds it.
   const accountOffer = useAccountOffer();
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
+  // Null when guests can't ask for the address. A Secret Santa can't: the
+  // request would name them.
+  const pageAsk = useAddressAsk();
+  const addressAsk = prefill?.secretGiver ? null : pageAsk;
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
   const [giverName, setGiverName] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -265,6 +275,8 @@ export function ReserveItemDialog({
   const [formBackTo, setFormBackTo] = useState<"shop" | "returned">("shop");
   // Where "Keep reservation" / "Keep it" goes back to from the cancel step.
   const [releaseFrom, setReleaseFrom] = useState<Step | null>(null);
+  // Where asking for the address goes back to.
+  const [askFrom, setAskFrom] = useState<Step>("shop");
   const leftForStore = useRef(false);
 
   const remaining = item.quantity_needed - item.quantity_fulfilled;
@@ -385,6 +397,23 @@ export function ReserveItemDialog({
     void handleSubmit(new FormData(e.currentTarget));
   };
 
+  const handleAsk = async (formData: FormData) => {
+    if (!addressAsk) return;
+    const name = String(formData.get("askerName") ?? "").trim();
+    const email = String(formData.get("askerEmail") ?? "").trim();
+    setLoading(true);
+    setError("");
+    const result = await addressAsk.ask({ name, email });
+    setLoading(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setGiverName(name);
+    setGiverEmail(email);
+    setStep("asked");
+  };
+
   const handleConfirm = async () => {
     if (!gift) return;
     setLoading(true);
@@ -464,11 +493,33 @@ export function ReserveItemDialog({
         </div>
       );
     }
+    if (addressAsk?.askedAs) {
+      return <div className={`${infoCallout} break-words`}>{ADDRESS_REQUEST_WORDS.waiting(parentName, addressAsk.askedAs)}</div>;
+    }
+    if (addressAsk) {
+      return (
+        <div className={`${infoCallout} flex flex-wrap items-center justify-between gap-2`}>
+          <span>{ADDRESS_REQUEST_WORDS.none(parentName)}</span>
+          <button
+            type="button"
+            className={`${textButton} shrink-0`}
+            aria-label={ADDRESS_REQUEST_WORDS.askLabel(parentName)}
+            onClick={() => {
+              setError("");
+              setAskFrom(step);
+              setStep("ask");
+            }}
+          >
+            {ADDRESS_REQUEST_WORDS.ask}
+          </button>
+        </div>
+      );
+    }
     return (
       <div className={infoCallout}>
         {prefill?.secretGiver
           ? "No shipping address on file. Bring it to the gift exchange, or ask the host."
-          : `No shipping address on file. Ship it to yourself to bring in person, or ask ${midSentence(parentName)} where to send it.`}
+          : ADDRESS_REQUEST_WORDS.none(parentName)}
       </div>
     );
   };
@@ -851,13 +902,81 @@ export function ReserveItemDialog({
           </DialogDescription>
         </DialogHeader>
         <ItemPhotoPanel imageUrl={item.image_url} title={item.title} />
-        {address && !registryStoreName && <ShipTo address={address} />}
+        {!registryStoreName && (address ? <ShipTo address={address} /> : addressAsk ? renderShippingBlock(false) : null)}
         <div className="flex items-center justify-between gap-2">
           <button type="button" className={dangerTextButton} onClick={goToRelease}>
             Undo this gift
           </button>
           <Button onClick={close}>Done</Button>
         </div>
+      </div>
+    );
+  } else if (step === "ask") {
+    content = (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!loading) void handleAsk(new FormData(e.currentTarget));
+        }}
+        className="space-y-4"
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle>{ADDRESS_REQUEST_WORDS.title(parentName)}</DialogTitle>
+          <DialogDescription>{ADDRESS_REQUEST_WORDS.hint(parentName)}</DialogDescription>
+        </DialogHeader>
+        <Input
+          label="Your Name"
+          name="askerName"
+          placeholder="Alex Kim"
+          autoComplete="name"
+          enterKeyHint="next"
+          maxLength={80}
+          defaultValue={giverName ?? (prefill?.name || undefined)}
+          isRequired
+        />
+        <Input
+          label="Your Email"
+          name="askerEmail"
+          type="email"
+          placeholder="alex@example.com"
+          autoComplete="email"
+          enterKeyHint="send"
+          icon={Mail01}
+          hint={ADDRESS_REQUEST_WORDS.emailHint}
+          defaultValue={giverEmail ?? (prefill?.email || undefined)}
+          isRequired
+        />
+        {errorLine}
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? "Asking..." : ADDRESS_REQUEST_WORDS.submit}
+        </Button>
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className={textButton}
+            onClick={() => {
+              setError("");
+              setStep(askFrom);
+            }}
+          >
+            Back
+          </button>
+        </div>
+      </form>
+    );
+  } else if (step === "asked") {
+    content = (
+      <div className="space-y-4">
+        <DialogHeader className="pr-8">
+          <DialogTitle>{ADDRESS_REQUEST_WORDS.askedTitle(parentName)}</DialogTitle>
+          <DialogDescription className="break-words">
+            {ADDRESS_REQUEST_WORDS.asked(addressAsk?.askedAs ?? giverEmail ?? "your email")}
+          </DialogDescription>
+        </DialogHeader>
+        <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
+        <Button className="w-full" onClick={() => setStep(askFrom)}>
+          Back to the gift
+        </Button>
       </div>
     );
   } else if (step === "ended") {
