@@ -13,11 +13,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { cardSnowPath } from "@shared/card-snow";
+import { normalizeThemeColor, themeColors } from "@shared/event-colors";
 import { FALLING_COLORS } from "@shared/event-scenes";
 import type { replyBurst } from "@shared/event-design";
 
 import { Icon } from "@/components/icon";
-import { pieceStyle, useLessMotion } from "@/components/invitation/scene";
+import { pieceStyle, useLessMotion, useMotionSetting } from "@/components/invitation/scene";
 import { kvStorage } from "@/lib/kv-storage";
 import { radius } from "@/lib/theme";
 
@@ -59,8 +60,13 @@ const OpeningContext = createContext<{ opening: string; play: boolean | null }>(
 /** Around the invitation, with the opening to play (playedOpening). `slug` is null in the designer's preview. */
 export function OpeningProvider({ opening, slug, children }: { opening: string; slug: string | null; children: ReactNode }) {
   const first = useFirstOpen(slug);
-  const still = useLessMotion();
-  const value = useMemo(() => ({ opening, play: opening === "none" || still ? false : first }), [opening, still, first]);
+  // Null until both the phone and its storage answer. Saying no before then
+  // would show the words at once, and the opening would have nothing left to play.
+  const still = useMotionSetting();
+  const value = useMemo(
+    () => ({ opening, play: opening === "none" || still ? false : still === null ? null : first }),
+    [opening, still, first],
+  );
   return <OpeningContext.Provider value={value}>{children}</OpeningContext.Provider>;
 }
 
@@ -342,7 +348,9 @@ export function ReplyEffectProvider({
   );
 }
 
-/** The colors of the confetti: the card's, with gold and white. */
-export function confettiColors(colors: { fill: string; ink: string }): string[] {
-  return [colors.fill, colors.ink, "#f1cd78", "#ffffff"];
+/** The colors of the confetti, as on the website: the host's, or mint and teal with none, then gold and white. The same in dark mode. */
+export function confettiColors(hostColor: string | null | undefined): string[] {
+  const color = normalizeThemeColor(hostColor);
+  const { fill, ink } = color ? themeColors(color) : { fill: "#a0e4d4", ink: "#004659" };
+  return [fill, ink, "#f1cd78", "#ffffff"];
 }

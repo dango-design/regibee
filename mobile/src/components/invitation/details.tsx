@@ -37,7 +37,7 @@ import { eventIconName } from "./event-icon";
 import { confettiColors, MovingIcon, OpeningCover, OpeningLine, OpeningPuff, SnowOnCard, Twinkles } from "./motion";
 import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
-import { sceneInk } from "./scene";
+import { sceneInk, SceneWash, SHADOW_ROOM } from "./scene";
 import { openInvitationLink } from "./sections";
 import { useSectionBox } from "./section-surface";
 
@@ -228,15 +228,16 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   const scene = invitationScene(design, event.image_url);
   const motion = playedCoverMotion(design, event.header_pattern, event.image_url);
   const { height: windowHeight } = useWindowDimensions();
-  const puff = <OpeningPuff colors={confettiColors(colors)} />;
+  const puff = <OpeningPuff colors={confettiColors(event.theme_color)} />;
   if (design.cover === "none" && hasDesignedCover(design, event.image_url)) {
-    const ink = scene ? sceneInk(scene, theme.dark) : null;
+    const ink = scene ? { ...sceneInk(scene, theme.dark), ...SHADOW_ROOM } : null;
     const foil = motion === "foil" ? { color: theme.dark || scene?.ink === "light" ? FOIL.light : FOIL.dark } : null;
     return (
       <PartOutline part="cover">
         <View style={[styles.noCard, scene && { minHeight: Math.min(Math.max(windowHeight * 0.6, 380), 620) }]}>
           {puff}
           <OpeningCover style={styles.noCardWords}>
+            {scene ? <SceneWash scene={scene} /> : null}
             {placement === "frame" ? <BandPhoto uri={event.image_url!} label={`${event.title} photo`} /> : null}
             <OpeningLine n={0}>
               <PartOutline part="title">
@@ -388,13 +389,14 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
   const theme = useTheme();
   // On a scene, the words under the photo take its ink.
   const scene = invitationScene(design, event.image_url);
-  const ink = scene ? sceneInk(scene, theme.dark) : null;
+  const ink = scene ? { ...sceneInk(scene, theme.dark), ...SHADOW_ROOM } : null;
   if (!cancelled && !photoOnTop) return null;
   return (
     <View style={{ gap: spacing.xl }}>
       {cancelled ? <CancelledNotice note={event.cancel_note ?? null} /> : null}
       {photoOnTop ? (
         <View style={{ gap: spacing.xs }}>
+          {scene ? <SceneWash scene={scene} /> : null}
           <PartOutline part="title">
             <Text variant="display" accessibilityRole="header" style={[ink, fontStyle]}>
               {event.title}
