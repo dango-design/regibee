@@ -7,10 +7,10 @@
 
 import { canEmail } from "./guest-emails.ts";
 import { remindableGuests } from "./event-updates.ts";
-import { seenState, type SeenState } from "./guest-opens.ts";
+import { seenState, trackingState, type SeenState } from "./guest-opens.ts";
 import { messageOf, type GuestMessage } from "./guest-messages.ts";
 import { answerLines, storedAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
-import { byHousehold, familiesTogether, familyOf, householdName } from "./households.ts";
+import { byHousehold, familiesTogether, familyOf, firstName, householdName, namesList } from "./households.ts";
 
 /** The fields of a guest the table reads. EventGuest has them all. */
 export interface TableGuest {
@@ -91,6 +91,11 @@ export interface Progress {
   state: SeenState;
   label: string;
   tone: ProgressTone;
+  /**
+   * For someone reached through a family member's email: how that email
+   * went, "Krystal: Viewed invite". The label then names who it went to.
+   */
+  detail?: string;
 }
 
 const TONES: Record<SeenState, ProgressTone> = {
@@ -110,16 +115,98 @@ const TONES: Record<SeenState, ProgressTone> = {
  *
  * It describes the guest, not the last thing sent: "Opened email" is the
  * first open of any tracked email, and a bounce can come from any email.
+ *
+ * A guest with no address of their own, reached through a family member's
+ * email (reachedVia), says "Via Krystal", with the tone of how far that
+ * email got. `everyone` is every guest on the event, so the family can be
+ * found.
  */
-export function guestProgress(guest: TableGuest, labels: Record<SeenState, string>, stoppedLabel: string): Progress | null {
-  const state = progressState(guest);
+export function guestProgress(
+  guest: TableGuest,
+  labels: Record<SeenState, string>,
+  stoppedLabel: string,
+  everyone: readonly TableGuest[] = [],
+): Progress | null {
+  const state = progressState(guest, everyone);
   if (!state) return null;
+  // A guest who opened their own link speaks for themselves.
+  const via = guest.first_opened_at ? [] : pendingVia(guest, everyone);
+  if (via.length > 0) {
+    const stopped = state === "bounced" && via.every((g) => g.email_stopped);
+    return {
+      state,
+      label: viaLabel(via),
+      tone: TONES[state],
+      detail: `${namesList(via.map((g) => firstName(g.name)))}: ${stopped ? stoppedLabel : labels[state]}`,
+    };
+  }
   return { state, label: state === "bounced" && guest.email_stopped ? stoppedLabel : labels[state], tone: TONES[state] };
 }
 
-function progressState(guest: TableGuest): SeenState | null {
-  if (guest.rsvp_status === "pending") return seenState(guest);
+function progressState(guest: TableGuest, everyone: readonly TableGuest[]): SeenState | null {
+  if (guest.rsvp_status === "pending") return familySeenState(guest, everyone);
   return guest.email_bounced_at || guest.email_stopped ? "bounced" : null;
+}
+
+// ── Reached through family ───────────────────────────────────
+
+function wasSent(guest: TableGuest): boolean {
+  return Boolean(guest.invited_at || guest.save_the_date_at || guest.reminded_at);
+}
+
+/**
+ * The family members whose emails reached a guest with no address of their
+ * own, like a child: reachFamilies (src/lib/households.ts) sends them the
+ * email for the whole family, and marks everyone it covers as sent. Their
+ * delivery, opens and link views are recorded on the person it went to, so
+ * the guest list reads them from there. Empty for a guest who has an
+ * address, was invited by mail, in person or by text, or was sent nothing.
+ */
+export function reachedVia<G extends TableGuest>(guest: G, everyone: readonly G[]): G[] {
+  if (canEmail(guest) || method(guest) || guest.phone || !guest.household_id || !wasSent(guest)) return [];
+  return familyOf(guest, everyone).filter((g) => g.id !== guest.id && canEmail(g) && wasSent(g));
+}
+
+function pendingVia<G extends TableGuest>(guest: G, everyone: readonly G[]): G[] {
+  return guest.rsvp_status === "pending" ? reachedVia(guest, everyone) : [];
+}
+
+/** "Via Krystal", or "Via Krystal & Joe". */
+export function viaLabel(via: readonly { name: string }[]): string {
+  return `Via ${namesList(via.map((g) => firstName(g.name)))}`;
+}
+
+/** The furthest of some states: viewed, opened, delivered, not opened, then bounced. */
+function furthest(states: readonly (SeenState | null)[]): SeenState | null {
+  let best: SeenState | null = null;
+  for (const state of states) {
+    if (state && (!best || PROGRESS_ORDER[state] < PROGRESS_ORDER[best])) best = state;
+  }
+  return best;
+}
+
+/**
+ * Where a guest who hasn't replied stands (seenState). For a guest reached
+ * through family (reachedVia), the furthest the family's emails got, unless
+ * they opened their own link. The guest list's line, its filters and its
+ * RSVP sort all use it.
+ */
+export function familySeenState(guest: TableGuest, everyone: readonly TableGuest[]): SeenState | null {
+  const own = seenState(guest);
+  if (!own || own === "opened") return own;
+  const via = reachedVia(guest, everyone);
+  if (via.length === 0) return own;
+  return furthest(via.map(trackingState)) ?? own;
+}
+
+/** How many guests are in each state, for the filters, counting family as familySeenState does. */
+export function familySeenCounts(guests: readonly TableGuest[], everyone: readonly TableGuest[]): Record<SeenState, number> {
+  const counts: Record<SeenState, number> = { opened: 0, email_opened: 0, delivered: 0, not_opened: 0, bounced: 0 };
+  for (const guest of guests) {
+    const state = familySeenState(guest, everyone);
+    if (state) counts[state] += 1;
+  }
+  return counts;
 }
 
 // ── Sorting ──────────────────────────────────────────────────
@@ -136,8 +223,8 @@ const RSVP_ORDER: Record<string, number> = { yes: 0, maybe: 1, waitlist: 2, pend
 const PROGRESS_ORDER: Record<string, number> = { opened: 0, email_opened: 1, delivered: 2, not_opened: 3, bounced: 4 };
 
 /** The RSVP sort: by answer, then within each answer by the line under it, furthest first. */
-function rsvpSortValue(guest: TableGuest): number {
-  const state = progressState(guest);
+function rsvpSortValue(guest: TableGuest, everyone: readonly TableGuest[]): number {
+  const state = progressState(guest, everyone);
   return (RSVP_ORDER[guest.rsvp_status] ?? 9) * 10 + (state ? PROGRESS_ORDER[state] : 5);
 }
 
@@ -159,12 +246,12 @@ export interface SortGuestsOptions<G extends TableGuest = TableGuest> {
   manualOrder?: boolean;
 }
 
-function sortValue(guest: TableGuest, key: SortKey): number | string {
+function sortValue(guest: TableGuest, key: SortKey, all: readonly TableGuest[]): number | string {
   switch (key) {
     case "name":
       return guest.name.trim().toLocaleLowerCase();
     case "rsvp":
-      return rsvpSortValue(guest);
+      return rsvpSortValue(guest, all);
     case "people":
       return peopleComing(guest);
     case "sent":
@@ -181,14 +268,14 @@ function familySortValue<G extends TableGuest>(members: readonly G[], key: SortK
   const first = members[0];
   const fullFamily = first.household_id ? familyOf(first, all) : [first];
   const isFamily = fullFamily.length >= 2;
-  if (!isFamily && members.length === 1) return sortValue(first, key);
+  if (!isFamily && members.length === 1) return sortValue(first, key, all);
 
   switch (key) {
     case "name":
       return isFamily ? familyNameSortKey(householdName(fullFamily)) : first.name.trim().toLocaleLowerCase();
     case "rsvp":
       // The best answer among visible members (Going before Maybe and No reply), then how far that member got.
-      return Math.min(...members.map(rsvpSortValue));
+      return Math.min(...members.map((m) => rsvpSortValue(m, all)));
     case "people":
       return members.reduce((sum, m) => sum + peopleComing(m), 0);
     case "sent":
@@ -213,8 +300,8 @@ export function sortGuests<G extends TableGuest>(
   const groupFamilies = options?.groupFamilies ?? false;
   if (!sort) return groupFamilies || !options?.manualOrder ? familiesTogether(guests) : [...guests];
   const sign = sort.dir === "asc" ? 1 : -1;
+  const all = options?.everyone ?? guests;
   if (groupFamilies) {
-    const all = options?.everyone ?? guests;
     return byHousehold(guests)
       .map((members, index) => ({ members, index, value: familySortValue(members, sort.key, all) }))
       .sort((a, b) => {
@@ -225,7 +312,7 @@ export function sortGuests<G extends TableGuest>(
       .flatMap((unit) => unit.members);
   }
   return guests
-    .map((guest, index) => ({ guest, index, value: sortValue(guest, sort.key) }))
+    .map((guest, index) => ({ guest, index, value: sortValue(guest, sort.key, all) }))
     .sort((a, b) => {
       if (a.value < b.value) return -sign;
       if (a.value > b.value) return sign;
@@ -336,6 +423,29 @@ export function sendCell(send: GridSend, guestId: string): SendCell {
   const result = send.results?.[guestId];
   if (result) return result;
   return send.guestIds.includes(guestId) ? "skipped" : null;
+}
+
+/** Furthest first, for picking the best of a family's emails: a bounce only when nothing else got through. */
+const RESULT_ORDER: Record<SendResult, number> = { opened: 0, delivered: 1, sent: 2, bounced: 3 };
+
+/**
+ * One guest's cell under one send, for someone with no address of their
+ * own: the email that reached them went to a family member, and how it went
+ * is recorded on that person. So their own row only ever says "Sent". This
+ * gives the family member's result instead, with who it went to ("via
+ * Krystal"). Anyone else gets sendCell as it is, and `via` is null.
+ */
+export function familySendCell<G extends TableGuest>(
+  send: GridSend,
+  guest: G,
+  everyone: readonly G[],
+): { cell: SendCell; via: string | null } {
+  const own = sendCell(send, guest.id);
+  if (own !== "sent" || canEmail(guest)) return { cell: own, via: null };
+  const via = familyOf(guest, everyone).filter((g) => g.id !== guest.id && canEmail(g) && send.results?.[g.id]);
+  if (via.length === 0) return { cell: own, via: null };
+  const results = via.map((g) => send.results![g.id]).sort((a, b) => RESULT_ORDER[a] - RESULT_ORDER[b]);
+  return { cell: results[0], via: viaLabel(via).replace(/^Via/, "via") };
 }
 
 /** Keeps the furthest a send got for a guest: bounced, then opened, delivered and sent. */

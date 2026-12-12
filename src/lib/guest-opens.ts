@@ -59,6 +59,15 @@ export interface GuestProgress {
  */
 export function seenState(guest: GuestProgress): SeenState | null {
   if (guest.rsvp_status !== "pending") return null;
+  return trackingState(guest);
+}
+
+/**
+ * How far a guest's invitation got, whether or not they've replied. The
+ * guest list uses it for the family member whose email reached someone
+ * with no address of their own (familySeenState in src/lib/guest-table.ts).
+ */
+export function trackingState(guest: Omit<GuestProgress, "rsvp_status">): SeenState | null {
   if (guest.first_opened_at) return "opened";
   if (!guest.invited_at) return null;
   if (guest.email_bounced_at) return "bounced";

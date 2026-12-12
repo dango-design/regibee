@@ -40,10 +40,10 @@ import { EMAIL_OPEN_HINT, SEEN_LABELS, guestTimeline } from "@/lib/guest-opens";
 import { sendKindLabel, type EventSendSummary, type SendKind } from "@/lib/event-sends";
 import {
   SEND_CELL_LABELS,
+  familySendCell,
   familySharedFacts,
   guestProgress,
   lastSent,
-  sendCell,
   type FamilySharedFacts,
   type ProgressTone,
   type SendCell,
@@ -485,7 +485,7 @@ export function GuestTable({
     const innerDivider = inFamilyTree && !lastOfFamily ? "md:border-b md:border-tertiary" : undefined;
     const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
     const sent = lastSent(guest);
-    const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL);
+    const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, all);
     const lines = coming ? answerLines(questions, storedAnswers(guest.answers)) : [];
     const memberSignups = inFamilyTree && familyFacts?.signups ? [] : (signups?.[guest.id] ?? []);
     const memberMessage = inFamilyTree && familyFacts?.message ? null : messageOf(guest);
@@ -645,7 +645,7 @@ export function GuestTable({
               </td>
               {answers ? (
                 <>
-                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)} title={progressTitle(guest)}>
+                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)} title={progress?.detail ?? progressTitle(guest)}>
                     {/* The answer, then how far a guest who hasn't replied got, or a bounce. */}
                     <div className="flex items-center gap-x-3 gap-y-1 md:flex-col md:items-start">
                       <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
@@ -712,7 +712,8 @@ export function GuestTable({
           ) : (
             <>
               {sends.map((send) => {
-                const cell = sendCell(send, guest.id);
+                // Someone with no address shows how the family member's email went (src/lib/guest-table.ts).
+                const { cell, via } = familySendCell(send, guest, all);
                 const label = send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind);
                 return (
                   <td key={send.id} className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label={cell ? `${label}:` : undefined}>
@@ -720,6 +721,7 @@ export function GuestTable({
                       <span className={cx("inline-flex items-center gap-1.5", cell === "bounced" ? "font-medium text-error-primary" : "text-secondary")}>
                         <Dot className={CELL_DOTS[cell]} />
                         {SEND_CELL_LABELS[cell]}
+                        {via && <span className="text-xs font-normal text-tertiary">{via}</span>}
                       </span>
                     ) : (
                       <span className="text-quaternary max-md:hidden">—</span>

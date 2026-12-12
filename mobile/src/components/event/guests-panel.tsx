@@ -32,7 +32,7 @@ import {
   remindableGuests,
   unremindableGuests,
 } from "@shared/event-updates";
-import { SEEN_LABELS, SEEN_STATES, seenCounts as countSeen, seenState, type SeenState } from "@shared/guest-opens";
+import { SEEN_LABELS, SEEN_STATES, type SeenState } from "@shared/guest-opens";
 import {
   ALL_TAGS,
   guestsWithTag,
@@ -43,7 +43,16 @@ import {
   type GuestTag,
   type TagFilter,
 } from "@shared/guest-tags";
-import { gridSends, guestTodos, matchesSearch, nextSort, sortGuests, type Sort } from "@shared/guest-table";
+import {
+  familySeenCounts,
+  familySeenState,
+  gridSends,
+  guestTodos,
+  matchesSearch,
+  nextSort,
+  sortGuests,
+  type Sort,
+} from "@shared/guest-table";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { CombineSheet } from "@/components/event/combine-sheet";
@@ -214,12 +223,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const columns = gridSends(data.sends ?? []);
   const shownView = columns.length > 0 ? view : "answers";
   // How far each guest got with the invitation, among the guests the tag filter shows.
-  const seenCounts = countSeen(tagged);
+  const seenCounts = familySeenCounts(tagged, guests);
   const seenTotal = SEEN_STATES.reduce((sum, state) => sum + seenCounts[state], 0);
   const byFilter =
     filter === "all" ? tagged : filter === "not_sent" ? tagged.filter((g) => notSentIds.has(g.id)) : tagged.filter((g) => g.rsvp_status === filter);
   const shown = byFilter
-    .filter((g) => filter !== "pending" || seen === "all" || seenState(g) === seen)
+    // Someone reached through a family member's email counts as far as that email got.
+    .filter((g) => filter !== "pending" || seen === "all" || familySeenState(g, guests) === seen)
     .filter((g) => matchesSearch(g, search));
   // With groupFamilies, a family's people stay together under the family's name even when sorted.
   const ordered = sortGuests(shown, sort, { groupFamilies, everyone: guests });

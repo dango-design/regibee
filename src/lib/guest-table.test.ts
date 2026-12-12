@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  familySeenCounts,
+  familySeenState,
+  familySendCell,
   familySharedFacts,
   gridSends,
   guestProgress,
@@ -9,6 +12,7 @@ import {
   matchesSearch,
   nextSort,
   peopleText,
+  reachedVia,
   sendCell,
   sendResult,
   sortGuests,
@@ -371,4 +375,94 @@ test("familySharedFacts lifts single RSVP-wide answers, signups and messages to 
   assert.deepEqual(split.answers, {});
   assert.equal(split.signups, null);
   assert.equal(split.message, null);
+});
+
+test("someone with no address, reached through a family member's email, takes how that email went", () => {
+  const family = { household_id: "h1", invited_at: nov24 };
+  const krystal = guest({ name: "Krystal Middendorp", ...family, first_opened_at: dec5 });
+  const tully = guest({ name: "Tully Middendorp", ...family, email: null });
+  const tucker = guest({ name: "Tucker", ...family, email: null });
+  const loner = guest({ name: "Lone", email: null, invited_at: nov24 });
+  const everyone = [krystal, tully, tucker, loner];
+
+  assert.deepEqual(reachedVia(tully, everyone).map((g) => g.id), ["Krystal Middendorp"]);
+  assert.deepEqual(reachedVia(krystal, everyone), [], "someone with an address speaks for themselves");
+  assert.deepEqual(reachedVia(loner, everyone), [], "no family to go through");
+  assert.deepEqual(reachedVia({ ...tully, invited_at: null }, everyone), [], "sent nothing yet");
+  assert.deepEqual(reachedVia({ ...tully, invite_method: "mail" }, everyone), [], "invited by mail");
+  assert.deepEqual(reachedVia({ ...tully, phone: "5035550142" }, everyone), [], "texted");
+
+  // Without the family, Tully would read "Not opened yet".
+  assert.equal(guestProgress(tully, SEEN_LABELS, "Email stopped")?.label, "Not opened yet");
+  assert.deepEqual(guestProgress(tully, SEEN_LABELS, "Email stopped", everyone), {
+    state: "opened",
+    label: "Via Krystal",
+    tone: "strong",
+    detail: "Krystal: Viewed invite",
+  });
+  assert.equal(familySeenState(tully, everyone), "opened");
+  assert.deepEqual(familySeenCounts(everyone, everyone), { opened: 3, email_opened: 0, delivered: 0, not_opened: 1, bounced: 0 });
+
+  // Krystal answered for herself: her email still reached the rest of the family.
+  const answered = { ...krystal, rsvp_status: "yes", responded_at: dec5 };
+  assert.equal(guestProgress(tully, SEEN_LABELS, "x", [answered, tully])?.label, "Via Krystal");
+  // Once Tully has an answer too, there's nothing to say.
+  assert.equal(guestProgress({ ...tully, rsvp_status: "yes" }, SEEN_LABELS, "x", everyone), null);
+  // Opening their own link beats the family's email.
+  assert.equal(guestProgress({ ...tully, first_opened_at: dec5 }, SEEN_LABELS, "x", everyone)?.label, "Viewed invite");
+
+  // Two grown-ups with addresses: the furthest either got, and both names.
+  const joe = guest({ name: "Joe Middendorp", ...family, email_bounced_at: nov24 });
+  const bounced = { ...krystal, first_opened_at: null, email_bounced_at: nov24, email_stopped: true };
+  assert.deepEqual(guestProgress(tucker, SEEN_LABELS, "Email stopped", [bounced, joe, tucker]), {
+    state: "bounced",
+    label: "Via Krystal & Joe",
+    tone: "error",
+    detail: "Krystal & Joe: Email bounced",
+  });
+  assert.equal(guestProgress(tucker, SEEN_LABELS, "Email stopped", [bounced, tucker])?.detail, "Krystal: Email stopped");
+  const delivered = { ...joe, email_bounced_at: null, email_delivered_at: nov24 };
+  assert.equal(familySeenState(tucker, [bounced, delivered, tucker]), "delivered");
+});
+
+test("sorting by RSVP puts someone reached through family where that email got", () => {
+  const family = { household_id: "h1", invited_at: nov24 };
+  const krystal = guest({ name: "Krystal", ...family, first_opened_at: dec5 });
+  const tully = guest({ name: "Tully", ...family, email: null });
+  const other = guest({ name: "Other", invited_at: nov24, email_delivered_at: nov24 });
+  const everyone = [other, tully, krystal];
+  // Tully would be "Not opened yet", after Other's "Delivered", without the family.
+  assert.deepEqual(sortGuests([other, tully], { key: "rsvp", dir: "asc" }).map((g) => g.id), ["Other", "Tully"]);
+  assert.deepEqual(sortGuests([other, tully], { key: "rsvp", dir: "asc" }, { everyone }).map((g) => g.id), ["Tully", "Other"]);
+});
+
+test("the emails view shows someone reached through family how the family's email went", () => {
+  const family = { household_id: "h1", invited_at: nov24 };
+  const krystal = guest({ name: "Krystal", ...family });
+  const joe = guest({ name: "Joe", ...family });
+  const tully = guest({ name: "Tully", ...family, email: null });
+  const everyone = [krystal, joe, tully];
+  const send: GridSend = {
+    id: "i",
+    kind: "invitation",
+    status: "sent",
+    guestIds: ["Krystal", "Joe", "Tully"],
+    sendAt: null,
+    sentAt: nov24,
+    automatic: false,
+    results: { Krystal: "opened", Joe: "bounced", Tully: "sent" },
+  };
+  assert.deepEqual(familySendCell(send, tully, everyone), { cell: "opened", via: "via Krystal & Joe" });
+  assert.deepEqual(familySendCell(send, krystal, everyone), { cell: "opened", via: null });
+  assert.deepEqual(familySendCell({ ...send, results: { ...send.results, Krystal: "bounced" } }, tully, everyone), {
+    cell: "bounced",
+    via: "via Krystal & Joe",
+  });
+  // Only family members the send reached count.
+  assert.deepEqual(familySendCell({ ...send, results: { Krystal: "delivered", Tully: "sent" } }, tully, everyone), {
+    cell: "delivered",
+    via: "via Krystal",
+  });
+  // No family member on the send: their own cell as it is.
+  assert.deepEqual(familySendCell({ ...send, results: { Tully: "sent" } }, tully, everyone), { cell: "sent", via: null });
 });
