@@ -1,0 +1,182 @@
+"use client";
+
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  SCENE_RATIOS,
+  sceneFloatPicture,
+  sceneParts,
+  scenePicture,
+  type EventScene,
+  type SceneShape,
+} from "@/lib/event-scenes";
+import { drawParticles, startParticles } from "@/lib/scene-particles";
+import { cx } from "@/lib/utils/cx";
+
+const STILL = "(prefers-reduced-motion: reduce)";
+
+/** Whether the device asks for less motion. True on the server, so nothing moves until the browser says it may. */
+export function useLessMotion(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(STILL);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(STILL).matches,
+    () => true,
+  );
+}
+
+/** What falls or twinkles over the whole picture. It stops while it's off screen. */
+function SceneParticles({ scene }: { scene: EventScene }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const { motion, glint } = scene;
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx || !motion) return;
+    let particles: ReturnType<typeof startParticles> = [];
+    let width = 0;
+    let height = 0;
+    const measure = () => {
+      if (canvas.clientWidth === width && canvas.clientHeight === height) return;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      particles = width && height ? startParticles(motion, width, height) : [];
+    };
+    let frame = 0;
+    let last = 0;
+    const draw = (now: number) => {
+      const step = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      drawParticles(ctx, motion, particles, width, height, now / 1000, step, glint?.[width >= height ? "wide" : "tall"]);
+      frame = requestAnimationFrame(draw);
+    };
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(canvas);
+    measure();
+    const onScreen = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      if (entry.isIntersecting) frame = requestAnimationFrame(draw);
+    });
+    onScreen.observe(canvas);
+    return () => {
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+      onScreen.disconnect();
+    };
+  }, [motion, glint]);
+  return <canvas ref={ref} className="absolute inset-0 size-full" />;
+}
+
+// The lights flicker and the balloons rise and sink. Kept here, not in
+// globals.css, so changing it doesn't re-capture every story.
+const SCENE_CSS = `
+@keyframes scene-light { from { opacity: 0.08; } to { opacity: 1; } }
+@keyframes scene-float { from { transform: translate(0, 4%) rotate(-1deg); } to { transform: translate(var(--x), var(--y)) rotate(1deg); } }
+.scene-light { background: radial-gradient(circle, rgb(255 225 150 / 0.75), rgb(255 180 80 / 0.28) 35%, transparent 68%); mix-blend-mode: screen; animation: scene-light var(--t) ease-in-out infinite alternate; }
+.scene-float { animation: scene-float var(--t) ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .scene-light { display: none; }
+  .scene-float { animation: none; }
+}
+`;
+
+/**
+ * One of a scene's pictures with its lights and balloons, sized to cover the
+ * box around it like `object-fit: cover`, from the bottom up: the ground is
+ * the part worth keeping. Lights and balloons are placed in percentages of
+ * the picture, so they stay on their spots at any size.
+ */
+function ScenePicture({ scene, shape, className }: { scene: EventScene; shape: SceneShape; className?: string }) {
+  const { lights, floats } = sceneParts(scene.id, shape);
+  const ratio = SCENE_RATIOS[shape];
+  return (
+    <div
+      className={cx("absolute bottom-0 left-1/2 -translate-x-1/2 dark:brightness-[0.58] dark:saturate-90", className)}
+      style={{ width: `max(100cqw, ${(100 * ratio).toFixed(2)}cqh)`, aspectRatio: ratio }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format; lazy, so only the layout that shows loads */}
+      <img src={scenePicture(scene.id, shape)} alt="" loading="lazy" fetchPriority="high" className="absolute inset-0 size-full" />
+      {lights.map(([x, y, radius], i) => (
+        <span
+          key={i}
+          className="scene-light absolute aspect-square -translate-1/2 rounded-full"
+          style={
+            {
+              left: `${x}%`,
+              top: `${y}%`,
+              height: `${radius * 2}%`,
+              // Each flickers at its own pace.
+              "--t": `${1.6 + ((i * 0.618) % 1) * 2.8}s`,
+              animationDelay: `-${((i * 0.414) % 1) * 4}s`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+      {floats.map((float, i) => (
+        // eslint-disable-next-line @next/next/no-img-element -- a small cut-out
+        <img
+          key={float.file}
+          src={sceneFloatPicture(float.file)}
+          alt=""
+          loading="lazy"
+          className="scene-float absolute"
+          style={
+            {
+              left: `${float.x}%`,
+              top: `${float.y}%`,
+              width: `${float.w}%`,
+              height: `${float.h}%`,
+              "--t": `${11 + i * 2.3}s`,
+              "--x": `${i % 2 ? 6 : -6}%`,
+              "--y": `${-5 - (i % 3) * 3}%`,
+              animationDelay: `-${i * 3.1}s`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A scene behind the whole invitation (InvitationBackdrop in
+ * src/components/event-invitation.tsx). It stays put in the window while the
+ * page scrolls over it (sticky, one window tall). Where that can't reach,
+ * such as in the designer's computer preview, the scene's own shade shows.
+ * The layer uses overflow-clip, not overflow-hidden, so it follows the
+ * page's scroll.
+ *
+ * A window taller than it's wide gets the tall picture. The designer's
+ * preview says which to draw, since it isn't the size of the window.
+ */
+export function InvitationSceneLayer({ scene, shape }: { scene: EventScene; shape?: SceneShape }) {
+  const still = useLessMotion();
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 -z-10 overflow-clip bg-(--shade) dark:bg-gray-950"
+      style={{ "--shade": scene.wash } as React.CSSProperties}
+    >
+      <style href="invitation-scene" precedence="medium">
+        {SCENE_CSS}
+      </style>
+      <div className="sticky top-0 h-svh max-h-full overflow-hidden" style={{ containerType: "size" }}>
+        {shape ? (
+          <ScenePicture scene={scene} shape={shape} />
+        ) : (
+          <>
+            <ScenePicture scene={scene} shape="tall" className="[@media(min-aspect-ratio:1/1)]:hidden" />
+            <ScenePicture scene={scene} shape="wide" className="[@media(max-aspect-ratio:999/1000)]:hidden" />
+          </>
+        )}
+        {scene.motion && !still && <SceneParticles scene={scene} />}
+      </div>
+    </div>
+  );
+}

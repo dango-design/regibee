@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Nav } from "@/components/nav";
+import { eventDesign, hasPictureBehind } from "@/lib/event-design";
 import { EventInvitation, InvitationBackdrop } from "@/components/event-invitation";
 import { SaveTheDateNotice } from "@/components/save-the-date-notice";
 import { RsvpForm } from "@/components/rsvp-form";
@@ -68,6 +69,7 @@ export default async function PublicEventPage({
       <main id="main-content" className="container mx-auto px-4 py-8 sm:py-12">
         <EventInvitation
           belowNav
+          openingOnce={page.slug}
           event={page.event}
           registries={page.registries}
           exchange={page.exchange}
@@ -135,7 +137,7 @@ export default async function PublicEventPage({
         </EventInvitation>
       </main>
 
-      <PoweredByFooter />
+      <PoweredByFooter solid={hasPictureBehind(eventDesign(page.event.design), page.event.image_url)} />
     </InvitationBackdrop>
   );
 }

@@ -53,7 +53,7 @@ type Story = StoryObj<typeof InvitationDesigner>;
 export const Designs: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const designs = within(canvas.getByRole("group", { name: "Designs" }));
+    const designs = within(canvas.getByRole("group", { name: "Cards" }));
     // A birthday's designs come first.
     await expect(designs.getAllByRole("button")[0]).toHaveAccessibleName("Confetti");
     await userEvent.click(designs.getByRole("button", { name: "Confetti" }));
@@ -80,7 +80,7 @@ export const DesignsWithPhoto: Story = {
 export const Parts: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(within(canvas.getByRole("group", { name: "Designs" })).getByRole("button", { name: "Garden party" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Cards" })).getByRole("button", { name: "Garden party" }));
     await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
     // Cover is open first.
     await expect(canvas.getByRole("button", { name: /^Cover/ })).toHaveAttribute("aria-expanded", "true");
@@ -144,7 +144,7 @@ export const PhotoBehind: Story = {
     await expect(canvas.getByRole("button", { name: /^Background/ })).toHaveAccessibleName(/Your photo/);
     await expect(canvas.getByRole("button", { name: /^Sections/ })).toHaveAccessibleName(/90% fill/);
     await userEvent.click(canvas.getByRole("button", { name: /Designs/ }));
-    await expect(canvas.getByRole("group", { name: "Designs" })).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "Cards" })).toBeVisible();
   },
 };
 
@@ -156,5 +156,66 @@ export const ReadOnly: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: /^Sections/ })).toHaveAttribute("aria-expanded", "true");
     await expect(canvas.queryByRole("button", { name: "Designs" })).toBeNull();
+  },
+};
+
+/**
+ * A baby shower opens on the scenes made for one. Picking a scene drops the
+ * card, and the Cover row recommends that.
+ */
+export const BabyShowerScenes: Story = {
+  args: { eventType: "baby_shower", title: "Remi's Baby Shower" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const scenes = within(canvas.getByRole("group", { name: "Scenes" }));
+    await expect(scenes.getAllByRole("button")[0]).toHaveAccessibleName("Sleepy moon");
+    await userEvent.click(scenes.getByRole("button", { name: "Woodland friends" }));
+    await expect(scenes.getByRole("button", { name: "Woodland friends" })).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
+/** The Cover row on a scene: no card is recommended, and the host can still turn it on. */
+export const CardOnScene: Story = {
+  ...BabyShowerScenes,
+  play: async (context) => {
+    const canvas = within(context.canvasElement);
+    await BabyShowerScenes.play!(context);
+    await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
+    const card = within(canvas.getByRole("group", { name: "Card" }));
+    await expect(card.getByRole("button", { name: /No card.*Recommended/ })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(card.getByRole("button", { name: "Card" }));
+    await expect(canvas.getByText(/covers much of the scene/)).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "Pattern" })).toBeVisible();
+  },
+};
+
+/** What moves: when a guest opens it, on the title, and after Going or Maybe. Choices that need a card are left out without one. */
+export const Motion: Story = {
+  ...BabyShowerScenes,
+  play: async (context) => {
+    const canvas = within(context.canvasElement);
+    await BabyShowerScenes.play!(context);
+    await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Motion/ }));
+    const opens = within(canvas.getByRole("group", { name: "When a guest opens it" }));
+    await expect(opens.getByRole("button", { name: "Words fade in" })).toHaveAttribute("aria-pressed", "true");
+    await expect(opens.queryByRole("button", { name: "Envelope" })).toBeNull();
+    const reply = within(canvas.getByRole("group", { name: "After Going or Maybe" }));
+    await userEvent.click(reply.getByRole("button", { name: "Match the scene" }));
+    await expect(canvas.getByRole("button", { name: /^Motion/ })).toHaveAccessibleName(/Words fade in · Replies/);
+  },
+};
+
+/** Picking a scene in Background and colors takes the plain backgrounds away. */
+export const ScenePicker: Story = {
+  ...BabyShowerScenes,
+  play: async (context) => {
+    const canvas = within(context.canvasElement);
+    await BabyShowerScenes.play!(context);
+    await userEvent.click(canvas.getByRole("button", { name: /Change anything/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Background and colors/ }));
+    const scenes = within(canvas.getByRole("group", { name: "Scene" }));
+    await expect(scenes.getByRole("button", { name: "Woodland friends" })).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.queryByRole("group", { name: "Background" })).toBeNull();
   },
 };
