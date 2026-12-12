@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArrowLeft, Gift } from "lucide-react";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
-import { buildBuyerRegistryUrl, verifyBuyerLink } from "@/lib/buyer-link";
+import { buildBuyerRegistryUrl, signBuyerLink, verifyBuyerLink } from "@/lib/buyer-link";
+import { queryString } from "@/lib/link-names";
 import { listForOldLink } from "@/lib/list-links";
 import type { Metadata } from "next";
 import { ScrollToTop } from "@/components/scroll-to-top";
@@ -77,6 +78,17 @@ export async function generateMetadata({
   };
 }
 
+/** Whether a "see your gifts" link from an email was signed for this slug. */
+function isSignedLink(email: string | undefined, slug: string, sig: string | undefined): boolean {
+  if (!email || !sig) return false;
+  try {
+    return verifyBuyerLink(email, slug, sig);
+  } catch {
+    // A signature of the wrong length.
+    return false;
+  }
+}
+
 /** The guest's gifts from their cookie, or none when it's missing or not JSON. */
 async function readMyGiftsCookie(): Promise<GuestGifts> {
   const raw = (await cookies()).get(MY_GIFTS_COOKIE)?.value;
@@ -96,7 +108,21 @@ export default async function PublicRegistryPage({
   searchParams: Promise<{ email?: string; sig?: string; gift?: string; step?: string; item?: string | string[] }>;
 }) {
   const { slug } = await params;
-  const { email: buyerEmail, sig, gift: giftParam, step: stepParam, item: itemParam } = await searchParams;
+  const query = await searchParams;
+  const { email: buyerEmail, sig, gift: giftParam, step: stepParam, item: itemParam } = query;
+
+  // A link from before the list was renamed goes to its current one, with the
+  // rest of the address kept. A private list's doesn't, for someone who can't
+  // open it: its new link would tell them its new name.
+  const named = await getPublicRegistry(slug);
+  if (named && named.slug !== slug && !(await listHiddenFromViewer(named))) {
+    const kept = queryString({
+      ...query,
+      // The signature is for one slug, so a good one is made again.
+      ...(isSignedLink(buyerEmail, slug, sig) && { sig: signBuyerLink(buyerEmail!, named.slug) }),
+    });
+    redirect(`/r/${named.slug}${kept}`);
+  }
 
   const [gifts, eventGuest] = await Promise.all([
     readMyGiftsCookie(),
@@ -112,18 +138,12 @@ export default async function PublicRegistryPage({
   });
 
   if (!page) {
-    // The list may have a new link (src/lib/list-links.ts). A guest's signed
+    // Its managers may have turned this link off (src/lib/list-links.ts). A guest's signed
     // link from their gift emails still leads to it. Anyone else with the old
     // link sees the not-found page. A private list is not found either way.
     if (buyerEmail && sig && !(await getPublicRegistry(slug))) {
       const moved = await listForOldLink(slug);
-      let signed = false;
-      try {
-        signed = Boolean(moved) && verifyBuyerLink(buyerEmail, slug, sig);
-      } catch {
-        // A signature of the wrong length.
-      }
-      if (moved && signed) {
+      if (moved && isSignedLink(buyerEmail, slug, sig)) {
         redirect(buildBuyerRegistryUrl({ siteUrl: "", slug: moved.slug, buyerEmail }));
       }
     }

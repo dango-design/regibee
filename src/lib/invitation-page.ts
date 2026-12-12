@@ -63,12 +63,14 @@ import type {
   InvitationRegistry,
   RsvpWishlistData,
 } from "@/lib/invitation-page-types";
+import { findEventBySlug } from "@/lib/event-links";
 
-/** The event with this slug. Cached, so the page's metadata and the page share one read. */
-export const getEventBySlug = cache(async (slug: string): Promise<EventDetails | null> => {
-  const { data } = await supabaseAdmin.from("events").select("*").eq("slug", slug).maybeSingle();
-  return (data as EventDetails | null) ?? null;
-});
+/**
+ * The event this link opens, also by a link from before it was renamed
+ * (src/lib/event-links.ts), so its `slug` can differ from the one asked for.
+ * Cached, so the page's metadata and the page share one read.
+ */
+export const getEventBySlug = cache(findEventBySlug);
 
 /** The fields of an event its invitation shows. */
 function invitationEvent(event: EventDetails): InvitationEvent {

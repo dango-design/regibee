@@ -27,6 +27,12 @@ export function ShareLinkField({
   startConfirming?: boolean;
 }) {
   const [currentPath, setCurrentPath] = useState(path);
+  // Renaming the list on the same page changes its link.
+  const [lastPath, setLastPath] = useState(path);
+  if (path !== lastPath) {
+    setLastPath(path);
+    setCurrentPath(path);
+  }
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(startConfirming);
   const [replacing, setReplacing] = useState(false);

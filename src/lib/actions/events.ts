@@ -174,6 +174,9 @@ import {
   type Audience,
   type GiftPlan,
 } from "@/lib/occasions";
+import { findEventBySlug, slugForTitle } from "@/lib/event-links";
+import { EVENT_LINK, linkSlug } from "@/lib/link-names";
+import { findListBySlug } from "@/lib/list-links";
 import { insertRegistry } from "@/lib/registry-create";
 import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
@@ -715,14 +718,8 @@ export async function unlinkRegistryFromEvent(eventId: string, registryId: strin
 const SLUG_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 
 function generateEventSlug(title: string): string {
-  const base = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "")
-    .slice(0, 40)
-    .replace(/-$/, "");
   const random = [...crypto.randomBytes(8)].map((b) => SLUG_ALPHABET[b % SLUG_ALPHABET.length]).join("");
-  return base ? `${base}-${random}` : random;
+  return linkSlug(title, random, EVENT_LINK);
 }
 
 function generateGuestToken(): string {
@@ -811,6 +808,8 @@ export async function updateEvent(
     ...form.fields,
     ...olderBuildGroups(form.fields, access.event),
     ...shownHostsColumns(sentHosts, form.fields.hosted_by, access.event.hosts_shown),
+    // The link follows the title. The old one redirects (src/lib/event-links.ts).
+    slug: await slugForTitle(access.event, form.fields.title),
   };
   // An older app build doesn't send the place id. If it changed the place,
   // the saved id points at the old one, so drop it.
@@ -877,7 +876,7 @@ export async function updateEvent(
     await admitFromWaitlist(nextEvent);
   }
 
-  revalidateEvent(access.event);
+  revalidateEvent(nextEvent);
   return { error: null, change };
 }
 
@@ -1765,9 +1764,8 @@ export interface EmailChangeInput {
  */
 export async function requestEmailChange(input: EmailChangeInput): Promise<Result> {
   if (typeof input?.slug !== "string") return { error: "This event wasn't found." };
-  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
-  if (!eventRow) return { error: "This event wasn't found." };
-  const event = eventRow as EventDetails;
+  const event = await findEventBySlug(input.slug);
+  if (!event) return { error: "This event wasn't found." };
   if (event.cancelled_at) return { error: "This event is cancelled." };
   if (typeof input.token !== "string" || !input.token) return { error: STALE_LINK };
 
@@ -2337,9 +2335,9 @@ async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, _guestE
   if (!wishlistUrl?.startsWith(`${siteUrl()}/r/`)) return;
   const slug = registrySlugFromLink(wishlistUrl);
   if (!slug) return;
-  const { data: registry } = await supabaseAdmin.from("registries").select("id").eq("slug", slug).maybeSingle();
+  const registry = await findListBySlug(slug);
   if (!registry) return;
-  const changed = await applyEventHolds([registry.id as string]);
+  const changed = await applyEventHolds([registry.id]);
   if (changed.length === 0) return;
   revalidatePath("/dashboard");
   revalidatePath(`/dashboard/registry/${registry.id}`);
@@ -2486,9 +2484,8 @@ async function insertFamilyPeople(
 export async function submitRsvp(
   input: RsvpInput,
 ): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean }>> {
-  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
-  if (!eventRow) return { error: "This event wasn't found." };
-  const event = eventRow as EventDetails;
+  const event = await findEventBySlug(input.slug);
+  if (!event) return { error: "This event wasn't found." };
   // A cancelled event, or one whose host closed RSVPs on the reply-by date,
   // takes no answers. The form says so first; this is for a stale page.
   const closed = rsvpClosedReason(event, dateIn(event.time_zone), false);
@@ -2893,9 +2890,8 @@ export interface RsvpAnswersInput {
  * anyone in their family who's coming.
  */
 export async function saveRsvpAnswers(input: RsvpAnswersInput): Promise<Result> {
-  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
-  if (!eventRow) return { error: "This event wasn't found." };
-  const event = eventRow as EventDetails;
+  const event = await findEventBySlug(input.slug);
+  if (!event) return { error: "This event wasn't found." };
   const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const closed = rsvpClosedReason(event, dateIn(event.time_zone), eventHasPassed(event, yesterday));
   if (closed === "cancelled") return { error: "This event is cancelled." };
@@ -3005,9 +3001,8 @@ export interface EventWishlistInput {
  * again (removeRegistryId). Those are saved in event_guest_lists.
  */
 export async function saveEventWishlist(input: EventWishlistInput): Promise<Result<{ registryId: string | null }>> {
-  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
-  if (!eventRow) return { error: "This event wasn't found." };
-  const event = eventRow as EventDetails;
+  const event = await findEventBySlug(input.slug);
+  if (!event) return { error: "This event wasn't found." };
   const exchange = await getGiftExchange(event.id);
   if (!exchange || exchangeKind(exchange) !== "everyone") return { error: "This event doesn't use wishlists." };
   if (eventHasPassed(event, new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10))) {

@@ -27,6 +27,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!token) return NextResponse.redirect(registryUrl);
 
   const registry = await resolveRegistryLink(to);
+  // The list may have been renamed since this link was made.
+  if (registry) registryUrl.pathname = `/r/${registry.slug}`;
   const guest = registry ? await eventGuestFromToken(slug, token, [registry.id]) : null;
   if (!guest || !registry) return NextResponse.redirect(registryUrl);
 

@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { Nav } from "@/components/nav";
 import { EventInvitation, InvitationBackdrop } from "@/components/event-invitation";
@@ -10,6 +10,7 @@ import { EventGroupGifts } from "@/components/event-group-gifts";
 import { EventComments } from "@/components/event-comments";
 import { getEventBySlug, loadInvitationPage } from "@/lib/invitation-page";
 import { formatEventDate, invitationReplyCta } from "@/lib/events";
+import { queryString } from "@/lib/link-names";
 import { dateIn } from "@/lib/event-updates";
 import { eventCardUrl } from "@/lib/share-links-server";
 import { getViewer } from "@/lib/viewer";
@@ -52,7 +53,12 @@ export default async function PublicEventPage({
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ g?: string }>;
 }) {
-  const [{ slug }, { g: token }] = await Promise.all([params, searchParams]);
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const { g: token } = query;
+  // A link from before the event was renamed goes to its current one, with
+  // the guest's own token kept.
+  const named = await getEventBySlug(slug);
+  if (named && named.slug !== slug) redirect(`/e/${named.slug}${queryString(query)}`);
   // loadInvitationPage reads the viewer too, and getViewer is cached per request.
   const [page, viewer] = await Promise.all([loadInvitationPage(slug, token ?? null), getViewer()]);
   if (!page) notFound();

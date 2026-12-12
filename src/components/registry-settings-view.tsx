@@ -282,7 +282,7 @@ export function RegistrySettingsView({
       description: details.description,
     });
     setSavingDetails(false);
-    if (result.error) {
+    if (result.error !== null) {
       setDetailsError(result.error);
       return;
     }
@@ -296,6 +296,8 @@ export function RegistrySettingsView({
             honoree_names: names,
             parent_names: names,
             description: details.description.trim() || null,
+            // The link follows the title.
+            slug: result.slug ?? current.slug,
           }
         : current,
     );
