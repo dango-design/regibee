@@ -234,6 +234,12 @@ export interface ListPageData {
    * support team's page.
    */
   elfsterSyncs?: string[];
+  /**
+   * How many Elfster wishlists the list is kept in sync with, and when it last
+   * synced (elfsterSyncStatus). Null when it isn't. Missing from older servers'
+   * answers.
+   */
+  elfsterSync?: { wishlists: number; syncedAt: string } | null;
   perkRows: StorePerksRow[];
   perkEmails: boolean;
   readyPerkCount: number;
