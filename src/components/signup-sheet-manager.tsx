@@ -27,6 +27,8 @@ import {
   MAX_SIGNUP_TITLE_LENGTH,
   SIGNUP_PRESETS,
   formatSlotDate,
+  missedEmailsNotice,
+  removalNotice,
   rowsForDays,
   type HostSignupRow,
   type NewSignupRow,
@@ -34,7 +36,8 @@ import {
 } from "@/lib/signups";
 import { cx } from "@/lib/utils/cx";
 
-type ActionResult = { error: string | null };
+/** `missed` is how many emails about a removal didn't go out. */
+type ActionResult = { error: string | null; missed?: number };
 
 /** A removal waiting for the host to confirm it. */
 type Asking =
@@ -178,6 +181,8 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
       return false;
     }
     if (success) toast.success(success);
+    const missed = missedEmailsNotice(result.missed);
+    if (missed) toast.warning(missed);
     router.refresh();
     return true;
   };
@@ -196,7 +201,7 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
       ? {
           title: "Remove the sign-up sheet?",
           description: claimed
-            ? `${claimed === 1 ? "1 person has" : `${claimed} people have`} signed up. Their sign-ups go too, and they aren't told.`
+            ? `${claimed === 1 ? "1 person has" : `${claimed} people have`} signed up. ${removalNotice(rows.flatMap((row) => row.claims))}`
             : "The rows on it go too.",
           confirmLabel: "Remove sheet",
           work: () => actions.deleteSheet(eventId),
@@ -206,7 +211,7 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
         ? {
             title: `Remove "${rowName(asking.row)}"?`,
             description: asking.row.claims.length
-              ? `${asking.row.claims.map((c) => c.name).join(", ")} signed up for it. They aren't told.`
+              ? `${asking.row.claims.map((c) => c.name).join(", ")} signed up for it. ${removalNotice(asking.row.claims)}`
               : "It comes off the sign-up sheet.",
             confirmLabel: "Remove row",
             work: () => actions.removeRow(eventId, asking.row.id),
@@ -214,7 +219,7 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
           }
         : {
             title: `Take ${asking.name} off "${rowName(asking.row)}"?`,
-            description: "They aren't told.",
+            description: removalNotice(asking.row.claims.filter((c) => c.guestId === asking.guestId)),
             confirmLabel: "Take them off",
             work: () => actions.removeClaim(eventId, asking.row.id, asking.guestId),
             success: undefined,

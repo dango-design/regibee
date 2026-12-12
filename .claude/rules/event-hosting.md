@@ -86,6 +86,12 @@ paths:
 - Overview lists what needs the host ("Needs you"), the RSVP numbers and the latest replies (`hostTodos` and `latestReplies` in `src/lib/host-todos.ts`). Each to-do opens the tab where the host does it. A new kind of to-do goes there, with a test.
 - Settings shows every setting as a row with its value (`EventSettingsPanel`). Each row opens its section of the edit page (`editSectionHref`), and saving or cancelling there comes back to `?tab=settings`. A new setting on the edit page needs a row there too. The Design row and the Overview's "Change design" open the invitation designer straight away (`designerHref`, `?design=1` on the edit page).
 
+## Sign-up sheets
+
+- When a host takes a guest off a sign-up row, removes a row, or removes the whole sheet, each guest who was signed up gets one email with what they had and their own link to pick something else. The rules and their tests are in `src/lib/signup-removals.ts`, and the sending is in `src/lib/actions/signups.ts`. The emails count against the host's daily allowance.
+- Nobody is emailed about a day that has passed, or an event that's over or cancelled. A guest with no address hears through their family. The host who made the change gets no email.
+- The host's dialog says first who will get an email (`removalNotice` in `src/lib/signups.ts`, which the phone app shares). If some emails don't go out, the removal still stands and the host is told.
+
 ## Event places
 
 - The event form's Place and Address fields suggest places from Google as the host types, on the website (`PlaceFields`, `src/components/place-fields.tsx`) and in the phone app (`mobile/src/components/event/place-fields.tsx`). The rules and their tests are in `src/lib/place-search.ts`, which the app shares.
