@@ -76,6 +76,32 @@ function openEvent(href: string) {
   else openSite(href);
 }
 
+/** For the list's own managers: a line above the header with a link to where they edit it, as on the website (src/components/guest-view-bar.tsx). */
+function GuestViewBar({ registryId }: { registryId: string }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Icon name="eye" size={15} color={theme.textTertiary} />
+        <Text variant="footnote" tone="tertiary">
+          Guest view
+        </Text>
+      </View>
+      <Pressable
+        accessibilityRole="link"
+        hitSlop={12}
+        onPress={() => router.push({ pathname: "/registry/[id]", params: { id: registryId } })}
+        style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+      >
+        <Icon name="edit" size={14} color={theme.tint} />
+        <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+          Edit list
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function PublicListScreen() {
   // `item` is set by an item's link (/r/<slug>?item=<id>): that item shows first.
   const { slug, event, g, item: itemParam } = useLocalSearchParams<{ slug: string; event?: string; g?: string; item?: string }>();
@@ -227,6 +253,7 @@ export default function PublicListScreen() {
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }, WIDE_PAGE_WIDTH)}
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
+        {data.viewerManages ? <GuestViewBar registryId={data.registry.id} /> : null}
         <PublicListHero page={data} />
         {update === "failed" ? <UpdateFailedNotice title="Couldn't update this list" onRetry={() => page.refetch()} /> : null}
 
