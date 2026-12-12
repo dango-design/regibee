@@ -18,7 +18,7 @@ import {
   } from "@/lib/retailers";
 import { buildStorePerks, parseStorePerksState, readyPerkCount, type StorePerksRow } from "@/lib/store-perks";
 import { checklistStatus } from "@/lib/checklist-matching";
-import { copyForRegistry, honoreeDisplayName } from "@/lib/registry-copy";
+import { copyForRegistry, giftProfileNameFor } from "@/lib/registry-copy";
 import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
 import { displayName } from "@/lib/profile-link";
 import { setupSteps, showSetup } from "@/lib/list-setup";
@@ -526,9 +526,14 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     eventPromptDismissed,
     showPlanEventButton: canPlanEvents && eventPromptDismissed && linkedEvents.length === 0,
     giftProfile,
-    giftProfileName: honoreeDisplayName(
-      { honoree_names: registry.honoree_names ?? null, parent_names: registry.parent_names ?? null },
-      ownerName ?? "this list's owner",
+    giftProfileName: giftProfileNameFor(
+      {
+        honoree_names: registry.honoree_names ?? null,
+        parent_names: registry.parent_names ?? null,
+        registry_type: registry.registry_type,
+        settings: registry.settings,
+      },
+      ownerName,
     ),
     noteFrom: ownerName,
   };

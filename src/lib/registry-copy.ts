@@ -168,6 +168,20 @@ export function honoreeDisplayName(
   );
 }
 
+/**
+ * Whose gift profile a list shows, to follow "About". On a list managed for
+ * someone else (`for_child`) the sizes and likes are that person's, so a list
+ * with no name for them never uses the owner's.
+ */
+export function giftProfileNameFor(
+  registry: Pick<Registry, "honoree_names" | "parent_names"> & { registry_type?: string | null; settings?: unknown },
+  ownerName: string | null | undefined,
+): string {
+  const settings = registry.settings as { for_child?: unknown } | null | undefined;
+  const forSomeoneElse = registry.registry_type === "personal" && settings?.for_child === true;
+  return honoreeDisplayName(registry, forSomeoneElse ? "the person this list is for" : (ownerName ?? "this list's owner"));
+}
+
 export function occasionLabel(
   registryType: RegistryType,
   eventType: PersonalEventType | null,
