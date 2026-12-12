@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 8, 2026",
+  effectiveDate: "December 11, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -189,9 +189,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               sees it under your name.
             </P>
             <P>
-              A list you keep for a child can have its own gift profile, which you and anyone helping you manage
-              the list fill in on its settings page. It shows on that list, to anyone who opens it. The child&apos;s birthday shows only to
-              the people who manage the list and to followers you&apos;ve approved, while the list is on your
+              A list you manage for someone else, such as a child, can have its own gift profile, which you and anyone
+              helping you manage the list fill in on its settings page. It shows on that list, to anyone who opens it.
+              That person&apos;s birthday shows only to the people who manage the list and to followers you&apos;ve approved, while the list is on your
               profile.
             </P>
 

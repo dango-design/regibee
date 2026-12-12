@@ -21,7 +21,7 @@ or comment on the PR from this skill.
 Actions), `Vercel`, `Story screenshots` and `End-to-end tests` (GitHub Actions,
 the last two only on pull requests that change the site) have finished.
 Chromatic builds a branch once, when its PR opens or leaves draft (see "Visual
-tests" in CLAUDE.md), so `chromatic` can be missing or on an older commit; step 2
+tests (Chromatic)" in `.claude/rules/visual-tests.md`), so `chromatic` can be missing or on an older commit; step 2
 says what to do then. A failed `End-to-end tests` makes the verdict
 **Check first**: name the failing test and link its run. If you opened the PR, the app wakes you
 when CI finishes; don't poll. `UI Tests` and `UI Review` stay pending until
@@ -67,7 +67,7 @@ has `isLimited: true`. It still reads `PASSED` with 0 changes, and the
 `UI Review` stay pending with "Update your plan to resume testing".
 
 The **Story screenshots** check does the same job with no limit (see "Story
-screenshots" in CLAUDE.md and `story-screenshots/README.md`). When the head
+screenshots" in `.claude/rules/visual-tests.md` and `story-screenshots/README.md`). When the head
 build's `isLimited` is true, it takes Chromatic's place for the whole review:
 
 - **Waiting**: don't wait for `chromatic`, `UI Tests`, `UI Review` or the
@@ -167,7 +167,7 @@ one example and give the count. Show new stories with their head image only.
 
 ## 5. Accessibility
 
-Chromatic's accessibility tests are turned off for this project (see "Visual tests" in CLAUDE.md), so builds carry no accessibility data. Say so in the page, and skip the rest of this step. If they are turned back on:
+Chromatic's accessibility tests are turned off for this project (see "Visual tests (Chromatic)" in `.claude/rules/visual-tests.md`), so builds carry no accessibility data. Say so in the page, and skip the rest of this step. If they are turned back on:
 
 Call `chromatic_list_accessibility_changes` on both builds. A rule with
 `regressionCount` above 0 on the base build but not on the head build was fixed

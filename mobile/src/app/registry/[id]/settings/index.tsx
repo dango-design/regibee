@@ -13,6 +13,7 @@ import {
   type RegistryDeletionSummary,
 } from "@shared/delete-confirmation";
 import { GIFT_VISIBILITY_TEXT, giftHoldHours, giftVisibility, holdLength, readReservationPrivacy } from "@shared/gifts";
+import { someoneElsesProfileWords } from "@shared/gift-profile";
 import { LIST_ACCESS, listVisibility } from "@shared/list-access";
 import { listNounFor } from "@shared/occasions";
 import { parseRetailerRegistries, STORES } from "@shared/retailers";
@@ -74,7 +75,7 @@ function SettingsRows({ detail }: { detail: RegistryDetail }) {
         {r.registry_type === "personal" && privacy.for_child ? (
           <>
             <Divider inset={INSET} />
-            <NavRow icon="cake" label={`About ${r.honoree_names?.trim() || "your child"}`} detail="Sizes, likes" onPress={() => open("about")} />
+            <NavRow icon="cake" label={someoneElsesProfileWords(r.honoree_names).about} detail="Sizes, likes" onPress={() => open("about")} />
           </>
         ) : null}
       </Section>
