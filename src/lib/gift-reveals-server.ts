@@ -1,8 +1,9 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { notifyGiftsRevealed } from "@/lib/email";
 import { hidesReservations } from "@/lib/gifts";
-import { addDays, nextReveal, REVEAL_HOUR_UTC, revealMomentFor } from "@/lib/reveal";
-import { getEventsForReveal } from "@/lib/events-server";
+import { addDays, nextReveal, REVEAL_HOUR_UTC, revealedThroughForItem, revealMomentFor } from "@/lib/reveal";
+import { getEventsForReveal, otherHidingLists } from "@/lib/events-server";
+import { listsForItems } from "@/lib/list-items";
 
 // The daily reveal. When a list hides what's been reserved from its owner
 // and is linked to an event, its owner sees the gifts reserved before the
@@ -55,13 +56,15 @@ async function hiddenListsFor(eventId: string): Promise<RevealedList[]> {
 /**
  * Gifts on a list, not cancelled, reserved before a moment, that the owner
  * now sees: not ones reserved through another event's invitation that hasn't
- * revealed its gifts yet (isGiftRevealed in src/lib/gifts.ts).
+ * revealed its gifts yet (isGiftRevealed in src/lib/gifts.ts), and not ones
+ * from the list's own link on an item another hiding list keeps back
+ * (revealedThroughForItem).
  */
-async function giftsBefore(registryId: string, before: string, now: Date): Promise<number> {
+async function giftsBefore({ id: registryId, owner_id: ownerId }: RevealedList, before: string, now: Date): Promise<number> {
   const [{ data: items }, { data: funds }] = await Promise.all([
     supabaseAdmin
       .from("purchases")
-      .select("id, event_guest_id, registry_items!registry_item_id!inner(registry_id)")
+      .select("id, event_guest_id, registry_item_id, registry_items!registry_item_id!inner(registry_id)")
       .eq("registry_items.registry_id", registryId)
       .neq("status", "cancelled")
       .lt("created_at", before),
@@ -72,9 +75,17 @@ async function giftsBefore(registryId: string, before: string, now: Date): Promi
       .neq("status", "cancelled")
       .lt("created_at", before),
   ]);
-  const gifts = [...(items ?? []), ...(funds ?? [])] as { id: string; event_guest_id: string | null }[];
+  const gifts = [...(items ?? []), ...(funds ?? [])] as {
+    id: string;
+    event_guest_id: string | null;
+    registry_item_id?: string | null;
+  }[];
+  const itemIds = [...new Set(gifts.map((g) => g.registry_item_id).filter((id): id is string => Boolean(id)))];
+  const { eventsByItem } = await otherHidingLists(await listsForItems(itemIds), registryId, ownerId);
+  const keptBack = (gift: (typeof gifts)[number]) =>
+    revealedThroughForItem(before, eventsByItem.get(gift.registry_item_id ?? "") ?? [], now) === null;
   const guestIds = [...new Set(gifts.map((g) => g.event_guest_id).filter((id): id is string => Boolean(id)))];
-  if (guestIds.length === 0) return gifts.length;
+  if (guestIds.length === 0) return gifts.filter((g) => !keptBack(g)).length;
 
   // Two reads, not a join: event_guests and events have more than one link.
   const { data: guests } = await supabaseAdmin.from("event_guests").select("id, event_id").in("id", guestIds);
@@ -82,16 +93,14 @@ async function giftsBefore(registryId: string, before: string, now: Date): Promi
   const { data: events } = eventIds.length
     ? await supabaseAdmin.from("events").select("id, event_date").in("id", eventIds)
     : { data: [] };
+  const eventOf = new Map((guests ?? []).map((g) => [g.id as string, g.event_id as string]));
   const dateOf = new Map((events ?? []).map((e) => [e.id as string, e.event_date as string | null]));
-  const waiting = new Set(
-    (guests ?? [])
-      .filter((g) => {
-        const date = dateOf.get(g.event_id as string);
-        return Boolean(date) && revealMomentFor(date!).getTime() > now.getTime();
-      })
-      .map((g) => g.id as string),
-  );
-  return gifts.filter((g) => !g.event_guest_id || !waiting.has(g.event_guest_id)).length;
+  return gifts.filter((gift) => {
+    const eventId = gift.event_guest_id ? eventOf.get(gift.event_guest_id) : undefined;
+    const date = eventId ? dateOf.get(eventId) : null;
+    // A gift reserved through an invitation waits only for that event.
+    return date ? revealMomentFor(date).getTime() <= now.getTime() : !keptBack(gift);
+  }).length;
 }
 
 async function ownerContact(ownerId: string): Promise<{ email: string; name: string } | null> {
@@ -148,7 +157,11 @@ export async function revealGiftsAfterEvents(now = new Date()): Promise<{ reveal
       if (!claimed || claimed.length === 0) continue;
       revealed++;
 
-      const count = await giftsBefore(list.id, revealedAt, now);
+      // A failure here skips this list's email, not the lists after it.
+      const count = await giftsBefore(list, revealedAt, now).catch((error) => {
+        console.error("[reveal] Failed to count a list's gifts:", error);
+        return 0;
+      });
       if (count === 0) continue;
       const owner = await ownerContact(list.owner_id);
       if (!owner) continue;
