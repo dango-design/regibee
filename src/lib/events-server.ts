@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
+import { giftStatusHiddenFrom, reservationsHiddenFrom } from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
@@ -1149,6 +1150,43 @@ export async function getEventsForReveal(
     .in("id", ids)
     .is("cancelled_at", null);
   return (data || []) as Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "created_at">[];
+}
+
+/** What an owner's other lists that hide gifts say about the items they share with one list. */
+export interface OtherHidingLists {
+  /** The events those lists are on, by item id (revealedThroughForItem in src/lib/reveal.ts). */
+  eventsByItem: Map<string, Awaited<ReturnType<typeof getEventsForReveal>>>;
+  /** Items also on a list at "Hidden", where the owner doesn't see what's taken. */
+  statusHiddenElsewhere: Set<string>;
+}
+
+/**
+ * Reads OtherHidingLists for a list that hides gifts from its owner.
+ * `listsByItem` is every list each item is on (listsForItems).
+ */
+export async function otherHidingLists(
+  listsByItem: Map<string, string[]>,
+  registryId: string,
+  ownerId: string,
+): Promise<OtherHidingLists> {
+  const result: OtherHidingLists = { eventsByItem: new Map(), statusHiddenElsewhere: new Set() };
+  const otherIds = [...new Set([...listsByItem.values()].flat())].filter((id) => id !== registryId);
+  if (otherIds.length === 0) return result;
+  const { data, error } = await supabaseAdmin.from("registries").select("id, owner_id, settings").in("id", otherIds);
+  // Without this, a gift another list still hides could show.
+  if (error) throw error;
+  const lists = (data ?? []) as { id: string; owner_id: string; settings: unknown }[];
+  const hiding = lists.filter((list) => reservationsHiddenFrom(list, ownerId));
+  const statusHiding = new Set(hiding.filter((list) => giftStatusHiddenFrom(list, ownerId)).map((list) => list.id));
+  const events = new Map(
+    await Promise.all(hiding.map(async (list) => [list.id, await getEventsForReveal(list.id)] as const)),
+  );
+  for (const [itemId, ids] of listsByItem) {
+    const others = ids.filter((id) => id !== registryId);
+    result.eventsByItem.set(itemId, others.flatMap((id) => events.get(id) ?? []));
+    if (others.some((id) => statusHiding.has(id))) result.statusHiddenElsewhere.add(itemId);
+  }
+  return result;
 }
 
 /**
