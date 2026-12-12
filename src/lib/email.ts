@@ -20,6 +20,8 @@ import {
   itemCoveredOwnerHtml,
   cashFundContributionOwnerHtml,
   newSuggestionOwnerHtml,
+  addressRequestOwnerHtml,
+  addressSentGuestHtml,
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   managerInviteHtml,
@@ -62,6 +64,8 @@ import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
 import { defaultSendSubject, greetingName, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
+import { addressRequestPath } from "./address-requests";
+import type { AddressRequest } from "./address-requests-server";
 
 const FROM = "Regibee <notifications@regibee.com>";
 
@@ -758,6 +762,59 @@ export async function notifyNewSuggestion(opts: {
     );
   } catch (err) {
     console.error("[email] Failed to send suggestion notification:", err);
+  }
+}
+
+/**
+ * Asks a list's owner for their address. Only the owner gets it, not their
+ * co-managers: it's the owner's address. The caller (askForAddress) has
+ * already taken it from the list's daily allowance.
+ */
+export async function notifyAddressRequest(opts: {
+  id: string;
+  ownerId: string;
+  name: string;
+  email: string;
+  listTitle: string;
+}) {
+  try {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(opts.ownerId);
+    if (!data?.user?.email) return;
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || data.user.email,
+      subject: `${opts.name} asked for your address`,
+      html: addressRequestOwnerHtml({
+        name: opts.name,
+        email: opts.email,
+        registryTitle: opts.listTitle,
+        answerUrl: `${siteUrl()}${addressRequestPath(opts.id)}`,
+      }),
+    });
+  } catch (err) {
+    console.error("[email] Failed to send an address request:", err);
+  }
+}
+
+/** Sends the owner's address to the guest who asked. False when it couldn't be sent. */
+export async function sendAddressToGuest(opts: { request: AddressRequest; address: string }): Promise<boolean> {
+  const { list, email } = opts.request;
+  try {
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || email,
+      subject: `${list.ownerName} sent you their address`,
+      html: addressSentGuestHtml({
+        ownerName: list.ownerName,
+        registryTitle: list.title,
+        address: opts.address,
+        listUrl: list.isPrivate ? null : `${siteUrl()}/r/${list.slug}`,
+      }),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to send an address to a guest:", err);
+    return false;
   }
 }
 

@@ -4,6 +4,7 @@ import { ReserveItemDialog, type GiftActions } from "./reserve-item-dialog";
 import type { MyItemGift } from "@/lib/gifts";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { AccountOfferProvider } from "./account-prompt";
+import { AddressAskProvider } from "./address-ask";
 import { ACCOUNT_PROMPT_CLOSED_KEY } from "@/lib/account-prompt";
 
 // A fixed end date keeps the snapshots the same from day to day. Noon UTC
@@ -90,7 +91,8 @@ export const Reserve: Story = {
   play: openWith(/gift this/i),
 };
 
-// Shop-first entry when the list has no shipping address on file.
+// Shop-first entry when the list has no shipping address, for someone who
+// can't ask for it, such as the list's own manager.
 export const ShopNoAddress: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
@@ -102,6 +104,40 @@ export const ShopNoAddress: Story = {
     hasShippingAddress: false,
   },
   play: openWith(/gift this/i),
+};
+
+const asks: Story["decorators"] = [
+  (Story) => (
+    <AddressAskProvider slug="remi-and-max" action={async () => ({ success: true })}>
+      <Story />
+    </AddressAskProvider>
+  ),
+];
+
+// The list has no address: the guest can ask the owners for it.
+export const AskForAddress: Story = {
+  args: { item: soundMachine },
+  decorators: asks,
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    await context.userEvent.click(screen.getByRole("button", { name: "Ask Remi & Max for their address" }));
+    await screen.findByRole("heading", { name: "Ask Remi & Max for their address" });
+  },
+};
+
+// After asking, the gift says where the address will go.
+export const AskedForAddress: Story = {
+  args: { item: soundMachine },
+  decorators: asks,
+  play: async (context) => {
+    await AskForAddress.play!(context);
+    await context.userEvent.type(screen.getByRole("textbox", { name: /your name/i }), "Alex Kim");
+    await context.userEvent.type(screen.getByRole("textbox", { name: /your email/i }), "alex@example.com");
+    await context.userEvent.click(screen.getByRole("button", { name: "Ask for address" }));
+    await screen.findByRole("heading", { name: "We asked Remi & Max" });
+    await context.userEvent.click(screen.getByRole("button", { name: "Back to the gift" }));
+    await screen.findByText(/goes to alex@example.com/);
+  },
 };
 
 // Optional reservation form (reached via "Reserve for 24 hours" or "View address").

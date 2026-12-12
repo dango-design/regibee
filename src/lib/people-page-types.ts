@@ -68,6 +68,8 @@ export interface AccountPageData {
   birthdayEmails: boolean;
   /** How they hear about gifts on lists they manage. Missing from older servers. */
   giftEmails?: GiftEmails;
+  /** The account's saved address, or null. Only its owner sees it. Missing from older servers. */
+  shippingAddress?: string | null;
   /** The account's email address and any change waiting. Missing from older servers. */
   email?: AccountEmail;
 }
