@@ -32,7 +32,7 @@ function list(
   };
   return {
     ...base,
-    look: { ...listLook({ registry_type: base.registryType, event_type: base.eventType }), header },
+    look: listLook({ registry_type: base.registryType, event_type: base.eventType, settings: { header } }),
   };
 }
 
