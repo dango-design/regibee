@@ -22,6 +22,13 @@ paths:
 - A card that opens one thing, like a registry, an event or an item to edit, opens it from a click anywhere on the card, not only from its title or button. Its other buttons keep doing their own thing.
 - Use the `clickable-card`, `card-link` and `card-action` classes in `src/app/globals.css`, which explain how. `DashboardRegistryCard` is an example. Don't wrap a card that holds buttons in a link: HTML doesn't allow it.
 
+## Link buttons
+
+- For a button that opens a page, put the link inside it: `<Button asChild><Link href="…">`. The button renders that link itself, so its other props (`replace`, `target`, `onClick`) work too.
+- Use Next's `<Link>` for a page of the site. It shows the next page without loading the whole site again. Use a plain `<a>` for anything that isn't a page, such as a download, a calendar file or an address under `/api`.
+- React Aria's own links, such as a `Dropdown.Item` with an `href`, load the whole site unless a `RouterProvider` is around them, as in `account-menu.tsx`. Don't put one in the root layout: calendar files and downloads in menus would go through Next's router too.
+- `useUnsavedChangesWarning` (`src/components/unsaved-changes-warning.tsx`) cancels a click on a link with `preventDefault`. Don't make it stop the event as well: React Aria clicks a link again when it hasn't heard of the first click within 80 ms. `e2e/link-buttons.spec.ts` covers this.
+
 ## Loading screens
 
 - A page that reads data on the server needs a `loading.tsx` next to it, with a skeleton from `src/components/page-skeletons.tsx`. Without one, a click on a link to it shows nothing until the server has finished the whole page. With one, the skeleton shows at once.

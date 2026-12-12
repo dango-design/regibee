@@ -124,9 +124,11 @@ export function useUnsavedChangesWarning(when: boolean) {
       const to = pageLinkFor(event);
       if (!to) return;
       // On window, in the capture phase, so this runs before the link's own
-      // handler and before NavigationProgress starts its bar.
+      // handler and before NavigationProgress. Both leave a click alone once
+      // its default is prevented. Don't stop the event as well: React Aria
+      // clicks a link again when it hasn't heard of a click 80 ms after the
+      // pointer went up, and that second click would open the page twice.
       event.preventDefault();
-      event.stopPropagation();
       const href = to.pathname + to.search + to.hash;
       if (changed.current) setAsk({ to: href });
       else leave(href);

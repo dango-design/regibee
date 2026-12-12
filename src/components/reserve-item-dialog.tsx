@@ -769,9 +769,8 @@ export function ReserveItemDialog({
         {renderShippingBlock(false)}
         {item.external_url ? (
           <div className="space-y-2">
-            {/* A plain link styled as a button: Button's asChild drops onClick
-                from links, and this click is how the dialog knows to ask
-                "Did you buy it?" when the guest comes back. */}
+            {/* This click is how the dialog knows to ask "Did you buy it?"
+                when the guest comes back. */}
             <a
               href={item.external_url}
               target="_blank"

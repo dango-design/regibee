@@ -134,9 +134,7 @@ export function TextInvitesDialog({
                   {copied ? "Copied" : "Copy text"}
                 </span>
               </Button>
-              {/* A plain link styled as a button: Button's asChild drops onClick
-                  from links, and this click is how the dialog knows to ask
-                  whether the text went. */}
+              {/* This click is how the dialog knows to ask whether the text went. */}
               <a href={href} onClick={() => setStep("confirm")} className={buttonVariants()}>
                 <span className="inline-flex items-center gap-1.5">
                   <MessageSquareText className="size-4" />
