@@ -374,6 +374,58 @@ export function AccountSkeleton() {
   );
 }
 
+/** Matches a list's Settings page (src/components/registry-settings-view.tsx). */
+export function ListSettingsSkeleton() {
+  return (
+    <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl" aria-busy="true">
+      <LoadingMessage>Loading the list&apos;s settings</LoadingMessage>
+      <div className="mb-6 flex items-center gap-2">
+        {/* The back button's place. The skeleton doesn't know which list. */}
+        <Skeleton className="mx-1.5 size-5 rounded" />
+        <h1 className="text-2xl font-bold">Settings</h1>
+      </div>
+
+      {/* Its sections in a row under the top bar, or a column on the left from lg. */}
+      <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-10">
+        <div className="-mx-4 mb-6 flex gap-1 overflow-hidden border-b border-secondary px-4 py-2 lg:mx-0 lg:mb-0 lg:flex-col lg:gap-0.5 lg:border-0 lg:p-0">
+          {["w-16", "w-16", "w-32", "w-28", "w-40", "w-32", "w-20", "w-32", "w-24", "w-20"].map((width, index) => (
+            <div key={index} className="flex min-h-9 shrink-0 items-center px-3 lg:min-h-10">
+              <Skeleton className={`h-4 ${width}`} />
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Details</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center gap-4">
+                <Skeleton className="size-20 shrink-0 rounded-full" />
+                <Skeleton className="h-10 w-32 rounded-lg" />
+              </div>
+              <FieldSkeleton />
+              <FieldSkeleton />
+              <FieldSkeleton />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Sharing</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-4 w-1/3" />
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** A page's back link, as on the event and group pages. */
 function BackLinkSkeleton() {
   return (

@@ -16,7 +16,6 @@ import { listEventsForUser, listInvitedEventsForUser } from "@/lib/events-server
 import { listGroupsForOwner, listRegistryGroupIds } from "@/lib/groups-server";
 import { groupGiftViewFor, loadGroupGift, type LoadedGroupGift } from "@/lib/group-gifts-server";
 import type { GroupGiftStatus, GroupGiftView, GroupGiftViewer } from "@/lib/group-gifts";
-import { REGISTRY_SETTINGS_COLUMNS, type RegistrySettingsData } from "@/lib/registry-settings-types";
 import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaRow } from "@/lib/gift-ideas";
 import { loadItemsForLists } from "@/lib/list-items";
 import { profilePath } from "@/lib/profile-link";
@@ -466,7 +465,8 @@ export interface SupportListFacts {
   groupGifts: SupportGroupGift[];
 }
 
-async function emailsFor(ids: string[]): Promise<Map<string, string | null>> {
+/** Each account's email address, by id. */
+export async function emailsFor(ids: string[]): Promise<Map<string, string | null>> {
   const result = new Map<string, string | null>();
   await Promise.all(
     ids.map(async (id) => {
@@ -542,67 +542,4 @@ export async function loadEventFactsForSupport(ownerId: string): Promise<Support
     emailsFor([ownerId]),
   ]);
   return { id: ownerId, name: (profile?.full_name as string | null) ?? null, email: emails.get(ownerId) ?? null };
-}
-
-// ── A list's settings ───────────────────────────────────────────────────
-
-/**
- * A list's Settings page as its owner sees it, for the support team's
- * read-only copy (/support/lists/[registryId]/settings). The managers' page
- * loads the same things in the browser (src/components/registry-settings-view.tsx):
- * the list, its categories, managers, invites and the owner's groups. Null
- * when the signed-in account isn't on the support team or the list doesn't
- * exist.
- */
-export async function loadListSettingsForSupport(registryId: string): Promise<RegistrySettingsData | null> {
-  if (!(await getSupportViewer())) return null;
-  const { data: registry } = await supabaseAdmin
-    .from("registries")
-    .select(REGISTRY_SETTINGS_COLUMNS)
-    .eq("id", registryId)
-    .maybeSingle();
-  if (!registry) return null;
-  const ownerId = registry.owner_id as string;
-
-  const [{ data: categories }, { data: managerRows }, { data: invites }, groups, sharedWith] = await Promise.all([
-    supabaseAdmin.from("categories").select("id, name, sort_order").eq("registry_id", registryId).order("sort_order"),
-    supabaseAdmin
-      .from("registry_managers")
-      .select("id, user_id, role, created_at")
-      .eq("registry_id", registryId)
-      .order("created_at"),
-    supabaseAdmin
-      .from("registry_invites")
-      .select("id, email, max_uses, use_count, expires_at, created_at")
-      .eq("registry_id", registryId)
-      .order("created_at", { ascending: false }),
-    listGroupsForOwner(ownerId),
-    listRegistryGroupIds(registryId),
-  ]);
-
-  // The same names and emails listManagers (src/lib/actions/registry.ts) gives the page.
-  const rows = managerRows ?? [];
-  const ids = rows.map((m) => m.user_id as string);
-  const [{ data: profiles }, emails] = await Promise.all([
-    ids.length > 0 ? supabaseAdmin.from("profiles").select("id, full_name").in("id", ids) : Promise.resolve({ data: [] as any[] }),
-    emailsFor(ids),
-  ]);
-  const names = new Map((profiles ?? []).map((p) => [p.id as string, (p.full_name as string | null) ?? null]));
-
-  return {
-    registry: registry as unknown as RegistrySettingsData["registry"],
-    categories: (categories ?? []) as RegistrySettingsData["categories"],
-    currentUserId: ownerId,
-    hasProfile: true,
-    managers: rows.map((m) => ({
-      id: m.id as string,
-      userId: m.user_id as string,
-      role: m.role as string,
-      name: names.get(m.user_id as string) || "Unknown",
-      email: emails.get(m.user_id as string) || "",
-      createdAt: m.created_at as string,
-    })),
-    invites: (invites ?? []) as RegistrySettingsData["invites"],
-    groups: { groups, sharedWith },
-  };
 }

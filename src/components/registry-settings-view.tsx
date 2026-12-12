@@ -1,11 +1,11 @@
 "use client";
 
 // A list's Settings page: what its managers see at
-// /dashboard/registry/[registryId]/settings, where it loads its data in the
-// browser. The support team's copy (/support/lists/[registryId]/settings)
-// passes the same data from the server as `initial`, as the owner sees it,
-// and shows it with `readOnly`: the section links still work and nothing
-// else can be clicked. See "Support view" in CLAUDE.md.
+// /dashboard/registry/[registryId]/settings. Both that page and the support
+// team's copy (/support/lists/[registryId]/settings) load its data on the
+// server (src/lib/registry-settings-page.ts). The support team sees it as the
+// owner does, with `readOnly`: the section links still work and nothing else
+// can be clicked. See "Support view" in CLAUDE.md.
 //
 // The sections are the phone app's Settings rows, in the same order and words
 // (mobile/src/app/registry/[id]/settings/). They follow one save rule:
@@ -17,7 +17,7 @@
 // - Leaving with text that isn't saved asks first: by a link, the Back
 //   button, a reload or closing the tab (useUnsavedChangesWarning).
 
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, Copy, Check, Globe, Link2, Lock, MapPin, Users, Mail, LinkIcon, ImageIcon, UserMinus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,10 +27,8 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { createClient } from "@/utils/supabase/client";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import {
-  getListEventTitles,
   updateListDetails,
   updateListSharing,
   updateRegistryPhoto,
@@ -42,8 +40,6 @@ import {
   replaceRegistryLink,
   removeManager,
   revokeInvite,
-  listManagers,
-  listInvites,
 } from "@/lib/actions/registry";
 import { CategoryManager } from "@/components/category-manager";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
@@ -87,13 +83,7 @@ import {
   SectionTitle,
   type PageSection,
 } from "@/components/section-nav";
-import {
-  REGISTRY_SETTINGS_COLUMNS,
-  type RegistrySettingsData,
-  type RegistrySettingsInvite as Invite,
-  type RegistrySettingsManager as Manager,
-  type RegistrySettingsRegistry,
-} from "@/lib/registry-settings-types";
+import type { RegistrySettingsData, RegistrySettingsRegistry } from "@/lib/registry-settings-types";
 
 const ACCESS_CHOICES = LIST_VISIBILITIES.map((value) => ({
   value,
@@ -124,28 +114,24 @@ function detailsText(registry: RegistrySettingsRegistry): DetailsText {
 
 export function RegistrySettingsView({
   registryId,
-  initial,
+  data,
   readOnly = false,
 }: {
   registryId: string;
-  /** The page's data, already loaded. Without it, the page loads it as the signed-in manager. */
-  initial?: RegistrySettingsData;
+  /** The page's data, from src/lib/registry-settings-page.ts. */
+  data: RegistrySettingsData;
   /** The support team's copy: shown as it is, but nothing can be changed. */
   readOnly?: boolean;
 }) {
-  const preloaded = initial !== undefined;
-  const [registry, setRegistry] = useState<RegistrySettingsRegistry | null>(initial?.registry ?? null);
-  const [loading, setLoading] = useState(!preloaded);
-  const [categories, setCategories] = useState<{ id: string; name: string; sort_order: number }[]>(
-    initial?.categories ?? [],
-  );
-  // Guests (anonymous sessions) have no profile page to list a registry on.
-  const [hasProfile, setHasProfile] = useState(initial?.hasProfile ?? false);
+  // The list as last saved. A save here updates it, without waiting for the server's copy.
+  const [registry, setRegistry] = useState<RegistrySettingsRegistry>(data.registry);
+  // These change only through actions that refresh the page, which sends them
+  // again. Guests (anonymous sessions) have no profile page to list a registry on.
+  const { categories, managers, invites, eventTitles, hasProfile } = data;
+  const isOwner = registry.owner_id === data.currentUserId;
 
   // Details: the text fields as typed, and as last saved.
-  const [details, setDetails] = useState<DetailsText>(
-    initial ? detailsText(initial.registry) : { title: "", honorees: "", description: "" },
-  );
+  const [details, setDetails] = useState<DetailsText>(() => detailsText(data.registry));
   const [savingDetails, setSavingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState("");
   const [detailsSaved, setDetailsSaved] = useState(false);
@@ -161,16 +147,17 @@ export function RegistrySettingsView({
   // A change that waits for its warning's confirm.
   const [pendingAccess, setPendingAccess] = useState<ListVisibility | null>(null);
   const accessSave = useSaveStatus();
-  // The events the list is on, which making it private takes it off.
-  const [eventTitles, setEventTitles] = useState<string[]>([]);
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
 
   // Payment methods and shipping address: typed, with one Save each.
-  const [payments, setPayments] = useState({ venmo: "", paypal: "", zelle: "" });
+  const [payments, setPayments] = useState(() => {
+    const saved = data.registry.settings?.payment_methods;
+    return { venmo: saved?.venmo || "", paypal: saved?.paypal || "", zelle: saved?.zelle || "" };
+  });
   const [savingPayment, setSavingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState("");
   const [paymentSuccess, setPaymentSuccess] = useState(false);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(data.registry.settings?.shipping_address || "");
   const [savingAddress, setSavingAddress] = useState(false);
   const [addressError, setAddressError] = useState("");
   const [addressSuccess, setAddressSuccess] = useState(false);
@@ -183,9 +170,6 @@ export function RegistrySettingsView({
   const taxSave = useSaveStatus();
 
   // Manager state
-  const [currentUserId, setCurrentUserId] = useState<string | null>(initial?.currentUserId ?? null);
-  const [managers, setManagers] = useState<Manager[]>(initial?.managers ?? []);
-  const [invites, setInvites] = useState<Invite[]>(initial?.invites ?? []);
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitingEmail, setInvitingEmail] = useState(false);
   const [inviteEmailError, setInviteEmailError] = useState("");
@@ -201,68 +185,17 @@ export function RegistrySettingsView({
   const [askWorking, setAskWorking] = useState(false);
   const [askError, setAskError] = useState("");
 
-  const isOwner = currentUserId !== null && registry?.owner_id === currentUserId;
-
-  // The typed fields start from what's saved, once the list has loaded.
-  const [typedLoaded, setTypedLoaded] = useState(false);
-  if (registry && !typedLoaded) {
-    setTypedLoaded(true);
-    setDetails(detailsText(registry));
-    const pm = registry.settings?.payment_methods;
-    setPayments({ venmo: pm?.venmo || "", paypal: pm?.paypal || "", zelle: pm?.zelle || "" });
-    setAddress(registry.settings?.shipping_address || "");
-  }
-
-  const fetchManagerData = useCallback(async () => {
-    const [managersResult, invitesResult] = await Promise.all([
-      listManagers(registryId),
-      listInvites(registryId),
-    ]);
-    setManagers(managersResult.managers);
-    setInvites(invitesResult.invites);
-  }, [registryId]);
-
-  useEffect(() => {
-    if (preloaded) return;
-    const fetchData = async () => {
-      const supabase = createClient();
-      const [{ data }, { data: cats }, { data: { user } }] = await Promise.all([
-        supabase
-          .from("registries")
-          .select(REGISTRY_SETTINGS_COLUMNS)
-          .eq("id", registryId)
-          .single(),
-        supabase
-          .from("categories")
-          .select("id, name, sort_order")
-          .eq("registry_id", registryId)
-          .order("sort_order"),
-        supabase.auth.getUser(),
-      ]);
-      setRegistry(data);
-      setCategories(cats || []);
-      setCurrentUserId(user?.id || null);
-      setHasProfile(Boolean(user && !user.is_anonymous));
-      setLoading(false);
-    };
-    fetchData();
-    fetchManagerData();
-    getListEventTitles(registryId).then((result) => {
-      if (result.error === null) setEventTitles(result.titles);
-    });
-  }, [registryId, fetchManagerData, preloaded]);
-
-  const savedDetails = registry ? detailsText(registry) : details;
+  const savedDetails = detailsText(registry);
   const detailsChanged =
     details.title !== savedDetails.title ||
     details.honorees !== savedDetails.honorees ||
     details.description !== savedDetails.description;
-  const savedPayments = registry?.settings?.payment_methods;
+  const savedPayments = registry.settings?.payment_methods;
   const paymentsChanged =
     payments.venmo.trim() !== (savedPayments?.venmo || "") ||
     payments.paypal.trim() !== (savedPayments?.paypal || "") ||
     payments.zelle.trim() !== (savedPayments?.zelle || "");
-  const addressChanged = address.trim() !== (registry?.settings?.shipping_address || "").trim();
+  const addressChanged = address.trim() !== (registry.settings?.shipping_address || "").trim();
   // The gift profile keeps its own text, and says when it has changes.
   const [giftProfileUnsaved, setGiftProfileUnsaved] = useState(false);
   const unsaved = !readOnly && (detailsChanged || paymentsChanged || addressChanged || giftProfileUnsaved);
@@ -288,17 +221,13 @@ export function RegistrySettingsView({
     }
     const names = details.honorees.trim() || null;
     setDetails({ title: details.title.trim(), honorees: names ?? "", description: details.description.trim() });
-    setRegistry((current) =>
-      current
-        ? {
-            ...current,
-            title: details.title.trim(),
-            honoree_names: names,
-            parent_names: names,
-            description: details.description.trim() || null,
-          }
-        : current,
-    );
+    setRegistry((current) => ({
+      ...current,
+      title: details.title.trim(),
+      honoree_names: names,
+      parent_names: names,
+      description: details.description.trim() || null,
+    }));
     setDetailsSaved(true);
     setTimeout(() => setDetailsSaved(false), 2000);
   };
@@ -306,13 +235,12 @@ export function RegistrySettingsView({
   const saveDate = async (eventDate: string | null) => {
     setDateOpen(false);
     const ok = await dateSave.run(() => updateListDetails(registryId, { eventDate }));
-    if (ok) setRegistry((current) => (current ? { ...current, event_date: eventDate } : current));
+    if (ok) setRegistry((current) => ({ ...current, event_date: eventDate }));
   };
 
   // Who can open the list and who sees it on the profile save through
   // updateListSharing, like the Share panel on the list's page.
   const saveAccess = async (next: ListVisibility) => {
-    if (!registry) return;
     setPendingAccess(null);
     setAccessOpen(false);
     setAccessNotice(null);
@@ -325,21 +253,17 @@ export function RegistrySettingsView({
     });
     if (!ok) return;
     const { visibility, audience } = saved;
-    setRegistry((current) =>
-      current
-        ? {
-            ...current,
-            ...visibilityColumns(visibility),
-            ...(visibility === "private" ? { listed_on_profile: false } : {}),
-            ...(isOwner ? profileAudienceColumns(audience, visibility) : {}),
-          }
-        : current,
-    );
+    setRegistry((current) => ({
+      ...current,
+      ...visibilityColumns(visibility),
+      ...(visibility === "private" ? { listed_on_profile: false } : {}),
+      ...(isOwner ? profileAudienceColumns(audience, visibility) : {}),
+    }));
     if (isOwner && hasProfile) setAccessNotice(profileChangeNotice(before, visibility, isOwner));
   };
 
   const chooseAccess = (next: ListVisibility) => {
-    if (!registry || next === listVisibility(registry)) {
+    if (next === listVisibility(registry)) {
       setPendingAccess(null);
       setAccessOpen(false);
       return;
@@ -355,17 +279,16 @@ export function RegistrySettingsView({
 
   // The profile field shows "Saved", or the error, from this promise.
   const saveAudience = async (audience: ProfileAudience): Promise<{ error?: string | null }> => {
-    if (!registry) return {};
     const visibility = listVisibility(registry);
     const before = profileAudience(registry);
-    setRegistry((current) => (current ? { ...current, ...profileAudienceColumns(audience, visibility) } : current));
+    setRegistry((current) => ({ ...current, ...profileAudienceColumns(audience, visibility) }));
     let error: string | null;
     try {
       error = (await updateListSharing(registryId, { visibility, profileAudience: audience })).error;
     } catch {
       error = "We couldn't save that. Try again.";
     }
-    if (error) setRegistry((current) => (current ? { ...current, ...profileAudienceColumns(before, visibility) } : current));
+    if (error) setRegistry((current) => ({ ...current, ...profileAudienceColumns(before, visibility) }));
     return { error };
   };
 
@@ -377,7 +300,7 @@ export function RegistrySettingsView({
       return;
     }
     setPhotoError(null);
-    setRegistry((current) => (current ? { ...current, photo_url: photoUrl } : current));
+    setRegistry((current) => ({ ...current, photo_url: photoUrl }));
   };
 
   const handleSavePayment = async () => {
@@ -391,7 +314,7 @@ export function RegistrySettingsView({
     const result = await updatePaymentMethods(registryId, formData);
     if (result?.error) {
       setPaymentError(result.error);
-    } else if (registry) {
+    } else {
       setPaymentSuccess(true);
       setTimeout(() => setPaymentSuccess(false), 2000);
       const trimmed = { venmo: payments.venmo.trim(), paypal: payments.paypal.trim(), zelle: payments.zelle.trim() };
@@ -417,11 +340,10 @@ export function RegistrySettingsView({
     if (taxEnabled) formData.set("taxEnabled", "true");
     const result = await updateZipCode(registryId, formData);
     if (!result?.error) {
-      setRegistry((current) =>
-        current
-          ? { ...current, settings: { ...current.settings, zip_code: zipCode.trim() || undefined, tax_enabled: taxEnabled } }
-          : current,
-      );
+      setRegistry((current) => ({
+        ...current,
+        settings: { ...current.settings, zip_code: zipCode.trim() || undefined, tax_enabled: taxEnabled },
+      }));
     }
     return result;
   };
@@ -433,7 +355,7 @@ export function RegistrySettingsView({
     const result = await updateShippingAddress(registryId, address);
     if (result?.error) {
       setAddressError(result.error);
-    } else if (registry) {
+    } else {
       setAddressSuccess(true);
       setTimeout(() => setAddressSuccess(false), 2000);
       setAddress(address.trim());
@@ -461,7 +383,6 @@ export function RegistrySettingsView({
       setInviteEmailSuccess(true);
       setInviteEmail("");
       setTimeout(() => setInviteEmailSuccess(false), 3000);
-      fetchManagerData();
     }
     setInvitingEmail(false);
   };
@@ -476,7 +397,6 @@ export function RegistrySettingsView({
     } else if (result.token) {
       const url = `${window.location.origin}/invite/${result.token}`;
       setGeneratedLink(url);
-      fetchManagerData();
     }
     setGeneratingLink(false);
   };
@@ -509,16 +429,7 @@ export function RegistrySettingsView({
       return;
     }
     setAskOpen(false);
-    fetchManagerData();
   };
-
-  if (loading || !registry) {
-    return (
-      <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
-        <p className="text-tertiary">Loading...</p>
-      </div>
-    );
-  }
 
   const copy = copyFor({ registryType: registry.registry_type, eventType: registry.event_type });
   const noun = listNounFor(registry.registry_type, registry.event_type);
@@ -535,14 +446,13 @@ export function RegistrySettingsView({
   const taxEnabled = registry.settings?.tax_enabled !== false;
 
   // Cards that show only for some lists and people.
-  const signedIn = currentUserId !== null;
   // A list managed for someone else has its own gift profile. Other lists show their
   // owner's, from the Account page.
   const showGiftProfile =
-    signedIn && hasProfile && registry.registry_type === "personal" && registry.settings?.for_child === true;
+    hasProfile && registry.registry_type === "personal" && registry.settings?.for_child === true;
   const aboutThem = someoneElsesProfileWords(registry.honoree_names).about;
   // Private lists can't be shared with groups.
-  const showGroups = signedIn && isOwner && hasProfile && !registry.is_private;
+  const showGroups = isOwner && hasProfile && !registry.is_private;
 
   // The page's sections, in order, for its navigation. Their ids are on the
   // cards below, and other pages link to them (src/lib/registry-settings-sections.ts).
@@ -551,7 +461,7 @@ export function RegistrySettingsView({
     { id: "sharing", label: "Sharing" },
     ...(showGroups ? [{ id: "groups" as const, label: "Share with a group" }] : []),
     { id: "gift-hold", label: "Reserved gifts" },
-    ...(signedIn ? [{ id: "reservations" as const, label: "What's been reserved" }] : []),
+    { id: "reservations", label: "What's been reserved" },
     ...(showGiftProfile ? [{ id: "gift-profile" as const, label: aboutThem }] : []),
     { id: "payment-methods", label: "Payment methods" },
     { id: "location", label: "Sales tax" },
@@ -784,7 +694,7 @@ export function RegistrySettingsView({
                   onReplace={async () => {
                     const result = await replaceRegistryLink(registryId);
                     if ("error" in result) return result;
-                    setRegistry((current) => (current ? { ...current, slug: result.slug } : current));
+                    setRegistry((current) => ({ ...current, slug: result.slug }));
                     return { path: `/r/${result.slug}` };
                   }}
                 />
@@ -792,40 +702,34 @@ export function RegistrySettingsView({
             </CardContent>
           </Card>
 
-          {showGroups && <RegistryGroupsCard registryId={registryId} initial={initial?.groups} />}
+          {showGroups && <RegistryGroupsCard registryId={registryId} initial={data.groups} />}
 
           <GiftHoldCard registryId={registryId} hours={giftHoldHours(registry.settings)} />
 
-          {signedIn && (
-            <>
-              <ReservationPrivacyCard
-                registryId={registryId}
-                isOwner={isOwner}
-                isPersonal={registry.registry_type === "personal"}
-                privacy={readReservationPrivacy(registry.settings)}
-                onSaved={({ forChild }) =>
-                  setRegistry((current) =>
-                    current ? { ...current, settings: { ...current.settings, for_child: forChild } } : current,
-                  )
-                }
-              />
-              {showGiftProfile && (
-                <Card id="gift-profile" className={SECTION_SCROLL_MARGIN}>
-                  <CardHeader>
-                    <SectionTitle sectionId="gift-profile">{aboutThem}</SectionTitle>
-                    <CardDescription>Anyone with this list&apos;s link sees these.</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <GiftProfileForm
-                      initial={parseGiftProfile(registry.settings.gift_profile)}
-                      onSave={(profile) => saveListGiftProfile(registryId, profile)}
-                      child={{ name: registry.honoree_names }}
-                      onUnsavedChange={setGiftProfileUnsaved}
-                    />
-                  </CardContent>
-                </Card>
-              )}
-            </>
+          <ReservationPrivacyCard
+            registryId={registryId}
+            isOwner={isOwner}
+            isPersonal={registry.registry_type === "personal"}
+            privacy={readReservationPrivacy(registry.settings)}
+            onSaved={({ forChild }) =>
+              setRegistry((current) => ({ ...current, settings: { ...current.settings, for_child: forChild } }))
+            }
+          />
+          {showGiftProfile && (
+            <Card id="gift-profile" className={SECTION_SCROLL_MARGIN}>
+              <CardHeader>
+                <SectionTitle sectionId="gift-profile">{aboutThem}</SectionTitle>
+                <CardDescription>Anyone with this list&apos;s link sees these.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <GiftProfileForm
+                  initial={parseGiftProfile(registry.settings.gift_profile)}
+                  onSave={(profile) => saveListGiftProfile(registryId, profile)}
+                  child={{ name: registry.honoree_names }}
+                  onUnsavedChange={setGiftProfileUnsaved}
+                />
+              </CardContent>
+            </Card>
           )}
 
           <Card id="payment-methods" className={SECTION_SCROLL_MARGIN}>

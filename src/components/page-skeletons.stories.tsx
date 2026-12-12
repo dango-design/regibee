@@ -5,6 +5,7 @@ import {
   FormPageSkeleton,
   GroupSkeleton,
   ListPageSkeleton,
+  ListSettingsSkeleton,
   PageSkeleton,
   PlanPickerSkeleton,
 } from "./page-skeletons";
@@ -26,6 +27,11 @@ export const Account: Story = {
 
 export const List: Story = {
   render: () => <ListPageSkeleton />,
+};
+
+export const ListSettings: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  render: () => <ListSettingsSkeleton />,
 };
 
 export const Event: Story = {

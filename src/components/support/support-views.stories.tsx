@@ -361,13 +361,14 @@ const settings: RegistrySettingsData = {
     },
   ],
   groups: { groups: [{ id: "g1", name: "The Chens", memberCount: 6 }], sharedWith: ["g1"] },
+  eventTitles: [],
 };
 
 export const ListSettings: Story = {
   parameters: { nextjs: { appDirectory: true } },
   render: () => (
     <SupportSubpage back={{ href: `/support/lists/${LIST_ID}`, label: settings.registry.title }}>
-      <RegistrySettingsView registryId={LIST_ID} initial={settings} readOnly />
+      <RegistrySettingsView registryId={LIST_ID} data={settings} readOnly />
     </SupportSubpage>
   ),
 };

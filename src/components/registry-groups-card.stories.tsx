@@ -20,10 +20,10 @@ type Story = StoryObj<typeof RegistryGroupsCard>;
 
 /** Shared with the family, not the book club. */
 export const WithGroups: Story = {
-  args: { loadAction: async () => ({ error: null, groups, sharedWith: ["group-2"] }) },
+  args: { initial: { groups, sharedWith: ["group-2"] } },
 };
 
 /** No groups yet: it says where to make one. */
 export const NoGroups: Story = {
-  args: { loadAction: async () => ({ error: null, groups: [], sharedWith: [] }) },
+  args: { initial: { groups: [], sharedWith: [] } },
 };

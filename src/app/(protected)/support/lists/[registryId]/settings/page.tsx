@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RegistrySettingsView } from "@/components/registry-settings-view";
 import { SupportSubpage } from "@/components/support/support-subpage";
-import { loadListSettingsForSupport, recordSupportView, requireSupport } from "@/lib/support";
+import { loadListSettingsForSupport } from "@/lib/registry-settings-page";
+import { recordSupportView, requireSupport } from "@/lib/support";
 
 export const metadata: Metadata = { title: "List settings" };
 
@@ -13,8 +14,7 @@ export default async function SupportListSettingsPage({ params }: { params: Prom
   const { registryId } = await params;
   if (!UUID.test(registryId)) notFound();
 
-  // The list's Settings page as its owner sees it, with the data the
-  // managers' page loads in the browser.
+  // The list's Settings page as its owner sees it.
   const data = await loadListSettingsForSupport(registryId);
   if (!data) notFound();
 
@@ -23,7 +23,7 @@ export default async function SupportListSettingsPage({ params }: { params: Prom
 
   return (
     <SupportSubpage back={{ href: `/support/lists/${registryId}`, label: data.registry.title }}>
-      <RegistrySettingsView registryId={registryId} initial={data} readOnly />
+      <RegistrySettingsView registryId={registryId} data={data} readOnly />
     </SupportSubpage>
   );
 }

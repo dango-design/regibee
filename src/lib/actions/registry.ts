@@ -57,7 +57,6 @@ import {
   eventIncludesRegistry,
   eventRevealsFor,
   getGiftsRevealedThrough,
-  listEventsForRegistry,
 } from "@/lib/events-server";
 import { holdEventsFor } from "@/lib/event-holds-server";
 import {
@@ -431,18 +430,6 @@ export async function updateListDetails(
   revalidatePath(`/dashboard/registry/${registryId}`, "layout");
   revalidatePath("/dashboard");
   return { error: null };
-}
-
-/**
- * The names of the events a list is on, for the warning before making it
- * private on its Settings page: it comes off them (accessChangeWarning). The
- * browser can't read events itself.
- */
-export async function getListEventTitles(registryId: string): Promise<{ error: string } | { error: null; titles: string[] }> {
-  const { user, error: authError } = await requireManager(registryId);
-  if (authError || !user) return { error: authError || "Not authenticated" };
-  const events = await listEventsForRegistry(registryId, user.id);
-  return { error: null, titles: events.map((event) => event.title) };
 }
 
 /**

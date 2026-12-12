@@ -1,6 +1,5 @@
-// What a list's Settings page shows. The page loads it in the browser as the
-// signed-in manager. The support team's copy of the page gets it from the
-// server instead (loadListSettingsForSupport in src/lib/support.ts).
+// What a list's Settings page shows, for its managers and in the support
+// team's copy. src/lib/registry-settings-page.ts loads both.
 //
 // No imports beyond types, so both the browser and the server can use it.
 
@@ -65,4 +64,6 @@ export interface RegistrySettingsData {
   invites: RegistrySettingsInvite[];
   /** The owner's groups and the ones the list is shared with. */
   groups: { groups: GroupSummary[]; sharedWith: string[] };
+  /** The events the list is on, which making it private takes it off. */
+  eventTitles: string[];
 }
