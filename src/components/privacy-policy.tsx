@@ -175,6 +175,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               as where it was taken. We delete it when you change or remove it, or delete your account.
             </P>
             <P>
+              You can save your shipping address on your Account page. It fills in your answer when a guest asks
+              where to send a gift. It isn&apos;t on your profile. Only you and our support team can see it, until
+              you send it to someone.
+            </P>
+            <P>
               Signed-in people can find you on Regibee by name if you turn that on, and by typing your whole email
               address unless you turn that off. The &ldquo;Let friends find me&rdquo; box when you sign up covers
               both, and each has its own setting on your Account page. Search never shows your email address.
@@ -237,7 +242,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 <strong className="font-semibold text-primary">Shipping address.</strong> If you add one, a guest sees
-                it only after they reserve a gift from your registry.
+                it only after they reserve a gift from your registry. If you don&apos;t, a guest can ask for it. We
+                email you their name and email address, and you choose whether to send yours. It goes only to that
+                email address.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Payment handles.</strong> If you add your Venmo, PayPal
@@ -386,6 +393,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 by whom. If you give from an event&apos;s invitation, the gift is matched to your RSVP. At an event
                 where everyone gives everyone, that event&apos;s other guests then see your name on what you
                 reserved from the lists on its invitation.
+              </li>
+              <li>
+                <strong className="font-semibold text-primary">Asking for an address.</strong> If a registry has no
+                shipping address, you can ask its owner for it with your name and email address. Only the owner and
+                our support team can see that you asked. We keep your name, your email address and whether the owner
+                answered until the registry is deleted.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Suggesting an item.</strong> The owners get your
@@ -622,11 +635,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             </P>
             <List>
               <li>
-                to owners, when someone gives a gift, sends money to a fund, suggests an item, or RSVPs, either one
+                to owners, when someone asks for their address, and when someone gives a gift, sends money to a fund,
+                suggests an item, or RSVPs, either one
                 at a time or in one email a day, and a few days after a list&apos;s date, with who gave what;
               </li>
               <li>
-                to guests, to confirm a gift or an RSVP, to remind them before a reservation ends, to invite them to
+                to guests, to send an address they asked for, to confirm a gift or an RSVP, to remind them before a reservation ends, to invite them to
                 an event, with the host&apos;s messages and any changes to it, to remind them before the reply-by
                 date and the day before, if the event is cancelled, if an item they gave or reserved is taken off a
                 list, and if the list&apos;s owner cancels their reservation;
