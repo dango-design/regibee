@@ -64,7 +64,9 @@ colima stop
 
 ## On pull requests
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the same two commands on GitHub's servers, for every pull request that changes `src/` (except story files), `e2e/`, `supabase/`, `package.json` or `next.config.ts`, and for every push to `main`. It shows on the pull request as **End-to-end tests**. It needs no secrets.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the same two commands on GitHub's servers, for pull requests and pushes to `main` that change `src/` (except story files), `e2e/`, `supabase/`, `package.json`, `package-lock.json`, `next.config.ts` or the workflow itself. It shows on the pull request as **End-to-end tests**. It needs no secrets.
+
+The workflow starts on every pull request, so the check always reports and can be required. On one that changes none of those files, the check passes in a few seconds without running the tests.
 
 The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
 
@@ -80,7 +82,9 @@ Within a machine, the tests of one file run on both workers at once (`fullyParal
 
 Starting local Supabase on GitHub now and then fails with "address already in use" on one of its ports. The workflow keeps the runner's own outgoing connections off those ports, and tries a second time if the start still fails. If a machine fails before its tests start, such as while starting Supabase or installing Chromium, run only the failed jobs again (`gh run rerun <id> --failed`), not the whole run.
 
-A push to a pull request that changes none of the files above, such as accepted screenshots or docs, doesn't run the tests again. The first job, `End-to-end tests (needed?)`, runs `e2e/reuse-result.sh`. That script waits for the previous commit's run to finish and, if it passed, the check passes and its summary links to the run it reused. A push that does change those files cancels any older run's machines and tests again. So does a force push, a previous run that failed or was cancelled, or any error in the script. GitHub can't tell which files a single push changed when it decides whether to start the workflow: it looks at the whole pull request. That's why the check runs inside the workflow.
+A push to a pull request that changes none of the files above, such as accepted screenshots or docs, doesn't run the tests again. The first job, `End-to-end tests (needed?)`, runs `e2e/reuse-result.sh`. That script first checks whether the whole pull request changes any of those files. If it does, it waits for the previous commit's run to finish and, if it passed, the check passes and its summary links to the run it reused. A push that does change those files cancels any older run's machines and tests again. So does a force push, a previous run that failed or was cancelled, or any error in the script.
+
+The last job always runs, and fails when a machine was cancelled. GitHub counts a skipped job as a pass, even for a required check, so skipping it would let a pull request merge with its tests never run. After a newer push cancels an older commit's machines, that older commit shows a failure. Only the newest commit's result counts.
 
 - On GitHub, a test that fails gets one more try. One that passes the second time shows as flaky in the log. Fix flaky tests, since a test that fails at random teaches people to ignore it.
 - On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
