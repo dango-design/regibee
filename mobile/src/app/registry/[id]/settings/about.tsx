@@ -1,7 +1,7 @@
-// About a child, on a list kept for them: their own gift profile, which
+// About the person a list is managed for: their own gift profile, which
 // anyone who opens the list sees. The form has its own Save.
 
-import { parseGiftProfile } from "@shared/gift-profile";
+import { parseGiftProfile, someoneElsesProfileWords } from "@shared/gift-profile";
 
 import { GiftProfileForm } from "@/components/gift-profile-form";
 import { ListSettingsScreen } from "@/components/list-settings";
@@ -9,9 +9,9 @@ import { Text } from "@/components/ui";
 import { useSaveListGiftProfile } from "@/lib/settings-data";
 import type { RegistryDetail } from "@/lib/types";
 
-export default function AboutChildScreen() {
+export default function AboutThemScreen() {
   return (
-    <ListSettingsScreen title={(detail) => `About ${detail.registry.honoree_names?.trim() || "your child"}`}>
+    <ListSettingsScreen title={(detail) => someoneElsesProfileWords(detail.registry.honoree_names).about}>
       {(detail) => <About detail={detail} />}
     </ListSettingsScreen>
   );

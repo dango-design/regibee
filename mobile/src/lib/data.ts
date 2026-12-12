@@ -11,7 +11,7 @@ import type { DashboardData } from "@shared/dashboard-page-types";
 import type { DetailField, ShownSide } from "@shared/item-details";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
-import { FUNDS_POSITION_SETTING, HIDDEN_GIFTS_DELETE_WARNING, type FundsPosition, type RecordedGiftInput } from "@shared/gifts";
+import { FUNDS_POSITION_SETTING, HIDDEN_GIFTS_DELETE_WARNING, type FundsPosition, type GiftEditInput, type RecordedGiftInput } from "@shared/gifts";
 import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
 import { UPDATES_SHOWN } from "@shared/home-feed";
 import { orderLists } from "@shared/list-order";
@@ -622,7 +622,7 @@ export function removeItemWording(item: Pick<Item, "title" | "otherLists" | "gif
 }
 
 export function useCancelGift(registryId: string) {
-  return useListChange<Gift>(
+  return useListChange<Pick<Gift, "id">>(
     () => registryId,
     async (gift) => {
       if (isDemo()) return demo.cancelGift(registryId, gift.id);
@@ -635,6 +635,17 @@ export function useCancelGift(registryId: string) {
       ...detail,
       gifts: detail.gifts.map((g) => (g.id === gift.id ? { ...g, status: "cancelled" } : g)),
     })
+  );
+}
+
+/** Fixes a gift's details, as the website's item dialog does (src/components/item-gifts.tsx). Nobody is emailed. */
+export function useUpdateGift(registryId: string) {
+  return useListChange<{ gift: Pick<Gift, "id">; input: GiftEditInput }>(
+    () => registryId,
+    async ({ gift, input }) => {
+      if (isDemo()) return demo.updateGift(registryId, gift.id, input);
+      await act("registry.updateGift", gift.id, registryId, input);
+    }
   );
 }
 

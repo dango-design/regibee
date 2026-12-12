@@ -1,0 +1,32 @@
+---
+paths:
+  - "src/lib/analytics-*"
+  - "src/instrumentation-client.ts"
+  - "next.config.ts"
+  - "src/lib/actions/**"
+  - "src/app/api/extension/**"
+  - "src/app/**/page.tsx"
+  - "mobile/src/lib/analytics.ts"
+  - "src/components/gift-idea*"
+  - "src/components/privacy-policy*"
+---
+
+# Analytics
+
+## Analytics
+
+- PostHog counts what people do, so we can see which features get used and where people stop. The plan and the choices behind it are in the "Plan: adding PostHog analytics to Regibee" doc.
+- Events and their properties never name a person or open a list: no names, emails, messages, item names or links, list slugs, invite tokens, or anything about a gift idea, not even that one exists. Anyone with a PostHog login can read what's there, and unlike the support pages, nothing records who looked.
+- Session recordings are the one place PostHog sees what a page shows: names, items, messages and comments on the screen. They never get what's typed into a field, a list slug or invite token, a gift idea or a support page (see the recording bullets below).
+- The server sends most events. Server actions and API routes call `track` (`src/lib/analytics-server.ts`) after a save succeeds. The phone app runs the same server actions, so those count for both. `AnalyticsEvents` in that file lists every event and the only properties it may carry; add one there on purpose. Guests' events (`{ guest: true }`) go with a new random id and no person profile.
+- The website's browser sends page views, a few clicks (`trackClick`, `src/lib/analytics-client.ts`), heatmaps and session recordings. `src/instrumentation-client.ts` starts PostHog without autocapture, surveys, or network and console capture, and never identifies the account. It sends through `/ingest` on our domain (rewrites in `next.config.ts`).
+- Recordings need a session id that lasts across page loads, and PostHog's cookieless mode doesn't record. So the website keeps a random visitor id and session id in session storage, which the browser clears when the tab closes. Nothing goes in cookies or local storage.
+- Recordings hide every field's value. Every word and attribute on the page goes through `scrubLinksInText` and `scrubAttribute` (`src/lib/analytics-urls.ts`), which hide slugs, tokens and ids in links. Recording stops before a gift idea or support page and starts again after it (`onRouterTransitionStart` in `src/instrumentation-client.ts`), and those pages' content and the gift idea dialog carry the `ph-no-capture` class, which records as a blank box. A new page or dialog that shows gift ideas, or anything only the support team may see, needs both: a line in `isUntrackedPath` and `ph-no-capture` on its content. A dialog renders outside the page, so it needs its own.
+- The phone app isn't recorded.
+- The phone app sends screen views and app opens (`mobile/src/lib/analytics.ts`), and identifies the account by its user id only.
+- Every address goes through `src/lib/analytics-urls.ts` first. It turns `/r/<slug>` into `/r/:slug`, hides tokens and ids, drops query strings and page titles, and lists the pages that send nothing (gift ideas, support). Any new page with a secret in its address needs a line in `SECRET_SEGMENTS` there, with a test.
+- Deleting an account deletes its PostHog person and events (`deleteAnalyticsPerson`).
+- Nothing is sent without a key. On Vercel, set `NEXT_PUBLIC_POSTHOG_KEY` (the production project's token, `phc_…`) for production only, so previews and local runs send nothing. Account deletion needs `POSTHOG_PERSONAL_API_KEY` (a personal API key with the `person:write` scope) and `POSTHOG_PROJECT_ID`. The app reads `EXPO_PUBLIC_POSTHOG_KEY` from its EAS environment: the production project's token in `production` and `preview`, and none in `development`. While testers are the app's only users, preview and testing builds send so we can see how they use it. Their screen views count with real users' in the one project, so take the key off `preview` when the app goes to the stores. App updates are published with the `preview` environment, so adding or removing it there reaches testers' phones with the next update, without a new build.
+- The PostHog project needs these settings, or the privacy policy is wrong: "Discard client IP data" on, the GeoIP transformation on (the policy says PostHog gets a rough location), surveys off, and session recording on for web only, with a sample rate and minimum duration that keep it under the plan's free recordings a month (5,000 on the free plan). Leave network and console capture off. The code sets heatmaps and masking itself. In the organization's settings, leave "Enable PostHog features that use third-party AI services" off: recordings show names and comments, and the policy doesn't mention AI companies.
+- PostHog works out a rough location (country, region, city) from the IP address of each browser and app event. Server events set `$geoip_disable`, since their address is Vercel's.
+- A new event or property is a change to what we collect, so it goes with a privacy policy change too.

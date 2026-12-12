@@ -99,9 +99,9 @@ export const TextWaitsForSave: Story = {
   },
 };
 
-// On the settings page of a list kept for a child: the headings name Toto,
+// On the settings page of a list managed for someone else: the headings name Toto,
 // and there are no choices of who sees each part.
-export const ForAChild: Story = {
+export const ForSomeoneElse: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     child: { name: "Toto" },
@@ -112,6 +112,12 @@ export const ForAChild: Story = {
       skip: ["Anything with small parts"],
     },
   },
+};
+
+// The same, on a list with no name to show: "Their sizes".
+export const ForSomeoneUnnamed: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { child: { name: null }, initial: {} },
 };
 
 // A phone-sized screen.

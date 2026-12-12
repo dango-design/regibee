@@ -18,6 +18,7 @@ test("each thing has its own sentence", () => {
   assert.equal(deletePhrase("event"), "I want to delete this event");
   assert.equal(deletePhrase("group"), "I want to delete this group");
   assert.equal(deletePhrase("account"), "I want to delete my account");
+  assert.equal(deletePhrase("gift"), "I want to remove this gift");
 });
 
 test("capitals, extra spaces and a full stop don't matter", () => {

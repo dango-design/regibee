@@ -52,6 +52,8 @@ interface ItemCardProps {
   askForZip?: boolean;
   highlightId?: string;
   purchases?: Purchase[];
+  /** Who gave what is hidden from the list's owner. The gifts shown are ones that were revealed. */
+  giftsHiddenFromOwner?: boolean;
   selfPurchaseButtonLabel?: string;
   registryType?: "baby" | "personal";
   eventType?: string | null;
@@ -74,7 +76,7 @@ interface ItemCardProps {
   share?: { path: string; listTitle: string };
 }
 
-export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, askForZip, highlightId, purchases, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists, share }: ItemCardProps) {
+export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, askForZip, highlightId, purchases, giftsHiddenFromOwner, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists, share }: ItemCardProps) {
   const [toggling, startToggle] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [giftDetailOpen, setGiftDetailOpen] = useState(false);
@@ -340,6 +342,8 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
         otherListIds={otherListIds}
         ownerLists={ownerLists}
         onMarkGifted={leftToMark > 0 ? () => setMarkGiftedOpen(true) : undefined}
+        gifts={purchases}
+        giftDetailsOnly={giftsHiddenFromOwner}
       />
     )}
     {purchases && purchases.length > 0 && (
@@ -349,6 +353,8 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
         itemTitle={item.title}
         purchases={purchases}
         registryId={registryId}
+        left={leftToMarkGifted(item, purchases)}
+        detailsOnly={giftsHiddenFromOwner}
       />
     )}
     {isOwner && leftToMark > 0 && (

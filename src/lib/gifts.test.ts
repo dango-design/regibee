@@ -10,7 +10,15 @@ import {
   giftHoldHours,
   holdLength,
   reminderDue,
+  canEditGift,
+  canRemoveGift,
+  checkGiftEdit,
   checkRecordedGift,
+  giftDay,
+  giftDayToIso,
+  giftEditChanges,
+  mostForGift,
+  removeGiftText,
   fundAsUnpledged,
   giftActivityTag,
   leftToMarkGifted,
@@ -425,6 +433,107 @@ test("a recorded gift reads as marked as gifted, and its giver shows on the item
   assert.deepEqual(ownerItemStatus(item, [recorded]).tag, { kind: "gifted", label: "Gifted by June" });
   const bought = { quantity_needed: 1, quantity_fulfilled: 1, is_parent_purchased: true };
   assert.deepEqual(ownerItemStatus(bought, [recorded]).tag, { kind: "gifted", label: "Covered by June" });
+});
+
+// ── Fixing a gift's details ──────────────────────────────────────────────
+
+const GIVEN = {
+  status: "purchased",
+  reserved_until: null,
+  buyer_name: "Alex Kim",
+  buyer_email: "alex@exmaple.com",
+  quantity: 1,
+  message: "Congrats!",
+  created_at: "2026-11-20T18:00:00Z",
+};
+const RESERVED = { ...GIVEN, status: "reserved", reserved_until: "2026-12-12T18:00:00Z" };
+const asSaved = { name: GIVEN.buyer_name, email: GIVEN.buyer_email, note: GIVEN.message };
+const EDITING = { most: 2, now: new Date("2026-12-11T09:00:00Z") };
+
+test("a manager can change any gift on an item but a secret giver's or a cancelled one", () => {
+  assert.ok(canEditGift(GIVEN));
+  assert.ok(canEditGift(RESERVED));
+  assert.equal(canEditGift({ ...GIVEN, hide_giver: true }), false);
+  assert.equal(canEditGift({ ...GIVEN, status: "cancelled" }), false);
+  assert.equal(canEditGift({ ...GIVEN, cash_fund_id: "fund" }), false);
+  // They don't know who a Secret Santa is, but can still take the gift off.
+  assert.ok(canRemoveGift({ ...GIVEN, hide_giver: true }));
+  assert.equal(canRemoveGift({ ...GIVEN, status: "cancelled" }), false);
+  assert.equal(canRemoveGift({ ...GIVEN, cash_fund_id: "fund" }), false);
+});
+
+test("an edit is checked and cleaned up, and only what changed is listed", () => {
+  const checked = checkGiftEdit(GIVEN, { ...asSaved, email: " alex@example.com ", quantity: 2 }, EDITING);
+  assert.deepEqual(checked, {
+    edit: { name: "Alex Kim", email: "alex@example.com", quantity: 2, note: "Congrats!", givenAt: null },
+  });
+  assert.ok("edit" in checked);
+  assert.deepEqual(giftEditChanges(GIVEN, checked.edit), [
+    { label: "Email", before: "alex@exmaple.com", after: "alex@example.com" },
+    { label: "How many", before: "1", after: "2" },
+  ]);
+  const same = checkGiftEdit(GIVEN, asSaved, EDITING);
+  assert.ok("edit" in same);
+  assert.deepEqual(giftEditChanges(GIVEN, same.edit), []);
+});
+
+test("an edit that can't be saved says why", () => {
+  assert.deepEqual(checkGiftEdit(GIVEN, { ...asSaved, name: " " }, EDITING), { error: "Add who gave it." });
+  assert.deepEqual(checkGiftEdit(GIVEN, { ...asSaved, email: "alex" }, EDITING), { error: "Check the email address." });
+  assert.deepEqual(checkGiftEdit(GIVEN, { ...asSaved, quantity: 3 }, EDITING), { error: "It can be 2 at most." });
+  assert.deepEqual(checkGiftEdit(GIVEN, { ...asSaved, quantity: 0 }, EDITING), { error: "Choose how many." });
+  assert.deepEqual(checkGiftEdit(GIVEN, { ...asSaved, givenAt: "" }, EDITING), { error: "Check the day." });
+  assert.deepEqual(checkGiftEdit(GIVEN, { ...asSaved, givenAt: "2026-12-20T12:00:00Z" }, EDITING), {
+    error: "Pick today or an earlier day.",
+  });
+  assert.deepEqual(checkGiftEdit(RESERVED, { ...asSaved, givenAt: "2026-12-01T12:00:00Z" }, EDITING), {
+    error: "The day can't change until it's bought.",
+  });
+});
+
+test("what a guest already saved can stay, even past the limits for new text", () => {
+  const long = { ...GIVEN, message: "x".repeat(1500), quantity: 4 };
+  const checked = checkGiftEdit(long, { ...asSaved, note: long.message, quantity: 4 }, EDITING);
+  assert.ok("edit" in checked);
+  const longer = checkGiftEdit(long, { ...asSaved, note: `${long.message}y` }, EDITING);
+  assert.deepEqual(longer, { error: "That message is too long." });
+});
+
+test("a day becomes noon that day, and never a time that hasn't come", () => {
+  const iso = giftDayToIso("2026-12-01");
+  assert.ok(iso);
+  assert.equal(giftDay(iso), "2026-12-01");
+  assert.equal(giftDayToIso("2026-02-30"), null);
+  assert.equal(giftDayToIso("soon"), null);
+  const today = checkGiftEdit(GIVEN, { ...asSaved, givenAt: "2026-12-11T20:00:00Z" }, EDITING);
+  assert.ok("edit" in today);
+  assert.equal(today.edit.givenAt, "2026-12-11T09:00:00.000Z");
+});
+
+test("while gifts are hidden from the owner, a shown gift's count and day stay", () => {
+  const hiding = { ...EDITING, detailsOnly: true };
+  assert.ok("edit" in checkGiftEdit(GIVEN, { ...asSaved, name: "Alexa Kim" }, hiding));
+  assert.ok("error" in checkGiftEdit(GIVEN, { ...asSaved, quantity: 2 }, hiding));
+  assert.ok("error" in checkGiftEdit(GIVEN, { ...asSaved, givenAt: "2026-12-01T12:00:00Z" }, hiding));
+});
+
+test("one gift can grow by what's left", () => {
+  assert.equal(mostForGift(GIVEN, 0), 1);
+  assert.equal(mostForGift({ ...GIVEN, quantity: 2 }, 3), 5);
+});
+
+test("removing a given gift asks for a typed sentence, and says who hears about it", () => {
+  const given = removeGiftText(GIVEN);
+  assert.equal(given.title, "Remove Alex Kim's gift?");
+  assert.ok(given.typed);
+  assert.match(given.message, /Alex Kim isn't told\.$/);
+  const reserved = removeGiftText(RESERVED);
+  assert.equal(reserved.title, "Cancel Alex Kim's reservation?");
+  assert.equal(reserved.typed, false);
+  assert.match(reserved.message, /Alex Kim gets an email saying so\.$/);
+  assert.match(removeGiftText({ ...RESERVED, buyer_email: null }).message, /isn't told\.$/);
+  assert.match(removeGiftText({ ...GIVEN, recorded: true }).message, /Nobody is emailed\.$/);
+  assert.equal(removeGiftText({ ...GIVEN, hide_giver: true }).title, "Remove Secret Santa's gift?");
 });
 
 // ── How long a reservation lasts ─────────────────────────────────────────

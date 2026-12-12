@@ -68,9 +68,13 @@ test("an owner marks an item as gifted, says who gave it, and can remove it", as
   await waitForReact(tag);
   await tag.click();
   const gifts = page.getByRole("dialog", { name: /^Gifts for / });
-  await gifts.getByRole("button", { name: "Remove" }).click();
-  // It asks first.
-  await gifts.getByRole("group", { name: "Remove this gift?" }).getByRole("button", { name: "Remove" }).click();
+  await gifts.getByRole("button", { name: "Change June Grandma's gift" }).click();
+  await page.getByRole("menuitem", { name: "Remove gift" }).click();
+  // It asks for a typed sentence first.
+  const confirm = page.getByRole("dialog", { name: "Remove June Grandma's gift?" });
+  await confirm.getByRole("textbox").fill("I want to remove this gift");
+  await confirm.getByRole("button", { name: "Remove gift" }).click();
+  await expect(confirm).toBeHidden();
   await expect(async () => {
     const { data } = await db.from("purchases").select("status").eq("id", gift!.id).single();
     expect(data?.status).toBe("cancelled");

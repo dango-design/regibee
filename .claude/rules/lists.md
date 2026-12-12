@@ -1,0 +1,106 @@
+---
+paths:
+  - "src/app/r/**"
+  - "src/app/*/dashboard/registry/**"
+  - "src/app/*/dashboard/*/lists/**"
+  - "src/lib/list-*"
+  - "src/lib/item-placements*"
+  - "src/lib/item-share*"
+  - "src/lib/event-list-preview*"
+  - "src/lib/guest-linked-lists*"
+  - "src/lib/manual-order*"
+  - "src/lib/registry-*"
+  - "src/lib/public-list-page*"
+  - "src/lib/saved-items*"
+  - "src/lib/dashboard-page*"
+  - "src/lib/actions/registry.ts"
+  - "src/lib/actions/list-order.ts"
+  - "src/lib/actions/item-order.ts"
+  - "src/lib/actions/saved.ts"
+  - "src/lib/actions/tax.ts"
+  - "src/components/list-*"
+  - "src/components/registry-*"
+  - "src/components/owner-list-top*"
+  - "src/components/home-lists*"
+  - "src/components/dashboard-registry-card*"
+  - "src/components/wish-list-hero*"
+  - "src/lib/title-font-choices.ts"
+  - "src/components/share-*"
+  - "src/components/item-card*"
+  - "src/components/add-item-dialog*"
+  - "src/components/edit-item-dialog*"
+  - "src/components/tax-zip-prompt*"
+  - "src/components/drag-sort*"
+  - "src/components/public-registry-*"
+  - "mobile/src/app/registry/**"
+  - "mobile/src/app/r/**"
+  - "mobile/src/app/item/**"
+  - "mobile/src/app/place-items*"
+  - "mobile/src/components/list-*"
+  - "mobile/src/components/item-*"
+  - "mobile/src/components/band-pattern*"
+  - "mobile/src/components/public-list/**"
+  - "mobile/src/lib/data.ts"
+  - "mobile/src/lib/settings-data.ts"
+  - "e2e/list-*"
+  - "e2e/item-order*"
+  - "e2e/private-lists*"
+  - "e2e/owner-registry*"
+---
+
+# Lists
+
+## List links
+
+- A list is private, link-only or public (`src/lib/list-access.ts`). The database keeps this as `is_private` and `is_public`; both can't be set. New lists start link-only.
+- Managers change it, and who sees the list on the profile, on the list's Settings page (`updateRegistry`) or in the Share panel on the list's page (`updateListSharing`). Both save through `sharingColumns`, so a new place that saves these must use it too. The panel warns before a list goes private or public (`accessChangeWarning`) and waits for a confirm.
+- A private list opens only for its owner and co-managers. `src/app/r/[slug]/page.tsx` shows everyone else the not-found page. The database takes a list off its events, groups and Secret Santa wishlists when it becomes private, refuses to add it back, and refuses guests' gifts on it (`20261115084541_private_lists.sql`). Any new place that shows a list to people who don't manage it must skip private lists.
+- Anyone with a link-only or public list's link (`/r/<slug>`) can open it. The 12 random characters at the end of the slug are what keep a list to the people it was sent to. Make new slugs with `generateRegistrySlug` (`src/lib/registry-create.ts`), or `new_registry_slug` in the database, never with `Math.random`.
+- A list's link can change: its managers can get a new one on its Settings page (`replaceRegistryLink`). Store a list's id, not its link, and build `/r/<slug>` when you show it. Only the server can change a slug; the database refuses a change from a signed-in session.
+- Old links are kept in `registry_old_links`, only so guests' gift emails still work (`src/lib/list-links.ts`). Don't use them to send anyone else to the new link.
+- One item can be shared with its own link, `/r/<slug>?item=<id>` (`src/lib/item-share.ts`, which the phone app shares). It's the list's link with the item named, so it opens for exactly the people the list's link opens for. The guest page shows that item first, under "Shared with you", and its link preview shows the item's name and photo. Managers share it from the item's "…" menu, or its long-press card in the app, and guests from the share button on each item. A private list offers neither (`canShareItems`).
+
+## List order
+
+- Home and the Gift lists tab show one "Your lists" section: the lists someone owns and the ones they help manage, together. Home shows the first few; Gift lists shows all of them. A list with other managers shows their faces on its card (`managers` on each card, from `loadDashboard`).
+- Each person orders their lists twice, with the Reorder button: once for themselves, on the Gift lists tab, and once for their profile, on the Account page. Both are lists of registry ids on their profile, `profiles.list_order` and `profiles.profile_list_order` (`20261128085244_list_order.sql`). Each co-manager keeps their own `list_order`.
+- The rules and their tests are in `src/lib/list-order.ts`, which the phone app shares. A list missing from an order, like a new one, goes first. A profile with no saved order shows the soonest date first, as before.
+- `setListOrder` and `setProfileListOrder` (`src/lib/actions/list-order.ts`) save them with the service-role client, since signed-in sessions can't write those columns.
+- `DashboardData.lists` holds the ordered lists. `owned` and `shared` stay for older app builds. The Gift lists tab calls `loadDashboard({ feed: false })`, which skips Home's sections.
+- On the website, the list cards on the Gift lists tab can also be dragged straight into place (`DragSort`, `src/components/drag-sort.tsx`): press and move with a mouse, or hold first on a touch screen. Reorder stays, for the keyboard and screen readers.
+
+## Item order
+
+- A list's managers drag its items into order on the list's page, like issues in Linear. Dropping an item in another category's section moves it to that category. The order is the list's, not each manager's: guests see it too.
+- It's saved as `registries.item_order`, a list of item ids that includes items placed from other lists (`20261130100430_item_order.sql`). `moveListItem` (`src/lib/actions/item-order.ts`) saves a move. It takes where the item landed (before or after another item) and works out the new order from the list as it is now, so a page that's out of date still moves only that item.
+- `loadItemsForLists` (`src/lib/list-items.ts`) applies the order, so every page and the phone app get items in it. Items missing from it, like new ones, go after the rest, oldest first. The rules and their tests are in `src/lib/manual-order.ts`, which has no imports so the phone app can share it.
+- In the phone app, a long press doesn't drag. Items are moved in Reorder mode, from the list's "…" menu (`mobile/src/components/item-reorder-list.tsx`), and the Gift lists tab's and profile screen's Reorder buttons drag the same way. A long press on an item opens its quick-actions card instead (`mobile/src/components/item-quick-actions.tsx`).
+- On the guest page and in the app's copy of it, items nobody can give any more go last in their section (`takenLast` and `takenByOthers` in `src/lib/gifts.ts`). The guest's own gift stays where it was. The saved order doesn't change, and managers' pages don't do this.
+- Each item has one button on the guest page. A group gift starts from the gift dialog ("Start a group gift"), on the website and in the app.
+- A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts, and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
+
+## List headers
+
+- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern, font, photo }`. A list with nothing saved keeps the light teal with dots.
+- `font` is the title's font, from the same fonts as an invitation's name (`src/lib/title-font-choices.ts`). `photo` says where the list's own photo goes: `circle`, or `cover` for across the whole band, with the words in white on a dark wash. Older app builds send neither, so `mergeHeaderChoice` keeps the saved ones. The website draws the band with `ListHeroBand` (`src/components/list-hero-band.tsx`), and the app with `ListBandFill` (`mobile/src/components/list-band.tsx`).
+- Put a new color after the first six in `HEADER_COLORS`: those are the ones profiles get by default, and moving them would change people's profiles.
+- The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
+- `setListHeader` saves it, and any manager can change it. The owner's page, the wishlist guest page and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header until the owner picks a band.
+- The phone app draws the band with `BandPattern` (`mobile/src/components/band-pattern.tsx`): it lays the same SVG tiles out in rows of expo-image images, since React Native has no repeating background. Its picker is `mobile/src/app/registry/[id]/header.tsx`.
+
+## Items on several lists
+
+- An item's home list is `registry_items.registry_id`. `registry_item_placements` puts it on more of the same owner's lists, each with its own category. Gifts belong to the item, so they show on every list it's on.
+- Only the server reads placements. To list a list's items, use `src/lib/list-items.ts`, not `registry_items` filtered by `registry_id`, or placed items go missing.
+- Taking an item off its home list moves it to the next list it's on. Only an item on no other list is deleted. A database trigger does this for direct deletes too, so the phone app and the extension follow the same rule.
+- Deleting an item or a gift fund deletes guests' gifts on it, with their names, emails and messages. Database triggers do this on every path, a list's deletion included (`20261116012811_delete_gifts_with_items.sql`). A group gift's reservation stays until its group gift goes, since the group gift page reads its status from it. So never delete and re-add an item to move or change it: its gifts go with the delete.
+- An owner who hides what's been reserved on any list an item is on doesn't see that item's gifts on any of them (`itemsHiddenFromOwner`).
+
+## Setting up a list
+
+- A list's page shows its managers a "Finish setting up" card above the items: add an item, mark something as bought, add how guests pay, share the link. The steps and their tests are in `src/lib/list-setup.ts`, which the phone app shares. The website's card is `src/components/list-setup-card.tsx`, and the app's is `mobile/src/components/list-setup-card.tsx`.
+- Each step is worked out from the list by its loader (`setup` in `src/lib/list-page.ts`), so it ticks itself wherever the thing was done. Only Share needs saving: copying or sharing the link sets `settings.setup_shared`, and a gift the owner can see or a linked event counts too. A private list has no Share step.
+- The X hides the card for every manager (`settings.setup_dismissed`, saved by `setListSetup`). It also goes once every step is done.
+- The card has no step for the browser extension, because its store listing is still private to testers. Add one when it goes public.
+- A list with no zip code asks for one in the add and edit item dialogs, and the app's item form, when an item is marked as bought (`TaxZipPrompt`, `askForZip` from the loader). A full zip code is saved to the list (`saveTaxZip`) and adds estimated sales tax to the price. A list that has a zip code with tax turned off isn't asked.
+- Marking an item as bought in a dialog adds the tax to a price that's already filled in, and unmarking takes it off. The item card's "…" menu, and the item's long-press card in the app, add it too: they pass `addTax` to `toggleParentPurchased`, which adds the list's tax on the server and returns what it added. Unmarking there passes that back as `removeTax`, which puts the old price back if nobody changed it since. The page or the app remembers what was added only until it reloads. A list with no zip code isn't asked from the menu; the dialogs ask.

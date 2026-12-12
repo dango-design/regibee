@@ -40,7 +40,7 @@ import {
 import { isUuid } from "@/lib/extension";
 import { gtinChange, normalizeGtin } from "@/lib/gtin";
 import { giftArtColumn } from "@/lib/gift-art";
-import { listsForItems } from "@/lib/list-items";
+import { itemsHiddenFromOwner, listsForItems } from "@/lib/list-items";
 import { fiveDigitZip } from "@/lib/list-setup";
 import { getEstimatedTax, isKnownZip } from "@/lib/tax";
 import { checklistEntryNamed, parseChecklistEntry } from "@/lib/checklist-matching";
@@ -52,20 +52,32 @@ import { giftsOnItems, sendGiftRemovedEmails } from "@/lib/gift-reservations-ser
 import { parseStorePerksState, storePerksSettings } from "@/lib/store-perks";
 import { MY_GIFTS_COOKIE, MY_GIFTS_COOKIE_OPTIONS, withFundGift, withGift } from "@/lib/my-gifts-cookie";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
-import { eventGuestFromToken, eventIncludesRegistry, listEventsForRegistry } from "@/lib/events-server";
+import {
+  eventGuestFromToken,
+  eventIncludesRegistry,
+  eventRevealsFor,
+  getGiftsRevealedThrough,
+  listEventsForRegistry,
+} from "@/lib/events-server";
 import { holdEventsFor } from "@/lib/event-holds-server";
 import {
   canBeCovered,
+  canEditGift,
+  checkGiftEdit,
   checkRecordedGift,
   FUNDS_POSITION_SETTING,
   GIFT_HOLD_SETTING,
   giftVisibility,
   isGiftHoldChoice,
+  isGiftRevealed,
   isOpenReservation,
   leftToMarkGifted,
+  mostForGift,
+  reservationsHiddenFrom,
   SECRET_GIVER_NAME,
   settingsWithVisibility,
   type FundsPosition,
+  type GiftEditInput,
   type RecordedGiftInput,
 } from "@/lib/gifts";
 import {
@@ -1933,6 +1945,86 @@ export async function recordGift(
 
   revalidateLists(lists);
   return { success: true, purchaseId: purchaseId as string };
+}
+
+/**
+ * A manager fixes a gift's details, such as after a guest says they made a
+ * mistake (src/lib/gifts.ts). They can change only a gift this list's page
+ * shows them. Nobody is emailed. The phone app calls this too.
+ */
+export async function updateGift(
+  purchaseId: string,
+  registryId: string,
+  input: GiftEditInput,
+): Promise<{ error: string } | { success: true }> {
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+  const notFound = { error: "This gift isn't on the list anymore." };
+  if (!isUuid(purchaseId)) return notFound;
+
+  const { data: gift } = await supabaseAdmin
+    .from("purchases")
+    .select(
+      "id, registry_item_id, cash_fund_id, buyer_name, buyer_email, quantity, message, status, reserved_until, hide_giver, created_at, recorded_by, event_guest_id",
+    )
+    .eq("id", purchaseId)
+    .maybeSingle();
+  if (!gift?.registry_item_id) return notFound;
+  const itemId = gift.registry_item_id as string;
+
+  // The item can be on this list through a placement (src/lib/list-items.ts).
+  const [{ data: item }, { data: registry }, lists] = await Promise.all([
+    supabaseAdmin
+      .from("registry_items")
+      .select("id, quantity_needed, quantity_fulfilled, is_parent_purchased, marked_gifted, purchases(status, quantity)")
+      .eq("id", itemId)
+      .maybeSingle(),
+    supabaseAdmin.from("registries").select("id, owner_id, settings").eq("id", registryId).maybeSingle(),
+    listsForItems([itemId]).then((byItem) => byItem.get(itemId) ?? []),
+  ]);
+  if (!item || !registry || !lists.includes(registryId)) return notFound;
+
+  // An owner who hides who gave what can fix only a gift that's been revealed
+  // to them, as loadListPage shows it. When only another list the item is on
+  // hides it, this list's page shows them none of its gifts.
+  const hidden = reservationsHiddenFrom(registry, user.id);
+  if (hidden) {
+    const [revealedThrough, eventReveals] = await Promise.all([getGiftsRevealedThrough(registryId), eventRevealsFor([gift])]);
+    const revealed = isGiftRevealed(gift.created_at, revealedThrough, {
+      recorded: Boolean(gift.recorded_by) && gift.recorded_by === registry.owner_id,
+      eventRevealAt: gift.event_guest_id ? eventReveals.get(gift.event_guest_id) : null,
+    });
+    if (!revealed) return notFound;
+  } else if (registry.owner_id === user.id && (await itemsHiddenFromOwner([itemId], user.id)).has(itemId)) {
+    return notFound;
+  }
+  if (gift.status === "cancelled") return { error: "This gift was cancelled." };
+  if (!canEditGift(gift)) return { error: "A secret giver's gift can't be changed." };
+
+  const saved = { ...gift, recorded: Boolean(gift.recorded_by) };
+  const checked = checkGiftEdit(saved, input, {
+    most: mostForGift(gift, leftToMarkGifted(item, item.purchases ?? [])),
+    detailsOnly: hidden,
+  });
+  if ("error" in checked) return checked;
+  const { edit } = checked;
+
+  const { error } = await supabaseAdmin.rpc("update_registry_gift", {
+    p_purchase_id: purchaseId,
+    p_buyer_name: edit.name,
+    p_buyer_email: edit.email,
+    p_quantity: edit.quantity,
+    p_message: edit.note,
+    p_created_at: edit.givenAt,
+  });
+  if (error) {
+    console.error("[gifts] Failed to change a gift:", error);
+    const most = error.message.match(/^Only (\d+) left to give/);
+    return { error: most ? `It can be ${most[1]} at most.` : "Couldn't save it. Try again." };
+  }
+
+  revalidateLists(lists);
+  return { success: true };
 }
 
 export async function cancelReservation(
