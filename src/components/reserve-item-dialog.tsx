@@ -123,6 +123,8 @@ export interface ReserveItemDialogProps {
   initialStep?: OpenGift["step"];
   /** Replaces the card's buttons, as the reservation banner does. */
   renderTrigger?: (controls: GiftTriggerControls) => React.ReactNode;
+  /** Opens the group gift dialog in place of this one. Left out when the guest can't start one. */
+  onGroupGift?: () => void;
   /** On a clickable card: a click anywhere on it does what the main button does. */
   wholeCard?: boolean;
 }
@@ -248,6 +250,7 @@ export function ReserveItemDialog({
   actions,
   initialStep,
   renderTrigger,
+  onGroupGift,
   wholeCard,
 }: ReserveItemDialogProps) {
   const act: GiftActions = { ...SERVER_ACTIONS, ...actions };
@@ -526,7 +529,7 @@ export function ReserveItemDialog({
 
   // On a clickable card the buttons sit above the click layer, so they keep
   // their own hover and press, and a test's click lands on the button.
-  const ownClick = wholeCard ? "card-action" : undefined;
+  const ownClick = wholeCard ? "card-action w-full" : undefined;
   // The buttons on the card, or the banner's.
   let trigger: React.ReactNode = null;
   if (renderTrigger) {
@@ -547,7 +550,7 @@ export function ReserveItemDialog({
     }
   } else if (gift.status === "reserved") {
     trigger = (
-      <div className="flex items-center gap-3">
+      <div className={wholeCard ? "flex w-full items-center gap-3" : "flex items-center gap-3"}>
         {wholeCard && <CardClickLayer onClick={() => openAt("buy")} />}
         <button type="button" className={`${mutedTextButton} card-action`} onClick={() => openAt("release")}>
           Cancel
@@ -567,6 +570,22 @@ export function ReserveItemDialog({
       </>
     );
   }
+
+  const groupGiftRow = onGroupGift && (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-secondary pt-3 text-sm text-tertiary">
+      <span>Going in on it with friends?</span>
+      <button
+        type="button"
+        className={textButton}
+        onClick={() => {
+          setOpen(false);
+          onGroupGift();
+        }}
+      >
+        Start a group gift
+      </button>
+    </div>
+  );
 
   let content: React.ReactNode = null;
 
@@ -623,6 +642,7 @@ export function ReserveItemDialog({
                 Reserve for {holdTime}
               </button>
             </div>
+            {groupGiftRow}
           </>
         ) : (
           <div className="grid gap-2">
@@ -632,6 +652,7 @@ export function ReserveItemDialog({
             <Button variant="outline" className="w-full" onClick={() => goToForm("reserve", "shop")}>
               Reserve for {holdTime}
             </Button>
+            {groupGiftRow && <div className="pt-2">{groupGiftRow}</div>}
           </div>
         )}
       </div>

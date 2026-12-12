@@ -7,6 +7,7 @@
 
 import type { GiftProfile } from "./gift-profile";
 import type { FundsPosition, GiftVisibility, MyItemGift } from "./gifts";
+import type { HeaderChoice } from "./list-headers";
 import type { StoreId } from "./retailers";
 import type { ListEventForViewer } from "./shared-events";
 import type { PaymentMethods, RegistryType } from "./types";
@@ -87,7 +88,7 @@ export interface PublicListPageData {
    * The band's color and pattern the owner chose, or null when they never
    * chose. Read it with listHeader (src/lib/list-headers.ts).
    */
-  header?: { color: string; pattern: string } | null;
+  header?: HeaderChoice | null;
   /** Who shared the list, when it's on their profile and they haven't blocked the viewer. */
   owner: { publicId: string; path: string; name: string } | null;
   /** How the viewer relates to the owner. Set whenever `owner` is. */

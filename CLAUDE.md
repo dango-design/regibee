@@ -17,7 +17,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation" (the invitation designer, its colors, photo, fonts and sections).
 - [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
-- [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Lists on a profile", "Gift profiles".
+- [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Profiles and invite links", "Lists on a profile", "Gift profiles".
 - [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
 - [products.md](.claude/rules/products.md): "Baby checklist", "Pictures for items without a photo", "Barcode numbers", "Guessing categories", "Filling in details later", "Checking prices".
@@ -30,7 +30,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [browser-extension.md](.claude/rules/browser-extension.md): "Browser extension".
 - [mobile-app.md](.claude/rules/mobile-app.md): "Mobile app" (the app, and the loaders and server actions older app builds still call).
 - [analytics.md](.claude/rules/analytics.md): "Analytics" (what may and may not be sent to PostHog).
-- [search-engines.md](.claude/rules/search-engines.md): "Search engines".
+- [search-engines.md](.claude/rules/search-engines.md): "Search engines", "Link previews" (the picture and title a messaging app shows for a Regibee link).
 
 Put a new rule in the file for its area. Put it here only if every change needs it. List a new file above and in AGENTS.md. Keep each file under 40,000 characters, since Claude Code cuts off a longer one (`wc -m .claude/rules/*.md`). When you add or move code, check that a `paths` pattern of that area matches it.
 

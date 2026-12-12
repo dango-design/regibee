@@ -9,7 +9,9 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: "/",
+      // The pictures link previews show (src/lib/share-card-server.tsx). Some
+      // apps' preview robots follow this file, and /api/ is closed below.
+      allow: ["/", "/api/event-card/", "/api/list-card/", "/api/profile-card/", "/api/group-gift-card"],
       disallow: ["/dashboard", "/support", "/share", "/api/", "/auth/", "/extension/", "/ingest/", "/welcome", "/email-changed"],
     },
     sitemap: `${SITE_ORIGIN}/sitemap.xml`,

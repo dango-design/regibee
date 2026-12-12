@@ -24,6 +24,7 @@ paths:
   - "src/components/home-lists*"
   - "src/components/dashboard-registry-card*"
   - "src/components/wish-list-hero*"
+  - "src/lib/title-font-choices.ts"
   - "src/components/share-*"
   - "src/components/item-card*"
   - "src/components/add-item-dialog*"
@@ -75,11 +76,15 @@ paths:
 - It's saved as `registries.item_order`, a list of item ids that includes items placed from other lists (`20261130100430_item_order.sql`). `moveListItem` (`src/lib/actions/item-order.ts`) saves a move. It takes where the item landed (before or after another item) and works out the new order from the list as it is now, so a page that's out of date still moves only that item.
 - `loadItemsForLists` (`src/lib/list-items.ts`) applies the order, so every page and the phone app get items in it. Items missing from it, like new ones, go after the rest, oldest first. The rules and their tests are in `src/lib/manual-order.ts`, which has no imports so the phone app can share it.
 - In the phone app, a long press doesn't drag. Items are moved in Reorder mode, from the list's "…" menu (`mobile/src/components/item-reorder-list.tsx`), and the Gift lists tab's and profile screen's Reorder buttons drag the same way. A long press on an item opens its quick-actions card instead (`mobile/src/components/item-quick-actions.tsx`).
+- On the guest page and in the app's copy of it, items nobody can give any more go last in their section (`takenLast` and `takenByOthers` in `src/lib/gifts.ts`). The guest's own gift stays where it was. The saved order doesn't change, and managers' pages don't do this.
+- Each item has one button on the guest page. A group gift starts from the gift dialog ("Start a group gift"), on the website and in the app.
 - A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts, and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
 
 ## List headers
 
-- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern }`. A list with nothing saved keeps the light teal with dots.
+- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern, font, photo }`. A list with nothing saved keeps the light teal with dots.
+- `font` is the title's font, from the same fonts as an invitation's name (`src/lib/title-font-choices.ts`). `photo` says where the list's own photo goes: `circle`, or `cover` for across the whole band, with the words in white on a dark wash. Older app builds send neither, so `mergeHeaderChoice` keeps the saved ones. The website draws the band with `ListHeroBand` (`src/components/list-hero-band.tsx`), and the app with `ListBandFill` (`mobile/src/components/list-band.tsx`).
+- Put a new color after the first six in `HEADER_COLORS`: those are the ones profiles get by default, and moving them would change people's profiles.
 - The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
 - `setListHeader` saves it, and any manager can change it. The owner's page, the wishlist guest page and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header until the owner picks a band.
 - The phone app draws the band with `BandPattern` (`mobile/src/components/band-pattern.tsx`): it lays the same SVG tiles out in rows of expo-image images, since React Native has no repeating background. Its picker is `mobile/src/app/registry/[id]/header.tsx`.

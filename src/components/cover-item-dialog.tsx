@@ -216,7 +216,7 @@ export function CoverItemDialog({
     trigger = (
       <>
         {wholeCard && <CardClickLayer onClick={() => openAt("details")} />}
-        <button type="button" className={`${textButton} ${wholeCard ? "card-action" : ""}`} onClick={() => openAt("details")}>
+        <button type="button" className={`${textButton} ${wholeCard ? "card-action w-full" : ""}`} onClick={() => openAt("details")}>
           View your gift
         </button>
       </>
@@ -226,7 +226,7 @@ export function CoverItemDialog({
       <>
         {wholeCard && <CardClickLayer onClick={() => openAt("pay")} />}
         <Button
-          className={`!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900 ${wholeCard ? "card-action" : ""}`}
+          className={`!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900 ${wholeCard ? "card-action w-full" : ""}`}
           onClick={() => openAt("pay")}
         >
           <span className="inline-flex items-center gap-1.5">

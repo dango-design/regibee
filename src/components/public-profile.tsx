@@ -1,27 +1,35 @@
 import Link from "next/link";
-import { Calendar, CookingPot, PartyPopper } from "lucide-react";
+import { Cake, Calendar, Gift } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ProfileRegistryCard } from "@/components/profile-registry-card";
+import { ProfileHeaderPicker } from "@/components/list-header-picker";
+import { ProfileListCard } from "@/components/profile-list-card";
 import { PandaMark } from "@/components/panda-mark";
 import { GiftProfileCard } from "@/components/gift-profile-card";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { giftProfileAudiences, hasGiftDetails, type GiftProfile } from "@/lib/gift-profile";
 import { displayName as nameToShow } from "@/lib/profile-link";
-import { eventHasPassed, eventTypeLabel } from "@/lib/events";
+import { eventHasPassed, eventTheme, eventTypeLabel } from "@/lib/events";
+import { defaultEventIcon } from "@/lib/event-design";
+import { eventIconComponent } from "@/lib/event-icons";
 import type { SharedEvent } from "@/lib/shared-events";
-import { isPastEvent, type ListedRegistry } from "@/lib/registry-listing";
+import { listHeader, type ListHeader } from "@/lib/list-headers";
+import { HEADER_BAND, HEADER_INK, HEADER_TINT, listHeaderVars } from "@/lib/list-header-style";
+import { nextUp } from "@/lib/profile-next-up";
+import type { ListedRegistry } from "@/lib/registry-listing";
+import { cx } from "@/lib/utils/cx";
 
 /** One event the viewer and this person both go to. The whole row opens it. */
 function SharedEventCard({ event, today, basePath }: { event: SharedEvent; today: string; basePath: string }) {
-  const Icon = event.eventType === "meal_train" ? CookingPot : PartyPopper;
+  const Icon = eventIconComponent(defaultEventIcon(event.eventType));
+  const theme = eventTheme(event.eventType);
   return (
     <Link
       href={`${basePath}${event.href}`}
       className="group clickable-card flex items-center gap-4 rounded-2xl border border-secondary bg-primary p-4 shadow-sm"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-solid/10">
-        <Icon aria-hidden="true" className="h-5 w-5 text-brand-tertiary motion-safe:group-hover:animate-wiggle" />
+      <span className={cx("flex size-12 shrink-0 items-center justify-center rounded-lg", theme.bg)}>
+        <Icon aria-hidden="true" className={cx("size-5 motion-safe:group-hover:animate-wiggle", theme.text)} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block break-words font-medium text-primary">{event.title}</span>
@@ -49,7 +57,31 @@ function SharedEventCard({ event, today, basePath }: { event: SharedEvent; today
   );
 }
 
+/** What the next gift is for, in a pill under the name: their birthday, or a list that opens. */
+function NextUpPill({ next, basePath }: { next: NonNullable<ReturnType<typeof nextUp>>; basePath: string }) {
+  const Icon = next.kind === "birthday" ? Cake : Gift;
+  const look =
+    "inline-flex max-w-full items-center gap-2 rounded-full bg-(--header-bg) px-3.5 py-1.5 text-sm font-semibold dark:bg-(--header-bg-dark)";
+  const words = (
+    <>
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className="min-w-0 text-balance break-words">{next.text}</span>
+    </>
+  );
+  if (next.kind === "birthday") return <p className={cx(look, HEADER_INK)}>{words}</p>;
+  return (
+    <Link href={`${basePath}/r/${next.slug}`} className={cx(look, HEADER_INK, "hover:underline")}>
+      {words}
+    </Link>
+  );
+}
 
+/**
+ * Someone's profile. A band in their color and pattern, with their photo over
+ * its edge, then their name, their note and what's coming up next. Under it
+ * are their lists, each with its own look, and their sizes and likes. On a
+ * phone the sizes and likes come first, since they help with any gift.
+ */
 export function PublicProfile({
   fullName,
   photoUrl,
@@ -57,10 +89,13 @@ export function PublicProfile({
   sharedEvents = [],
   today,
   isOwnProfile = false,
+  canSeeMore = false,
   followAction,
   publicNote = null,
   giftProfile = {},
   showBirthday = false,
+  header = listHeader(),
+  saveHeaderAction,
   basePath = "",
 }: {
   fullName: string | null;
@@ -76,6 +111,11 @@ export function PublicProfile({
   sharedEvents?: SharedEvent[];
   today: string;
   isOwnProfile?: boolean;
+  /**
+   * The viewer isn't an approved follower, so an empty profile says why to
+   * follow. It says the same whether or not there's anything they can't see.
+   */
+  canSeeMore?: boolean;
   followAction?: React.ReactNode;
   /** What the person wrote for everyone who opens their profile. */
   publicNote?: string | null;
@@ -87,105 +127,141 @@ export function PublicProfile({
   giftProfile?: GiftProfile;
   /** Shows the birthday too, when the viewer may see it. */
   showBirthday?: boolean;
+  /** The band's color and pattern: profileHeader (src/lib/list-headers.ts). */
+  header?: ListHeader;
+  /** Stands in for saving the band, for stories and the demo. */
+  saveHeaderAction?: (choice: { color: string; pattern: string }) => Promise<{ error: string | null }>;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
 }) {
   const displayName = nameToShow({ full_name: fullName });
+  const next = nextUp({ birthday: showBirthday ? giftProfile.birthday : null, lists: registries }, today);
+  const showsAbout = hasGiftDetails(giftProfile) || (showBirthday && Boolean(giftProfile.birthday));
 
   return (
-    <div className="container mx-auto max-w-2xl px-4 py-8">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <ProfileAvatar name={displayName} photoUrl={photoUrl} className="size-20" fallbackClassName="text-2xl" />
-        <div className="min-w-0 max-w-full">
-          <h1 className="break-words text-2xl font-bold">{displayName}</h1>
-          {publicNote && (
-            <p className="mx-auto mt-2 max-w-md whitespace-pre-line break-words text-sm text-secondary">
-              {publicNote}
-            </p>
-          )}
-        </div>
-        {isOwnProfile ? (
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`${basePath}/dashboard/account`}>Edit profile</Link>
-          </Button>
-        ) : (
-          followAction
+    <div style={listHeaderVars(header)}>
+      <div className={cx(HEADER_BAND, "h-32 sm:h-44")}>
+        {isOwnProfile && (
+          <div className="container mx-auto flex max-w-5xl justify-end px-4 pt-3">
+            <ProfileHeaderPicker title={displayName} header={header} saveAction={saveHeaderAction} />
+          </div>
         )}
       </div>
 
-      {hasGiftDetails(giftProfile) || (showBirthday && giftProfile.birthday) ? (
-        <GiftProfileCard
-          className="mt-8"
-          profile={giftProfile}
-          name={displayName}
-          showBirthday={showBirthday}
-          audiences={isOwnProfile ? giftProfileAudiences(giftProfile) : undefined}
-          action={
-            isOwnProfile && (
-              <Link
-                href={`${basePath}/dashboard/account#gift-profile`}
-                className="text-sm font-medium text-brand-tertiary hover:underline"
-              >
-                Edit
-              </Link>
-            )
-          }
-        />
-      ) : (
-        isOwnProfile && (
-          <p className="mt-8 rounded-2xl border border-dashed border-secondary px-4 py-3 text-center text-sm text-tertiary">
-            <Link
-              href={`${basePath}/dashboard/account#gift-profile`}
-              className="font-medium text-brand-tertiary hover:underline"
-            >
-              Add your sizes, likes and birthday
-            </Link>
-          </p>
-        )
-      )}
+      <div className="container mx-auto max-w-5xl px-4 pb-8">
+        <div className="relative -mt-16 flex flex-col items-center gap-3 text-center sm:-mt-14 sm:flex-row sm:items-end sm:gap-5 sm:text-left">
+          <ProfileAvatar
+            name={displayName}
+            photoUrl={photoUrl}
+            className="size-32 shadow-sm ring-4 ring-bg-primary"
+            fallbackClassName={cx("font-display text-4xl font-bold", HEADER_TINT, HEADER_INK)}
+          />
+          <h1 className="min-w-0 max-w-full flex-1 text-3xl font-bold tracking-tight break-words sm:pb-2 sm:text-4xl">
+            {displayName}
+          </h1>
+          <div className="sm:pb-3">
+            {isOwnProfile ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`${basePath}/dashboard/account`}>Edit profile</Link>
+              </Button>
+            ) : (
+              followAction
+            )}
+          </div>
+        </div>
 
-      {registries.length === 0 ? (
-        <div className="mt-10 flex flex-col items-center rounded-2xl border border-secondary px-4 py-12 text-center">
-          <PandaMark className="h-16 w-auto" />
-          <p className="mt-3 text-tertiary">No registries to show yet.</p>
-          {isOwnProfile && (
-            <Link
-              href={`${basePath}/dashboard/account#profile-registries`}
-              className="mt-2 text-sm font-medium text-brand-tertiary hover:underline"
-            >
-              Choose which registries to show
-            </Link>
+        {(publicNote || next) && (
+          <div className="mt-4 flex flex-col items-center gap-3 text-center sm:items-start sm:text-left">
+            {publicNote && (
+              <p className="max-w-xl break-words whitespace-pre-line text-secondary">{publicNote}</p>
+            )}
+            {next && <NextUpPill next={next} basePath={basePath} />}
+          </div>
+        )}
+
+        <div
+          className={cx(
+            "mt-8 grid items-start gap-8",
+            (showsAbout || isOwnProfile) && "lg:grid-cols-[minmax(0,1fr)_20rem]",
           )}
-        </div>
-      ) : (
-        <div className="mt-10">
-          <h2 className="text-lg font-semibold">Registries</h2>
-          <div className="mt-3 flex flex-col gap-3">
-            {registries.map((registry) => (
-              <ProfileRegistryCard
-                key={registry.slug}
-                registry={registry}
-                isPast={isPastEvent(registry, today)}
-                basePath={basePath}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+        >
+          {showsAbout ? (
+            <GiftProfileCard
+              className="lg:order-last"
+              profile={giftProfile}
+              name={displayName}
+              showBirthday={showBirthday}
+              audiences={isOwnProfile ? giftProfileAudiences(giftProfile) : undefined}
+              action={
+                isOwnProfile && (
+                  <Link
+                    href={`${basePath}/dashboard/account#gift-profile`}
+                    className="text-sm font-medium text-brand-tertiary hover:underline"
+                  >
+                    Edit
+                  </Link>
+                )
+              }
+            />
+          ) : (
+            isOwnProfile && (
+              <p className="rounded-2xl border border-dashed border-secondary px-4 py-3 text-center text-sm text-tertiary lg:order-last">
+                <Link
+                  href={`${basePath}/dashboard/account#gift-profile`}
+                  className="font-medium text-brand-tertiary hover:underline"
+                >
+                  Add your sizes, likes and birthday
+                </Link>
+              </p>
+            )
+          )}
 
-      {sharedEvents.length > 0 && (
-        <div className="mt-10">
-          <h2 className="text-lg font-semibold">Events together</h2>
-          <p className="mt-1 text-sm text-tertiary">
-            Only you see this.
-          </p>
-          <div className="mt-3 flex flex-col gap-3">
-            {sharedEvents.map((event) => (
-              <SharedEventCard key={event.id} event={event} today={today} basePath={basePath} />
-            ))}
+          <div className="flex min-w-0 flex-col gap-10">
+            {registries.length === 0 ? (
+              <div className="flex flex-col items-center rounded-2xl border border-secondary px-4 py-12 text-center">
+                <PandaMark className="h-16 w-auto" />
+                <p className="mt-3 text-secondary">No gift lists to show yet.</p>
+                {canSeeMore && (
+                  <p className="mt-1 max-w-sm text-sm text-tertiary">
+                    Some people share lists and their birthday only with followers.
+                  </p>
+                )}
+                {isOwnProfile && (
+                  <Link
+                    href={`${basePath}/dashboard/account#profile-registries`}
+                    className="mt-2 text-sm font-medium text-brand-tertiary hover:underline"
+                  >
+                    Choose which lists to show
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <section>
+                <h2 className="text-xl font-semibold">Gift lists</h2>
+                <div
+                  className={cx("mt-4 grid gap-4 sm:grid-cols-2", !showsAbout && !isOwnProfile && "lg:grid-cols-3")}
+                >
+                  {registries.map((registry) => (
+                    <ProfileListCard key={registry.slug} registry={registry} today={today} basePath={basePath} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {sharedEvents.length > 0 && (
+              <section>
+                <h2 className="text-xl font-semibold">Events together</h2>
+                <p className="mt-1 text-sm text-tertiary">Only you see this.</p>
+                <div className="mt-4 grid gap-3">
+                  {sharedEvents.map((event) => (
+                    <SharedEventCard key={event.id} event={event} today={today} basePath={basePath} />
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

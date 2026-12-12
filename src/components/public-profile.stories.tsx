@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { FollowButton } from "./follow-button";
 import { PublicProfile } from "./public-profile";
+import { listHeader } from "@/lib/list-headers";
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
@@ -21,6 +22,7 @@ const meta: Meta<typeof PublicProfile> = {
         registry_type: "personal",
         event_type: "christmas",
         is_public: true,
+        header: { color: "mint", pattern: "holiday" },
       },
       {
         slug: "baby",
@@ -29,6 +31,8 @@ const meta: Meta<typeof PublicProfile> = {
         registry_type: "baby",
         event_type: null,
         is_public: false,
+        listed_for: "followers",
+        header: { color: "blush", pattern: "feet" },
       },
       {
         slug: "anytime-wishlist",
@@ -37,6 +41,7 @@ const meta: Meta<typeof PublicProfile> = {
         registry_type: "personal",
         event_type: null,
         is_public: true,
+        listed_for: "friends",
       },
       {
         slug: "past-housewarming",
@@ -45,6 +50,7 @@ const meta: Meta<typeof PublicProfile> = {
         registry_type: "personal",
         event_type: "housewarming",
         is_public: true,
+        header: { color: "sunshine", pattern: "sunny" },
       },
     ],
   },
@@ -52,7 +58,8 @@ const meta: Meta<typeof PublicProfile> = {
 export default meta;
 type Story = StoryObj<typeof PublicProfile>;
 
-// What an approved follower or the owner sees: private ones carry a badge.
+// What an approved follower or the owner sees: lists that aren't for everyone
+// carry a badge.
 export const WithRegistries: Story = {
   args: {
     followAction: <FollowButton
@@ -124,6 +131,7 @@ export const VisitorNotFollowing: Story = {
   ),
   args: {
     registries: [],
+    canSeeMore: true,
     followAction: (
       <FollowButton
         publicId="k7m2p9qx4t"
@@ -142,6 +150,7 @@ export const VisitorNotFollowing: Story = {
 export const OwnGiftProfile: Story = {
   args: {
     isOwnProfile: true,
+    header: listHeader({ color: "lavender", pattern: "stars" }),
     giftProfile: {
       birthday: { month: 3, day: 3 },
       sizes: { tops: "M", shoes: "8.5" },

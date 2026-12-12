@@ -36,6 +36,8 @@ import {
   settingsAfterEventHold,
   settingsWithOverride,
   settingsWaitingToRelease,
+  takenByOthers,
+  takenLast,
   settingsForNewList,
   hiddenByRegibee,
   reservationsHiddenText,
@@ -596,4 +598,25 @@ test("the reminder goes once, and never after the hold ends", () => {
   assert.equal(reminderDue(hold(24, 1), at(20)), null);
   assert.equal(reminderDue(hold(24), at(24)), null);
   assert.equal(reminderDue(hold(24), at(23.9)), 1);
+});
+
+test("items nobody can give any more go last, and the rest keep their order", () => {
+  const item = (quantity_fulfilled: number, quantity_needed = 1) => ({
+    quantity_needed,
+    quantity_fulfilled,
+    is_essential: false,
+    is_parent_purchased: false,
+  });
+  const items = [
+    { id: "given", ...item(1) },
+    { id: "open", ...item(0) },
+    { id: "mine", ...item(1) },
+    { id: "partly", ...item(1, 2) },
+  ];
+  const status = (i: (typeof items)[number]) =>
+    guestItemStatus(i, { gift: i.id === "mine" ? { purchaseId: "p", status: "purchased", reservedUntil: null, quantity: 1 } : null });
+  assert.deepEqual(
+    takenLast(items, (i) => takenByOthers(status(i))).map((i) => i.id),
+    ["open", "mine", "partly", "given"],
+  );
 });

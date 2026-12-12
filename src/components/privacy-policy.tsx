@@ -161,7 +161,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               Every account has a profile page with your name and the registries you choose to show there. Its
               link has a random code in it, so people find it only if you share it or they find you in search.
-              Profiles are hidden from search engines.
+              Profiles are hidden from search engines. You can pick the color and pattern at the top of it, and we
+              keep your choice.
+            </P>
+            <P>
+              When someone sends a link to a profile, a list or an invitation, the app they send it in, such as
+              Messages or Slack, may load a preview from us. It shows only what anyone with the link can see, such
+              as the name and photo at the top of the page. A private list has no preview.
             </P>
             <P>
               You can add a profile photo, which anyone who opens your profile can see. Before it&apos;s uploaded,

@@ -112,6 +112,7 @@ on:
       - src/lib/store-perks.ts
       - src/lib/text-invites.ts
       - src/lib/time-zones.ts
+      - src/lib/title-font-choices.ts
       - src/lib/types.ts
       - src/lib/web-url.ts
       - src/lib/whats-new.ts

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
 import { cleanPublicNote } from "@/lib/gift-profile";
+import { parseHeaderChoice } from "@/lib/list-headers";
 import { listVisibility, parseProfileAudience, profileAudienceColumns, type ProfileAudience } from "@/lib/list-access";
 import { PROFILE_PHOTOS_BUCKET, profilePhotoFileName } from "@/lib/profile-photos";
 
@@ -58,6 +59,24 @@ export async function saveProfile(formData: FormData) {
 
   revalidateProfilePages();
   return { success: true };
+}
+
+/** Saves the color and pattern of the band on the account's profile (src/lib/list-headers.ts). */
+export async function setProfileHeader(choice: unknown): Promise<{ error: string | null }> {
+  const header = parseHeaderChoice(choice);
+  if (!header) return { error: "Choose a color and a pattern." };
+  const { user, error: authError } = await requireAccount();
+  if (!user) return { error: authError };
+
+  // Signed-in sessions can't write this column (the profile_header migration).
+  const { error } = await supabaseAdmin
+    .from("profiles")
+    .update({ profile_header: { color: header.color, pattern: header.pattern } })
+    .eq("id", user.id);
+  if (error) return { error: "That didn't save. Try again." };
+
+  revalidateProfilePages();
+  return { error: null };
 }
 
 /**

@@ -26,6 +26,13 @@ paths:
   - "src/components/gift-profile-*"
   - "src/components/profile-*"
   - "src/components/public-profile*"
+  - "src/app/*invite/**"
+  - "src/app/list-request/**"
+  - "src/app/**/not-found.tsx"
+  - "src/components/invite-card*"
+  - "src/components/product-shots*"
+  - "src/components/listed-for-badge*"
+  - "src/lib/inviters-server.ts"
   - "src/components/follow*"
   - "src/components/people-search*"
   - "src/components/birthday*"
@@ -57,6 +64,15 @@ paths:
 - `loadDashboard` (`src/lib/dashboard-page.ts`) loads it, with the sections in `src/lib/home-feed-server.ts`. Co-host invitations come from `listHostInvitesForUser`, as on the Events tab: emailed invitations to the account's confirmed address, for events that aren't over or cancelled. Each opens `/host-invite/<token>` to accept, and goes once accepted or expired. Co-manager invites for lists are accepted on the person's own visit to Home instead, so they never wait there. Their words and rules are in `src/lib/home-feed.ts`, which the app shares. A section that fails to load is left out, and Home still shows.
 - The rules for any update on Home: no gift ideas; nothing about gifts on a list whose owner hides what's been reserved; and a followed person's list only if the viewer sees it on their profile (`profileAudience` and `seesOnProfile`), never a private one.
 - `registry_items.added_by` (`20261130092200_item_added_by.sql`) records who added each item. A signed-in session's insert always records that session's user. Items added before it, or by the service-role client without one, have none and aren't shown as added by anyone.
+
+## Profiles and invite links
+
+- A profile (`PublicProfile`, `src/components/public-profile.tsx`) has a band in a color and pattern from `src/lib/list-headers.ts`. The person picks it with the Header button on their own profile (`setProfileHeader`), saved in `profiles.profile_header` (`20261212054712_profile_header.sql`). Until then they get a color made from their profile's id (`profileHeader`).
+- Under the name, one line says what's next: the birthday, when the viewer may see it, or the soonest date of a list they can see, up to 90 days ahead (`nextUp` in `src/lib/profile-next-up.ts`).
+- Each list is a card in its own look (`ProfileListCard`). A list that isn't for everyone has a badge with who it shows to: Friends, Followers or Your group (`listedFor` in `src/lib/registry-listing.ts`). The Following page and the app's Friends tab use the same badge.
+- `LISTED_REGISTRY_COLUMNS` takes only the band out of a list's settings (`header:settings->header`). Never add `settings` itself: it holds the owner's address and payment handles.
+- The pages behind invite links (co-manage, co-host, follow, make a list) all use `InviteCard` (`src/components/invite-card.tsx`): the event or list in its own look, with the face of whoever asked. A link that opens nothing shows `DeadLink`, and so do the not-found pages for `/r`, `/e`, `/u`, `/group-gift` and the whole site. A not-found page says the same for a typo, something deleted and something hidden from the viewer.
+- The home page and the occasion pages show a list and an invitation drawn from the real pages' parts (`src/components/product-shots.tsx`), not image files.
 
 ## Lists on a profile
 

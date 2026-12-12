@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DollarSign, Users } from "lucide-react";
+import { DollarSign } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import {
@@ -35,10 +35,13 @@ export interface StartGroupGiftDialogProps {
   action?: typeof startGroupGift;
   /** Where the new group gift's page lives. The demo passes "/demo". */
   basePath?: string;
+  /** The gift dialog's "Start a group gift" opens it. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 /**
- * "Group gift" on an item: reserve it in your name and collect money from
+ * A group gift on an item: reserve it in your name and collect money from
  * friends from a link you share. The money comes to whoever starts it, and
  * they buy it.
  */
@@ -51,9 +54,10 @@ export function StartGroupGiftDialog({
   eventTitle,
   action = startGroupGift,
   basePath = "",
+  open,
+  onOpenChange,
 }: StartGroupGiftDialogProps) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [goal, setGoal] = useState(item.price ? String(item.price) : "");
@@ -89,22 +93,7 @@ export function StartGroupGiftDialog({
   const signupHref = `/signup?redirect=${encodeURIComponent(returnTo)}`;
 
   return (
-    <>
-      <Button
-        variant="outline"
-        // On a clickable card, this button keeps its own click.
-        className="card-action"
-        onClick={() => {
-          setError("");
-          setOpen(true);
-        }}
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Group gift
-        </span>
-      </Button>
-      <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
+      <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
         <DialogContent>
           <DialogHeader className="pr-8">
             <DialogTitle>Go in on it together</DialogTitle>
@@ -154,7 +143,7 @@ export function StartGroupGiftDialog({
                 </p>
               )}
               <DialogFooter sticky>
-                <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
+                <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>
                 <Button type="submit" disabled={pending}>
@@ -179,6 +168,5 @@ export function StartGroupGiftDialog({
           )}
         </DialogContent>
       </Dialog>
-    </>
   );
 }
