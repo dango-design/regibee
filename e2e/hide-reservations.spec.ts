@@ -173,6 +173,8 @@ test("a hidden list's card counts the gifts its event revealed, not newer ones (
   await expect(page.getByText("New gifts hidden")).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByText("1 of 2 gifted")).toBeVisible();
+  // The daily job reads every past event, and other tests run it.
+  await db.from("events").delete().eq("id", event.id);
 });
 
 test("a child's list, and a list someone else pasted, keep showing reservations", async ({ browser }) => {
