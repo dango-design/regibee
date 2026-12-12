@@ -64,6 +64,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-11",
     size: "small",
+    title: "Open a gifted item to see who gave it and when, and fix or remove the gift if someone made a mistake",
+  },
+  {
+    date: "2026-12-11",
+    size: "small",
     title: "Items without a photo show a picture that fits them, and you can pick another",
   },
   {

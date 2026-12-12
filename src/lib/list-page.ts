@@ -35,10 +35,10 @@ import {
   readReservationPrivacy,
   reservationsHiddenFrom,
 } from "@/lib/gifts";
-import { formatRevealDate, nextReveal, revealMomentFor } from "@/lib/reveal";
+import { formatRevealDate, nextReveal } from "@/lib/reveal";
 import { checkInDue, CHECK_IN_SETTING } from "@/lib/gift-checkin";
 import { ownerBirthday } from "@/lib/gift-checkin-server";
-import { getEventsForReveal, getGiftsRevealedThrough, listEventsForRegistry, type RegistryEventEntry } from "@/lib/events-server";
+import { eventRevealsFor, getEventsForReveal, getGiftsRevealedThrough, listEventsForRegistry, type RegistryEventEntry } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { itemsHiddenFromOwner, listsForItems, loadListItems, type ListItem } from "@/lib/list-items";
 import { loadItemDetailsState } from "@/lib/item-details-server";
@@ -76,27 +76,6 @@ async function loadRegistryPurchases(supabase: SupabaseClient, registryId: strin
       .filter((p) => !itemPurchaseIds.has(p.id))
       .map((p) => ({ ...p, registry_items: null })),
   ].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
-}
-
-/**
- * For purchases reserved through an event's invitation, the moment each
- * one's event reveals its gifts (revealMomentFor), by event guest id.
- */
-async function eventRevealsFor(purchases: { event_guest_id?: string | null }[]): Promise<Map<string, string>> {
-  const ids = [...new Set(purchases.map((p) => p.event_guest_id).filter((id): id is string => Boolean(id)))];
-  const reveals = new Map<string, string>();
-  if (ids.length === 0) return reveals;
-  // Two reads, not a join: event_guests and events have more than one link.
-  const { data: guests } = await supabaseAdmin.from("event_guests").select("id, event_id").in("id", ids);
-  const eventIds = [...new Set((guests ?? []).map((g) => g.event_id as string))];
-  if (eventIds.length === 0) return reveals;
-  const { data: events } = await supabaseAdmin.from("events").select("id, event_date").in("id", eventIds);
-  const dates = new Map((events ?? []).map((e) => [e.id as string, e.event_date as string | null]));
-  for (const guest of guests ?? []) {
-    const date = dates.get(guest.event_id as string);
-    if (date) reveals.set(guest.id as string, revealMomentFor(date).toISOString());
-  }
-  return reveals;
 }
 
 /**

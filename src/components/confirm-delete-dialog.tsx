@@ -29,6 +29,7 @@ export function ConfirmDeleteDialog({
   confirmLabel,
   cancelLabel = "Cancel",
   working = false,
+  workingLabel = "Deleting…",
   ready = true,
   error,
   onConfirm,
@@ -45,6 +46,8 @@ export function ConfirmDeleteDialog({
   cancelLabel?: string;
   /** The delete is running. The dialog stays open and its buttons are off. */
   working?: boolean;
+  /** What the button says while it runs. */
+  workingLabel?: string;
   /** False while the dialog is still loading what it shows. The delete button stays off. */
   ready?: boolean;
   error?: string;
@@ -99,7 +102,7 @@ export function ConfirmDeleteDialog({
               {cancelLabel}
             </Button>
             <Button type="submit" variant="destructive" disabled={!canDelete}>
-              {working ? "Deleting…" : confirmLabel}
+              {working ? workingLabel : confirmLabel}
             </Button>
           </DialogFooter>
         </form>

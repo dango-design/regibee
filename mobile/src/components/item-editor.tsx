@@ -31,6 +31,7 @@ import { ChoiceSheet, type SheetChoice } from "@/components/choice-sheet";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { GiftArtGrid } from "@/components/gift-art-grid";
+import { ItemGifts } from "@/components/item-gifts";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
@@ -42,7 +43,6 @@ import {
   Field,
   haptic,
   IconButton,
-  Pill,
   Section,
   Stepper,
   SwitchRow,
@@ -63,14 +63,13 @@ import {
   useSetPriceChecks,
   useUpdateItem,
 } from "@/lib/data";
-import { formatGiftDate, giftActivityTag } from "@shared/gifts";
 import { suggestCategory } from "@shared/item-categories";
 import { listLook } from "@shared/list-look";
 import { fiveDigitZip } from "@shared/list-setup";
 import { checklistEntry, countedEntry } from "@shared/checklist-matching";
 import { NavRow } from "@/components/nav-row";
 import { leftToMark } from "@/components/item-row";
-import { formatPrice, parsePrice } from "@/lib/format";
+import { parsePrice } from "@/lib/format";
 import { pickPhoto, uploadListPhoto } from "@/lib/photos";
 import { itemMatchKey, normalizeLink, parseSharedText, storeLabel, type ReadProduct } from "@/lib/product";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -1313,51 +1312,6 @@ export function ItemEditor({
         <Button title={saveTitle} onPress={save} loading={saving} disabled={!registryId} />
       </KeyboardFooter>
     </>
-  );
-}
-
-/** Guests' gifts of the item, as the website's "Gifts for …" window lists them (src/components/gift-detail-modal.tsx). */
-function ItemGifts({ item }: { item: Item }) {
-  const gifts = item.purchases;
-  if (gifts.length === 0) return null;
-  return (
-    <Section title={`Gifts for “${item.title}”`}>
-      {gifts.map((gift, index) => {
-        const tag = giftActivityTag(gift, item.is_parent_purchased);
-        return (
-          <View key={gift.id}>
-            {index > 0 ? <Divider inset={spacing.lg} /> : null}
-            <View style={{ padding: spacing.lg, gap: 4, opacity: gift.status === "cancelled" ? 0.5 : 1 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
-                <Text variant="subhead" style={{ fontWeight: "600" }}>
-                  {gift.buyer_name}
-                </Text>
-                <Pill label={tag.label} tone={tag.kind === "cancelled" ? "neutral" : tag.kind === "reserved" ? "tint" : "success"} />
-                {gift.quantity > 1 ? (
-                  <Text variant="footnote" tone="secondary">
-                    × {gift.quantity}
-                  </Text>
-                ) : null}
-                {gift.amount != null ? (
-                  <Text variant="footnote" style={{ fontWeight: "600" }}>
-                    {formatPrice(gift.amount)}
-                  </Text>
-                ) : null}
-              </View>
-              {gift.message ? (
-                <Text variant="footnote" tone="secondary">
-                  {gift.message}
-                </Text>
-              ) : null}
-              <Text variant="caption" tone="tertiary">
-                {gift.created_at ? formatGiftDate(gift.created_at) : ""}
-                {gift.buyer_email && !gift.hide_giver ? ` · ${gift.buyer_email}` : ""}
-              </Text>
-            </View>
-          </View>
-        );
-      })}
-    </Section>
   );
 }
 

@@ -262,6 +262,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 
 - Deleting a registry, an event, a group or an account that holds something asks the person to type a sentence first, such as "I want to delete this registry". A brand-new one, with nothing in it, only asks with two buttons. The sentences and what counts as holding something are in `src/lib/delete-confirmation.ts`: a registry with an item or a gift fund, an event with a guest, a group with a member, an account with a registry or an event.
 - Use `ConfirmDeleteDialog` (`src/components/confirm-delete-dialog.tsx`) on the website and `ConfirmDelete` (`mobile/src/components/confirm-delete.tsx`) in the app. Don't use the browser's `confirm()` or a system alert for these.
+- Removing a gift someone gave asks for a typed sentence too (see "Fixing a gift").
 - The typing only slows the person down. The server actions don't check it.
 - Every delete asks first, with a dialog or a "Remove this…? / Keep it" line in place. This goes for small things too: an RSVP question, a choice with words in it, a sign-up row, a group member, a send draft, a co-host invitation, a photo, a gift a manager recorded. The one exception is a row someone just typed into a form that isn't saved yet, such as a row in Add guests.
 - Deleting an item whose gifts are hidden from the owner says that anyone who reserved it gets an email (`HIDDEN_GIFTS_DELETE_WARNING` in `src/lib/gifts.ts`), on the website and in the app. Every item on such a list says it, so it gives nothing away.
@@ -323,9 +324,19 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - A list's manager can mark any item as gifted, bought or not, while some of it is left to give (`leftToMarkGifted` in `src/lib/gifts.ts`). A form asks who gave it, and takes their email, a note and how many. `recordGift` saves it on the website and in the phone app.
 - It's saved in `purchases` like a guest's gift, with `recorded_by` set to the manager (`20261201082102_record_gifts.sql`). So it counts in the progress bar, Gift Activity and the thank-you reminder, and guests see the item as gifted. On an item a manager bought, it covers the item instead, like a guest's cover.
 - Nobody is emailed about a recorded gift: not when it's saved, removed, or deleted with its item. The giver never gave Regibee their address. `giftsOnItems` leaves these gifts out. A new email to gift givers must leave out gifts with `recorded_by` set.
-- Loaders send `recorded: true` instead of the manager's id. A manager removes one from the item's gifts on the website, or from Gift activity in the app, with `cancelReservation`.
+- Loaders send `recorded: true` instead of the manager's id. A manager fixes or removes one like any other gift (see "Fixing a gift").
 - It isn't offered on an item whose gifts are hidden from the viewer (`giftsHidden`): the owner can't tell how many are left. The gift check-in's tidy-up is the exception, since its gifts were just revealed (see "Hiding gifts from a list's owner").
 - `marked_gifted`, the older one-tap "Mark as gifted" for bought items, is no longer set. Items that have it still offer "Mark as not gifted".
+
+## Fixing a gift
+
+- An item's Edit item dialog shows its gifts under the photo: who gave each one, their email, when, how many and their message (`GiftDetails`, `src/components/item-gifts.tsx`). The "Gifts for …" window, opened from the item's tag, shows the same, with cancelled gifts too. The app shows them on the item's screen (`mobile/src/components/item-gifts.tsx`).
+- A guest can ask a manager to fix a mistake, so each gift's "…" menu has "Edit gift details" and "Remove gift". Gift activity in the app offers both too. Both are slow on purpose. Editing shows what will change, before and after, and saves from there. Removing a gift that was given asks for a typed sentence (`deletePhrase("gift")`); cancelling an open reservation only asks.
+- `updateGift` saves an edit through `update_registry_gift` (`20261212045038_edit_gifts.sql`), which changes the item's count in the same step when the number changes. Removing is still `cancelReservation`: the gift stays in Gift Activity as cancelled. The rules and their tests are in `src/lib/gifts.ts` (`checkGiftEdit`, `giftEditChanges`, `removeGiftText`), which the app shares.
+- An edit emails nobody. Removing emails the guest only about an open reservation. Once an email address is changed, later emails about that gift go to the new one, and it shows in the Given tab of the account with that address.
+- A Secret Santa's gift can be removed but not edited, since the managers don't know who gave it. Gifts to a gift fund can't be edited or removed here.
+- An owner who hides who gave what can fix only a gift that's been revealed to them. Its count and its day can't change then: the count could tell them about gifts still hidden, and a later day could hide it again (`detailsOnly`). The server checks this, not only the page.
+- An open reservation's day can't change, since its reminder is worked out from when it started.
 
 ## Setting up a list
 

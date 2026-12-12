@@ -4,21 +4,23 @@
 // summary card.
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { Alert, Linking, Platform, Pressable, RefreshControl, SectionList, Share, StyleSheet, View } from "react-native";
 
 import {
   formatGiftDate,
   giftActivityFor,
   giftActivityTag,
-  isOpenReservation,
   reservationsHiddenText,
 } from "@shared/gifts";
 import { LIST_ACCESS, listVisibility } from "@shared/list-access";
 
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
+import { giftChoices, RemoveGift } from "@/components/item-gifts";
 import { Button, Divider, EmptyState, ErrorState, LoadingState, Pill, Text } from "@/components/ui";
-import { errorMessage, useCancelGift, useRegistry } from "@/lib/data";
-import { formatPrice, initials, plural } from "@/lib/format";
+import { errorMessage, useRegistry } from "@/lib/data";
+import { formatPrice, initials } from "@/lib/format";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { registryShareUrl } from "@/lib/supabase";
@@ -32,7 +34,10 @@ export default function GiftActivityScreen() {
   const registry = useRegistry(id);
   const pull = usePullToRefresh(registry.refetch);
   const update = useUpdateStatus(registry, pull.refreshing);
-  const cancelGift = useCancelGift(id);
+  // The gift whose sheet is open. It stays while the sheet slides away.
+  const [picked, setPicked] = useState<Gift | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [removing, setRemoving] = useState<Gift | null>(null);
   const data = registry.data;
 
   if (!data) {
@@ -93,9 +98,10 @@ export default function GiftActivityScreen() {
           >
             <GiftRow
               gift={gift}
-              onPress={() =>
-                giftActions(gift, (g) => cancelGift.mutate(g, { onError: (e) => Alert.alert("Couldn't cancel it", errorMessage(e)) }))
-              }
+              onPress={() => {
+                setPicked(gift);
+                setSheetOpen(true);
+              }}
             />
             {index < section.data.length - 1 ? <Divider inset={68} /> : null}
           </View>
@@ -114,6 +120,30 @@ export default function GiftActivityScreen() {
           )
         }
       />
+      <ChoiceSheet
+        visible={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title={picked?.buyer_name ?? ""}
+        message={picked ? picked.message || giftActivityFor(picked, picked.for_title) : undefined}
+        cancelLabel="Close"
+        choices={
+          picked
+            ? [
+                // No email for a Secret Santa's gift: the owners don't get to know who it is.
+                ...(picked.buyer_email && !picked.hide_giver
+                  ? [
+                      {
+                        label: `Email ${picked.buyer_name.split(" ")[0]}`,
+                        onPress: () => Linking.openURL(`mailto:${picked.buyer_email}`),
+                      },
+                    ]
+                  : []),
+                ...giftChoices(picked, r.id, () => setRemoving(picked)),
+              ]
+            : []
+        }
+      />
+      <RemoveGift registryId={r.id} gift={removing} onClose={() => setRemoving(null)} />
     </>
   );
 }
@@ -218,47 +248,6 @@ const GIFT_TAG_TONE = {
   reserved: "tint",
   cancelled: "neutral",
 } as const;
-
-function giftActions(gift: Gift, cancel: (gift: Gift) => void) {
-  const buttons: Parameters<typeof Alert.alert>[2] = [];
-  // No email for a Secret Santa's gift: the owners don't get to know who it is.
-  if (gift.buyer_email && !gift.hide_giver) {
-    buttons.push({ text: `Email ${gift.buyer_name.split(" ")[0]}`, onPress: () => Linking.openURL(`mailto:${gift.buyer_email}`) });
-  }
-  if (gift.kind === "item" && gift.status !== "cancelled" && gift.recorded) {
-    // A gift a manager marked themselves, as the website's "Gifts for …" window removes it.
-    buttons.push({
-      text: "Remove this gift",
-      style: "destructive",
-      onPress: () =>
-        Alert.alert("Remove this gift?", "The item goes back on your list.", [
-          { text: "Keep it", style: "cancel" },
-          { text: "Remove", style: "destructive", onPress: () => cancel(gift) },
-        ]),
-    });
-  } else if (gift.kind === "item" && gift.status !== "cancelled") {
-    const what = isOpenReservation(gift) ? "reservation" : "gift";
-    // registry.cancelReservation emails the guest only about an open
-    // reservation (reservationToCancel), so say so only then.
-    const told =
-      what === "reservation" && gift.buyer_email ? `${gift.buyer_name} gets an email saying so.` : `${gift.buyer_name} isn't told.`;
-    buttons.push({
-      text: `Cancel this ${what}`,
-      style: "destructive",
-      onPress: () =>
-        Alert.alert(
-          `Cancel this ${what}?`,
-          `The item goes back on your registry so someone else can give it. ${told}`,
-          [
-            { text: "Keep it", style: "cancel" },
-            { text: `Cancel ${what}`, style: "destructive", onPress: () => cancel(gift) },
-          ]
-        ),
-    });
-  }
-  buttons.push({ text: "Close", style: "cancel" });
-  Alert.alert(gift.buyer_name, gift.message ? `“${gift.message}”` : plural(gift.quantity, "gift"), buttons);
-}
 
 const styles = StyleSheet.create({
   hiddenNotice: {
