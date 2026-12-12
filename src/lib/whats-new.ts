@@ -57,6 +57,13 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "big",
+    icon: "event",
+    title: "Illustrated scenes for invitations",
+    body: "Put your event's name on a painted, cut paper or storybook scene, with six made for baby showers. Snow falls, balloons float, and a burst of petals or confetti plays when a guest says they're coming.",
+  },
+  {
+    date: "2026-12-12",
+    size: "big",
     icon: "palette",
     title: "Profiles and lists get your look",
     body: "Pick a color and pattern for your profile with the paintbrush on it. On a list, Header now has bolder colors, title fonts and your photo as the cover.",

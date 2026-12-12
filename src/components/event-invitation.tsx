@@ -37,7 +37,12 @@ import {
   giftListsColor,
   eventDesign,
   eventPattern,
+  hasDesignedCover,
+  invitationScene,
   photoPlacement,
+  playedCoverMotion,
+  playedOpening,
+  replyBurst,
   type InvitationSectionId,
 } from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
@@ -45,13 +50,20 @@ import {
   BACKDROP_FILL,
   BAND_ARCH_PADDING,
   SECTION_CARD,
+  SCENE_INK,
+  SCENE_WASH,
   SECTION_GROUP,
   accentScope,
   backdropVars,
   bandFrameLines,
   bandShapeClass,
+  sceneInkVars,
   sectionSurface,
 } from "@/lib/invitation-style";
+import { INVITATION_MOTION_CSS, TWINKLES, iconMotion, openingSeenScript } from "@/lib/invitation-motion";
+import type { EventScene, SceneShape } from "@/lib/event-scenes";
+import { InvitationSceneLayer } from "@/components/invitation-scene";
+import { OpeningPuff, ReplyEffectProvider, SnowOnCard, TiltOnHover } from "@/components/invitation-motion";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { videoHost } from "@/lib/event-rsvp-rules";
 import type { InvitationGuestList } from "@/lib/event-guest-list";
@@ -141,6 +153,43 @@ export interface EventInvitationProps {
    * screen the cover then stops below it instead of sliding under it.
    */
   belowNav?: boolean;
+  /**
+   * The event's slug, on the page guests open: the opening then plays only
+   * the first time they open it in this browser. Without it, such as in the
+   * designer's preview, it plays every time it's drawn.
+   */
+  openingOnce?: string;
+  /** The designer's preview: going up plays the opening again (`opening`) or the reply effect (`reply`). */
+  preview?: { opening: number; reply: number };
+}
+
+/**
+ * The event's name. With `split`, each word is its own box, so an opening can
+ * bring them in one at a time and the foil can shine on each
+ * (INVITATION_MOTION_CSS). Screen readers still read one line.
+ */
+function TitleText({ children, split }: { children: string; split: boolean }) {
+  if (!split) return <>{children}</>;
+  return (
+    <>
+      {children
+        .trim()
+        .split(/\s+/)
+        .map((word, i) => (
+          <Fragment key={i}>
+            {i > 0 && " "}
+            <span className="title-word" style={{ "--n": i + 1 } as React.CSSProperties}>
+              {word}
+            </span>
+          </Fragment>
+        ))}
+    </>
+  );
+}
+
+/** The words' place in line for an opening that brings them in one at a time: after the title's. */
+function nth(n: number) {
+  return { "--n": n } as React.CSSProperties;
 }
 
 /**
@@ -338,6 +387,8 @@ export function EventInvitation({
   basePath = "",
   stacked = false,
   belowNav = false,
+  openingOnce,
+  preview,
 }: EventInvitationProps) {
   const registries: InvitationRegistry[] = registryList ?? (registry ? [registry] : []);
   const giftHref = (slug: string) =>
@@ -369,9 +420,26 @@ export function EventInvitation({
   // Where the host's photo goes: on top in place of the cover, behind it all,
   // or in a frame on the cover. Null without a photo.
   const placement = photoPlacement(design, event.image_url);
+  // The scene behind it all, and whether the name sits on a card or straight
+  // on what's behind. Without a card everything is one column, so the name
+  // has the top of the picture to itself.
+  const scene = invitationScene(design, event.image_url);
+  const noCard = design.cover === "none" && hasDesignedCover(design, event.image_url);
+  const oneColumn = stacked || noCard;
+  // What moves (src/lib/invitation-motion.ts).
+  const opening = playedOpening(design, event.header_pattern, event.image_url);
+  const coverMotion = playedCoverMotion(design, event.header_pattern, event.image_url);
+  const moves = opening !== "none" || coverMotion !== "none";
+  const splitTitle = opening === "words" || opening === "write" || coverMotion === "foil";
+  const titleWords = event.title.trim().split(/\s+/).length;
+  const openingClass = opening !== "none" && `opening-${opening}`;
+  const partClass = opening !== "none" && "opening-part";
+  const foilClass = coverMotion === "foil" && cx("cover-foil", scene?.ink === "light" && (noCard || placement === "top") && "foil-light");
+  const confettiColors = [colors?.fill ?? "#a0e4d4", colors?.ink ?? "#004659", "#f1cd78", "#ffffff"];
+  const onScene = scene ? { className: SCENE_INK, style: sceneInkVars(scene) } : null;
   // On a wide screen the cover stays put while the sections scroll by. It
   // stops 1.5rem from the top of the window, or 1.5rem below the top bar.
-  const stickyCover = stacked ? null : belowNav ? "lg:sticky lg:top-[5.5rem]" : "lg:sticky lg:top-6";
+  const stickyCover = oneColumn ? null : belowNav ? "lg:sticky lg:top-[5.5rem]" : "lg:sticky lg:top-6";
   // The host's accent: the RSVP buttons and the countdown pill. Null for Regibee's own.
   const accentHex = accentColor(design);
   const accent = accentHex ? accentColors(accentHex) : null;
@@ -539,14 +607,30 @@ export function EventInvitation({
   const ordered = design.sections.map((id) => (sections[id] ? <Fragment key={id}>{sections[id]}</Fragment> : null));
   const surface = sectionSurface(design, event.image_url);
 
+  const puff = opening === "puff" && <OpeningPuff key={preview?.opening} colors={confettiColors} />;
+
   return (
-    // The picture or the band is the card: on a wide screen it stays on the
-    // left while the rest scrolls by on the right.
-    // accentScope lets buttons inside, like the RSVP form's, take the host's accent (ACCENT_BUTTON).
+    <ReplyEffectProvider
+      burst={cancelled ? null : replyBurst(design, event.image_url)}
+      colors={confettiColors}
+      contained={Boolean(preview)}
+      demo={preview?.reply}
+    >
+    {moves && (
+      <style href="invitation-motion" precedence="medium">
+        {INVITATION_MOTION_CSS}
+      </style>
+    )}
+    {opening !== "none" && openingOnce && (
+      <script dangerouslySetInnerHTML={{ __html: openingSeenScript(openingOnce) }} />
+    )}
+    {/* The picture or the band is the card: on a wide screen it stays on the
+        left while the rest scrolls by on the right.
+        accentScope lets buttons inside, like the RSVP form's, take the host's accent (ACCENT_BUTTON). */}
     <div
       className={cx(
-        "mx-auto w-full max-w-xl",
-        !stacked && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12",
+        "relative mx-auto w-full max-w-xl",
+        !oneColumn && "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-12",
         accentScope(accent).className,
       )}
       style={accentScope(accent).style}
@@ -572,13 +656,16 @@ export function EventInvitation({
         // and leave the rest of the photo bright.
         <div
           data-invitation-part="cover"
+          key={preview?.opening}
           className={cx(
             "relative isolate px-2 py-8 text-center text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5),0_2px_16px_rgb(0_0_0/0.4)]",
             !stacked && "sm:py-12 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
             stickyCover,
+            openingClass,
           )}
         >
-          <div className="relative flex flex-col items-center gap-3">
+          {puff}
+          <div className={cx("relative flex flex-col items-center gap-3", foilClass && "cover-foil foil-light")}>
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -inset-x-4 -inset-y-6 -z-10 rounded-[50%] bg-black/40 blur-2xl dark:bg-black/50"
@@ -592,21 +679,76 @@ export function EventInvitation({
               )}
               style={fontStyle}
             >
-              {event.title}
+              <TitleText split={splitTitle}>{event.title}</TitleText>
             </h1>
             {event.event_date && (
-              <p className="text-lg font-semibold">
+              <p className={cx("text-lg font-semibold", partClass)} style={nth(titleWords + 1)}>
                 {formatEventDate(event.event_date)}
                 {time && <span className="block font-normal">{time}</span>}
               </p>
             )}
             {event.hosted_by && (
-              <p data-invitation-part="words" className="text-lg" style={bodyStyle}>
+              <p data-invitation-part="words" className={cx("text-lg", partClass)} style={{ ...nth(titleWords + 2), ...bodyStyle }}>
                 <HostedBy event={event} />
               </p>
             )}
             {(countdown || replyCta) && (
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+              <div className={cx("mt-2 flex flex-wrap items-center justify-center gap-3", partClass)} style={nth(titleWords + 3)}>
+                {countdown && <Countdown label={countdown} accent={accent} />}
+                {replyCta && <ReplyButton label={replyCta} accent={accent} />}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : noCard ? (
+        // No card: the name, who's hosting and the RSVP button straight on
+        // the scene or the background. A photo in a frame still shows above.
+        <div
+          data-invitation-part="cover"
+          key={preview?.opening}
+          className={cx(
+            "relative isolate flex flex-col items-center justify-center px-2 py-10 text-center",
+            scene ? (stacked ? "min-h-[27rem]" : "min-h-[max(27rem,66svh)] sm:min-h-[max(34rem,66svh)]") : !stacked && "sm:py-16",
+            onScene ? onScene.className : "text-primary",
+            openingClass,
+          )}
+          style={onScene?.style}
+        >
+          {puff}
+          <div className={cx("opening-card relative flex flex-col items-center gap-4", foilClass)}>
+            {scene && <div aria-hidden="true" className={SCENE_WASH} />}
+            {placement === "frame" && (
+              <span className={cx("mb-1 rounded-full bg-primary p-1.5 shadow-md", partClass)} style={nth(0)}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
+                <img
+                  src={event.image_url!}
+                  alt={`${event.title} photo`}
+                  className={cx("block size-28 rounded-full object-cover", !stacked && "sm:size-36")}
+                />
+              </span>
+            )}
+            <h1
+              data-invitation-part="title"
+              className={cx(
+                "font-display text-[2.75rem] leading-[1.12] font-bold text-balance",
+                !stacked && "sm:text-[4.25rem]",
+                !fontStyle && "tracking-tight",
+              )}
+              style={fontStyle}
+            >
+              <TitleText split={splitTitle}>{event.title}</TitleText>
+            </h1>
+            {event.hosted_by && (
+              <p
+                data-invitation-part="words"
+                className={cx("text-lg font-medium text-balance", !scene && "text-secondary", partClass)}
+                style={{ ...nth(titleWords + 1), ...bodyStyle }}
+              >
+                <HostedBy event={event} />
+              </p>
+            )}
+            {(countdown || replyCta) && (
+              <div className={cx("mt-1 flex flex-wrap items-center justify-center gap-3", partClass)} style={nth(titleWords + 2)}>
                 {countdown && <Countdown label={countdown} accent={accent} />}
                 {replyCta && <ReplyButton label={replyCta} accent={accent} />}
               </div>
@@ -617,14 +759,25 @@ export function EventInvitation({
         // Without a picture, the band in the event's color is the invitation:
         // its icon, the name, who's hosting and how long until it. The
         // occasion isn't shown: it's for the host, and the name says it. A
-        // photo in a frame takes the icon's place.
+        // photo in a frame takes the icon's place. What opens around the card
+        // or lies on its edge sits beside it, since the card clips what's in it.
+        <div
+          key={preview?.opening}
+          className={cx("relative", opening !== "none" && "isolate [perspective:1300px]", stickyCover, openingClass)}
+          style={colors ? hostColorVars(colors) : undefined}
+        >
+        {puff}
+        <CardFrame tilt={coverMotion === "tilt"}>
         <div
           data-invitation-part="cover"
           className={cx(
             // Stacked keeps a phone's sizes on a wider screen too.
             "relative overflow-hidden px-6 py-10 text-center",
             !stacked && "sm:py-14 lg:flex lg:min-h-[30rem] lg:flex-col lg:justify-center",
-            stickyCover,
+            opening !== "none" && "opening-card",
+            foilClass,
+            coverMotion === "drift" && "cover-drift",
+            coverMotion === "icon" && "cover-icon",
             bandShapeClass(design.shape),
             design.shape === "arch" && (stacked ? "pt-20" : BAND_ARCH_PADDING),
             colors ? HOST_FILL : theme.bg,
@@ -632,19 +785,32 @@ export function EventInvitation({
           style={colors ? hostColorVars(colors) : undefined}
         >
           {pattern && (
-            <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />
+            <div
+              aria-hidden="true"
+              className="opening-pattern absolute inset-0 opacity-70 dark:opacity-10"
+              style={{ ...pattern, "--tile": String(pattern.backgroundSize).split(" ")[0] } as React.CSSProperties}
+            />
           )}
           {frameLines.map((line) => (
             <div
               key={line}
               aria-hidden="true"
-              className={cx(line, colors ? HOST_INK : theme.icon)}
+              className={cx("opening-line", line, colors ? HOST_INK : theme.icon)}
               style={colors ? hostColorVars(colors) : undefined}
             />
           ))}
-          <div className="relative flex flex-col items-center gap-3">
+          {coverMotion === "twinkle" &&
+            TWINKLES.map(([x, y], i) => (
+              <span
+                key={i}
+                aria-hidden="true"
+                className="cover-star absolute -m-2.5 size-5 bg-white"
+                style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 1.7}s` }}
+              />
+            ))}
+          <div className="opening-words-box relative flex flex-col items-center gap-3">
             {placement === "frame" ? (
-              <span className="mb-1 rounded-full bg-primary p-1.5 shadow-md">
+              <span className={cx("mb-1 rounded-full bg-primary p-1.5 shadow-md", partClass)} style={nth(0)}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
                 <img
                   src={event.image_url!}
@@ -653,10 +819,13 @@ export function EventInvitation({
                 />
               </span>
             ) : BandIcon && (
-              <span className="flex size-14 items-center justify-center rounded-full bg-primary shadow-xs">
+              <span
+                className={cx("flex size-14 items-center justify-center rounded-full bg-primary shadow-xs", partClass)}
+                style={nth(0)}
+              >
                 <BandIcon
                   aria-hidden="true"
-                  className={cx("size-7", colors ? HOST_INK : theme.icon)}
+                  className={cx("size-7", iconMotion(iconId), colors ? HOST_INK : theme.icon)}
                   style={colors ? hostColorVars(colors) : undefined}
                 />
               </span>
@@ -670,41 +839,78 @@ export function EventInvitation({
               )}
               style={fontStyle}
             >
-              {event.title}
+              <TitleText split={splitTitle}>{event.title}</TitleText>
             </h1>
             {event.hosted_by && (
-              <p data-invitation-part="words" className="text-lg text-secondary" style={bodyStyle}>
+              <p
+                data-invitation-part="words"
+                className={cx("text-lg text-secondary", partClass)}
+                style={{ ...nth(titleWords + 1), ...bodyStyle }}
+              >
                 <HostedBy event={event} />
               </p>
             )}
             {(countdown || replyCta) && (
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+              <div className={cx("mt-2 flex flex-wrap items-center justify-center gap-3", partClass)} style={nth(titleWords + 2)}>
                 {countdown && <Countdown label={countdown} accent={accent} />}
                 {replyCta && <ReplyButton label={replyCta} accent={accent} />}
               </div>
             )}
           </div>
+          {opening === "sweep" && <div aria-hidden="true" className="opening-only opening-shine absolute inset-0" />}
+        </div>
+        </CardFrame>
+        {coverMotion === "snow" && <SnowOnCard shape={design.shape} />}
+        {(opening === "envelope" || opening === "fold") && (
+          <OpeningCovers
+            kind={opening}
+            fill={colors ? HOST_FILL : theme.bg}
+            ink={colors ? HOST_INK : theme.icon}
+            vars={colors ? hostColorVars(colors) : undefined}
+            shape={bandShapeClass(design.shape)}
+            pattern={pattern}
+            icon={BandIcon}
+          />
+        )}
         </div>
       )}
 
-      <div className={cx("mt-6 flex flex-col gap-6", !stacked && "lg:mt-0")}>
+      <div
+        key={opening === "settle" ? `settle-${preview?.opening}` : undefined}
+        className={cx("mt-6 flex flex-col gap-6", !oneColumn && "lg:mt-0", opening === "settle" && "opening-settle-after")}
+      >
         {cancelled && <CancelledNotice note={event.cancel_note ?? null} />}
         {placement === "top" && (
-          <div>
+          // On a scene, the words take its ink.
+          <div
+            key={preview?.opening}
+            className={cx("relative isolate", onScene && cx(onScene.className, "py-2"), openingClass, foilClass)}
+            style={onScene?.style}
+          >
+            {onScene && <div aria-hidden="true" className={SCENE_WASH} />}
+            {puff}
             <h1
               data-invitation-part="title"
-              className={cx("font-display text-4xl leading-tight font-bold text-primary", !fontStyle && "tracking-tight")}
+              className={cx(
+                "font-display text-4xl leading-tight font-bold",
+                !onScene && "text-primary",
+                !fontStyle && "tracking-tight",
+              )}
               style={fontStyle}
             >
-              {event.title}
+              <TitleText split={splitTitle}>{event.title}</TitleText>
             </h1>
             {event.hosted_by && (
-              <p data-invitation-part="words" className="mt-2 text-lg text-secondary" style={bodyStyle}>
+              <p
+                data-invitation-part="words"
+                className={cx("mt-2 text-lg", !onScene && "text-secondary", partClass)}
+                style={{ ...nth(titleWords + 1), ...bodyStyle }}
+              >
                 <HostedBy event={event} />
               </p>
             )}
             {(countdown || replyCta) && (
-              <div className="mt-4 flex flex-wrap items-center gap-3">
+              <div className={cx("mt-4 flex flex-wrap items-center gap-3", partClass)} style={nth(titleWords + 2)}>
                 {countdown && <Countdown label={countdown} accent={accent} />}
                 {replyCta && <ReplyButton label={replyCta} accent={accent} />}
               </div>
@@ -731,21 +937,82 @@ export function EventInvitation({
         )}
       </div>
     </div>
+    </ReplyEffectProvider>
+  );
+}
+
+/** Around the card: it leans toward the mouse when the host picked that. */
+function CardFrame({ tilt, children }: { tilt: boolean; children: React.ReactNode }) {
+  return tilt ? <TiltOnHover>{children}</TiltOnHover> : <>{children}</>;
+}
+
+/**
+ * What lies over the card until it opens: an envelope it slides out of, or
+ * its own front, which turns like a greeting card's. In the card's colors.
+ * They're gone after the opening, and never show to a guest who has seen it
+ * or asks for less motion (opening-only in src/lib/invitation-motion.ts).
+ */
+function OpeningCovers({
+  kind,
+  fill,
+  ink,
+  vars,
+  shape,
+  pattern,
+  icon: CoverIcon,
+}: {
+  kind: "envelope" | "fold";
+  fill: string;
+  ink: string;
+  vars: React.CSSProperties | undefined;
+  shape: string;
+  pattern: React.CSSProperties | null;
+  icon: ReturnType<typeof eventIconComponent> | null;
+}) {
+  const over = "opening-only pointer-events-none absolute place-items-center overflow-hidden";
+  if (kind === "fold") {
+    return (
+      <div aria-hidden="true" className={cx(over, "opening-lid inset-0 z-[3] shadow-lg", fill, shape)} style={vars}>
+        {pattern && <div className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
+        {CoverIcon && (
+          <span className="relative flex size-14 items-center justify-center rounded-full bg-primary shadow-xs">
+            <CoverIcon className={cx("size-7", ink)} style={vars} />
+          </span>
+        )}
+      </div>
+    );
+  }
+  const paper = cx(over, fill, "inset-x-[4%]");
+  return (
+    <>
+      <div aria-hidden="true" className={cx(paper, "opening-pocket top-[22%] bottom-[10%] z-0 rounded-lg brightness-75")} style={vars} />
+      <div aria-hidden="true" className={cx(paper, "opening-pocket opening-pocket-front top-[22%] bottom-[10%] rounded-lg brightness-90")} style={vars} />
+      <div aria-hidden="true" className={cx(paper, "opening-flap top-[22%] h-[38%] brightness-95")} style={vars} />
+      <span
+        aria-hidden="true"
+        className="opening-only opening-seal absolute top-[46%] left-1/2 -ml-7 size-14 place-items-center rounded-full bg-primary shadow-md"
+      >
+        {CoverIcon && <CoverIcon className={cx("size-7", ink)} style={vars} />}
+      </span>
+    </>
   );
 }
 
 /**
- * The page behind an invitation: the host's backdrop
+ * The page behind an invitation: the host's photo, scene or backdrop
  * (src/lib/event-design.ts), or the page's own color. The public event page
  * and the demo's put the invitation in it.
  */
 export function InvitationBackdrop({
   event,
   className,
+  shape,
   children,
 }: {
   event: Pick<InvitationEvent, "design" | "theme_color" | "event_type"> & { image_url?: string | null };
   className?: string;
+  /** Which of a scene's pictures to draw, in the designer's preview. The page picks by the window's shape. */
+  shape?: SceneShape;
   children: React.ReactNode;
 }) {
   const design = eventDesign(event.design);
@@ -753,6 +1020,15 @@ export function InvitationBackdrop({
     return (
       <div className={cx("relative isolate bg-gray-900", className)}>
         <PhotoBehind src={event.image_url!} />
+        {children}
+      </div>
+    );
+  }
+  const scene: EventScene | null = invitationScene(design, event.image_url);
+  if (scene) {
+    return (
+      <div className={cx("relative isolate", className)}>
+        <InvitationSceneLayer scene={scene} shape={shape} />
         {children}
       </div>
     );

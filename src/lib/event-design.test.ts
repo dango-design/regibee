@@ -37,6 +37,20 @@ import {
   reorderListed,
   sectionOrder,
   storedDesign,
+  COVER_MOTIONS,
+  hasPictureBehind,
+  invitationScene,
+  motionsFor,
+  OPENINGS,
+  playedCoverMotion,
+  playedOpening,
+  REPLY_EFFECTS,
+  replyBurst,
+  SCENE_DESIGNS,
+  SCENE_OPACITY,
+  sceneDesignsFor,
+  startingReplyEffect,
+  withScene,
 } from "./event-design.ts";
 import { OCCASION_IDS } from "./occasions.ts";
 
@@ -353,4 +367,96 @@ test("a matching background follows the accent when a photo takes the cover's pl
   // No accent: the occasion's tint, not a cover color the host can't see.
   const tint = eventBackdrop({ backdrop: "match", accent: "", photoPlacement: "top" }, "#a0e4d4", "birthday", "photo.jpg");
   assert.deepEqual(tint, eventBackdrop({ backdrop: "match" }, null, "birthday"));
+});
+
+const onScene = { ...DEFAULT_DESIGN, scene: "painted-winter", cover: "none" as const };
+
+test("the first scene drops the card, and taking the scene away brings it back", () => {
+  const first = withScene(DEFAULT_DESIGN, "paper-woodland");
+  assert.equal(first.scene, "paper-woodland");
+  assert.equal(first.cover, "none");
+  // The host turns the card on, then tries another scene: the card stays.
+  const another = withScene({ ...first, cover: "card" }, "painted-moon");
+  assert.equal(another.cover, "card");
+  assert.deepEqual(withScene(first, ""), DEFAULT_DESIGN);
+});
+
+test("a scene this version doesn't know is none, and the form keeps it", () => {
+  assert.equal(eventDesign({ scene: "oil-volcano" }).scene, "");
+  assert.deepEqual(designToSend({ scene: "oil-volcano" }, eventDesign({ scene: "oil-volcano" })), { scene: "oil-volcano" });
+});
+
+test("the scene, the card and what moves are saved only when they differ", () => {
+  assert.equal(storedDesign(DEFAULT_DESIGN), null);
+  const saved = { scene: "paper-garden", cover: "none", opening: "words", cover_motion: "foil", reply_effect: "scene" };
+  assert.deepEqual(readEventDesign(JSON.stringify(saved)), saved);
+  assert.equal(readEventDesign({ opening: "explode", cover_motion: "spin", reply_effect: "stamp", cover: "box" }), null);
+});
+
+test("a photo behind it all takes the scene's place", () => {
+  assert.equal(invitationScene(onScene)?.id, "painted-winter");
+  assert.equal(invitationScene({ ...onScene, photoPlacement: "behind" }, "photo.jpg"), null);
+  assert.equal(invitationScene({ ...onScene, photoPlacement: "top" }, "photo.jpg")?.id, "painted-winter");
+  assert.equal(hasPictureBehind(DEFAULT_DESIGN), false);
+  assert.equal(hasPictureBehind({ ...DEFAULT_DESIGN, photoPlacement: "behind" }, "photo.jpg"), true);
+});
+
+test("on a scene, the sections get a nearly solid fill", () => {
+  assert.equal(hasSectionSurface(onScene), true);
+  assert.equal(sectionOpacity(onScene), SCENE_OPACITY);
+  assert.equal(sectionOpacity({ ...onScene, sectionOpacity: 100 }), 100);
+});
+
+test("without a card, the cover's color shows nowhere", () => {
+  assert.equal(hasColoredCover(onScene, null), false);
+  assert.equal(hasColoredCover({ ...onScene, cover: "card" }, null), true);
+  assert.equal(giftListsColor(onScene, "#d9c8f0", null), null);
+});
+
+test("only motion that works with the invitation is offered", () => {
+  const ids = (list: typeof OPENINGS, design: typeof DEFAULT_DESIGN, pattern = "dots", photo?: string) =>
+    motionsFor(list, design, pattern, photo).map((choice) => choice.id);
+  assert.deepEqual(ids(OPENINGS, onScene), ["none", "words", "write", "settle", "puff"]);
+  assert.deepEqual(ids(COVER_MOTIONS, onScene), ["none", "foil"]);
+  const card = { ...DEFAULT_DESIGN, frame: "line" };
+  assert.deepEqual(ids(OPENINGS, card), ["none", "words", "write", "puff", "envelope", "fold", "sweep", "frame", "bloom"]);
+  // A plain card has no pattern to bloom or drift, and no frame to draw.
+  assert.ok(!ids(OPENINGS, DEFAULT_DESIGN, "plain").includes("bloom"));
+  assert.ok(!ids(OPENINGS, DEFAULT_DESIGN, "plain").includes("frame"));
+  assert.ok(!ids(COVER_MOTIONS, DEFAULT_DESIGN, "plain").includes("drift"));
+  // In a frame, the photo takes the icon's place.
+  assert.ok(!ids(COVER_MOTIONS, { ...DEFAULT_DESIGN, photoPlacement: "frame" }, "dots", "photo.jpg").includes("icon"));
+  assert.deepEqual(ids(REPLY_EFFECTS, DEFAULT_DESIGN), ["none", "confetti"]);
+});
+
+test("a choice that no longer works falls back", () => {
+  assert.equal(playedOpening({ ...onScene, opening: "envelope" }, "dots"), "words");
+  assert.equal(playedOpening({ ...onScene, opening: "none" }, "dots"), "none");
+  assert.equal(playedCoverMotion({ ...onScene, coverMotion: "snow" }, "dots"), "none");
+  assert.equal(playedCoverMotion({ ...onScene, coverMotion: "foil" }, "dots"), "foil");
+});
+
+test("a reply brings down what the scene has, or confetti", () => {
+  assert.equal(replyBurst({ ...onScene, replyEffect: "none" }), null);
+  assert.equal(replyBurst({ ...onScene, replyEffect: "scene" }), "snow");
+  assert.equal(replyBurst({ ...onScene, replyEffect: "confetti" }), "confetti");
+  // Stars don't fall, and an invitation without a scene has nothing to match.
+  assert.equal(replyBurst({ ...onScene, scene: "painted-moon", replyEffect: "scene" }), "confetti");
+  assert.equal(replyBurst({ ...DEFAULT_DESIGN, replyEffect: "scene" }), "confetti");
+});
+
+test("new parties start with a reply effect, and quieter events don't", () => {
+  assert.equal(startingReplyEffect("baby_shower"), "scene");
+  for (const type of ["meal_train", "gathering", "other"]) assert.equal(startingReplyEffect(type), "none");
+});
+
+test("every scene is a design with no card, and baby showers see theirs first", () => {
+  for (const style of SCENE_DESIGNS) {
+    const value = { color: style.color, pattern: style.pattern, font: style.font };
+    assert.equal(matchingStyle(value, withStyle(DEFAULT_DESIGN, style))?.id, style.id);
+    assert.equal(withStyle(DEFAULT_DESIGN, style).cover, "none");
+  }
+  const baby = sceneDesignsFor("baby_shower");
+  assert.equal(baby.length, SCENE_DESIGNS.length);
+  assert.ok(baby.slice(0, 6).every((style) => style.suits?.length === 1 && style.suits[0] === "baby"));
 });

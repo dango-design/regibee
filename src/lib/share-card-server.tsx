@@ -16,7 +16,7 @@ import { patternTileSvg, type PatternTile } from "@/lib/list-headers";
 export const CARD_WIDTH = 1200;
 /** The height apps expect for a link's picture. Emails use a taller one. */
 export const LINK_CARD_HEIGHT = 630;
-const INK = "rgb(35 27 24)"; // gray-900, the name
+export const INK = "rgb(35 27 24)"; // gray-900, the name
 const SECONDARY = "rgb(77 68 64)"; // gray-700, the lines under it
 
 const FONT_DIR = join(process.cwd(), "src/assets/fonts/card");
@@ -26,7 +26,7 @@ type Font = { name: string; data: Buffer; weight: 400 | 700; style: "normal" };
 let fonts: Promise<Font[]> | null = null;
 
 /** Every font, latin and latin-ext, read once per server. */
-function loadFonts(): Promise<Font[]> {
+export function loadFonts(): Promise<Font[]> {
   fonts ??= Promise.all(
     [...TITLE_FONTS, "body"].flatMap((name) =>
       ["latin", "latin-ext"].map(async (subset) => ({
@@ -66,7 +66,7 @@ export function iconDataUrl(icon: LucideIcon, color: string): string | null {
 }
 
 /** A smaller name for a longer title, so it fits in three lines. */
-function titleSize(title: string, font: string): number {
+export function titleSize(title: string, font: string): number {
   const base = font === "poster" ? 110 : font === "script" || font === "handwritten" ? 96 : 84;
   if (title.length > 60) return Math.round(base * 0.55);
   if (title.length > 36) return Math.round(base * 0.72);

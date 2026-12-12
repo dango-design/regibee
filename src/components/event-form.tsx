@@ -56,10 +56,11 @@ import {
   designToSend,
   eventDesign,
   matchingStyle,
+  startingReplyEffect,
   type EventDesign,
 } from "@/lib/event-design";
 import { InvitationStudio } from "@/components/invitation-studio";
-import { InvitationPreview } from "@/components/invitation-preview";
+import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { HostedByField } from "@/components/hosted-by-field";
 import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
@@ -315,11 +316,18 @@ export function EventForm({
     font: initial.title_font ?? DEFAULT_TITLE_FONT,
   });
   // The rest of the design, and the order of the invitation's sections (src/lib/event-design.ts).
-  const [layout, setLayout] = useState<EventDesign>(() => eventDesign(initial.design));
+  const [layout, setLayout] = useState<EventDesign>(() => {
+    const saved = eventDesign(initial.design);
+    // A new event starts with something for Going and Maybe. One planned
+    // again keeps what it had.
+    return editing || initial.design ? saved : { ...saved, replyEffect: startingReplyEffect(eventType) };
+  });
   // The invitation designer, which fills the screen (InvitationStudio).
   const [studioOpen, setStudioOpen] = useState(openDesigner);
   // The part of the invitation open in the designer, which its preview outlines.
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
+  // Each goes up to play the opening or the reply effect in the preview.
+  const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -389,6 +397,10 @@ export function EventForm({
   const pickable = registries.filter((r) => !linked.some((l) => l.id === r.id));
 
   const chooseType = (type: EventType) => {
+    // The reply effect follows the kind of event until the host picks another.
+    if (!editing && layout.replyEffect === startingReplyEffect(eventType)) {
+      setLayout({ ...layout, replyEffect: startingReplyEffect(type) });
+    }
     setEventType(type);
     if (editing) return;
     const defaults = EVENT_TYPE_OPTIONS.find((o) => o.value === type)?.defaults ?? {};
@@ -443,8 +455,8 @@ export function EventForm({
     Boolean(themeColor) ||
     design.pattern !== DEFAULT_EVENT_PATTERN ||
     design.font !== DEFAULT_TITLE_FONT ||
-    (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown"] as const).some((key) => layout[key] !== defaultLook[key]);
-  const lookLabel = chosenStyle ? `${chosenStyle.label} style` : customLook ? "Custom design" : "";
+    (["backdrop", "shape", "frame", "bodyFont", "icon", "countdown", "scene", "cover", "opening", "coverMotion"] as const).some((key) => layout[key] !== defaultLook[key]);
+  const lookLabel = chosenStyle ? (layout.scene ? chosenStyle.label : `${chosenStyle.label} style`) : customLook ? "Custom design" : "";
   const stepValues: EventStepValues = {
     eventType,
     title,
@@ -876,6 +888,7 @@ export function EventForm({
         wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
         sectionsField={sectionsField}
         onPartChange={setDesignPart}
+        onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}
         readOnly={readOnly}
       />
     </>
@@ -987,6 +1000,7 @@ export function EventForm({
           feedTimes={feedTimes}
           today={today}
           highlight={designPart}
+          play={previewPlay}
         />
       )}
     />

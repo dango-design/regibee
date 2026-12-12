@@ -1149,6 +1149,122 @@ export const PosterFontAndGames: Story = {
   },
 };
 
+const sceneEvent = {
+  ...sampleEvent,
+  image_url: null,
+  theme_color: "#d9c8f0",
+  header_pattern: "dreams",
+  title_font: "script",
+  title: "A Shower for Baby Kim",
+  hosted_by: "Hannah & Joon",
+  message: "Lunch, cake and guessing how big the baby is.",
+  design: { scene: "painted-moon", cover: "none" } as Record<string, unknown>,
+};
+
+const sceneReply = (
+  <RsvpForm
+    slug={sampleEvent.slug}
+    guest={null}
+    token={null}
+    openRsvp
+    maxPartySize={2}
+    passed={false}
+    submitAction={fn(async () => ({ error: null }))}
+  />
+);
+
+/**
+ * A scene behind it all with no card: the name sits straight on the picture,
+ * in one column. The picture stays put while the page scrolls.
+ */
+export const Scene: Story = {
+  parameters: { layout: "fullscreen" },
+  args: { event: sceneEvent, replyCta: "RSVP" },
+  render: (args) => (
+    <InvitationBackdrop event={args.event} className="px-4 py-8">
+      <EventInvitation {...args} reply={sceneReply} />
+    </InvitationBackdrop>
+  ),
+};
+
+/** A phone gets its own, taller picture. */
+export const ScenePhone: Story = {
+  ...Scene,
+  args: {
+    ...Scene.args,
+    event: { ...sceneEvent, title_font: "classic", design: { scene: "paper-woodland", cover: "none" } },
+  },
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { layout: "fullscreen", chromatic: { modes: PHONE_MODES } },
+};
+
+/** In dark mode the picture is dimmed and the words are white. */
+export const SceneDark: Story = {
+  ...Scene,
+  args: {
+    ...Scene.args,
+    event: { ...sceneEvent, title_font: "playful", design: { scene: "print-elephants", cover: "none" } },
+  },
+  parameters: { layout: "fullscreen", theme: "dark" },
+};
+
+/** With the card turned on, the scene shows around it. Snow lies on the card. */
+export const SceneWithCard: Story = {
+  ...Scene,
+  args: {
+    ...Scene.args,
+    event: {
+      ...sceneEvent,
+      event_type: "holiday_party",
+      title: "Winter Open House",
+      theme_color: "#c3e3e8",
+      header_pattern: "snowflakes",
+      title_font: "classic",
+      design: { scene: "painted-winter", cover_motion: "snow" },
+    },
+  },
+};
+
+/** No card and no scene: the name straight on the plain background. */
+export const NoCard: Story = {
+  ...Scene,
+  args: { ...Scene.args, event: { ...sceneEvent, design: { backdrop: "lavender", cover: "none" } } },
+};
+
+/** A photo on top with a scene behind it: the name under the photo takes the scene's ink. */
+export const PhotoOnTopOfScene: Story = {
+  ...Scene,
+  args: { ...Scene.args, event: { ...sceneEvent, image_url: sampleEvent.image_url, design: { scene: "painted-evening" } } },
+  parameters: { layout: "fullscreen", storyScreenshot: { skip: true } },
+};
+
+/** The envelope opens and the card slides out, once. Play it again from the toolbar's reload button. */
+export const EnvelopeOpening: Story = {
+  ...Scene,
+  args: {
+    ...Scene.args,
+    event: {
+      ...sceneEvent,
+      title: "Dinner in the Garden",
+      theme_color: "#e6dccf",
+      header_pattern: "plain",
+      title_font: "elegant",
+      design: { scene: "painted-evening", shape: "arch", frame: "double", body_font: "elegant", opening: "envelope", cover_motion: "foil" },
+    },
+  },
+  parameters: { layout: "fullscreen", storyScreenshot: { skip: true } },
+};
+
+/** Going plays the host's reply effect: here, the scene's own petals come down. */
+export const ReplyEffect: Story = {
+  ...Scene,
+  args: {
+    ...Scene.args,
+    event: { ...sceneEvent, design: { scene: "painted-garden", cover: "none", reply_effect: "scene" } },
+  },
+  parameters: { layout: "fullscreen", storyScreenshot: { skip: true } },
+};
+
 /** The host cancelled the event: the page stays up, says so with their note, and takes no RSVPs. */
 export const Cancelled: Story = {
   args: {

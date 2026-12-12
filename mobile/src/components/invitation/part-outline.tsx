@@ -13,8 +13,8 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import { radius, useTheme } from "@/lib/theme";
 
-/** The parts of the invitation, top to bottom. */
-export type InvitationPart = "cover" | "title" | "words" | "background" | "sections";
+/** The parts of the invitation, top to bottom, then what moves on it, which has no outline. */
+export type InvitationPart = "cover" | "title" | "words" | "background" | "sections" | "motion";
 
 /**
  * undefined: not in the designer's preview. null: in the preview, with no
