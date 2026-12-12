@@ -12,6 +12,7 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { listVisibility } from "@shared/list-access";
+import { NEW_GIFTS_HIDDEN } from "@shared/gifts";
 import { headerChoice, listHeader } from "@shared/list-headers";
 import { countdownLabel, listTint } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
@@ -64,6 +65,10 @@ export function ListCoverCard({
     (registry.progress ? registry.progress.toBuy === 0 : registry.fulfilledItems >= registry.totalItems);
   // A finished list celebrates instead of counting new gifts, as on the website.
   const newText = allDone ? null : newThisWeek > 0 ? `${newThisWeek} new this week` : null;
+  // Until some gifts are revealed to an owner who hides them, the card only
+  // says they're hidden. Then it counts those. Older servers send no number.
+  const allHidden = registry.reservationsHidden && !registry.revealedGifts;
+  const newHidden = registry.reservationsHidden && !allHidden && !allDone;
   // Everyone else who manages it. Older servers send none.
   const managers = registry.managers ?? [];
 
@@ -77,9 +82,9 @@ export function ListCoverCard({
         when,
         isPrivate ? "Private" : null,
         managers.length > 0 ? sharedWithLabel(managers) : null,
-        registry.reservationsHidden ? "What's been reserved is hidden from you" : giftedText(registry),
-        allDone && !registry.reservationsHidden ? "All done" : null,
-        newText,
+        allHidden ? "What's been reserved is hidden from you" : giftedText(registry),
+        allDone && !allHidden ? "All done" : null,
+        newHidden ? NEW_GIFTS_HIDDEN : newText,
       ]
         .filter(Boolean)
         .join(". ")}
@@ -127,7 +132,7 @@ export function ListCoverCard({
         <Text variant="title" numberOfLines={2} style={{ fontSize: 21, lineHeight: 26 }}>
           {registry.title}
         </Text>
-        {registry.reservationsHidden ? (
+        {allHidden ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Icon name="eyeSlash" size={14} color={theme.textSecondary} />
             <Text variant="footnote" tone="secondary" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -146,10 +151,18 @@ export function ListCoverCard({
             <View style={styles.giftLine}>
               <Text variant="footnote" tone="secondary">
                 {giftedText(registry)}
-                {allDone || newText ? " ·" : null}
+                {allDone || newHidden || newText ? " ·" : null}
               </Text>
+              {newHidden ? (
+                <>
+                  <Icon name="eyeSlash" size={13} color={theme.textSecondary} />
+                  <Text variant="footnote" tone="secondary">
+                    {NEW_GIFTS_HIDDEN}
+                  </Text>
+                </>
+              ) : null}
               {allDone ? <Icon name="party" size={13} color={theme.success} /> : null}
-              {allDone || newText ? (
+              {!newHidden && (allDone || newText) ? (
                 <Text variant="footnote" tone="success" style={{ fontWeight: "600" }}>
                   {allDone ? "All done" : newText}
                 </Text>

@@ -5,7 +5,7 @@ import { ListProgressBar } from "@/components/list-progress-bar";
 import { ManagerAvatars } from "@/components/manager-avatars";
 import { Progress } from "@/components/ui/progress";
 import type { DashboardManager } from "@/lib/dashboard-page-types";
-import type { ListProgress } from "@/lib/gifts";
+import { NEW_GIFTS_HIDDEN, type ListProgress } from "@/lib/gifts";
 import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
 import { listHeader, type HeaderChoice } from "@/lib/list-headers";
 import { countdownLabel, occasionTheme } from "@/lib/occasion-theme";
@@ -41,9 +41,12 @@ export interface DashboardRegistryCardProps {
   isPrivate?: boolean;
   /**
    * The owner hid what's been reserved from themselves. The card says so
-   * instead of showing progress. Pass zero fulfilled items and no gifts this week.
+   * instead of showing progress, until some gifts are revealed to them
+   * (`revealedGifts`). Then it counts those. Pass no gifts this week.
    */
   reservationsHidden?: boolean;
+  /** With reservations hidden: how many gifts the owner can see now. */
+  revealedGifts?: number;
   /** Everyone else who manages the list. Their faces show on the cover. */
   managers?: DashboardManager[];
   /**
@@ -79,6 +82,7 @@ export function DashboardRegistryCard({
   header,
   isPrivate = false,
   reservationsHidden = false,
+  revealedGifts = 0,
   managers = [],
   headingLevel = 2,
 }: DashboardRegistryCardProps) {
@@ -131,7 +135,7 @@ export function DashboardRegistryCard({
         {/* Only read out: the card shows the occasion's name nowhere else. */}
         <p className="sr-only">{occasionLabel(registryType, eventType)}</p>
 
-        {reservationsHidden ? (
+        {reservationsHidden && revealedGifts === 0 ? (
           <p className="flex items-center gap-2 text-sm text-tertiary">
             <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
             What&apos;s been reserved is hidden from you
@@ -156,6 +160,14 @@ export function DashboardRegistryCard({
                   <span className="inline-flex items-center gap-1 font-semibold text-mint-800 dark:text-mint-300">
                     <PartyPopper aria-hidden="true" className="size-3.5 motion-safe:group-hover/card:animate-wiggle" />
                     All done
+                  </span>
+                </>
+              ) : reservationsHidden ? (
+                <>
+                  {" · "}
+                  <span className="whitespace-nowrap text-tertiary">
+                    <EyeOff aria-hidden="true" className="mr-1 inline size-3.5 align-[-0.125em]" />
+                    {NEW_GIFTS_HIDDEN}
                   </span>
                 </>
               ) : (

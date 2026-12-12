@@ -181,6 +181,51 @@ export type InvitedEventEntry = Pick<
   guest_token: string;
 };
 
+type ViewerGuestRow = { event_id: string; rsvp_status: EventGuest["rsvp_status"]; token: string };
+
+/**
+ * The user's own guest row on each event, by event id. A row is the user's
+ * when it's linked to their account, or when it has the email address on
+ * their account and no other account (listInvitedEventsForUser says when to
+ * pass the email). A row linked to the account wins. Requests to join aren't
+ * invitations, so they're left out, and so are events the user co-hosts.
+ * `eventIds` narrows the search to those events.
+ */
+async function findViewerGuestRows(
+  viewer: { id: string; email: string | null },
+  eventIds?: string[],
+): Promise<Map<string, ViewerGuestRow>> {
+  const guestByEvent = new Map<string, ViewerGuestRow>();
+  if (eventIds && eventIds.length === 0) return guestByEvent;
+  const fields = "event_id, rsvp_status, token";
+  // Guest emails are stored lowercased.
+  const email = viewer.email?.trim().toLowerCase() || null;
+  let byAccountQuery = supabaseAdmin.from("event_guests").select(fields).eq("profile_id", viewer.id);
+  let byEmailQuery = email ? supabaseAdmin.from("event_guests").select(fields).eq("email", email).is("profile_id", null) : null;
+  let hostedQuery = supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewer.id);
+  if (eventIds) {
+    byAccountQuery = byAccountQuery.in("event_id", eventIds);
+    byEmailQuery = byEmailQuery?.in("event_id", eventIds) ?? null;
+    hostedQuery = hostedQuery.in("event_id", eventIds);
+  }
+  const [byAccount, byEmail, hosted] = await Promise.all([
+    byAccountQuery,
+    byEmailQuery ?? Promise.resolve({ data: [] as ViewerGuestRow[], error: null }),
+    hostedQuery,
+  ]);
+  if (byAccount.error || byEmail.error) {
+    console.error("[events] Failed to list invitations:", byAccount.error ?? byEmail.error);
+  }
+
+  const hostedIds = new Set((hosted.data || []).map((h) => h.event_id as string));
+  for (const row of [...(byAccount.data || []), ...(byEmail.data || [])] as ViewerGuestRow[]) {
+    // A request to join isn't an invitation. Older app builds can't show one either.
+    if (row.rsvp_status === "requested" || row.rsvp_status === "declined") continue;
+    if (!hostedIds.has(row.event_id) && !guestByEvent.has(row.event_id)) guestByEvent.set(row.event_id, row);
+  }
+  return guestByEvent;
+}
+
 /**
  * Events someone else hosts where the user is on the guest list. A guest row
  * is the user's when it's linked to their account (they were invited from a
@@ -193,29 +238,7 @@ export async function listInvitedEventsForUser(viewer: {
   id: string;
   email: string | null;
 }): Promise<InvitedEventEntry[]> {
-  type GuestRow = { event_id: string; rsvp_status: EventGuest["rsvp_status"]; token: string };
-  const fields = "event_id, rsvp_status, token";
-  // Guest emails are stored lowercased.
-  const email = viewer.email?.trim().toLowerCase() || null;
-  const [byAccount, byEmail, hosted] = await Promise.all([
-    supabaseAdmin.from("event_guests").select(fields).eq("profile_id", viewer.id),
-    email
-      ? supabaseAdmin.from("event_guests").select(fields).eq("email", email).is("profile_id", null)
-      : Promise.resolve({ data: [] as GuestRow[], error: null }),
-    supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewer.id),
-  ]);
-  if (byAccount.error || byEmail.error) {
-    console.error("[events] Failed to list invitations:", byAccount.error ?? byEmail.error);
-  }
-
-  const hostedIds = new Set((hosted.data || []).map((h) => h.event_id as string));
-  // One guest row per event. A row linked to the account comes first and wins.
-  const guestByEvent = new Map<string, GuestRow>();
-  for (const row of [...(byAccount.data || []), ...(byEmail.data || [])] as GuestRow[]) {
-    // A request to join isn't an invitation. Older app builds can't show one either.
-    if (row.rsvp_status === "requested" || row.rsvp_status === "declined") continue;
-    if (!hostedIds.has(row.event_id) && !guestByEvent.has(row.event_id)) guestByEvent.set(row.event_id, row);
-  }
+  const guestByEvent = await findViewerGuestRows(viewer);
   if (guestByEvent.size === 0) return [];
 
   const { data, error } = await supabaseAdmin
@@ -370,24 +393,41 @@ export type RegistryEventEntry = Pick<EventDetails, "id" | "slug" | "title" | "e
    * host linked it. It comes off on that guest's RSVP, not with Unlink.
    */
   guestList: boolean;
+  /**
+   * The viewer's own guest link token, on an event they're invited to and
+   * don't host, so the list opens the invitation as them: /e/<slug>?g=<token>.
+   * Left out for hosts, for events they aren't a guest of, and on the
+   * support team's copy of the page.
+   */
+  guestToken?: string;
 };
 
 /**
  * The events a registry is on, for the registry's dashboard page: the ones
  * whose hosts linked it, and the ones where a guest added it as their
  * wishlist. Soonest first, then events with no date.
+ *
+ * Pass `guest` to find the viewer's own guest link on each event they're
+ * invited to (`guestToken`). Its email is the viewer's confirmed address, or
+ * null, as for listInvitedEventsForUser. Leave it out when someone else is
+ * looking as the viewer, like the support team.
  */
-export async function listEventsForRegistry(registryId: string, viewerId: string): Promise<RegistryEventEntry[]> {
+export async function listEventsForRegistry(
+  registryId: string,
+  viewerId: string,
+  guest?: { email: string | null },
+): Promise<RegistryEventEntry[]> {
   const { linked, guestLists } = await eventIdsForRegistry(registryId);
   const ids = [...linked, ...guestLists];
   if (ids.length === 0) return [];
 
-  const [{ data }, { data: hosted }] = await Promise.all([
+  const [{ data }, { data: hosted }, guestRows] = await Promise.all([
     supabaseAdmin
       .from("events")
       .select("id, slug, title, event_date, event_type, owner_id, theme_color, header_pattern, design")
       .in("id", ids),
     supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewerId).in("event_id", ids),
+    guest ? findViewerGuestRows({ id: viewerId, email: guest.email }, ids) : Promise.resolve(new Map<string, ViewerGuestRow>()),
   ]);
   const events = (data || []) as (Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & {
     owner_id: string;
@@ -400,12 +440,17 @@ export async function listEventsForRegistry(registryId: string, viewerId: string
   // The list's page draws each event in its invitation's color, pattern and
   // icon, so it reads as the event's and not as one more fact about the list.
   return events
-    .map(({ owner_id, design, ...event }) => ({
-      ...event,
-      icon: bandIcon(eventDesign(design), event.event_type),
-      canManage: owner_id === viewerId || hostedIds.has(event.id),
-      guestList: guestLists.has(event.id),
-    }))
+    .map(({ owner_id, design, ...event }) => {
+      const canManage = owner_id === viewerId || hostedIds.has(event.id);
+      const guestToken = canManage ? undefined : guestRows.get(event.id)?.token;
+      return {
+        ...event,
+        icon: bandIcon(eventDesign(design), event.event_type),
+        canManage,
+        guestList: guestLists.has(event.id),
+        ...(guestToken ? { guestToken } : {}),
+      };
+    })
     .sort((a, b) => (a.event_date ?? "9999").localeCompare(b.event_date ?? "9999"));
 }
 
@@ -1138,38 +1183,26 @@ export async function eventIdsForRegistry(registryId: string): Promise<{ linked:
  */
 export async function getEventsForReveal(
   registryId: string,
-): Promise<Pick<EventDetails, "id" | "slug" | "title" | "event_date">[]> {
+): Promise<Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "created_at">[]> {
   const { linked, guestLists } = await eventIdsForRegistry(registryId);
   const ids = [...linked, ...guestLists];
   if (ids.length === 0) return [];
   // A cancelled event reveals nothing, as in gifts_revealed_through.
   const { data } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_date")
+    .select("id, slug, title, event_date, created_at")
     .in("id", ids)
     .is("cancelled_at", null);
-  return (data || []) as Pick<EventDetails, "id" | "slug" | "title" | "event_date">[];
-}
-
-/**
- * The moment up to which a list's hidden gifts are revealed to its owner, or
- * null. The database works it out (gifts_revealed_through), the same as for
- * the owner's own reads. Before that function exists, nothing is revealed.
- */
-export async function getGiftsRevealedThrough(registryId: string): Promise<string | null> {
-  const { data, error } = await supabaseAdmin.rpc("gifts_revealed_through", { p_registry_id: registryId });
-  if (error) {
-    console.error("[reveal] Failed to read when gifts are revealed:", error.message);
-    return null;
-  }
-  return typeof data === "string" ? data : null;
+  return (data || []) as Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "created_at">[];
 }
 
 /**
  * For purchases reserved through an event's invitation, the moment each
  * one's event reveals its gifts (revealMomentFor), by event guest id.
  */
-export async function eventRevealsFor(purchases: { event_guest_id?: string | null }[]): Promise<Map<string, string>> {
+export async function eventRevealsFor(
+  purchases: { event_guest_id?: string | null }[],
+): Promise<Map<string, string>> {
   const ids = [...new Set(purchases.map((p) => p.event_guest_id).filter((id): id is string => Boolean(id)))];
   const reveals = new Map<string, string>();
   if (ids.length === 0) return reveals;
@@ -1184,4 +1217,18 @@ export async function eventRevealsFor(purchases: { event_guest_id?: string | nul
     if (date) reveals.set(guest.id as string, revealMomentFor(date).toISOString());
   }
   return reveals;
+}
+
+/**
+ * The moment up to which a list's hidden gifts are revealed to its owner, or
+ * null. The database works it out (gifts_revealed_through), the same as for
+ * the owner's own reads. Before that function exists, nothing is revealed.
+ */
+export async function getGiftsRevealedThrough(registryId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.rpc("gifts_revealed_through", { p_registry_id: registryId });
+  if (error) {
+    console.error("[reveal] Failed to read when gifts are revealed:", error.message);
+    return null;
+  }
+  return typeof data === "string" ? data : null;
 }

@@ -54,6 +54,32 @@ export function nextReveal<E extends RevealEvent>(
   return soonest;
 }
 
+/**
+ * A list's reveal moment for one item that's also on other lists hiding
+ * gifts from the same owner. `revealedThrough` is this list's own moment,
+ * and `otherEvents` are the events those other lists are on.
+ *
+ * Null while one of those events is still coming: a gift from a list's own
+ * link could be for that event, so it waits. An event made after the moment
+ * doesn't count, so a gift the owner has already seen stays. Another list
+ * with no event coming holds nothing back.
+ */
+export function revealedThroughForItem(
+  revealedThrough: string | null,
+  otherEvents: { event_date: string | null; created_at: string }[],
+  now: Date = new Date(),
+): string | null {
+  if (!revealedThrough) return null;
+  const moment = Date.parse(revealedThrough);
+  const waiting = otherEvents.some(
+    (event) =>
+      event.event_date !== null &&
+      revealMomentFor(event.event_date).getTime() > now.getTime() &&
+      Date.parse(event.created_at) < moment,
+  );
+  return waiting ? null : revealedThrough;
+}
+
 /** "Dec 26", or "Dec 26, 2027" when it isn't this year. */
 export function formatRevealDate(date: string, today: string): string {
   const sameYear = date.slice(0, 4) === today.slice(0, 4);
