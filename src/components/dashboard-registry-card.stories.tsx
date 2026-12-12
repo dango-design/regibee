@@ -100,6 +100,16 @@ export const ReservationsHidden: Story = {
   },
 };
 
+// Their event is over, so the gifts from before it count. Newer ones stay hidden.
+export const SomeGiftsRevealed: Story = {
+  args: {
+    ...ReservationsHidden.args,
+    fulfilledItems: 3,
+    progress: { total: 8, toBuy: 5, boughtByYou: 0, gifted: 3, covered: 0 },
+    revealedGifts: 3,
+  },
+};
+
 // Only its owner and co-managers can open it.
 export const Private: Story = {
   parameters: { storyScreenshot: { skip: true } },

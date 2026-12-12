@@ -819,8 +819,13 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   const events = detail.linkedEvents.map((event) => {
     const hosted = event.canManage;
     const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
+    // A guest opens the invitation on their own link, so it shows their RSVP.
+    // Older servers send no guestToken, and those open the plain link.
+    const guestLink = event.guestToken ? `?g=${encodeURIComponent(event.guestToken)}` : "";
     const open = () =>
-      hosted ? router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } }) : openSite(`/e/${event.slug}`);
+      hosted
+        ? router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } })
+        : openSite(`/e/${event.slug}${guestLink}`);
     return {
       event,
       when,

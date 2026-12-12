@@ -18,7 +18,7 @@ import {
   } from "@/lib/retailers";
 import { buildStorePerks, parseStorePerksState, readyPerkCount, type StorePerksRow } from "@/lib/store-perks";
 import { checklistStatus } from "@/lib/checklist-matching";
-import { copyForRegistry, honoreeDisplayName } from "@/lib/registry-copy";
+import { copyForRegistry, giftProfileNameFor } from "@/lib/registry-copy";
 import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
 import { displayName } from "@/lib/profile-link";
 import { setupSteps, showSetup } from "@/lib/list-setup";
@@ -35,10 +35,16 @@ import {
   readReservationPrivacy,
   reservationsHiddenFrom,
 } from "@/lib/gifts";
-import { formatRevealDate, nextReveal, revealMomentFor } from "@/lib/reveal";
+import { formatRevealDate, nextReveal } from "@/lib/reveal";
 import { checkInDue, CHECK_IN_SETTING } from "@/lib/gift-checkin";
 import { ownerBirthday } from "@/lib/gift-checkin-server";
-import { getEventsForReveal, getGiftsRevealedThrough, listEventsForRegistry, type RegistryEventEntry } from "@/lib/events-server";
+import {
+  eventRevealsFor,
+  getEventsForReveal,
+  getGiftsRevealedThrough,
+  listEventsForRegistry,
+  type RegistryEventEntry,
+} from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { itemsHiddenFromOwner, listsForItems, loadListItems, type ListItem } from "@/lib/list-items";
 import { loadItemDetailsState } from "@/lib/item-details-server";
@@ -76,27 +82,6 @@ async function loadRegistryPurchases(supabase: SupabaseClient, registryId: strin
       .filter((p) => !itemPurchaseIds.has(p.id))
       .map((p) => ({ ...p, registry_items: null })),
   ].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
-}
-
-/**
- * For purchases reserved through an event's invitation, the moment each
- * one's event reveals its gifts (revealMomentFor), by event guest id.
- */
-async function eventRevealsFor(purchases: { event_guest_id?: string | null }[]): Promise<Map<string, string>> {
-  const ids = [...new Set(purchases.map((p) => p.event_guest_id).filter((id): id is string => Boolean(id)))];
-  const reveals = new Map<string, string>();
-  if (ids.length === 0) return reveals;
-  // Two reads, not a join: event_guests and events have more than one link.
-  const { data: guests } = await supabaseAdmin.from("event_guests").select("id, event_id").in("id", ids);
-  const eventIds = [...new Set((guests ?? []).map((g) => g.event_id as string))];
-  if (eventIds.length === 0) return reveals;
-  const { data: events } = await supabaseAdmin.from("events").select("id, event_date").in("id", eventIds);
-  const dates = new Map((events ?? []).map((e) => [e.id as string, e.event_date as string | null]));
-  for (const guest of guests ?? []) {
-    const date = dates.get(guest.event_id as string);
-    if (date) reveals.set(guest.id as string, revealMomentFor(date).toISOString());
-  }
-  return reveals;
 }
 
 /**
@@ -201,6 +186,7 @@ export async function loadListPage(registryId: string): Promise<ListPageData | n
   const [page, elfsterSyncs] = await Promise.all([
     buildListPage(registry, {
       userId: user.id,
+      guest: { email: user.email_confirmed_at ? (user.email ?? null) : null },
       isAnonymous: Boolean(user.is_anonymous),
       isOwner,
       client: supabase,
@@ -257,6 +243,12 @@ export async function loadListPageForSupport(
 interface ListPageViewer {
   /** The signed-in manager, or the owner when the support team opens it. */
   userId: string;
+  /**
+   * The signed-in manager's confirmed email, or null, to find their own guest
+   * links on the list's events. Left out on the support team's page, which
+   * mustn't open an invitation as the owner.
+   */
+  guest?: { email: string | null };
   isAnonymous: boolean;
   isOwner: boolean;
   /** Reads categories, purchases, suggestions and funds. */
@@ -293,7 +285,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     loadRegistryPurchases(supabase, registryId),
     supabase.from("suggestions").select("*").eq("registry_id", registryId).order("created_at", { ascending: false }),
     supabase.from("cash_funds").select("*").eq("registry_id", registryId).order("created_at"),
-    listEventsForRegistry(registryId, viewer.userId),
+    listEventsForRegistry(registryId, viewer.userId, viewer.guest),
     hideReservations ? getGiftsRevealedThrough(registryId) : null,
     hideReservations ? getEventsForReveal(registryId) : [],
     // The owner's other lists, which they can add an item to or move it to.
@@ -526,9 +518,14 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     eventPromptDismissed,
     showPlanEventButton: canPlanEvents && eventPromptDismissed && linkedEvents.length === 0,
     giftProfile,
-    giftProfileName: honoreeDisplayName(
-      { honoree_names: registry.honoree_names ?? null, parent_names: registry.parent_names ?? null },
-      ownerName ?? "this list's owner",
+    giftProfileName: giftProfileNameFor(
+      {
+        honoree_names: registry.honoree_names ?? null,
+        parent_names: registry.parent_names ?? null,
+        registry_type: registry.registry_type,
+        settings: registry.settings,
+      },
+      ownerName,
     ),
     noteFrom: ownerName,
   };

@@ -22,6 +22,7 @@ import {
   SIZE_LABELS,
   giftProfileAudiences,
   parseGiftProfile,
+  someoneElsesProfileWords,
   type GiftProfile,
   type GiftProfileAudience,
   type GiftProfileAudiences,
@@ -37,8 +38,8 @@ export interface GiftProfileFormProps {
   /** Saves the profile. Pages pass a server action, stories a stand-in. */
   onSave: SaveGiftProfile;
   /**
-   * Set for a list kept for a child: whose profile this is, like "Toto".
-   * Without a name, the labels say "your child".
+   * Set for a list managed for someone else, such as a child: whose profile
+   * this is, like "Toto". Without a name, the labels say "their".
    */
   child?: { name?: string | null };
   /**
@@ -206,11 +207,9 @@ export function GiftProfileForm({ initial, onSave, child, onUnsavedChange }: Gif
   const [textSaved, setTextSaved] = useState(false);
   const [error, setError] = useState("");
 
-  const childName = child?.name?.trim() || null;
-  // "Toto's birthday" for a child's list, "Birthday" for your own.
-  const title = (label: string) =>
-    child ? `${childName ? `${childName}'s` : "Your child's"} ${label.toLowerCase()}` : label;
-  const whose = childName ? `${childName}'s` : "your child's";
+  // "Toto's birthday" on a list managed for someone else, "Birthday" for your own.
+  const words = someoneElsesProfileWords(child?.name);
+  const title = (label: string) => (child ? words.part(label) : label);
 
   const text = {
     sizes,
@@ -242,7 +241,7 @@ export function GiftProfileForm({ initial, onSave, child, onUnsavedChange }: Gif
     const next = parseGiftProfile({
       ...before,
       ...change,
-      // A child's list has no audience choices.
+      // A list managed for someone else has no audience choices.
       ...(child ? { audience: undefined } : {}),
     });
     setSaved(next);
@@ -322,9 +321,7 @@ export function GiftProfileForm({ initial, onSave, child, onUnsavedChange }: Gif
         <BirthdayField label={title("Birthday")} value={birthday} onChange={changeBirthday} />
         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
           {child && (
-            <p className="text-tertiary">
-              Only you and followers you approve see {whose} birthday, while this list is on your profile.
-            </p>
+            <p className="text-tertiary">{words.birthdayNote}</p>
           )}
           {birthdayError && (
             <p role="alert" className="text-error-primary">

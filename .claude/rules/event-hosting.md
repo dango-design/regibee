@@ -1,0 +1,102 @@
+---
+paths:
+  - "src/app/*/dashboard/events/**"
+  - "src/app/host-invite/**"
+  - "src/app/demo/_components/demo-event-*"
+  - "src/lib/actions/events.ts"
+  - "src/lib/actions/event-comments.ts"
+  - "src/lib/actions/event-messages.ts"
+  - "src/lib/actions/event-sends.ts"
+  - "src/lib/actions/guest-tags.ts"
+  - "src/lib/actions/signups.ts"
+  - "src/lib/actions/places.ts"
+  - "src/lib/event-host-roles*"
+  - "src/lib/shown-hosts*"
+  - "src/lib/event-steps*"
+  - "src/lib/edit-event-sections*"
+  - "src/lib/event-tabs*"
+  - "src/lib/host-todos*"
+  - "src/lib/events*.ts"
+  - "src/lib/occasions*"
+  - "src/lib/place*"
+  - "src/lib/exchange-addresses*"
+  - "src/lib/gift-exchange*"
+  - "src/lib/invitation-page*"
+  - "src/components/event-manage-view*"
+  - "src/components/event-tabs*"
+  - "src/components/event-co-hosts*"
+  - "src/components/event-settings-panel*"
+  - "src/components/event-overview*"
+  - "src/components/events-overview*"
+  - "src/components/event-form*"
+  - "src/components/event-actions-menu*"
+  - "src/components/event-host-band*"
+  - "src/components/event-card*"
+  - "src/components/event-gifts-panel*"
+  - "src/components/event-cancelled-banner*"
+  - "src/components/event-detail-actions*"
+  - "src/components/event-group-gifts*"
+  - "src/components/hosted-by-field*"
+  - "src/components/signup-sheet*"
+  - "src/components/place-fields*"
+  - "src/components/plan-picker*"
+  - "src/components/exchange-manager*"
+  - "src/components/guest-wish-lists*"
+  - "mobile/src/app/event-form*"
+  - "mobile/src/app/events/**"
+  - "mobile/src/components/event/host*"
+  - "mobile/src/components/event/overview-panel*"
+  - "mobile/src/components/event/settings-panel*"
+  - "mobile/src/components/event/place-fields*"
+  - "mobile/src/components/event/occasion-picker*"
+  - "mobile/src/components/event/exchange-panel*"
+  - "mobile/src/components/event/gifts-panel*"
+  - "mobile/src/components/event/signup-panel*"
+  - "e2e/co-host-*"
+  - "e2e/hosted-by*"
+  - "e2e/new-event*"
+  - "e2e/everyone-gives*"
+---
+
+# Hosting an event
+
+## Events without gifts
+
+- Many events have no gifts: a potluck, a game night, a retirement lunch. Each occasion in `src/lib/occasions.ts` says whether guests usually bring them (`gifts`). Read it with `usuallyHasGifts`.
+- For an occasion without gifts, the New picker skips "How do gifts work?", the event form puts its Gifts step last, after the RSVPs (`newEventSteps` in `src/lib/event-steps.ts`), and the host's event page has no Gifts tab until the host adds something: its Overview shows one "Add a gift list or note" link instead. The phone app shows the link in place of its Gifts card.
+- The guest page (`src/components/event-invitation.tsx`) shows gift sections only when the event has gifts. Its top is about the event: the name, a countdown, a button to the RSVP form and the details.
+
+## Event hosts and roles
+
+- An event has one owner (`events.owner_id`) and any number of co-hosts (`event_hosts`). Each co-host has a role: "Can edit" (`edit`) or "Can view" (`view`), in `event_hosts.role`. Co-hosts from before roles can edit. The rules and their tests are in `src/lib/event-host-roles.ts`, which the phone app shares.
+- A co-host who can edit does everything the owner does, except cancel, un-cancel or delete the event, remove other co-hosts, change their roles or hand the event off.
+- A co-host who can only view sees the event's page with its guest list and answers, the messages sent and the comments, and can leave. They can't change, invite, message, text or comment as a host. The page leaves out what only leads to a change (More actions, Change design, the Settings rows' links, adding guests, sending) and shows the rest with `ReadOnly`, like the support view. Their loader also leaves out guests' RSVP links and phone numbers, co-host invitation links and the lists of groups and events to copy from (`guestForViewer` in `src/lib/events-page.ts`).
+- The host picks the role when inviting by email or making a co-host link (`event_host_invites.role`). An older app build sends none, which means "edit". Accepting an invitation never lowers someone's role: an "edit" invitation lifts a co-host who could view, and a "view" one leaves a co-host who could edit as they are. The owner changes a role later from the co-host's "…" menu (`setCoHostRole`).
+- The server checks the role, not the page. Every event action calls `requireEventManager` in `src/lib/actions/events.ts`, which refuses a view-only co-host unless the action passes `"view"`. Only `removeCoHost` does, so they can leave. The message, comment and sign-up actions check `canEdit` from `getEventForManager`, or use `getEventForEditor`. A new action a co-host can call must do the same. The event tables have no access rules for the API roles, so the anon key can't reach them. The one anon-key write is uploading an invitation picture, and `can_manage_event` leaves view-only co-hosts out of it.
+- The owner can hand the event to a co-host ("Make owner", `handOffEvent`). The database function `hand_off_event` swaps them in one step, and the old owner stays on as a co-host who can edit. The page asks first and says only the owner can cancel or delete. The new owner gets an email. Everything that reads `owner_id` follows the new owner: who can cancel and delete, account deletion, the reminder emails' reply-to, the visitor email allowance and the support page. "Hosted by" is text the host typed, so it doesn't change. The event keeps its group (`group_id`), which belongs to the old owner, and "Plan it again" copies it only for that group's owner.
+- RSVP emails and pushes go to every host, view-only co-hosts too (`eventHostIds`): someone who only follows along still wants to know who's coming.
+- Who manages the event and who the invitation's "Hosted by" line names are separate. The line is a list in `events.hosts_shown` (`20261207035428_event_hosts_shown.sql`), in the order it reads: any of the event's hosts by account, each with a "Link profile" choice, and anyone else by name, such as someone helping host in person with no account. The rules and their tests are in `src/lib/shown-hosts.ts`, which the phone app shares. The form's field is `HostedByField` (`src/components/hosted-by-field.tsx`; the app's is `mobile/src/components/event/hosted-by-field.tsx`), and a new event starts with its maker on it.
+- Every save also writes the line as text into `hosted_by` (`shownHostsColumns`), so emails, the card picture, the Events tab and older app builds keep reading that. An older app build sends only `hostedBy`: the list stays while the text matches it and goes once the text changes. A null `hosts_shown` is an event from before the list.
+- `hosts_shown` holds account ids, so it never goes to guests. The invitation's loader turns it into `hosted_by_people`, names with profile paths (`getHostedByPeople` in `src/lib/events-server.ts`), and only for accounts that still host the event. Someone who stops co-hosting stays on the line by name, with no link. The save actions keep accounts only for the event's hosts (`keepOnlyHosts`).
+
+## The event's host page
+
+- An event's host page (`/dashboard/events/<id>`, `EventManageView`) is a band in the invitation's color and pattern (`EventHostBand`), then tabs (`EventTabs`): Overview, Guests, Messages, Gifts, Comments and Settings. Sign-ups and Gift exchange get a tab once the host adds one, and an event without gifts has no Gifts tab until it has some. Which tabs show is `eventTabs` in `src/lib/event-tabs.ts`, which the phone app can share. The demo's host page (`src/app/demo/_components/demo-event-host.tsx`) uses the same parts.
+- The open tab is in the address as `?tab=<id>`, so a link or a test can open one: `/dashboard/events/<id>?tab=guests`. Switching tabs doesn't go back to the server: the page loads every tab's data at once. A tab is drawn the first time it's opened and kept after that, hidden, so typing survives switching away. A tab that was never opened isn't on the page.
+- Overview lists what needs the host ("Needs you"), the RSVP numbers and the latest replies (`hostTodos` and `latestReplies` in `src/lib/host-todos.ts`). Each to-do opens the tab where the host does it. A new kind of to-do goes there, with a test.
+- Settings shows every setting as a row with its value (`EventSettingsPanel`). Each row opens its section of the edit page (`editSectionHref`), and saving or cancelling there comes back to `?tab=settings`. A new setting on the edit page needs a row there too. The Design row and the Overview's "Change design" open the invitation designer straight away (`designerHref`, `?design=1` on the edit page).
+
+## Event places
+
+- The event form's Place and Address fields suggest places from Google as the host types, on the website (`PlaceFields`, `src/components/place-fields.tsx`) and in the phone app (`mobile/src/components/event/place-fields.tsx`). The rules and their tests are in `src/lib/place-search.ts`, which the app shares.
+- Only the server talks to Google (`src/lib/places-server.ts`), through the server actions `suggestPlaces` and `pickPlace` (`src/lib/actions/places.ts`), which need a signed-in account. The app calls the same actions. With no `GOOGLE_PLACES_API_KEY`, they answer `off` and the fields stay plain.
+- Picking a business fills in the Place, the Address and `events.location_place_id`, Google's id for the place. Picking a plain address fills in only the Address. Typing in either field by hand clears the id, and so does the server when an older app build changes the place without sending one.
+- Maps links (`mapsUrl`, `appleMapsUrl`) search the address alone, since a name like "Sandra and Chris'" sends Maps looking for a business. With a place id, they add the name and open that exact place. A meal train hides the place id along with its address (`withAddressFor`).
+- Google's terms ask for its attribution next to its suggestions: the lists end with "Google Maps". The privacy policy names Google Maps and what it gets: what the host types and their rough location from their IP address.
+
+## Gift exchange addresses
+
+- Either kind of gift exchange can say "gifts are mailed" (`gift_exchanges.mailed`). Each guest taking part then gives a shipping address with their RSVP (`event_guests.shipping_address`), and the RSVP asks only "are you in?".
+- In a name draw, only the person who draws a guest sees their address.
+- When everyone gives everyone, the host chooses who sees each address (`gift_exchanges.address_audience`, `20261129093316_everyone_exchange_addresses.sql`): every guest taking part, or only a guest who has reserved a gift from that person's list through the invitation. The rule and its tests are in `src/lib/exchange-addresses.ts`, which the phone app shares.
+- `guestAddressesFor` (`src/lib/events-server.ts`) picks the addresses a viewer may see, and the invitation's loader puts only those on everyone's wishlists. Hosts see whether a guest added one (`guestForHost`), not the address. Any new place that shows a guest's address must go through `guestAddressesFor`.

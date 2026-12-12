@@ -136,6 +136,47 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await mayaContext.close();
 });
 
+test("a hidden list's card counts the gifts its event revealed, not newer ones (#154)", async ({ page }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry, item } = await createWishlist(maya.id, { settings: { gift_visibility: "hidden", hide_reservations: true } });
+  const { data: mittens, error: itemError } = await db
+    .from("registry_items")
+    .insert({ registry_id: registry.id, title: "Mittens", price: 20, quantity_needed: 1 })
+    .select("id")
+    .single();
+  if (itemError) throw itemError;
+  const { event } = await createExchangeEvent(maya.id, [{ name: "Gus", email: uniqueEmail("gus") }]);
+  const { error: linkError } = await db
+    .from("event_registries")
+    .insert({ event_id: event.id, registry_id: registry.id, linked_by: maya.id });
+  if (linkError) throw linkError;
+
+  // One gift from four days ago, and one from just now.
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const { error: giftError } = await db.from("purchases").insert([
+    { registry_item_id: item.id, buyer_name: "Glinda Guest", status: "purchased", quantity: 1, created_at: daysAgo(4) },
+    { registry_item_id: mittens.id, buyer_name: "Newt Newcomer", status: "purchased", quantity: 1, created_at: daysAgo(0) },
+  ]);
+  if (giftError) throw giftError;
+  await db.from("registry_items").update({ quantity_fulfilled: 1 }).in("id", [item.id, mittens.id]);
+
+  // While the event is coming up, the card says only that gifts are hidden.
+  await signIn(page, maya);
+  await page.goto("/dashboard/lists");
+  await expect(page.getByText("What's been reserved is hidden from you")).toBeVisible();
+  await expect(page.getByText(/of 2 gifted/)).toHaveCount(0);
+
+  // Once it's over, the gift from before it counts. The new one doesn't.
+  await db.from("events").update({ event_date: daysAgo(2).slice(0, 10) }).eq("id", event.id);
+  await page.reload();
+  await expect(page.getByText("1 of 2 gifted")).toBeVisible();
+  await expect(page.getByText("New gifts hidden")).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByText("1 of 2 gifted")).toBeVisible();
+  // The daily job reads every past event, and other tests run it.
+  await db.from("events").delete().eq("id", event.id);
+});
+
 test("a child's list, and a list someone else pasted, keep showing reservations", async ({ browser }) => {
   const parent = await createAccount("Pat Parent");
   const other = await createAccount("Oz Other");

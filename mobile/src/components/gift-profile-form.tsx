@@ -1,7 +1,7 @@
 // Birthday, sizes, colors, likes, things to skip and notes, for gift givers.
 // The website's GiftProfileForm (src/components/gift-profile-form.tsx), with
 // the same rules (src/lib/gift-profile.ts). It's on the Account screen for your
-// own profile, and in a child's list's settings for theirs.
+// own profile, and in the settings of a list managed for someone else.
 //
 // Each part is a card with a heading. On your own profile, the heading's top
 // right has the button for who sees the part (AudienceButton). The birthday
@@ -29,6 +29,7 @@ import {
   MAX_TEXT_LENGTH,
   parseGiftProfile,
   SIZE_LABELS,
+  someoneElsesProfileWords,
   type GiftProfile,
   type GiftProfileAudience,
   type GiftProfileAudiences,
@@ -214,7 +215,7 @@ export function GiftProfileForm({
 }: {
   initial: GiftProfile;
   onSave: (profile: GiftProfile) => Promise<unknown>;
-  /** Set for a list kept for a child: whose profile this is. */
+  /** Set for a list managed for someone else, such as a child: whose profile this is. */
   child?: { name?: string | null };
 }) {
   // What's saved now. Each save starts from it, so saving the birthday keeps
@@ -240,11 +241,9 @@ export function GiftProfileForm({
   const [textSaved, flashTextSaved] = useSavedFlash();
   const [error, setError] = useState("");
 
-  const childName = child?.name?.trim() || null;
-  // "Toto's birthday" for a child's list, "Birthday" for your own.
-  const title = (label: string) =>
-    child ? `${childName ? `${childName}'s` : "Your child's"} ${label.toLowerCase()}` : label;
-  const whose = childName ? `${childName}'s` : "your child's";
+  // "Toto's birthday" on a list managed for someone else, "Birthday" for your own.
+  const words = someoneElsesProfileWords(child?.name);
+  const title = (label: string) => (child ? words.part(label) : label);
 
   const text: TextParts = {
     sizes,
@@ -268,7 +267,7 @@ export function GiftProfileForm({
     const next = parseGiftProfile({
       ...before,
       ...change,
-      // A child's list has no audience choices.
+      // A list managed for someone else has no audience choices.
       ...(child ? { audience: undefined } : {}),
     });
     setSaved(next);
@@ -352,7 +351,7 @@ export function GiftProfileForm({
         ) : null}
         {child ? (
           <Text variant="footnote" tone="tertiary">
-            {`Only you and followers you approve see ${whose} birthday, while this list is on your profile.`}
+            {words.birthdayNote}
           </Text>
         ) : null}
       </Part>

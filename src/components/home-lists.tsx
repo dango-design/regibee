@@ -97,6 +97,7 @@ export function HomeLists({
                     header={headerChoice(list.settings)}
                     isPrivate={list.is_private}
                     reservationsHidden={list.reservationsHidden}
+                    revealedGifts={list.revealedGifts}
                     managers={list.managers}
                     headingLevel={3}
                   />

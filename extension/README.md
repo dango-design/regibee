@@ -121,7 +121,7 @@ The extension has no access to elfster.com in its manifest's `host_permissions`,
 
 ### Syncing in the background
 
-Between the owner's visits to the wishlist, a gift bought on Elfster wouldn't reach Regibee, and a guest could buy the same thing. So the extension can also sync while the owner has the list open on Regibee, the way it checks prices (see "Checking prices" in CLAUDE.md):
+Between the owner's visits to the wishlist, a gift bought on Elfster wouldn't reach Regibee, and a guest could buy the same thing. So the extension can also sync while the owner has the list open on Regibee, the way it checks prices (see "Checking prices" in [.claude/rules/products.md](../.claude/rules/products.md)):
 
 - elfster.com is in the manifest's `optional_host_permissions` (`ELFSTER_ORIGINS` in `src/lib/wishlist-import.ts`). An optional site adds no install warning and doesn't turn the extension off on update. The extension can't read Elfster on its own until the owner allows it.
 - On a synced wishlist, the popup shows "Sync in the background" until the owner allows it. The button calls `chrome.permissions.request`, and Chrome asks the owner. It's a button of its own, shown after the sync is set up, not part of the "Keep in sync" click, because Chrome's prompt can close the popup and cut short an import under way.

@@ -32,6 +32,7 @@ export type HomeList = Pick<
   | "progress"
   | "giftsThisWeek"
   | "reservationsHidden"
+  | "revealedGifts"
   | "managers"
 > &
   /** For the header band on a card with no photo. The demo and stories can leave it out. */
@@ -231,6 +232,7 @@ export function DashboardHome({
               header={headerChoice(list.settings)}
               isPrivate={list.is_private}
               reservationsHidden={list.reservationsHidden}
+              revealedGifts={list.revealedGifts}
               managers={list.managers}
               headingLevel={3}
             />
