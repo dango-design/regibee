@@ -101,6 +101,28 @@ test("a guest who was turned down isn't told, and can't ask again", async ({ pag
   expect(await emailsTo(guest)).toHaveLength(0);
 });
 
+test("a guest can still ask when the list is renamed while they have it open", async ({ page }) => {
+  const owner = await createAccount("Maya Ortiz");
+  const { registry } = await createWishlist(owner.id, { settings: { shipping_address: null } });
+  await page.goto(`/r/${registry.slug}`);
+  const giftThis = page.getByRole("button", { name: "Gift this" });
+  await waitForReact(giftThis);
+
+  // The rename keeps the code at the end of the link (src/lib/link-names.ts).
+  const code = (registry.slug as string).split("-").pop();
+  const { error } = await db.from("registries").update({ slug: `renamed-list-${code}` }).eq("id", registry.id);
+  if (error) throw error;
+
+  await giftThis.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Ask Maya for their address" }).click();
+  await dialog.getByLabel("Your Name").fill("Alex Kim");
+  await dialog.getByLabel("Your Email").fill(uniqueEmail("alex"));
+  await dialog.getByRole("button", { name: "Ask for address" }).click();
+  await expect(dialog.getByRole("heading", { name: "We asked Maya" })).toBeVisible();
+  await waitForEmail(owner.email, "Alex Kim asked for your address");
+});
+
 test("another account can't see or answer a request", async ({ page }) => {
   const owner = await createAccount("Maya Ortiz");
   const { registry } = await createWishlist(owner.id, { settings: { shipping_address: null } });
