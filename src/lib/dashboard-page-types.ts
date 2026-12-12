@@ -181,6 +181,14 @@ export interface DashboardHostInvite {
   inviterName: string;
 }
 
+/** A guest waiting for the user's address (src/lib/address-requests.ts). */
+export interface DashboardAddressRequest {
+  id: string;
+  /** The guest's name, as they typed it. */
+  name: string;
+  listTitle: string;
+}
+
 export interface DashboardData {
   /** The user's own lists, newest first. */
   owned: DashboardCard[];
@@ -214,6 +222,8 @@ export interface DashboardData {
   followRequests?: DashboardFollowRequest[];
   /** Co-host invitations waiting for the user's answer. */
   hostInvites?: DashboardHostInvite[];
+  /** Guests who asked for the user's address, newest first. */
+  addressRequests?: DashboardAddressRequest[];
   /** Lists with new prices or filled-in details to review. */
   detailReviews?: DashboardDetailReview[];
   /** The user's lists whose gift check-in is due (src/lib/gift-checkin.ts). */

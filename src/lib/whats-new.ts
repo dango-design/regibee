@@ -73,6 +73,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Guests can ask for your address when a list has none, and you choose whether to send it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "A list kept in sync with Elfster shows when it last synced, and you can stop it there",
     // The phone app's list screen doesn't show the sync.
     app: false,

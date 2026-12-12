@@ -148,6 +148,18 @@ function AccountSections() {
           badge={requests}
           onPress={() => router.push("/account/follows")}
         />
+        {/* An older website doesn't send the saved address, so the row waits for it. */}
+        {data && data.shippingAddress !== undefined ? (
+          <>
+            <Divider inset={52} />
+            <NavRow
+              icon="location"
+              label="Shipping address"
+              detail={data.shippingAddress?.split("\n")[0] ?? "For guests who ask"}
+              onPress={() => router.push("/account/address")}
+            />
+          </>
+        ) : null}
         {/* An older website sends no address, so the row waits for one. */}
         {data?.email ? (
           <>

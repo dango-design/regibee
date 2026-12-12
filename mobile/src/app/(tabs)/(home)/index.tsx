@@ -97,6 +97,7 @@ export default function HomeScreen() {
   const hasUpdates =
     data.followRequestCount > 0 ||
     (data.hostInvites?.length ?? 0) > 0 ||
+    (data.addressRequests?.length ?? 0) > 0 ||
     (data.detailReviews?.length ?? 0) > 0 ||
     (data.giftCheckIns?.length ?? 0) > 0 ||
     data.showProfilePrompt ||

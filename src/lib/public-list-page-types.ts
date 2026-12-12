@@ -135,6 +135,12 @@ export interface PublicListPageData {
   shippingAddress: string | null;
   /** True when the list has a shipping address on file, even before this visitor unlocks it. Older loaders sent none. */
   hasShippingAddress?: boolean;
+  /**
+   * The list has no address, and this visitor can ask its owner for it
+   * (src/lib/address-requests.ts). Older servers send nothing, and can't take
+   * a request.
+   */
+  canAskForAddress?: boolean;
   /** Stores where the owner has their own registry. Ids only: guests never get the links. */
   linkedStores: StoreId[];
   /** Tell guests when a gift is on the owner's store registry. Baby registries only. */
