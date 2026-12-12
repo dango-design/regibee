@@ -37,6 +37,7 @@ import {
   eventChangedHtml,
   dayBeforeReminderHtml,
   eventCancelledHtml,
+  signupRemovedHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
   emailChangeHostHtml,
@@ -1676,6 +1677,35 @@ export async function sendEventCancelledEmails(opts: {
         date: opts.event.event_date ? formatEventDate(opts.event.event_date) : null,
         note: opts.event.cancel_note ?? null,
         invitationUrl: opts.pageStaysUp && guest.token ? guestRsvpUrl(opts.event.slug, guest.token) : null,
+      }),
+    })),
+    opts,
+  );
+}
+
+/**
+ * Tells guests a host took them off the sign-up sheet. `emails` comes from
+ * signupRemovalEmails. `sheetGone` when the host removed the whole sheet, so
+ * there's nothing else to pick.
+ */
+export async function sendSignupRemovedEmails(opts: {
+  event: EventDetails;
+  hostName: string;
+  replyTo: string | null;
+  emails: { email: string; token: string; who: string[] | null; claims: string[] }[];
+  sheetGone: boolean;
+}): Promise<{ sent: number; emails: number; error: string | null }> {
+  return sendGuestEmails(
+    opts.emails.map((guest) => ({
+      to: guest.email,
+      subject: `Change to your sign-up: ${opts.event.title}`,
+      html: signupRemovedHtml({
+        hostName: opts.hostName,
+        eventTitle: opts.event.title,
+        who: guest.who,
+        claims: guest.claims,
+        sheetGone: opts.sheetGone,
+        rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
       }),
     })),
     opts,

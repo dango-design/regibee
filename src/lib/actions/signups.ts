@@ -3,17 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForManager, getSignupSheet } from "@/lib/events-server";
+import { getEventForManager, getEventGuests, getSignupSheet } from "@/lib/events-server";
 import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { insertSignupSheet } from "@/lib/signups-server";
+import { signupRemovalEmails } from "@/lib/signup-removals";
+import { sendSignupRemovedEmails } from "@/lib/email";
+import { reserveEmails, settleEmails } from "@/lib/email-budget";
+import { withStopped } from "@/lib/email-bounces";
+import { senderName } from "@/lib/event-sends-server";
 import {
   MAX_SIGNUP_NOTE_LENGTH,
   MAX_SIGNUP_ROWS,
   MAX_SIGNUP_TITLE_LENGTH,
   cleanSignupRow,
+  describeClaim,
   isSignupPreset,
   type NewSignupRow,
+  type SignupClaim,
   type SignupPreset,
+  type SignupSheetWithRows,
 } from "@/lib/signups";
 
 // The host's changes to an event's sign-up sheet (#99). Guests' claims go
@@ -33,6 +41,44 @@ async function requireHost(eventId: string) {
 function revalidate(event: { id: string; slug: string }) {
   revalidatePath(`/dashboard/events/${event.id}`);
   revalidatePath(`/e/${event.slug}`);
+}
+
+type Host = Extract<Awaited<ReturnType<typeof requireHost>>, { error: null }>;
+
+/** What a removal answers with: how many of its emails didn't go out (missedEmailsNotice). */
+type Removed = { missed: number };
+
+/**
+ * Emails the guests whose sign-ups the host just removed (signupRemovalEmails).
+ * Hosts typed these addresses, so they count against the host's daily
+ * allowance. Past it the removal still stands, and the host is told how many
+ * emails didn't go.
+ */
+async function tellRemoved(
+  { user, event }: Host,
+  sheet: SignupSheetWithRows,
+  removed: SignupClaim[],
+  { sheetGone = false }: { sheetGone?: boolean } = {},
+): Promise<Removed> {
+  if (removed.length === 0) return { missed: 0 };
+  const guests = withStopped(await getEventGuests(event.id), event);
+  const emails = signupRemovalEmails(event, sheet, removed, guests, user.email ?? null);
+  if (emails.length === 0) return { missed: 0 };
+  const reservation = await reserveEmails(user.id, "cancellation", emails.length);
+  const { emails: sent } = await sendSignupRemovedEmails({
+    event,
+    hostName: await senderName(event, user.id),
+    replyTo: user.email ?? null,
+    emails: emails.slice(0, reservation.granted).map(({ to, who, claims }) => ({
+      email: to.email,
+      token: to.token,
+      who,
+      claims: claims.map(describeClaim),
+    })),
+    sheetGone,
+  });
+  await settleEmails(reservation, sent);
+  return { missed: emails.length - sent };
 }
 
 function isId(value: unknown): value is string {
@@ -63,14 +109,23 @@ export async function updateSignupSheet(eventId: string, changes: { title: strin
   return { error: null };
 }
 
-/** Turns the sheet off. Its rows and everyone's sign-ups go with it. */
-export async function deleteSignupSheet(eventId: string): Promise<Result> {
+/** Turns the sheet off. Its rows and everyone's sign-ups go with it, and those guests get an email. */
+export async function deleteSignupSheet(eventId: string): Promise<Result<Removed>> {
   const access = await requireHost(eventId);
   if (access.error !== null) return { error: access.error };
-  const { error } = await supabaseAdmin.from("signup_sheets").delete().eq("event_id", eventId);
+  // Read who signed up first: the sign-ups go with the sheet.
+  const sheet = await getSignupSheet(eventId);
+  const { data: gone, error } = await supabaseAdmin
+    .from("signup_sheets")
+    .delete()
+    .eq("event_id", eventId)
+    .select("event_id");
   if (error) return { error: "The sign-up sheet wasn't removed. Try again." };
+  // Nothing came back: someone else removed it first, and their removal sent the emails.
+  const { missed } =
+    sheet && gone.length > 0 ? await tellRemoved(access, sheet, sheet.claims, { sheetGone: true }) : { missed: 0 };
   revalidate(access.event);
-  return { error: null };
+  return { error: null, missed };
 }
 
 /** Adds rows at the end of the sheet. */
@@ -138,31 +193,46 @@ export async function updateSignupRow(
   return { error: null };
 }
 
-/** Removes a row and the sign-ups on it. */
-export async function removeSignupRow(eventId: string, itemId: string): Promise<Result> {
+/** Removes a row and the sign-ups on it, and emails the guests who had them. */
+export async function removeSignupRow(eventId: string, itemId: string): Promise<Result<Removed>> {
   const access = await requireHost(eventId);
   if (access.error !== null) return { error: access.error };
   if (!isId(itemId)) return { error: "That row wasn't found." };
-  const { error } = await supabaseAdmin.from("signup_items").delete().eq("id", itemId).eq("event_id", eventId);
+  const sheet = await getSignupSheet(eventId);
+  const { data: gone, error } = await supabaseAdmin
+    .from("signup_items")
+    .delete()
+    .eq("id", itemId)
+    .eq("event_id", eventId)
+    .select("id");
   if (error) return { error: "The row wasn't removed. Try again." };
+  const { missed } =
+    sheet && gone.length > 0
+      ? await tellRemoved(
+          access,
+          sheet,
+          sheet.claims.filter((claim) => claim.item_id === itemId),
+        )
+      : { missed: 0 };
   revalidate(access.event);
-  return { error: null };
+  return { error: null, missed };
 }
 
-/** Takes a guest off a row, freeing the spot. */
-export async function removeSignupClaim(eventId: string, itemId: string, guestId: string): Promise<Result> {
+/** Takes a guest off a row, freeing the spot, and emails them. */
+export async function removeSignupClaim(eventId: string, itemId: string, guestId: string): Promise<Result<Removed>> {
   const access = await requireHost(eventId);
   if (access.error !== null) return { error: access.error };
   if (!isId(itemId) || !isId(guestId)) return { error: "That sign-up wasn't found." };
-  const { data: item } = await supabaseAdmin
-    .from("signup_items")
-    .select("id")
-    .eq("id", itemId)
-    .eq("event_id", eventId)
-    .maybeSingle();
-  if (!item) return { error: "That sign-up wasn't found." };
-  const { error } = await supabaseAdmin.from("signup_claims").delete().eq("item_id", itemId).eq("guest_id", guestId);
+  const sheet = await getSignupSheet(eventId);
+  if (!sheet?.items.some((item) => item.id === itemId)) return { error: "That sign-up wasn't found." };
+  const { data: gone, error } = await supabaseAdmin
+    .from("signup_claims")
+    .delete()
+    .eq("item_id", itemId)
+    .eq("guest_id", guestId)
+    .select("*");
   if (error) return { error: "The sign-up wasn't removed. Try again." };
+  const { missed } = await tellRemoved(access, sheet, gone as SignupClaim[]);
   revalidate(access.event);
-  return { error: null };
+  return { error: null, missed };
 }

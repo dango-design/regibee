@@ -1220,6 +1220,40 @@ export function eventCancelledHtml(opts: {
   });
 }
 
+/** Sent to a guest the host took off the sign-up sheet, or whose row or sheet the host removed. */
+export function signupRemovedHtml(opts: {
+  hostName: string;
+  eventTitle: string;
+  /** Who was signed up, when it's family the guest hears for. Null for the guest alone. */
+  who?: string[] | null;
+  /** What they were signed up for: "Side (Mac and cheese)" (describeClaim). */
+  claims: string[];
+  /** The whole sheet is gone, so there's nothing else to pick. */
+  sheetGone: boolean;
+  /** The guest's own link, where they sign up. */
+  rsvpUrl: string;
+}): string {
+  const host = escapeHtml(opts.hostName);
+  const who = opts.who?.length ? escapeHtml(joinNames(opts.who)) : null;
+  return emailLayout({
+    preheader: opts.claims.join(", "),
+    eyebrow: opts.eventTitle,
+    heading: opts.sheetGone
+      ? "The sign-up sheet was removed"
+      : `${opts.who?.length ? `${joinNames(opts.who)} ${opts.who.length === 1 ? "is" : "are"}` : "You're"} off the sign-up sheet`,
+    body: `
+      <p style="margin-bottom:0;">${
+        opts.sheetGone
+          ? `${host} removed the sign-up sheet for <strong>${escapeHtml(opts.eventTitle)}</strong>. ${who ?? "You"} had signed up for:`
+          : `${host} took ${who ?? "you"} off the sign-up sheet for <strong>${escapeHtml(opts.eventTitle)}</strong>. ${who ? "They" : "You"} had signed up for:`
+      }</p>
+      ${signupList(opts.claims)}
+      ${emailButton(opts.rsvpUrl, opts.sheetGone ? "See the invitation" : "Pick something else")}
+      <p>If you have questions, reply to this email to reach ${host}.</p>`,
+    footer: `You're getting this because ${who ?? "you"} signed up on the sheet for ${escapeHtml(opts.eventTitle)} on Regibee.`,
+  });
+}
+
 /**
  * Sent to a guest whose gift was on an item the owners deleted. Deleting the
  * item deletes the gift, so this is the guest's only word of it.

@@ -28,6 +28,7 @@ import {
   eventChangedHtml,
   dayBeforeReminderHtml,
   eventCancelledHtml,
+  signupRemovedHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
   emailChangeHostHtml,
@@ -974,6 +975,37 @@ export const EventCancelledWithNote: Story = {
       date: "Saturday, March 14, 2026",
       note: "So sorry, the baby came early! We'll celebrate with a sip and see once everyone's settled.",
       invitationUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// To a guest the host took off a sign-up row, or whose row the host removed.
+export const SignupRemoved: Story = {
+  args: {
+    subject: "Change to your sign-up: Friendsgiving",
+    from: '"Aunt Linda via Regibee" <notifications@regibee.com>',
+    html: signupRemovedHtml({
+      hostName: "Aunt Linda",
+      eventTitle: "Friendsgiving",
+      claims: ["Side (Mac and cheese)"],
+      sheetGone: false,
+      rsvpUrl: "https://regibee.com/e/friendsgiving-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// To everyone who signed up, when the host removes the whole sheet.
+export const SignupSheetRemoved: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: {
+    subject: "Change to your sign-up: Meals for Remi & Max",
+    from: '"Aunt Linda via Regibee" <notifications@regibee.com>',
+    html: signupRemovedHtml({
+      hostName: "Aunt Linda",
+      eventTitle: "Meals for Remi & Max",
+      claims: ["Mon, Mar 2: Dinner (Veggie lasagna)", "Wed, Mar 4: Dinner"],
+      sheetGone: true,
+      rsvpUrl: "https://regibee.com/e/meals-for-remi-and-max-c5h8k2pz?g=Qm9vayBmb3IgYSBiYWJ5",
     }),
   },
 };

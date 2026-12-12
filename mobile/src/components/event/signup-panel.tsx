@@ -16,6 +16,8 @@ import {
   MAX_SIGNUP_NEEDED,
   MAX_SIGNUP_NOTE_LENGTH,
   MAX_SIGNUP_TITLE_LENGTH,
+  missedEmailsNotice,
+  removalNotice,
   rowsForDays,
   SIGNUP_PRESETS,
   type HostSignupRow,
@@ -53,7 +55,10 @@ function usePanelAction() {
     setWorking(key);
     setError("");
     try {
-      await run(action, ...args);
+      const result = await run<{ missed?: number } | undefined>(action, ...args);
+      // The removal saved, but an email about it didn't go out.
+      const missed = missedEmailsNotice(result?.missed);
+      if (missed) Alert.alert("Email not sent", missed);
       return true;
     } catch (e) {
       setError(errorMessage(e));
@@ -189,7 +194,7 @@ function SheetManager({
     Alert.alert(
       "Remove the sign-up sheet?",
       claimed
-        ? `${claimed === 1 ? "1 person has" : `${claimed} people have`} signed up. Their sign-ups go too, and they aren't told.`
+        ? `${claimed === 1 ? "1 person has" : `${claimed} people have`} signed up. ${removalNotice(rows.flatMap((row) => row.claims))}`
         : undefined,
       [
         { text: "Cancel", style: "cancel" },
@@ -218,14 +223,14 @@ function SheetManager({
       return;
     }
     const names = row.claims.map((c) => c.name).join(", ");
-    Alert.alert(`Remove "${rowName(row)}"?`, `${names} signed up for it. They aren't told.`, [
+    Alert.alert(`Remove "${rowName(row)}"?`, `${names} signed up for it. ${removalNotice(row.claims)}`, [
       { text: "Cancel", style: "cancel" },
       { text: "Remove row", style: "destructive", onPress: remove },
     ]);
   }
 
   function removeClaim(row: HostSignupRow, guestId: string, name: string) {
-    Alert.alert(`Take ${name} off "${rowName(row)}"?`, "They aren't told.", [
+    Alert.alert(`Take ${name} off "${rowName(row)}"?`, removalNotice(row.claims.filter((c) => c.guestId === guestId)), [
       { text: "Cancel", style: "cancel" },
       {
         text: "Take off",
