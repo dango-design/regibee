@@ -2,7 +2,7 @@
 // the reservation, the owners' notice once it's bought, the reminder, and the
 // email when a reservation runs out.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import {
   createRegistryWithItem,
   createWishlist,

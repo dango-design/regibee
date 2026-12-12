@@ -2,7 +2,7 @@
 // for a new email, and the host approves it. "Not you?" opens the plain link.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 

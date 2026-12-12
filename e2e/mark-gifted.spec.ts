@@ -3,7 +3,7 @@
 // so it counts like a guest's, and nobody is emailed about it, not even when
 // the item is deleted.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueEmail, waitForReact } from "./fixtures";
 import { emailsTo } from "./mailbox";
 

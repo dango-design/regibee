@@ -4,7 +4,7 @@
 // list isn't added twice.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 
 test("a host adds several guests at once, one row each", async ({ page }) => {

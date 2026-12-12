@@ -4,7 +4,7 @@
 // off, the ones from before a rename too.
 
 import { createHmac } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import {
   createAccount,
   createExchangeEvent,

@@ -2,7 +2,7 @@
 // profile, the badge on each list, and the pictures apps show when someone
 // sends a link.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, SITE_URL, uniqueId, waitForReact } from "./fixtures";
 
 async function profileOf(accountId: string) {

@@ -3,7 +3,7 @@
 // (src/lib/upload-profile-photo.ts and setProfilePhoto in
 // src/lib/actions/profile.ts).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, db, signIn, waitForReact } from "./fixtures";
 
 const BUCKET = "profile-photos";

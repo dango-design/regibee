@@ -6,7 +6,7 @@
 
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { AUTH_EMAILS } from "../src/lib/auth-email-templates";
 import {
   createAccount,

@@ -2,7 +2,7 @@
 // account's Events tab, so the email isn't the only way to find it.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueId, waitForReact } from "./fixtures";
 
 test("an emailed co-host invitation shows on the Events tab until it's accepted", async ({ page }) => {

@@ -1,7 +1,7 @@
 // The new event form: "Plan an event" on a registry's page. It asks one step
 // at a time, like the new registry form, and saves what each step set.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn } from "./fixtures";
 
 test("planning an event from a registry goes step by step and saves each one", async ({ page }) => {

@@ -4,7 +4,7 @@
 // meal train shows its drop-off address only to people who signed up.
 
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 

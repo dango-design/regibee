@@ -1,7 +1,7 @@
 // A list's Settings page loads its data on the server (#82), so the first
 // response already has it, and a link to a section lands on it (#258).
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createRegistryWithItem, createWishlist, db, signIn, uniqueId, waitForReact } from "./fixtures";
 
 test("the first response has the list's settings, for its managers only", async ({ browser }) => {

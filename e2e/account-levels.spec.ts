@@ -7,7 +7,7 @@
 // leftover rows would cut into other runs.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { DAILY_EMAILS } from "../src/lib/account-levels";

@@ -3,7 +3,7 @@
 // with no account. The list's owner only sees an ordinary reservation, and
 // hears about it the usual way once it's bought.
 
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test";
 import { randomUUID } from "node:crypto";
 import { createAccount, createWishlist, db, signIn, SITE_URL, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, linkIn, waitForEmail } from "./mailbox";

@@ -4,7 +4,7 @@
 // So do the forms for a new event, a new list and the New picker, once
 // something has been typed.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 
 function leaveDialog(page: Page) {

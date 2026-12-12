@@ -2,7 +2,7 @@
 // so a person with several tabs open can tell them apart. A page that answers
 // "not found" never names the thing in its tab. See src/lib/page-titles-server.ts.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createRegistryWithItem, db, signIn, uniqueId } from "./fixtures";
 
 test("a list's pages name the list in the tab, only for its managers", async ({ page, browser }) => {

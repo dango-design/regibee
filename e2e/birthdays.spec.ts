@@ -5,7 +5,7 @@
 // only them, friends, followers or everyone instead. A follower is one tap
 // from following back, and two people who follow each other show as Friends.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { chooseAudience, setBirthday } from "./audience";
 import { createAccount, createWishlist, CRON_SECRET, db, signIn, waitForReact } from "./fixtures";
 import { emailsTo, linkIn, waitForEmail } from "./mailbox";

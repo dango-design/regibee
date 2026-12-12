@@ -3,7 +3,7 @@
 // there. Guests see the same order under "Default order". A price sort shows
 // another order only while it's chosen.
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 import { chooseOption, createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 
 /** Drags one card onto another with the mouse, in small steps, as a person would. */

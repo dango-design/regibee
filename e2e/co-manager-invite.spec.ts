@@ -6,7 +6,7 @@
 // link in the email.
 
 import { randomBytes } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createClient } from "@supabase/supabase-js";
 import {
   createAccount,
