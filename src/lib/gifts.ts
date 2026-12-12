@@ -1083,6 +1083,15 @@ export function settingsAfterEventHold(settings: unknown, now: Date = new Date()
   return next;
 }
 
+/**
+ * True when an event hides the list now, and it goes back to showing its owner
+ * everything once the hold ends.
+ */
+export function showsEverythingAfterHold(settings: unknown): boolean {
+  if (!readReservationPrivacy(settings).event_hold || !hidesReservations(settings)) return false;
+  return !hidesReservations(settingsAfterEventHold(settings));
+}
+
 /** The settings once the owner chose to see gifts during an event, after the warning. */
 export function settingsWithOverride(settings: unknown, level: GiftVisibility, now: Date = new Date()): Record<string, unknown> {
   const hold = readReservationPrivacy(settings).event_hold;

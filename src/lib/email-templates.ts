@@ -455,18 +455,28 @@ export function giftsRevealedOwnerHtml(opts: {
   giftCount: number;
   /** The list's Gift Activity tab. */
   listUrl: string;
+  /** The list hid gifts only for the event, and now shows its owner everything again. */
+  showsEverything?: boolean;
 }): string {
   const gifts = plural(opts.giftCount, "1 gift", `${opts.giftCount} gifts`);
+  const title = escapeHtml(opts.registryTitle);
+  const event = escapeHtml(opts.eventTitle);
   return emailLayout({
     preheader: `${gifts} from ${opts.eventTitle}. See what people picked, and who to thank.`,
     eyebrow: opts.registryTitle,
     heading: "Your gifts aren't a secret anymore",
     body: `
-      <p>${escapeHtml(opts.eventTitle)} is over, so you can see what was reserved from your list. <strong>${gifts}</strong> came from it.</p>
+      <p>${event} is over, so you can see what was reserved from your list. <strong>${gifts}</strong> came from it.</p>
       <p>See what people picked, and who to thank.</p>
       ${emailButton(opts.listUrl, "See your gifts")}
-      <p style="${EMAIL_SMALL_STYLE}">Anything reserved from now on stays hidden from you, as before.</p>`,
-    footer: `You're getting this because ${escapeHtml(opts.registryTitle)} hides what's been reserved from you and was part of ${escapeHtml(opts.eventTitle)}.`,
+      <p style="${EMAIL_SMALL_STYLE}">${
+        opts.showsEverything
+          ? "Your list shows you everything again, as you had it before."
+          : "Anything reserved from now on stays hidden from you, as before."
+      }</p>`,
+    footer: opts.showsEverything
+      ? `You're getting this because ${event} hid what was reserved on ${title} from you.`
+      : `You're getting this because ${title} hides what's been reserved from you and was part of ${event}.`,
   });
 }
 
