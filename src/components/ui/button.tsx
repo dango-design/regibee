@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { mergeProps } from "react-aria"
 import {
   Button as UntitledButton,
   type ButtonProps as UntitledButtonProps,
@@ -79,24 +80,20 @@ function Button({
   const utSize = sizeMap[size]
   const isIconSize = size === "icon" || size === "icon-xs" || size === "icon-sm" || size === "icon-lg"
 
-  // asChild: extract href from Link child and pass to Untitled UI Button's href prop
+  // asChild with a link: the Untitled UI button gives the styles and React Aria
+  // the press states, and the child itself is what's rendered. So a Next Link
+  // moves to the next page without loading the whole site again, and a plain
+  // <a>, such as a download or a store's page, stays a plain <a>. The child
+  // keeps its own props too, such as replace, target or onClick.
   if (asChild && React.isValidElement(children)) {
-    const childProps = children.props as Record<string, unknown>
-    const href = childProps.href as string | undefined
+    const { children: label, ...linkProps } = children.props as React.ComponentProps<"a">
 
-    if (href) {
-      // Render as Untitled UI link-button using href
-      const childChildren = childProps.children as React.ReactNode
-      const target = childProps.target as string | undefined
-      const rel = childProps.rel as string | undefined
-      // Icon-only links name themselves with aria-label, so keep it.
-      const ariaLabel = (childProps["aria-label"] ?? props["aria-label"]) as string | undefined
+    if (linkProps.href) {
       return (
         <UntitledButton
-          href={href}
-          target={target}
-          rel={rel}
-          aria-label={ariaLabel}
+          href={linkProps.href}
+          // Icon-only links name themselves with aria-label, so keep it.
+          aria-label={linkProps["aria-label"] ?? props["aria-label"]}
           color={utColor}
           size={utSize}
           isDisabled={disabled}
@@ -105,8 +102,9 @@ function Button({
             sizeOverrides[size],
             className,
           )}
+          render={(domProps) => React.cloneElement(children, mergeProps(domProps, linkProps))}
         >
-          {childChildren}
+          {label}
         </UntitledButton>
       )
     }
@@ -115,7 +113,7 @@ function Button({
     const classes = buttonVariants({ variant, size, className })
     return React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
       "data-slot": "button",
-      className: cn(classes, childProps.className as string | undefined),
+      className: cn(classes, linkProps.className),
     } as Record<string, unknown>)
   }
 

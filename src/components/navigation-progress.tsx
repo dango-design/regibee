@@ -43,7 +43,8 @@ export function NavigationProgress() {
 
   useEffect(() => {
     function onClick(event: MouseEvent) {
-      if (!pageLinkFor(event)) return;
+      // Already handled, such as by the dialog that asks about unsaved changes.
+      if (event.defaultPrevented || !pageLinkFor(event)) return;
       clearTimers();
       timers.current.push(
         setTimeout(() => setState("loading"), SHOW_AFTER_MS),
