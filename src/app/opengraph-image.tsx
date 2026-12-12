@@ -9,8 +9,9 @@ import { ImageResponse } from "next/og";
 // picture on the home page, a small sticker, and blew it up.
 //
 // It has no dynamic data, so Next renders it to a PNG once, at build time.
-// It copies the home page hero: the panda, the stickers, the headline and the
-// occasion chips.
+// It looks like the home page's hero: the panda, the stickers and the occasion
+// chips. It keeps its own headline, since the hero's changes with the occasion
+// someone picks (src/components/landing-hero.tsx).
 
 export const alt = "Regibee: One Registry, Every Occasion";
 export const size = { width: 1200, height: 630 };

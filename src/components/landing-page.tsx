@@ -1,218 +1,126 @@
 import Link from "next/link";
-import { ArrowRight, Baby, Cake, Gift, Link2, PartyPopper, Shield } from "lucide-react";
+import { ClipboardList, Gift, Heart, Users } from "lucide-react";
+import { DashboardButton } from "@/components/dashboard-button";
+import { LandingHero } from "@/components/landing-hero";
 import { OccasionLinks } from "@/components/occasion-landing";
-import { ProductShotRow } from "@/components/product-shots";
+import { Shot } from "@/components/product-shots";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { OCCASION_PAGES } from "@/lib/occasion-pages";
 
-// Underlined as well as colored, since they sit inside a line of text. Each
-// link stays on one line, so a phone wraps between them instead of inside one.
-const demoLinkClass =
-  "rounded-sm font-medium whitespace-nowrap text-brand-tertiary underline underline-offset-4 outline-focus-ring hover:text-brand-secondary focus-visible:outline-2 focus-visible:outline-offset-2";
-
-function DashboardButton({ className }: { className?: string }) {
-  return (
-    <Button size="lg" className={className} asChild>
-      <Link href="/dashboard">
-        <span className="inline-flex items-center gap-1.5">
-          Go to your dashboard
-          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-        </span>
-      </Link>
-    </Button>
-  );
-}
+const KEEPS_TRACK = [
+  {
+    icon: Users,
+    tint: "bg-mint-100 text-mint-800 dark:bg-mint-500/15 dark:text-mint-300",
+    title: "Who's coming",
+    text: "RSVPs, plus-ones, meals and a waitlist when it's full.",
+  },
+  {
+    icon: Gift,
+    tint: "bg-blush-100 text-blush-700 dark:bg-blush-300/15 dark:text-blush-200",
+    title: "What they're giving",
+    text: "Gifts from any store. Guests reserve one, so nothing comes twice.",
+  },
+  {
+    icon: ClipboardList,
+    tint: "bg-sunshine-100 text-sunshine-900 dark:bg-sunshine-400/15 dark:text-sunshine-200",
+    title: "Who's bringing what",
+    text: "A sign-up sheet for food, chairs and helping hands.",
+  },
+  {
+    icon: Heart,
+    tint: "bg-brand-secondary text-brand-secondary",
+    title: "Who to thank",
+    text: "A list of who gave what, a few days after.",
+  },
+];
 
 // The nav is passed in because the real one is a server component, which
 // Storybook can't render; stories pass the presentational NavBar instead.
-// Signed-in people already have an account, so instead of sign-up and demo
-// buttons they get one button back to their dashboard. The demos stay a line
-// of text links under it, for showing someone how Regibee works.
+// Signed-in people already have an account, so they get a button back to their
+// dashboard instead of the sign-up ones. The demos stay, for showing someone
+// how Regibee works.
 export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="flex min-h-screen flex-col">
       {nav}
       <main id="main-content" className="flex-1">
-        {/* Hero */}
-        <section className="relative overflow-hidden">
-          {/* Stickers from the illustration set (public/hero). Only the
-              occasion-neutral ones (panda, hearts, stars), since this page
-              covers every occasion. They need the room beside the headline,
-              so they show from xl up; smaller screens get one panda above it. */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 mx-auto hidden max-w-[1440px] xl:block">
-            <img src="/hero/star-teal-left.svg" alt="" className="absolute left-[6%] top-[10%] w-[52px] -rotate-6" />
-            <img src="/hero/heart-red.svg" alt="" className="absolute left-[12%] top-[26%] w-[64px] -rotate-12" />
-            <img src="/hero/heart-yellow.svg" alt="" className="absolute left-[5%] top-[46%] w-[44px] rotate-12" />
-            <img src="/hero/star-teal-right.svg" alt="" className="absolute right-[5%] top-[8%] w-[48px] rotate-6" />
-            <img src="/hero/panda.svg" alt="" className="absolute right-[8%] top-[18%] w-[150px] rotate-6" />
-          </div>
-          <div className="container relative mx-auto px-4 pt-20 pb-14 text-center">
-          <img src="/hero/panda.svg" alt="" aria-hidden="true" className="mx-auto mb-8 h-24 w-auto -rotate-3 xl:hidden" />
-          <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">
-            One Registry,{" "}
-            <span className="relative isolate inline-block text-brand-tertiary">
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-[0.06em] -z-10 h-[0.32em] rounded-full bg-sunshine-200 dark:bg-sunshine-400/20"
-              />
-              Every Occasion
-            </span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-tertiary">
-            Add gifts from any store to one list, and share one link.
-          </p>
-          <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
-            {signedIn ? (
-              <DashboardButton />
-            ) : (
-              <>
-                <Button size="lg" asChild>
-                  <Link href="/signup">Create Your Registry</Link>
-                </Button>
-                <Button size="lg" variant="outline" asChild>
-                  <Link href="/demo/dashboard">Demo: Owner Dashboard</Link>
-                </Button>
-                <Button size="lg" variant="outline" asChild>
-                  <Link href="/demo">Demo: Gift Giver View</Link>
-                </Button>
-              </>
-            )}
-          </div>
-          {signedIn && (
-            <p className="mt-4 text-sm text-tertiary">
-              Or see the demos:{" "}
-              <Link href="/demo/dashboard" className={demoLinkClass}>
-                Owner dashboard
-              </Link>
-              {" · "}
-              <Link href="/demo" className={demoLinkClass}>
-                Gift giver view
-              </Link>
-            </p>
-          )}
-          {/* Each occasion gets its own tint from the palette. */}
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-3 text-sm font-medium">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blush-100 dark:bg-blush-300/15 px-3 py-1 text-blush-700 dark:text-blush-200">
-              <Baby className="h-4 w-4" /> Baby
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-sunshine-100 dark:bg-sunshine-400/15 px-3 py-1 text-sunshine-900 dark:text-sunshine-200">
-              <Cake className="h-4 w-4" /> Birthday
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-100 dark:bg-mint-500/15 px-3 py-1 text-mint-800 dark:text-mint-300">
-              <PartyPopper className="h-4 w-4" /> Christmas
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-secondary px-3 py-1 text-brand-secondary">
-              <Gift className="h-4 w-4" /> Any occasion
-            </span>
-          </div>
-          </div>
-          <ProductShotRow className="relative pb-20" />
-        </section>
+        <LandingHero signedIn={signedIn} />
 
-        {/* How it works */}
-        <section className="border-t bg-secondary py-24">
-          <div className="container mx-auto px-4">
-            <h2 className="text-center text-3xl font-bold">How It Works</h2>
-            <div className="mt-16 grid gap-8 md:grid-cols-3">
-              <div className="text-center">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blush-100 dark:bg-blush-300/15">
-                  <Gift className="h-8 w-8 text-brand-tertiary" />
-                </div>
-                <h3 className="mt-6 font-display text-xl font-semibold">1. Create Your Registry</h3>
-                <p className="mt-2 text-tertiary">
-                  Pick an occasion and set up your list in minutes.
-                </p>
-              </div>
-              <div className="text-center">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-sunshine-100 dark:bg-sunshine-400/15">
-                  <Link2 className="h-8 w-8 text-brand-tertiary" />
-                </div>
-                <h3 className="mt-6 font-display text-xl font-semibold">2. Add Items From Anywhere</h3>
-                <p className="mt-2 text-tertiary">
-                  Paste a link from any store, or start from our checklist.
-                </p>
-              </div>
-              <div className="text-center">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-mint-100 dark:bg-mint-500/15">
-                  <Gift className="h-8 w-8 text-brand-tertiary" />
-                </div>
-                <h3 className="mt-6 font-display text-xl font-semibold">3. Share & Receive Gifts</h3>
-                <p className="mt-2 text-tertiary">
-                  Share your link. Guests reserve gifts without signing up.
-                </p>
-              </div>
+        <section className="border-t bg-secondary py-20 sm:py-24">
+          <div className="container mx-auto grid max-w-6xl gap-12 px-4 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+            <div>
+              <h2 className="text-3xl font-bold text-balance sm:text-4xl">You throw the party. Regibee keeps track.</h2>
+              <Button size="lg" variant="outline" className="mt-8" asChild>
+                <Link href="/demo/dashboard">See the host&apos;s side</Link>
+              </Button>
             </div>
-          </div>
-        </section>
-
-        {/* Features */}
-        <section className="py-24">
-          <div className="container mx-auto px-4">
-            <h2 className="text-center text-3xl font-bold">
-              Everything You Need
-            </h2>
-            <div className="mt-16 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  icon: Link2,
-                  title: "Universal Registry",
-                  desc: "Add items from any store to one list.",
-                },
-                {
-                  icon: Shield,
-                  title: "No Duplicate Gifts",
-                  desc: "Guests reserve gifts, so nobody buys the same one twice.",
-                },
-                {
-                  icon: Gift,
-                  title: "Cash Funds",
-                  desc: "Ask for money toward diapers, college, a honeymoon or anything.",
-                },
-                {
-                  icon: Baby,
-                  title: "Baby Checklist",
-                  desc: "Baby registries start with a checklist of 100 essentials.",
-                },
-              ].map((feature) => (
-                <div
-                  key={feature.title}
-                  className="rounded-2xl border bg-primary p-6"
-                >
-                  <feature.icon className="h-6 w-6 text-brand-tertiary" />
-                  <h3 className="mt-4 font-display font-semibold">{feature.title}</h3>
-                  <p className="mt-2 text-sm text-tertiary">
-                    {feature.desc}
-                  </p>
+            <div className="grid gap-x-10 gap-y-10 sm:grid-cols-2">
+              {KEEPS_TRACK.map(({ icon: Icon, tint, title, text }) => (
+                <div key={title}>
+                  <span className={`flex size-12 items-center justify-center rounded-full ${tint}`}>
+                    <Icon aria-hidden="true" className="size-5.5" />
+                  </span>
+                  <h3 className="mt-4 font-display text-xl font-semibold">{title}</h3>
+                  <p className="mt-1.5 text-tertiary">{text}</p>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
+        <section className="overflow-hidden border-t py-20 sm:py-24">
+          <div className="container mx-auto grid max-w-6xl items-center gap-12 px-4 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
+            {/* A phone draws the pair smaller, so both fit. The negative margins take up the room that leaves. */}
+            <div aria-hidden="true" className="relative flex items-start justify-center max-lg:order-last max-sm:-my-12">
+              <div className="landing-float mt-10 w-68 shrink-0 -rotate-2 max-sm:-mx-10 max-sm:scale-70">
+                <Shot id="friend" />
+              </div>
+              <div className="landing-float relative -ml-6 w-68 shrink-0 rotate-2 [animation-duration:8.2s] max-sm:-mr-10 max-sm:-ml-17 max-sm:scale-70">
+                <Shot id="giftIdeas" className="shadow-[0_24px_56px_rgba(35,27,24,0.2)]" />
+              </div>
+              <img src="/hero/star-teal-left.svg" alt="" className="landing-sway absolute bottom-8 left-2 w-11 -rotate-12 sm:-bottom-7 sm:left-[2%] sm:w-14" />
+              <img src="/hero/heart-yellow.svg" alt="" className="landing-sway absolute top-8 right-2 w-9 rotate-12 [animation-delay:-2s] sm:-top-6 sm:right-[4%] sm:w-13" />
+            </div>
+            <div>
+              <h2 className="text-3xl font-bold text-balance sm:text-4xl">And for the people you love, all year</h2>
+              <p className="mt-4 text-lg text-tertiary">
+                Follow friends and family on Regibee. You&apos;ll hear before a birthday, see what they&apos;d like, and keep your own gift ideas secret.
+              </p>
+              <Button size="lg" variant="outline" className="mt-8" asChild>
+                <Link href={signedIn ? "/dashboard/following" : "/signup"}>Find your people</Link>
+              </Button>
+            </div>
+          </div>
+        </section>
+
         {/* The occasion pages. Search engines find them from here and the footer. */}
-        <section className="border-t py-24">
+        <section className="border-t py-20 sm:py-24">
           <div className="container mx-auto px-4">
-            <h2 className="text-center text-3xl font-bold">Made for Every Occasion</h2>
+            <h2 className="text-center text-3xl font-bold sm:text-4xl">Made for every occasion</h2>
             <OccasionLinks pages={OCCASION_PAGES} className="mt-12" />
           </div>
         </section>
 
-        {/* CTA */}
-        <section className="border-t bg-secondary py-24">
-          <div className="container mx-auto px-4 text-center">
+        <section className="relative overflow-hidden bg-mint-100 py-20 dark:bg-mint-500/10">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 mx-auto max-w-[1440px]">
+            <img src="/hero/heart-yellow.svg" alt="" className="landing-sway absolute top-14 left-[8%] w-10 -rotate-12 md:top-16 md:left-[14%] md:w-[54px]" />
+            <img src="/hero/heart-red.svg" alt="" className="landing-sway absolute top-24 right-[8%] w-10 rotate-12 [animation-delay:-2s] md:right-[15%] md:w-[58px]" />
+            <img src="/hero/star-teal-right.svg" alt="" className="landing-sway absolute bottom-10 left-[10%] w-9 rotate-6 [animation-delay:-3s] md:left-[22%] md:w-12" />
+          </div>
+          <div className="relative container mx-auto px-4 text-center">
+            <img src="/hero/panda.svg" alt="" aria-hidden="true" className="mx-auto h-24 w-auto" />
             {signedIn ? (
               <>
-                <h2 className="text-3xl font-bold">Pick Up Where You Left Off</h2>
+                <h2 className="mt-5 text-3xl font-bold sm:text-5xl">Pick up where you left off</h2>
                 <DashboardButton className="mt-8" />
               </>
             ) : (
               <>
-                <h2 className="text-3xl font-bold">
-                  Ready to Build Your Registry?
-                </h2>
+                <h2 className="mt-5 text-3xl font-bold sm:text-5xl">What&apos;s your next big day?</h2>
+                <p className="mt-4 text-lg text-secondary">It&apos;s free, and guests don&apos;t need an account.</p>
                 <Button size="lg" className="mt-8" asChild>
-                  <Link href="/signup">Get Started Free</Link>
+                  <Link href="/signup">Start planning</Link>
                 </Button>
               </>
             )}
