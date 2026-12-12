@@ -844,7 +844,10 @@ function EventBar({
   unlinkAction?: OwnerListTopProps["unlinkAction"];
 }) {
   const hosted = event.canManage ?? true;
-  const href = hosted || !event.slug ? `${basePath}/dashboard/events/${event.id}` : `${basePath}/e/${event.slug}`;
+  // A guest opens the invitation on their own link, so it shows their RSVP.
+  const guestLink = event.guestToken ? `?g=${encodeURIComponent(event.guestToken)}` : "";
+  const href =
+    hosted || !event.slug ? `${basePath}/dashboard/events/${event.id}` : `${basePath}/e/${event.slug}${guestLink}`;
   const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
   const who = hosted || event.guestList ? null : "hosted by someone else";
   const theme = eventTheme(event.event_type);
@@ -876,14 +879,17 @@ function EventBar({
       >
         <Icon aria-hidden="true" className="size-5" />
       </span>
-      <Link href={href} className="card-link relative flex min-w-0 flex-1 flex-col">
+      {/* Not `relative`: the link's click layer (card-link) must stretch over
+          the whole bar, the Open event pill included. Its words are
+          `relative` instead, so they stay above the pattern. */}
+      <Link href={href} className="card-link flex min-w-0 flex-1 flex-col">
         {/* Says how the list and the event are linked: the list shows on
             the event's invitation, or it's the owner's wishlist as a guest. */}
-        <span className="text-xs font-medium text-secondary">
+        <span className="relative text-xs font-medium text-secondary">
           {event.guestList ? "Your wishlist for" : "On the invitation for"}
         </span>
-        <span className="line-clamp-2 text-base font-semibold break-words text-primary">{event.title}</span>
-        <span className="text-xs text-secondary">{[when, who].filter(Boolean).join(" · ")}</span>
+        <span className="relative line-clamp-2 text-base font-semibold break-words text-primary">{event.title}</span>
+        <span className="relative text-xs text-secondary">{[when, who].filter(Boolean).join(" · ")}</span>
       </Link>
       {unlink && (
         <span className="card-action relative shrink-0">
