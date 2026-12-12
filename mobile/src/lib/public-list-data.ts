@@ -186,6 +186,8 @@ export function useContributeToFund(link: EventLink | null) {
 
 export interface CoverInput {
   itemId: string;
+  /** The list the guest is on, which their emails name. The item can be on several. */
+  listId: string;
   quantity: number;
   buyerName: string;
   buyerEmail: string;
@@ -206,6 +208,7 @@ export function useCoverItem(link: EventLink | null) {
         "registry.coverParentPurchasedItem",
         form({
           itemId: input.itemId,
+          listId: input.listId,
           quantity: input.quantity,
           buyerName: input.buyerName,
           buyerEmail: input.buyerEmail,

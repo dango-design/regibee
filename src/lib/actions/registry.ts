@@ -56,9 +56,10 @@ import {
   eventGuestFromToken,
   eventIncludesRegistry,
   eventRevealsFor,
+  otherHidingLists,
   getGiftsRevealedThrough,
-  listEventsForRegistry,
 } from "@/lib/events-server";
+import { revealedThroughForItem } from "@/lib/reveal";
 import { holdEventsFor } from "@/lib/event-holds-server";
 import {
   canBeCovered,
@@ -82,6 +83,8 @@ import {
 } from "@/lib/gifts";
 import {
   giftHoldHoursFor,
+  giftListId,
+  recordGiftList,
   releaseExpiredOnItem,
   sendCoverGiftEmails,
   sendGiftConfirmedEmails,
@@ -435,18 +438,6 @@ export async function updateListDetails(
   revalidatePath(`/dashboard/registry/${registryId}`, "layout");
   revalidatePath("/dashboard");
   return { error: null, ...(slug ? { slug } : {}) };
-}
-
-/**
- * The names of the events a list is on, for the warning before making it
- * private on its Settings page: it comes off them (accessChangeWarning). The
- * browser can't read events itself.
- */
-export async function getListEventTitles(registryId: string): Promise<{ error: string } | { error: null; titles: string[] }> {
-  const { user, error: authError } = await requireManager(registryId);
-  if (authError || !user) return { error: authError || "Not authenticated" };
-  const events = await listEventsForRegistry(registryId, user.id);
-  return { error: null, titles: events.map((event) => event.title) };
 }
 
 /**
@@ -969,8 +960,13 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
     return { error: error?.message ?? "Couldn't reserve this gift. Try again." };
   }
 
-  // Before the emails below, which read hide_giver to decide what owners see.
-  await recordEventGuestOnGift(purchaseId, { itemId }, eventLink);
+  // Before the emails below, which read hide_giver to decide what owners see,
+  // and the list the guest was on for its name, link and address.
+  const givenOn = await giftListId(itemId, listId).catch(() => null);
+  await Promise.all([
+    recordEventGuestOnGift(purchaseId, { itemId }, eventLink),
+    givenOn ? recordGiftList(purchaseId, givenOn) : null,
+  ]);
 
   if (alreadyBought) {
     const { error: confirmError } = await supabaseAdmin.rpc("confirm_registry_gift", {
@@ -988,7 +984,7 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
   // The address isn't in the public page data, so hand it back to the dialog
   // now that this visitor has reserved a gift.
   const [registryInfo, { data: saved }] = await Promise.all([
-    getRegistryInfoForBuyer({ itemId }).catch(() => null),
+    givenOn ? getRegistryInfoForBuyer({ listId: givenOn }).catch(() => null) : null,
     supabaseAdmin.from("purchases").select("status, reserved_until").eq("id", purchaseId).single(),
   ]);
 
@@ -1984,7 +1980,13 @@ export async function updateGift(
   // hides it, this list's page shows them none of its gifts.
   const hidden = reservationsHiddenFrom(registry, user.id);
   if (hidden) {
-    const [revealedThrough, eventReveals] = await Promise.all([getGiftsRevealedThrough(registryId), eventRevealsFor([gift])]);
+    const [listRevealedThrough, eventReveals, { eventsByItem }] = await Promise.all([
+      getGiftsRevealedThrough(registryId),
+      eventRevealsFor([gift]),
+      // Another list the item is on can still hide it (src/lib/reveal.ts).
+      otherHidingLists(new Map([[itemId, lists]]), registryId, user.id),
+    ]);
+    const revealedThrough = revealedThroughForItem(listRevealedThrough, eventsByItem.get(itemId) ?? []);
     const revealed = isGiftRevealed(gift.created_at, revealedThrough, {
       recorded: Boolean(gift.recorded_by) && gift.recorded_by === registry.owner_id,
       eventRevealAt: gift.event_guest_id ? eventReveals.get(gift.event_guest_id) : null,
@@ -2284,8 +2286,12 @@ export async function coverParentPurchasedItem(formData: FormData): Promise<Cove
     return { error: error?.message ?? "Couldn't save this gift. Try again." };
   }
 
-  // Before the emails below, which read hide_giver to decide what owners see.
-  await recordEventGuestOnGift(purchaseId, { itemId }, eventLinkFromForm(formData));
+  // Before the emails below, as in reserveItem.
+  const givenOn = await giftListId(itemId, String(formData.get("listId") ?? "") || null).catch(() => null);
+  await Promise.all([
+    recordEventGuestOnGift(purchaseId, { itemId }, eventLinkFromForm(formData)),
+    givenOn ? recordGiftList(purchaseId, givenOn) : null,
+  ]);
 
   // cover_parent_item saves the gift as 'reserved', which for a gift with no
   // end date already counts as given. Mark it purchased so its status says so.
@@ -2305,7 +2311,7 @@ export async function coverParentPurchasedItem(formData: FormData): Promise<Cove
     }
   });
 
-  const registryInfo = await getRegistryInfoForBuyer({ itemId }).catch(() => null);
+  const registryInfo = givenOn ? await getRegistryInfoForBuyer({ listId: givenOn }).catch(() => null) : null;
   if (registryInfo) revalidatePath(`/r/${registryInfo.slug}`);
 
   return { success: true, purchaseId };

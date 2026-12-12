@@ -54,6 +54,7 @@ import { bandIcon, eventDesign } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost, withAddressFor } from "@/lib/signups";
+import { claimsThatEmail } from "@/lib/signup-removals";
 import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
 import { orderGuests } from "@/lib/guest-order";
 import type {
@@ -325,7 +326,13 @@ async function buildEventPage(
     copySources: canEdit ? copySources : [],
     groups: canEdit ? groups : [],
     listRequests,
-    signupSheet: signupSheet ? { sheet: signupSheet.sheet, rows: signupRowsForHost(signupSheet, allGuests) } : null,
+    signupSheet: signupSheet
+      ? {
+          sheet: signupSheet.sheet,
+          // Each sign-up says whether taking the guest off emails them.
+          rows: signupRowsForHost(signupSheet, allGuests, claimsThatEmail(event, signupSheet, flagged, viewer.email)),
+        }
+      : null,
     signupsByGuest,
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),

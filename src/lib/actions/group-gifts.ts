@@ -167,7 +167,7 @@ export async function startGroupGift(input: {
   // Held until it's bought rather than for the usual few days.
   const heldUntil = new Date(Date.now() + GROUP_GIFT_HOLD_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const [{ error: holdError }, eventId] = await Promise.all([
-    supabaseAdmin.from("purchases").update({ reserved_until: heldUntil }).eq("id", purchaseId),
+    supabaseAdmin.from("purchases").update({ reserved_until: heldUntil, given_on_list: registryId }).eq("id", purchaseId),
     eventFromInvitation(registryId, invitationLink(input.eventSlug, input.guestToken)),
   ]);
 
