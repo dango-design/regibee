@@ -381,7 +381,7 @@ export function ListSettingsSkeleton() {
       <LoadingMessage>Loading the list&apos;s settings</LoadingMessage>
       <div className="mb-6 flex items-center gap-2">
         {/* The back button's place. The skeleton doesn't know which list. */}
-        <Skeleton className="mx-1.5 size-5 rounded" />
+        <Skeleton className="mx-3.5 size-5 rounded" />
         <h1 className="text-2xl font-bold">Settings</h1>
       </div>
 
