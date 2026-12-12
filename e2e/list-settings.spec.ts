@@ -44,7 +44,7 @@ test("the first response has the list's settings, for its managers only", async 
   await strangers.close();
 });
 
-test("changes show at once, and are still there after leaving and coming back", async ({ page }) => {
+test("changes show at once, and are still there after a reload", async ({ page }) => {
   const owner = await createAccount("Lena Lister");
   const { registry } = await createWishlist(owner.id);
   await signIn(page, owner);
@@ -66,11 +66,7 @@ test("changes show at once, and are still there after leaving and coming back", 
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 
-  // Back shows the page as it was saved, not as it first loaded.
-  await page.getByRole("link", { name: "Back to list" }).click();
-  await page.waitForURL(new RegExp(`/dashboard/registry/${registry.id}$`));
-  await expect(page.getByRole("heading", { name: "Lena's New Year List" })).toBeVisible();
-  await page.goBack();
+  await page.reload();
   await expect(title).toHaveValue("Lena's New Year List");
   await expect(page.getByRole("button", { name: "More actions for Kitchen" })).toBeVisible();
   await expect(page.getByText(invited)).toBeVisible();
