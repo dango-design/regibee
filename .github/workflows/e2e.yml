@@ -4,7 +4,13 @@ name: End-to-end tests
 # runner, as `npm run e2e:db` and `npm run test:e2e` do on a Mac (see
 # e2e/README.md). It needs no secrets: local Supabase makes its own keys, and
 # every email lands in its Mailpit inbox, so nothing reaches production or a
-# real inbox. Pull requests that change only docs or stories skip it.
+# real inbox.
+#
+# The workflow starts on every pull request, so the check always reports and
+# can be required. The first job decides whether the tests need to run (see
+# e2e/reuse-result.sh). They're skipped, and the check passes, when the pull
+# request changes none of the files the tests depend on, and when a push
+# changes none of them after a passing run.
 #
 # The tests are split across four machines that run at the same time, each
 # with its own local Supabase and its own site. On one machine they took
@@ -18,6 +24,10 @@ name: End-to-end tests
 # newer version on purpose, in its own pull request.
 on:
   pull_request:
+  push:
+    branches: [main]
+    # The files the tests depend on. Keep in step with `matters` in
+    # e2e/reuse-result.sh, which decides the same thing for pull requests.
     paths:
       - src/**
       - e2e/**
@@ -29,18 +39,6 @@ on:
       # Stories only run in Storybook. The site never imports them.
       - "!src/**/*.stories.tsx"
       - "!src/stories/**"
-  push:
-    branches: [main]
-    paths:
-      - src/**
-      - e2e/**
-      - supabase/**
-      - package.json
-      - package-lock.json
-      - next.config.ts
-      - .github/workflows/e2e.yml
-      - "!src/**/*.stories.tsx"
-      - "!src/stories/**"
   workflow_dispatch:
 
 # The reuse check reads this repository's runs and pull requests.
@@ -50,17 +48,16 @@ permissions:
   pull-requests: read
 
 jobs:
-  # A push to a pull request that changes none of the files below `paths`,
-  # such as accepted screenshots or docs, reuses the previous commit's passing
-  # result instead of running the tests again. See e2e/reuse-result.sh. Pushes
-  # to main and runs started by hand always test.
+  # Passes a pull request that changes none of the files the tests depend on,
+  # and reuses the previous commit's passing result for a push that changes
+  # none of them, such as accepted screenshots or docs. See
+  # e2e/reuse-result.sh. Pushes to main and runs started by hand always test.
   changes:
     name: End-to-end tests (needed?)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
       run: ${{ steps.decide.outputs.run }}
-      reused_run: ${{ steps.decide.outputs.reused_run }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
@@ -75,6 +72,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BRANCH: ${{ github.head_ref }}
           ACTION: ${{ github.event.action }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -189,20 +187,25 @@ jobs:
   result:
     name: End-to-end tests
     needs: [changes, e2e]
-    # Skipped when a newer push cancelled this commit's machines: that
-    # commit's own run gives the result.
-    if: ${{ !cancelled() && needs.e2e.result != 'cancelled' }}
+    # Always runs, so it fails when a machine was cancelled or never finished.
+    # GitHub counts a skipped job as a pass, even for a required check, so
+    # skipping it would let a pull request merge with its tests never run.
+    # When a newer push cancels an older commit's machines, the older commit
+    # shows a failure. The newer commit's own run is the one that counts.
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - name: Pass only when every machine passed, or a passing result was reused
+      - name: Pass only when every machine passed, or the tests weren't needed
         run: |
           if [ "${{ needs.changes.result }}" != success ]; then
             echo "The check that decides whether to run the tests failed. Run this workflow again."
             exit 1
           fi
           case "${{ needs.changes.outputs.run }}" in
+            true) ;;
             false)
-              echo "This push changes none of the files the tests depend on, so it reuses the passing result of run ${{ needs.changes.outputs.reused_run }}."
+              echo "The tests weren't needed for this commit. The run's summary page says why."
               exit 0
               ;;
             stale)
@@ -210,9 +213,14 @@ jobs:
               echo "A newer commit replaced this one before its tests started. That commit's run has the result."
               exit 1
               ;;
+            *)
+              echo "The check that decides whether to run the tests gave no answer. Run this workflow again."
+              exit 1
+              ;;
           esac
           if [ "${{ needs.e2e.result }}" != success ]; then
-            echo "At least one machine's tests failed. Open the failed 'End-to-end tests (n/4)' job to see which."
+            echo "At least one machine's tests failed, or it was cancelled before it finished. Open the 'End-to-end tests (n/4)' jobs to see which."
+            echo "If a newer commit was pushed, that commit's run has the result."
             exit 1
           fi
           echo "Every machine's tests passed."
