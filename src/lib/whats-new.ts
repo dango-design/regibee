@@ -71,6 +71,11 @@ export const UPDATES: Update[] = [
     title: "Links you send show your invitation, list or profile in the preview",
   },
   {
+    date: "2026-12-12",
+    size: "small",
+    title: "Guests can ask for your address when a list has none, and you choose whether to send it",
+  },
+  {
     date: "2026-12-11",
     size: "big",
     icon: "eye",

@@ -18,7 +18,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Profiles and invite links", "Lists on a profile", "Gift profiles".
-- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Offering guests an account", "Gifts you've given".
+- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
 - [products.md](.claude/rules/products.md): "Baby checklist", "Pictures for items without a photo", "Barcode numbers", "Guessing categories", "Filling in details later", "Checking prices".
 - [support-view.md](.claude/rules/support-view.md): "Support view" (the support team's read-only pages at `/support`).

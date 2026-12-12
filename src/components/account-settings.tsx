@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
+import { SavedAddressForm } from "@/components/saved-address-form";
 import { SavedStatus, useSavedFlash } from "@/components/saved-status";
 import { SettingCheckbox } from "@/components/setting-checkbox";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -209,6 +210,8 @@ export function AccountSettings({
   birthdayEmailsAction,
   giftEmails,
   giftEmailsAction,
+  shippingAddress,
+  shippingAddressAction,
   email,
   emailActions,
   deleteAccountActions,
@@ -255,6 +258,9 @@ export function AccountSettings({
   /** How they hear about gifts on their lists. Leave out to hide the section. */
   giftEmails?: GiftEmails;
   giftEmailsAction?: React.ComponentProps<typeof GiftEmailsSetting>["action"];
+  /** The account's saved address, or null. Leave out to hide the section. */
+  shippingAddress?: string | null;
+  shippingAddressAction?: React.ComponentProps<typeof SavedAddressForm>["action"];
   /** The account's email address and any change waiting. Leave out to hide the section. */
   email?: AccountEmail;
   /** Stand-ins for changing the address. Stories pass them. */
@@ -326,9 +332,10 @@ export function AccountSettings({
 
   // The gift profile keeps its own text, and says when it has changes.
   const [giftProfileUnsaved, setGiftProfileUnsaved] = useState(false);
-  // Leaving with an unsaved name, note or gift profile asks first: by a link,
+  const [addressUnsaved, setAddressUnsaved] = useState(false);
+  // Leaving with an unsaved name, note, address or gift profile asks first: by a link,
   // the Back button, a reload or closing the tab.
-  const { warning: leaveWarning } = useUnsavedChangesWarning(!readOnly && (profileDirty || giftProfileUnsaved));
+  const { warning: leaveWarning } = useUnsavedChangesWarning(!readOnly && (profileDirty || giftProfileUnsaved || addressUnsaved));
 
   // One switch, saved on its own. saveProfile leaves out what isn't sent.
   const saveSwitch = (field: "discoverable" | "findableByEmail" | "emailFollowRequests", on: boolean) => {
@@ -342,6 +349,7 @@ export function AccountSettings({
   const sections: PageSection[] = [
     { id: "profile", label: "Your profile" },
     ...(email ? [{ id: "email", label: EMAIL_CHANGE_WORDS.title }] : []),
+    ...(shippingAddress !== undefined ? [{ id: "shipping-address", label: "Shipping address" }] : []),
     ...(giftProfile ? [{ id: "gift-profile", label: "Gift profile" }] : []),
     ...(follows
       ? [
@@ -499,6 +507,21 @@ export function AccountSettings({
               </CardHeader>
               <CardContent>
                 <EmailChangeForm email={email} {...emailActions} />
+              </CardContent>
+            </Card>
+          )}
+
+          {shippingAddress !== undefined && (
+            <Card id="shipping-address" className={SECTION_SCROLL_MARGIN}>
+              <CardHeader>
+                <SectionTitle sectionId="shipping-address">Shipping address</SectionTitle>
+              </CardHeader>
+              <CardContent>
+                <SavedAddressForm
+                  initial={shippingAddress}
+                  action={shippingAddressAction}
+                  onUnsavedChange={setAddressUnsaved}
+                />
               </CardContent>
             </Card>
           )}

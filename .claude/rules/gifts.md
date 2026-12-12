@@ -5,6 +5,13 @@ paths:
   - "src/app/api/cron/gift-*/**"
   - "src/app/*/dashboard/*/saved/given/**"
   - "src/lib/gifts*"
+  - "src/lib/address-requests*"
+  - "src/lib/actions/address-requests.ts"
+  - "src/app/address-request/**"
+  - "src/components/address-*"
+  - "src/components/saved-address-form*"
+  - "mobile/src/app/account/address.tsx"
+  - "e2e/address-requests*"
   - "src/lib/gift-checkin*"
   - "src/lib/gift-digest*"
   - "src/lib/gift-emails*"
@@ -118,6 +125,16 @@ paths:
 - A Secret Santa's gift can be removed but not edited, since the managers don't know who gave it. Gifts to a gift fund can't be edited or removed here.
 - An owner who hides who gave what can fix only a gift that's been revealed to them. Its count and its day can't change then: the count could tell them about gifts still hidden, and a later day could hide it again (`detailsOnly`). The server checks this, not only the page.
 - An open reservation's day can't change, since its reminder is worked out from when it started.
+
+## Asking for an address
+
+- On a list with no shipping address, a guest can ask its owner for it from the gift dialog (`AddressAskProvider`, `src/components/address-ask.tsx`; the app's gift sheet does the same). They give their name and email, signed in or not. `canAskForAddress` from `loadPublicList` says when it's offered: not to the list's managers, and the dialogs leave it out for a Secret Santa, whose name the request would give away.
+- The address goes only to the email the guest typed. It never comes back to the page or the app, so a guest who types someone else's email learns nothing. `address_requests` (`20261212080203_address_requests.sql`) holds who asked, never the address.
+- A request never names the gift, in the email, on Home or on the answer page. The owner may hide what's been reserved, and can't help learning who asked: they need it to decide.
+- Only the list's owner gets the email and can answer, not the co-managers, since it's the owner's address. They answer at `/address-request/<id>`, signed in. The link alone shows nothing. Open requests also show in "Needs you" on Home.
+- The guest gets the same answer whether the owner is emailed or not: when the owner turned them down before, when either blocked the other, or when they already asked in the last 3 days (`emailsOwner` in `src/lib/address-requests.ts`, which the app shares). Don't add a message that tells them which.
+- The owner's email counts against the list's visitor allowance (`address_request`), and with none left the request fails instead of saving without an email. The answer counts against the owner's own daily emails (`address_reply`), since a stranger typed the address and the owner writes what goes to it.
+- `profiles.shipping_address` is the account's saved address, on the Account page and in the app. It fills in the answer. Without one, the address on the owner's newest other list does (`addressFromOwnLists`), but not one from a list kept for someone else. It's separate from a list's own address (`settings.shipping_address`), which guests see once they reserve. Never show it to anyone but its owner and the support team.
 
 ## Offering guests an account
 

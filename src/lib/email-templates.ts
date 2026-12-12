@@ -403,6 +403,48 @@ export function newSuggestionOwnerHtml(opts: {
 }
 
 /**
+ * Sent to a list's owner when a guest asks where to send a gift. It never
+ * names the gift, since an owner can hide gifts from themselves.
+ */
+export function addressRequestOwnerHtml(opts: {
+  name: string;
+  /** Where the address would go. */
+  email: string;
+  registryTitle: string;
+  answerUrl: string;
+}): string {
+  return emailLayout({
+    preheader: "Nothing is shared unless you send it.",
+    eyebrow: opts.registryTitle,
+    heading: `${opts.name} asked where to send you a gift`,
+    body: `
+      <p>If you send your address, it goes only to <strong>${escapeHtml(opts.email)}</strong>. Check that you know them first.</p>
+      ${emailButton(opts.answerUrl, "Send or decline")}`,
+    footer: `You're getting this because someone with the link to ${escapeHtml(opts.registryTitle)} asked for your address. Nothing is shared unless you send it.`,
+  });
+}
+
+/** Sent to the guest who asked, once the list's owner sends their address. */
+export function addressSentGuestHtml(opts: {
+  /** The owner's name as the list shows it. */
+  ownerName: string;
+  registryTitle: string;
+  address: string;
+  /** Null when the list is private now. */
+  listUrl: string | null;
+}): string {
+  return emailLayout({
+    preheader: `For your gift from ${opts.registryTitle}.`,
+    eyebrow: opts.registryTitle,
+    heading: `${opts.ownerName} sent you their address`,
+    body: `
+      ${addressBlock(opts.address)}
+      ${opts.listUrl ? emailButton(opts.listUrl, "Go to the list") : ""}`,
+    footer: `You're getting this because someone entered your email address to ask where to send a gift from ${escapeHtml(opts.registryTitle)} on Regibee. If that wasn't you, you can ignore this email.`,
+  });
+}
+
+/**
  * Sent once, the day after an event, to the owner of a list that hid what was
  * reserved from them: the gifts reserved before the event are revealed.
  */

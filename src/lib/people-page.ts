@@ -3,6 +3,7 @@
 // src/app/(protected)/dashboard/account/page.tsx). The website's pages and
 // the phone app (src/app/api/app/data) both load them here.
 
+import { getSavedAddress } from "@/lib/address-requests-server";
 import { listFollowingFeed, listFollows } from "@/lib/follows";
 import { parseGiftEmails } from "./gift-emails";
 import { accountEmail, type AccountEmail } from "./account-email";
@@ -94,9 +95,10 @@ async function buildAccountPage(
   // has run, which counts as one email per gift.
   // So does the profile's order of lists, until 20261128085244_list_order.sql
   // has run, which counts as no order.
-  const [{ data: giftEmailsRow }, orderRow] = await Promise.all([
+  const [{ data: giftEmailsRow }, orderRow, shippingAddress] = await Promise.all([
     supabase.from("profiles").select("gift_emails").eq("id", user.id).maybeSingle(),
     supabase.from("profiles").select("profile_list_order").eq("id", user.id).maybeSingle(),
+    getSavedAddress(user.id),
   ]);
   const gift = giftRow.error ? null : giftRow.data;
   const profileOrder = orderRow.error ? null : ((orderRow.data?.profile_list_order as string[] | null) ?? null);
@@ -125,6 +127,7 @@ async function buildAccountPage(
     giftProfile: parseGiftProfile(gift?.gift_profile),
     birthdayEmails: gift?.email_birthday_reminders ?? true,
     giftEmails: parseGiftEmails(giftEmailsRow?.gift_emails),
+    shippingAddress,
     email,
   };
 }
