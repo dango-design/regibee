@@ -201,6 +201,7 @@ export async function loadListPage(registryId: string): Promise<ListPageData | n
   const [page, elfsterSyncs] = await Promise.all([
     buildListPage(registry, {
       userId: user.id,
+      guest: { email: user.email_confirmed_at ? (user.email ?? null) : null },
       isAnonymous: Boolean(user.is_anonymous),
       isOwner,
       client: supabase,
@@ -257,6 +258,12 @@ export async function loadListPageForSupport(
 interface ListPageViewer {
   /** The signed-in manager, or the owner when the support team opens it. */
   userId: string;
+  /**
+   * The signed-in manager's confirmed email, or null, to find their own guest
+   * links on the list's events. Left out on the support team's page, which
+   * mustn't open an invitation as the owner.
+   */
+  guest?: { email: string | null };
   isAnonymous: boolean;
   isOwner: boolean;
   /** Reads categories, purchases, suggestions and funds. */
@@ -293,7 +300,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     loadRegistryPurchases(supabase, registryId),
     supabase.from("suggestions").select("*").eq("registry_id", registryId).order("created_at", { ascending: false }),
     supabase.from("cash_funds").select("*").eq("registry_id", registryId).order("created_at"),
-    listEventsForRegistry(registryId, viewer.userId),
+    listEventsForRegistry(registryId, viewer.userId, viewer.guest),
     hideReservations ? getGiftsRevealedThrough(registryId) : null,
     hideReservations ? getEventsForReveal(registryId) : [],
     // The owner's other lists, which they can add an item to or move it to.

@@ -37,6 +37,13 @@ export interface ListPageEvent {
    * from older servers' answers, which only listed linked events.
    */
   guestList?: boolean;
+  /**
+   * The viewer's own guest link token, on an event they're invited to and
+   * don't host: the list opens /e/<slug>?g=<token>, so the invitation shows
+   * their RSVP. Missing for hosts, non-guests, the support page and older
+   * servers, which open the plain link.
+   */
+  guestToken?: string;
 }
 
 export interface ListPageItem {
