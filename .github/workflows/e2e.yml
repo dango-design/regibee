@@ -175,12 +175,14 @@ jobs:
           npm run test:e2e -- "${files[@]}"
 
       # Each failed test keeps a trace: open it with `npx playwright show-trace`.
+      # It also runs when the tests pass, to keep the failed try of a flaky one.
       - name: Keep the traces of failed tests
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: e2e-test-results-${{ matrix.shard }}
           path: test-results/e2e
+          if-no-files-found: ignore
           retention-days: 7
 
   # The check the pull request shows and the review page waits for.

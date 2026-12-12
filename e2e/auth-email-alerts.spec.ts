@@ -3,7 +3,7 @@
 // it. The tests' site sets the limit to 1 (playwright.config.ts), so one
 // sign-up is enough to reach it.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createClient } from "@supabase/supabase-js";
 import { ALERT_EMAIL, CRON_SECRET, db, uniqueEmail } from "./fixtures";
 import { emailsTo } from "./mailbox";

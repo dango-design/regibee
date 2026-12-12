@@ -2,7 +2,7 @@
 // dashboard, and adding, changing and removing items by hand.
 // e2e/add-items.spec.ts covers filling an item in from a product link.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import {
   createAccount,
   createRegistryWithItem,
@@ -144,15 +144,19 @@ test("taking an item off its home list moves it, and its gift, to the other list
   await expect(page.getByText(item.title)).toHaveCount(0);
 
   // The other list is now its home, and the guest's gift came with it. The
-  // card goes at once, while the move is still running.
+  // card goes at once, while the move is still running. The move changes the
+  // item first and removes its old place on the other list after, so wait for
+  // both.
   await expect
-    .poll(async () => (await db.from("registry_items").select("registry_id").eq("id", item.id).single()).data?.registry_id)
-    .toBe(other.id);
-  const { count: placements } = await db
-    .from("registry_item_placements")
-    .select("item_id", { count: "exact", head: true })
-    .eq("item_id", item.id);
-  expect(placements).toBe(0);
+    .poll(async () => {
+      const { data } = await db
+        .from("registry_items")
+        .select("registry_id, registry_item_placements(registry_id)")
+        .eq("id", item.id)
+        .single();
+      return data;
+    })
+    .toEqual({ registry_id: other.id, registry_item_placements: [] });
   const { data: gifts } = await db.from("purchases").select("buyer_email, status").eq("registry_item_id", item.id);
   expect(gifts).toEqual([{ buyer_email: guestEmail, status: "reserved" }]);
   await page.goto(`/dashboard/registry/${other.id}`);

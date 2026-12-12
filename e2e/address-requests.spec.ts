@@ -2,7 +2,7 @@
 // email, sends it from /address-request/<id>, and it goes to the guest's email
 // and nowhere else (see "Asking for an address" in CLAUDE.md).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, createWishlist, db, signIn, SITE_URL, uniqueEmail, waitForReact } from "./fixtures";
 import { emailsTo, linkIn, waitForEmail } from "./mailbox";
 

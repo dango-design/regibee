@@ -9,7 +9,7 @@
 
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 import { createRegistryWithItem, db, signIn, waitForReact } from "./fixtures";
 
 // A 1×1 PNG, the product's picture.

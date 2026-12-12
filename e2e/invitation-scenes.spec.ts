@@ -2,7 +2,7 @@
 // Picking one drops the card, the guest page shows the picture, the opening
 // plays once in a browser, and replying Going plays the host's reply effect.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, saveEventEdits, signIn, uniqueId } from "./fixtures";
 
 test("a host picks a baby shower scene, and a guest sees it and replies", async ({ browser }) => {

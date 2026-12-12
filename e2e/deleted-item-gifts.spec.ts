@@ -7,7 +7,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, reserveGift, signIn, uniqueEmail, waitForReact } from "./fixtures";
 import { linkIn, waitForEmail } from "./mailbox";
 import { localSupabase } from "./local-supabase";

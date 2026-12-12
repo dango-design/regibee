@@ -1,7 +1,7 @@
 // Feedback after a click on a link: the bar across the top of the window
 // (src/components/navigation-progress.tsx) and the pages' loading screens.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createRegistryWithItem, signIn, waitForReact } from "./fixtures";
 
 test("a click on a list shows the progress bar until the list's page arrives", async ({ page }) => {

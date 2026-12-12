@@ -3,7 +3,7 @@
 // through the API (supabase/migrations/20261115084541_private_lists.sql).
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { chooseOption, createAccount, createExchangeEvent, createWishlist, db, signIn, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 

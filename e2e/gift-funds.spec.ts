@@ -1,7 +1,7 @@
 // Gift funds: an owner asks for money toward something, a guest gives some,
 // and both hear about it by email.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createRegistryWithItem, db, signIn, SITE_URL, uniqueEmail, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 

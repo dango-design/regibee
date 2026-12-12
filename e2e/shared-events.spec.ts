@@ -3,7 +3,7 @@
 // guest's yes. An invitation with another reply, or none, doesn't.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueId } from "./fixtures";
 
 /** YYYY-MM-DD in UTC, `days` from today, as the profile counts. */

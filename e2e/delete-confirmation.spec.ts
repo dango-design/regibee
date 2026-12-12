@@ -2,7 +2,7 @@
 // to type a sentence first. A brand-new one asks with the buttons alone
 // (src/lib/delete-confirmation.ts).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createRegistryWithItem, db, signIn, waitForReact } from "./fixtures";
 
 /** Opens the registry's Settings page and clicks its Delete button, which names the kind of list. */

@@ -3,7 +3,7 @@
 // these save what a sync leaves in the database themselves. The extension's
 // own tests cover the sync (extension/test/elfster.spec.ts).
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 
 /** A list kept in sync with one Elfster wishlist, with its item bought there. */

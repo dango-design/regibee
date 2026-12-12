@@ -4,7 +4,7 @@
 // co-host. See src/lib/event-host-roles.ts.
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueId, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 import { localSupabase } from "./local-supabase";

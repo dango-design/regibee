@@ -2,7 +2,7 @@
 // the zip code an item dialog asks for when an item is marked as bought on a
 // list with none (src/components/tax-zip-prompt.tsx).
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 
 async function settingsOf(registryId: string) {

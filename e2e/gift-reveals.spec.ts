@@ -4,7 +4,7 @@
 // and other tests call them too, so each test checks its own list's email and
 // saved reveals, not what a call returned.
 
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./test";
 import { createAccount, createWishlist, CRON_SECRET, db, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 

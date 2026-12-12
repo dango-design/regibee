@@ -1,7 +1,7 @@
 // A list's manager can delete a guest's suggestion from the Suggestions Inbox.
 // It's rare, so it sits in the card's "…" menu and asks first.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createRegistryWithItem, db, signIn, waitForReact } from "./fixtures";
 
 test("a manager deletes a suggestion from its card's menu", async ({ page }) => {
