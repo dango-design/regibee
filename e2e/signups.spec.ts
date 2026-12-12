@@ -334,3 +334,71 @@ test("a meal train from the New button starts with a week of dinners", async ({ 
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Sign-ups" }).click();
   await expect(page.getByRole("region", { name: "Meals" }).getByText("0 of 7 spots taken")).toBeVisible();
 });
+
+test("guests a host takes off the sheet get an email, and the dialog says who", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const annEmail = uniqueEmail("ann");
+  const benEmail = uniqueEmail("ben");
+  const cyEmail = uniqueEmail("cy");
+  const { event, items, guests } = await createSignupEvent({
+    hostId: host.id,
+    rows: [
+      { label: "Side", needed: 3 },
+      { label: "Dessert", needed: 3 },
+      { label: "Drinks", needed: 3 },
+    ],
+    guests: [
+      { name: "Ann", email: annEmail },
+      { name: "Ben", email: benEmail },
+      { name: "Cy", email: cyEmail },
+      { name: "Dee", email: null },
+    ],
+  });
+  const row = (label: string) => items.find((i) => i.label === label)!.id;
+  const [ann, ben, cy, dee] = guests;
+  const { error } = await db.from("signup_claims").insert([
+    { item_id: row("Side"), guest_id: ann.id, note: "Mac and cheese" },
+    { item_id: row("Dessert"), guest_id: ben.id, note: "Pie" },
+    { item_id: row("Dessert"), guest_id: dee.id, note: null },
+    { item_id: row("Drinks"), guest_id: cy.id, note: "Cider" },
+  ]);
+  if (error) throw error;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=signups`);
+  const sheet = page.getByRole("region", { name: "Bring a dish" });
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  const subject = `Change to your sign-up: ${event.title}`;
+
+  // One guest off one row.
+  await expect(async () => {
+    await sheet.getByRole("button", { name: "More actions for Ann" }).click();
+    await page.getByRole("menuitem", { name: "Take Ann off" }).click({ timeout: 1000 });
+    await expect(dialog.getByText("They'll get an email.")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Take them off" }).click();
+  await expect(dialog).toBeHidden();
+  const toAnn = await waitForEmail(annEmail, subject);
+  expect(toAnn.html).toContain("Side (Mac and cheese)");
+  expect(toAnn.html).toContain(ann.token);
+  expect(await claimsOn(row("Side"))).toEqual([]);
+
+  // A row with two guests on it, one with no address.
+  await sheet.getByRole("button", { name: /More actions for Dessert/ }).click();
+  await page.getByRole("menuitem", { name: "Remove row" }).click();
+  await expect(dialog.getByText("Ben, Dee signed up for it. Only Ben will get an email.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove row" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await waitForEmail(benEmail, subject)).html).toContain("Dessert (Pie)");
+
+  // The whole sheet.
+  await sheet.getByRole("button", { name: "More actions for the sign-up sheet" }).click();
+  await page.getByRole("menuitem", { name: "Remove sheet" }).click();
+  await expect(dialog.getByText("1 person has signed up. They'll get an email.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove sheet" }).click();
+  const toCy = await waitForEmail(cyEmail, subject);
+  expect(toCy.html).toContain("Drinks (Cider)");
+  expect(toCy.html).toContain("removed the sign-up sheet");
+  // Ann was already off the sheet, so she hears nothing more.
+  expect((await emailsTo(annEmail)).filter((email) => email.subject === subject)).toHaveLength(1);
+});

@@ -223,12 +223,26 @@ export interface HostSignupRow {
   label: string;
   slotDate: string | null;
   needed: number;
-  claims: { guestId: string; name: string; note: string | null }[];
+  claims: HostSignupClaim[];
 }
 
+export interface HostSignupClaim {
+  guestId: string;
+  name: string;
+  note: string | null;
+  /** Whether taking them off emails them. */
+  emailed?: boolean;
+}
+
+/**
+ * The rows for the host. `emails` says whether removing a claim emails the
+ * guest (claimsThatEmail in src/lib/signup-removals.ts). Without it, as in
+ * the demo, everyone with an address counts.
+ */
 export function signupRowsForHost(
   data: Pick<SignupSheetWithRows, "items" | "claims">,
-  guests: { id: string; name: string }[],
+  guests: { id: string; name: string; email?: string | null }[],
+  emails: (claim: SignupClaim) => boolean = (claim) => Boolean(guests.find((g) => g.id === claim.guest_id)?.email),
 ): HostSignupRow[] {
   const names = new Map(guests.map((g) => [g.id, g.name]));
   return sortSignupItems(data.items).map((item) => ({
@@ -239,8 +253,38 @@ export function signupRowsForHost(
     claims: data.claims
       .filter((c) => c.item_id === item.id)
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .map((c) => ({ guestId: c.guest_id, name: names.get(c.guest_id) ?? "A guest", note: c.note })),
+      .map((c) => ({
+        guestId: c.guest_id,
+        name: names.get(c.guest_id) ?? "A guest",
+        note: c.note,
+        emailed: emails(c),
+      })),
   }));
+}
+
+/**
+ * Who hears about it when the host removes these sign-ups, for the dialog
+ * that asks first. "" when there are none.
+ */
+export function removalNotice(claims: Pick<HostSignupClaim, "guestId" | "name" | "emailed">[]): string {
+  const people = new Map<string, { name: string; emailed: boolean }>();
+  for (const claim of claims) {
+    const emailed = Boolean(claim.emailed) || Boolean(people.get(claim.guestId)?.emailed);
+    people.set(claim.guestId, { name: claim.name, emailed });
+  }
+  if (people.size === 0) return "";
+  const told = [...people.values()].filter((person) => person.emailed);
+  if (told.length === 0) return "They won't get an email.";
+  if (told.length === people.size) return "They'll get an email.";
+  return told.length === 1 ? `Only ${told[0].name} will get an email.` : `Only ${told.length} of them will get an email.`;
+}
+
+/** What the host sees when some of those emails didn't go out, or "". */
+export function missedEmailsNotice(missed: number | undefined): string {
+  if (!missed) return "";
+  return missed === 1
+    ? "The email about it didn't go out. Let them know yourself."
+    : `${missed} emails about it didn't go out. Let them know yourself.`;
 }
 
 /** A guest's claims, as their row on the guest list and their emails show them. */
