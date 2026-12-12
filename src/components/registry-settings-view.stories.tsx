@@ -44,13 +44,14 @@ const data: RegistrySettingsData = {
   ],
   invites: [],
   groups: { groups: [{ id: "g1", name: "The Chens", memberCount: 6 }], sharedWith: ["g1"] },
+  eventTitles: [],
 };
 
 const meta: Meta<typeof RegistrySettingsView> = {
   title: "Pages/List settings",
   component: RegistrySettingsView,
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true } },
-  args: { registryId: LIST_ID, initial: data },
+  args: { registryId: LIST_ID, data },
 };
 export default meta;
 type Story = StoryObj<typeof RegistrySettingsView>;
@@ -68,7 +69,7 @@ export const Phone: Story = {
 // A Christmas list, so the title and the Delete section name its kind.
 export const ChristmasList: Story = {
   args: {
-    initial: {
+    data: {
       ...data,
       registry: { ...data.registry, title: "The Chens' Christmas", registry_type: "personal", event_type: "christmas", event_date: null },
     },
