@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { UserCheck, Users } from "lucide-react";
+import { AUDIENCE_ICONS } from "@/components/audience-button";
+import { audienceIcon } from "@/lib/audience-icons";
 import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
 import { listHeader } from "@/lib/list-headers";
 import { eventIconComponent } from "@/lib/event-icons";
@@ -9,8 +10,8 @@ import { cx } from "@/lib/utils/cx";
 
 /** Who a list that isn't for everyone shows to: "Friends", "Followers" or "Your group". */
 export function ListedForBadge({ listedFor, className }: { listedFor: ListedFor; className?: string }) {
-  // The icons the audience buttons use (src/components/audience-button.tsx).
-  const Icon = listedFor === "followers" ? UserCheck : Users;
+  // Two people also marks a group, which isn't one of the audience choices.
+  const Icon = AUDIENCE_ICONS[listedFor === "group" ? "users" : audienceIcon(listedFor)];
   return (
     <span
       className={cx(

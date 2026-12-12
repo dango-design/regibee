@@ -81,26 +81,28 @@ export function OccasionLanding({ page, nav }: { page: OccasionPage; nav: React.
       {nav}
       <main id="main-content" className="flex-1">
         {/* The words and a picture of the thing, side by side from lg up. */}
-        <section className="container mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:py-20 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="text-center lg:text-left">
-            <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${TINTS[page.tint]}`}>
-              {page.label}
-            </span>
-            <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:mx-0">
-              {page.headline}
-            </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-lg text-tertiary lg:mx-0">{page.intro}</p>
-            <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center lg:justify-start">
-              <Button size="lg" asChild>
-                <Link href="/signup">{page.cta}</Link>
-              </Button>
-              <Button size="lg" variant="outline" asChild>
-                <Link href={page.demo.href}>{page.demo.label}</Link>
-              </Button>
+        <section className="container mx-auto px-4 py-16 sm:py-20">
+          <div className="mx-auto grid max-w-5xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="text-center lg:text-left">
+              <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${TINTS[page.tint]}`}>
+                {page.label}
+              </span>
+              <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:mx-0">
+                {page.headline}
+              </h1>
+              <p className="mx-auto mt-6 max-w-2xl text-lg text-tertiary lg:mx-0">{page.intro}</p>
+              <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center lg:justify-start">
+                <Button size="lg" asChild>
+                  <Link href="/signup">{page.cta}</Link>
+                </Button>
+                <Button size="lg" variant="outline" asChild>
+                  <Link href={page.demo.href}>{page.demo.label}</Link>
+                </Button>
+              </div>
+              <p className="mt-4 text-sm text-tertiary">Free. Guests don&apos;t need an account.</p>
             </div>
-            <p className="mt-4 text-sm text-tertiary">Free. Guests don&apos;t need an account.</p>
+            <ProductShot id={page.shot} />
           </div>
-          <ProductShot id={page.shot} />
         </section>
 
         <section className="border-t bg-secondary py-20">
