@@ -38,8 +38,6 @@ export interface GuestItemActions {
   openGift: (item: PublicListItem, step: GiftStep) => void;
   /** Opens the cover sheet, for an item the owners bought. */
   cover: (item: PublicListItem) => void;
-  /** Opens the sheet that starts a group gift. */
-  startGroupGift: (item: PublicListItem) => void;
   /** Opens one of the guest's own group gifts. */
   openGroupGift: (token: string) => void;
   /** Sends the item's own link (@shared/item-share). Unset on a private list. */
@@ -54,7 +52,6 @@ export const GuestItemCard = memo(function GuestItemCard({
   coveredQty,
   claimedBy,
   groupGift,
-  groupGiftsOn,
   selfPurchasedLabel,
   shop,
   actions,
@@ -70,7 +67,6 @@ export const GuestItemCard = memo(function GuestItemCard({
   coveredQty: number;
   claimedBy?: string[];
   groupGift?: { token: string; organizer: boolean };
-  groupGiftsOn: boolean;
   selfPurchasedLabel: string;
   shop: ItemShop;
   actions: GuestItemActions;
@@ -78,7 +74,7 @@ export const GuestItemCard = memo(function GuestItemCard({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
-  const s = guestItemStatus(item, { gift, cookieValue, reservedQty, coveredQty, groupGift, groupGiftsOn, selfPurchasedLabel });
+  const s = guestItemStatus(item, { gift, cookieValue, reservedQty, coveredQty, groupGift, selfPurchasedLabel });
 
   let buttons: React.ReactNode = null;
   // What a tap anywhere on the card does: the same as its main button.
@@ -97,14 +93,8 @@ export const GuestItemCard = memo(function GuestItemCard({
       );
     } else if (!gift) {
       if (s.remaining > 0) onPress = () => actions.openGift(item, "shop");
-      buttons = (
-        <>
-          {s.canStartGroupGift ? (
-            <Button title="Group gift" icon="people" variant="secondary" size="small" onPress={() => actions.startGroupGift(item)} />
-          ) : null}
-          {s.remaining > 0 ? <Button title="Gift this" icon="gift" size="small" onPress={() => actions.openGift(item, "shop")} /> : null}
-        </>
-      );
+      // The gift sheet leads to a group gift too, as on the website.
+      buttons = s.remaining > 0 ? <Button title="Gift this" icon="gift" size="small" onPress={() => actions.openGift(item, "shop")} /> : null;
     } else if (gift.status === "reserved") {
       onPress = () => actions.openGift(item, "buy");
       buttons = (

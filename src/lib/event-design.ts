@@ -15,43 +15,16 @@
 
 import { backdropColors, normalizeThemeColor, type BackdropColors } from "./event-colors.ts";
 import { HEADER_PATTERNS, patternsFor, type HeaderOccasion, type HeaderPattern } from "./list-headers.ts";
+import { DEFAULT_TITLE_FONT, TITLE_FONTS, titleFont, type TitleFont } from "./title-font-choices.ts";
 import { occasionFor, type OccasionId, type OccasionTint } from "./occasions.ts";
 
-export interface TitleFont {
-  id: string;
-  label: string;
-}
+export { DEFAULT_TITLE_FONT, readTitleFont, TITLE_FONTS, titleFont, type TitleFont } from "./title-font-choices.ts";
 
-/** The fonts to pick from for the invitation's name, in the order the picker shows them. */
-export const TITLE_FONTS: TitleFont[] = [
-  { id: "modern", label: "Modern" },
-  { id: "classic", label: "Classic" },
-  { id: "script", label: "Script" },
-  { id: "playful", label: "Playful" },
-  { id: "typewriter", label: "Typewriter" },
-  { id: "elegant", label: "Elegant" },
-  { id: "poster", label: "Poster" },
-  { id: "handwritten", label: "Handwritten" },
-];
-
-export const DEFAULT_TITLE_FONT = "modern";
 export const DEFAULT_EVENT_PATTERN = "dots";
-
-/** The font to draw, from what's saved. */
-export function titleFont(id: string | null | undefined): TitleFont {
-  return TITLE_FONTS.find((f) => f.id === id) ?? TITLE_FONTS[0];
-}
 
 /** The pattern to draw, from what's saved. */
 export function eventPattern(id: string | null | undefined): HeaderPattern {
   return HEADER_PATTERNS.find((p) => p.id === id) ?? HEADER_PATTERNS.find((p) => p.id === DEFAULT_EVENT_PATTERN)!;
-}
-
-/** What to save from a value a form sent: a known id, or null for the default. */
-export function readTitleFont(value: unknown): string | null {
-  return typeof value === "string" && value !== DEFAULT_TITLE_FONT && TITLE_FONTS.some((f) => f.id === value)
-    ? value
-    : null;
 }
 
 export function readEventPattern(value: unknown): string | null {

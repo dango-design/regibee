@@ -59,7 +59,7 @@ test("a co-host who can only view sees the guest list but is refused every edit"
   // The edit form isn't theirs to open. The page has a loading screen, so
   // the not-found page streams in after a 200.
   await page.goto(`/dashboard/events/${event.id}/edit`);
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByText("There's nothing here")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Edit event" })).toHaveCount(0);
 
   // The phone app runs the same server actions. Each one says no.

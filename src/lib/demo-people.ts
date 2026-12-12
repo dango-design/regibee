@@ -5,6 +5,7 @@
 import type { SearchResponse, SearchResult } from "@/lib/actions/follows";
 import type { FollowPerson, PersonSummary } from "@/lib/follows";
 import { looksLikeEmail } from "@/lib/email-address";
+import type { HeaderChoice } from "@/lib/list-headers";
 import { profilePath } from "@/lib/profile-link";
 import { addDays, type GiftProfile, type UpcomingBirthday } from "@/lib/gift-profile";
 
@@ -154,13 +155,44 @@ export const DEMO_GIFT_PROFILE: GiftProfile = {
   skip: ["Candles"],
 };
 
+/** How far off Glinda's birthday is in the demo, whatever today is. */
+const GLINDA_BIRTHDAY_DAYS = 4;
+
+/**
+ * What someone's profile in the demo says about them: their public note and
+ * the gift profile Remi & Max can see. Glinda approved their follow and
+ * follows them back, so they see all of hers.
+ */
+export function demoProfileAbout(publicId: string, today: string): {
+  publicNote: string | null;
+  giftProfile: GiftProfile;
+  header?: HeaderChoice;
+} {
+  if (publicId === DEMO_ME.public_id) return { publicNote: null, giftProfile: DEMO_GIFT_PROFILE };
+  if (publicId === DEMO_GLINDA.public_id) {
+    const [, month, day] = addDays(today, GLINDA_BIRTHDAY_DAYS).split("-").map(Number);
+    return {
+      publicNote: "Pink goes with everything.",
+      header: { color: "blush", pattern: "stars" },
+      giftProfile: {
+        birthday: { month, day },
+        sizes: { tops: "S", shoes: "7" },
+        colors: "Pink, silver, more pink",
+        likes: ["Bubbles", "Tiaras", "Tea", "Travel"],
+        skip: ["Anything green"],
+      },
+    };
+  }
+  return { publicNote: null, giftProfile: {} };
+}
+
 /**
  * Birthdays coming up for the people the demo account follows, counted from
  * the demo's today. Glinda approved, so hers shows. Elphaba hasn't, so hers
  * doesn't.
  */
 export function demoUpcomingBirthdays(today: string): UpcomingBirthday[] {
-  const date = addDays(today, 4);
+  const date = addDays(today, GLINDA_BIRTHDAY_DAYS);
   return [
     {
       key: "glinda",

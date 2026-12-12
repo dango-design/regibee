@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Baby, Cake, Gift, Link2, PartyPopper, Shield } from "lucide-react";
 import { OccasionLinks } from "@/components/occasion-landing";
+import { ProductShotRow } from "@/components/product-shots";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { OCCASION_PAGES } from "@/lib/occasion-pages";
@@ -40,13 +41,13 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
               covers every occasion. They need the room beside the headline,
               so they show from xl up; smaller screens get one panda above it. */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 mx-auto hidden max-w-[1440px] xl:block">
-            <img src="/hero/star-teal-left.svg" alt="" className="absolute left-[6%] top-[16%] w-[52px] -rotate-6" />
-            <img src="/hero/heart-red.svg" alt="" className="absolute left-[12%] top-[46%] w-[64px] -rotate-12" />
-            <img src="/hero/heart-yellow.svg" alt="" className="absolute bottom-[14%] left-[5%] w-[44px] rotate-12" />
-            <img src="/hero/star-teal-right.svg" alt="" className="absolute right-[5%] top-[14%] w-[48px] rotate-6" />
-            <img src="/hero/panda.svg" alt="" className="absolute right-[8%] top-[40%] w-[150px] rotate-6" />
+            <img src="/hero/star-teal-left.svg" alt="" className="absolute left-[6%] top-[10%] w-[52px] -rotate-6" />
+            <img src="/hero/heart-red.svg" alt="" className="absolute left-[12%] top-[26%] w-[64px] -rotate-12" />
+            <img src="/hero/heart-yellow.svg" alt="" className="absolute left-[5%] top-[46%] w-[44px] rotate-12" />
+            <img src="/hero/star-teal-right.svg" alt="" className="absolute right-[5%] top-[8%] w-[48px] rotate-6" />
+            <img src="/hero/panda.svg" alt="" className="absolute right-[8%] top-[18%] w-[150px] rotate-6" />
           </div>
-          <div className="container relative mx-auto px-4 py-24 text-center">
+          <div className="container relative mx-auto px-4 pt-20 pb-14 text-center">
           <img src="/hero/panda.svg" alt="" aria-hidden="true" className="mx-auto mb-8 h-24 w-auto -rotate-3 xl:hidden" />
           <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">
             One Registry,{" "}
@@ -106,6 +107,7 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
             </span>
           </div>
           </div>
+          <ProductShotRow className="relative pb-20" />
         </section>
 
         {/* How it works */}

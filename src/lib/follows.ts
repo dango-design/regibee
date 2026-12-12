@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { profileAudience, seesOnProfile } from "@/lib/list-access";
-import { LISTED_REGISTRY_COLUMNS, PROFILE_AUDIENCE_COLUMNS, type ListedRegistry, type ProfileAudienceRow } from "@/lib/registry-listing";
+import { LISTED_REGISTRY_COLUMNS, PROFILE_AUDIENCE_COLUMNS, listedFor, type ListedRegistry, type ProfileAudienceRow } from "@/lib/registry-listing";
 
 // Server-side reads of `follows`, which the API roles can't reach (see
 // 012_follows.sql). These take raw user ids, so only call them from server
@@ -164,8 +164,9 @@ export async function listFollowingFeed(userId: string) {
     .filter((registry) =>
       seesOnProfile(profileAudience(registry), followerIds.has(registry.owner_id) ? "friend" : "follower"),
     )
-    .map(({ owner_id, is_private: _private, listed_on_profile: _listed, profile_audience: _audience, ...registry }) => ({
+    .map(({ owner_id, is_private, listed_on_profile, profile_audience, ...registry }) => ({
       ...registry,
+      listed_for: listedFor(profileAudience({ ...registry, is_private, listed_on_profile, profile_audience })),
       owner: approvedOwners.get(owner_id)!,
     }));
 

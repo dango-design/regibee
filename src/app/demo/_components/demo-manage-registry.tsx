@@ -1180,6 +1180,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
             title={registry.title}
             header={header}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
+            basePath="/demo"
             saveAction={saveHeader}
           />
         }
