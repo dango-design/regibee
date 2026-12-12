@@ -280,7 +280,7 @@ function ShotBand({ header: choice, icon: Icon, label, title, overlap = false }:
 function ShotProgress({ percent, children }: { percent: number; children: ReactNode }) {
   return (
     <div className="relative mx-4 -mt-6 rounded-xl border border-secondary bg-primary px-4 py-3">
-      <p className="flex justify-between gap-2 text-xs font-semibold text-tertiary">{children}</p>
+      <p className="text-xs font-semibold text-tertiary">{children}</p>
       <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-quaternary">
         <span className="block h-full rounded-full bg-mint-500" style={{ width: `${percent}%` }} />
       </span>
@@ -476,8 +476,10 @@ function GroupGiftShot({ className }: { className?: string }) {
     <div className={cx(FRAME, className)}>
       <ShotBand header={{ color: "lagoon", pattern: "stars", font: "playful" }} icon={HandCoins} label="Group gift" title="Stroller" overlap />
       <ShotProgress percent={71}>
-        <span>$320 chipped in</span>
-        <span>$450</span>
+        <span className="flex justify-between gap-2">
+          <span>$320 chipped in</span>
+          <span>$450</span>
+        </span>
       </ShotProgress>
       <div className="p-4">
         <ItemImage size="fill" title="Stroller" imageUrl={null} className="h-28" />

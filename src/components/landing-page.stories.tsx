@@ -10,6 +10,9 @@ const meta: Meta<typeof LandingPage> = {
   component: LandingPage,
   parameters: {
     layout: "fullscreen",
+    // The pictures and stickers drift all the time, so without this Chromatic
+    // gets a different picture each try and stops comparing the page.
+    chromatic: { prefersReducedMotion: "reduce" },
     nextjs: {
       appDirectory: true,
     },

@@ -226,9 +226,9 @@ export function LandingHero({ signedIn }: { signedIn: boolean }) {
           occasion-neutral ones (panda, hearts, stars), since this page covers
           every occasion. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 mx-auto max-w-[1440px]">
-        <img src="/hero/star-teal-left.svg" alt="" className="landing-sway absolute top-5 left-4 w-9 -rotate-6 sm:top-12 sm:left-[7%] sm:w-12 lg:top-16 lg:w-[52px]" />
+        <img src="/hero/star-teal-left.svg" alt="" className="landing-sway absolute top-5 left-4 w-9 max-[359px]:top-3 max-[359px]:w-7 -rotate-6 sm:top-12 sm:left-[7%] sm:w-12 lg:top-16 lg:w-[52px]" />
         <img src="/hero/heart-red.svg" alt="" className="landing-sway absolute top-28 left-3 w-7 max-[359px]:hidden -rotate-12 [animation-delay:-2s] sm:top-44 sm:left-[11%] sm:w-12 lg:top-52 lg:left-[13%] lg:w-[60px]" />
-        <img src="/hero/star-teal-right.svg" alt="" className="landing-sway absolute top-7 right-5 w-8 rotate-6 [animation-delay:-3s] sm:top-10 sm:right-[8%] sm:w-11 lg:top-14 lg:w-[48px]" />
+        <img src="/hero/star-teal-right.svg" alt="" className="landing-sway absolute top-7 right-5 w-8 max-[359px]:top-3 max-[359px]:w-7 rotate-6 [animation-delay:-3s] sm:top-10 sm:right-[8%] sm:w-11 lg:top-14 lg:w-[48px]" />
         <img src="/hero/heart-yellow.svg" alt="" className="landing-sway absolute top-31 right-3 w-7 max-[359px]:hidden rotate-12 [animation-delay:-1s] sm:top-44 sm:right-[11%] sm:w-11 lg:top-48 lg:right-[13%] lg:w-[50px]" />
       </div>
 

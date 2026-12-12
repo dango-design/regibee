@@ -48,7 +48,7 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
         <LandingHero signedIn={signedIn} />
 
         <section className="border-t bg-secondary py-20 sm:py-24">
-          <div className="container mx-auto grid max-w-6xl gap-12 px-4 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+          <div className="container mx-auto grid max-w-6xl grid-cols-1 gap-12 px-4 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
             <div>
               <h2 className="text-3xl font-bold text-balance sm:text-4xl">You throw the party. Regibee keeps track.</h2>
               <Button size="lg" variant="outline" className="mt-8" asChild>
@@ -70,9 +70,9 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
         </section>
 
         <section className="overflow-hidden border-t py-20 sm:py-24">
-          <div className="container mx-auto grid max-w-6xl items-center gap-12 px-4 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
+          <div className="container mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
             {/* A phone draws the pair smaller, so both fit. The negative margins take up the room that leaves. */}
-            <div aria-hidden="true" className="relative flex items-start justify-center max-lg:order-last max-sm:-my-12">
+            <div aria-hidden="true" className="relative flex items-start justify-center max-lg:order-last max-sm:-my-12 max-[379px]:scale-90 max-[339px]:scale-80">
               <div className="landing-float mt-10 w-68 shrink-0 -rotate-2 max-sm:-mx-10 max-sm:scale-70">
                 <Shot id="friend" />
               </div>
