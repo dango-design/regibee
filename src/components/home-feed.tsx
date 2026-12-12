@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarCheck, Cake, ChevronRight, EyeOff, Gift, Lightbulb, Tag, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Cake, ChevronRight, EyeOff, Gift, Lightbulb, MapPin, Tag, Users, type LucideIcon } from "lucide-react";
+import { addressRequestPath } from "@/lib/address-requests";
 import { checkInHomeText } from "@/lib/gift-checkin";
 import { HomeSection } from "@/components/home-section";
 import { ProfileAvatar } from "@/components/profile-avatar";
@@ -10,11 +11,13 @@ import type {
   DashboardGiftCheckIn,
   DashboardEvent,
   DashboardFollowingUpdate,
+  DashboardAddressRequest,
   DashboardHostInvite,
   DashboardUpdate,
 } from "@/lib/dashboard-page-types";
 import type { UpcomingBirthday } from "@/lib/gift-profile";
 import {
+  addressRequestText,
   daysUntil,
   followingUpdateText,
   homeUpdateText,
@@ -163,6 +166,25 @@ export function HostInviteRows({ invites, basePath = "" }: { invites: DashboardH
           sub={invite.dateText ?? undefined}
         >
           <Sentence parts={hostInviteText(invite)} />
+        </LinkRow>
+      ))}
+    </RowCard>
+  );
+}
+
+/** Guests who asked where to send a gift. Each opens the page where the user answers. */
+export function AddressRequestRows({ requests, basePath = "" }: { requests: DashboardAddressRequest[]; basePath?: string }) {
+  if (requests.length === 0) return null;
+  return (
+    <RowCard>
+      {requests.map((request) => (
+        <LinkRow
+          key={request.id}
+          href={`${basePath}${addressRequestPath(request.id)}`}
+          leading={<RowIcon icon={MapPin} tone="brand" />}
+          sub={request.listTitle}
+        >
+          <Sentence parts={addressRequestText(request)} />
         </LinkRow>
       ))}
     </RowCard>

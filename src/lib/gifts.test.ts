@@ -34,6 +34,7 @@ import {
   reservationsHiddenFrom,
   settingsWithEventHold,
   settingsAfterEventHold,
+  showsEverythingAfterHold,
   settingsWithOverride,
   settingsWaitingToRelease,
   takenByOthers,
@@ -135,6 +136,19 @@ test("the owner can choose to see gifts during an event, until a new event holds
   assert.equal((again.event_hold as { before: string }).before, "full");
   // Their choice during the event stands when it ends.
   assert.equal(settingsAfterEventHold(shown, NOW).gift_visibility, "gifted");
+});
+
+test("only a hidden list that goes back to everything opens up when its hold ends", () => {
+  const held = (before: string) => settingsWithEventHold(wishlist({ gift_visibility: before }), ["e1"], NOW)!;
+  assert.equal(showsEverythingAfterHold(held("full")), true);
+  assert.equal(showsEverythingAfterHold(held("gifted")), false);
+  assert.equal(showsEverythingAfterHold(held("hidden")), false);
+  // A choice made during the event stands, and the owner who picked
+  // everything has already seen the gifts.
+  assert.equal(showsEverythingAfterHold(settingsWithOverride(held("full"), "full", NOW)), false);
+  assert.equal(showsEverythingAfterHold(settingsWithOverride(held("full"), "gifted", NOW)), false);
+  // No hold, so nothing ends.
+  assert.equal(showsEverythingAfterHold({ gift_visibility: "hidden" }), false);
 });
 
 test("a list off every event waits, and an event coming back stops the wait", () => {

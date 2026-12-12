@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { OCCASION_PAGES } from "@/lib/occasion-pages";
+import { cx } from "@/lib/utils/cx";
 
 const linkClass = "font-medium text-brand-tertiary hover:underline";
 
@@ -34,11 +35,12 @@ export function SiteFooter() {
 /**
  * The footer on pages guests open from a shared link: registries, events and
  * profiles. Guests give their name and email there, so it links the privacy
- * policy too.
+ * policy too. `solid` gives it a background of its own, to read over a
+ * picture behind the page.
  */
-export function PoweredByFooter() {
+export function PoweredByFooter({ solid = false }: { solid?: boolean }) {
   return (
-    <footer className="mt-8 border-t py-6">
+    <footer className={cx("mt-8 border-t py-6", solid && "border-secondary bg-primary/90")}>
       <div className="container mx-auto px-4 text-center text-sm text-tertiary">
         Powered by{" "}
         <Link href="/" className={linkClass}>

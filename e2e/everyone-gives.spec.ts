@@ -22,7 +22,7 @@ import {
   waitForReact,
 } from "./fixtures";
 import { localSupabase } from "./local-supabase";
-import { linkIn, waitForEmail } from "./mailbox";
+import { emailsTo, linkIn, waitForEmail } from "./mailbox";
 
 /** An everyone-gives-everyone event hosted by the given account, with these guests on its list. */
 async function createEveryoneEvent(hostId: string, guests: { name: string; email: string }[]) {
@@ -179,26 +179,35 @@ test("guests see each other's lists and who reserved what, and the owner sees it
   await expect(mayaPage.getByText(`Gifts for ${event.title} show on`).first()).toBeVisible();
   await expect(mayaPage.getByText("Ben Brother")).toHaveCount(0);
 
-  // The event is over: move it back two days, and the reservation to before it.
+  // The event is over: move it back two days, the reservation to before it,
+  // and the hold to before that. The event goes last. Other tests call the
+  // daily job too, against the same database, and it reveals the gifts as
+  // soon as it finds the event over.
   const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
-  await db.from("events").update({ event_date: twoDaysAgo }).eq("id", event.id);
   await db.from("purchases").update({ created_at: fourDaysAgo }).eq("registry_item_id", scarf.id);
+  const { data: held } = await db.from("registries").select("settings").eq("id", mayaList.id).single();
+  const settings = held!.settings as { event_hold: Record<string, unknown> };
+  expect(settings.event_hold).toMatchObject({ before: "full" });
+  const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+  await db
+    .from("registries")
+    .update({ settings: { ...settings, event_hold: { ...settings.event_hold, since: tenDaysAgo } } })
+    .eq("id", mayaList.id);
+  await db.from("events").update({ event_date: twoDaysAgo }).eq("id", event.id);
 
-  // The daily job reveals it and emails Maya once. Other tests call the job
-  // too, against the same database, and one of their calls can reveal it
+  // The job reveals it and emails Maya once. Another test's call can reveal it
   // first. So check the email and the saved reveal, not what this call sent.
-  const first = (await runReservationJob(mayaPage)) as unknown as { reveals: { revealed: number; emailed: number } };
-  expect(first.reveals).toBeDefined();
+  await runReservationJob(mayaPage);
   await waitForEmail(maya.email, `🎁 Your gifts from ${event.title} are revealed`);
-  const second = (await runReservationJob(mayaPage)) as unknown as { reveals: { revealed: number; emailed: number } };
+  await runReservationJob(mayaPage);
+  expect((await emailsTo(maya.email)).filter((e) => e.subject.includes("are revealed"))).toHaveLength(1);
   const { count } = await db
     .from("gift_reveals")
     .select("id", { count: "exact", head: true })
     .eq("event_id", event.id)
     .eq("registry_id", mayaList.id);
   expect(count).toBe(1);
-  expect(second.reveals).toBeDefined();
 
   // Now Maya sees who gave what, on her page and with the anon key.
   const readable = await purchasesOwnerCanRead(maya, mayaList.id);

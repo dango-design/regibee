@@ -5,8 +5,11 @@ import {
   settingsAfterEventHold,
   settingsWaitingToRelease,
   settingsWithEventHold,
+  showsEverythingAfterHold,
+  type EventHold,
   type HoldEvent,
 } from "@/lib/gifts";
+import { revealGiftsAfterEvents, type OpeningList } from "@/lib/gift-reveals-server";
 import { revealMomentFor } from "@/lib/reveal";
 
 // Events holding lists at hidden (settingsWithEventHold in src/lib/gifts.ts).
@@ -20,7 +23,8 @@ import { revealMomentFor } from "@/lib/reveal";
 // holds it.
 //
 // The hold ends the day after the last such event (12:00 UTC, the same moment
-// gifts are revealed). If a list stops being on any such event some other
+// gifts are revealed), right after the job logs the reveal and emails the
+// owner (src/lib/gift-reveals-server.ts). If a list stops being on any such event some other
 // way, such as being taken off or the event being deleted, it waits a day
 // first, in case that was a mistake.
 
@@ -190,12 +194,58 @@ async function listIdsOnEvents(eventIds: string[]): Promise<string[]> {
   ];
 }
 
+/** A held list with no event holding it any more. */
+interface EndedHold {
+  id: string;
+  settings: unknown;
+  hold: EventHold;
+  /** The last event the hold covers that's over. Null when the list came off its events some other way. */
+  endedEventId: string | null;
+}
+
+/** The held lists that no event holds now. */
+async function endedHolds(now: Date): Promise<EndedHold[]> {
+  const { data: lists, error } = await supabaseAdmin
+    .from("registries")
+    .select("id, settings")
+    .not("settings->event_hold", "is", null);
+  if (error) throw new Error(`Couldn't read held lists: ${error.message}`);
+  const heldLists = (lists ?? []).filter((l) => readReservationPrivacy(l.settings).event_hold);
+  const eventsOf = await ownerEventsForLists(heldLists.map((l) => l.id as string), now);
+  const ended: EndedHold[] = [];
+  for (const list of heldLists) {
+    const events = eventsOf.get(list.id as string) ?? [];
+    if (events.some((e) => e.holds && e.upcoming)) continue;
+    const hold = readReservationPrivacy(list.settings).event_hold!;
+    // The last event the hold covers is over: the hold ends at its day after.
+    // An event from before the hold doesn't count, so a list taken off its
+    // events by mistake still waits its day.
+    const covered = new Set(hold.events ?? []);
+    // The id breaks a tie between two events on one day, so runs at the same
+    // time pick the same one.
+    const [last] = events
+      .filter((e) => e.holds && covered.has(e.id))
+      .sort((a, b) => b.event_date!.localeCompare(a.event_date!) || a.id.localeCompare(b.id));
+    ended.push({ id: list.id as string, settings: list.settings, hold, endedEventId: last?.id ?? null });
+  }
+  return ended;
+}
+
 /**
- * The hourly job: holds lists on events coming up that hide gifts, and ends
- * holds whose events are over, or that have been off every such event for a
- * day. Returns how many lists it held and released.
+ * The hourly job. It holds lists on events coming up that hide gifts. It
+ * reveals the gifts of events that are over and emails the lists' owners
+ * (revealGiftsAfterEvents). Then it ends holds whose events are over, or that
+ * have been off every such event for a day.
+ *
+ * The reveal comes before the holds end, because a list that goes back to
+ * showing everything would no longer count as hidden, and its owner would get
+ * no email. When a reveal fails, the hold stays and the next run tries again.
+ * Runs at the same time are safe: each tries every reveal before it ends a
+ * hold, and only the run that logs a reveal sends its email.
  */
-export async function processEventHolds(now: Date = new Date()): Promise<{ held: number; released: number }> {
+export async function processEventHolds(
+  now: Date = new Date(),
+): Promise<{ held: number; released: number; reveals: { revealed: number; emailed: number } }> {
   // Events whose day after hasn't come, everywhere on earth: today or later in UTC, and yesterday's.
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const { data: events } = await supabaseAdmin
@@ -206,34 +256,41 @@ export async function processEventHolds(now: Date = new Date()): Promise<{ held:
     .neq("hide_gifts", false);
   const held = await applyEventHolds(await listIdsOnEvents((events ?? []).map((e) => e.id as string)), now);
 
-  const { data: lists } = await supabaseAdmin
-    .from("registries")
-    .select("id, settings")
-    .not("settings->event_hold", "is", null);
-  const heldLists = (lists ?? []).filter((l) => readReservationPrivacy(l.settings).event_hold);
-  const eventsOf = await ownerEventsForLists(heldLists.map((l) => l.id as string), now);
+  const opening = new Map<string, OpeningList>();
+  const toRelease = new Set<string>();
+  for (const { id, settings, hold, endedEventId } of await endedHolds(now)) {
+    if (!endedEventId) continue;
+    toRelease.add(id);
+    if (showsEverythingAfterHold(settings)) opening.set(id, { eventId: endedEventId, since: hold.since });
+  }
+  let reveals = { revealed: 0, emailed: 0 };
+  try {
+    const { failed, ...counts } = await revealGiftsAfterEvents(now, opening);
+    reveals = counts;
+    for (const id of failed) toRelease.delete(id);
+  } catch (err) {
+    console.error("[holds] Failed to reveal gifts:", err);
+    toRelease.clear();
+  }
+
+  // Read the lists again: the emails take a while, and an owner may have
+  // changed their settings meanwhile.
   let released = 0;
-  for (const list of heldLists) {
-    const events = eventsOf.get(list.id as string) ?? [];
-    if (events.some((e) => e.holds && e.upcoming)) continue;
-    const hold = readReservationPrivacy(list.settings).event_hold!;
-    // The last event the hold covers is over: the hold ends at its day after.
-    // An event from before the hold doesn't count, so a list taken off its
-    // events by mistake still waits its day.
-    const covered = new Set(hold.events ?? []);
-    const endedOnTime = events.some((e) => e.holds && !e.upcoming && covered.has(e.id));
+  for (const { id, settings: current, hold, endedEventId } of await endedHolds(now)) {
     let settings: Record<string, unknown> | null;
-    if (endedOnTime || (hold.idle_since && now.getTime() - Date.parse(hold.idle_since) >= RELEASE_WAIT_MS)) {
-      settings = settingsAfterEventHold(list.settings, now);
+    if (endedEventId ? toRelease.has(id) : hold.idle_since && now.getTime() - Date.parse(hold.idle_since) >= RELEASE_WAIT_MS) {
+      settings = settingsAfterEventHold(current, now);
       released++;
+    } else if (endedEventId) {
+      continue;
     } else {
-      settings = settingsWaitingToRelease(list.settings, now);
+      settings = settingsWaitingToRelease(current, now);
     }
     if (!settings) continue;
-    const { error } = await supabaseAdmin.from("registries").update({ settings }).eq("id", list.id);
+    const { error } = await supabaseAdmin.from("registries").update({ settings }).eq("id", id);
     if (error) console.error("[holds] Failed to end a hold:", error);
   }
-  return { held: held.length, released };
+  return { held: held.length, released, reveals };
 }
 
 /** The events holding a list, as its owner's settings show them, with each one's other hosts. */

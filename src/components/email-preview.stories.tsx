@@ -13,6 +13,8 @@ import {
   itemCoveredOwnerHtml,
   cashFundContributionOwnerHtml,
   newSuggestionOwnerHtml,
+  addressRequestOwnerHtml,
+  addressSentGuestHtml,
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   completionDiscountOwnerHtml,
@@ -325,6 +327,34 @@ export const OwnerNewSuggestion: Story = {
   },
 };
 
+/** A guest asked where to send a gift. */
+export const OwnerAddressRequest: Story = {
+  args: {
+    subject: "Alex Kim asked for your address",
+    to: "max@example.com",
+    html: addressRequestOwnerHtml({
+      name: "Alex Kim",
+      email: "alex@example.com",
+      registryTitle: "Remi & Max's Baby Registry",
+      answerUrl: "https://regibee.com/address-request/abc",
+    }),
+  },
+};
+
+/** The owner sent their address to the guest who asked. */
+export const GuestAddressSent: Story = {
+  args: {
+    subject: "Remi & Max sent you their address",
+    to: "alex@example.com",
+    html: addressSentGuestHtml({
+      ownerName: "Remi & Max",
+      registryTitle: "Remi & Max's Baby Registry",
+      address: "Remi & Max Porter\n123 Oak Street, Apt 4B\nSan Francisco, CA 94102",
+      listUrl: "https://regibee.com/r/remi-and-max",
+    }),
+  },
+};
+
 /** The day after a family Christmas, to the owner of a list that hid what was reserved. */
 export const OwnerGiftsRevealed: Story = {
   args: {
@@ -336,6 +366,22 @@ export const OwnerGiftsRevealed: Story = {
       eventTitle: "Christmas at Aunt Linda's",
       giftCount: 5,
       listUrl: "https://regibee.com/dashboard/registry/abc?tab=purchases",
+    }),
+  },
+};
+
+/** The same, for an owner who saw everything before the event hid it. */
+export const OwnerGiftsRevealedShowsEverything: Story = {
+  args: {
+    subject: "🎁 Your gifts from Christmas at Aunt Linda's are revealed",
+    to: "elphaba@example.com",
+    html: giftsRevealedOwnerHtml({
+      ownerName: "Elphaba",
+      registryTitle: "Elphaba's Christmas List",
+      eventTitle: "Christmas at Aunt Linda's",
+      giftCount: 5,
+      listUrl: "https://regibee.com/dashboard/registry/abc?tab=purchases",
+      showsEverything: true,
     }),
   },
 };

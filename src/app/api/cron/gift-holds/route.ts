@@ -10,10 +10,10 @@ export const dynamic = "force-dynamic";
 // out and sends each one's reminder. Holds can be as short as 12 hours, too
 // short for the daily Vercel cron alone. It also sends hosts' scheduled
 // emails to guests that are due, and any send to go now whose page closed
-// before it went (processDueSends in src/lib/event-sends-server.ts), and holds
-// and releases lists for events that hide gifts (processEventHolds in
-// src/lib/event-holds-server.ts). The job
-// sends CRON_SECRET as a bearer token, so without it nothing runs.
+// before it went (processDueSends in src/lib/event-sends-server.ts). Last, it
+// holds lists for events that hide gifts, reveals gifts the day after an event
+// and ends the holds (processEventHolds in src/lib/event-holds-server.ts). The
+// job sends CRON_SECRET as a bearer token, so without it nothing runs.
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret) {

@@ -54,6 +54,7 @@ import type { EmailChangeInput } from "@/lib/actions/events";
 import { MAX_PERSON_NAME_LENGTH, firstName, greetingName, namesList, sendRsvpLabel } from "@/lib/households";
 import type { RsvpGuest, RsvpPerson } from "@/lib/invitation-page-types";
 import { SECTION_CARD } from "@/lib/invitation-style";
+import { useReplyEffect } from "@/components/invitation-motion";
 
 type Answer = "yes" | "maybe" | "no";
 
@@ -291,6 +292,7 @@ export function RsvpForm({
   requestEmailChangeAction,
   offerAccount = false,
 }: RsvpFormProps) {
+  const playReplyEffect = useReplyEffect();
   const router = useRouter();
   // Everyone gives everyone: everyone who's coming takes part, with a wishlist.
   const everyone = exchange?.kind === "everyone";
@@ -647,6 +649,7 @@ export function RsvpForm({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    const sendButton = (event.nativeEvent as SubmitEvent).submitter;
     if (!answer) {
       setError(
         exchangeOnly
@@ -739,6 +742,9 @@ export function RsvpForm({
       router.replace(`/e/${slug}?g=${encodeURIComponent(result.token)}`, { scroll: false });
     }
     router.refresh();
+    // Going or Maybe gets the host's reply effect. A request or a place on the
+    // waitlist isn't a yes yet.
+    if (answer !== "no" && !result.requested && !result.waitlisted) playReplyEffect(answer, sendButton);
     setSaved({
       status: result.requested ? "requested" : result.waitlisted ? "waitlist" : answer,
       family: people.map((card, i) => ({ name: label(card, i), status: answerOf(card)! })),
