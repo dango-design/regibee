@@ -50,7 +50,7 @@ import {
 import { getSessionUser } from "@/lib/viewer";
 import { itemsHiddenFromOwner, listsForItems, loadListItems, type ListItem } from "@/lib/list-items";
 import { loadItemDetailsState } from "@/lib/item-details-server";
-import { elfsterSyncsDue } from "@/lib/elfster-sync-server";
+import { elfsterSyncsDue, elfsterSyncStatus } from "@/lib/elfster-sync-server";
 import type {
   ListPageCategory,
   ListPageData,
@@ -289,6 +289,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     { data: ownerLists },
     giftProfile,
     { data: ownerProfile },
+    elfsterSync,
   ] = await Promise.all([
     supabase.from("categories").select("*").eq("registry_id", registryId).order("sort_order"),
     // Its own items and the ones the owner placed on it from their other
@@ -318,6 +319,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     registry.listed_on_profile
       ? supabaseAdmin.from("profiles").select("full_name").eq("id", registry.owner_id).maybeSingle()
       : Promise.resolve({ data: null }),
+    elfsterSyncStatus(registryId),
   ]);
 
   const hiddenBy = hiddenByRegibee(registry.settings);
@@ -524,6 +526,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     missingDetails,
     priceChecks,
     detailReview,
+    elfsterSync,
     perkRows,
     perkEmails: parseStorePerksState(settings).emails,
     readyPerkCount: readyPerkCount(perkRows),
