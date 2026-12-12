@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { GiftDetailModal } from "./gift-detail-modal";
 
-// Server actions can't run in Storybook, so this pretends to remove.
-const mockRemove = async () => ({});
+// Server actions can't run in Storybook, so these pretend to save.
+const mockActions = { update: async () => ({ success: true as const }), remove: async () => ({}) };
 
 const meta: Meta<typeof GiftDetailModal> = {
   title: "Components/GiftDetailModal",
@@ -13,16 +13,13 @@ const meta: Meta<typeof GiftDetailModal> = {
     onOpenChange: () => {},
     itemTitle: "Philips Avent Natural Baby Bottles, 4 pack",
     registryId: "demo",
-    removeAction: mockRemove,
+    actions: mockActions,
   },
 };
 export default meta;
 type Story = StoryObj<typeof GiftDetailModal>;
 
-/**
- * A guest's gift, and one a manager marked themselves. Only the marked one
- * can be removed here.
- */
+/** A guest's gift, and one a manager marked themselves. Each one's "…" menu can fix or remove it. */
 export const WithMarkedGift: Story = {
   args: {
     purchases: [

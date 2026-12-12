@@ -232,6 +232,75 @@ export const OnlyRemove: Story = {
   },
 };
 
+const GIFT = {
+  id: "gift-1",
+  buyer_name: "Alex Kim",
+  buyer_email: "alex@example.com",
+  quantity: 2,
+  amount: null,
+  message: "Congratulations! These were our favorite.",
+  status: "purchased",
+  created_at: "2026-11-20T18:00:00Z",
+  registry_item_id: "item-1",
+  cash_fund_id: null,
+  registry_items: { is_parent_purchased: false, price: 32.99 },
+};
+const GIFTED = {
+  item: { ...meta.args!.item!, quantity_fulfilled: 2 },
+  gifts: [GIFT],
+  // Server actions can't run in Storybook, so these pretend to save.
+  giftActions: { update: fn(async () => ({ success: true as const })), remove: fn(async () => ({})) },
+};
+
+/** Opens the gift's "…" menu and picks from it. */
+async function pickFromGiftMenu(action: string) {
+  const body = within(document.body);
+  const menu = await body.findByRole("button", { name: "Change Alex Kim's gift" });
+  await waitForAnimations();
+  await userEvent.click(menu);
+  const choice = await body.findByRole("menuitem", { name: action });
+  await waitForAnimations();
+  await userEvent.click(choice);
+}
+
+// Once someone gives the item, who gave it, their email and the day show
+// under the photo.
+export const Gifted: Story = { args: GIFTED };
+
+// Fixing a gift's details, such as after the guest says they mistyped their
+// email, shows what will change before it's saved.
+export const ReviewingAGiftChange: Story = {
+  args: GIFTED,
+  play: async () => {
+    const body = within(document.body);
+    await pickFromGiftMenu("Edit gift details");
+    const dialog = within(await body.findByRole("dialog", { name: "Edit gift details" }));
+    await waitForAnimations();
+    const email = dialog.getByRole("textbox", { name: /^Their email/ });
+    await userEvent.clear(email);
+    await userEvent.type(email, "alex.kim@example.com");
+    await userEvent.click(dialog.getByRole("button", { name: "Review changes" }));
+    const review = await body.findByRole("dialog", { name: "Save these changes?" });
+    await expect(review).toHaveTextContent("alex@example.com");
+    await waitFor(() => expect(within(review).getByRole("button", { name: "Save changes" })).toBeVisible());
+  },
+};
+
+// Removing a gift that was given asks for a typed sentence first.
+export const RemovingAGift: Story = {
+  args: GIFTED,
+  play: async () => {
+    const body = within(document.body);
+    await pickFromGiftMenu("Remove gift");
+    const dialog = within(await body.findByRole("dialog", { name: "Remove Alex Kim's gift?" }));
+    await waitForAnimations();
+    const remove = dialog.getByRole("button", { name: "Remove gift" });
+    await expect(remove).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox"), "I want to remove this gift");
+    await expect(remove).toBeEnabled();
+  },
+};
+
 // On a phone the dialog is a sheet, and the photo sits above the fields.
 export const Phone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },

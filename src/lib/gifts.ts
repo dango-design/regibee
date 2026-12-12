@@ -249,6 +249,10 @@ export interface RecordedGiftInput {
 /** The longest name and note a recorded gift takes. */
 export const RECORDED_GIFT_LIMITS = { name: 100, email: 254, note: 1000 } as const;
 
+function isEmailAddress(email: string): boolean {
+  return email.length <= RECORDED_GIFT_LIMITS.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 /**
  * Checks what a manager typed. Returns the error to show, or the cleaned-up
  * gift. `left` is leftToMarkGifted for the item.
@@ -263,14 +267,180 @@ export function checkRecordedGift(
   const quantity = Number(input?.quantity ?? 1);
   if (!name) return { error: "Add who gave it." };
   if (name.length > RECORDED_GIFT_LIMITS.name) return { error: "That name is too long." };
-  if (email && (email.length > RECORDED_GIFT_LIMITS.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-    return { error: "Check the email address." };
-  }
+  if (email && !isEmailAddress(email)) return { error: "Check the email address." };
   if (note.length > RECORDED_GIFT_LIMITS.note) return { error: "That note is too long." };
   if (left < 1) return { error: "Nothing is left to mark as gifted." };
   if (!Number.isInteger(quantity) || quantity < 1) return { error: "Choose how many." };
   if (quantity > left) return { error: `Only ${left} left to give.` };
   return { gift: { name, email: email || null, quantity, note: note || null } };
+}
+
+// ── Fixing a gift's details ─────────────────────────────────────────────
+//
+// A guest can ask a list's manager to fix a mistake in their gift, and a
+// manager can fix one they recorded. They change who it's from, the email,
+// how many, the day and the message, or remove the gift. The pages keep both
+// behind a "…" menu, show what will change before saving it, and ask for a
+// typed sentence before removing a gift that was given. Nobody is emailed
+// about a change (supabase/migrations/20261212045038_edit_gifts.sql).
+
+/** The parts of a gift the edit form reads. */
+export interface EditableGift extends GiverLike, PurchaseLike {
+  buyer_email?: string | null;
+  quantity?: number | null;
+  message?: string | null;
+  created_at?: string | null;
+  cash_fund_id?: string | null;
+  recorded?: boolean | null;
+}
+
+/** What a manager types to fix a gift. */
+export interface GiftEditInput {
+  name: string;
+  email: string;
+  note: string;
+  /** Left out when it can't change. */
+  quantity?: number;
+  /** When it was given, as an ISO time (giftDayToIso). Left out when it didn't change. */
+  givenAt?: string;
+}
+
+/** A checked edit, ready to save. `givenAt` is null when the day stays as it is. */
+export interface GiftEdit {
+  name: string;
+  email: string | null;
+  quantity: number;
+  note: string | null;
+  givenAt: string | null;
+}
+
+/**
+ * Whether a manager can change a gift's details. Not a cancelled gift, one to
+ * a gift fund, or a Secret Santa's: the managers don't know who gave that.
+ */
+export function canEditGift(gift: EditableGift): boolean {
+  return gift.status !== "cancelled" && !gift.cash_fund_id && !gift.hide_giver;
+}
+
+/** Whether a manager can remove a gift from its item. */
+export function canRemoveGift(gift: EditableGift): boolean {
+  return gift.status !== "cancelled" && !gift.cash_fund_id;
+}
+
+/** The most one gift can count for: its own number plus what's left (leftToMarkGifted). */
+export function mostForGift(gift: EditableGift, left: number): number {
+  return (gift.quantity || 1) + Math.max(0, left);
+}
+
+/** The day a gift was given, as YYYY-MM-DD where the reader is. */
+export function giftDay(iso: string): string {
+  const day = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+}
+
+/** Noon on a YYYY-MM-DD day where the reader is, as an ISO time. Null when it isn't a day. */
+export function giftDayToIso(day: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return null;
+  const noon = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+  return giftDay(noon.toISOString()) === day ? noon.toISOString() : null;
+}
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Checks an edit against the gift as saved. Returns the error to show, or the
+ * cleaned-up edit. `most` is mostForGift.
+ *
+ * `detailsOnly` is for an owner who hides who gave what from themselves and is
+ * fixing a gift that's been revealed. The count could tell them about gifts
+ * that are still hidden, and a later day could hide this one again, so
+ * neither can change.
+ */
+export function checkGiftEdit(
+  gift: EditableGift,
+  input: Partial<GiftEditInput> | null | undefined,
+  { most, detailsOnly = false, now = new Date() }: { most: number; detailsOnly?: boolean; now?: Date },
+): { error: string } | { edit: GiftEdit } {
+  const before = {
+    name: gift.buyer_name.trim(),
+    email: (gift.buyer_email ?? "").trim(),
+    note: (gift.message ?? "").trim(),
+    quantity: gift.quantity || 1,
+  };
+  const name = String(input?.name ?? "").trim();
+  const email = String(input?.email ?? "").trim();
+  const note = String(input?.note ?? "").trim();
+  const quantity = Number(input?.quantity ?? before.quantity);
+
+  // What the guest saved can be longer than these limits, and can stay.
+  if (!name) return { error: "Add who gave it." };
+  if (name !== before.name && name.length > RECORDED_GIFT_LIMITS.name) return { error: "That name is too long." };
+  if (email && email !== before.email && !isEmailAddress(email)) return { error: "Check the email address." };
+  if (note !== before.note && note.length > RECORDED_GIFT_LIMITS.note) return { error: "That message is too long." };
+
+  if (!Number.isInteger(quantity) || quantity < 1) return { error: "Choose how many." };
+  if (quantity !== before.quantity && detailsOnly) return { error: "How many can't change while gifts are hidden from you." };
+  if (quantity > before.quantity && quantity > most) return { error: `It can be ${most} at most.` };
+
+  let givenAt: string | null = null;
+  if (input?.givenAt != null) {
+    if (detailsOnly) return { error: "The day can't change while gifts are hidden from you." };
+    // A reservation's start decides its reminder, so it keeps its day.
+    if (isOpenReservation(gift)) return { error: "The day can't change until it's bought." };
+    const given = Date.parse(String(input.givenAt));
+    if (Number.isNaN(given) || given < Date.UTC(2000, 0, 1)) return { error: "Check the day." };
+    if (given > now.getTime() + DAY_IN_MS) return { error: "Pick today or an earlier day." };
+    // Noon today hasn't come yet in the morning.
+    givenAt = new Date(Math.min(given, now.getTime())).toISOString();
+  }
+  return { edit: { name, email: email || null, quantity, note: note || null, givenAt } };
+}
+
+/** One line of "here's what changes". An empty side is an empty string. */
+export interface GiftEditChange {
+  label: string;
+  before: string;
+  after: string;
+}
+
+/** What an edit changes, for the page to show before it's saved. Empty when nothing does. */
+export function giftEditChanges(gift: EditableGift, edit: GiftEdit): GiftEditChange[] {
+  const lines: GiftEditChange[] = [
+    { label: "From", before: gift.buyer_name.trim(), after: edit.name },
+    { label: "Email", before: (gift.buyer_email ?? "").trim(), after: edit.email ?? "" },
+    { label: "How many", before: String(gift.quantity || 1), after: String(edit.quantity) },
+    ...(edit.givenAt && gift.created_at
+      ? [{ label: "Given on", before: formatGiftDate(gift.created_at), after: formatGiftDate(edit.givenAt) }]
+      : []),
+    { label: giftNoteLabel(gift), before: (gift.message ?? "").trim(), after: edit.note ?? "" },
+  ];
+  return lines.filter((line) => line.before !== line.after);
+}
+
+/** A guest leaves a message. A manager who records a gift leaves a note. */
+export function giftNoteLabel(gift: EditableGift): string {
+  return gift.recorded ? "Note" : "Message";
+}
+
+/**
+ * The words that ask before a gift is removed from its item. A gift that was
+ * given asks for a typed sentence (`typed`); a reservation doesn't.
+ * cancelReservation emails a guest only about an open reservation, and not
+ * about a group gift's (reservationToCancel).
+ */
+export function removeGiftText(gift: EditableGift): { title: string; message: string; button: string; typed: boolean } {
+  const name = giverNameForOwner(gift);
+  const open = isOpenReservation(gift);
+  const emailed = open && !gift.recorded && !isHeldUntilBought(gift) && Boolean(gift.buyer_email || gift.hide_giver);
+  const told = gift.recorded ? "Nobody is emailed." : emailed ? `${name} gets an email saying so.` : `${name} isn't told.`;
+  return {
+    title: open ? `Cancel ${name}'s reservation?` : `Remove ${name}'s gift?`,
+    message: `The item goes back on the list for someone else to give. ${told}`,
+    button: open ? "Cancel reservation" : "Remove gift",
+    typed: !open,
+  };
 }
 
 // ── How far along a list is ─────────────────────────────────────────────

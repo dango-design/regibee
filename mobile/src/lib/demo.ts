@@ -22,6 +22,7 @@ import {
 } from "@shared/demo-data";
 import type { RegistryDeletionSummary } from "@shared/delete-confirmation";
 import {
+  checkGiftEdit,
   checkRecordedGift,
   coveredQuantity,
   DEFAULT_GIFT_HOLD_HOURS,
@@ -31,6 +32,8 @@ import {
   leftToMarkGifted,
   listProgress,
   readReservationPrivacy,
+  mostForGift,
+  type GiftEditInput,
   type RecordedGiftInput,
 } from "@shared/gifts";
 import { detailChanges, isMissingDetails, shownSide, type DetailChange, type DetailField, type ShownSide } from "@shared/item-details";
@@ -627,6 +630,38 @@ export const demo = {
       );
     }
   },
+  /** "Edit gift details", as the website's updateGift saves it. */
+  updateGift(registryId: string, giftId: string, input: GiftEditInput) {
+    const gifts = current().gifts.get(registryId) ?? [];
+    const gift = gifts.find((g) => g.id === giftId);
+    const item = listFor(registryId).items.find((i) => i.id === gift?.registry_item_id);
+    if (!gift || !item) throw new Error("That gift isn't in the demo.");
+    const onItem = gifts.filter((g) => g.registry_item_id === item.id);
+    const checked = checkGiftEdit(gift, input, { most: mostForGift(gift, leftToMarkGifted(item, onItem)) });
+    if ("error" in checked) throw new Error(checked.error);
+    const { edit } = checked;
+    current().gifts.set(
+      registryId,
+      gifts.map((g) =>
+        g.id === giftId
+          ? {
+              ...g,
+              buyer_name: edit.name,
+              buyer_email: edit.email,
+              quantity: edit.quantity,
+              message: edit.note,
+              created_at: edit.givenAt ?? g.created_at,
+            }
+          : g
+      )
+    );
+    if (!item.is_parent_purchased) {
+      const more = edit.quantity - gift.quantity;
+      setItems(registryId, (items) =>
+        items.map((i) => (i.id === item.id ? { ...i, quantity_fulfilled: Math.max(0, i.quantity_fulfilled + more) } : i))
+      );
+    }
+  },
   cancelGift(registryId: string, giftId: string) {
     const gifts = current().gifts.get(registryId) ?? [];
     const gift = gifts.find((g) => g.id === giftId);
@@ -636,7 +671,12 @@ export const demo = {
     );
     if (gift?.registry_item_id) {
       setItems(registryId, (items) =>
-        items.map((i) => (i.id === gift.registry_item_id ? { ...i, quantity_fulfilled: Math.max(0, i.quantity_fulfilled - gift.quantity) } : i))
+        items.map((i) =>
+          // A gift toward an item the owner bought never added to its count.
+          i.id === gift.registry_item_id && !i.is_parent_purchased
+            ? { ...i, quantity_fulfilled: Math.max(0, i.quantity_fulfilled - gift.quantity) }
+            : i
+        )
       );
     }
   },

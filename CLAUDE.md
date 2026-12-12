@@ -18,7 +18,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Lists on a profile", "Gift profiles".
-- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Offering guests an account", "Gifts you've given".
+- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Offering guests an account", "Gifts you've given".
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
 - [products.md](.claude/rules/products.md): "Baby checklist", "Pictures for items without a photo", "Barcode numbers", "Guessing categories", "Filling in details later", "Checking prices".
 - [support-view.md](.claude/rules/support-view.md): "Support view" (the support team's read-only pages at `/support`).
@@ -83,6 +83,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 
 - Deleting a registry, an event, a group or an account that holds something asks the person to type a sentence first, such as "I want to delete this registry". A brand-new one, with nothing in it, only asks with two buttons. The sentences and what counts as holding something are in `src/lib/delete-confirmation.ts`: a registry with an item or a gift fund, an event with a guest, a group with a member, an account with a registry or an event.
 - Use `ConfirmDeleteDialog` (`src/components/confirm-delete-dialog.tsx`) on the website and `ConfirmDelete` (`mobile/src/components/confirm-delete.tsx`) in the app. Don't use the browser's `confirm()` or a system alert for these.
+- Removing a gift someone gave asks for a typed sentence too (see "Fixing a gift" in [.claude/rules/gifts.md](.claude/rules/gifts.md)).
 - The typing only slows the person down. The server actions don't check it.
 - Every delete asks first, with a dialog or a "Remove this…? / Keep it" line in place. This goes for small things too: an RSVP question, a choice with words in it, a sign-up row, a group member, a send draft, a co-host invitation, a photo, a gift a manager recorded. The one exception is a row someone just typed into a form that isn't saved yet, such as a row in Add guests.
 - Deleting an item whose gifts are hidden from the owner says that anyone who reserved it gets an email (`HIDDEN_GIFTS_DELETE_WARNING` in `src/lib/gifts.ts`), on the website and in the app. Every item on such a list says it, so it gives nothing away.

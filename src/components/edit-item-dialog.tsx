@@ -9,7 +9,7 @@ import { Input, InputBase } from "@/components/base/input/input";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { InputGroup } from "@/components/base/input/input-group";
 import { QuantityField } from "@/components/base/input/quantity-field";
-import { HIDDEN_GIFTS_DELETE_WARNING, MAX_ITEM_QUANTITY } from "@/lib/gifts";
+import { HIDDEN_GIFTS_DELETE_WARNING, leftToMarkGifted, MAX_ITEM_QUANTITY } from "@/lib/gifts";
 import { Label } from "@/components/base/input/label";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { StoreLinkNotice } from "@/components/store-link-notice";
 import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
 import { ItemImage } from "@/components/item-image";
+import { GiftChangeDialogs, GiftDetails, type GiftActions, type GiftChange, type Purchase } from "@/components/item-gifts";
 import { GiftArtChoices } from "@/components/gift-art-picker";
 import { guessGiftArt, readGiftArt, type GiftArtKey } from "@/lib/gift-art";
 import { readLinkMessages, storeNameForLink } from "@/components/add-item-dialog";
@@ -130,6 +131,12 @@ interface EditItemDialogProps {
    * when the item has nothing left to mark, and the menu leaves it out.
    */
   onMarkGifted?: () => void;
+  /** The item's gifts the person looking may see, cancelled ones included. */
+  gifts?: Purchase[];
+  /** Gifts on the list are hidden from its owner, so a shown gift's count and day can't change. */
+  giftDetailsOnly?: boolean;
+  /** Stories pass their own. */
+  giftActions?: GiftActions;
 }
 
 /** What reading a link replaced, so the owner can undo each change. */
@@ -266,6 +273,9 @@ export function EditItemDialog({
   ownerLists = [],
   photosToOffer = [],
   onMarkGifted,
+  gifts = [],
+  giftDetailsOnly,
+  giftActions,
 }: EditItemDialogProps) {
   const isBaby = registryType === "baby";
   const copy = copyFor({ registryType, eventType });
@@ -276,6 +286,10 @@ export function EditItemDialog({
   const [loading, setLoading] = useOptimistic(false);
   const [deleting, setDeleting] = useState(false);
   const hideListItem = useHideListItem();
+  // What was picked from a gift's "…" menu: fixing its details or removing it.
+  const [giftChange, setGiftChange] = useState<GiftChange | null>(null);
+  // A cancelled gift doesn't count, and Gift Activity still lists it.
+  const activeGifts = gifts.filter((gift) => gift.status !== "cancelled");
   // Removing the item asks first, in a dialog over this one. It shows the
   // error if the remove fails.
   const [askingDelete, setAskingDelete] = useState(false);
@@ -1218,6 +1232,18 @@ export function EditItemDialog({
                   autoComplete="off"
                 />
               )}
+              {/* Who gave it, under the photo. A gift's "…" menu fixes or
+                  removes it, in a dialog of its own below. */}
+              {activeGifts.length > 0 && (
+                <section aria-labelledby={`${uid}-gifts`} className="space-y-1.5">
+                  <h3 id={`${uid}-gifts`} className="text-sm font-medium text-secondary">
+                    {activeGifts.length === 1 ? "Gift" : "Gifts"}
+                  </h3>
+                  {activeGifts.map((gift) => (
+                    <GiftDetails key={gift.id} gift={gift} onChange={setGiftChange} />
+                  ))}
+                </section>
+              )}
             </div>
 
             <div className="flex min-w-0 flex-col gap-4">
@@ -1513,8 +1539,16 @@ export function EditItemDialog({
           </DialogFooter>
         </form>
       </DialogContent>
-      {/* After the edit dialog's content, not inside it, so its form isn't
-          inside the edit form. It opens on top. */}
+      {/* After the edit dialog's content, not inside it, so their forms aren't
+          inside the edit form. They open on top. */}
+      <GiftChangeDialogs
+        change={giftChange}
+        onClose={() => setGiftChange(null)}
+        registryId={registryId}
+        left={leftToMarkGifted(item, gifts)}
+        detailsOnly={giftDetailsOnly}
+        actions={giftActions}
+      />
       {onOtherLists ? (
         <ConfirmActionDialog
           open={askingDelete}

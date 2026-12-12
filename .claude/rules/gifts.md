@@ -37,6 +37,8 @@ paths:
   - "src/components/start-group-gift-*"
   - "src/components/account-prompt*"
   - "src/components/item-card*"
+  - "src/components/edit-item-dialog*"
+  - "src/components/item-gifts*"
   - "src/components/list-progress-bar*"
   - "src/components/rsvp-form*"
   - "mobile/src/app/r/**"
@@ -45,6 +47,7 @@ paths:
   - "mobile/src/components/public-list/**"
   - "mobile/src/components/account-prompt*"
   - "mobile/src/components/gift-check-in-*"
+  - "mobile/src/components/item-gifts*"
   - "mobile/src/components/list-progress*"
   - "mobile/src/lib/account-return.ts"
   - "mobile/src/lib/my-gifts.ts"
@@ -54,6 +57,7 @@ paths:
   - "e2e/guest-reserve*"
   - "e2e/hide-reservations*"
   - "e2e/mark-gifted*"
+  - "e2e/gift-edits*"
   - "e2e/deleted-item-gifts*"
   - "e2e/account-prompt*"
   - "e2e/group-gifts*"
@@ -100,9 +104,19 @@ paths:
 - A list's manager can mark any item as gifted, bought or not, while some of it is left to give (`leftToMarkGifted` in `src/lib/gifts.ts`). A form asks who gave it, and takes their email, a note and how many. `recordGift` saves it on the website and in the phone app.
 - It's saved in `purchases` like a guest's gift, with `recorded_by` set to the manager (`20261201082102_record_gifts.sql`). So it counts in the progress bar, Gift Activity and the thank-you reminder, and guests see the item as gifted. On an item a manager bought, it covers the item instead, like a guest's cover.
 - Nobody is emailed about a recorded gift: not when it's saved, removed, or deleted with its item. The giver never gave Regibee their address. `giftsOnItems` leaves these gifts out. A new email to gift givers must leave out gifts with `recorded_by` set.
-- Loaders send `recorded: true` instead of the manager's id. A manager removes one from the item's gifts on the website, or from Gift activity in the app, with `cancelReservation`.
+- Loaders send `recorded: true` instead of the manager's id. A manager fixes or removes one like any other gift (see "Fixing a gift").
 - It isn't offered on an item whose gifts are hidden from the viewer (`giftsHidden`): the owner can't tell how many are left. The gift check-in's tidy-up is the exception, since its gifts were just revealed (see "Hiding gifts from a list's owner").
 - `marked_gifted`, the older one-tap "Mark as gifted" for bought items, is no longer set. Items that have it still offer "Mark as not gifted".
+
+## Fixing a gift
+
+- An item's Edit item dialog shows its gifts under the photo: who gave each one, their email, when, how many and their message (`GiftDetails`, `src/components/item-gifts.tsx`). The "Gifts for …" window, opened from the item's tag, shows the same, with cancelled gifts too. The app shows them on the item's screen (`mobile/src/components/item-gifts.tsx`).
+- A guest can ask a manager to fix a mistake, so each gift's "…" menu has "Edit gift details" and "Remove gift". Gift activity in the app offers both too. Both are slow on purpose. Editing shows what will change, before and after, and saves from there. Removing a gift that was given asks for a typed sentence (`deletePhrase("gift")`); cancelling an open reservation only asks.
+- `updateGift` saves an edit through `update_registry_gift` (`20261212045038_edit_gifts.sql`), which changes the item's count in the same step when the number changes. Removing is still `cancelReservation`: the gift stays in Gift Activity as cancelled. The rules and their tests are in `src/lib/gifts.ts` (`checkGiftEdit`, `giftEditChanges`, `removeGiftText`), which the app shares.
+- An edit emails nobody. Removing emails the guest only about an open reservation. Once an email address is changed, later emails about that gift go to the new one, and it shows in the Given tab of the account with that address.
+- A Secret Santa's gift can be removed but not edited, since the managers don't know who gave it. Gifts to a gift fund can't be edited or removed here.
+- An owner who hides who gave what can fix only a gift that's been revealed to them. Its count and its day can't change then: the count could tell them about gifts still hidden, and a later day could hide it again (`detailsOnly`). The server checks this, not only the page.
+- An open reservation's day can't change, since its reminder is worked out from when it started.
 
 ## Offering guests an account
 

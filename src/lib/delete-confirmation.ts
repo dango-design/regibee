@@ -1,6 +1,7 @@
 // Deleting a registry, an event, a group or an account that already holds
 // something asks the person to type a sentence first. A brand-new one, with
-// nothing in it, only asks with two buttons.
+// nothing in it, only asks with two buttons. Removing a gift someone gave asks
+// for a sentence too.
 //
 // This file holds the sentences, the check on what was typed, and what counts
 // as holding something. The website's dialog
@@ -12,13 +13,15 @@
 
 import type { AccountDeletionSummary } from "./account-deletion-summary";
 
-export type DeleteTarget = "registry" | "event" | "group" | "account";
+export type DeleteTarget = "registry" | "event" | "group" | "account" | "gift";
 
 const PHRASES: Record<DeleteTarget, string> = {
   registry: "I want to delete this registry",
   event: "I want to delete this event",
   group: "I want to delete this group",
   account: "I want to delete my account",
+  // A gift someone already gave, taken off its item (removeGiftText in gifts.ts).
+  gift: "I want to remove this gift",
 };
 
 /** The sentence to type before deleting one of these. */
