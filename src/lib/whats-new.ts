@@ -75,6 +75,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Rename a list or event and its link changes to match. Links you already sent still work",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Links you send show your invitation, list or profile in the preview",
   },
   {

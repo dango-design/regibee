@@ -26,6 +26,7 @@ import {
 import { exchangeKind } from "@/lib/events";
 import { isUuid } from "@/lib/extension";
 import { verifyBuyerLink } from "@/lib/buyer-link";
+import { renamedList } from "@/lib/list-links";
 import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types";
 import { copyForRegistry, giftProfileNameFor, honoreeDisplayName, LIST_OWNER } from "@/lib/registry-copy";
 import { headerChoice } from "@/lib/list-headers";
@@ -73,10 +74,17 @@ interface ListItemColumns {
   created_at: string;
 }
 
-/** The list with this slug. Cached, so the page's metadata and the page share one read. */
+/**
+ * The list with this slug, or the list that had it before a rename
+ * (src/lib/list-links.ts), so its `slug` can differ from the one asked for.
+ * Cached, so the page's metadata and the page share one read.
+ */
 export const getPublicRegistry = cache(async (slug: string) => {
-  const { data } = await supabaseAdmin.from("registries").select("*").eq("slug", slug).single();
-  return data;
+  const { data } = await supabaseAdmin.from("registries").select("*").eq("slug", slug).maybeSingle();
+  if (data) return data;
+  const renamed = await renamedList(slug);
+  if (!renamed) return null;
+  return (await supabaseAdmin.from("registries").select("*").eq("id", renamed.id).maybeSingle()).data;
 });
 
 /**

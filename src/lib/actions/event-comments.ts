@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { findEventBySlug } from "@/lib/event-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForEditor } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
@@ -34,9 +35,8 @@ type Poster =
 
 /** Who's posting: the guest with this token, or a signed-in host. */
 async function findPoster(input: EventCommentInput): Promise<Poster | { error: string }> {
-  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
-  if (!eventRow) return { error: "This event wasn't found." };
-  const event = eventRow as EventDetails;
+  const event = await findEventBySlug(input.slug);
+  if (!event) return { error: "This event wasn't found." };
   if (!event.allow_comments) return { error: "The host turned comments off." };
 
   if (input.token) {
@@ -117,9 +117,8 @@ export async function deleteEventComment(input: EventCommentInput & { commentId:
   if (typeof input.commentId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.commentId)) {
     return { error: "That comment wasn't found." };
   }
-  const { data: eventRow } = await supabaseAdmin.from("events").select("*").eq("slug", input.slug).maybeSingle();
-  if (!eventRow) return { error: "This event wasn't found." };
-  const event = eventRow as EventDetails;
+  const event = await findEventBySlug(input.slug);
+  if (!event) return { error: "This event wasn't found." };
   const { data: comment } = await supabaseAdmin
     .from("event_comments")
     .select("id, guest_id, author_id")
