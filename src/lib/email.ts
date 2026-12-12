@@ -239,20 +239,17 @@ interface PaymentMethods {
   zelle?: string;
 }
 
-async function getRegistryInfoForBuyer(opts: {
-  itemId?: string;
-  fundId?: string;
-}): Promise<{ parentName: string; registryTitle: string; shippingAddress?: string; paymentMethods?: PaymentMethods; slug: string } | null> {
+/**
+ * What a guest is told about the list their gift is on. For an item, pass the
+ * list the guest was on (giftListId in src/lib/gift-reservations-server.ts):
+ * an item can be on several of its owner's lists.
+ */
+async function getRegistryInfoForBuyer(opts: { listId: string } | { fundId: string }): Promise<{ parentName: string; registryTitle: string; shippingAddress?: string; paymentMethods?: PaymentMethods; slug: string } | null> {
   let registryId: string | undefined;
 
-  if (opts.itemId) {
-    const { data } = await supabaseAdmin
-      .from("registry_items")
-      .select("registry_id")
-      .eq("id", opts.itemId)
-      .single();
-    registryId = data?.registry_id;
-  } else if (opts.fundId) {
+  if ("listId" in opts) {
+    registryId = opts.listId;
+  } else {
     const { data } = await supabaseAdmin
       .from("cash_funds")
       .select("registry_id")

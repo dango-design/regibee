@@ -5,6 +5,7 @@
 import { expect, test } from "@playwright/test";
 import {
   createRegistryWithItem,
+  createWishlist,
   db,
   reserveGift,
   runReservationJob,
@@ -98,6 +99,82 @@ test("the reservation job reminds a guest, then ends a reservation that ran out"
   await page.goto(`/r/${registry.slug}`);
   await expect(page.getByRole("button", { name: "Gift this" })).toBeVisible();
   expect(await emailsTo(owner.email)).toHaveLength(0);
+});
+
+test("a guest on one of an item's lists gets that list's address, name and links", async ({ page }) => {
+  // The sound machine's home is the baby registry. It's on a second list too,
+  // which has another address.
+  const { owner, registry, item } = await createRegistryWithItem();
+  const { registry: second } = await createWishlist(owner.id, { settings: { shipping_address: "9 Lakeside Cabin Rd\nTahoe City, CA" } });
+  const { error: placeError } = await db
+    .from("registry_item_placements")
+    .insert({ item_id: item.id, registry_id: second.id, added_by: owner.id });
+  if (placeError) throw placeError;
+
+  const guestEmail = uniqueEmail("guest");
+  await page.goto(`/r/${second.slug}?item=${item.id}`);
+  // The link names the item, so the page shows it first.
+  const giftThis = page.getByRole("button", { name: "Gift this" }).first();
+  await waitForReact(giftThis);
+  await giftThis.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(item.title).first()).toBeVisible();
+  await dialog.getByRole("button", { name: /^Reserve for/ }).click();
+  await dialog.getByLabel("Your Name").fill("Glinda Guest");
+  await dialog.getByLabel("Your Email").fill(guestEmail);
+  await dialog.getByRole("button", { name: /^Reserve for/ }).click();
+  await expect(dialog.getByText("9 Lakeside Cabin Rd")).toBeVisible();
+  await expect(dialog.getByText("123 Main St")).toHaveCount(0);
+
+  const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
+  expect(reserved.html).toContain("9 Lakeside Cabin Rd");
+  expect(reserved.html).not.toContain("123 Main St");
+  expect(linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/)).toContain(`${SITE_URL}/r/${second.slug}/gift/`);
+
+  // The reminder goes out later, from a job that only has the gift.
+  const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+  await db
+    .from("purchases")
+    .update({ created_at: hoursFromNow(-17), reserved_until: hoursFromNow(7) })
+    .eq("registry_item_id", item.id);
+  await runReservationJob(page);
+  const reminder = await waitForEmail(guestEmail, `Your reservation of "${item.title}" ends soon`);
+  expect(reminder.html).toContain("9 Lakeside Cabin Rd");
+  expect(linkIn(reminder, /\/gift\/[0-9a-f-]+\?step=confirm$/)).toContain(`/r/${second.slug}/gift/`);
+
+  // Made private since, the second list stays out of the next email.
+  await db.from("registries").update({ is_private: true, is_public: false }).eq("id", second.id);
+  await db.from("purchases").update({ reserved_until: hoursFromNow(-1) }).eq("registry_item_id", item.id);
+  await runReservationJob(page);
+  const ended = await waitForEmail(guestEmail, `Your reservation of "${item.title}" ended`);
+  expect(ended.links).toContain(`${SITE_URL}/r/${registry.slug}`);
+  expect(ended.html).not.toContain(second.title);
+});
+
+test("covering an item the owners bought names the list the guest was on", async ({ page }) => {
+  const { owner, item } = await createRegistryWithItem();
+  const { registry: second } = await createWishlist(owner.id);
+  const { error } = await db
+    .from("registry_item_placements")
+    .insert({ item_id: item.id, registry_id: second.id, added_by: owner.id });
+  if (error) throw error;
+  await db.from("registry_items").update({ is_parent_purchased: true, quantity_fulfilled: 1 }).eq("id", item.id);
+
+  const guestEmail = uniqueEmail("guest");
+  await page.goto(`/r/${second.slug}?item=${item.id}`);
+  const giftThis = page.getByRole("button", { name: "Gift this" }).first();
+  await waitForReact(giftThis);
+  await giftThis.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Your Name").fill("Glinda Guest");
+  await dialog.getByLabel("Your Email").fill(guestEmail);
+  await dialog.getByRole("button", { name: /^I sent/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Thank you!" })).toBeVisible();
+
+  await expect.poll(async () => (await emailsTo(guestEmail)).length).toBe(1);
+  const [email] = await emailsTo(guestEmail);
+  expect(email.html).toContain(second.title);
+  expect(linkIn(email, /\/gift\/[0-9a-f-]+\?step=release$/)).toContain(`/r/${second.slug}/gift/`);
 });
 
 test("a list's managers choose how long a reservation holds an item", async ({ page }) => {

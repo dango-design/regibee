@@ -825,6 +825,7 @@ function PublicItemCard({
                 coverFlavor={coverFlavor}
                 coverAction={coverAction}
                 gift={myItemGift}
+                listId={giftHold?.listId}
                 initialStep={openStep}
                 actions={actions?.cover?.(item.id)}
                 demo={demo}
