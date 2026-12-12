@@ -1181,7 +1181,7 @@ function SelectionCard({
             accessibilityLabel="More for the selected guests"
             title={count === 1 ? "1 selected" : `${count} selected`}
             choices={[
-              { label: "Save to a group", icon: "personAdd", onPress: onAddToGroup },
+              { label: "Save to a group", icon: "people", onPress: onAddToGroup },
               ...(inAFamily ? [{ label: "Take out of family", icon: "personRemove" as const, destructive: true, onPress: onTakeOut }] : []),
             ]}
           />

@@ -29,9 +29,10 @@ import {
 
 /**
  * Which picture goes with a choice. Each platform draws its own:
- * lock is only me, users is friends, user-check is followers, globe is everyone.
+ * lock is only me (or only the hosts), users is friends, user-check is
+ * followers, globe is everyone, message is everyone who sees the comments.
  */
-export type AudienceIcon = "lock" | "users" | "user-check" | "globe";
+export type AudienceIcon = "lock" | "users" | "user-check" | "globe" | "message";
 
 /** One row in the list of choices. */
 export interface AudienceOption<T extends string = string> {
@@ -160,7 +161,7 @@ export function profileAudienceNote(hasShippingAddress = false): string {
 export type RsvpMessageAudience = "comments" | "hosts";
 
 export const RSVP_MESSAGE_AUDIENCE_OPTIONS: AudienceOption<RsvpMessageAudience>[] = [
-  { value: "comments", label: "Guests and hosts", detail: "Shows in the comments with your RSVP.", icon: "users" },
+  { value: "comments", label: "Guests and hosts", detail: "Shows in the comments with your RSVP.", icon: "message" },
   { value: "hosts", label: "Only the hosts", detail: "A private note to the hosts.", icon: "lock" },
 ];
 

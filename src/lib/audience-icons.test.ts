@@ -11,6 +11,7 @@ import {
   profileAudienceButtonLabel,
   profileAudienceNote,
   profileAudienceOptions,
+  RSVP_MESSAGE_AUDIENCE_OPTIONS,
 } from "./audience-icons.ts";
 
 test("each choice has its own icon, and nobody shares the lock with only me", () => {
@@ -19,6 +20,16 @@ test("each choice has its own icon, and nobody shares the lock with only me", ()
   assert.equal(audienceIcon("friends"), "users");
   assert.equal(audienceIcon("followers"), "user-check");
   assert.equal(audienceIcon("everyone"), "globe");
+});
+
+test("an RSVP message's choices don't use the friends icon", () => {
+  assert.deepEqual(
+    RSVP_MESSAGE_AUDIENCE_OPTIONS.map((o) => [o.value, o.icon]),
+    [
+      ["comments", "message"],
+      ["hosts", "lock"],
+    ],
+  );
 });
 
 test("a gift profile part offers all four choices, in order", () => {
