@@ -19,6 +19,8 @@ export type BannerEvent = Pick<EventDetails, "id" | "title" | "event_date" | "ev
    * linked it. It comes off on that guest's RSVP, so there's no Unlink button.
    */
   guestList?: boolean;
+  /** The viewer's own guest link token, so the invitation opens as them. Left out, it opens the plain link. */
+  guestToken?: string;
   /** The invitation's color, or null for the occasion's. */
   theme_color?: string | null;
   /** The pattern on the invitation's band, or null for dots. */

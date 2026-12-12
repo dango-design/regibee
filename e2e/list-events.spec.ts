@@ -5,7 +5,8 @@
 //
 // Someone else opening the list's link sees only the events both they and
 // the list's owner are invited to, where neither said no. Each opens their
-// own invitation, or the event's page for one they host.
+// own invitation, or the event's page for one they host. On the owner's
+// page, an event the owner is invited to opens their own invitation too.
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
@@ -51,7 +52,7 @@ test("a list shows its events to its owner, and to guests invited with the owner
   // Linked by the host. Olive said yes and Vera hasn't replied.
   const party = await createEvent(host.id, `Pool Party ${id}`, inDays(4));
   await linkList(party.id, registry.id, host.id);
-  await addGuest(party.id, { name: "Olive", email: olive.email, rsvp_status: "yes" });
+  const olivePartyToken = await addGuest(party.id, { name: "Olive", email: olive.email, rsvp_status: "yes" });
   const partyToken = await addGuest(party.id, { name: "Vera", profile_id: vera.id });
 
   // Vera hosts this one and linked the list. Olive said maybe.
@@ -61,7 +62,12 @@ test("a list shows its events to its owner, and to guests invited with the owner
 
   // Olive added the list herself, as a guest's wishlist. Vera said yes.
   const swap = await createEvent(host.id, `Gift Swap ${id}`, inDays(8));
-  await addGuest(swap.id, { name: "Olive", profile_id: olive.id, rsvp_status: "yes", wishlist_registry_id: registry.id });
+  const oliveSwapToken = await addGuest(swap.id, {
+    name: "Olive",
+    profile_id: olive.id,
+    rsvp_status: "yes",
+    wishlist_registry_id: registry.id,
+  });
   const swapToken = await addGuest(swap.id, { name: "Vera", email: vera.email, rsvp_status: "yes" });
 
   // Olive said no to this one.
@@ -111,6 +117,22 @@ test("a list shows its events to its owner, and to guests invited with the owner
   await expect(swapRow).toContainText("Your wishlist for");
   await expect(swapRow.getByRole("button", { name: /Unlink/ })).toHaveCount(0);
   await expect(ownerRows.filter({ hasText: `Pool Party ${id}` }).getByRole("button", { name: /Unlink/ })).toHaveCount(1);
+  // Each event she's a guest of opens on her own link, found by her account
+  // or her email, so the invitation shows her RSVP. One she isn't invited to
+  // opens the plain link.
+  await expect(swapRow.getByRole("link")).toHaveAttribute("href", `/e/${swap.slug}?g=${oliveSwapToken}`);
+  await expect(ownerRows.filter({ hasText: `Pool Party ${id}` }).getByRole("link")).toHaveAttribute(
+    "href",
+    `/e/${party.slug}?g=${olivePartyToken}`,
+  );
+  await expect(ownerRows.filter({ hasText: `Concert ${id}` }).getByRole("link")).toHaveAttribute("href", `/e/${concert.slug}`);
+  // The See invitation pill is part of the bar's link: a click on it opens
+  // the invitation. A mouse click, since Playwright's own click on the pill
+  // would wait for the link's layer above it to move.
+  const pill = await swapRow.getByText("See invitation").boundingBox();
+  if (!pill) throw new Error("See invitation pill isn't showing");
+  await olivePage.mouse.click(pill.x + pill.width / 2, pill.y + pill.height / 2);
+  await expect(olivePage).toHaveURL(`/e/${swap.slug}?g=${oliveSwapToken}`);
 
   // Signed out, there's no such notice.
   const signedOut = await (await browser.newContext()).newPage();
