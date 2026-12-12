@@ -67,7 +67,7 @@ Run additional checks matching what changed:
 
 ## Post-PR review page workflow
 
-After opening a PR, wait for checks to finish (`chromatic` when active, `Vercel`, `Story screenshots`, and `End-to-end tests`; `Story screenshots` reports on every PR and passes in seconds when nothing the stories use changed, and `End-to-end tests` runs only on PRs that change site/app code; while Chromatic is paused / `isLimited: true`, skip waiting on `chromatic`, `UI Tests`, and `UI Review` and use `Story screenshots` instead). A `Vercel` check that passed with "Canceled by Ignored Build Step" is a skipped preview for a push that changed nothing the site builds from; count it as passed.
+After opening a PR, wait for checks to finish (`chromatic` when active, `Vercel`, `Story screenshots`, and `End-to-end tests`; `Story screenshots` and `End-to-end tests` report on every PR and pass in seconds when it changes nothing they test; while Chromatic is paused / `isLimited: true`, skip waiting on `chromatic`, `UI Tests`, and `UI Review` and use `Story screenshots` instead). A `Vercel` check that passed with "Canceled by Ignored Build Step" is a skipped preview for a push that changed nothing the site builds from; count it as passed.
 
 Publish a review page using the `pr-review-page` skill ([`.agents/skills/pr-review-page/SKILL.md`](.agents/skills/pr-review-page/SKILL.md) / [`.claude/skills/pr-review-page/SKILL.md`](.claude/skills/pr-review-page/SKILL.md)):
 
