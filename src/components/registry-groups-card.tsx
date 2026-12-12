@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { SECTION_SCROLL_MARGIN, SectionTitle } from "@/components/section-nav";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { SaveNote, useSaveStatus } from "@/components/setting-row";
-import { getRegistryGroupChoices, setRegistryGroups } from "@/lib/actions/groups";
+import { setRegistryGroups } from "@/lib/actions/groups";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
 
-type LoadAction = typeof getRegistryGroupChoices;
 type SaveAction = (registryId: string, groupIds: string[]) => Promise<{ error: string | null }>;
 
 /**
@@ -20,45 +19,18 @@ type SaveAction = (registryId: string, groupIds: string[]) => Promise<{ error: s
  */
 export function RegistryGroupsCard({
   registryId,
-  loadAction = getRegistryGroupChoices,
-  saveAction = setRegistryGroups,
   initial,
+  saveAction = setRegistryGroups,
 }: {
   registryId: string;
-  /**
-   * The owner's groups and the ones the list is shared with, already loaded.
-   * The support team's copy of the page passes them, since loadAction only
-   * answers the owner.
-   */
-  initial?: { groups: GroupSummary[]; sharedWith: string[] };
-  /** Reads the owner's groups. Stories pass a stand-in. */
-  loadAction?: LoadAction;
+  /** The owner's groups and the ones the list is shared with. */
+  initial: { groups: GroupSummary[]; sharedWith: string[] };
   /** Saves the choice. Stories pass a stand-in. */
   saveAction?: SaveAction;
 }) {
-  const [groups, setGroups] = useState<GroupSummary[] | null>(initial?.groups ?? null);
-  const [chosen, setChosen] = useState<Set<string>>(new Set(initial?.sharedWith));
-  const [loadError, setLoadError] = useState("");
+  const { groups } = initial;
+  const [chosen, setChosen] = useState<Set<string>>(new Set(initial.sharedWith));
   const save = useSaveStatus();
-
-  const preloaded = initial !== undefined;
-  useEffect(() => {
-    if (preloaded) return;
-    let live = true;
-    loadAction(registryId).then((result) => {
-      if (!live) return;
-      if (result.error !== null) {
-        setLoadError(result.error);
-        setGroups([]);
-        return;
-      }
-      setGroups(result.groups);
-      setChosen(new Set(result.sharedWith));
-    });
-    return () => {
-      live = false;
-    };
-  }, [registryId, loadAction, preloaded]);
 
   const toggle = async (groupId: string, on: boolean) => {
     const before = chosen;
@@ -78,9 +50,7 @@ export function RegistryGroupsCard({
         <CardDescription>Group members with an account see this list on their Following page.</CardDescription>
       </CardHeader>
       <CardContent>
-        {groups === null ? (
-          <p className="text-sm text-tertiary">Loading your groups…</p>
-        ) : groups.length === 0 ? (
+        {groups.length === 0 ? (
           <p className="text-sm text-tertiary">
             No groups yet. Make one on the{" "}
             <Link href="/dashboard/events" className="font-medium text-brand-tertiary hover:underline">
@@ -103,7 +73,6 @@ export function RegistryGroupsCard({
             <SaveNote status={save.status} error={save.error} />
           </div>
         )}
-        {loadError && <p className="mt-2 text-sm text-error-primary">{loadError}</p>}
       </CardContent>
     </Card>
   );

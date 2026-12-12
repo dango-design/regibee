@@ -85,7 +85,14 @@ export function CoverSheet({
     }
     setError("");
     cover.mutate(
-      { itemId: item.id, quantity, buyerName: name.trim(), buyerEmail: email.trim(), message: message.trim() },
+      {
+        itemId: item.id,
+        listId: page.registry.id,
+        quantity,
+        buyerName: name.trim(),
+        buyerEmail: email.trim(),
+        message: message.trim(),
+      },
       {
         onSuccess: (result) => {
           haptic("success");
