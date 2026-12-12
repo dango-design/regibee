@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, Globe, Lock, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Globe, Lock, MessageCircle, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { AudienceIcon, AudienceOption } from "@/lib/audience-icons";
 import { cx } from "@/lib/utils/cx";
@@ -17,6 +17,7 @@ export const AUDIENCE_ICONS: Record<AudienceIcon, LucideIcon> = {
   users: Users,
   "user-check": UserCheck,
   globe: Globe,
+  message: MessageCircle,
 };
 
 /**

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarCheck, Cake, ChevronRight, EyeOff, Gift, Lightbulb, Tag, UsersRound, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Cake, ChevronRight, EyeOff, Gift, Lightbulb, Tag, Users, type LucideIcon } from "lucide-react";
 import { checkInHomeText } from "@/lib/gift-checkin";
 import { HomeSection } from "@/components/home-section";
 import { ProfileAvatar } from "@/components/profile-avatar";
@@ -159,7 +159,7 @@ export function HostInviteRows({ invites, basePath = "" }: { invites: DashboardH
         <LinkRow
           key={invite.id}
           href={`${basePath}${hostInvitePath(invite)}`}
-          leading={<RowIcon icon={UsersRound} tone="brand" />}
+          leading={<RowIcon icon={Users} tone="brand" />}
           sub={invite.dateText ?? undefined}
         >
           <Sentence parts={hostInviteText(invite)} />

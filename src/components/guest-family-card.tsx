@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, MoreHorizontal, Plus, UserMinus, UsersRound } from "lucide-react";
+import { GripVertical, MoreHorizontal, Plus, UserMinus, Users } from "lucide-react";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Input } from "@/components/base/input/input";
 import { Button } from "@/components/ui/button";
@@ -94,7 +94,7 @@ export function GuestFamilyCard({
     <section aria-label="Family" className="flex flex-col rounded-xl border border-secondary">
       <header className="flex items-center justify-between gap-2 px-3 pt-3">
         <h3 className="flex items-center gap-1.5 text-sm font-medium text-secondary">
-          <UsersRound className="size-4 text-fg-quaternary" aria-hidden />
+          <Users className="size-4 text-fg-quaternary" aria-hidden />
           Family
           {isFamily && <span className="font-normal text-tertiary">· {people.length} people</span>}
         </h3>
