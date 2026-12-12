@@ -35,6 +35,7 @@ import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsL
 
 import { Icon, type IconName } from "@/components/icon";
 import { useAccentButton } from "@/components/invitation/accent";
+import { useReplyEffect } from "@/components/invitation/motion";
 import { AccountPrompt } from "@/components/account-prompt";
 import { AudienceButton } from "@/components/audience-button";
 import { HeaderMenu } from "@/components/header-menu";
@@ -340,6 +341,7 @@ export function RsvpForm({
   /** "Not you?" on a guest's own link: opens the event's plain link. */
   onNotYou: () => void;
 }) {
+  const playReplyEffect = useReplyEffect();
   const theme = useTheme();
   const box = useSectionBox();
   const mint = useSectionColors("mintSoft");
@@ -783,6 +785,9 @@ export function RsvpForm({
         answers: Object.fromEntries(onceQuestions.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) as RsvpAnswers,
       });
       haptic("success");
+      // Going or Maybe gets the host's reply effect. A request or a place on
+      // the waitlist isn't a yes yet.
+      if (answer !== "no" && !result?.requested && !result?.waitlisted) playReplyEffect(answer);
       setSaved({
         status: result?.requested ? "requested" : result?.waitlisted ? "waitlist" : answer,
         family: people.map((card, i) => ({ name: label(card, i), status: answerOf(card)! })),

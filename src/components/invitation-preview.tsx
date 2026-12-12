@@ -43,11 +43,20 @@ export interface InvitationPreviewProps {
   today?: string;
   /** The part the host is changing in the designer, drawn with a dashed outline. */
   highlight?: InvitationPart | null;
+  /** Going up plays the opening or the reply effect again. The designer raises them as the host picks. */
+  play?: PreviewPlay;
 }
+
+export interface PreviewPlay {
+  opening: number;
+  reply: number;
+}
+
+const NOT_PLAYED: PreviewPlay = { opening: 0, reply: 0 };
 
 // The outline on the part the host is changing. EventInvitation marks each
 // part with data-invitation-part. Written out in full so Tailwind finds them.
-const PART_OUTLINE: Record<Exclude<InvitationPart, "background">, string> = {
+const PART_OUTLINE: Record<Exclude<InvitationPart, "background" | "motion">, string> = {
   cover:
     "[&_[data-invitation-part=cover]]:outline-2 [&_[data-invitation-part=cover]]:outline-offset-4 [&_[data-invitation-part=cover]]:outline-dashed [&_[data-invitation-part=cover]]:outline-brand-500",
   title:
@@ -117,6 +126,7 @@ export function InvitationPreview({
   device,
   today: fixedToday,
   highlight = null,
+  play = NOT_PLAYED,
 }: InvitationPreviewProps) {
   // Worked out in the browser, so the server's HTML and the browser's agree.
   const [today, setToday] = useState<string | null>(fixedToday ?? null);
@@ -132,11 +142,12 @@ export function InvitationPreview({
     // inert: links and buttons in the preview do nothing, and Tab skips them.
     <div
       inert
-      className={cx("mx-auto w-full", phone && "max-w-[390px]", highlight && highlight !== "background" && PART_OUTLINE[highlight])}
+      className={cx("mx-auto w-full", phone && "max-w-[390px]", highlight && highlight !== "background" && highlight !== "motion" && PART_OUTLINE[highlight])}
     >
       <Frame>
         <InvitationBackdrop
           event={event}
+          shape={phone ? "tall" : "wide"}
           className={cx(
             // Clip, not hidden, so a photo behind the invitation stays put as the pane scrolls.
             "overflow-clip",
@@ -149,6 +160,7 @@ export function InvitationPreview({
         >
           <EventInvitation
             stacked={phone}
+            preview={play}
             event={{ ...event, title: event.title.trim() || "Your event" }}
             registries={registries}
             exchange={exchange}

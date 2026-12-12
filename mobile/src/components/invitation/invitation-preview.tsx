@@ -13,7 +13,7 @@ import { sampleComments, sampleGuestList } from "@shared/invitation-samples";
 import type { InvitationEvent, InvitationPageData, InvitationRegistry } from "@shared/invitation-page-types";
 import type { RsvpQuestion } from "@shared/rsvp-questions";
 
-import { InvitationBody, PhotoBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
+import { InvitationBody, InvitationEffects, PictureBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
 import { DashedOutline, PartHighlightProvider, type InvitationPart } from "@/components/invitation/part-outline";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -27,6 +27,16 @@ export interface PreviewRsvp {
   /** A meal train: guests say whether they can help, with no party size. */
   mealTrain: boolean;
 }
+
+export interface PreviewPlay {
+  opening: number;
+  reply: number;
+}
+
+const NOT_PLAYED: PreviewPlay = { opening: 0, reply: 0 };
+
+/** About a phone's height, so a scene shows the size it does on the invitation's screen. */
+const SCENE_HEIGHT = 720;
 
 // A guest who hasn't answered yet, so the preview shows the RSVP form as
 // most guests first see it.
@@ -44,6 +54,7 @@ export function InvitationPreview({
   feedTimes = true,
   today,
   highlight = null,
+  play = NOT_PLAYED,
 }: {
   /** The event as the form has it now. */
   event: InvitationEvent;
@@ -62,6 +73,8 @@ export function InvitationPreview({
   today: string;
   /** The part the host is changing in the designer, drawn with a dashed outline (part-outline.tsx). */
   highlight?: InvitationPart | null;
+  /** Going up plays the opening or the reply effect again. The designer raises them as the host picks. */
+  play?: PreviewPlay;
 }) {
   const theme = useTheme();
   const page: InvitationPageData = {
@@ -117,10 +130,12 @@ export function InvitationPreview({
         overflow: "hidden",
       }}
     >
-      <PhotoBehind page={page} />
-      <PartHighlightProvider part={highlight}>
-        <InvitationBody page={page} today={today} onReply={() => {}} onNewToken={() => {}} />
-      </PartHighlightProvider>
+      <PictureBehind page={page} maxHeight={SCENE_HEIGHT} />
+      <InvitationEffects page={page} demo={play.reply}>
+        <PartHighlightProvider part={highlight}>
+          <InvitationBody page={page} today={today} onReply={() => {}} onNewToken={() => {}} preview={play.opening} />
+        </PartHighlightProvider>
+      </InvitationEffects>
       {/* The background is the page behind the invitation: outlined just inside its edge. */}
       {highlight === "background" ? <DashedOutline offset={-8} cornerRadius={radius.md} /> : null}
     </View>
