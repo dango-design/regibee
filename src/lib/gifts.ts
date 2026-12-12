@@ -1261,8 +1261,10 @@ export function fundAsUnpledged<T extends { current_amount: number }>(fund: T): 
  *   after the last event the list is on, or a gift check-in. Nothing says
  *   which event it was for, so it waits for all of them.
  *
- * The database has the same rule (gift_hidden_from_owner, in
- * supabase/migrations/20261211075739_gift_check_ins.sql).
+ * The database has the same rule (gift_hidden_from_owner for a gift fund, in
+ * supabase/migrations/20261211075739_gift_check_ins.sql, and
+ * item_gift_hidden_from_owner for an item, in
+ * supabase/migrations/20261212103718_hide_gifts_on_shared_items.sql).
  */
 export function isGiftRevealed(
   createdAt: string,

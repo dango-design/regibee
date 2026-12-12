@@ -205,7 +205,19 @@ test("a gift on two hidden lists waits while the other list has an event coming"
   if (giftError) throw giftError;
   await db.from("registry_items").update({ quantity_fulfilled: 1 }).eq("id", scarf.id);
 
+  // Her own session, as anyone could use it with the site's public key.
+  const { apiUrl, anonKey } = localSupabase();
+  const own = createClient(apiUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: ownError } = await own.auth.signInWithPassword({ email: maya.email, password: maya.password });
+  if (ownError) throw ownError;
+  const giversSeen = async () => {
+    const { data, error } = await own.from("purchases").select("buyer_name").eq("registry_item_id", scarf.id);
+    if (error) throw error;
+    return data.map((gift) => gift.buyer_name);
+  };
+
   // Christmas is over, but the scarf could be for the birthday.
+  expect(await giversSeen()).toEqual([]);
   await signIn(page, maya);
   await page.goto(`/dashboard/registry/${christmas.id}?tab=purchases`);
   await expect(page.getByText("What's been reserved is hidden from you").first()).toBeVisible();
@@ -215,6 +227,7 @@ test("a gift on two hidden lists waits while the other list has an event coming"
 
   // With the birthday off, its list has nothing coming and holds nothing back.
   await db.from("events").update({ cancelled_at: day(0) }).eq("id", next.id);
+  expect(await giversSeen()).toEqual(["Glinda Guest"]);
   await page.reload();
   await expect(page.getByText("1 of 1 gifted")).toHaveCount(1);
   await page.goto(`/dashboard/registry/${christmas.id}?tab=purchases`);
