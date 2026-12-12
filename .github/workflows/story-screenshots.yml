@@ -147,9 +147,12 @@ jobs:
   result:
     name: Story screenshots
     needs: [changes, screenshots]
-    # Skipped when a newer push cancelled this commit's machines: that
-    # commit's own run gives the result.
-    if: ${{ !cancelled() && needs.screenshots.result != 'cancelled' }}
+    # Always runs, so it fails when a machine was cancelled or never finished.
+    # GitHub counts a skipped job as a pass, even for a required check, so
+    # skipping it would let a pull request merge with its pictures never
+    # compared. When a newer push cancels an older commit's machines, the older
+    # commit shows a failure. The newer commit's own run is the one that counts.
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -173,12 +176,17 @@ jobs:
             false)
               echo "The screenshots weren't needed for this commit. The run's summary page says why."
               ;;
+            *)
+              echo "The check that decides whether to take the screenshots gave no answer. Run this workflow again."
+              exit 1
+              ;;
           esac
 
       - name: Stop when a machine didn't finish
         if: env.TAKEN == 'true' && needs.screenshots.result != 'success'
         run: |
-          echo "A machine failed before it finished taking screenshots, such as while building Storybook. Open the failed 'Story screenshots (n/2)' job to see why."
+          echo "A machine was cancelled, or failed before it finished taking screenshots, such as while building Storybook. Open the 'Story screenshots (n/2)' jobs to see why."
+          echo "If a newer commit was pushed, that commit's run has the result."
           exit 1
 
       - uses: actions/checkout@v7

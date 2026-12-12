@@ -51,6 +51,9 @@ async function pick(page: Page, names: string[]) {
 }
 
 test("a host sends a save the date to some guests, then the invitation", async ({ page, browser }) => {
+  // Two sends, their emails, and a guest's visit after each. On a slow GitHub
+  // machine this takes close to the usual 60 seconds.
+  test.setTimeout(90_000);
   const host = await createAccount("Anna Host");
   const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp", "Boq Woodsman"]);
   const [glinda, nessa, boq] = guests;
