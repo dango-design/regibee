@@ -91,9 +91,16 @@ export function SmallScene({
         className="absolute inset-0 size-full object-cover dark:brightness-[0.58]"
       />
       {title !== undefined && (
-        <span className={cx("relative isolate mb-[14%] px-3 text-center", SCENE_INK)} style={sceneInkVars(scene)}>
+        // The shade is a filter out here, since the two-line cutoff clips a text shadow into a rectangle.
+        <span
+          className={cx(
+            "relative isolate mb-[14%] px-3 text-center [filter:drop-shadow(0_0_3px_var(--scene-wash))_drop-shadow(0_0_7px_var(--scene-wash))]",
+            SCENE_INK,
+          )}
+          style={sceneInkVars(scene)}
+        >
           <span
-            className={cx("line-clamp-2 transform-gpu leading-tight font-bold text-balance", textClass)}
+            className={cx("line-clamp-2 transform-gpu leading-tight font-bold text-balance text-shadow-none dark:text-shadow-none", textClass)}
             style={titleFontStyle(font)}
           >
             {title.trim() || "Your event"}
