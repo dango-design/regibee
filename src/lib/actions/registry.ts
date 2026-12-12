@@ -56,9 +56,11 @@ import {
   eventGuestFromToken,
   eventIncludesRegistry,
   eventRevealsFor,
+  otherHidingLists,
   getGiftsRevealedThrough,
   listEventsForRegistry,
 } from "@/lib/events-server";
+import { revealedThroughForItem } from "@/lib/reveal";
 import { holdEventsFor } from "@/lib/event-holds-server";
 import {
   canBeCovered,
@@ -1989,7 +1991,13 @@ export async function updateGift(
   // hides it, this list's page shows them none of its gifts.
   const hidden = reservationsHiddenFrom(registry, user.id);
   if (hidden) {
-    const [revealedThrough, eventReveals] = await Promise.all([getGiftsRevealedThrough(registryId), eventRevealsFor([gift])]);
+    const [listRevealedThrough, eventReveals, { eventsByItem }] = await Promise.all([
+      getGiftsRevealedThrough(registryId),
+      eventRevealsFor([gift]),
+      // Another list the item is on can still hide it (src/lib/reveal.ts).
+      otherHidingLists(new Map([[itemId, lists]]), registryId, user.id),
+    ]);
+    const revealedThrough = revealedThroughForItem(listRevealedThrough, eventsByItem.get(itemId) ?? []);
     const revealed = isGiftRevealed(gift.created_at, revealedThrough, {
       recorded: Boolean(gift.recorded_by) && gift.recorded_by === registry.owner_id,
       eventRevealAt: gift.event_guest_id ? eventReveals.get(gift.event_guest_id) : null,
