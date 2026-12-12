@@ -4,6 +4,7 @@ paths:
   - "src/app/*/dashboard/registry/**"
   - "src/app/*/dashboard/*/lists/**"
   - "src/lib/list-*"
+  - "src/lib/link-names*"
   - "src/lib/item-placements*"
   - "src/lib/item-share*"
   - "src/lib/event-list-preview*"
@@ -43,6 +44,7 @@ paths:
   - "mobile/src/lib/data.ts"
   - "mobile/src/lib/settings-data.ts"
   - "e2e/list-*"
+  - "e2e/renamed-links*"
   - "e2e/item-order*"
   - "e2e/private-lists*"
   - "e2e/owner-registry*"
@@ -58,7 +60,9 @@ paths:
 - Anyone with a link-only or public list's link (`/r/<slug>`) can open it. The 12 random characters at the end of the slug are what keep a list to the people it was sent to. Make new slugs with `generateRegistrySlug` (`src/lib/registry-create.ts`), or `new_registry_slug` in the database, never with `Math.random`.
 - A list's link can change: its managers can get a new one on its Settings page (`replaceRegistryLink`). Store a list's id, not its link, and build `/r/<slug>` when you show it. Only the server can change a slug; the database refuses a change from a signed-in session.
 - A list's managers see a "Guest view" line with an Edit list link at the top of its public page (`GuestViewBar`, `src/components/guest-view-bar.tsx`), since their own profile links there. The app's list screen has the same line. Guests never see it (`viewerManages` from `loadPublicList`).
-- Old links are kept in `registry_old_links`, only so guests' gift emails still work (`src/lib/list-links.ts`). Don't use them to send anyone else to the new link.
+- Renaming a list changes the readable part of its link and keeps the random code (`renameListLink` in `src/lib/list-links.ts`; the shape is in `src/lib/link-names.ts`). Call it wherever a list's title is saved. Links from before the rename redirect to the new one for anyone who can open the list.
+- "Get a new link" makes a new code, so every earlier link stops working, the ones from before a rename too. `registry_old_links` keeps them all. An old link redirects only while its code matches the list's current one (`sameLinkCode`). After that it's only for guests' gift emails (`listForOldLink`): don't use it to send anyone else to the new link.
+- Find a list from a link with `findListBySlug` or `getPublicRegistry`, not by its slug alone, or links from before a rename don't work there. Both can return a private list, so check that too.
 - One item can be shared with its own link, `/r/<slug>?item=<id>` (`src/lib/item-share.ts`, which the phone app shares). It's the list's link with the item named, so it opens for exactly the people the list's link opens for. The guest page shows that item first, under "Shared with you", and its link preview shows the item's name and photo. Managers share it from the item's "…" menu, or its long-press card in the app, and guests from the share button on each item. A private list offers neither (`canShareItems`).
 
 ## List order

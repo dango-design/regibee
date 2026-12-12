@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArrowLeft, Gift } from "lucide-react";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
-import { buildBuyerRegistryUrl, verifyBuyerLink } from "@/lib/buyer-link";
+import { buildBuyerRegistryUrl, signBuyerLink, verifyBuyerLink } from "@/lib/buyer-link";
+import { queryString } from "@/lib/link-names";
 import { listForOldLink } from "@/lib/list-links";
 import type { Metadata } from "next";
 import { ScrollToTop } from "@/components/scroll-to-top";
@@ -23,6 +24,7 @@ import { FellowGuestsNotice } from "@/components/fellow-guests-notice";
 import type { OpenGift } from "@/components/reserve-item-dialog";
 import { GuestPrefillProvider } from "@/components/guest-prefill-context";
 import { AccountOfferProvider } from "@/components/account-prompt";
+import { AddressAskProvider } from "@/components/address-ask";
 import { registrySettingsHref } from "@/lib/registry-settings-sections";
 import { ListEventsNotice } from "@/components/list-events-notice";
 import { MY_GIFTS_COOKIE } from "@/lib/my-gifts-cookie";
@@ -77,6 +79,17 @@ export async function generateMetadata({
   };
 }
 
+/** Whether a "see your gifts" link from an email was signed for this slug. */
+function isSignedLink(email: string | undefined, slug: string, sig: string | undefined): boolean {
+  if (!email || !sig) return false;
+  try {
+    return verifyBuyerLink(email, slug, sig);
+  } catch {
+    // A signature of the wrong length.
+    return false;
+  }
+}
+
 /** The guest's gifts from their cookie, or none when it's missing or not JSON. */
 async function readMyGiftsCookie(): Promise<GuestGifts> {
   const raw = (await cookies()).get(MY_GIFTS_COOKIE)?.value;
@@ -96,7 +109,21 @@ export default async function PublicRegistryPage({
   searchParams: Promise<{ email?: string; sig?: string; gift?: string; step?: string; item?: string | string[] }>;
 }) {
   const { slug } = await params;
-  const { email: buyerEmail, sig, gift: giftParam, step: stepParam, item: itemParam } = await searchParams;
+  const query = await searchParams;
+  const { email: buyerEmail, sig, gift: giftParam, step: stepParam, item: itemParam } = query;
+
+  // A link from before the list was renamed goes to its current one, with the
+  // rest of the address kept. A private list's doesn't, for someone who can't
+  // open it: its new link would tell them its new name.
+  const named = await getPublicRegistry(slug);
+  if (named && named.slug !== slug && !(await listHiddenFromViewer(named))) {
+    const kept = queryString({
+      ...query,
+      // The signature is for one slug, so a good one is made again.
+      ...(isSignedLink(buyerEmail, slug, sig) && { sig: signBuyerLink(buyerEmail!, named.slug) }),
+    });
+    redirect(`/r/${named.slug}${kept}`);
+  }
 
   const [gifts, eventGuest] = await Promise.all([
     readMyGiftsCookie(),
@@ -112,18 +139,12 @@ export default async function PublicRegistryPage({
   });
 
   if (!page) {
-    // The list may have a new link (src/lib/list-links.ts). A guest's signed
+    // Its managers may have turned this link off (src/lib/list-links.ts). A guest's signed
     // link from their gift emails still leads to it. Anyone else with the old
     // link sees the not-found page. A private list is not found either way.
     if (buyerEmail && sig && !(await getPublicRegistry(slug))) {
       const moved = await listForOldLink(slug);
-      let signed = false;
-      try {
-        signed = Boolean(moved) && verifyBuyerLink(buyerEmail, slug, sig);
-      } catch {
-        // A signature of the wrong length.
-      }
-      if (moved && signed) {
+      if (moved && isSignedLink(buyerEmail, slug, sig)) {
         redirect(buildBuyerRegistryUrl({ siteUrl: "", slug: moved.slug, buyerEmail }));
       }
     }
@@ -274,46 +295,48 @@ export default async function PublicRegistryPage({
             {/* Signed out: a gift's thank-you, and the page once the guest
                 has given, offer a free account (src/components/account-prompt.tsx). */}
             <AccountOfferProvider returnTo={page.signedIn ? null : `/r/${registry.slug}`}>
-              <PublicRegistryGrid
-                items={page.items}
-                categories={allCategories}
-                cashFunds={page.cashFunds}
-                fundsPosition={page.fundsPosition}
-                parentName={parentName}
-                paymentMethods={page.paymentMethods ?? undefined}
-                shippingAddress={page.shippingAddress ?? undefined}
-                hasShippingAddress={page.hasShippingAddress}
-                giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
-                myGifts={page.myGifts}
-                myItemGifts={page.myItemGifts}
-                reservedCounts={page.reservedCounts}
-                claims={fellowGuests?.claims}
-                openGift={openGift}
-                coverCounts={page.coverCounts}
-                selfPurchasedLabel={page.selfPurchasedLabel}
-                coverFlavor={page.coverFlavor}
-                coverAction={page.coverAction}
-                linkedStores={page.linkedStores}
-                showStoreRegistries={page.showStoreRegistries}
-                groupGifts={
-                  page.groupGifts
-                    ? {
-                        registryId: registry.id,
-                        signedIn: page.signedIn,
-                        returnTo: `/r/${slug}`,
-                        mine: page.groupGifts.mine,
-                        eventTitle: page.groupGifts.eventTitle,
-                      }
-                    : undefined
-                }
-                suggestButton={
-                  <SuggestItemDialog registryId={registry.id} />
-                }
-                // A private list's link opens only for its managers, so its
-                // items get no links to send anyone (src/lib/item-share.ts).
-                itemShare={page.shareable ? { slug: registry.slug, listTitle: registry.title } : undefined}
-                sharedItemId={sharedItemParam(itemParam)}
-              />
+              <AddressAskProvider slug={page.canAskForAddress ? registry.slug : null}>
+                <PublicRegistryGrid
+                  items={page.items}
+                  categories={allCategories}
+                  cashFunds={page.cashFunds}
+                  fundsPosition={page.fundsPosition}
+                  parentName={parentName}
+                  paymentMethods={page.paymentMethods ?? undefined}
+                  shippingAddress={page.shippingAddress ?? undefined}
+                  hasShippingAddress={page.hasShippingAddress}
+                  giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
+                  myGifts={page.myGifts}
+                  myItemGifts={page.myItemGifts}
+                  reservedCounts={page.reservedCounts}
+                  claims={fellowGuests?.claims}
+                  openGift={openGift}
+                  coverCounts={page.coverCounts}
+                  selfPurchasedLabel={page.selfPurchasedLabel}
+                  coverFlavor={page.coverFlavor}
+                  coverAction={page.coverAction}
+                  linkedStores={page.linkedStores}
+                  showStoreRegistries={page.showStoreRegistries}
+                  groupGifts={
+                    page.groupGifts
+                      ? {
+                          registryId: registry.id,
+                          signedIn: page.signedIn,
+                          returnTo: `/r/${slug}`,
+                          mine: page.groupGifts.mine,
+                          eventTitle: page.groupGifts.eventTitle,
+                        }
+                      : undefined
+                  }
+                  suggestButton={
+                    <SuggestItemDialog registryId={registry.id} />
+                  }
+                  // A private list's link opens only for its managers, so its
+                  // items get no links to send anyone (src/lib/item-share.ts).
+                  itemShare={page.shareable ? { slug: registry.slug, listTitle: registry.title } : undefined}
+                  sharedItemId={sharedItemParam(itemParam)}
+                />
+              </AddressAskProvider>
             </AccountOfferProvider>
           </GuestPrefillProvider>
         </main>

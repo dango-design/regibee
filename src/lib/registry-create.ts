@@ -10,6 +10,7 @@ import {
   type ProfileAudience,
 } from "./list-access.ts";
 import { settingsForNewList } from "./gifts.ts";
+import { LIST_LINK, linkSlug } from "./link-names.ts";
 
 // Making a registry row, shared by the registry form (createRegistry in
 // src/lib/actions/registry.ts), the "What are you planning?" picker and an
@@ -39,18 +40,13 @@ const LINK_CODE_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
  * random characters (60 bits). Anyone with the link can open the list, so the
  * random part is what keeps it to the people it was sent to. Mirrors
  * new_registry_slug in supabase/migrations/20261114100553_list_links.sql,
- * which the phone app uses.
+ * which the phone app uses. Renaming the list later changes the title part
+ * and keeps the random part (renameListLink in src/lib/list-links.ts).
  */
 export function generateRegistrySlug(title: string): string {
-  const titlePart = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 50)
-    .replace(/^-+|-+$/g, "");
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   const code = Array.from(bytes, (b) => LINK_CODE_ALPHABET[b % 32]).join("");
-  return `${titlePart || "list"}-${code}`;
+  return linkSlug(title, code, LIST_LINK);
 }
 
 export interface NewRegistry {

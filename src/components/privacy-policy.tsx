@@ -175,6 +175,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               as where it was taken. We delete it when you change or remove it, or delete your account.
             </P>
             <P>
+              You can save your shipping address on your Account page. It fills in your answer when a guest asks
+              where to send a gift. It isn&apos;t on your profile. Only you and our support team can see it, until
+              you send it to someone.
+            </P>
+            <P>
               Signed-in people can find you on Regibee by name if you turn that on, and by typing your whole email
               address unless you turn that off. The &ldquo;Let friends find me&rdquo; box when you sign up covers
               both, and each has its own setting on your Account page. Search never shows your email address.
@@ -237,7 +242,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               </li>
               <li>
                 <strong className="font-semibold text-primary">Shipping address.</strong> If you add one, a guest sees
-                it only after they reserve a gift from your registry.
+                it only after they reserve a gift from your registry. If you don&apos;t, a guest can ask for it. We
+                email you their name and email address, and you choose whether to send yours. It goes only to that
+                email address.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Payment handles.</strong> If you add your Venmo, PayPal
@@ -388,6 +395,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 reserved from the lists on its invitation.
               </li>
               <li>
+                <strong className="font-semibold text-primary">Asking for an address.</strong> If a registry has no
+                shipping address, you can ask its owner for it with your name and email address. Only the owner and
+                our support team can see that you asked. We keep your name, your email address and whether the owner
+                answered until the registry is deleted.
+              </li>
+              <li>
                 <strong className="font-semibold text-primary">Suggesting an item.</strong> The owners get your
                 suggestion with your name and email address.
               </li>
@@ -507,7 +520,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 copy of what you last saw, such as your registries and events, so the app opens quickly, the
                 registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
                 they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
-                new on, so it shows only once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
+                new on, so it shows only once. It keeps which invitations were opened on the phone, so each one&apos;s opening
+                animation plays once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
                 show again, and while you sign up or log in from the offer, it keeps the page to go back to, for up to a day. With notifications on, it also keeps the phone&apos;s notification token
                 and whether you turned notifications off. Signing out removes the session, the copy and the token. Deleting the app removes everything it kept.
               </li>
@@ -622,11 +636,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             </P>
             <List>
               <li>
-                to owners, when someone gives a gift, sends money to a fund, suggests an item, or RSVPs, either one
+                to owners, when someone asks for their address, and when someone gives a gift, sends money to a fund,
+                suggests an item, or RSVPs, either one
                 at a time or in one email a day, and a few days after a list&apos;s date, with who gave what;
               </li>
               <li>
-                to guests, to confirm a gift or an RSVP, to remind them before a reservation ends, to invite them to
+                to guests, to send an address they asked for, to confirm a gift or an RSVP, to remind them before a reservation ends, to invite them to
                 an event, with the host&apos;s messages and any changes to it, to remind them before the reply-by
                 date and the day before, if the event is cancelled, if an item they gave or reserved is taken off a
                 list, and if the list&apos;s owner cancels their reservation;
@@ -691,6 +706,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 When you&apos;re signed in, your browser remembers the date of the newest update you closed the
                 What&apos;s new box on, so the box shows only once.
+              </li>
+              <li>
+                Some invitations open with a short animation. Your browser remembers which invitations you&apos;ve
+                opened, so each plays only once. It stays in your browser and isn&apos;t sent to us.
               </li>
               <li>
                 If you close the box that suggests making an account after you RSVP or give a gift, your browser

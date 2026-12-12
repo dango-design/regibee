@@ -5,6 +5,13 @@ paths:
   - "src/app/api/cron/gift-*/**"
   - "src/app/*/dashboard/*/saved/given/**"
   - "src/lib/gifts*"
+  - "src/lib/address-requests*"
+  - "src/lib/actions/address-requests.ts"
+  - "src/app/address-request/**"
+  - "src/components/address-*"
+  - "src/components/saved-address-form*"
+  - "mobile/src/app/account/address.tsx"
+  - "e2e/address-requests*"
   - "src/lib/gift-checkin*"
   - "src/lib/gift-digest*"
   - "src/lib/gift-emails*"
@@ -58,6 +65,7 @@ paths:
   - "e2e/hide-reservations*"
   - "e2e/mark-gifted*"
   - "e2e/gift-edits*"
+  - "e2e/gift-reveals*"
   - "e2e/deleted-item-gifts*"
   - "e2e/account-prompt*"
   - "e2e/group-gifts*"
@@ -81,8 +89,10 @@ paths:
 - A new personal wishlist starts at Hidden (`settingsForNewList`, called by `insertRegistry`). Baby registries and lists kept for a child (`for_child`) show everything, and no event holds them.
 - Each event has "Hide gifts from the people they're for" (`events.hide_gifts`, on by default, on the event form's Gifts section on the website and in the app). While a list is on such an event, isn't cancelled, and its day after hasn't come (or it has no date yet), the event holds the list at Hidden, whatever the owner chose (`settingsWithEventHold`, `src/lib/event-holds-server.ts`). It only holds a list its owner put there: they linked it, they host the event, it was made for the event's list request, or it's their own wishlist on their RSVP. The hold is saved as `event_hold` with the owner's earlier choice, and the events it covers.
 - The hold ends at the last event's day after, and the owner's earlier choice comes back. A list taken off its events some other way (unlinked, the event deleted or cancelled, the switch turned off) waits a day first, in case it was a mistake (`RELEASE_WAIT_MS`). The hourly gift job (`processEventHolds`) holds and releases lists; event saves and RSVPs hold at once.
+- The same job sends the "your gifts are revealed" email, at about 12:05 UTC the day after the event (`revealGiftsAfterEvents` in `src/lib/gift-reveals-server.ts`). It logs the reveal in `gift_reveals` and sends the email before it ends the hold. Keep that order: a list that goes back to Everything no longer hides gifts, so a later reveal would skip it. If a reveal can't be saved, the hold stays and the next run tries again. The daily gift job calls `processEventHolds` too, in case the hourly one isn't set up. Running both at once is safe: only the run that logs a reveal sends its email.
+- A list that goes back to Everything when its hold ends (`showsEverythingAfterHold`) gets one email for the whole hold, after the last event that held it, even if an event that doesn't hide gifts is still coming. The email counts only gifts reserved since the hold started, since the owner could see the earlier ones. An owner who chose Everything during the event gets no email.
 - During a hold, the owner's Settings page says which events and through when (`eventHoldText`). Picking another level shows a warning first, and confirming emails the events' other hosts (`setGiftVisibility` in `src/lib/actions/gift-visibility.ts`, `giftsShownHostHtml`). That choice stands until an event the hold hasn't covered comes along. Older app builds call `updateReservationPrivacy`, which can't turn hiding off during a hold.
-- The owner sees gifts once they're revealed (`isGiftRevealed` in `src/lib/gifts.ts`, `gift_hidden_from_owner` and `gifts_revealed_through` in `20261211075739_gift_check_ins.sql`; change both). A gift reserved through an event's invitation (`purchases.event_guest_id`) shows the day after that event. A gift from the list's own link waits for the day after the last event the list is on, since nothing says which event it was for. A gift the owner recorded themselves always shows. Once shown, a gift stays shown: the daily job logs each reveal in `gift_reveals`, and only once no other event the list is on is still coming.
+- The owner sees gifts once they're revealed (`isGiftRevealed` in `src/lib/gifts.ts`, `gift_hidden_from_owner` and `gifts_revealed_through` in `20261211075739_gift_check_ins.sql`; change both). A gift reserved through an event's invitation (`purchases.event_guest_id`) shows the day after that event. A gift from the list's own link waits for the day after the last event the list is on, since nothing says which event it was for. A gift the owner recorded themselves always shows. Once shown, a gift stays shown: `processEventHolds` logs each reveal in `gift_reveals`. It waits until no other event the list is on is still coming, unless the list is about to show everything (above).
 - The list cards on Home and the Gift lists tab, on the website and in the app, follow the same rule (`cardGiftCounts` in `src/lib/gifts.ts`). At Hidden, a card says what's been reserved is hidden until something is revealed. Then it counts only the revealed gifts ("2 of 8 gifted · New gifts hidden", `revealedGifts` on each card).
 - When an item is also on another list that hides gifts, a gift from a list's own link waits while that other list has an event coming (`revealedThroughForItem` in `src/lib/reveal.ts`). Another list with no event coming holds nothing back, and an event made after the gift was revealed doesn't hide it again. The list's page, the cards and the count in the "gifts are revealed" email all follow this. The database's `gift_hidden_from_owner` doesn't: it checks only the item's home list, so the server has to filter these gifts. On a "What's been gifted" list, an item that's also on a Hidden list shows only its revealed gifts.
 - The gift check-in (`src/lib/gift-checkin.ts`, which the phone app shares). Every 6 months after hiding started, the last reveal or the owner's last answer, the owner is asked "See what's been reserved?" on Home and on the list's page (`GiftCheckInCard` on the website and in the app). It's never asked while an event the list is on hasn't revealed its gifts, or from a month before the owner's birthday to a month after it (their gift profile's birthday): they may have a party then, and a question right after a birthday would point at gifts that may not have come. "Show gifts" (`showHiddenGifts`) saves a row in `gift_reveals` with no event, then the card lists the items still open, each with Gifted, Bought and Remove. "Not now" (`dismissGiftCheckIn`) asks again in 6 months. Both save `gift_check_in_at` in the list's settings. The tidy-up says how many gifts were reserved only when there were some.
@@ -118,6 +128,16 @@ paths:
 - A Secret Santa's gift can be removed but not edited, since the managers don't know who gave it. Gifts to a gift fund can't be edited or removed here.
 - An owner who hides who gave what can fix only a gift that's been revealed to them. Its count and its day can't change then: the count could tell them about gifts still hidden, and a later day could hide it again (`detailsOnly`). The server checks this, not only the page.
 - An open reservation's day can't change, since its reminder is worked out from when it started.
+
+## Asking for an address
+
+- On a list with no shipping address, a guest can ask its owner for it from the gift dialog (`AddressAskProvider`, `src/components/address-ask.tsx`; the app's gift sheet does the same). They give their name and email, signed in or not. `canAskForAddress` from `loadPublicList` says when it's offered: not to the list's managers, and the dialogs leave it out for a Secret Santa, whose name the request would give away.
+- The address goes only to the email the guest typed. It never comes back to the page or the app, so a guest who types someone else's email learns nothing. `address_requests` (`20261212080203_address_requests.sql`) holds who asked, never the address.
+- A request never names the gift, in the email, on Home or on the answer page. The owner may hide what's been reserved, and can't help learning who asked: they need it to decide.
+- Only the list's owner gets the email and can answer, not the co-managers, since it's the owner's address. They answer at `/address-request/<id>`, signed in. The link alone shows nothing. Open requests also show in "Needs you" on Home.
+- The guest gets the same answer whether the owner is emailed or not: when the owner turned them down before, when either blocked the other, or when they already asked in the last 3 days (`emailsOwner` in `src/lib/address-requests.ts`, which the app shares). Don't add a message that tells them which.
+- The owner's email counts against the list's visitor allowance (`address_request`), and with none left the request fails instead of saving without an email. The answer counts against the owner's own daily emails (`address_reply`), since a stranger typed the address and the owner writes what goes to it.
+- `profiles.shipping_address` is the account's saved address, on the Account page and in the app. It fills in the answer. Without one, the address on the owner's newest other list does (`addressFromOwnLists`), but not one from a list kept for someone else. It's separate from a list's own address (`settings.shipping_address`), which guests see once they reserve. Never show it to anyone but its owner and the support team.
 
 ## Offering guests an account
 

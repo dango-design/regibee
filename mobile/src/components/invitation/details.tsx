@@ -7,9 +7,17 @@
 
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Linking, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
 
-import { bandIcon, eventDesign, eventPattern, photoPlacement } from "@shared/event-design";
+import {
+  bandIcon,
+  eventDesign,
+  eventPattern,
+  hasDesignedCover,
+  invitationScene,
+  photoPlacement,
+  playedCoverMotion,
+} from "@shared/event-design";
 import { accentColors, type AccentColors } from "@shared/event-colors";
 import { videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
@@ -26,8 +34,10 @@ import { bodyFontStyle, titleFontStyle } from "@/lib/title-fonts";
 
 import { BandCard, BandPhoto } from "./band-card";
 import { eventIconName } from "./event-icon";
+import { confettiColors, MovingIcon, OpeningCover, OpeningLine, OpeningPuff, SnowOnCard, Twinkles } from "./motion";
 import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
+import { sceneInk } from "./scene";
 import { openInvitationLink } from "./sections";
 import { useSectionBox } from "./section-surface";
 
@@ -191,6 +201,9 @@ const ON_PHOTO = {
   textShadowRadius: 8,
 } as const;
 
+/** Foil lettering: gold, dark on a light card and light on a dark one or a night scene. */
+const FOIL = { dark: "#7A5518", light: "#E8C377" };
+
 /**
  * The picture, or a band in the event's color. Without a picture the band is
  * the invitation: its icon, its name, who's hosting, the countdown
@@ -198,6 +211,10 @@ const ON_PHOTO = {
  * src/lib/event-design.ts): on top, in place of the band; behind it all,
  * with the name and date in white on it (PhotoBehind in ./invitation-body.tsx
  * draws the photo); or in a frame, in a circle on the band in place of the icon.
+ *
+ * With no card (design.cover), the name, who's hosting and the RSVP button
+ * sit straight on the scene (SceneBackground) or the background, with room
+ * around them for the picture to show.
  */
 export function InvitationHero({ page, colors, top }: { page: InvitationPageData; colors: PanelColors; top: InvitationTop }) {
   const theme = useTheme();
@@ -208,6 +225,47 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   const bodyStyle = bodyFontStyle(design.bodyFont);
   const iconId = bandIcon(design, event.event_type);
   const placement = photoPlacement(design, event.image_url);
+  const scene = invitationScene(design, event.image_url);
+  const motion = playedCoverMotion(design, event.header_pattern, event.image_url);
+  const { height: windowHeight } = useWindowDimensions();
+  const puff = <OpeningPuff colors={confettiColors(colors)} />;
+  if (design.cover === "none" && hasDesignedCover(design, event.image_url)) {
+    const ink = scene ? sceneInk(scene, theme.dark) : null;
+    const foil = motion === "foil" ? { color: theme.dark || scene?.ink === "light" ? FOIL.light : FOIL.dark } : null;
+    return (
+      <PartOutline part="cover">
+        <View style={[styles.noCard, scene && { minHeight: Math.min(Math.max(windowHeight * 0.6, 380), 620) }]}>
+          {puff}
+          <OpeningCover style={styles.noCardWords}>
+            {placement === "frame" ? <BandPhoto uri={event.image_url!} label={`${event.title} photo`} /> : null}
+            <OpeningLine n={0}>
+              <PartOutline part="title">
+                <Text
+                  variant="display"
+                  accessibilityRole="header"
+                  style={[{ textAlign: "center", fontSize: 40, lineHeight: 47 }, ink, foil, fontStyle]}
+                >
+                  {event.title}
+                </Text>
+              </PartOutline>
+            </OpeningLine>
+            {event.hosted_by ? (
+              <OpeningLine n={1}>
+                <PartOutline part="words">
+                  <Text variant="body" tone={ink ? "primary" : "secondary"} style={[{ textAlign: "center", fontWeight: "500" }, ink, bodyStyle]}>
+                    <HostedByText event={event} />
+                  </Text>
+                </PartOutline>
+              </OpeningLine>
+            ) : null}
+            <OpeningLine n={2}>
+              <TopActions top={top} centered />
+            </OpeningLine>
+          </OpeningCover>
+        </View>
+      </PartOutline>
+    );
+  }
   if (placement === "behind") {
     const time = formatEventTime(event);
     return (
@@ -267,29 +325,49 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   }
   return (
     <PartOutline part="cover">
-      <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
-        {placement === "frame" ? (
-          <BandPhoto uri={event.image_url!} label={`${event.title} photo`} />
-        ) : iconId ? (
-          <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
-            <Icon name={eventIconName(iconId)} size={28} color={colors.ink} />
-          </View>
-        ) : null}
-        <PartOutline part="title">
-          <Text variant="display" accessibilityRole="header" style={[{ textAlign: "center" }, fontStyle]}>
-            {event.title}
-          </Text>
-        </PartOutline>
-        {event.hosted_by ? (
-          <PartOutline part="words">
-            <Text variant="body" tone="secondary" style={[{ textAlign: "center" }, bodyStyle]}>
-              <HostedByText event={event} />
-            </Text>
-          </PartOutline>
-        ) : null}
-        <View style={{ height: spacing.xs }} />
-        <TopActions top={top} centered />
-      </BandCard>
+      <View>
+        {puff}
+        <OpeningCover>
+          <BandCard fill={colors.fill} ink={colors.ink} patternId={patternId} shape={design.shape} frame={design.frame} style={styles.band}>
+            {motion === "twinkle" ? <Twinkles /> : null}
+            {placement === "frame" ? (
+              <BandPhoto uri={event.image_url!} label={`${event.title} photo`} />
+            ) : iconId ? (
+              <View style={[styles.bandIcon, { backgroundColor: theme.surface }]}>
+                <MovingIcon moves={motion === "icon"} icon={iconId}>
+                  <Icon name={eventIconName(iconId)} size={28} color={colors.ink} />
+                </MovingIcon>
+              </View>
+            ) : null}
+            <OpeningLine n={0}>
+              <PartOutline part="title">
+                <Text
+                  variant="display"
+                  accessibilityRole="header"
+                  style={[{ textAlign: "center" }, motion === "foil" && { color: theme.dark ? FOIL.light : FOIL.dark }, fontStyle]}
+                >
+                  {event.title}
+                </Text>
+              </PartOutline>
+            </OpeningLine>
+            {event.hosted_by ? (
+              <OpeningLine n={1}>
+                <PartOutline part="words">
+                  <Text variant="body" tone="secondary" style={[{ textAlign: "center" }, bodyStyle]}>
+                    <HostedByText event={event} />
+                  </Text>
+                </PartOutline>
+              </OpeningLine>
+            ) : null}
+            <View style={{ height: spacing.xs }} />
+            <OpeningLine n={2}>
+              <TopActions top={top} centered />
+            </OpeningLine>
+          </BandCard>
+          {/* Beside the card, since it lies over its edge and the card clips what's in it. */}
+          {motion === "snow" ? <SnowOnCard shape={design.shape} /> : null}
+        </OpeningCover>
+      </View>
     </PartOutline>
   );
 }
@@ -307,6 +385,10 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
   const bodyStyle = bodyFontStyle(design.bodyFont);
   // Only a photo on top leaves the title for under it. The band, or the words on a photo behind, show it otherwise.
   const photoOnTop = photoPlacement(design, event.image_url) === "top";
+  const theme = useTheme();
+  // On a scene, the words under the photo take its ink.
+  const scene = invitationScene(design, event.image_url);
+  const ink = scene ? sceneInk(scene, theme.dark) : null;
   if (!cancelled && !photoOnTop) return null;
   return (
     <View style={{ gap: spacing.xl }}>
@@ -314,13 +396,13 @@ export function InvitationTitle({ page, colors, top }: { page: InvitationPageDat
       {photoOnTop ? (
         <View style={{ gap: spacing.xs }}>
           <PartOutline part="title">
-            <Text variant="display" accessibilityRole="header" style={fontStyle}>
+            <Text variant="display" accessibilityRole="header" style={[ink, fontStyle]}>
               {event.title}
             </Text>
           </PartOutline>
           {event.hosted_by ? (
             <PartOutline part="words">
-              <Text variant="body" tone="secondary" style={bodyStyle}>
+              <Text variant="body" tone="secondary" style={[ink, bodyStyle]}>
                 <HostedByText event={event} />
               </Text>
             </PartOutline>
@@ -663,6 +745,8 @@ export const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     padding: spacing.lg,
   },
+  noCard: { alignItems: "center", justifyContent: "center", paddingVertical: 32, paddingHorizontal: spacing.sm },
+  noCardWords: { alignItems: "center", gap: spacing.lg },
   bandIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   panel: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },
   updates: {

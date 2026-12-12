@@ -14,17 +14,17 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-families-and-groups.md](.claude/rules/event-families-and-groups.md): "Families and groups" (families on the guest list and the RSVP form, saved groups).
 - [event-guest-list.md](.claude/rules/event-guest-list.md): "The guest list", "Texts and tags" (the host's Guests tab, its order and columns, text invites, guest tags).
 - [event-messages-and-sends.md](.claude/rules/event-messages-and-sends.md): "Updates, messages and invitation emails", "Sending to guests" (invitations, reminders, messages and change notices to guests, who they reach, opens, bounces and the Resend webhook).
-- [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation" (the invitation designer, its colors, photo, fonts and sections).
-- [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
+- [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation", "Scenes, the card and motion" (the invitation designer, its colors, photo, fonts and sections, the illustrated scenes and what moves).
+- [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event links", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Profiles and invite links", "Lists on a profile", "Gift profiles".
-- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Offering guests an account", "Gifts you've given".
+- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
 - [products.md](.claude/rules/products.md): "Baby checklist", "Pictures for items without a photo", "Barcode numbers", "Guessing categories", "Filling in details later", "Checking prices".
 - [support-view.md](.claude/rules/support-view.md): "Support view" (the support team's read-only pages at `/support`).
 - [emails.md](.claude/rules/emails.md): "Emails", "Account levels", "Account emails".
 - [sign-in.md](.claude/rules/sign-in.md): "Changing an account's email address", "Signing in with Google or Apple".
-- [website-ui.md](.claude/rules/website-ui.md): "Clickable cards", "Loading screens", "Dark mode", "Fonts", "Dropdowns".
+- [website-ui.md](.claude/rules/website-ui.md): "Clickable cards", "Link buttons", "Loading screens", "Dark mode", "Fonts", "Dropdowns".
 - [visual-tests.md](.claude/rules/visual-tests.md): "Visual tests (Chromatic)", "Flow canvas (prototype)", "Story screenshots".
 - [end-to-end-tests.md](.claude/rules/end-to-end-tests.md): "End-to-end tests".
 - [browser-extension.md](.claude/rules/browser-extension.md): "Browser extension".
@@ -69,7 +69,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 
   `--remote` runs the file on the linked project, and the CLI asks you to confirm first. Without it, `db query` runs against a local database. The older `--linked` flag still works in CLI 3 but is deprecated and goes away in v4.
 
-- If a migration takes away access that the live code still uses, deploy the code first and run the migration after. Run the other way round, and the live site breaks until the code is deployed. `009_restrict_registry_reads.sql` was one of these.
+- If a migration takes away access that the live code still uses, deploy the code first and run the migration after. Run the other way round, and the live site breaks until the code is deployed. `009_restrict_registry_reads.sql` was one of these. So was `20261212193700_links_follow_names.sql`, which changes links that only the new code redirects.
 - Every other migration adds something the new code uses, so run it before merging its PR. Merged first, the feature fails on regibee.com until someone runs it: `20261120220437_invite_followed_people.sql` wasn't run when its PR merged, and adding a guest from the people you follow failed. The review page (`.claude/skills/pr-review-page`) checks production for a PR's migrations, and its Accept and merge button runs one first when you ask.
 - A new table with foreign keys to two tables that already link to each other gives Supabase's API a second route between them. It then refuses any query that joins the two without naming the link (error `PGRST201`), and pages that use one show nothing. `20261112062733_item_placements.sql` did this to `registries` and `registry_items`, and the dashboard showed "No registries yet" until each join named its link, as in `registry_items!registry_items_registry_id_fkey(...)`. `exchange_exclusions` (in `20261111103947_event_hosts_lists_and_gift_exchanges.sql`) did the same to `events` and `event_guests`, and hosts' Events tab came back empty. The end-to-end tests passed with both in place. They now check that the dashboard lists an owner's registries and the Events tab lists a host's events, but a join on another page can still break unnoticed. Before running such a migration, name the link in every join between those tables, in the website and in `mobile/src/lib/data.ts`.
 - To test access rules (RLS) on production without saving anything, put the test in a `DO` block. Set `local role` and `request.jwt.claims` inside it, run the queries, and end the block with `raise exception` so everything rolls back.

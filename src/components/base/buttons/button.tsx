@@ -193,6 +193,8 @@ export interface ButtonProps extends CommonProps, DetailedHTMLProps<Omit<ButtonH
 interface LinkProps extends CommonProps, DetailedHTMLProps<Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "color">, HTMLAnchorElement> {
     /** Options for the configured client side router. */
     routerOptions?: AriaLinkProps["routerOptions"];
+    /** Renders the link as another component, such as Next's Link. Not used while the link is disabled. */
+    render?: AriaLinkProps["render"];
 }
 
 /** Union type of button and link props */
@@ -226,6 +228,8 @@ export const Button = ({
             ...otherProps,
 
             href: disabled ? undefined : href,
+            // A disabled link is a <span>, which `render` isn't written for.
+            render: disabled || !("render" in otherProps) ? undefined : otherProps.render,
         };
     } else {
         props = {

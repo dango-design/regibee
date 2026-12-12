@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DashboardRegistryCard } from "@/components/dashboard-registry-card";
 import { HomeFollowRequests } from "@/components/home-follow-requests";
-import { DetailReviewRows, FeaturedEvent, FollowingUpdates, GiftCheckInRows, HostInviteRows, ListUpdates } from "@/components/home-feed";
+import { AddressRequestRows, DetailReviewRows, FeaturedEvent, FollowingUpdates, GiftCheckInRows, HostInviteRows, ListUpdates } from "@/components/home-feed";
 import { HomeLists } from "@/components/home-lists";
 import { HomeSection } from "@/components/home-section";
 import type { SaveListOrder } from "@/components/list-order-editor";
@@ -43,7 +43,7 @@ export interface DashboardHomeProps
     Partial<
       Pick<
         DashboardData,
-        "followRequests" | "hostInvites" | "detailReviews" | "giftCheckIns" | "updates" | "followingUpdates" | "birthdays"
+        "followRequests" | "hostInvites" | "addressRequests" | "detailReviews" | "giftCheckIns" | "updates" | "followingUpdates" | "birthdays"
       >
     > {
   /**
@@ -132,6 +132,7 @@ export function DashboardHome({
   now: nowIso,
   followRequests,
   hostInvites = [],
+  addressRequests = [],
   detailReviews = [],
   giftCheckIns = [],
   updates = [],
@@ -155,6 +156,7 @@ export function DashboardHome({
     answerHere ||
     (followRequestCount > 0 && !followRequests) ||
     hostInvites.length > 0 ||
+    addressRequests.length > 0 ||
     detailReviews.length > 0 ||
     giftCheckIns.length > 0 ||
     showProfilePrompt;
@@ -179,6 +181,7 @@ export function DashboardHome({
           />
         )}
         <HostInviteRows invites={hostInvites} basePath={basePath} />
+        <AddressRequestRows requests={addressRequests} basePath={basePath} />
         <DetailReviewRows reviews={detailReviews} basePath={basePath} />
         <GiftCheckInRows checkIns={giftCheckIns} basePath={basePath} />
         {showProfilePrompt && (

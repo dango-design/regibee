@@ -17,6 +17,8 @@ paths:
   - "src/lib/event-tabs*"
   - "src/lib/host-todos*"
   - "src/lib/events*.ts"
+  - "src/lib/event-links*"
+  - "src/lib/link-names*"
   - "src/lib/occasions*"
   - "src/lib/place*"
   - "src/lib/exchange-addresses*"
@@ -65,6 +67,12 @@ paths:
 - Many events have no gifts: a potluck, a game night, a retirement lunch. Each occasion in `src/lib/occasions.ts` says whether guests usually bring them (`gifts`). Read it with `usuallyHasGifts`.
 - For an occasion without gifts, the New picker skips "How do gifts work?", the event form puts its Gifts step last, after the RSVPs (`newEventSteps` in `src/lib/event-steps.ts`), and the host's event page has no Gifts tab until the host adds something: its Overview shows one "Add a gift list or note" link instead. The phone app shows the link in place of its Gifts card.
 - The guest page (`src/components/event-invitation.tsx`) shows gift sections only when the event has gifts. Its top is about the event: the name, a countdown, a button to the RSVP form and the details.
+
+## Event links
+
+- An event's link is its title and a random code, `/e/<slug>`. Renaming the event changes the readable part and keeps the code (`slugForTitle` in `src/lib/event-links.ts`, saved with the title in `updateEvent`).
+- The database keeps each old link in `event_old_links` (`20261212193700_links_follow_names.sql`), and it redirects for good, with the guest's `?g=` token kept: invitations and texts already sent hold it.
+- Find an event from a link with `findEventBySlug`, or `getEventBySlug` in a page, never by its slug alone. A guest can have the invitation open, or an older link in the app, when the host renames it.
 
 ## Event hosts and roles
 
