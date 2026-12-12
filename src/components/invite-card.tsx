@@ -27,7 +27,9 @@ export interface Inviter {
   photoUrl?: string | null;
 }
 
-const COVER = "relative flex h-44 flex-col items-center justify-center gap-3 overflow-hidden px-6 pb-6 text-center";
+// It grows with its words. The space at the bottom is where the inviter's
+// picture sits over the edge (InviteCard), so it never covers them.
+const COVER = "relative flex min-h-44 flex-col items-center justify-center gap-3 overflow-hidden px-6 pt-6 pb-14 text-center";
 const COVER_TITLE = "line-clamp-2 max-w-full font-display text-2xl leading-tight font-bold break-words";
 
 /** What an event's cover needs, for the pages that read it from the database. */

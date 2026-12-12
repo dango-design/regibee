@@ -31,6 +31,7 @@ paths:
   - "src/app/**/not-found.tsx"
   - "src/components/invite-card*"
   - "src/components/product-shots*"
+  - "src/components/listed-for-badge*"
   - "src/lib/inviters-server.ts"
   - "src/components/follow*"
   - "src/components/people-search*"

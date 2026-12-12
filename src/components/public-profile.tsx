@@ -65,7 +65,7 @@ function NextUpPill({ next, basePath }: { next: NonNullable<ReturnType<typeof ne
   const words = (
     <>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      <span className="min-w-0 break-words">{next.text}</span>
+      <span className="min-w-0 text-balance break-words">{next.text}</span>
     </>
   );
   if (next.kind === "birthday") return <p className={cx(look, HEADER_INK)}>{words}</p>;

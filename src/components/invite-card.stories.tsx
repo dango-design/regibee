@@ -42,7 +42,7 @@ export const ManageAList: Story = {
     children: (
       <>
         <p className="text-secondary">
-          <strong>Remi & Max</strong> invited you to help manage <strong>Max&apos;s 30th Birthday</strong>.
+          <strong>Max Porter</strong> invited you to help manage <strong>Max&apos;s 30th Birthday</strong>.
         </p>
         {buttons}
       </>
