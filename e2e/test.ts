@@ -2,9 +2,10 @@
 // has taken over everything on it. Every test file imports from here instead
 // of "@playwright/test".
 //
-// Before React takes over, a click on a button does nothing, a click on a link
-// can be lost, and text typed into a field is cleared. On GitHub's runner that
-// can take a few seconds after the page has loaded.
+// Before React takes over, a click on a button does nothing and text typed into
+// a field is cleared. On GitHub's runner that can take a few seconds after the
+// page has loaded. A link works before then, but one test's click on a link was
+// lost once, for a reason not found yet, so this waits for links too.
 
 import { errors, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { SITE_URL } from "./fixtures";
