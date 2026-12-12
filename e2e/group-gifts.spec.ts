@@ -11,14 +11,22 @@ import { emailsTo, linkIn, waitForEmail } from "./mailbox";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SHARE_LINK = /\/group-gift\/[A-Za-z0-9_-]+$/;
 
+/** Opens the group gift dialog from the gift dialog of the list's one item. */
+async function openGroupGift(page: Page) {
+  // A click before React takes over the page does nothing.
+  const giftThis = page.getByRole("button", { name: "Gift this" });
+  await waitForReact(giftThis);
+  await giftThis.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Start a group gift" }).click();
+  const dialog = page.getByRole("dialog", { name: "Go in on it together" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 /** Starts a group gift on the list's one item, signed in as the organizer. */
 async function startGroupGift(page: Page, slug: string, payback: string) {
   await page.goto(`/r/${slug}`);
-  // A click before React takes over the page does nothing.
-  const groupGift = page.getByRole("button", { name: "Group gift" });
-  await waitForReact(groupGift);
-  await groupGift.click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openGroupGift(page);
   await expect(dialog.getByLabel("Total to collect")).toHaveValue("40");
   await dialog.getByLabel("How should people pay you back?").fill(payback);
   await dialog.getByRole("button", { name: "Start group gift" }).click();
@@ -99,7 +107,7 @@ test("a friend starts a group gift, a guest chips in, and the owner only sees an
   const visitorPage = await visitor.newPage();
   await visitorPage.goto(`/r/${registry.slug}`);
   await expect(visitorPage.getByText("Reserved by a guest")).toBeVisible();
-  await expect(visitorPage.getByRole("button", { name: "Group gift" })).toHaveCount(0);
+  await expect(visitorPage.getByRole("button", { name: "Gift this" })).toHaveCount(0);
   await visitor.close();
 
   // Maya sees "Oz and others", never the pledges, and the link shows her nothing.
@@ -165,8 +173,8 @@ test("the organizer calls it off, the item goes back on the list, and pledgers h
   const { data: itemRow } = await db.from("registry_items").select("quantity_fulfilled").eq("id", item.id).single();
   expect(itemRow?.quantity_fulfilled).toBe(0);
   await ozPage.goto(`/r/${registry.slug}`);
-  await expect(ozPage.getByRole("button", { name: "Gift this" })).toBeVisible();
-  await expect(ozPage.getByRole("button", { name: "Group gift" })).toBeVisible();
+  // It's open again, for another group gift too.
+  await openGroupGift(ozPage);
 
   // The owner was never told anything.
   expect((await emailsTo(maya.email)).filter((e) => e.subject.includes(item.title))).toHaveLength(0);
@@ -204,11 +212,9 @@ test("a group gift started from an event's invitation shows to its other guests"
   await ozPage.waitForURL(new RegExp(`/r/${registry.slug}$`));
   // The list links back to his own invitation.
   await expect(ozPage.locator(`a[href="/e/${event.slug}?g=${ozGuest.token}"]`).first()).toBeVisible();
-  const groupGift = ozPage.getByRole("button", { name: "Group gift" });
-  await waitForReact(groupGift);
-  await groupGift.click();
-  await expect(ozPage.getByRole("dialog").getByText(`Guests of ${event.title} see it`)).toBeVisible();
-  await ozPage.getByRole("dialog").getByRole("button", { name: "Start group gift" }).click();
+  const dialog = await openGroupGift(ozPage);
+  await expect(dialog.getByText(`Guests of ${event.title} see it`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Start group gift" }).click();
   await ozPage.waitForURL(/\/group-gift\//);
   await expect(ozPage.getByRole("link", { name: event.title })).toBeVisible();
   await ozContext.close();

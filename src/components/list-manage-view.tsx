@@ -302,6 +302,7 @@ export function ListManageView({
           <ListHeaderPicker
             registryId={registryId}
             title={registry.title}
+            photoUrl={registry.photo_url}
             header={listHeader(headerChoice(registry.settings))}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
           />

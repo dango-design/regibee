@@ -171,7 +171,7 @@ test("the support team sees any account and list, read only, and each look is re
   await expect(page.locator(`a[href="/support/lists/${registry.id}/checklist"]`)).toHaveCount(0);
   // The support pages have a loading screen, so the not-found page answers 200.
   await page.goto(`/support/lists/${registry.id}/checklist`);
-  await expect(page.getByRole("heading", { name: "This page could not be found." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "There's nothing here" })).toBeVisible();
 
   // A baby registry's checklist opens as its managers see it. Its filters
   // still work, and adding from it doesn't.

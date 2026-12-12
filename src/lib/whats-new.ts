@@ -55,6 +55,22 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-12",
+    size: "big",
+    icon: "palette",
+    title: "Profiles and lists get your look",
+    body: "Pick a color and pattern for your profile with the paintbrush on it. On a list, Header now has bolder colors, title fonts and your photo as the cover.",
+    app: {
+      title: "Lists get your look",
+      body: "In a list's … menu, Header now has bolder colors, title fonts and your photo as the cover.",
+    },
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "Links you send show your invitation, list or profile in the preview",
+  },
+  {
     date: "2026-12-11",
     size: "small",
     title: "A list kept in sync with Elfster shows when it last synced, and you can stop it there",

@@ -1,4 +1,5 @@
-// The top of someone else's list: its photo, title, who shared it, the
+// The top of someone else's list: its band with its photo, title and who
+// shared it, then a card with the
 // owner's note, how much has been gifted, and for a wishlist the person's
 // sizes and likes. The website's PublicRegistryHero (baby registries) and
 // WishListHero (wishlists) show the same things.
@@ -8,13 +9,16 @@ import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 
 import { formatBirthday, sizeSummary, type GiftProfile } from "@shared/gift-profile";
+import { listHeader } from "@shared/list-headers";
 import type { PublicListPageData } from "@shared/public-list-page-types";
 
 import { Icon } from "@/components/icon";
+import { hasCoverPhoto, ListBandFill, useBandTones } from "@/components/list-band";
 import { Button, Card, ProgressBar, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useFollowOwner } from "@/lib/public-list-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { titleFontStyle } from "@/lib/title-fonts";
 import { openSite } from "@/lib/web";
 
 /** "March 3, 2027", as the website's registry header writes the date. */
@@ -25,6 +29,10 @@ function longDate(ymd: string) {
 export function PublicListHero({ page }: { page: PublicListPageData }) {
   const theme = useTheme();
   const { registry, owner } = page;
+  // The band and the title's font the owner chose, as on the website.
+  const header = listHeader(page.header);
+  const cover = hasCoverPhoto(header, registry.photo_url);
+  const tones = useBandTones(header, registry.photo_url);
   const baby = registry.registry_type === "baby";
   const progress = page.totalItems > 0 ? page.fulfilledItems / page.totalItems : 0;
   const names = (registry.honoree_names || registry.parent_names || "").trim();
@@ -32,33 +40,46 @@ export function PublicListHero({ page }: { page: PublicListPageData }) {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      <View style={{ alignItems: "center", gap: spacing.md }}>
-        {registry.photo_url ? (
+      <View
+        style={{
+          alignItems: "center",
+          justifyContent: "center",
+          gap: spacing.md,
+          overflow: "hidden",
+          borderRadius: radius.lg,
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.xl,
+          minHeight: cover ? 240 : undefined,
+          backgroundColor: tones.bg,
+        }}
+      >
+        <ListBandFill header={header} photoUrl={registry.photo_url} />
+        {registry.photo_url && !cover ? (
           <Image
             source={{ uri: registry.photo_url }}
-            style={{ width: 112, height: 112, borderRadius: 56, backgroundColor: theme.surfaceAlt }}
+            style={{ width: 112, height: 112, borderRadius: 56, borderWidth: 4, borderColor: theme.surface, backgroundColor: theme.surfaceAlt }}
             contentFit="cover"
             transition={150}
             accessibilityIgnoresInvertColors
           />
         ) : null}
-        <Text variant="display" style={{ textAlign: "center" }} accessibilityRole="header">
+        <Text variant="display" style={[{ textAlign: "center", color: tones.title }, titleFontStyle(header.font)]} accessibilityRole="header">
           {registry.title}
         </Text>
         {baby && names ? (
-          <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
+          <Text variant="callout" style={{ textAlign: "center", color: tones.secondary }}>
             {names}
           </Text>
         ) : null}
         {baby && registry.event_date ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Icon name="calendar" size={15} color={theme.textSecondary} />
-            <Text variant="callout" tone="secondary">
+            <Icon name="calendar" size={15} color={tones.secondary} />
+            <Text variant="callout" style={{ color: tones.secondary }}>
               {longDate(registry.event_date)}
             </Text>
           </View>
         ) : null}
-        {owner && page.ownerRelation ? <OwnerLine page={page} /> : null}
+        {owner && page.ownerRelation ? <OwnerLine page={page} ink={tones.secondary} link={tones.ink} /> : null}
       </View>
 
       <Card style={{ gap: spacing.lg }}>
@@ -92,8 +113,7 @@ export function PublicListHero({ page }: { page: PublicListPageData }) {
 }
 
 /** "Shared by Sam", which opens their profile, and a Follow button for anyone but the owner. */
-function OwnerLine({ page }: { page: PublicListPageData }) {
-  const theme = useTheme();
+function OwnerLine({ page, ink, link }: { page: PublicListPageData; ink: string; link: string }) {
   const owner = page.owner!;
   const relation = page.ownerRelation!;
   const follow = useFollowOwner();
@@ -116,14 +136,14 @@ function OwnerLine({ page }: { page: PublicListPageData }) {
   return (
     <View style={{ alignItems: "center", gap: spacing.sm }}>
       <Pressable accessibilityRole="link" accessibilityHint="Opens their profile" onPress={() => openSite(owner.path)} hitSlop={8}>
-        <Text variant="subhead" tone="secondary">
-          Shared by <Text variant="subhead" style={{ fontWeight: "600", color: theme.tint }}>{owner.name}</Text>
+        <Text variant="subhead" style={{ color: ink }}>
+          Shared by <Text variant="subhead" style={{ fontWeight: "600", color: link }}>{owner.name}</Text>
         </Text>
       </Pressable>
       {relation.isOwner || shown === "blocked" || shown === "signed-out" ? null : shown === "approved" ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Icon name="check" size={13} color={theme.textTertiary} />
-          <Text variant="footnote" tone="tertiary">
+          <Icon name="check" size={13} color={ink} />
+          <Text variant="footnote" style={{ color: ink }}>
             {relation.followsYou ? "Friends" : "Following"}
           </Text>
         </View>

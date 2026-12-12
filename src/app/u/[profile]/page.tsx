@@ -11,13 +11,16 @@ import { cleanPublicNote, parseGiftProfile, visibleGiftProfile } from "@/lib/gif
 import { sharedRegistrySlugsFrom } from "@/lib/groups-server";
 import { listSharedEvents } from "@/lib/shared-events-server";
 import { profileAudience, profileViewer, seesOnProfile } from "@/lib/list-access";
+import { headerChoice, profileHeader } from "@/lib/list-headers";
 import { orderProfileLists } from "@/lib/list-order";
 import {
   LISTED_REGISTRY_COLUMNS,
   PROFILE_AUDIENCE_COLUMNS,
+  listedFor,
   type ListedRegistry,
   type ProfileAudienceRow,
 } from "@/lib/registry-listing";
+import { profileCardUrl } from "@/lib/share-links-server";
 import { displayName, profilePath, publicIdFromPath } from "@/lib/profile-link";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 
@@ -57,6 +60,15 @@ const getProfile = cache(async (segment: string): Promise<FoundProfile | null> =
   return { ...profile, confirmedEmail: account.user.email_confirmed_at ? (account.user.email ?? null) : null };
 });
 
+/**
+ * The band they picked, or null. Separate from getProfile: it errors until
+ * 20261212054712_profile_header.sql has run, which counts as no choice.
+ */
+const getSavedHeader = cache(async (profileId: string): Promise<unknown> => {
+  const { data, error } = await supabaseAdmin.from("profiles").select("profile_header").eq("id", profileId).maybeSingle();
+  return error ? null : (data?.profile_header ?? null);
+});
+
 export async function generateMetadata({
   params,
 }: {
@@ -69,9 +81,11 @@ export async function generateMetadata({
   if ((await getViewerRelation(profile.id)).hidden) return { title: "Profile Not Found" };
 
   const name = displayName(profile);
+  const description = `See ${name}'s gift lists on Regibee`;
   return {
     title: name,
-    description: `See ${name}'s registries on Regibee`,
+    description,
+    openGraph: { title: name, description, images: [{ url: profileCardUrl(profile, await getSavedHeader(profile.id)) }] },
     // Profiles are for sharing by link. Searching someone's name shouldn't
     // bring up their registries.
     robots: { index: false, follow: false },
@@ -116,7 +130,7 @@ export default async function ProfilePage({
   // with this person. Neither is for the owner or for someone who blocked them.
   const viewer = isOwnProfile || followState === "blocked" ? null : await getViewer();
   const today = new Date().toISOString().slice(0, 10);
-  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow] = await Promise.all([
+  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader] = await Promise.all([
     supabaseAdmin
       .from("registries")
       .select(`id, ${LISTED_REGISTRY_COLUMNS}, ${PROFILE_AUDIENCE_COLUMNS}`)
@@ -141,6 +155,7 @@ export default async function ProfilePage({
     // The order the owner chose. Separate too: it errors until
     // 20261128085244_list_order.sql has run, which counts as no order.
     supabaseAdmin.from("profiles").select("profile_list_order").eq("id", profile.id).maybeSingle(),
+    getSavedHeader(profile.id),
   ]);
   // The person chooses who sees their birthday, their sizes, and their likes
   // and dislikes (src/lib/gift-profile.ts). The parts this viewer may not see
@@ -160,7 +175,10 @@ export default async function ProfilePage({
   );
   const order = orderRow.error ? null : ((orderRow.data?.profile_list_order as string[] | null) ?? null);
   const registries: ListedRegistry[] = orderProfileLists(visible, order, today).map(
-    ({ id: _id, is_private: _private, listed_on_profile: _listed, profile_audience: _audience, ...registry }) => registry,
+    ({ id: _id, is_private, listed_on_profile, profile_audience, ...registry }) => {
+      const audience = profileAudience({ ...registry, is_private, listed_on_profile, profile_audience });
+      return { ...registry, listed_for: listedFor(audience, !seesOnProfile(audience, viewerKind)) };
+    },
   );
 
   return (
@@ -174,6 +192,8 @@ export default async function ProfilePage({
           sharedEvents={sharedEvents}
           today={today}
           isOwnProfile={isOwnProfile}
+          canSeeMore={!isOwnProfile && followState !== "approved"}
+          header={profileHeader(headerChoice({ header: savedHeader }), profile.public_id)}
           publicNote={publicNote}
           giftProfile={giftProfile}
           showBirthday={showBirthday}

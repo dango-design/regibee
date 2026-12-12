@@ -23,7 +23,7 @@ const meta: Meta<typeof FollowingFeed> = {
       { public_id: "u2q6r8kd3m", full_name: "Tin Man", status: "pending" },
     ],
     registries: [
-      { slug: "remi-max-baby", title: "Remi & Max's Baby Registry", event_date: "2027-02-10", registry_type: "baby", event_type: null, is_public: false, owner: remiAndMax },
+      { slug: "remi-max-baby", title: "Remi & Max's Baby Registry", event_date: "2027-02-10", registry_type: "baby", event_type: null, is_public: false, listed_for: "followers", owner: remiAndMax },
       { slug: "alex-xmas", title: "Alex's Christmas List", event_date: "2026-12-25", registry_type: "personal", event_type: "christmas", is_public: true, owner: alex },
       { slug: "remi-wishlist", title: "Remi's Wishlist", event_date: null, registry_type: "personal", event_type: null, is_public: true, owner: remiAndMax },
       { slug: "alex-housewarming", title: "Our New Home", event_date: "2026-03-14", registry_type: "personal", event_type: "housewarming", is_public: true, owner: alex },

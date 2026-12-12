@@ -3,12 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Logo } from "@/components/logo";
+import { DeadLink, InviteCard, PersonCover } from "@/components/invite-card";
 import { FollowBackButton } from "@/components/follow-button";
 import { acceptFollowInvite, declineFollowInvite } from "@/lib/actions/follow-invites";
 import { requestFollow } from "@/lib/actions/follows";
 import type { PersonSummary } from "@/lib/follows";
+import { listHeader, type ListHeader } from "@/lib/list-headers";
 import { displayName, profilePath } from "@/lib/profile-link";
 
 export type FollowInviteView = "signed-out" | "open" | "own" | "answered" | "expired" | "invalid";
@@ -17,6 +17,8 @@ export type FollowInviteView = "signed-out" | "open" | "own" | "answered" | "exp
 export function FollowInviteCard({
   view: initialView,
   inviter,
+  inviterPhotoUrl = null,
+  inviterHeader = listHeader(),
   token,
   logoHref = "/",
   acceptAction = acceptFollowInvite,
@@ -27,6 +29,9 @@ export function FollowInviteCard({
   view: FollowInviteView;
   /** Null when the link doesn't match an invite. */
   inviter: PersonSummary | null;
+  inviterPhotoUrl?: string | null;
+  /** The band on the inviter's profile. */
+  inviterHeader?: ListHeader;
   token: string;
   logoHref?: string;
   acceptAction?: typeof acceptFollowInvite;
@@ -150,23 +155,22 @@ export function FollowInviteCard({
       break;
   }
 
+  // A link that leads nowhere any more has nobody to show.
+  if (view === "invalid" || view === "expired" || view === "answered") {
+    return <DeadLink title={title}>{body}</DeadLink>;
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-8">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <Link href={logoHref} className="mx-auto mb-4 flex items-center gap-2 font-semibold">
-            <Logo size="lg" />
-          </Link>
-          <CardTitle className="break-words text-2xl">{title}</CardTitle>
-          {body && <CardDescription>{body}</CardDescription>}
-        </CardHeader>
-        {(actions || error) && (
-          <CardContent className="space-y-3">
-            {actions && <div className="flex flex-wrap justify-center gap-3">{actions}</div>}
-            {error && <p className="text-center text-sm text-error-primary">{error}</p>}
-          </CardContent>
-        )}
-      </Card>
-    </div>
+    <InviteCard
+      cover={<PersonCover header={inviterHeader} />}
+      inviter={{ name, photoUrl: inviterPhotoUrl }}
+      inviterHeader={inviterHeader}
+      title={title}
+      logoHref={logoHref}
+    >
+      {body && <p className="text-secondary">{body}</p>}
+      {actions && <div className="flex flex-wrap justify-center gap-3">{actions}</div>}
+      {error && <p className="text-sm text-error-primary">{error}</p>}
+    </InviteCard>
   );
 }

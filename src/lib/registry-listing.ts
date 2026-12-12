@@ -1,14 +1,52 @@
-import type { Registry } from "./types";
+import type { ProfileAudience } from "./list-access.ts";
+import { listLook, type ListLook } from "./list-look.ts";
+import type { Registry } from "./types.ts";
 
 // The only registry columns that public profiles read. Don't add `settings`
-// here: it holds the owner's shipping address and payment handles.
+// here: it holds the owner's shipping address and payment handles. `header`
+// takes out only the band's color and pattern (src/lib/list-headers.ts).
 export const LISTED_REGISTRY_COLUMNS =
-  "slug, title, event_date, registry_type, event_type, is_public";
+  "slug, title, event_date, registry_type, event_type, is_public, photo_url, header:settings->header";
+
+/**
+ * Who a list that isn't for everyone shows to, for the badge on its card:
+ * the owner's friends, their followers, or a group it was shared with.
+ */
+export type ListedFor = "friends" | "followers" | "group";
 
 export type ListedRegistry = Pick<
   Registry,
   "slug" | "title" | "event_date" | "registry_type" | "event_type" | "is_public"
->;
+> & {
+  /** The list's own photo, shown in place of its band. */
+  photo_url?: string | null;
+  /** The saved band, unchecked: listHeader skips what it doesn't know. */
+  header?: unknown;
+  /** Null or missing for a list anyone who opens the profile sees. */
+  listed_for?: ListedFor | null;
+};
+
+/** The badge's words. "Friends" are people who follow each other. */
+export const LISTED_FOR_LABELS: Record<ListedFor, string> = {
+  friends: "Friends",
+  followers: "Followers",
+  group: "Your group",
+};
+
+/**
+ * The badge for a list on a profile, from who its owner shows it to
+ * (profileAudience). `viaGroup` is for a list the viewer sees only because
+ * the owner shared it with their group.
+ */
+export function listedFor(audience: ProfileAudience, viaGroup = false): ListedFor | null {
+  if (viaGroup) return "group";
+  return audience === "friends" || audience === "followers" ? audience : null;
+}
+
+/** How a listed list looks on its card (ListSwatch, ListBand). */
+export function listedLook(registry: ListedRegistry): ListLook {
+  return listLook({ ...registry, settings: { header: registry.header } });
+}
 
 /**
  * What profileAudience (src/lib/list-access.ts) needs, besides is_public, to
