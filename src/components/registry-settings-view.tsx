@@ -78,7 +78,7 @@ import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { giftHoldHours, readReservationPrivacy } from "@/lib/gifts";
 import { GiftProfileForm } from "@/components/gift-profile-form";
 import { saveListGiftProfile } from "@/lib/actions/gift-profile";
-import { parseGiftProfile } from "@/lib/gift-profile";
+import { parseGiftProfile, someoneElsesProfileWords } from "@/lib/gift-profile";
 import type { RegistrySettingsSection } from "@/lib/registry-settings-sections";
 import {
   SECTION_NAV_GRID,
@@ -263,7 +263,7 @@ export function RegistrySettingsView({
     payments.paypal.trim() !== (savedPayments?.paypal || "") ||
     payments.zelle.trim() !== (savedPayments?.zelle || "");
   const addressChanged = address.trim() !== (registry?.settings?.shipping_address || "").trim();
-  // The child's gift profile keeps its own text, and says when it has changes.
+  // The gift profile keeps its own text, and says when it has changes.
   const [giftProfileUnsaved, setGiftProfileUnsaved] = useState(false);
   const unsaved = !readOnly && (detailsChanged || paymentsChanged || addressChanged || giftProfileUnsaved);
   const { warning: leaveWarning } = useUnsavedChangesWarning(unsaved);
@@ -536,11 +536,11 @@ export function RegistrySettingsView({
 
   // Cards that show only for some lists and people.
   const signedIn = currentUserId !== null;
-  // A list kept for a child has its own gift profile. Other lists show their
+  // A list managed for someone else has its own gift profile. Other lists show their
   // owner's, from the Account page.
   const showGiftProfile =
     signedIn && hasProfile && registry.registry_type === "personal" && registry.settings?.for_child === true;
-  const childName = registry.honoree_names?.trim() || "your child";
+  const aboutThem = someoneElsesProfileWords(registry.honoree_names).about;
   // Private lists can't be shared with groups.
   const showGroups = signedIn && isOwner && hasProfile && !registry.is_private;
 
@@ -552,7 +552,7 @@ export function RegistrySettingsView({
     ...(showGroups ? [{ id: "groups" as const, label: "Share with a group" }] : []),
     { id: "gift-hold", label: "Reserved gifts" },
     ...(signedIn ? [{ id: "reservations" as const, label: "What's been reserved" }] : []),
-    ...(showGiftProfile ? [{ id: "gift-profile" as const, label: `About ${childName}` }] : []),
+    ...(showGiftProfile ? [{ id: "gift-profile" as const, label: aboutThem }] : []),
     { id: "payment-methods", label: "Payment methods" },
     { id: "location", label: "Sales tax" },
     { id: "shipping-address", label: "Shipping address" },
@@ -812,7 +812,7 @@ export function RegistrySettingsView({
               {showGiftProfile && (
                 <Card id="gift-profile" className={SECTION_SCROLL_MARGIN}>
                   <CardHeader>
-                    <SectionTitle sectionId="gift-profile">About {childName}</SectionTitle>
+                    <SectionTitle sectionId="gift-profile">{aboutThem}</SectionTitle>
                     <CardDescription>Anyone with this list&apos;s link sees these.</CardDescription>
                   </CardHeader>
                   <CardContent>

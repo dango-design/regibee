@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFor, honoreeDisplayName, LIST_OWNER, midSentence } from "./registry-copy.ts";
+import { copyFor, giftProfileNameFor, honoreeDisplayName, LIST_OWNER, midSentence } from "./registry-copy.ts";
 
 test("every kind of list says the same thing about an item its owner bought", () => {
   assert.equal(
@@ -27,6 +27,15 @@ test("honoreeDisplayName uses the list's names, then the fallback", () => {
   assert.equal(honoreeDisplayName({ honoree_names: "", parent_names: "Remi & Max" }), "Remi & Max");
   assert.equal(honoreeDisplayName({ honoree_names: null, parent_names: null }), LIST_OWNER);
   assert.equal(honoreeDisplayName({ honoree_names: "  ", parent_names: null }, "Dorothy"), "Dorothy");
+});
+
+test("a gift profile on a list for someone else never goes under the owner's name", () => {
+  const list = { honoree_names: null, parent_names: null, registry_type: "personal" };
+  assert.equal(giftProfileNameFor(list, "Dorothy"), "Dorothy");
+  assert.equal(giftProfileNameFor(list, null), "this list's owner");
+  const forToto = { ...list, settings: { for_child: true } };
+  assert.equal(giftProfileNameFor(forToto, "Dorothy"), "the person this list is for");
+  assert.equal(giftProfileNameFor({ ...forToto, honoree_names: "Toto" }, "Dorothy"), "Toto");
 });
 
 test("midSentence lowercases only the fallback", () => {
