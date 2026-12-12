@@ -66,6 +66,8 @@ interface CoverItemDialogProps {
   coverAction?: string;
   /** This visitor's gift on the item, if they have one. */
   gift?: MyItemGift | null;
+  /** The list this is on, which the guest's emails name. The item can be on several. */
+  listId?: string;
   /** The demo and stories pass their own. */
   actions?: Partial<CoverActions>;
   /** Opens the dialog at this step on load, from a link in the guest's email. */
@@ -90,6 +92,7 @@ export function CoverItemDialog({
   coverFlavor,
   coverAction = "Gift it by covering the cost directly to them.",
   gift: giftProp = null,
+  listId,
   actions,
   initialStep,
   demo,
@@ -178,6 +181,7 @@ export function CoverItemDialog({
     setLoading(true);
     setError("");
     formData.set("itemId", item.id);
+    if (listId) formData.set("listId", listId);
     formData.set("quantity", String(quantity));
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
     setGiverName(String(formData.get("buyerName") ?? "").trim() || null);

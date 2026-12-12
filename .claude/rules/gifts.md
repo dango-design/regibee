@@ -81,6 +81,12 @@ paths:
 - The one reminder goes out a third of the way from the end of the hold, and at most a day before it ends (`reminderDue`).
 - The guest's dialog and the reservation banner show the end time with the hour, through `ReservedUntil` (`src/components/reserved-until.tsx`). The server draws pages in UTC and React keeps the server's text, so `ReservedUntil` shows only the day until the page runs in the browser, then adds the hour. Tags and activity lines show only the day (`formatReservedUntil(…, "short")`). Never show the hour in text the server draws.
 
+## The list a gift was given through
+
+- An item can be on several of its owner's lists, each with its own title, link, address and store registries. The reserve, cover and group gift actions save the list the guest was on as `purchases.given_on_list` (`20261212200408_gift_given_on_list.sql`). The address shown after reserving and every email to the guest use that list.
+- Read it through `giftListId` (`src/lib/gift-reservations-server.ts`), never on its own: the list may have been deleted, made private or lost the item since. Then it's the item's home list, or if that's private, the next list guests can open. A guest must never get a private list's name or link.
+- A new dialog that gives an item sends `listId`, on the website and in the app.
+
 ## Hiding gifts from a list's owner
 
 - A list's owner picks how much they see of what's been reserved (`gift_visibility` in `registries.settings`, rules in `src/lib/gifts.ts`): Hidden, What's been gifted (what's taken, not who gave it or when), or Everything. Guests and co-managers always see everything. `hide_reservations` stays in step for older app builds, and decides for lists saved before the levels. Read it with `giftVisibility`. `hidesReservations` means who gave what is hidden (Hidden or What's been gifted); `hidesGiftStatus` means what's taken is hidden too (Hidden). Pick the one that fits: a count or an item's status uses `hidesGiftStatus`, a giver's name or a gift's date uses `hidesReservations`. `itemsHiddenFromOwner` takes `"details"` or `"status"` the same way.
