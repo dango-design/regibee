@@ -7,7 +7,7 @@
 // removes them afterwards. Basic owners' pages share one daily allowance, so
 // leftover rows would cut into other runs.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createRegistryWithItem, db, reserveGift, uniqueEmail } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { DAILY_VISITOR_EMAILS } from "../src/lib/account-levels";

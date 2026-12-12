@@ -6,7 +6,7 @@
 // Next.js handles the link's #fragment: the page's navigation
 // (src/components/section-nav.tsx) goes to it once it is.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, db, signIn, waitForReact } from "./fixtures";
 
 async function askToFollow(followerId: string, followeeId: string) {

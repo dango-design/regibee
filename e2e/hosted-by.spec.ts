@@ -3,7 +3,7 @@
 // See src/lib/shown-hosts.ts.
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, saveEventEdits, signIn, uniqueId, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 

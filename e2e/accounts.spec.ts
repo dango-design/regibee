@@ -5,7 +5,7 @@
 // supabase/templates/, which `npm run auth-emails` writes from
 // src/lib/auth-email-templates.ts.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { AUTH_EMAILS } from "../src/lib/auth-email-templates";
 import { createAccount, db, uniqueEmail, waitForReact } from "./fixtures";
 import { linkIn, waitForEmail, type ReceivedEmail } from "./mailbox";

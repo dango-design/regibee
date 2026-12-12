@@ -3,7 +3,7 @@
 // that matter most: nothing about gifts to an owner who hides them, and only
 // the followed lists the person may see on that profile.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueId } from "./fixtures";
 
 async function addItem(registryId: string, title: string, addedBy?: string) {

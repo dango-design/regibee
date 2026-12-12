@@ -4,7 +4,7 @@
 // emails. Guests and co-managers still see everything.
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import {
   createAccount,
   createExchangeEvent,

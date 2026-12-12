@@ -4,7 +4,7 @@
 // 20261212045038_edit_gifts.sql).
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueEmail } from "./fixtures";
 import { emailsTo } from "./mailbox";
 import { localSupabase } from "./local-supabase";

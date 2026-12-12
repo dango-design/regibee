@@ -3,7 +3,7 @@
 // follow the owner back, with both follows approved. The choice is only about
 // the profile and the Following page: the list's link still opens for anyone.
 
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test, type Browser } from "./test";
 import { chooseAudience } from "./audience";
 import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 import { profilePath } from "../src/lib/profile-link";

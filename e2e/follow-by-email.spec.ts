@@ -5,7 +5,7 @@
 // until they approve it. Otherwise the search offers an invite, and looks the
 // same whether or not the address has an account.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, createRegistryWithItem, db, reserveGift, signIn, uniqueEmail, waitForReact } from "./fixtures";
 import { linkIn, waitForEmail } from "./mailbox";
 

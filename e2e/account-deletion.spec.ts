@@ -2,7 +2,7 @@
 // it can't be undone, so this checks exactly what goes and what stays
 // (src/lib/account-deletion.ts).
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createClient } from "@supabase/supabase-js";
 import {
   createAccount,

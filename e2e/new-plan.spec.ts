@@ -1,7 +1,7 @@
 // "Start something new" (issue #103): the one New button. Each plan goes
 // through the page the way a person would, and checks what it made.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { chooseOption, createAccount, createWishlist, db, signIn, SITE_URL, uniqueEmail, waitForReact } from "./fixtures";
 import { linkIn, waitForEmail } from "./mailbox";
 

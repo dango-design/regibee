@@ -4,7 +4,7 @@
 // (src/app/api/app/open/route.ts).
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, createWishlist, db, signIn } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 

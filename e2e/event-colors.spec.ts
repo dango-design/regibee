@@ -1,7 +1,7 @@
 // A host picks a color for their event's invitation (src/lib/event-colors.ts).
 // Guests see it on the invitation, and None takes it away again.
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, saveEventEdits, signIn, uniqueId } from "./fixtures";
 
 test("the host picks a color for the invitation, and guests see it", async ({ page, browser }) => {

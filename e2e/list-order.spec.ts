@@ -4,7 +4,7 @@
 // order. Their profile shows its lists in
 // another order they choose. Both orders stay after a reload.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, createWishlist, db, signIn } from "./fixtures";
 
 async function cardTitles(page: Page) {

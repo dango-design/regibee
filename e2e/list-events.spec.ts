@@ -9,7 +9,7 @@
 // page, an event the owner is invited to opens their own invitation too.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueId } from "./fixtures";
 
 /** YYYY-MM-DD in UTC, `days` from today. */

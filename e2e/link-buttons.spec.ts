@@ -3,7 +3,7 @@
 // whole site again. On a page that asks about unsaved changes
 // (src/components/unsaved-changes-warning.tsx), it does so only once.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, createWishlist, signIn, waitForReact } from "./fixtures";
 
 /** Marks the page's window. The mark is gone once the browser loads a new document. */
