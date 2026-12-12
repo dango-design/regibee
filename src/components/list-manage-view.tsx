@@ -39,7 +39,8 @@ import { FundsPositionMenu } from "@/components/funds-position-menu";
 import { coveredQuantity, fundsPosition, listProgress } from "@/lib/gifts";
 import type { PaymentMethods } from "@/lib/types";
 import { PandaMark } from "@/components/panda-mark";
-import { copyForRegistry, occasionLabel } from "@/lib/registry-copy";
+import { listKindLabel } from "@/lib/occasions";
+import { copyForRegistry } from "@/lib/registry-copy";
 import { formatPrice } from "@/lib/money";
 import { timeAgo } from "@/lib/home-feed";
 import { formatGiftDate, giftActivityFor, giftActivityTag } from "@/lib/gifts";
@@ -265,7 +266,7 @@ export function ListManageView({
         registryId={registryId}
         title={registry.title}
         photoUrl={registry.photo_url}
-        occasion={occasionLabel(registry.registry_type, registry.event_type)}
+        occasion={listKindLabel(registry.registry_type, registry.event_type)}
         itemCount={totalItems}
         dateLabel={
           registry.event_date

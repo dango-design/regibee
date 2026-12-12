@@ -11,6 +11,7 @@ import { listUpcomingBirthdays } from "@/lib/birthdays-server";
 import { listRegistriesSharedWithViewer } from "@/lib/groups-server";
 import { cleanPublicNote, parseGiftProfile } from "@/lib/gift-profile";
 import { profilePhotoUrl } from "@/lib/profile-photos";
+import { listLook } from "@/lib/list-look";
 import { orderProfileLists } from "@/lib/list-order";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -78,7 +79,7 @@ async function buildAccountPage(
     supabase
       .from("registries")
       .select(
-        "id, slug, title, event_date, is_public, is_private, listed_on_profile, profile_audience, registry_type, event_type, settings",
+        "id, slug, title, event_date, is_public, is_private, listed_on_profile, profile_audience, registry_type, event_type, photo_url, settings",
       )
       .eq("owner_id", user.id)
       .order("created_at", { ascending: false }),
@@ -106,8 +107,9 @@ async function buildAccountPage(
   // In the order their profile shows them (src/lib/list-order.ts).
   const today = new Date().toISOString().slice(0, 10);
   const accountRegistries: AccountRegistry[] = orderProfileLists(registries || [], profileOrder, today).map(
-    ({ settings, slug: _slug, event_date: _date, ...registry }) => ({
+    ({ settings, photo_url, slug: _slug, event_date: _date, ...registry }) => ({
       ...registry,
+      look: listLook({ ...registry, settings, photo_url }),
       has_shipping_address: Boolean(settings?.shipping_address),
     }),
   );

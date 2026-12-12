@@ -40,7 +40,10 @@ export interface Occasion {
   titlePlaceholder: string;
   /** A title for a person or people, like "Remi's Baby Shower". */
   titleFor: (name: string) => string;
-  /** The kind of gift list that goes with it. */
+  /**
+   * The gift list that goes with it. `noun` names a new one, in the picker and
+   * in its title. Once it's made, it's a wishlist or a registry (listNounFor).
+   */
   list: { registryType: "baby" | "personal"; eventType: ListOccasion | null; noun: string };
   /** Who it's usually for, first one first. The picker offers these. */
   audiences: Audience[];
@@ -217,7 +220,7 @@ export const OCCASIONS = [
     tint: "teal",
     titlePlaceholder: "Come See Our New Place",
     titleFor: (name) => named(name, "Housewarming"),
-    list: { registryType: "personal", eventType: "housewarming", noun: "housewarming registry" },
+    list: { registryType: "personal", eventType: "housewarming", noun: "housewarming wishlist" },
     audiences: ["us", "me", "someone"],
     gifts: true,
   },
@@ -227,7 +230,7 @@ export const OCCASIONS = [
     tint: "teal",
     titlePlaceholder: "Jordan's Graduation Party",
     titleFor: (name) => named(name, "Graduation Party"),
-    list: { registryType: "personal", eventType: "graduation", noun: "graduation registry" },
+    list: { registryType: "personal", eventType: "graduation", noun: "graduation wishlist" },
     audiences: ["someone", "child", "me"],
     gifts: true,
   },
@@ -344,25 +347,21 @@ const LIST_LABELS: Record<ListOccasion, string> = {
 /** The choices on the registry form's occasion menu. */
 export const LIST_OCCASION_OPTIONS = LIST_OCCASIONS.map((value) => ({ value, label: LIST_LABELS[value] }));
 
-/** The color of a registry, from its type and occasion. */
-export function listTint(registryType: "baby" | "personal", eventType: ListOccasion | null): OccasionTint {
-  if (registryType === "baby") return "blush";
-  if (eventType === "birthday") return "sunshine";
-  if (eventType === "christmas") return "mint";
-  return "teal";
+/**
+ * What a list is called, for words such as "Wishlist settings": a "baby
+ * registry", a "wedding registry", or a "wishlist" for every other list. The
+ * occasion a wishlist was made for only sets how it starts, so its name
+ * doesn't show it.
+ */
+export function listNounFor(registryType: string | null | undefined, eventType: string | null | undefined): string {
+  if (registryType !== "personal") return BABY_LIST.noun;
+  return eventType === "wedding" ? WEDDING_LIST.noun : WISHLIST.noun;
 }
 
-/**
- * What a kind of list is called, like "baby registry", "birthday wishlist"
- * or "Christmas list", for words such as "Baby registry settings". A list
- * with no occasion is a "wishlist".
- */
-export function listNounFor(registryType: "baby" | "personal" | null | undefined, eventType: ListOccasion | null | undefined): string {
-  if (registryType !== "personal") return BABY_LIST.noun;
-  const match = (OCCASIONS as readonly Occasion[]).find(
-    (o) => o.list.registryType === "personal" && o.list.eventType === eventType,
-  );
-  return match?.list.noun ?? WISHLIST.noun;
+/** listNounFor, to start a line or stand alone: "Wishlist", "Baby registry". */
+export function listKindLabel(registryType: string | null | undefined, eventType: string | null | undefined): string {
+  const noun = listNounFor(registryType, eventType);
+  return noun.charAt(0).toUpperCase() + noun.slice(1);
 }
 
 /** A gift list's title for a person or people, like "Remi's Baby Registry". */

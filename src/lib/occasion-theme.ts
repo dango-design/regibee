@@ -1,5 +1,4 @@
-import type { PersonalEventType, RegistryType } from "./types";
-import { listTint, type OccasionTint } from "./occasions";
+import type { OccasionTint } from "./occasions";
 
 // Each occasion's colors from the brand palette (src/styles/theme.css). Which
 // occasion gets which tint is in src/lib/occasions.ts: baby things are blush,
@@ -22,11 +21,6 @@ const THEMES: Record<OccasionTint, OccasionTheme> = {
 
 export function themeForTint(tint: OccasionTint): OccasionTheme {
   return THEMES[tint];
-}
-
-/** A registry's colors, from its type and occasion. */
-export function occasionTheme(registryType: RegistryType, eventType: PersonalEventType | null): OccasionTheme {
-  return THEMES[listTint(registryType, eventType)];
 }
 
 // The countdown is in occasions.ts, so the mobile app can use it too.

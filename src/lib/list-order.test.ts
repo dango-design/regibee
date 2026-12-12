@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanListOrder, moveList, orderLists, orderProfileLists } from "./list-order.ts";
+import { cleanListOrder, moveList, orderLists, orderProfileLists, orderSavedLists } from "./list-order.ts";
 
 const ids = (lists: { id: string }[]) => lists.map((list) => list.id);
 const lists = [{ id: "a" }, { id: "b" }, { id: "c" }];
@@ -18,6 +18,12 @@ test("orderLists follows the saved order", () => {
 
 test("orderLists puts lists missing from the order first, and skips unknown ids", () => {
   assert.deepEqual(ids(orderLists(lists, ["gone", "b", "a"])), ["c", "b", "a"]);
+});
+
+test("orderSavedLists puts your own wishlists first, each part in your order", () => {
+  const own = (list: { id: string }) => list.id !== "b";
+  assert.deepEqual(ids(orderSavedLists(lists, null, own)), ["a", "c", "b"]);
+  assert.deepEqual(ids(orderSavedLists(lists, ["b", "c", "a"], own)), ["c", "a", "b"]);
 });
 
 const listed = (id: string, title: string, event_date: string | null) => ({

@@ -64,7 +64,7 @@ export interface OwnerListTopProps {
   registryId: string;
   title: string;
   photoUrl?: string | null;
-  /** "Wishlist", "Baby registry": occasionLabel (src/lib/registry-copy.ts). */
+  /** "Wishlist", "Baby registry": listKindLabel (src/lib/occasions.ts). */
   occasion: string;
   itemCount: number;
   /** "Due date: February 4, 2027", for lists with a date. */

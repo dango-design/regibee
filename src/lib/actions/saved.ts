@@ -320,8 +320,7 @@ export async function startMyWishlist(): Promise<{ error: string } | { registryI
 
 /**
  * Closes the "Start your wishlist" prompt on the Saved tab, for this account on
- * every device. For someone who keeps a birthday wishlist or a Christmas list
- * instead of one main wishlist.
+ * every device. For someone who only keeps a registry or a child's list.
  */
 export async function dismissWishlistPrompt(): Promise<{ error: string | null }> {
   const { user, error } = await requireAccount();

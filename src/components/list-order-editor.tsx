@@ -5,18 +5,17 @@ import { Button as AriaButton, GridList, GridListItem, useDragAndDrop } from "re
 import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import { toast } from "sonner";
 import { ManagerAvatars } from "@/components/manager-avatars";
-import { RegistryIcon } from "@/components/registry-icon";
+import { ListSwatch } from "@/components/list-swatch";
 import type { DashboardManager } from "@/lib/dashboard-page-types";
+import type { ListLook } from "@/lib/list-look";
 import { moveList } from "@/lib/list-order";
-import { occasionTheme } from "@/lib/occasion-theme";
-import type { PersonalEventType, RegistryType } from "@/lib/types";
 import { cx } from "@/lib/utils/cx";
 
 export interface OrderableList {
   id: string;
   title: string;
-  registry_type: RegistryType;
-  event_type: PersonalEventType | null;
+  /** Its header, icon and photo (src/lib/list-look.ts). */
+  look?: ListLook;
   managers?: DashboardManager[];
 }
 
@@ -87,7 +86,6 @@ export function ListOrderEditor({
     >
       {(list) => {
         const index = order.indexOf(list.id);
-        const theme = occasionTheme(list.registry_type, list.event_type);
         return (
           <GridListItem
             id={list.id}
@@ -103,13 +101,7 @@ export function ListOrderEditor({
             <AriaButton slot="drag" aria-label={`Drag ${list.title}`} className={cx(ICON_BUTTON, "cursor-grab")}>
               <GripVertical aria-hidden="true" className="size-4.5" />
             </AriaButton>
-            <span className={cx("flex size-9 shrink-0 items-center justify-center rounded-full", theme.bg)}>
-              <RegistryIcon
-                registryType={list.registry_type}
-                eventType={list.event_type}
-                className={cx("size-4.5", theme.icon)}
-              />
-            </span>
+            <ListSwatch look={list.look} />
             <span className="min-w-0 flex-1 truncate font-medium text-primary">{list.title}</span>
             <ManagerAvatars managers={list.managers ?? []} className="shrink-0" />
             <AriaButton

@@ -84,6 +84,8 @@ export interface PublicListPageData {
     parent_names: string | null;
     registry_type: RegistryType;
   };
+  /** "Wishlist", "Baby registry" or "Wedding registry": listKindLabel. Missing from older servers. */
+  kindLabel?: string;
   /**
    * The band's color and pattern the owner chose, or null when they never
    * chose. Read it with listHeader (src/lib/list-headers.ts).

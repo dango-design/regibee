@@ -7,6 +7,7 @@ import { HomeSection } from "@/components/home-section";
 import { DragSort } from "@/components/drag-sort";
 import { ListOrderEditor, type SaveListOrder } from "@/components/list-order-editor";
 import { headerChoice } from "@/lib/list-headers";
+import { listLook } from "@/lib/list-look";
 import { orderLists } from "@/lib/list-order";
 import { cx } from "@/lib/utils/cx";
 import type { HomeList } from "@/components/dashboard-home";
@@ -65,7 +66,7 @@ export function HomeLists({
       {reordering ? (
         <div className="max-w-2xl">
           <ListOrderEditor
-            lists={shown}
+            lists={shown.map((list) => ({ ...list, look: listLook(list) }))}
             order={shown.map((list) => list.id)}
             onOrderChange={setOrder}
             save={save}

@@ -74,9 +74,9 @@ const LISTS: Record<"baby" | "birthday" | "christmas", ListSample> = {
     ],
   },
   christmas: {
-    kind: "Christmas list",
+    kind: "Wishlist",
     title: "Glinda's Christmas List",
-    icon: "tree",
+    icon: "snowflake",
     header: { color: "meadow", pattern: "snowflakes", font: "script" },
     gifted: 1,
     total: 6,

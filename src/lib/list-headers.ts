@@ -252,6 +252,58 @@ const PATTERN_ICONS: Record<string, IconName[]> = {
 export const DEFAULT_HEADER = { color: "sky", pattern: "dots" } as const;
 
 /**
+ * The icon for a wishlist with each pattern: an EVENT_ICONS id
+ * (src/lib/event-design.ts). Patterns not listed get a gift.
+ */
+const PATTERN_LIST_ICONS: Record<string, string> = {
+  feet: "baby",
+  dreams: "star",
+  baby: "baby",
+  balloons: "cake",
+  confetti: "party",
+  cake: "cake",
+  snowflakes: "snowflake",
+  holiday: "tree",
+  hearts: "heart",
+  flowers: "leaf",
+  stars: "star",
+  grad: "graduation",
+  sunny: "sun",
+  cheers: "drinks",
+  music: "music",
+  games: "games",
+  food: "meal",
+  beach: "sun",
+};
+
+export function patternListIcon(patternId: string | null | undefined): string {
+  return (patternId && PATTERN_LIST_ICONS[patternId]) || "gift";
+}
+
+/**
+ * The header a new list starts with, from the occasion it's made for. It's
+ * saved like a header the owner picked, and they change it the same way. The
+ * occasion changes nothing about the look after that.
+ */
+const STARTING_HEADERS: Record<string, { color: string; pattern: string }> = {
+  birthday: { color: "sunshine", pattern: "cake" },
+  christmas: { color: "mint", pattern: "holiday" },
+  wedding: { color: "blush", pattern: "hearts" },
+  housewarming: { color: "peach", pattern: "sunny" },
+  graduation: { color: "lavender", pattern: "grad" },
+};
+
+/**
+ * Null for a list with no occasion, which keeps the default band, and for a
+ * baby registry: its guest page shows an illustrated header until the owner
+ * picks a band.
+ */
+export function startingHeader(registryType: string, eventType: string | null): { color: string; pattern: string } | null {
+  if (registryType !== "personal" || !eventType) return null;
+  return STARTING_HEADERS[eventType] ?? null;
+}
+
+/**
  * Where a list's own photo goes, when it has one: in a circle on the band, or
  * as a cover across the top in place of the band.
  */
@@ -372,11 +424,14 @@ export function patternsFor(occasion: HeaderOccasion | null): HeaderPattern[] {
   return [...suits, ...HEADER_PATTERNS.filter((p) => !suits.includes(p))];
 }
 
-/** The kind of list, for patternsFor: from registry_type and event_type. */
+/**
+ * The kind of list, for patternsFor: from registry_type and event_type. Only
+ * a baby or wedding registry is a kind of its own. A wishlist shows every
+ * pattern in the usual order, whatever occasion it was made for.
+ */
 export function headerOccasion(registryType: string | null, eventType: string | null): HeaderOccasion | null {
   if (registryType === "baby") return "baby";
-  const known: HeaderOccasion[] = ["birthday", "christmas", "wedding", "housewarming", "graduation"];
-  return known.find((o) => o === eventType) ?? null;
+  return eventType === "wedding" ? "wedding" : null;
 }
 
 /** Where each icon sits in a tile: its top-left corner, turn in degrees, and scale. */

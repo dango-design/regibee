@@ -16,7 +16,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-messages-and-sends.md](.claude/rules/event-messages-and-sends.md): "Updates, messages and invitation emails", "Sending to guests" (invitations, reminders, messages and change notices to guests, who they reach, opens, bounces and the Resend webhook).
 - [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation", "Scenes, the card and motion" (the invitation designer, its colors, photo, fonts and sections, the illustrated scenes and what moves).
 - [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event links", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
-- [lists.md](.claude/rules/lists.md): "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
+- [lists.md](.claude/rules/lists.md): "List occasions", "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Profiles and invite links", "Lists on a profile", "Gift profiles".
 - [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
@@ -94,7 +94,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 ## Words
 
 - Spell it "wishlist", one word, or "Wishlist" at the start of a sentence. This goes for text people see, emails, code comments, docs and PR titles. Don't write "wish list". New code names use `Wishlist` too. Older names such as `GuestWishLists` and `WishListHero`, and the comments in migrations that have already run, still say it the old way.
-- Each kind of list has its own name in `src/lib/occasions.ts`, such as "baby registry", "birthday wishlist" and "Christmas list". "Gift list" is the general word, used where the kind isn't known yet, as on the New page.
+- A list is called a "baby registry", a "wedding registry" or, for everything else, a "wishlist" (`listNounFor` and `listKindLabel` in `src/lib/occasions.ts`). The occasion shows only while a list is being made, as in "Make your Christmas list" and the title it suggests (`list.noun`). See "List occasions" in [.claude/rules/lists.md](.claude/rules/lists.md). "Gift list" is the general word, used where the kind isn't known yet, as on the New page.
 
 ## Screen text
 

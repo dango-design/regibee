@@ -164,7 +164,7 @@ const OWNER_LISTS = [
   {
     id: "list-2",
     title: "Remi's Christmas List",
-    look: { header: { color: "mint", pattern: "snowflakes" }, kind: "Christmas", icon: "tree", photoUrl: null },
+    look: { header: { color: "mint", pattern: "snowflakes" }, kind: "Wishlist", icon: "snowflake", photoUrl: null },
   },
   {
     id: "list-3",

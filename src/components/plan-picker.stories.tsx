@@ -123,7 +123,7 @@ export const UseAListYouHave: Story = {
       {
         id: "list-2",
         title: "Maya's Christmas List",
-        look: { header: { color: "mint", pattern: "snowflakes" }, kind: "Christmas", icon: "tree", photoUrl: null },
+        look: { header: { color: "mint", pattern: "snowflakes" }, kind: "Wishlist", icon: "snowflake", photoUrl: null },
       },
       {
         id: "list-3",

@@ -230,6 +230,7 @@ export default async function PublicRegistryPage({
           // A wishlist: no date, since one list usually serves many
           // occasions. The owner's sizes and likes go in its summary card.
           <WishListHero
+            kind={page.kindLabel}
             title={registry.title}
             photoUrl={registry.photo_url}
             description={registry.description}

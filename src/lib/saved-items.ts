@@ -1,8 +1,9 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
-import { hidesGiftStatus, itemAsUnreserved, readReservationPrivacy } from "@/lib/gifts";
-import { occasionLabel } from "@/lib/registry-copy";
+import { hidesGiftStatus, isOwnWishlist, itemAsUnreserved, readReservationPrivacy } from "@/lib/gifts";
 import { listLook } from "@/lib/list-look";
+import { orderSavedLists } from "@/lib/list-order";
+import { listKindLabel } from "@/lib/occasions";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 import type { SavedItem, SavedItemsData, SavedList } from "@/lib/saved-items-types";
 
@@ -42,14 +43,6 @@ interface ItemRow {
 const ITEM_COLUMNS =
   "id, registry_id, category_id, sort_order, created_at, title, image_url, external_url, price, quantity_needed, quantity_fulfilled, is_parent_purchased, gift_art";
 
-export function isOwnWishlist(list: Pick<ListRow, "registry_type" | "event_type" | "settings">): boolean {
-  return (
-    list.registry_type === "personal" &&
-    (list.event_type === "other" || list.event_type === null) &&
-    !readReservationPrivacy(list.settings).for_child
-  );
-}
-
 function toSavedList(row: ListRow, categories: { id: string; name: string }[]): SavedList {
   const registryType = row.registry_type ?? "baby";
   const forChild = readReservationPrivacy(row.settings).for_child ? row.honoree_names?.trim() || null : null;
@@ -58,7 +51,7 @@ function toSavedList(row: ListRow, categories: { id: string; name: string }[]): 
     title: row.title,
     registryType,
     eventType: row.event_type ?? null,
-    kindLabel: occasionLabel(registryType, row.event_type ?? null),
+    kindLabel: listKindLabel(registryType, row.event_type ?? null),
     forChild,
     isOwnWishlist: isOwnWishlist(row),
     hidesReservations: hidesGiftStatus(row.settings),
@@ -68,37 +61,39 @@ function toSavedList(row: ListRow, categories: { id: string; name: string }[]): 
 }
 
 /**
- * Whether the person closed the "Start your wishlist" prompt
- * (dismissWishlistPrompt). A failed read shows the prompt, as before.
+ * The order of the person's lists on their Gift lists tab, and whether they
+ * closed the "Start your wishlist" prompt (dismissWishlistPrompt). A failed
+ * read shows the prompt, with the lists newest first.
  */
-async function closedWishlistPrompt(userId: string): Promise<boolean> {
+async function savedPreferences(userId: string): Promise<{ wishlistPromptClosed: boolean; listOrder: string[] | null }> {
   const { data, error } = await supabaseAdmin
     .from("profiles")
-    .select("wishlist_prompt_dismissed_at")
+    .select("wishlist_prompt_dismissed_at, list_order")
     .eq("id", userId)
     .maybeSingle();
   if (error) {
-    console.error("[saved] Failed to read the wishlist prompt setting:", error);
-    return false;
+    console.error("[saved] Failed to read the wishlist prompt setting and list order:", error);
+    return { wishlistPromptClosed: false, listOrder: null };
   }
-  return Boolean(data?.wishlist_prompt_dismissed_at);
+  return {
+    wishlistPromptClosed: Boolean(data?.wishlist_prompt_dismissed_at),
+    listOrder: (data?.list_order as string[] | null | undefined) ?? null,
+  };
 }
 
 export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
-  const [{ data: registries, error }, wishlistPromptClosed] = await Promise.all([
+  const [{ data: registries, error }, { wishlistPromptClosed, listOrder }] = await Promise.all([
     supabaseAdmin
       .from("registries")
       .select("id, title, registry_type, event_type, honoree_names, settings, photo_url, created_at")
       .eq("owner_id", userId)
       .order("created_at", { ascending: false }),
-    closedWishlistPrompt(userId),
+    savedPreferences(userId),
   ]);
   if (error) throw error;
 
-  // Your own wishlist first, then the rest newest first, like My registries.
-  const rows = ((registries ?? []) as ListRow[]).sort(
-    (a, b) => Number(isOwnWishlist(b)) - Number(isOwnWishlist(a)),
-  );
+  // Your own wishlists first, each part in your order from the Gift lists tab.
+  const rows = orderSavedLists((registries ?? []) as ListRow[], listOrder, isOwnWishlist);
   if (rows.length === 0) return { lists: [], items: [], wishlistPromptClosed };
 
   const ids = rows.map((r) => r.id);
