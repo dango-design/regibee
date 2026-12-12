@@ -56,6 +56,13 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-11",
+    size: "small",
+    title: "A list kept in sync with Elfster shows when it last synced, and you can stop it there",
+    // The phone app's list screen doesn't show the sync.
+    app: false,
+  },
+  {
+    date: "2026-12-11",
     size: "big",
     icon: "eye",
     title: "Gifts stay a surprise",
