@@ -1,0 +1,66 @@
+---
+paths:
+  - "src/lib/*email*"
+  - "src/lib/mailer.ts"
+  - "src/lib/account-levels*"
+  - "src/lib/push*"
+  - "src/app/api/cron/**"
+  - "src/app/auth/callback/**"
+  - "supabase/auth-emails*"
+  - "supabase/templates/**"
+  - "supabase/config.toml"
+  - "src/components/email-preview*"
+  - "src/components/group-gift-emails*"
+  - "src/lib/actions/events.ts"
+  - "src/lib/actions/event-sends.ts"
+  - "src/lib/actions/event-messages.ts"
+  - "src/lib/actions/registry.ts"
+  - "src/lib/actions/group-gifts.ts"
+  - "src/lib/actions/follow-invites.ts"
+  - "src/lib/*upload*"
+  - "e2e/account-levels*"
+  - "e2e/visitor-email-limits*"
+  - "e2e/auth-email-alerts*"
+  - "e2e/mailbox.ts"
+---
+
+# Emails and sending limits
+
+## Emails
+
+- Every email uses `emailLayout` (`src/lib/email-font.ts`): the wordmark, a white card with a heading that says what happened, and the fine print under the card. The templates are in `src/lib/email-templates.ts`, `event-email-templates.ts` and `group-gift-email-templates.ts`, and every one has a story under "Email Templates". `npm test` fails if a template skips `emailLayout`.
+- Name a list by its title in an email, not "your registry": the same email goes to every kind of list.
+- Give each email a `preheader`, the line inbox apps show under the subject, and a `footer` that says why the person got it.
+- An email someone can turn off carries a `List-Unsubscribe` header that opens the page with the switch (`unsubscribeHeaders` in `src/lib/email.ts`).
+- Resend's batch endpoint takes no attachments, so only single sends can attach a file, like the RSVP confirmation's `.ics`. Batched event emails link to `/e/<slug>/calendar` instead.
+
+## Account levels
+
+- Every account is basic unless its email address is in `star_emails`. Then it's star. Star is for people we know, like testers. Nobody can buy it, and the site never shows anyone their level (only the support pages show it, to the support team). Keep it that way: a level people pay for would bring the app stores' in-app purchase rules into the phone app.
+- Both levels can do everything. Star only gets higher limits on what costs money or reaches people who never signed up:
+  - Emails to addresses someone typed in: invitations, reminders, messages to guests, change notices, cancellations, name draws, co-host and list-manager invites, asking someone to make a list, and invites to follow. Each account has a daily allowance, and all basic accounts share another. The numbers are in `src/lib/account-levels.ts`.
+  - Photo uploads: 50 for basic, 500 for star. The numbers are in `can_upload_photo` in `20261116074752_account_levels.sql`.
+  - Emails a visitor sets off on a list, event or group gift: gift, RSVP and chip-in confirmations, owners' notices about them, suggestions, and the reminder and "reservation ended" emails that follow a reservation. Each page has a daily allowance, sized by its owner's level, and all basic owners' pages share another. Over it, the gift or RSVP still saves and only the email is skipped. The numbers are in `src/lib/account-levels.ts`, and the counting is in `20261117085323_visitor_email_limits.sql`.
+- A new feature that emails an address someone typed in must call `reserveEmails` (`src/lib/email-budget.ts`) before sending and `settleEmails` after. Emails to the account's own address, emails to guests who gave their own address, and the daily cron emails don't count.
+- A new email that goes out because a visitor did something on a list, event or group gift must pass `visitorEmailAllowance` (`src/lib/email-budget.ts`) to its sender as `allow`, as the gift and RSVP emails do.
+- Add a tester in the Supabase SQL Editor. Never put their address in a migration or any other file, since the repo is public:
+
+  ```sql
+  insert into public.star_emails (email) values (lower('tester@example.com')) on conflict do nothing;
+  ```
+
+  `delete from public.star_emails where email = lower('…')` removes one. Either takes effect on the account's next send or upload.
+- When a tester changes their account's address, their row moves to the new one by itself (see "Changing an account's email address" in [sign-in.md](sign-in.md)).
+- The phone app and the extension don't send emails or upload photos, so the levels don't change them.
+
+## Account emails
+
+- Supabase sends five emails itself: one to confirm a new account's email address, one to reset a password, a notice after a password changes, one to confirm an account's new email address, and a notice to the old address after it changes (see "Changing an account's email address" in [sign-in.md](sign-in.md)). The website and the phone app both trigger them. Every other email goes through `src/lib/mailer.ts`, the welcome email included: the auth callback sends it once, right after an account confirms its address.
+- On production, Supabase sends them through Resend's SMTP server. The settings are under Authentication → Emails → SMTP Settings in the Supabase dashboard: host `smtp.resend.com`, port `465`, username `resend`, a Resend API key as the password, and sender `Regibee <notifications@regibee.com>`. Without them, Supabase uses its own sender, which only delivers to members of the Supabase team, about 2 emails an hour.
+- With custom SMTP, Supabase sends at most 30 account emails an hour to start with, for the whole project. Confirmations and password resets share the limit. Past it, sign-ups and password resets fail on the website and in the phone app until the hour is up. Raise it under Authentication → Rate Limits if sign-ups need more, once you've checked that Resend's plan can send that many.
+- Supabase sends no warning, so the site does. A pg_cron job in Supabase calls `/api/cron/auth-emails` every 5 minutes. That route counts the account emails sent in the last hour and emails `ALERT_EMAIL` at two thirds of the limit (20 of 30) and again at the limit, at most once an hour for each (`src/lib/auth-email-alert.ts`). The count can run a little low, since a user's resent email replaces the time of the one before.
+- The site can't read Supabase's limit. When you change it, set `AUTH_EMAIL_HOURLY_LIMIT` in Vercel to the same number and redeploy. Unset, it's 30.
+- The job reads the site's address and `CRON_SECRET` from Supabase Vault, in secrets named `site_url` and `cron_secret`, and does nothing until both are there. `20261116074313_auth_email_alerts.sql` shows how to add them. If `CRON_SECRET` changes in Vercel, change `cron_secret` in Vault too, with `vault.update_secret`, or the checks get a 401.
+- The templates are in `src/lib/auth-email-templates.ts`, with stories under "Email Templates" in Storybook. `npm run auth-emails` writes them to `supabase/templates/`, which local Supabase reads. Their subjects are also in `supabase/config.toml`. `npm test` fails if any of those is out of date.
+- Nothing deploys the templates to production. After changing one, paste its subject and the contents of its file into the matching template under Authentication → Emails in the Supabase dashboard: `confirmation.html` is "Confirm sign up", `recovery.html` is "Reset password", `email_change.html` is "Change email address", and `password_changed_notification.html` and `email_changed_notification.html` are the "Password changed" and "Email address changed" notifications, which have to be turned on there too.
+- Don't use `supabase config push` to do it. It sends whatever `supabase/config.toml` declares, and that file holds local settings such as `site_url`.
