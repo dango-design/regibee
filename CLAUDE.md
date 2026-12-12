@@ -514,7 +514,7 @@ From Chromatic's billing docs (checked 2026-12-06):
 - A snapshot Chromatic takes costs 1. A snapshotted story TurboSnap leaves alone costs 0.2. A story with `disableSnapshot` costs nothing.
 - TurboSnap skips the whole build, at no cost, when no file any story uses changed, the build has exactly one ancestor build, and that ancestor passed or is on the same branch. A merge commit never qualifies.
 - So each build that isn't skipped costs at least 0.2 for every snapshotted story: about 8 with 41 stories. With the 443 snapshotted stories before 2026-12-06, it was about 89, and about 65 builds a day used the month's 5,000 in a few days.
-- A full re-capture of all 41 stories costs 41. `.storybook/preview.ts` imports `src/app/globals.css` and `src/app/fonts.ts`, so a change to either, or to `.storybook/`, re-captures every snapshotted story.
+- A full re-capture of all 41 stories costs 41. `.storybook/preview.ts` imports `src/app/globals.css` and `src/app/fonts.ts`, so a change to either, or to `.storybook/`, re-captures every snapshotted story. `globals.css` loads `src/styles/theme.css` and `typography.css` with a CSS `@import`, which TurboSnap can't follow, so `externals` in `chromatic.config.json` lists `src/styles/*.css`: a change to one of them re-captures every snapshotted story too.
 
 ### TurboSnap
 

@@ -28,6 +28,8 @@ interface StorePerksCardProps {
   /** Whether the owner gets perk emails. */
   emails: boolean;
   hasDueDate: boolean;
+  /** Put in front of the settings links. The demo passes "/demo". */
+  basePath?: string;
   /** Stories pass a stand-in so nothing is saved. */
   saveAction?: SaveAction;
 }
@@ -77,6 +79,7 @@ export function StorePerksCard({
   rows,
   emails: initialEmails,
   hasDueDate,
+  basePath = "",
   saveAction = updateStorePerks,
 }: StorePerksCardProps) {
   const [done, setDone] = useState<Set<StoreId>>(
@@ -198,7 +201,7 @@ export function StorePerksCard({
                     </a>
                   ) : (
                     <Link
-                      href={registrySettingsHref(registryId, "store-registries")}
+                      href={registrySettingsHref(registryId, "store-registries", basePath)}
                       className="shrink-0 px-1 py-2 text-sm font-semibold text-brand-secondary hover:underline max-sm:py-3"
                     >
                       Link registry
@@ -248,7 +251,7 @@ export function StorePerksCard({
         {!hasDueDate && (
           <p className="text-sm text-secondary">
             {/* The due date is in the settings' General section. */}
-            <Link href={registrySettingsHref(registryId, "general")} className="font-semibold text-brand-secondary hover:underline">
+            <Link href={registrySettingsHref(registryId, "general", basePath)} className="font-semibold text-brand-secondary hover:underline">
               Add your due date
             </Link>{" "}
             to see when completion discounts open.

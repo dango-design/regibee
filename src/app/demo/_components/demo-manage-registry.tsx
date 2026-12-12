@@ -1360,6 +1360,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
                 rows={perkRows}
                 emails={parseStorePerksState(registry.settings).emails}
                 hasDueDate={!!registry.event_date}
+                basePath="/demo"
                 saveAction={async () => undefined}
               />
             ) : undefined

@@ -388,7 +388,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                         onChange={setInviteEmail}
                       />
                     </div>
-                    <Button type="submit" disabled={!inviteEmail.trim()} className="shrink-0">
+                    <Button type="submit" disabled={!inviteEmail.trim()} className="h-10 shrink-0">
                       {inviteSent ? "Sent" : "Send invite"}
                     </Button>
                   </form>
@@ -414,7 +414,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
                       ]}
                       className="w-36"
                     />
-                    <Button onClick={generateLink} variant="outline" className="shrink-0">
+                    <Button onClick={generateLink} variant="outline" className="h-10 shrink-0">
                       Generate
                     </Button>
                   </div>
