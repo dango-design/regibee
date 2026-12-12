@@ -2160,9 +2160,7 @@ function GuestDialog({
                   {copied ? "Copied" : "Copy link"}
                 </span>
               </Button>
-              {/* A plain link styled as a button: Button's asChild drops onClick
-                  from links, and this click is how the dialog knows to ask
-                  whether the text went. */}
+              {/* This click is how the dialog knows to ask whether the text went. */}
               <a
                 href={textHref}
                 onClick={() => !guest.invited_at && setAskTexted(true)}
