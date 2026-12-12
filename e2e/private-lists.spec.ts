@@ -67,6 +67,7 @@ test("a private list opens only for its owner and co-managers", async ({ page, b
   await signIn(managerPage, coManager);
   await managerPage.goto(`/r/${registry.slug}`);
   await expect(managerPage.getByRole("heading", { name: registry.title })).toBeVisible();
+  await expect(managerPage.getByRole("link", { name: "Edit list" })).toBeVisible();
 
   // A guest who knows the item can't reserve it through the API.
   const guest = createClient(localSupabase().apiUrl, localSupabase().anonKey, {

@@ -12,6 +12,7 @@ import { SuggestItemDialog } from "@/components/suggest-item-dialog";
 import { PublicRegistryGrid } from "@/components/public-registry-grid";
 import { PublicRegistryHero } from "@/components/public-registry-hero";
 import { WishListHero } from "@/components/wish-list-hero";
+import { GuestViewBar } from "@/components/guest-view-bar";
 import { listHeader } from "@/lib/list-headers";
 import { OwnerChip } from "@/components/owner-chip";
 import { FollowButton } from "@/components/follow-button";
@@ -157,6 +158,12 @@ export default async function PublicRegistryPage({
       <Nav returnTo={`/r/${registry.slug}`} />
 
       <div id="main-content">
+        {/* The list's own managers can go to the page where they edit it. */}
+        {page.viewerManages && (
+          <div className="container mx-auto px-4 py-2 sm:py-3">
+            <GuestViewBar registryId={registry.id} />
+          </div>
+        )}
         {/* A guest who came from their invitation's gift link can go back to it. */}
         {fromEvent && (
           <div className="container mx-auto px-4 pt-4">

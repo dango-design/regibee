@@ -74,6 +74,14 @@ test("an owner makes a baby registry, sees it on the dashboard, and adds, change
   await expect(guestPage.getByText("Convertible Crib")).toBeVisible();
   await expect(guestPage.getByRole("button", { name: "Gift this" })).toBeVisible();
 
+  // The owner, on that same page, gets a link back to where they edit it.
+  // Guests don't.
+  await expect(guestPage.getByRole("link", { name: "Edit list" })).toHaveCount(0);
+  await page.goto(`/r/${registry!.slug}`);
+  await page.getByRole("link", { name: "Edit list" }).click();
+  await page.waitForURL(`**/dashboard/registry/${registryId}`);
+  await waitForReact(page.getByRole("button", { name: "Add Item" }).first());
+
   // The owner changes its name and price.
   await page.getByText("Convertible Crib").click();
   // By name: the open More actions menu is a dialog too.
