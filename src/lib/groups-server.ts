@@ -158,7 +158,7 @@ export async function listRegistriesSharedWithViewer(viewer: {
     .eq("is_private", false)
     .neq("owner_id", viewer.id);
   type Row = ListedRegistry & { id: string; owner_id: string };
-  const rows = (registries || []) as Row[];
+  const rows = (registries || []) as unknown as Row[];
   if (rows.length === 0) return [];
 
   const ownerIds = [...new Set(rows.map((r) => r.owner_id))];
@@ -180,6 +180,7 @@ export async function listRegistriesSharedWithViewer(viewer: {
     .filter((row) => ownerById.has(row.owner_id) && !blocked.has(row.owner_id))
     .map(({ id, owner_id, ...registry }) => ({
       ...registry,
+      listed_for: "group" as const,
       owner: ownerById.get(owner_id)!,
       groupNames: shares
         .filter((s) => s.registry_id === id)

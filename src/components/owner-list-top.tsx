@@ -57,7 +57,7 @@ import {
 } from "@/lib/list-access";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
 import { planEventHref } from "@/lib/plan-event-link";
-import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
+import { hasCoverPhoto, heroWords, ListHeroBand, ListHeroTitle } from "@/components/list-hero-band";
 import { cx } from "@/lib/utils/cx";
 
 export interface OwnerListTopProps {
@@ -187,6 +187,9 @@ export function OwnerListTop({
   // Hide the prompt as soon as it's dismissed. The page then reloads its data.
   const [promptHidden, setPromptHidden] = useState(false);
   const planLink = planEventHref(registryId, basePath);
+
+  const cover = hasCoverPhoto(header, photoUrl);
+  const words = heroWords(cover);
 
   const parts: { key: string; node: ReactNode }[] = [];
 
@@ -318,11 +321,14 @@ export function OwnerListTop({
 
   return (
     <>
-      <section
-        className={cx(HEADER_BAND, "relative px-4 pt-20 pb-20 sm:pt-20 sm:pb-24")}
-        style={listHeaderVars(header)}
-      >
-        <div className="absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4">
+      <ListHeroBand header={header} photoUrl={photoUrl} className="px-4 pt-20 pb-20 sm:pt-20 sm:pb-24">
+        <div
+          className={cx(
+            "absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4",
+            // On a photo, the tools need a background of their own.
+            cover && "rounded-xl bg-primary p-0.5 shadow-sm",
+          )}
+        >
           <ShareButton
             registryId={registryId}
             path={sharePath}
@@ -337,15 +343,15 @@ export function OwnerListTop({
           <MoreMenu links={links} />
         </div>
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 text-center">
-          {photoUrl && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
-          <p className={cx(HEADER_INK, "text-xs font-semibold tracking-[0.08em] uppercase")}>
+          {photoUrl && !cover && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
+          <p className={cx(words.label, "text-xs font-semibold tracking-[0.08em] uppercase")}>
             {occasion} · {itemCount} {itemCount === 1 ? "item" : "items"}
           </p>
-          <h1 className="break-words text-3xl font-bold tracking-tight text-primary sm:text-4xl lg:text-5xl">{title}</h1>
+          <ListHeroTitle header={header} cover={cover}>{title}</ListHeroTitle>
           {(dateLabel || manager) && (
             <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
               {dateLabel && (
-                <span className="inline-flex items-center gap-1.5 text-sm text-secondary">
+                <span className={cx("inline-flex items-center gap-1.5 text-sm", words.secondary)}>
                   <Calendar aria-hidden="true" className="size-4 shrink-0" />
                   {dateLabel}
                 </span>
@@ -359,7 +365,7 @@ export function OwnerListTop({
             </div>
           )}
         </div>
-      </section>
+      </ListHeroBand>
 
       {(n > 0 || events.length > 0) && (
         <div className="container mx-auto px-4">

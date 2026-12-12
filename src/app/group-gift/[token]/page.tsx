@@ -18,9 +18,18 @@ import {
 // (src/lib/group-gifts.ts). Read with the service-role client, filtered by
 // that token. It's never in search results.
 
+// The link's preview says nothing about the gift or who it's for, since it
+// could reach them: an open chat, or a forwarded message. Only the page does,
+// and not to the list's own managers.
 export const metadata: Metadata = {
   title: "Group gift",
+  description: "Open it to see the gift and chip in.",
   robots: { index: false, follow: false },
+  openGraph: {
+    title: "Chip in on a group gift",
+    description: "Open it to see the gift and chip in.",
+    images: [{ url: "/api/group-gift-card" }],
+  },
 };
 
 /** Name and email for the pledge form: from the account, or an event invitation. */

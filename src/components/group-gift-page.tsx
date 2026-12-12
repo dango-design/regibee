@@ -340,13 +340,16 @@ export function GroupGiftPage({
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6" inert={readOnly}>
       {/* The gift */}
-      <section className="flex gap-4" aria-labelledby="group-gift-title">
-        <ItemImage imageUrl={view.item.imageUrl} title={view.item.title} size="md" />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <section
+        className="grid overflow-hidden rounded-3xl border border-secondary sm:grid-cols-2"
+        aria-labelledby="group-gift-title"
+      >
+        <ItemImage imageUrl={view.item.imageUrl} title={view.item.title} size="fill" className="h-56 !rounded-none sm:h-full sm:min-h-64" />
+        <div className="flex min-w-0 flex-col justify-center gap-2 p-6">
           <p className="text-sm font-semibold tracking-wide text-brand-secondary uppercase">
             A group gift for {view.recipientName}
           </p>
-          <h1 id="group-gift-title" className="font-display text-2xl font-bold break-words text-primary">
+          <h1 id="group-gift-title" className="font-display text-2xl leading-tight font-bold break-words text-primary sm:text-3xl">
             {view.item.title}
           </h1>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-secondary">

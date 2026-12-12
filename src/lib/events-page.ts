@@ -5,7 +5,8 @@
 // Server-only: these read with the service-role client after checking who's
 // asking, the same way the pages always have.
 
-import { designCardUrl, getEventSends, senderName, sendContextFor } from "@/lib/event-sends-server";
+import { designCardUrl } from "@/lib/share-links-server";
+import { getEventSends, senderName, sendContextFor } from "@/lib/event-sends-server";
 import { eventEmailDetails } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";

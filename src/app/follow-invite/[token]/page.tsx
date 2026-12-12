@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FollowInviteCard, type FollowInviteView } from "@/components/follow-invite-card";
 import { getFollowInvite } from "@/lib/follow-invites";
+import { getInviter } from "@/lib/inviters-server";
 import { getFollowStatus } from "@/lib/follows";
 import { getViewer } from "@/lib/viewer";
 
@@ -33,10 +34,14 @@ export default async function FollowInvitePage({
   const followingInviter =
     view === "open" && viewer && invite ? await getFollowStatus(viewer.id, invite.inviterId) : null;
 
+  const inviter = await getInviter(invite?.inviterId);
+
   return (
     <FollowInviteCard
       view={view}
       inviter={invite?.inviter ?? null}
+      inviterPhotoUrl={inviter?.photoUrl}
+      inviterHeader={inviter?.header}
       token={token}
       logoHref={viewer ? "/dashboard" : "/"}
       followingInviter={followingInviter}

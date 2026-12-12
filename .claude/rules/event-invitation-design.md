@@ -11,6 +11,7 @@ paths:
   - "src/lib/event-design*"
   - "src/lib/event-scene*"
   - "src/lib/scene-particles*"
+  - "src/lib/scene-card-server*"
   - "src/lib/invitation-motion*"
   - "src/lib/card-snow*"
   - "scripts/invitation-scenes/**"
@@ -61,4 +62,4 @@ paths:
 - The reply effect (`replyBurst`) is the scene's own snow, petals or leaves, or confetti. Maybe gets a smaller one. It doesn't play for Can't go, a request to join or a place on the waitlist. New events start with it on, except a meal train, a get-together and "something else", which might not be happy ones (`startingReplyEffect`). An event saved before it existed has none until its host picks one.
 - Anyone whose device asks for less motion gets a still picture and none of the rest.
 - React Native can't mask a title or draw a line around a card, so the app plays the closest it can: the words come in a line at a time, and the openings for a card let it settle in. Drifting pattern and Card tilts stay still there, and Foil title has no shine (`mobile/src/components/invitation/motion.tsx`).
-- With a scene and no card, the picture on top of the emails is the scene with the name on it, as a JPEG (`src/app/api/event-card/[file]/route.tsx`).
+- With a scene and no card, the picture on top of the emails and in link previews is the scene with the name on it, as a JPEG (`sceneCardResponse`, `src/lib/scene-card-server.tsx`).

@@ -70,10 +70,12 @@ test("a host picks a baby shower scene, and a guest sees it and replies", async 
   await expect(guestPage.getByRole("heading", { name: "You're going" })).toBeVisible();
   await expect(guestPage.locator("body > canvas")).toHaveCount(0, { timeout: 10_000 });
 
-  // The picture for the top of the emails shows the scene too.
-  const emailPicture = await guestPage.request.get(`/api/event-card/${event.id}.png`);
-  expect(emailPicture.ok()).toBe(true);
-  expect(emailPicture.headers()["content-type"]).toBe("image/jpeg");
+  // The pictures for the top of the emails and for link previews show the scene too.
+  for (const address of [`/api/event-card/${event.id}.png`, `/api/event-card/${event.id}.png?for=link`]) {
+    const card = await guestPage.request.get(address);
+    expect(card.ok()).toBe(true);
+    expect(card.headers()["content-type"]).toBe("image/jpeg");
+  }
 
   await guest.close();
   await hostPage.context().close();

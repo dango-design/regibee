@@ -12,6 +12,7 @@ import { EventComments } from "@/components/event-comments";
 import { getEventBySlug, loadInvitationPage } from "@/lib/invitation-page";
 import { formatEventDate, invitationReplyCta } from "@/lib/events";
 import { dateIn } from "@/lib/event-updates";
+import { eventCardUrl } from "@/lib/share-links-server";
 import { getViewer } from "@/lib/viewer";
 
 // What the invitation shows, and to whom, is in loadInvitationPage
@@ -35,15 +36,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     description: description || `You're invited to ${event.title}`,
     // Event pages can show a home address, so they're never in search results.
     robots: { index: false, follow: false },
-    // Links texted or posted to friends show the invitation picture, or
-    // Regibee's share image (src/app/opengraph-image.tsx) for an event without
-    // one. This openGraph replaces the site-wide one, so without that second
-    // choice the link would have no picture and Messenger would pick one off
-    // the page.
+    // Links texted or posted to friends show the host's picture, or the
+    // invitation's design drawn as one (src/lib/share-card-server.tsx).
     openGraph: {
       title: event.title,
       description: description || undefined,
-      images: [{ url: event.image_url || "/opengraph-image" }],
+      images: [{ url: event.image_url || eventCardUrl(event) }],
     },
   };
 }

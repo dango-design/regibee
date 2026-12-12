@@ -158,3 +158,12 @@ export const WithHeader: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { ...Following.args, header: listHeader({ color: "sunshine", pattern: "balloons" }) },
 };
+
+// The owner's photo across the whole band, with the title in their font.
+export const CoverPhoto: Story = {
+  args: {
+    ...Following.args,
+    photoUrl: "/samples/party-photo.svg",
+    header: listHeader({ color: "rose", pattern: "dots", font: "script", photo: "cover" }),
+  },
+};

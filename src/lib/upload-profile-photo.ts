@@ -1,10 +1,10 @@
 import { PROFILE_PHOTOS_BUCKET, shrinkSteps } from "@/lib/profile-photos";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
-// A profile photo shows at most 80px wide, on the profile page. A 320px square
+// A profile photo shows at most 128px wide, on the profile page. A 384px square
 // stays sharp there on screens with 3 pixels to the point, and as a JPEG it's
-// usually 15 to 40 KB. Phone photos are often 5 MB or more.
-export const PROFILE_PHOTO_SIDE = 320;
+// usually 20 to 60 KB. Phone photos are often 5 MB or more.
+export const PROFILE_PHOTO_SIDE = 384;
 const QUALITY = 0.85;
 
 // The bucket refuses anything bigger (20261121210131_profile_photos.sql).
@@ -12,7 +12,7 @@ const MAX_BYTES = 256 * 1024;
 
 /**
  * Crops a photo to the square in its middle, since it shows in a circle, and
- * shrinks it to 320px as a JPEG. Null when the browser can't read the photo.
+ * shrinks it to 384px as a JPEG. Null when the browser can't read the photo.
  */
 export async function squareProfilePhoto(file: Blob, side = PROFILE_PHOTO_SIDE): Promise<Blob | null> {
   // Turned the way the camera held it, from the photo's orientation tag.

@@ -8,7 +8,7 @@
 // page was closed, and every scheduled send. deliverSend claims the row
 // before it emails anyone, so two of them can't send it twice.
 
-import { createHash } from "node:crypto";
+import { designCardUrl } from "@/lib/share-links-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventGuests, getEventRegistries, getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendEventInvitations } from "@/lib/email";
@@ -30,10 +30,6 @@ import {
   type SendStatus,
 } from "@/lib/event-sends";
 import { exchangeKind, type EventDetails, type GiftExchange } from "@/lib/events";
-
-function siteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-}
 
 /** A row of event_sends. */
 export interface SendRow {
@@ -71,32 +67,6 @@ export function sendContextFor(
     giftsByDefault: usuallyHasGifts(event.event_type),
     hasExtras: extras.signup || Boolean(extras.exchange),
   };
-}
-
-/**
- * The address of the invitation's design as a picture, for the email
- * (src/app/api/event-card/[file]/route.tsx). It names the event's id, not
- * its link, since image proxies log the addresses they load. `v` changes
- * with the design, so email apps and the CDN never show an old one.
- */
-export function designCardUrl(
-  event: Pick<EventDetails, "id" | "title" | "hosted_by" | "event_type" | "theme_color" | "header_pattern" | "title_font" | "design">,
-): string {
-  const version = createHash("sha1")
-    .update(
-      JSON.stringify([
-        event.title,
-        event.hosted_by,
-        event.event_type,
-        event.theme_color ?? null,
-        event.header_pattern ?? null,
-        event.title_font ?? null,
-        event.design ?? null,
-      ]),
-    )
-    .digest("hex")
-    .slice(0, 12);
-  return `${siteUrl()}/api/event-card/${event.id}.png?v=${version}`;
 }
 
 /** The host's name on the email: "Hosted by", or the sender's own name. */

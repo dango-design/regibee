@@ -216,6 +216,7 @@ function birthdayWishlist(today: string): DemoRegistry {
     owner: DEMO_ME,
     settings: {
       payment_methods: { venmo: "@max-porter" },
+      header: { color: "sunshine", pattern: "balloons" },
       shipping_address: PORTER_ADDRESS,
     },
     categories: [
@@ -272,7 +273,7 @@ function birthdayWishlist(today: string): DemoRegistry {
         id: "w-item-7",
         title: "The Wonderful Wizard of Oz (Illustrated Edition)",
         category_id: "w-cat-3",
-        image_url: "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=300&h=300&fit=crop",
+        image_url: null,
         price: 35,
         quantity_fulfilled: 1,
         is_parent_purchased: true,
@@ -366,6 +367,7 @@ function christmasList(today: string): DemoRegistry {
     owner: DEMO_ME,
     settings: {
       payment_methods: { venmo: "@remi-and-max" },
+      header: { color: "mint", pattern: "holiday" },
       shipping_address: PORTER_ADDRESS,
     },
     categories: [
@@ -503,6 +505,7 @@ function friendsRegistries(today: string): DemoRegistry[] {
     friendRegistry({
       id: "glinda-wedding",
       slug: "glinda-and-fiyero",
+      settings: { payment_methods: { venmo: "@demo" }, header: { color: "blush", pattern: "flowers" } },
       title: "Glinda & Fiyero's Wedding",
       registry_type: "personal",
       event_type: "wedding",
@@ -536,6 +539,7 @@ function friendsRegistries(today: string): DemoRegistry[] {
     friendRegistry({
       id: "oz-christmas",
       slug: "oz-christmas-list",
+      settings: { payment_methods: { venmo: "@demo" }, header: { color: "mint", pattern: "snowflakes" } },
       title: "Oz's Christmas List",
       registry_type: "personal",
       event_type: "christmas",
@@ -555,6 +559,7 @@ function friendsRegistries(today: string): DemoRegistry[] {
     friendRegistry({
       id: "oz-birthday",
       slug: "oz-turns-60",
+      settings: { payment_methods: { venmo: "@demo" }, header: { color: "peach", pattern: "confetti" } },
       title: "Oz Turns 60",
       registry_type: "personal",
       event_type: "birthday",
@@ -573,6 +578,7 @@ function friendsRegistries(today: string): DemoRegistry[] {
     friendRegistry({
       id: "elphie-wishlist",
       slug: "elphies-wishlist",
+      settings: { payment_methods: { venmo: "@demo" }, header: { color: "lavender", pattern: "stars" } },
       title: "Elphie's Wishlist",
       registry_type: "personal",
       event_type: null,
@@ -593,6 +599,7 @@ function friendsRegistries(today: string): DemoRegistry[] {
     friendRegistry({
       id: "gale-kids",
       slug: "lily-and-sams-christmas-list",
+      settings: { payment_methods: { venmo: "@demo" }, header: { color: "blush", pattern: "holiday" } },
       title: "Lily & Sam's Christmas List",
       registry_type: "personal",
       event_type: "christmas",
@@ -669,6 +676,8 @@ export function toListed(registry: DemoRegistry): ListedRegistry {
     registry_type: registry.registry_type,
     event_type: registry.event_type,
     is_public: registry.is_public,
+    header: registry.settings.header,
+    listed_for: registry.is_public ? null : "followers",
   };
 }
 

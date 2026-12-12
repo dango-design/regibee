@@ -18,7 +18,7 @@ import {
 import { ReservationBanner, type ReservationBannerEntry } from "@/components/reservation-banner";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
-import { guestItemStatus, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
+import { guestItemStatus, takenByOthers, takenLast, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
 import { CoverItemDialog, type CoverActions } from "@/components/cover-item-dialog";
 import { ContributeFundDialog } from "@/components/contribute-fund-dialog";
 import { StartGroupGiftDialog, type StartGroupGiftDialogProps } from "@/components/start-group-gift-dialog";
@@ -310,7 +310,19 @@ export function PublicRegistryGrid({
     if (storeFilter !== "any" && detectStore(item.external_url)?.id !== storeFilter) return false;
     return true;
   });
-  const sortedItems = [...filteredItems].sort((a, b) => {
+  // What's taken goes last in each section, so guests see what they can still
+  // give first. It keeps its place in the saved order otherwise.
+  const isTaken = (item: RegistryItem) =>
+    takenByOthers(
+      guestItemStatus(item, {
+        gift: myItemGifts[item.id],
+        cookieValue: myGifts.items?.[item.id],
+        reservedQty: reservedCounts[item.id] || 0,
+        coveredQty: coverCounts[item.id] || 0,
+        groupGift: groupGifts?.mine[item.id],
+      }),
+    );
+  const ordered = [...filteredItems].sort((a, b) => {
     switch (sort) {
       case "most-wanted":
         return (b.is_essential ? 1 : 0) - (a.is_essential ? 1 : 0);
@@ -322,6 +334,7 @@ export function PublicRegistryGrid({
         return 0;
     }
   });
+  const sortedItems = takenLast(ordered, isTaken);
 
   const filtersActive =
     normalizedQuery !== "" ||
@@ -666,6 +679,7 @@ function PublicItemCard({
   groupGifts?: GroupGiftOptions;
   itemShare?: Props["itemShare"];
 }) {
+  const [groupGiftOpen, setGroupGiftOpen] = useState(false);
   const storeLink = classifyStoreLink(item.external_url);
   const store = storeLink?.store;
   const registryStoreName = showStoreRegistries
@@ -793,7 +807,7 @@ function PublicItemCard({
                 />
                 <Link
                   href={groupGiftPath(myGroupGift.token, groupGifts?.basePath)}
-                  className={`${buttonVariants({ variant: "outline" })} card-action`}
+                  className={`${buttonVariants({ variant: "outline" })} card-action w-full`}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -819,7 +833,7 @@ function PublicItemCard({
             ) : (
               // One way in: the dialog takes the guest through reserving,
               // buying and confirming, with the store link in the Buy step.
-              // Group gift sits beside it, for going in on it together.
+              // It also leads to a group gift, for going in on it together.
               <>
                 {canStartGroupGift && groupGifts && (
                   <StartGroupGiftDialog
@@ -831,6 +845,8 @@ function PublicItemCard({
                     eventTitle={groupGifts.eventTitle}
                     basePath={groupGifts.basePath}
                     action={actions?.startGroupGift}
+                    open={groupGiftOpen}
+                    onOpenChange={setGroupGiftOpen}
                   />
                 )}
                 <ReserveItemDialog
@@ -844,6 +860,7 @@ function PublicItemCard({
                   hold={giftHold}
                   initialStep={openStep}
                   actions={actions?.reserve?.(item.id)}
+                  onGroupGift={canStartGroupGift && groupGifts ? () => setGroupGiftOpen(true) : undefined}
                   wholeCard
                 />
               </>

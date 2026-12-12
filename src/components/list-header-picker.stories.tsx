@@ -35,6 +35,11 @@ export const PickAndSave: Story = {
     await userEvent.click(dialog.getByRole("radio", { name: "Moon and stars" }));
     await expect(dialog.getByRole("radio", { name: "Moon and stars" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect(args.saveAction).toHaveBeenCalledWith("reg-1", { color: "lavender", pattern: "dreams" });
+    await expect(args.saveAction).toHaveBeenCalledWith("reg-1", {
+      color: "lavender",
+      pattern: "dreams",
+      font: "modern",
+      photo: "circle",
+    });
   },
 };

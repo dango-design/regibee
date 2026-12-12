@@ -1,11 +1,14 @@
 // The band at the top of a list's page: its color and the pattern drawn on
 // it. The owner picks both on the list's page, and they're saved in
-// `registries.settings.header` as `{ color, pattern }`. A list with nothing
+// `registries.settings.header` as
+// `{ color, pattern, font, photo }`. A list with nothing
 // saved gets the light teal with dots that every list had before.
 //
 // The owner's page, the guest page and the phone app all draw the band from
-// this file, so they match. No imports, so the phone app can share it
-// (@shared/list-headers) and its test runs on plain Node.
+// this file, so they match. It imports only title-font-choices.ts, so the
+// phone app can share it (@shared/list-headers) and its test runs on plain Node.
+
+import { DEFAULT_TITLE_FONT, TITLE_FONTS } from "./title-font-choices.ts";
 
 /** Where the choice is kept in a registry's settings. */
 export const HEADER_SETTING = "header";
@@ -74,7 +77,50 @@ export const HEADER_COLORS: HeaderColor[] = [
     light: { bg: "#f8f5f2", pattern: "#e4dbd3", ink: "#6e5d52" },
     dark: { bg: "#1d1714", pattern: "#3b312b", ink: "#d9cbc0" },
   },
+  // Stronger ones. Still light enough for dark text in light mode.
+  {
+    id: "lagoon",
+    label: "Lagoon",
+    light: { bg: "#a5dde6", pattern: "#82c6d2", ink: "#0f4b5a" },
+    dark: { bg: "#0d4350", pattern: "#1d6070", ink: "#b4e4ec" },
+  },
+  {
+    id: "meadow",
+    label: "Meadow",
+    light: { bg: "#a0e6d2", pattern: "#78d0b7", ink: "#0d503e" },
+    dark: { bg: "#0f4a3a", pattern: "#1f6853", ink: "#b0f0dd" },
+  },
+  {
+    id: "marigold",
+    label: "Marigold",
+    light: { bg: "#fbe27d", pattern: "#ecc94f", ink: "#5c4505" },
+    dark: { bg: "#4d3d08", pattern: "#6d5812", ink: "#fbe69a" },
+  },
+  {
+    id: "apricot",
+    label: "Apricot",
+    light: { bg: "#ffc8a3", pattern: "#f5a978", ink: "#72330f" },
+    dark: { bg: "#56290f", pattern: "#783d1c", ink: "#ffd3b5" },
+  },
+  {
+    id: "rose",
+    label: "Rose",
+    light: { bg: "#f9bcc3", pattern: "#ee9aa5", ink: "#74202d" },
+    dark: { bg: "#561b25", pattern: "#782d3a", ink: "#fccdd2" },
+  },
+  {
+    id: "iris",
+    label: "Iris",
+    light: { bg: "#cfbcf2", pattern: "#b49be5", ink: "#432a78" },
+    dark: { bg: "#372361", pattern: "#4f3784", ink: "#dfd1fa" },
+  },
 ];
+
+/**
+ * How many of the first colors a profile with nothing picked can get. Put
+ * new colors after these, so nobody's color changes.
+ */
+const DEFAULT_PROFILE_COLORS = 6;
 
 /**
  * Line drawings the patterns are made of, from Lucide (ISC license), the icon
@@ -205,9 +251,19 @@ const PATTERN_ICONS: Record<string, IconName[]> = {
 
 export const DEFAULT_HEADER = { color: "sky", pattern: "dots" } as const;
 
+/**
+ * Where a list's own photo goes, when it has one: in a circle on the band, or
+ * as a cover across the top in place of the band.
+ */
+export type HeaderPhotoPlace = "circle" | "cover";
+
 export interface ListHeader {
   color: HeaderColor;
   pattern: HeaderPattern;
+  /** The title's font (src/lib/title-font-choices.ts). Missing means the site's own. */
+  font?: string;
+  /** Missing means a circle, as photos always worked. */
+  photo?: HeaderPhotoPlace;
 }
 
 function colorById(id: unknown): HeaderColor | undefined {
@@ -218,10 +274,24 @@ function patternById(id: unknown): HeaderPattern | undefined {
   return HEADER_PATTERNS.find((p) => p.id === id);
 }
 
-/** A saved choice: the ids of a color and a pattern. */
+/**
+ * A saved choice: the ids of a color and a pattern, and since 2026-12-12 the
+ * title's font and the photo's place. Older app builds send and know only the
+ * first two.
+ */
 export interface HeaderChoice {
   color: string;
   pattern: string;
+  font?: string;
+  photo?: HeaderPhotoPlace;
+}
+
+function fontId(value: unknown): string | undefined {
+  return TITLE_FONTS.find((f) => f.id === value)?.id;
+}
+
+function photoPlace(value: unknown): HeaderPhotoPlace | undefined {
+  return value === "cover" || value === "circle" ? value : undefined;
 }
 
 /**
@@ -232,8 +302,13 @@ export function headerChoice(settings: unknown): HeaderChoice | null {
   const saved =
     settings && typeof settings === "object" ? (settings as Record<string, unknown>)[HEADER_SETTING] : undefined;
   if (!saved || typeof saved !== "object") return null;
-  const { color, pattern } = saved as Record<string, unknown>;
-  return { color: typeof color === "string" ? color : "", pattern: typeof pattern === "string" ? pattern : "" };
+  const { color, pattern, font, photo } = saved as Record<string, unknown>;
+  return {
+    color: typeof color === "string" ? color : "",
+    pattern: typeof pattern === "string" ? pattern : "",
+    ...(fontId(font) && { font: fontId(font) }),
+    ...(photoPlace(photo) && { photo: photoPlace(photo) }),
+  };
 }
 
 /**
@@ -245,15 +320,46 @@ export function listHeader(choice?: HeaderChoice | null): ListHeader {
   return {
     color: colorById(choice?.color) ?? colorById(DEFAULT_HEADER.color)!,
     pattern: patternById(choice?.pattern) ?? patternById(DEFAULT_HEADER.pattern)!,
+    font: fontId(choice?.font) ?? DEFAULT_TITLE_FONT,
+    photo: photoPlace(choice?.photo) ?? "circle",
   };
+}
+
+/**
+ * The band on a profile. Someone who never picked one gets a color chosen
+ * from their profile's id, so people's profiles don't all look the same and
+ * each person's stays the same.
+ */
+export function profileHeader(choice: HeaderChoice | null | undefined, publicId: string): ListHeader {
+  if (choice) return listHeader(choice);
+  let sum = 0;
+  for (const character of publicId) sum = (sum * 31 + character.charCodeAt(0)) % 100003;
+  return listHeader({ color: HEADER_COLORS[sum % DEFAULT_PROFILE_COLORS].id, pattern: "confetti" });
 }
 
 /** What to save from a choice a page or the app sent, or null when it isn't one. */
 export function parseHeaderChoice(value: unknown): HeaderChoice | null {
   if (!value || typeof value !== "object") return null;
-  const { color, pattern } = value as Record<string, unknown>;
+  const { color, pattern, font, photo } = value as Record<string, unknown>;
   if (!colorById(color) || !patternById(pattern)) return null;
-  return { color: color as string, pattern: pattern as string };
+  return {
+    color: color as string,
+    pattern: pattern as string,
+    ...(fontId(font) && { font: fontId(font) }),
+    ...(photoPlace(photo) && { photo: photoPlace(photo) }),
+  };
+}
+
+/**
+ * What to save over an earlier choice. An older app build sends no font or
+ * photo place, so the saved ones stay.
+ */
+export function mergeHeaderChoice(saved: HeaderChoice | null, sent: HeaderChoice): HeaderChoice {
+  return {
+    ...(saved?.font && { font: saved.font }),
+    ...(saved?.photo && { photo: saved.photo }),
+    ...sent,
+  };
 }
 
 /**

@@ -62,6 +62,7 @@ import {
   Text,
 } from "@/components/ui";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
+import { hasCoverPhoto, ListBandFill, useBandTones } from "@/components/list-band";
 import { ListSetupCard } from "@/components/list-setup-card";
 import { GiftCheckInCard } from "@/components/gift-check-in-card";
 import { showToast } from "@/components/toast";
@@ -89,6 +90,7 @@ import { occasionLabel } from "@/lib/occasion";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { registryShareUrl, SITE_URL } from "@/lib/supabase";
 import { fonts, radius, spacing, useTheme } from "@/lib/theme";
+import { titleFontStyle } from "@/lib/title-fonts";
 import { openSite } from "@/lib/web";
 import type { CashFund, Gift, Item, RegistryDetail } from "@/lib/types";
 
@@ -587,16 +589,17 @@ function ListHeader({
   const copy = copyForRegistry(r);
   const usedCategories = detail.categories.filter((c) => detail.items.some((i) => i.category_id === c.id));
   const itemCount = detail.items.length;
-  // The color and pattern the owner chose on the website (@shared/list-headers).
+  // The band and the title's font, as a manager chose (@shared/list-headers).
   const header = listHeader(headerChoice(r.settings));
-  const tones = theme.dark ? header.color.dark : header.color.light;
+  const tones = useBandTones(header, r.photo_url);
+  const cover = hasCoverPhoto(header, r.photo_url);
   const setup = useListSetup(r.id);
 
   return (
     <View style={{ paddingBottom: spacing.sm }}>
-      <Band bleed={bandTop + 200} header={header}>
+      <Band bleed={bandTop + 200} header={header} photoUrl={r.photo_url}>
         <View style={styles.bandInner}>
-          {r.photo_url ? (
+          {r.photo_url && !cover ? (
             <Image
               source={{ uri: r.photo_url }}
               style={[styles.photo, { borderColor: theme.surface }]}
@@ -609,7 +612,7 @@ function ListHeader({
           <Text variant="caption" style={[styles.eyebrow, { color: tones.ink }]}>
             {`${occasionLabel(r)} · ${plural(itemCount, "item")}`.toUpperCase()}
           </Text>
-          <Text variant="display" numberOfLines={3} style={{ textAlign: "center" }}>
+          <Text variant="display" numberOfLines={3} style={[{ textAlign: "center", color: tones.title }, titleFontStyle(header.font)]}>
             {r.title}
           </Text>
           <View style={styles.pills}>
@@ -698,17 +701,28 @@ function CategoryChips({
 }
 
 /**
- * The guest page's band, in the color and pattern the owner chose. It reaches
+ * The guest page's band, in the color and pattern the owner chose, or with
+ * their photo across it. It reaches
  * up by `bleed` behind the header and past the top when pulled down, so no
  * strip of another colour shows above it.
  */
-function Band({ bleed, header, children }: { bleed: number; header: BandHeader; children: React.ReactNode }) {
+function Band({
+  bleed,
+  header,
+  photoUrl,
+  children,
+}: {
+  bleed: number;
+  header: BandHeader;
+  photoUrl: string | null;
+  children: React.ReactNode;
+}) {
   const theme = useTheme();
   const tones = theme.dark ? header.color.dark : header.color.light;
   return (
     <View style={{ backgroundColor: tones.bg, paddingBottom: CARD_OVERLAP + spacing.lg }}>
       <View style={{ position: "absolute", left: 0, right: 0, top: -bleed, height: bleed, backgroundColor: tones.bg }} />
-      <BandPattern patternId={header.pattern.id} color={tones.pattern} />
+      <ListBandFill header={header} photoUrl={photoUrl} />
       {children}
     </View>
   );

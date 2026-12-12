@@ -61,6 +61,7 @@ export function GiftSheet({
   step: initialStep,
   link,
   onClose,
+  onGroupGift,
 }: {
   item: PublicListItem;
   page: PublicListPageData;
@@ -70,6 +71,8 @@ export function GiftSheet({
   step: GiftStep;
   link: EventLink | null;
   onClose: () => void;
+  /** Opens the group gift sheet in place of this one. Left out when the guest can't start one. */
+  onGroupGift?: () => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -347,6 +350,29 @@ export function GiftSheet({
             <Button title={`Reserve for ${holdTime}`} variant="secondary" onPress={() => goToForm("reserve", "shop")} />
           </View>
         )}
+        {onGroupGift ? (
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderTopColor: theme.border,
+              paddingTop: spacing.md,
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: spacing.sm,
+            }}
+          >
+            <Text variant="footnote" tone="tertiary">
+              Going in on it with friends?
+            </Text>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={onGroupGift}>
+              <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+                Start a group gift
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </>
     );
   } else if (step === "returned") {
