@@ -1,7 +1,7 @@
 // A person's gift profile: their birthday, sizes, favorite colors, likes,
 // things to skip and notes, so the people who give them gifts can pick well.
 // Stored in profiles.gift_profile, or in registries.settings.gift_profile for
-// a list kept for a child (see 20261112062844_gift_profiles_and_birthday_reminders.sql).
+// a list managed for someone else, such as a child (see 20261112062844_gift_profiles_and_birthday_reminders.sql).
 // Every field is optional.
 //
 // Who sees what of a person's own gift profile is their choice, in three
@@ -14,7 +14,7 @@
 // The birthday also goes to the followers or friends who see it on their
 // Following page and in a reminder email (src/lib/birthdays-server.ts).
 //
-// A child's list shows its own gift profile to anyone who opens that list,
+// A list managed for someone else shows its own gift profile to anyone who opens that list,
 // apart from the birthday. It has no audience choices.
 //
 // A profile's public note (profiles.public_note) is separate: anyone who
@@ -263,6 +263,23 @@ export function visibleChildGiftProfile(profile: GiftProfile, sees: { birthday: 
   const visible = sees.birthday ? { ...profile } : withoutBirthday(profile);
   delete visible.audience;
   return visible;
+}
+
+/**
+ * What the settings of a list managed for someone else call that person's
+ * gift profile. `name` is the list's honoree, if it has one. The person can
+ * be a child or an adult, so without a name the words are "them" and "their".
+ */
+export function someoneElsesProfileWords(name: string | null | undefined) {
+  const who = name?.trim();
+  return {
+    /** The section's heading: "About Toto". */
+    about: `About ${who || "them"}`,
+    /** A part's heading: "Toto's sizes". */
+    part: (label: string) => `${who ? `${who}'s` : "Their"} ${label.toLowerCase()}`,
+    // Not "their birthday" without a name: it would read as the followers'.
+    birthdayNote: `Only you and followers you approve see ${who ? `${who}'s` : "this"} birthday, while this list is on your profile.`,
+  };
 }
 
 /** What the form says under a part, for the audience chosen. */

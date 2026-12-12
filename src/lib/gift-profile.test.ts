@@ -17,6 +17,7 @@ import {
   pickBirthdayList,
   parseGiftProfile,
   seesGiftProfileSection,
+  someoneElsesProfileWords,
   visibleChildGiftProfile,
   visibleGiftProfile,
   withoutBirthday,
@@ -173,6 +174,19 @@ test("parseGiftProfile keeps only real audience choices, and the rest use the de
   assert.deepEqual(profile, { audience: { birthday: "everyone" } });
   assert.deepEqual(giftProfileAudiences(profile), { birthday: "everyone", sizes: "friends", likes: "friends" });
   assert.deepEqual(parseGiftProfile({ audience: "everyone" }), {});
+});
+
+test("a list managed for someone else names them, or says their", () => {
+  const toto = someoneElsesProfileWords(" Toto ");
+  assert.equal(toto.about, "About Toto");
+  assert.equal(toto.part("Likes and dislikes"), "Toto's likes and dislikes");
+  assert.match(toto.birthdayNote, /see Toto's birthday/);
+  for (const name of [null, undefined, "  "]) {
+    const words = someoneElsesProfileWords(name);
+    assert.equal(words.about, "About them");
+    assert.equal(words.part("Sizes"), "Their sizes");
+    assert.match(words.birthdayNote, /see this birthday/);
+  }
 });
 
 test("visibleChildGiftProfile shows everything, and the birthday only when allowed", () => {

@@ -256,7 +256,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 - The person chooses who sees each of three parts: the birthday, the sizes, and likes and dislikes (colors, likes, things to skip and notes). Each is only them, friends, followers or everyone, saved in `gift_profile.audience`. A part they haven't chosen uses the old rule: the birthday shows to followers, the rest to friends.
 - Pass a gift profile through `visibleGiftProfile` on the server before it reaches a page, so the hidden parts never leave the server. The birthday's choice also decides who gets it on the Following page and in reminder emails (`src/lib/birthdays-server.ts`).
 - Older phone app builds save a gift profile without `audience`. `saveGiftProfile` keeps the saved choices then.
-- A child's list keeps its own gift profile in its settings, with no choices: it shows to anyone who opens the list, and its birthday only to approved followers while the list is on the owner's profile.
+- A list managed for someone else, such as a child (`for_child`), keeps its own gift profile in its settings, with no choices: it shows to anyone who opens the list, and its birthday only to approved followers while the list is on the owner's profile. The settings' words for it are in `someoneElsesProfileWords` (`src/lib/gift-profile.ts`), which the phone app shares. They say "them" and "their" when the list has no name, since the person can be an adult.
 
 ## Deleting things
 

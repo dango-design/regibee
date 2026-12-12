@@ -27,7 +27,7 @@ import { exchangeKind } from "@/lib/events";
 import { isUuid } from "@/lib/extension";
 import { verifyBuyerLink } from "@/lib/buyer-link";
 import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types";
-import { copyForRegistry, honoreeDisplayName, LIST_OWNER } from "@/lib/registry-copy";
+import { copyForRegistry, giftProfileNameFor, honoreeDisplayName, LIST_OWNER } from "@/lib/registry-copy";
 import { headerChoice } from "@/lib/list-headers";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
@@ -690,7 +690,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     // on a private list, whose link opens only for its managers.
     shareable: canShareItems(listVisibility(registry)),
     parentName,
-    giftProfileName: honoreeDisplayName(registry, owner?.name ?? "this list's owner"),
+    giftProfileName: giftProfileNameFor(registry, owner?.name),
     selfPurchasedLabel: copy.selfPurchasedLabel,
     coverFlavor: copy.coverItemFlavor(parentName),
     coverAction: copy.coverItemAction,
