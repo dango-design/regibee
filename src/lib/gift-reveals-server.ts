@@ -150,8 +150,9 @@ interface PastEvent {
  * A cancelled event reveals nothing, as in gifts_revealed_through.
  * `opening` is the lists whose holds are about to end and that then show
  * everything, by id. Returns how many reveals were logged and emails sent,
- * and the ids of lists whose reveals couldn't be saved, to try again. Throws
- * when it can't read the events or their lists.
+ * and the ids of lists to try again: their reveals couldn't be saved, or
+ * their events changed during the run. Throws when it can't read the events
+ * or their lists.
  */
 export async function revealGiftsAfterEvents(
   now: Date = new Date(),
@@ -161,12 +162,14 @@ export async function revealGiftsAfterEvents(
   // this date has revealed: the date it is at UTC-12, the last place on
   // earth to reach a new day.
   const lastPlaceToday = new Date(now.getTime() - REVEAL_HOUR_UTC * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const oldest = addDays(lastPlaceToday, -LOOKBACK_DAYS);
+  const isDue = (date: string) => date < lastPlaceToday && date >= oldest;
   const { data, error } = await supabaseAdmin
     .from("events")
     .select("id, title, event_date")
     .is("cancelled_at", null)
     .lt("event_date", lastPlaceToday)
-    .gte("event_date", addDays(lastPlaceToday, -LOOKBACK_DAYS))
+    .gte("event_date", oldest)
     // Last event first. The id breaks a tie between two events on one day, so
     // runs at the same time pick the same one.
     .order("event_date", { ascending: false })
@@ -192,7 +195,16 @@ export async function revealGiftsAfterEvents(
     // doesn't go for a list about to show everything: its owner sees those
     // gifts as soon as the hold ends.
     const opens = opening.get(list.id);
-    if (!opens && nextReveal(await getEventsForReveal(list.id), now)) continue;
+    const current = await getEventsForReveal(list.id);
+    if (!opens && nextReveal(current, now)) continue;
+    // An event moved, cancelled or linked since this run read them all leaves
+    // the list to the next run. Otherwise this run could email about one event
+    // and the next run about the other.
+    const over = current.filter((event) => event.event_date && isDue(event.event_date)).map((event) => event.id);
+    if (over.length !== events.length || events.some((event) => !over.includes(event.id))) {
+      failed.push(list.id);
+      continue;
+    }
     // Claim the reveals first, all at once: ones an earlier run logged don't
     // come back, so they get no second email.
     const { data: claimed, error: claimError } = await supabaseAdmin
