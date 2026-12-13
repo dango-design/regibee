@@ -2,8 +2,7 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Baby, Cake, ClipboardList, CookingPot, Gem, Gift, HandCoins, Heart, Mail, TreePine, Users, type LucideIcon } from "lucide-react";
-import { DashboardButton } from "@/components/dashboard-button";
+import { Baby, Cake, ClipboardList, CookingPot, Dices, Gift, HandCoins, Heart, House, Mail, PartyPopper, Users, type LucideIcon } from "lucide-react";
 import { Shot, type ShotId } from "@/components/product-shots";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/utils/cx";
@@ -69,34 +68,6 @@ const OCCASIONS: Occasion[] = [
     ],
   },
   {
-    id: "wedding",
-    name: "Wedding",
-    icon: Gem,
-    headline: "a wedding",
-    line: "The registry, the RSVPs and who's having the fish.",
-    cta: "Plan a wedding",
-    example: "/demo/r/glinda-and-fiyero",
-    stops: [
-      { ...INVITATION, shot: "weddingDay" },
-      { label: "The registry", icon: Gift, shot: "wedding" },
-      { ...GUEST_LIST, shot: "weddingGuests" },
-    ],
-  },
-  {
-    id: "christmas",
-    name: "Christmas",
-    icon: TreePine,
-    headline: "Christmas",
-    line: "Everyone's lists, the dinner invitation and who's bringing dessert.",
-    cta: "Plan Christmas",
-    example: "/demo/e/family-christmas",
-    stops: [
-      { ...INVITATION, shot: "christmasDinner" },
-      { label: "The list", icon: Gift, shot: "christmas" },
-      { ...SIGNUP, shot: "christmasSignup" },
-    ],
-  },
-  {
     id: "secret-santa",
     name: "Secret Santa",
     icon: Gift,
@@ -123,6 +94,22 @@ const OCCASIONS: Occasion[] = [
       { ...SIGNUP, shot: "potluckSignup" },
       { ...INVITATION, shot: "potluck" },
       { ...GUEST_LIST, shot: "potluckGuests" },
+    ],
+  },
+  // Last, for everything the others don't name. Its pictures are three very
+  // different events, not three parts of one.
+  {
+    id: "any-event",
+    name: "Any event",
+    icon: PartyPopper,
+    headline: "any event",
+    line: "Big or small, send the invitation and see who's coming.",
+    cta: "Plan an event",
+    example: "/demo/e/max-turns-30-dinner",
+    stops: [
+      { label: "Game night for six", icon: Dices, shot: "gameNight" },
+      { label: "A housewarming", icon: House, shot: "housewarming" },
+      { label: "A reunion for sixty", icon: Users, shot: "reunion" },
     ],
   },
 ];
@@ -297,9 +284,8 @@ export function LandingHero({ signedIn }: { signedIn: boolean }) {
         </div>
 
         <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
-          {signedIn ? (
-            <DashboardButton />
-          ) : (
+          {/* Signed-in people have a Dashboard button in the nav instead. */}
+          {!signedIn && (
             <Button size="lg" asChild>
               <Link href="/signup">{picked.cta}</Link>
             </Button>

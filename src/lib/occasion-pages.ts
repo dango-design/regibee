@@ -27,7 +27,7 @@ export type OccasionPageIcon =
   | "users";
 
 /** The pictures of a list or an invitation (src/components/product-shots.tsx). */
-export type ProductShot = "baby" | "birthday" | "christmas" | "shower" | "party";
+export type ProductShot = "baby" | "birthday" | "shower" | "party";
 
 export interface OccasionPage {
   /** The page's address, such as "/baby-registry". */

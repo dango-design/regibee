@@ -57,7 +57,7 @@ interface SignupSample {
   rows: { label: string; who: string; spots: number }[];
 }
 
-const LISTS: Record<"baby" | "birthday" | "christmas" | "wedding" | "jordan", ListSample> = {
+const LISTS: Record<"baby" | "birthday" | "jordan", ListSample> = {
   baby: {
     kind: "Baby registry",
     title: "Remi & Max's Baby Registry",
@@ -86,34 +86,6 @@ const LISTS: Record<"baby" | "birthday" | "christmas" | "wedding" | "jordan", Li
       { title: "Coffee mug", price: "$18", tag: "Gifted" },
     ],
   },
-  christmas: {
-    kind: "Wishlist",
-    title: "Glinda's Christmas List",
-    icon: "snowflake",
-    header: { color: "meadow", pattern: "snowflakes", font: "script" },
-    gifted: 1,
-    total: 6,
-    items: [
-      { title: "Wool sweater", price: "$60" },
-      { title: "Board game", price: "$35", tag: "Most wanted" },
-      { title: "Candle", price: "$22" },
-      { title: "Novel", price: "$17" },
-    ],
-  },
-  wedding: {
-    kind: "Wedding registry",
-    title: "Glinda & Fiyero",
-    icon: "ring",
-    header: { color: "iris", pattern: "flowers", font: "classic" },
-    gifted: 14,
-    total: 32,
-    items: [
-      { title: "Cookware set", price: "$220", tag: "Most wanted" },
-      { title: "Wine glasses", price: "$48" },
-      { title: "Linen blanket", price: "$95", tag: "Gifted" },
-      { title: "Table lamp", price: "$70" },
-    ],
-  },
   jordan: {
     kind: "Wishlist",
     title: "Jordan's Wishlist",
@@ -128,7 +100,7 @@ const LISTS: Record<"baby" | "birthday" | "christmas" | "wedding" | "jordan", Li
   },
 };
 
-const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | "weddingDay" | "christmasDinner" | "potluck", InvitationSample> = {
+const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | "potluck" | "gameNight" | "housewarming" | "reunion", InvitationSample> = {
   shower: {
     title: "Olivia's Bridal Shower",
     host: "Hosted by Aunt Linda",
@@ -169,26 +141,6 @@ const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | 
     font: "playful",
     icon: "cake",
   },
-  weddingDay: {
-    title: "Glinda & Fiyero",
-    host: "Hosted by both families",
-    date: "Saturday, August 21 · 4 PM",
-    place: "Poppy Hill Farm",
-    color: "#f9bcc3",
-    pattern: "hearts",
-    font: "elegant",
-    icon: "ring",
-  },
-  christmasDinner: {
-    title: "Christmas Dinner",
-    host: "Hosted by Remi & Max",
-    date: "Friday, December 25 · 3 PM",
-    place: "Remi & Max's house",
-    color: "#f9bcc3",
-    pattern: "holiday",
-    font: "script",
-    icon: "tree",
-  },
   potluck: {
     title: "Block Party",
     host: "Hosted by Oz & Nessa",
@@ -199,9 +151,39 @@ const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | 
     font: "handwritten",
     icon: "sun",
   },
+  gameNight: {
+    title: "Game Night",
+    host: "Hosted by Jordan",
+    date: "Thursday, March 4 · 7 PM",
+    place: "Jordan's apartment",
+    color: "#d9c8f0",
+    pattern: "games",
+    font: "playful",
+    icon: "games",
+  },
+  housewarming: {
+    title: "Come See Our New Place",
+    host: "Hosted by Remi & Max",
+    date: "Saturday, April 17 · 6 PM",
+    place: "Remi & Max's house",
+    color: "#a0e6d2",
+    pattern: "sunny",
+    font: "classic",
+    icon: "home",
+  },
+  reunion: {
+    title: "Gale Family Reunion",
+    host: "Hosted by Dorothy Gale",
+    date: "Sunday, July 11 · 11 AM",
+    place: "Poppy Hill Farm",
+    color: "#ffc8a3",
+    pattern: "gingham",
+    font: "handwritten",
+    icon: "people",
+  },
 };
 
-const GUEST_LISTS: Record<"birthdayGuests" | "weddingGuests" | "potluckGuests", GuestListSample> = {
+const GUEST_LISTS: Record<"birthdayGuests" | "potluckGuests", GuestListSample> = {
   birthdayGuests: {
     header: { color: "sky", pattern: "confetti" },
     going: 22,
@@ -211,17 +193,6 @@ const GUEST_LISTS: Record<"birthdayGuests" | "weddingGuests" | "potluckGuests", 
       { name: "Jordan", note: "Mushroom risotto", status: "Going" },
       { name: "Nessa & Oz", note: "Family of 3", status: "Maybe" },
       { name: "Aunt Linda", note: "Invited May 20", status: "Viewed invite" },
-    ],
-  },
-  weddingGuests: {
-    header: { color: "peach", pattern: "hearts" },
-    going: 64,
-    maybe: 9,
-    guests: [
-      { name: "Remi & Max", note: "Chicken, fish", status: "Going" },
-      { name: "Elphie", note: "Vegetarian", status: "Going" },
-      { name: "Aunt Linda", note: "Bringing 1", status: "Maybe" },
-      { name: "Jordan", note: "Invited June 2", status: "Viewed invite" },
     ],
   },
   potluckGuests: {
@@ -237,16 +208,7 @@ const GUEST_LISTS: Record<"birthdayGuests" | "weddingGuests" | "potluckGuests", 
   },
 };
 
-const SIGNUPS: Record<"christmasSignup" | "potluckSignup", SignupSample> = {
-  christmasSignup: {
-    header: { color: "sunshine", pattern: "gingham", font: "handwritten" },
-    rows: [
-      { label: "Roast potatoes", who: "Glinda", spots: 0 },
-      { label: "Dessert", who: "Jordan", spots: 1 },
-      { label: "Wine", who: "Nessa, Oz", spots: 0 },
-      { label: "Board games", who: "Nobody yet", spots: 2 },
-    ],
-  },
+const SIGNUPS: Record<"potluckSignup", SignupSample> = {
   potluckSignup: {
     header: { color: "lagoon", pattern: "gingham", font: "handwritten" },
     rows: [

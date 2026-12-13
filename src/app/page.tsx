@@ -34,7 +34,7 @@ export default async function HomePage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA }} />
-      <LandingPage signedIn={Boolean(viewer)} nav={<Nav />} />
+      <LandingPage signedIn={Boolean(viewer)} nav={<Nav dashboardButton />} />
     </>
   );
 }

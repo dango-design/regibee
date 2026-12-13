@@ -8,15 +8,12 @@ const IDS: ShotId[] = [
   "birthday",
   "birthdayParty",
   "birthdayGuests",
-  "wedding",
-  "weddingDay",
-  "weddingGuests",
-  "christmas",
-  "christmasDinner",
-  "christmasSignup",
   "potluck",
   "potluckSignup",
   "potluckGuests",
+  "gameNight",
+  "housewarming",
+  "reunion",
 ];
 
 const meta: Meta = {
