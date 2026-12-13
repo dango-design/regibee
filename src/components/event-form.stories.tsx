@@ -392,7 +392,7 @@ export const DesigningTheInvitation: Story = {
  * as they do on the page.
  */
 export const DesigningOnComputer: Story = {
-  parameters: editPage,
+  parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES } },
   globals: { viewport: { value: "desktop" } },
   args: {
     eventId: sampleEvent.id,
@@ -400,8 +400,8 @@ export const DesigningOnComputer: Story = {
       ...sampleEvent,
       image_url: null,
       design: { scene: "paper-woodland" },
-      // Long enough that the pane scrolls well past the top of the invitation.
-      message: Array(4).fill(sampleEvent.message).join("\n\n"),
+      // Long enough that even a tall pane scrolls well past the top of the invitation.
+      message: Array(8).fill(sampleEvent.message).join("\n\n"),
     },
     linkedRegistries,
     today,
