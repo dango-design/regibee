@@ -60,7 +60,7 @@ export default function GroupScreen() {
     (pickedName, pickedEmail) => {
       setPasting(false);
       setNotice(null);
-      form.fill(pickedName, pickedEmail, null);
+      form.fill(pickedName, pickedEmail, "");
     },
     (text) => setNotice({ text, error: true })
   );
@@ -119,8 +119,7 @@ export default function GroupScreen() {
     if (!people) return;
     attempt(
       "add",
-      // A contact's phone number is for texting guests; a group doesn't keep it.
-      () => run<{ added: number; alreadyListed: number }>("groups.addGroupMembers", group.id, people.map(({ phone: _phone, ...person }) => person)),
+      () => run<{ added: number; alreadyListed: number }>("groups.addGroupMembers", group.id, people),
       (r) => {
         form.reset();
         return addedText(r);

@@ -181,6 +181,9 @@ function DialogContent({
             // a long unwrapped line, like a truncated item name, and runs past
             // the dialog's edge.
             "bg-primary relative grid grid-cols-1 gap-4 rounded-2xl border border-secondary p-6 shadow-lg outline-none",
+            // Centers a dialog whose className makes it narrower than the box
+            // around it, such as sm:max-w-md.
+            "sm:mx-auto",
             "max-sm:max-h-[calc(100dvh-2rem)] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]",
             className
           )}

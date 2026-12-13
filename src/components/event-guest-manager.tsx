@@ -539,7 +539,7 @@ export function EventGuestManager({
   const filteringTag = tagFilter === ALL_TAGS || tagFilter === "none" ? null : (tags.find((t) => t.id === tagFilter) ?? null);
   const editingGuest = guests.find((g) => g.id === editingId) ?? null;
 
-  const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
+  const pastePreview = useMemo(() => parseGuestList(pasted, { phones: true }), [pasted]);
 
   const linkFor = (guest: EventGuest) =>
     `${origin ?? (typeof window !== "undefined" ? window.location.origin : "")}${basePath}/e/${eventSlug}?g=${encodeURIComponent(guest.token)}`;
@@ -706,8 +706,8 @@ export function EventGuestManager({
                 rows={6}
                 autoCorrect="off"
                 spellCheck="false"
-                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp"}
-                hint="One guest per line: name and email."
+                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp, (415) 555-0134"}
+                hint="One guest per line: name, email and phone."
               />
               {pasted.trim() && (
                 <p className="text-sm text-tertiary">

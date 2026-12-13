@@ -15,10 +15,10 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { HeadlineStickers, LandingMotion, MarkedWords, TINT_ICONS, type LandingTint, type Sticker } from "@/components/landing-decor";
 import { DEMO_STROLLER_GROUP_GIFT_TOKEN } from "@/lib/demo-group-gifts";
 import { DEMO_ME, demoProfilePath } from "@/lib/demo-people";
 import { groupGiftPath } from "@/lib/group-gifts";
-import { eventTheme, type EventType } from "@/lib/events";
 import { cx } from "@/lib/utils/cx";
 
 type Stop = { href: string; icon: LucideIcon; title: string; body: string };
@@ -26,7 +26,7 @@ type Stop = { href: string; icon: LucideIcon; title: string; body: string };
 /** One celebration to try: what Remi & Max do as hosts, and what their guests do. */
 type Track = {
   id: string;
-  occasion: EventType;
+  tint: LandingTint;
   icon: LucideIcon;
   title: string;
   intro: string;
@@ -37,7 +37,7 @@ type Track = {
 const TRACKS: Track[] = [
   {
     id: "baby-shower",
-    occasion: "baby_shower",
+    tint: "blush",
     icon: Baby,
     title: "A baby shower",
     intro: "Remi & Max are expecting. Glinda is throwing them a shower.",
@@ -84,7 +84,7 @@ const TRACKS: Track[] = [
   },
   {
     id: "family-christmas",
-    occasion: "christmas",
+    tint: "mint",
     icon: TreePine,
     title: "A family Christmas",
     intro: "Christmas dinner with family, and a Secret Santa with friends.",
@@ -158,28 +158,23 @@ const MORE: Stop[] = [
   },
 ];
 
-/** A link to one place in the demo. `onTint` is for the guide's tinted background, outside the cards. */
-function StopLink({ stop, onTint = false }: { stop: Stop; onTint?: boolean }) {
+// The round icons take these in turn, as on the home page.
+const MORE_TINTS: LandingTint[] = ["sunshine", "teal", "blush", "mint"];
+
+/** A link to one place in the demo. */
+function StopLink({ stop, tint }: { stop: Stop; tint: LandingTint }) {
   const Icon = stop.icon;
   return (
     <li>
       <Link
         href={stop.href}
-        className={cx(
-          "group flex items-start gap-3 rounded-xl p-2 outline-focus-ring transition-colors focus-visible:outline-2",
-          onTint ? "hover:bg-primary" : "hover:bg-secondary",
-        )}
+        className="flex items-start gap-3 rounded-2xl p-2 outline-focus-ring transition-colors hover:bg-secondary focus-visible:outline-2"
       >
-        <span
-          className={cx(
-            "flex size-9 shrink-0 items-center justify-center rounded-full",
-            onTint ? "bg-primary shadow-xs" : "bg-brand-primary",
-          )}
-        >
-          <Icon aria-hidden="true" className="size-4.5 text-brand-tertiary" />
+        <span className={cx("flex size-10 shrink-0 items-center justify-center rounded-full", TINT_ICONS[tint])}>
+          <Icon aria-hidden="true" className="size-4.5" />
         </span>
         <span className="min-w-0">
-          <span className="block font-medium text-primary">{stop.title}</span>
+          <span className="block font-semibold text-primary">{stop.title}</span>
           <span className="block text-sm text-tertiary">{stop.body}</span>
         </span>
       </Link>
@@ -187,38 +182,49 @@ function StopLink({ stop, onTint = false }: { stop: Stop; onTint?: boolean }) {
   );
 }
 
-function StopList({ heading, stops }: { heading: string; stops: Stop[] }) {
+function StopList({ heading, stops, tint }: { heading: string; stops: Stop[]; tint: LandingTint }) {
   return (
     <div>
-      <h4 className="px-2 text-xs font-semibold tracking-wide text-tertiary uppercase">{heading}</h4>
-      <ul className="mt-1 grid gap-1">
+      <h4 className="px-2 text-sm font-semibold text-tertiary">{heading}</h4>
+      <ul className="mt-1.5 grid gap-1">
         {stops.map((stop) => (
-          <StopLink key={stop.href} stop={stop} />
+          <StopLink key={stop.href} stop={stop} tint={tint} />
         ))}
       </ul>
     </div>
   );
 }
 
+// Beside the guide's headline, above its cards. At the edges until the guide is
+// wide enough for them to move in.
+const STICKERS: Sticker[] = [
+  { src: "/hero/star-teal-left.svg", className: "top-3 left-3 w-7 -rotate-6 sm:top-6 sm:left-4 sm:w-9 lg:top-7 lg:left-[5%] lg:w-11" },
+  { src: "/hero/heart-yellow.svg", className: "top-26 left-3 w-6 max-[359px]:hidden -rotate-12 [animation-delay:-2s] sm:top-28 sm:left-4 sm:w-9 lg:top-24 lg:left-[16%] lg:w-13" },
+  { src: "/hero/star-teal-right.svg", className: "top-3 right-3 w-7 rotate-6 [animation-delay:-3s] sm:top-6 sm:right-4 sm:w-9 lg:top-25 lg:right-[5%] lg:w-11" },
+  { src: "/hero/heart-red.svg", className: "top-26 right-3 w-6 max-[359px]:hidden rotate-12 [animation-delay:-1s] sm:top-28 sm:right-4 sm:w-9 lg:top-7 lg:right-[16%] lg:w-13" },
+];
+
+/** A white card on the guide's tint, like the home page's pictures. */
+const CARD = "rounded-3xl border border-secondary bg-primary p-4 shadow-[0_8px_24px_rgba(35,27,24,0.06)] sm:p-5";
+
 function TrackCard({ track }: { track: Track }) {
-  const theme = eventTheme(track.occasion);
   const Icon = track.icon;
   return (
-    <section aria-labelledby={`tour-${track.id}`} className="flex flex-col gap-4 rounded-xl bg-primary p-4 shadow-xs">
-      <div className="flex items-start gap-3">
-        <span className={cx("flex size-10 shrink-0 items-center justify-center rounded-full", theme.bg)}>
-          <Icon aria-hidden="true" className={cx("size-5", theme.icon)} />
+    <section aria-labelledby={`tour-${track.id}`} className={cx(CARD, "flex flex-col gap-5")}>
+      <div className="flex items-start gap-4 px-2 pt-1">
+        <span className={cx("flex size-12 shrink-0 items-center justify-center rounded-full", TINT_ICONS[track.tint])}>
+          <Icon aria-hidden="true" className="size-5.5" />
         </span>
         <div className="min-w-0">
-          <h3 id={`tour-${track.id}`} className="font-semibold text-primary">
+          <h3 id={`tour-${track.id}`} className="font-display text-xl font-semibold text-primary">
             {track.title}
           </h3>
-          <p className="text-sm text-secondary">{track.intro}</p>
+          <p className="mt-0.5 text-sm text-tertiary">{track.intro}</p>
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        <StopList heading="As Remi & Max" stops={track.hosts} />
-        <StopList heading="As a guest" stops={track.guests} />
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <StopList heading="As Remi & Max" stops={track.hosts} tint={track.tint} />
+        <StopList heading="As a guest" stops={track.guests} tint={track.tint} />
       </div>
     </section>
   );
@@ -227,28 +233,35 @@ function TrackCard({ track }: { track: Track }) {
 /**
  * The demo dashboard's guide: two celebrations to try, a baby shower and a
  * family Christmas, each from the hosts' side and a guest's. Then the rest.
+ * It looks like the top of the home page, which links here.
  */
 export function DemoTour() {
   return (
-    <section aria-labelledby="demo-tour-heading" className="rounded-2xl bg-brand-primary p-5">
-      <h2 id="demo-tour-heading" className="text-lg font-semibold text-primary">
-        Explore the demo
-      </h2>
-      <p className="mt-1 max-w-2xl text-sm text-secondary">
-        You&apos;re Remi & Max. It&apos;s all sample data, so click anything.
-      </p>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+    <section aria-labelledby="demo-tour-heading" className="relative isolate overflow-hidden rounded-[1.75rem] bg-blush-50 px-4 pt-10 pb-4 sm:px-6 sm:pt-12 sm:pb-6 dark:bg-blush-300/8">
+      <LandingMotion />
+      <HeadlineStickers stickers={STICKERS} />
+      <div className="relative text-center">
+        <h2 id="demo-tour-heading" className="mx-auto max-w-60 text-3xl font-bold tracking-tight text-balance sm:max-w-none sm:text-5xl">
+          Explore the <MarkedWords inline>demo</MarkedWords>
+        </h2>
+        <p className="mx-auto mt-4 max-w-64 text-balance text-tertiary sm:max-w-2xl sm:text-lg">
+          You&apos;re Remi & Max. It&apos;s all sample data, so click anything.
+        </p>
+      </div>
+      <div className="relative mt-8 grid gap-4 sm:mt-10 lg:grid-cols-2">
         {TRACKS.map((track) => (
           <TrackCard key={track.id} track={track} />
         ))}
-      </div>
-      <div className="mt-4">
-        <h3 className="px-2 text-xs font-semibold tracking-wide text-tertiary uppercase">More to try</h3>
-        <ul className="mt-1 grid gap-1 sm:grid-cols-2 xl:grid-cols-4">
-          {MORE.map((stop) => (
-            <StopLink key={stop.href} stop={stop} onTint />
-          ))}
-        </ul>
+        <section aria-labelledby="tour-more" className={cx(CARD, "lg:col-span-2")}>
+          <h3 id="tour-more" className="px-2 pt-1 font-display text-xl font-semibold text-primary">
+            More to try
+          </h3>
+          <ul className="mt-3 grid gap-1 sm:grid-cols-2 xl:grid-cols-4">
+            {MORE.map((stop, i) => (
+              <StopLink key={stop.href} stop={stop} tint={MORE_TINTS[i % MORE_TINTS.length]} />
+            ))}
+          </ul>
+        </section>
       </div>
     </section>
   );

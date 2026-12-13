@@ -12,6 +12,8 @@ import type { PersonalEventType, RegistryType } from "./types";
 export interface PersonSummary {
   public_id: string;
   full_name: string | null;
+  /** Their profile photo's URL, or null. Missing on someone the account blocked, and from older servers. */
+  photoUrl?: string | null;
 }
 
 export interface FollowPerson extends PersonSummary {

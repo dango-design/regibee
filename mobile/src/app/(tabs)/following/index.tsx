@@ -17,6 +17,7 @@ import { listKindLabel } from "@shared/occasions";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
 import { NavRow } from "@/components/nav-row";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { Icon } from "@/components/icon";
@@ -150,9 +151,9 @@ export default function FollowingScreen() {
               <Section title="People you follow">
                 {[...approved, ...waiting].map((person, index) => (
                   <View key={person.public_id}>
-                    {index > 0 ? <Divider inset={52} /> : null}
+                    {index > 0 ? <Divider inset={spacing.lg + 32 + spacing.md} /> : null}
                     <NavRow
-                      icon="person"
+                      leading={<ProfileAvatar name={displayName(person)} photoUrl={person.photoUrl} size={32} />}
                       label={`${displayName(person)}${person.mutual ? " · Friends" : ""}`}
                       detail={person.status === "pending" ? "Waiting for approval" : undefined}
                       external
@@ -376,6 +377,7 @@ function PeopleSearch() {
             <View key={person.public_id}>
               {index > 0 ? <Divider inset={spacing.lg} /> : null}
               <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md }}>
+                <ProfileAvatar name={displayName(person)} photoUrl={person.photoUrl} size={40} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityRole="link" onPress={() => open(profilePath(person))}>
                     {displayName(person)}

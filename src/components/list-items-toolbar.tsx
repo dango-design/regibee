@@ -10,6 +10,8 @@
 import { useState, type FC, type ReactNode } from "react";
 import { DollarSign, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { RouterProvider } from "react-aria-components";
 import { AddCashFundDialog } from "@/components/add-cash-fund-dialog";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Button } from "@/components/ui/button";
@@ -43,6 +45,7 @@ export function ListItemsToolbar({
   /** Adds "Add gift fund", which opens its dialog. */
   fund?: { registryId: string; paymentMethods?: PaymentMethods | null; action?: typeof addCashFund };
 }) {
+  const router = useRouter();
   const [fundOpen, setFundOpen] = useState(false);
   const all: ListItemsAction[] = [
     ...actions,
@@ -63,22 +66,25 @@ export function ListItemsToolbar({
         <div className="contents max-sm:flex max-sm:flex-1 max-sm:[&>*]:flex-1">{addItem}</div>
         {all.length > 0 && (
           <div className="sm:hidden">
-            <Dropdown.Root>
-              <Button variant="outline" size="icon" aria-label="More actions" className="size-10">
-                <MoreHorizontal className="size-4" />
-              </Button>
-              <Dropdown.Popover placement="bottom end" className="w-auto min-w-52 max-w-80">
-                <Dropdown.Menu
-                  aria-label="More actions"
-                  selectionMode="none"
-                  onAction={(key) => all.find((a) => a.id === String(key))?.onAction?.()}
-                >
-                  {all.map((action) => (
-                    <Dropdown.Item key={action.id} id={action.id} href={action.href} icon={action.icon} label={action.label} />
-                  ))}
-                </Dropdown.Menu>
-              </Dropdown.Popover>
-            </Dropdown.Root>
+            {/* Without it, the menu's links load the whole site again. */}
+            <RouterProvider navigate={router.push}>
+              <Dropdown.Root>
+                <Button variant="outline" size="icon" aria-label="More actions" className="size-10">
+                  <MoreHorizontal className="size-4" />
+                </Button>
+                <Dropdown.Popover placement="bottom end" className="w-auto min-w-52 max-w-80">
+                  <Dropdown.Menu
+                    aria-label="More actions"
+                    selectionMode="none"
+                    onAction={(key) => all.find((a) => a.id === String(key))?.onAction?.()}
+                  >
+                    {all.map((action) => (
+                      <Dropdown.Item key={action.id} id={action.id} href={action.href} icon={action.icon} label={action.label} />
+                    ))}
+                  </Dropdown.Menu>
+                </Dropdown.Popover>
+              </Dropdown.Root>
+            </RouterProvider>
           </div>
         )}
       </div>
