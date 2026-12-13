@@ -95,6 +95,7 @@ on:
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
       - src/lib/place-search.ts
+      - src/lib/photo-ask.ts
       - src/lib/profile-link.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts
