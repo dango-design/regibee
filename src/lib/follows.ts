@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import type { FeedFriendRow, FeedListRow } from "@/lib/friends-feed";
 import { profileAudience, seesOnProfile } from "@/lib/list-access";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { LISTED_REGISTRY_COLUMNS, PROFILE_AUDIENCE_COLUMNS, listedFor, type ListedRegistry, type ProfileAudienceRow } from "@/lib/registry-listing";
@@ -123,63 +124,90 @@ export async function listFollows(userId: string) {
   };
 }
 
-// Everyone the user follows, plus the registries listed by the people who've
-// approved them: the same lists the user sees on each of their profiles. A
-// list its owner shows only to friends is left out unless the owner follows
-// the user back.
-export async function listFollowingFeed(userId: string) {
+/**
+ * Everyone the user follows, plus the registries listed by the people who've
+ * approved them: the same lists the user sees on each of their profiles. A
+ * list its owner shows only to friends is left out unless the owner follows
+ * the user back.
+ *
+ * `feedLists` and `friends` are for the What's new feed
+ * (src/lib/friends-feed-server.ts). They hold list ids and dates, so they
+ * stay on the server.
+ */
+export async function listFollowingFeed(userId: string): Promise<{
+  people: FollowPerson[];
+  registries: FeedRegistry[];
+  feedLists: FeedListRow[];
+  friends: FeedFriendRow[];
+}> {
   const [{ data: rows }, { data: followerRows }] = await Promise.all([
     supabaseAdmin
       .from("follows")
-      .select(`status, person:profiles!follows_followee_id_fkey(id, ${PROFILE_COLUMNS})`)
+      .select(`status, approved_at, person:profiles!follows_followee_id_fkey(id, ${PROFILE_COLUMNS})`)
       .eq("follower_id", userId)
       .order("created_at", { ascending: false }),
     // Approved followers, to mark the people who follow the user back.
-    supabaseAdmin.from("follows").select("follower_id").eq("followee_id", userId).eq("status", "approved"),
+    supabaseAdmin.from("follows").select("follower_id, approved_at").eq("followee_id", userId).eq("status", "approved"),
   ]);
 
   type Row = {
     status: FollowStatus;
+    approved_at: string | null;
     person: (ProfileRow & { id: string }) | null;
   };
   const followed = ((rows || []) as unknown as Row[]).filter((row) => row.person);
-  const followerIds = new Set((followerRows || []).map((row) => row.follower_id as string));
+  const followedBackAt = new Map(
+    (followerRows || []).map((row) => [row.follower_id as string, row.approved_at as string | null]),
+  );
 
   const people: FollowPerson[] = followed.map((row) => ({
     ...toSummary(row.person!),
     status: row.status,
-    mutual: row.status === "approved" && followerIds.has(row.person!.id),
+    mutual: row.status === "approved" && followedBackAt.has(row.person!.id),
   }));
 
-  const approvedOwners = new Map(
-    followed
-      .filter((row) => row.status === "approved")
-      .map((row) => [
-        row.person!.id,
-        { public_id: row.person!.public_id, full_name: row.person!.full_name },
-      ]),
-  );
-  if (approvedOwners.size === 0) return { people, registries: [] as FeedRegistry[] };
+  const approved = followed.filter((row) => row.status === "approved");
+  // They became friends when the second of the two follows was approved.
+  const friends: FeedFriendRow[] = approved.flatMap((row) => {
+    const theirs = followedBackAt.get(row.person!.id);
+    if (!theirs || !row.approved_at) return [];
+    const at = Date.parse(theirs) > Date.parse(row.approved_at) ? theirs : row.approved_at;
+    return [{ person: toSummary(row.person!), at }];
+  });
+
+  const owners = new Map(approved.map((row) => [row.person!.id, toSummary(row.person!)]));
+  if (owners.size === 0) return { people, registries: [], feedLists: [], friends };
 
   const { data: listed } = await supabaseAdmin
     .from("registries")
-    .select(`${LISTED_REGISTRY_COLUMNS}, ${PROFILE_AUDIENCE_COLUMNS}, owner_id`)
-    .in("owner_id", [...approvedOwners.keys()])
+    .select(`id, created_at, ${LISTED_REGISTRY_COLUMNS}, ${PROFILE_AUDIENCE_COLUMNS}, owner_id`)
+    .in("owner_id", [...owners.keys()])
     .eq("listed_on_profile", true);
 
   // owner_id and the audience columns are only used to choose and match
   // lists here; they aren't passed on.
-  const registries: FeedRegistry[] = ((listed || []) as unknown as (ListedRegistry & ProfileAudienceRow & { owner_id: string })[])
-    .filter((registry) =>
-      seesOnProfile(profileAudience(registry), followerIds.has(registry.owner_id) ? "friend" : "follower"),
-    )
-    .map(({ owner_id, is_private, listed_on_profile, profile_audience, ...registry }) => ({
-      ...registry,
-      listed_for: listedFor(profileAudience({ ...registry, is_private, listed_on_profile, profile_audience })),
-      owner: approvedOwners.get(owner_id)!,
+  type ListRow = ListedRegistry & ProfileAudienceRow & { id: string; created_at: string; owner_id: string };
+  const feedLists: FeedListRow[] = ((listed || []) as unknown as ListRow[])
+    .filter((list) => seesOnProfile(profileAudience(list), followedBackAt.has(list.owner_id) ? "friend" : "follower"))
+    .map(({ id, created_at, owner_id, is_private, listed_on_profile, profile_audience, ...registry }) => ({
+      id,
+      created_at,
+      owner: owners.get(owner_id)!,
+      registry: {
+        ...registry,
+        listed_for: listedFor(profileAudience({ ...registry, is_private, listed_on_profile, profile_audience })),
+      },
     }));
 
-  return { people, registries };
+  return {
+    people,
+    registries: feedLists.map(({ registry, owner }) => ({
+      ...registry,
+      owner: { public_id: owner.public_id, full_name: owner.full_name },
+    })),
+    feedLists,
+    friends,
+  };
 }
 
 /**

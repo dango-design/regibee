@@ -22,6 +22,7 @@ export type UpdateIcon =
   | "price"
   | "checklist"
   | "idea"
+  | "friends"
   | "eye";
 
 export type Update = {
@@ -54,6 +55,13 @@ export const ANDROID_BETA_EMAIL =
 // first shipped with: the first version had ten lines, and the new date shows
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "friends",
+    title: "See what's new with friends",
+    body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",
+  },
   {
     date: "2026-12-13",
     size: "small",

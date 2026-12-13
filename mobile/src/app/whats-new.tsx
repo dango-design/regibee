@@ -29,6 +29,7 @@ const ICONS: Record<UpdateIcon, IconName> = {
   moon: "moon",
   price: "tag",
   checklist: "checklist",
+  friends: "people",
   idea: "lightbulb",
   eye: "eye",
 };

@@ -161,9 +161,17 @@ export function NeedsYou({ data }: { data: DashboardData }) {
 
 /**
  * One follow request, with Approve and Decline, the same actions as the
- * Follows screen. Either one reloads Home, which takes the card away.
+ * Follows screen. Either one reloads Home and the Friends tab, which takes
+ * the card away. The Friends tab shows the same card.
  */
-function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
+export function FollowRequestCard({
+  request,
+  photoAskSpot = "home",
+}: {
+  request: DashboardFollowRequest;
+  /** Where the screen shows PhotoAskLine after an approval: outside this card, which goes away. */
+  photoAskSpot?: string;
+}) {
   const theme = useTheme();
   const { run } = useRunPeopleAction();
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
@@ -172,8 +180,8 @@ function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
     setBusy(kind);
     try {
       const result = await run(kind === "approve" ? "follows.approveFollower" : "follows.removeFollower", request.publicId);
-      // This card goes away, so Home shows the line.
-      if (kind === "approve") offerPhotoAsk("home", result, request.name);
+      // This card goes away, so the screen shows the line.
+      if (kind === "approve") offerPhotoAsk(photoAskSpot, result, request.name);
       haptic("success");
     } catch (e) {
       Alert.alert("That didn't work", errorMessage(e));
