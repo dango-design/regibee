@@ -204,7 +204,7 @@ export const HEADER_PATTERNS: HeaderPattern[] = [
   { id: "gingham", label: "Gingham", suits: ["food"] },
   { id: "polka", label: "Polka dots", suits: [] },
   { id: "pinstripes", label: "Pinstripes", suits: [] },
-  { id: "checkers", label: "Checkerboard", suits: ["food"] },
+  { id: "checkers", label: "Checkers", suits: ["food"] },
   { id: "plaid", label: "Plaid", suits: [] },
   { id: "argyle", label: "Argyle", suits: [] },
   { id: "zigzag", label: "Zigzag", suits: [] },
