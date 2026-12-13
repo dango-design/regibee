@@ -11,6 +11,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { cancellationNotice } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
 
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { Icon } from "@/components/icon";
 import { Button, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -98,6 +99,9 @@ export function CancelEventDialog({
                 editable={!working}
                 placeholder="So sorry, we're under the weather. We'll pick a new date soon!"
               />
+              {cancellationCount > 0 ? (
+                <PreviewEmailToggle action="emailPreviews.previewEventCancelled" args={[eventId, note]} />
+              ) : null}
               {error ? (
                 <Text variant="footnote" tone="danger" accessibilityRole="alert">
                   {error}

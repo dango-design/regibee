@@ -534,6 +534,10 @@ export function completionDiscountOwnerHtml(opts: {
 
 // ── Invitations ──────────────────────────────────────────────
 
+export function managerInviteSubject(inviterName: string, registryTitle: string): string {
+  return `${inviterName} invited you to manage "${registryTitle}"`;
+}
+
 export function managerInviteHtml(opts: {
   inviterName: string;
   registryTitle: string;
@@ -568,6 +572,10 @@ export function followRequestHtml(opts: {
       ${emailLinks([{ href: opts.profileUrl, label: `See ${opts.followerName}'s profile` }])}`,
     footer: `You're getting this because someone asked to follow you on Regibee. ${emailLink(opts.settingsUrl, "Turn off these emails")}`,
   });
+}
+
+export function followInviteSubject(inviterName: string): string {
+  return `${inviterName} wants to follow you on Regibee`;
 }
 
 export function followInviteHtml(opts: {
@@ -1241,7 +1249,11 @@ export function dayBeforeReminderHtml(opts: {
   });
 }
 
-/** Sent to invited guests when the host deletes an event that hasn't happened yet. */
+export function eventCancelledSubject(eventTitle: string): string {
+  return `Cancelled: ${eventTitle}`;
+}
+
+/** Sent to invited guests when the host cancels an event, or deletes one that hasn't happened yet. */
 export function eventCancelledHtml(opts: {
   guestName: string;
   hostName: string;
