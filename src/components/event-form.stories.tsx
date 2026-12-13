@@ -386,16 +386,41 @@ export const DesigningTheInvitation: Story = {
   },
 };
 
-/** The preview's other switch shows the invitation as a computer's window does: the band on the left. */
+/**
+ * The preview's other switch shows the invitation as a computer's window does:
+ * the band on the left. The scene and the band stay put as the pane scrolls,
+ * as they do on the page.
+ */
 export const DesigningOnComputer: Story = {
-  parameters: { ...editPage, storyScreenshot: { skip: true } },
+  parameters: editPage,
   globals: { viewport: { value: "desktop" } },
-  args: { eventId: sampleEvent.id, initial: { ...sampleEvent, image_url: null }, linkedRegistries, today },
+  args: {
+    eventId: sampleEvent.id,
+    initial: {
+      ...sampleEvent,
+      image_url: null,
+      design: { scene: "paper-woodland" },
+      // Long enough that the pane scrolls well past the top of the invitation.
+      message: Array(4).fill(sampleEvent.message).join("\n\n"),
+    },
+    linkedRegistries,
+    today,
+  },
   beforeEach: oneScreenTall,
   play: async ({ canvasElement }) => {
     const designer = await openDesigner(canvasElement);
     await userEvent.click(designer.getByRole("button", { name: "Computer" }));
     await expect(designer.getByRole("button", { name: "Computer" })).toHaveAttribute("aria-pressed", "true");
+    await settle();
+    const cover = document.querySelector<HTMLElement>("[data-invitation-part=cover]")!;
+    const picture = document.querySelector<HTMLElement>("[data-scene-window]")!;
+    const pane = cover.closest<HTMLElement>("[data-preview-pane]")!;
+    const top = pane.getBoundingClientRect().top;
+    // Far enough for both to reach the top of the pane, and short of the end.
+    pane.scrollTop = picture.getBoundingClientRect().top - top + 40;
+    await waitFor(() => expect(Math.abs(picture.getBoundingClientRect().top - top)).toBeLessThan(2));
+    await expect(cover.getBoundingClientRect().top).toBeGreaterThanOrEqual(top);
+    await expect(picture.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(pane.getBoundingClientRect().bottom - 2);
     await settle();
   },
 };
