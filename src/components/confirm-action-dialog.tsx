@@ -23,6 +23,7 @@ export function ConfirmActionDialog({
   onOpenChange,
   title,
   description,
+  children,
   confirmLabel,
   cancelLabel = "Cancel",
   destructive = true,
@@ -34,6 +35,8 @@ export function ConfirmActionDialog({
   onOpenChange: (open: boolean) => void;
   title: string;
   description: ReactNode;
+  /** More to look at before confirming, shown under the description. */
+  children?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   /** Shows the confirm button in red. */
@@ -50,6 +53,7 @@ export function ConfirmActionDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         {error && (
           <p role="alert" className="text-sm text-error-primary">
             {error}

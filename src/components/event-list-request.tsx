@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Mail, X } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { PreviewEmailButton } from "@/components/email-pane";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { previewListRequest } from "@/lib/actions/email-previews";
 import { cancelListRequest, resendListRequest } from "@/lib/actions/events";
 import type { PendingListRequest } from "@/lib/events-page-types";
 
@@ -15,7 +17,7 @@ const DEFAULT_ACTIONS: { resend: Action; cancel: Action } = { resend: resendList
 
 /**
  * Someone the host asked to make a list for the event, who hasn't yet. The
- * "…" menu emails them again or cancels the request, which asks first. The
+ * "…" menu emails them again or cancels the request. Both ask first. The
  * support team's copy and a co-host who can only view get the line alone.
  */
 export function EventListRequest({
@@ -33,7 +35,7 @@ export function EventListRequest({
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const [busy, setBusy] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [asking, setAsking] = useState<"resend" | "cancel" | null>(null);
   const [error, setError] = useState("");
 
   const run = async (action: Action, done: string) => {
@@ -45,7 +47,7 @@ export function EventListRequest({
       setError(result.error);
       return;
     }
-    setCancelling(false);
+    setAsking(null);
     toast.success(done);
     router.refresh();
   };
@@ -66,20 +68,27 @@ export function EventListRequest({
             ]}
             onAction={(id) => {
               setError("");
-              if (id === "cancel") setCancelling(true);
-              else void run(actions.resend, `Emailed ${request.email} again`);
+              setAsking(id === "cancel" ? "cancel" : "resend");
             }}
           />
         )}
       </div>
-      {error && !cancelling && (
-        <p role="alert" className="text-sm text-error-primary">
-          {error}
-        </p>
-      )}
       <ConfirmActionDialog
-        open={cancelling}
-        onOpenChange={setCancelling}
+        open={asking === "resend"}
+        onOpenChange={(open) => !open && setAsking(null)}
+        title={`Email ${request.name} again?`}
+        description="They get the same link to make their list."
+        confirmLabel="Send"
+        destructive={false}
+        working={busy}
+        error={error}
+        onConfirm={() => void run(actions.resend, `Emailed ${request.email} again`)}
+      >
+        <PreviewEmailButton to={request.email} email={() => previewListRequest({ eventId, requestId: request.id })} />
+      </ConfirmActionDialog>
+      <ConfirmActionDialog
+        open={asking === "cancel"}
+        onOpenChange={(open) => !open && setAsking(null)}
         title="Cancel this request?"
         description={`The link we emailed ${request.name} stops working.`}
         confirmLabel="Cancel request"

@@ -88,6 +88,12 @@ export function EventManageView({
     comments,
   } = data;
   const viewOnly = !readOnly && !canEditEvent(pageRole(data));
+  // What the page's email previews say about the event (src/components/email-pane.tsx).
+  const emailAbout = data.sendSetup && {
+    hostName: data.sendSetup.hostName,
+    eventTitle: event.title,
+    eventDate: data.sendSetup.details.date ?? null,
+  };
   const publicPath = `/e/${event.slug}`;
   // Links to a part of the event go straight to its section of the edit page.
   // The support team's copy of it is read-only too.
@@ -168,6 +174,7 @@ export function EventManageView({
             readOnly={readOnly}
             eventId={event.id}
             eventTitle={event.title}
+            hostName={data.sendSetup?.hostName}
             counts={audienceCounts}
             totals={audienceTotals}
             stopped={data.audienceStopped}
@@ -212,6 +219,7 @@ export function EventManageView({
           guests={guests}
           exclusions={exclusions}
           editHref={editSectionHref(editPath, "exchange")}
+          emailAbout={emailAbout}
         />
       </ReadOnly>
     ),
@@ -238,7 +246,7 @@ export function EventManageView({
         viewOnly={viewOnly}
         hosts={
           <ReadOnly on={readOnly}>
-            <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={data.viewerId} />
+            <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={data.viewerId} emailAbout={emailAbout} />
           </ReadOnly>
         }
       />
@@ -297,6 +305,7 @@ export function EventManageView({
                     cancellationCount={cancellationRecipients(event, guests).length}
                     cancellationStopped={skippedForBounces(guests, (list) => cancellationRecipients(event, list))}
                     cancelled={Boolean(event.cancelled_at)}
+                    emailAbout={emailAbout}
                   />
                 </div>
               </ReadOnly>
