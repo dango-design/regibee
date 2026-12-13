@@ -15,6 +15,12 @@
 //   co-manager who joined first becomes the owner, so the registry and its
 //   guests' gifts stay for them. If the account then can't be deleted, they're
 //   handed back.
+// - An item can be on several of the account's lists (src/lib/list-items.ts).
+//   It's taken off the lists being deleted first. Otherwise the database could
+//   try to move it from one deleted list to another, which fails and stops the
+//   whole deletion. An item that's also on a handed-over list moves there and
+//   keeps its gifts. One that ends up on two new owners' lists is split, so
+//   each has their own (src/lib/split-shared-items.ts).
 // - Guests' gift records (purchases) on the deleted registries, with the
 //   guests' names, emails and messages, are deleted by id. The database
 //   deletes them with their items and funds now
@@ -32,6 +38,8 @@ import type { AccountDeletionSummary } from "@/lib/account-deletion-summary";
 import { EVENT_IMAGES_BUCKET } from "@/lib/event-images";
 import { PROFILE_PHOTOS_BUCKET } from "@/lib/profile-photos";
 import { REGISTRY_PHOTOS_BUCKET } from "@/lib/registry-photos";
+import { listsForItems } from "@/lib/list-items";
+import { splitSharedItems } from "@/lib/split-shared-items";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { deleteAnalyticsPerson } from "@/lib/analytics-server";
 import { endGroupGiftReservation, openGroupGiftsOrganizedBy } from "@/lib/group-gifts-server";
@@ -158,7 +166,11 @@ export async function planAccountDeletion(userId: string): Promise<AccountDeleti
   };
 }
 
-/** Every purchase row on these registries' items and gift funds, cancelled ones included. */
+/**
+ * Every purchase row that goes with these registries, cancelled ones included:
+ * on their gift funds, and on their items that aren't on any other list. An
+ * item that's also on a list that stays moves there with its gifts.
+ */
 async function giftRecords(registryIds: string[]) {
   const byRegistry = new Map<string, { id: string; status: string }[]>();
   if (registryIds.length === 0) return byRegistry;
@@ -170,13 +182,22 @@ async function giftRecords(registryIds: string[]) {
   if (items.error) fail("reading items", items.error);
   if (funds.error) fail("reading gift funds", funds.error);
 
+  const deleting = new Set(registryIds);
+  const staying = new Set<string>();
+  for (const ids of batches((items.data ?? []).map((i) => i.id as string))) {
+    for (const [itemId, lists] of await listsForItems(ids)) {
+      if (lists.some((listId) => !deleting.has(listId))) staying.add(itemId);
+    }
+  }
+  const going = (items.data ?? []).filter((i) => !staying.has(i.id as string));
+
   const registryOf = new Map<string, string>();
-  for (const row of [...(items.data ?? []), ...(funds.data ?? [])]) {
+  for (const row of [...going, ...(funds.data ?? [])]) {
     registryOf.set(row.id as string, row.registry_id as string);
   }
 
   const lookups = [
-    ...batches((items.data ?? []).map((i) => i.id as string)).map((ids) =>
+    ...batches(going.map((i) => i.id as string)).map((ids) =>
       supabaseAdmin.from("purchases").select("id, status, registry_item_id, cash_fund_id").in("registry_item_id", ids),
     ),
     ...batches((funds.data ?? []).map((f) => f.id as string)).map((ids) =>
@@ -220,10 +241,13 @@ export async function deleteAccount(userId: string): Promise<void> {
     openGroupGiftsOrganizedBy(userId),
   ]);
   const profileFolder = (profile?.public_id as string | undefined) ?? null;
+  const placements = await placementsOn(plan.deleted.map((r) => r.id));
 
   try {
-    // 1. Hand over shared registries.
+    // 1. Hand over shared registries, and take items off the lists being
+    //    deleted that they were only placed on.
     for (const registry of plan.handedOver) await handOver(userId, registry);
+    await removePlacements(placements);
 
     // 2. The account, and through the foreign keys everything above.
     const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
@@ -231,6 +255,7 @@ export async function deleteAccount(userId: string): Promise<void> {
   } catch (error) {
     try {
       for (const registry of plan.handedOver) await takeBack(userId, registry);
+      await putBackPlacements(placements);
     } catch (undoError) {
       console.error(undoError);
     }
@@ -251,12 +276,52 @@ export async function deleteAccount(userId: string): Promise<void> {
       if (!(await endGroupGiftReservation(loaded.gift.purchase_id!))) fail("ending a group gift's reservation", null);
       await sendCalledOffEmails(loaded, { accountClosed: true });
     }),
+    splitSharedItems(new Map(plan.handedOver.map((r) => [r.id, r.newOwnerId]))),
     // The account's analytics: its person and events in PostHog.
     deleteAnalyticsPerson(userId),
   ]);
   for (const result of cleanup) {
     if (result.status === "rejected") console.error(result.reason);
   }
+}
+
+/** A row of registry_item_placements: an item on a list other than its home list. */
+interface PlacementRow {
+  item_id: string;
+  registry_id: string;
+  category_id: string | null;
+  added_by: string | null;
+  created_at: string;
+}
+
+/** The placements on these lists, every column, so they can be put back. */
+async function placementsOn(registryIds: string[]): Promise<PlacementRow[]> {
+  const found: PlacementRow[] = [];
+  for (const ids of batches(registryIds)) {
+    const { data, error } = await supabaseAdmin
+      .from("registry_item_placements")
+      .select("item_id, registry_id, category_id, added_by, created_at")
+      .in("registry_id", ids);
+    if (error) fail("reading items on several lists", error);
+    found.push(...((data ?? []) as PlacementRow[]));
+  }
+  return found;
+}
+
+async function removePlacements(placements: PlacementRow[]) {
+  for (const ids of batches([...new Set(placements.map((p) => p.registry_id))])) {
+    const { error } = await supabaseAdmin.from("registry_item_placements").delete().in("registry_id", ids);
+    if (error) fail("taking items off the lists being deleted", error);
+  }
+}
+
+/** Undoes removePlacements when the account couldn't be deleted. Safe when it never ran. */
+async function putBackPlacements(placements: PlacementRow[]) {
+  if (placements.length === 0) return;
+  const { error } = await supabaseAdmin
+    .from("registry_item_placements")
+    .upsert(placements, { onConflict: "item_id,registry_id", ignoreDuplicates: true });
+  if (error) fail("putting items back on their lists", error);
 }
 
 type HandOver = AccountDeletionPlan["handedOver"][number];
