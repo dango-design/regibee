@@ -6,6 +6,7 @@ import { Ban, UserMinus, UserX } from "lucide-react";
 import { SECTION_SCROLL_MARGIN, SectionTitle } from "@/components/section-nav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { FollowBackButton, MutualBadge } from "@/components/follow-button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
@@ -19,6 +20,7 @@ import {
   unblockUser,
 } from "@/lib/actions/follows";
 import type { FollowPerson, PersonSummary } from "@/lib/follows";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import { displayName, profilePath } from "@/lib/profile-link";
 
 function PersonLabel({ person, basePath }: { person: PersonSummary; basePath: string }) {
@@ -125,7 +127,7 @@ export function FollowLists({
     key: string,
     card: CardName,
     action: () => ReturnType<typeof approveFollower>,
-    onDone: () => void,
+    onDone: (result: Awaited<ReturnType<typeof approveFollower>>) => void,
   ) => {
     setBusy(key);
     setError(null);
@@ -133,7 +135,7 @@ export function FollowLists({
     if (result?.error) {
       setError({ card, message: result.error });
     } else {
-      onDone();
+      onDone(result);
     }
     setBusy(null);
   };
@@ -240,13 +242,14 @@ export function FollowLists({
 
   // Keyed by status, so the button starts over when the status changes
   // somewhere else on the page, like after unfollowing.
-  const followBack = (person: PersonSummary) => (
+  const followBack = (person: PersonSummary, card: CardName) => (
     <FollowBackButton
       key={followingStatus(person) ?? "none"}
       publicId={person.public_id}
       name={displayName(person)}
       status={followingStatus(person)}
       requestAction={followAction}
+      photoAskSpot={card}
       onFollowed={() =>
         setFollowing((list) => [
           { public_id: person.public_id, full_name: person.full_name, status: "pending" },
@@ -282,7 +285,7 @@ export function FollowLists({
               actions={
                 <>
                   <span className="self-center text-sm text-tertiary">Approved</span>
-                  {!isMutual(person) && followBack(person)}
+                  {!isMutual(person) && followBack(person, "requests")}
                 </>
               }
             />
@@ -298,7 +301,8 @@ export function FollowLists({
                     size="sm"
                     disabled={busy !== null}
                     onClick={() =>
-                      act(`approve-${person.public_id}`, "requests", () => approveAction(person.public_id), () => {
+                      act(`approve-${person.public_id}`, "requests", () => approveAction(person.public_id), (result) => {
+                        offerPhotoAsk("requests", result, displayName(person));
                         setRequests(without(requests, person));
                         setJustApproved((list) => [...list, { ...person, status: "approved" }]);
                         setFollowers([{ ...person, status: "approved" }, ...followers]);
@@ -324,6 +328,7 @@ export function FollowLists({
               }
             />
           ))}
+          <PhotoAskLine spot="requests" />
           {errorIn("requests")}
         </CardContent>
       </Card>
@@ -350,7 +355,7 @@ export function FollowLists({
                 mutual={isMutual(person)}
                 actions={
                   <>
-                    {!isMutual(person) && followBack(person)}
+                    {!isMutual(person) && followBack(person, "followers")}
                     {rowMenu(person, [
                       { id: "remove", label: "Remove follower", icon: UserMinus, destructive: true },
                       blockChoice,
@@ -360,6 +365,7 @@ export function FollowLists({
               />
             ))
           )}
+          <PhotoAskLine spot="followers" />
           {errorIn("followers")}
         </CardContent>
       </Card>
