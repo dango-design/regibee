@@ -85,11 +85,11 @@ test("a signed-in guest sees which of their friends are going", async ({ page, b
   await signIn(page, vera);
   await page.goto(link);
   await expect(friendsLine(page)).toHaveText("Glinda G and Oz D are going");
-  // No account id, email address or follow reaches the page.
-  const html = await page.content();
-  for (const secret of [glinda.id, oz.id, oz.email]) expect(html).not.toContain(secret);
 
-  // The phone app's loader sends the same two, as names and photos only.
+  // The phone app's loader sends the same two, as names and photos only. The
+  // website's page gets its data from the same loader. Don't look for ids in
+  // the page's own HTML: the tests run Next's dev server, which adds debug
+  // data to it with everything the server read.
   const { apiUrl, anonKey } = localSupabase();
   const app = createClient(apiUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: session, error } = await app.auth.signInWithPassword({ email: vera.email, password: vera.password });
@@ -99,7 +99,13 @@ test("a signed-in guest sees which of their friends are going", async ({ page, b
     data: { loader: "invitationPage", args: [event.slug, new URL(link, "http://localhost").searchParams.get("g")] },
   });
   expect(response.ok()).toBe(true);
-  const { data } = (await response.json()) as { data: { guestList: { friendsGoing?: unknown } } };
+  const body = await response.text();
+  // No other account's id or email address leaves the server.
+  for (const other of [glinda, oz, maybe, oneWay, asked, blocked]) {
+    expect(body).not.toContain(other.id);
+    expect(body).not.toContain(other.email);
+  }
+  const { data } = JSON.parse(body) as { data: { guestList: { friendsGoing?: unknown } } };
   expect(data.guestList.friendsGoing).toEqual([
     { name: "Glinda G", photoUrl: null },
     { name: "Oz D", photoUrl: null },
