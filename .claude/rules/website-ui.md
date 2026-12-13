@@ -26,7 +26,7 @@ paths:
 
 - For a button that opens a page, put the link inside it: `<Button asChild><Link href="…">`. The button renders that link itself, so its other props (`replace`, `target`, `onClick`) work too.
 - Use Next's `<Link>` for a page of the site. It shows the next page without loading the whole site again. Use a plain `<a>` for anything that isn't a page, such as a download, a calendar file or an address under `/api`.
-- React Aria's own links, such as a `Dropdown.Item` with an `href`, load the whole site unless a `RouterProvider` is around them, as in `account-menu.tsx`. Don't put one in the root layout: calendar files and downloads in menus would go through Next's router too.
+- React Aria's own links, such as a `Dropdown.Item` with an `href`, load the whole site unless a `RouterProvider` is around them, as in `account-menu.tsx`. Put one around each menu that links to a page of the site. Don't put one in the root layout: calendar files and downloads in menus would go through Next's router too.
 - `useUnsavedChangesWarning` (`src/components/unsaved-changes-warning.tsx`) cancels a click on a link with `preventDefault`. Don't make it stop the event as well: React Aria clicks a link again when it hasn't heard of the first click within 80 ms. `e2e/link-buttons.spec.ts` covers this.
 
 ## Loading screens
