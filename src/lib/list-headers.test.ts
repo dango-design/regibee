@@ -95,6 +95,15 @@ test("every pattern but Plain draws a tile in the color it's given", () => {
   }
 });
 
+test("a see-through shape carries its own color and opacity, or link previews draw it solid", () => {
+  for (const pattern of HEADER_PATTERNS) {
+    for (const [tag] of (patternTile(pattern.id, "#123456")?.body ?? "").matchAll(/<[^>]*opacity[^>]*>/g)) {
+      assert.doesNotMatch(tag, /^<g/, pattern.id);
+      assert.match(tag, / fill='#123456'/, pattern.id);
+    }
+  }
+});
+
 test("colors and patterns have unique ids and every color has hex tones", () => {
   assert.equal(new Set(HEADER_COLORS.map((c) => c.id)).size, HEADER_COLORS.length);
   assert.equal(new Set(HEADER_PATTERNS.map((p) => p.id)).size, HEADER_PATTERNS.length);

@@ -73,7 +73,8 @@ export const WithRegistries: Story = {
 };
 
 // A signed-in visitor who goes to some of the same events: they show under
-// the registries, upcoming first, then past.
+// the registries, the ones coming up apart from the past ones, and a line
+// under the name jumps to them.
 export const WithSharedEvents: Story = {
   args: {
     sharedEvents: [
@@ -100,6 +101,14 @@ export const WithSharedEvents: Story = {
         eventDate: "2026-08-15",
         time: "7 PM PDT",
         href: "/e/jo-30?g=token",
+      },
+      {
+        id: "4",
+        title: "Come See Our New Place",
+        eventType: "housewarming",
+        eventDate: "2026-03-14",
+        time: "6 – 9 PM PDT",
+        href: "/e/new-place?g=token",
       },
     ],
     followAction: (
