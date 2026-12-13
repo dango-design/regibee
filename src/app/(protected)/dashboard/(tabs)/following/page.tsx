@@ -23,13 +23,5 @@ export default async function FollowingPage() {
   const data = await loadFollowingTab();
   if (!data) redirect("/login");
 
-  return (
-    <FollowingFeed
-      people={data.people}
-      registries={data.registries}
-      shared={data.shared}
-      birthdays={data.birthdays}
-      today={data.today}
-    />
-  );
+  return <FollowingFeed {...data} now={new Date().toISOString()} />;
 }

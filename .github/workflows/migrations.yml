@@ -4,12 +4,12 @@ name: Migrations
 # and new ones have the timestamp names `supabase migration new` gives them.
 # See supabase/check-migrations.mjs. A pull_request run tests the PR merged
 # with main, so it also catches a version that main took in the meantime.
+#
+# It runs on every pull request, with no `paths` under `pull_request`, so the
+# check always reports and can be required. GitHub keeps a pull request
+# waiting forever for a required check that never starts.
 on:
   pull_request:
-    paths:
-      - supabase/migrations/**
-      - supabase/check-migrations.mjs
-      - .github/workflows/migrations.yml
   push:
     branches: [main]
     paths:

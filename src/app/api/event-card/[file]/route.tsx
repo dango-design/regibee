@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { eventTheme, formatEventDate, type EventDetails } from "@/lib/events";
-import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
+import { formatEventDate, type EventDetails } from "@/lib/events";
+import { coverColors } from "@/lib/event-email-colors";
 import { bandIcon, eventDesign, eventPattern, invitationScene, titleFont } from "@/lib/event-design";
 import { patternTile } from "@/lib/list-headers";
 import { eventIconComponent } from "@/lib/event-icons";
@@ -25,15 +25,6 @@ import { cardResponse, iconDataUrl, LINK_CARD_HEIGHT } from "@/lib/share-card-se
 export const dynamic = "force-dynamic";
 
 const EMAIL_HEIGHT = 750;
-
-// The occasion's colors when the host picked none (src/lib/occasion-theme.ts,
-// with the values from src/styles/theme.css).
-const TINTS: Record<string, { fill: string; ink: string }> = {
-  "bg-blush-100": { fill: "rgb(255 223 223)", ink: "rgb(153 56 62)" },
-  "bg-sunshine-100": { fill: "rgb(247 239 169)", ink: "rgb(138 110 8)" },
-  "bg-mint-100": { fill: "rgb(205 246 233)", ink: "rgb(1 97 77)" },
-};
-const TEAL = { fill: "rgb(222 241 244)", ink: "rgb(0 70 89)" };
 
 export async function GET(request: Request, { params }: { params: Promise<{ file: string }> }) {
   const id = (await params).file.replace(/\.png$/i, "");
@@ -64,8 +55,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   const scene = design.cover === "none" ? invitationScene(design) : null;
   if (scene) return sceneCardResponse({ scene, title, font, lines, height, headers });
 
-  const hostColor = normalizeThemeColor(event.theme_color);
-  const colors = hostColor ? themeColors(hostColor) : (TINTS[eventTheme(event.event_type).bg.split(" ")[0]] ?? TEAL);
+  const colors = coverColors(event.theme_color, event.event_type);
   const iconId = bandIcon(design, event.event_type);
 
   return cardResponse({

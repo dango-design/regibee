@@ -69,7 +69,7 @@ export function contrast(a: string, b: string): number {
 }
 
 /** Mixes a color toward another: amount 0 keeps it, 1 is the other. */
-function mix(hex: string, toward: string, amount: number): string {
+export function mix(hex: string, toward: string, amount: number): string {
   const from = toRgb(hex);
   const to = toRgb(toward);
   return toHex(from.map((c, i) => c + (to[i] - c) * amount) as Rgb);
@@ -96,6 +96,19 @@ const MAX_DARK_FILL_LUMINANCE = 0.035;
  */
 export function markOn(color: string): string {
   return contrast(color, "#ffffff") > contrast(color, "#231b18") ? "#ffffff" : "#231b18";
+}
+
+/**
+ * The color, changed as little as it takes to read at 4.5:1 on every one of
+ * `surfaces`: darker on light ones, lighter on dark ones.
+ */
+export function readableOn(color: string, surfaces: string[]): string {
+  const toward = surfaces.every((surface) => luminance(surface) > 0.18) ? "#000000" : "#ffffff";
+  let out = color;
+  for (let step = 1; surfaces.some((surface) => contrast(out, surface) < 4.5) && step <= 20; step++) {
+    out = mix(color, toward, step / 20);
+  }
+  return out;
 }
 
 export interface AccentColors {

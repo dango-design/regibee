@@ -10,9 +10,10 @@
 
 import { designCardUrl } from "@/lib/share-links-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventGuests, getEventRegistries, getGiftExchange, getSignupSheet } from "@/lib/events-server";
+import { getEventGuests, getEventRegistries, getGiftExchange, getSignupSheet, type EventRegistry } from "@/lib/events-server";
 import { sendEventInvitations } from "@/lib/email";
 import { withStopped } from "@/lib/email-bounces";
+import { eventEmailColors } from "@/lib/event-email-colors";
 import { familyEmails } from "@/lib/event-updates";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
 import { partlySentMessage } from "@/lib/account-levels";
@@ -22,10 +23,12 @@ import { sendResult } from "@/lib/guest-table";
 import {
   cleanSendContent,
   isSendKind,
+  reminderFromInvitation,
   sendAudience,
   type EventSendSummary,
   type SendContent,
   type SendContext,
+  type SendGifts,
   type SendKind,
   type SendStatus,
 } from "@/lib/event-sends";
@@ -86,10 +89,46 @@ async function emailOf(userId: string | null): Promise<string | null> {
   return data.user?.email ?? null;
 }
 
-/** The event's gift lists and note, for the email's gifts line. */
-async function giftsFor(event: EventDetails): Promise<{ titles: string[]; note: string | null }> {
-  const registries = await getEventRegistries(event.id);
-  return { titles: registries.map((r) => r.title), note: event.gift_note ?? null };
+/** The event's gift lists and note, for the email. */
+export function sendGifts(
+  event: Pick<EventDetails, "gift_note">,
+  registries: Pick<EventRegistry, "title" | "look">[],
+): SendGifts {
+  return {
+    titles: registries.map((r) => r.title),
+    note: event.gift_note ?? null,
+    kinds: registries.map((r) => r.look?.kind ?? ""),
+  };
+}
+
+async function giftsFor(event: EventDetails): Promise<SendGifts> {
+  return sendGifts(event, await getEventRegistries(event.id));
+}
+
+/** The most test emails one account can send itself in a day. */
+const MAX_TESTS_PER_DAY = 20;
+
+/**
+ * Logs one test email and says whether the account is still under its daily
+ * limit. Tests go to the account's own address, so they don't count against
+ * its daily emails (src/lib/account-levels.ts). This only stops someone from
+ * pressing the button over and over. If the count fails (say the table
+ * doesn't exist yet, 20261213222553_test_email_limit.sql), the test is allowed.
+ */
+export async function underTestLimit(userId: string): Promise<boolean> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count } = await supabaseAdmin
+    .from("test_email_sends")
+    .select("user_id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .gte("sent_at", since);
+  if ((count ?? 0) >= MAX_TESTS_PER_DAY) return false;
+  // Only the last day counts, so older rows can go.
+  await Promise.all([
+    supabaseAdmin.from("test_email_sends").insert({ user_id: userId }),
+    supabaseAdmin.from("test_email_sends").delete().eq("user_id", userId).lt("sent_at", since),
+  ]);
+  return true;
 }
 
 /** The latest content a host chose for this kind of send, so a late guest gets the same email. */
@@ -172,7 +211,7 @@ async function runSend(
       token: r.token,
       people: [r, ...r.covers.filter((c) => c.id !== r.id)].map((p) => ({ name: p.name, kid: p.is_kid })),
     })),
-    send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts },
+    send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts, colors: eventEmailColors(event) },
   });
   if (reservation) await settleEmails(reservation, emails);
 
@@ -306,10 +345,7 @@ export async function sendAutomaticReminder(
   guestIds: string[],
   replyTo: string | null,
 ): Promise<SendResult> {
-  const invitation = await latestSendContent(event.id, "invitation");
-  // The look carries over from the last invitation; the words are the reminder's.
-  const content =
-    invitation && typeof invitation === "object" ? { ...(invitation as Record<string, unknown>), subject: "", message: undefined } : {};
+  const content = reminderFromInvitation(await latestSendContent(event.id, "invitation"));
   const now = new Date().toISOString();
   const { data: row, error } = await supabaseAdmin
     .from("event_sends")
@@ -458,7 +494,7 @@ export async function getSend(eventId: string, sendId: string): Promise<SendRow 
 /** What the composer needs to know about the event: its choices, and what the email shows. */
 export async function loadSendContext(event: EventDetails): Promise<{
   context: SendContext;
-  gifts: { titles: string[]; note: string | null };
+  gifts: SendGifts;
   exchange: GiftExchange | null;
   signupTitle: string | null;
 }> {

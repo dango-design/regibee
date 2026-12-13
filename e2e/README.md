@@ -89,7 +89,7 @@ The last job always runs, and fails when a machine was cancelled. GitHub counts 
 - On GitHub, a test that fails gets one more try. One that passes the second time shows as flaky in the log. Fix flaky tests, since a test that fails at random teaches people to ignore it.
 - On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
 - When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. It keeps the trace of a flaky test's failed try too, even though the check passes. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
-- It isn't a required check yet, so a pull request can merge while it runs or fails. Once it has proven reliable, make it required in the repository's branch protection for `main`.
+- It's a required check, so a pull request can't merge while it runs or fails. The ruleset on `main` in the repository's settings sets that.
 
 ## Writing tests that don't fail at random
 
