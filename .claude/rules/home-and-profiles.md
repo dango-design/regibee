@@ -25,6 +25,9 @@ paths:
   - "src/components/home-*"
   - "src/components/gift-profile-*"
   - "src/components/profile-*"
+  - "src/lib/photo-ask*"
+  - "src/components/photo-ask*"
+  - "src/components/account-menu*"
   - "src/components/public-profile*"
   - "src/app/*invite/**"
   - "src/app/list-request/**"
@@ -46,7 +49,9 @@ paths:
   - "mobile/src/components/profile-*"
   - "mobile/src/components/list-access-*"
   - "mobile/src/components/audience-button*"
+  - "mobile/src/components/photo-ask*"
   - "mobile/src/lib/people-data.ts"
+  - "mobile/src/lib/profile-photo.ts"
   - "e2e/home*"
   - "e2e/profile-*"
   - "e2e/birthdays*"
@@ -68,6 +73,12 @@ paths:
 ## Profiles and invite links
 
 - A profile (`PublicProfile`, `src/components/public-profile.tsx`) has a band in a color and pattern from `src/lib/list-headers.ts`. The person picks it with the Header button on their own profile (`setProfileHeader`), saved in `profiles.profile_header` (`20261212054712_profile_header.sql`). Until then they get a color made from their profile's id (`profileHeader`).
+- A person's photo shows next to their name in people search, followers and following, the Friends tab and "Invite people you follow", on the website and in the app. Read it with `profilePhotoUrl` (`src/lib/profile-photos.ts`) on the server and send the page `photoUrl`, never `avatar_url`: that column can hold any address. Someone the account blocked shows as initials.
+- Someone without a photo is asked for one in three moments, each when another person is about to see who they are: after they follow someone, let someone follow them, or invite someone (to follow them, or to help with a list or an event, by email or link). Nothing else asks: no card on Home, no email, no step at sign-up.
+  - The server decides. `photoAskFor` (`src/lib/photo-ask-server.ts`) adds `photoAsk` to the action's result when the account has no photo and never said "Not now". A new action that shows the person's face to someone adds it too.
+  - The page passes the result to `offerPhotoAsk(spot, result, name)` (`src/lib/photo-ask.ts`, shared with the app) and puts `<PhotoAskLine spot="…">` where the person just tapped. One shows at a time. `useFollow` does both and returns the line as `photoAsk`. If the button or its row goes away after the action, put the line outside it, as Home does.
+  - "Not now", and taking a photo off, set `profiles.photo_ask_closed_at` (`20261213071823_photo_ask_closed.sql`), which stops it for good on every device.
+  - A photo can also be added from the website's account menu (only while there is none) and by tapping the picture on the app's Account screen. The app opens the front camera and a square crop for it (`pickPhoto({ face: true })`, through `useChangeProfilePhoto`).
 - Under the name, one line says what's next: the birthday, when the viewer may see it, or the soonest date of a list they can see, up to 90 days ahead (`nextUp` in `src/lib/profile-next-up.ts`).
 - Each list is a card in its own look (`ProfileListCard`). A list that isn't for everyone has a badge with who it shows to: Friends, Followers or Your group (`listedFor` in `src/lib/registry-listing.ts`). The Following page and the app's Friends tab use the same badge.
 - `LISTED_REGISTRY_COLUMNS` takes only the band out of a list's settings (`header:settings->header`). Never add `settings` itself: it holds the owner's address and payment handles.

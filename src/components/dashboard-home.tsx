@@ -10,6 +10,7 @@ import { HomeLists } from "@/components/home-lists";
 import { HomeSection } from "@/components/home-section";
 import type { SaveListOrder } from "@/components/list-order-editor";
 import { PandaMark } from "@/components/panda-mark";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { UpcomingEvents } from "@/components/upcoming-events";
 import { setListOrder } from "@/lib/actions/list-order";
 import type { DashboardCard, DashboardData } from "@/lib/dashboard-page-types";
@@ -261,6 +262,10 @@ export function DashboardHome({
       </div>
 
       {intro && <div className="mt-6 sm:mt-0">{intro}</div>}
+
+      {/* After approving a follow request here. It's outside Needs you, which
+          goes away with the last request. */}
+      <PhotoAskLine spot="home" className="mt-6 sm:mt-0 sm:mb-8" />
 
       {hasFeed ? (
         // One column on a phone. On a wide screen, Coming up takes a column

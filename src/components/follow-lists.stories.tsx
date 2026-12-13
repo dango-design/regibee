@@ -38,10 +38,10 @@ export const WithEverything: Story = {
     // other, so Jordan shows as Friends in both lists.
     followers: [
       { public_id: "a3f9c2xz7e", full_name: "Alex Kim", status: "approved" },
-      { public_id: "h5n7b4ce9w", full_name: "Jordan Lee", status: "approved" },
+      { public_id: "h5n7b4ce9w", full_name: "Jordan Lee", photoUrl: "/hero/panda.svg", status: "approved" },
     ],
     following: [
-      { public_id: "h5n7b4ce9w", full_name: "Jordan Lee", status: "approved" },
+      { public_id: "h5n7b4ce9w", full_name: "Jordan Lee", photoUrl: "/hero/panda.svg", status: "approved" },
       { public_id: "u2q6r8kd3m", full_name: "Tin Man", status: "pending" },
     ],
     blocked: [{ public_id: "e9w4z7pa2s", full_name: "Not A Real Aunt" }],

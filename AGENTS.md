@@ -68,7 +68,7 @@ Run additional checks matching what changed:
 
 ## Post-PR review page workflow
 
-After opening a PR, wait for checks to finish (`chromatic` when active, `Vercel`, `Story screenshots`, and `End-to-end tests`; `Story screenshots` and `End-to-end tests` report on every PR and pass in seconds when it changes nothing they test; while Chromatic is paused / `isLimited: true`, skip waiting on `chromatic`, `UI Tests`, and `UI Review` and use `Story screenshots` instead). A `Vercel` check that passed with "Canceled by Ignored Build Step" is a skipped preview for a push that changed nothing the site builds from; count it as passed.
+After opening a PR, wait for checks to finish (`chromatic` when active, `Website build`, `Story screenshots`, and `End-to-end tests`; the last three report on every PR and pass in seconds when it changes nothing they test; while Chromatic is paused / `isLimited: true`, skip waiting on `chromatic`, `UI Tests`, and `UI Review` and use `Story screenshots` instead). There is no `Vercel` check to wait for: only `main` deploys, because the Vercel plan allows 100 deploys a day. "Previews" in `CLAUDE.md` says how to get a preview URL when someone needs one.
 
 Publish a review page using the `pr-review-page` skill ([`.agents/skills/pr-review-page/SKILL.md`](.agents/skills/pr-review-page/SKILL.md) / [`.claude/skills/pr-review-page/SKILL.md`](.claude/skills/pr-review-page/SKILL.md)):
 

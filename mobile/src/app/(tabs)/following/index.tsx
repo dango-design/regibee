@@ -13,10 +13,12 @@ import { birthdayCountdown, formatBirthdayDate, sortBirthdays } from "@shared/gi
 import { profilePath, displayName } from "@shared/profile-link";
 import { isPastEvent, LISTED_FOR_LABELS, listedLook, sortListedRegistries, type ListedRegistry } from "@shared/registry-listing";
 import { listKindLabel } from "@shared/occasions";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
 import { NavRow } from "@/components/nav-row";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { Icon } from "@/components/icon";
@@ -26,6 +28,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import { OpenLinkCard } from "@/components/open-link-card";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { Grid, pageContent } from "@/lib/layout";
 
 const MIN_NAME_LENGTH = 3;
@@ -150,9 +153,9 @@ export default function FollowingScreen() {
               <Section title="People you follow">
                 {[...approved, ...waiting].map((person, index) => (
                   <View key={person.public_id}>
-                    {index > 0 ? <Divider inset={52} /> : null}
+                    {index > 0 ? <Divider inset={spacing.lg + 32 + spacing.md} /> : null}
                     <NavRow
-                      icon="person"
+                      leading={<ProfileAvatar name={displayName(person)} photoUrl={person.photoUrl} size={32} />}
                       label={`${displayName(person)}${person.mutual ? " · Friends" : ""}`}
                       detail={person.status === "pending" ? "Waiting for approval" : undefined}
                       external
@@ -267,8 +270,9 @@ function PeopleSearch() {
     const name = displayName(person);
     const go = async (action: string, next: SearchResult["state"]) => {
       try {
-        await run(action, person.public_id);
+        const result = await run(action, person.public_id);
         haptic("success");
+        offerPhotoAsk(`search-${person.public_id}`, result, name);
         setResults((r) =>
           r ? { ...r, list: r.list.map((p) => (p.public_id === person.public_id ? { ...p, state: next } : p)) } : r
         );
@@ -338,9 +342,12 @@ function PeopleSearch() {
       {showEmpty && results.kind === "email" ? (
         <Card>
           {invite === "sent" ? (
-            <Text variant="footnote" tone="secondary">
-              Invite sent to <Text variant="footnote" style={{ fontWeight: "600" }}>{results.query}</Text>.
-            </Text>
+            <>
+              <Text variant="footnote" tone="secondary">
+                Invite sent to <Text variant="footnote" style={{ fontWeight: "600" }}>{results.query}</Text>.
+              </Text>
+              <PhotoAskLine spot="search-invite" />
+            </>
           ) : (
             <>
               <Text variant="footnote" tone="secondary">
@@ -357,8 +364,9 @@ function PeopleSearch() {
                 onPress={async () => {
                   setInvite("sending");
                   try {
-                    await run("followInvites.sendFollowInvite", results.query);
+                    const result = await run("followInvites.sendFollowInvite", results.query);
                     setInvite("sent");
+                    offerPhotoAsk("search-invite", result);
                     haptic("success");
                   } catch (e) {
                     setInvite("idle");
@@ -376,6 +384,7 @@ function PeopleSearch() {
             <View key={person.public_id}>
               {index > 0 ? <Divider inset={spacing.lg} /> : null}
               <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md }}>
+                <ProfileAvatar name={displayName(person)} photoUrl={person.photoUrl} size={40} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityRole="link" onPress={() => open(profilePath(person))}>
                     {displayName(person)}
@@ -415,6 +424,7 @@ function PeopleSearch() {
                   />
                 )}
               </View>
+              <PhotoAskLine spot={`search-${person.public_id}`} style={{ margin: spacing.md, marginTop: 0 }} />
             </View>
           ))}
         </Section>
