@@ -6,6 +6,7 @@ import { SearchLg } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { InvitablePerson } from "@/lib/events-page-types";
 
@@ -80,8 +81,9 @@ export function InviteFollowedDialog({
           ) : (
             <ul className="-mx-1 flex max-h-80 flex-col gap-1 overflow-y-auto px-1 py-1">
               {shown.map((person) => (
-                <li key={person.publicId} className="rounded-lg px-2 py-2 hover:bg-secondary">
+                <li key={person.publicId} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-secondary">
                   <Checkbox
+                    className="min-w-0 flex-1"
                     size="md"
                     isSelected={person.onList || chosen.has(person.publicId)}
                     isDisabled={person.onList || busy}
@@ -95,6 +97,9 @@ export function InviteFollowedDialog({
                           : "Their email stays private"
                     }
                   />
+                  <span aria-hidden="true">
+                    <ProfileAvatar size="lg" name={person.name} photoUrl={person.photoUrl} />
+                  </span>
                 </li>
               ))}
             </ul>

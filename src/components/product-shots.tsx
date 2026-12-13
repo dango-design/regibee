@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Cake, CalendarDays, Check, ClipboardList, Gift, HandCoins, HelpCircle, Lock, MapPin, Users, X, type LucideIcon } from "lucide-react";
+import { Cake, CalendarDays, Check, ClipboardList, Gift, HandCoins, HelpCircle, ListChecks, Lock, MapPin, Plus, Shuffle, Users, X, type LucideIcon } from "lucide-react";
 import { titleFontStyle } from "@/app/invitation-fonts";
 import { ItemImage } from "@/components/item-image";
 import { ListHeroBand } from "@/components/list-hero-band";
@@ -9,13 +9,12 @@ import { eventIconComponent } from "@/lib/event-icons";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { HEADER_INK } from "@/lib/list-header-style";
 import { listHeader, type HeaderChoice } from "@/lib/list-headers";
-import type { ProductShot as ProductShotId } from "@/lib/occasion-pages";
 import { cx } from "@/lib/utils/cx";
 
 // Small pictures of a list, an invitation, a guest list and the rest, for the
-// home page and the occasion pages. They're drawn with the same bands, patterns, fonts and item
-// pictures as the real pages, so they keep up with them and need no image
-// files. Nothing in one can be clicked, and screen readers skip them: the
+// home page and the occasion pages. They're drawn with the same bands,
+// patterns, fonts and item pictures as the real pages, so they keep up with
+// them and need no image files. Nothing in one can be clicked, and screen readers skip them: the
 // words beside them say what they show.
 
 interface SampleItem {
@@ -57,7 +56,7 @@ interface SignupSample {
   rows: { label: string; who: string; spots: number }[];
 }
 
-const LISTS: Record<"baby" | "birthday" | "jordan", ListSample> = {
+const LISTS: Record<"baby" | "birthday" | "jordan" | "child", ListSample> = {
   baby: {
     kind: "Baby registry",
     title: "Remi & Max's Baby Registry",
@@ -96,6 +95,18 @@ const LISTS: Record<"baby" | "birthday" | "jordan", ListSample> = {
     items: [
       { title: "Headphones", price: "$30" },
       { title: "Candle", price: "$22", tag: "Gifted" },
+    ],
+  },
+  child: {
+    kind: "Wishlist",
+    title: "Ellie's Christmas List",
+    icon: "snowflake",
+    header: { color: "meadow", pattern: "snowflakes", font: "playful" },
+    gifted: 2,
+    total: 7,
+    items: [
+      { title: "Building blocks", price: "$40", tag: "Gifted" },
+      { title: "Scooter", price: "$55" },
     ],
   },
 };
@@ -183,7 +194,18 @@ const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | 
   },
 };
 
-const GUEST_LISTS: Record<"birthdayGuests" | "potluckGuests", GuestListSample> = {
+const GUEST_LISTS: Record<"showerGuests" | "birthdayGuests" | "weddingGuests" | "potluckGuests", GuestListSample> = {
+  showerGuests: {
+    header: { color: "apricot", pattern: "animals" },
+    going: 18,
+    maybe: 4,
+    guests: [
+      { name: "Grandma Jo", note: "Vegetarian", status: "Going" },
+      { name: "Nessa & Oz", note: "Family of 3", status: "Going" },
+      { name: "Elphie", note: "Bringing 1", status: "Maybe" },
+      { name: "Jordan", note: "Invited April 20", status: "Viewed invite" },
+    ],
+  },
   birthdayGuests: {
     header: { color: "sky", pattern: "confetti" },
     going: 22,
@@ -193,6 +215,17 @@ const GUEST_LISTS: Record<"birthdayGuests" | "potluckGuests", GuestListSample> =
       { name: "Jordan", note: "Mushroom risotto", status: "Going" },
       { name: "Nessa & Oz", note: "Family of 3", status: "Maybe" },
       { name: "Aunt Linda", note: "Invited May 20", status: "Viewed invite" },
+    ],
+  },
+  weddingGuests: {
+    header: { color: "peach", pattern: "hearts" },
+    going: 64,
+    maybe: 9,
+    guests: [
+      { name: "Remi & Max", note: "Chicken, fish", status: "Going" },
+      { name: "Elphie", note: "Vegetarian", status: "Going" },
+      { name: "Aunt Linda", note: "Bringing 1", status: "Maybe" },
+      { name: "Jordan", note: "Invited June 2", status: "Viewed invite" },
     ],
   },
   potluckGuests: {
@@ -208,7 +241,16 @@ const GUEST_LISTS: Record<"birthdayGuests" | "potluckGuests", GuestListSample> =
   },
 };
 
-const SIGNUPS: Record<"potluckSignup", SignupSample> = {
+const SIGNUPS: Record<"christmasSignup" | "potluckSignup", SignupSample> = {
+  christmasSignup: {
+    header: { color: "sunshine", pattern: "gingham", font: "handwritten" },
+    rows: [
+      { label: "Roast potatoes", who: "Glinda", spots: 0 },
+      { label: "Dessert", who: "Jordan", spots: 1 },
+      { label: "Wine", who: "Nessa, Oz", spots: 0 },
+      { label: "Board games", who: "Nobody yet", spots: 2 },
+    ],
+  },
   potluckSignup: {
     header: { color: "lagoon", pattern: "gingham", font: "handwritten" },
     rows: [
@@ -418,6 +460,82 @@ function SignupShot({ sample, className }: { sample: SignupSample; className?: s
   );
 }
 
+const PILL = "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold";
+
+/** The baby checklist. Its entries and their prices are from src/lib/checklist-data.ts. */
+function ChecklistShot({ className }: { className?: string }) {
+  return (
+    <div className={cx(FRAME, className)}>
+      <ShotBand header={{ color: "marigold", pattern: "feet", font: "playful" }} icon={ListChecks} label="Baby checklist" title="What you'll need" overlap />
+      <ShotProgress percent={(12 / 29) * 100}>12 of 29 essentials</ShotProgress>
+      <div className={ROWS}>
+        {[
+          { title: "Crib", price: "$150-600", added: true },
+          { title: "Infant Car Seat", price: "$150-500", added: false },
+          { title: "Swaddles", price: "$12-35 per swaddle", added: true },
+          { title: "Baby Monitor", price: "$40-350", added: false },
+        ].map((entry) => (
+          <ShotRow
+            key={entry.title}
+            title={entry.title}
+            note={entry.price}
+            before={<ItemImage size="fill" title={entry.title} imageUrl={null} className={cx("size-9 shrink-0", entry.added && "opacity-60")} />}
+            after={
+              entry.added ? (
+                <span className={cx(PILL, AVATAR_TINTS[0])}>
+                  <Check className="size-3" />
+                  Added
+                </span>
+              ) : (
+                <span className={cx(PILL, "border border-primary py-1 text-secondary")}>
+                  <Plus className="size-3" />
+                  Add
+                </span>
+              )
+            }
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The host's side of a gift exchange, before the draw. */
+function NameDrawShot({ className }: { className?: string }) {
+  return (
+    <div className={cx(FRAME, className)}>
+      <ShotBand header={{ color: "rose", pattern: "snowflakes", font: "playful" }} icon={Shuffle} label="Gift exchange" title="8 people are in" />
+      <div className="flex flex-col gap-3 p-4">
+        <p className="text-xs text-secondary">Budget $30 · Draw by December 10</p>
+        <div>
+          <p className="text-[11px] font-semibold text-tertiary">Who&apos;s in</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-medium text-secondary">
+            {["Jordan", "Glinda", "Oz", "Nessa", "Remi", "Max", "Elphie", "Linda"].map((name) => (
+              <span key={name} className="rounded-full bg-tertiary px-2.5 py-1">
+                {name}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="text-[11px] font-semibold text-tertiary">Who won&apos;t draw each other</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-medium text-secondary">
+            {["Remi & Max", "Nessa & Oz"].map((pair) => (
+              <span key={pair} className="rounded-full bg-tertiary px-2.5 py-1">
+                {pair}
+              </span>
+            ))}
+          </div>
+        </div>
+        <span className="mt-1 flex items-center justify-center gap-1.5 rounded-full bg-brand-solid py-2 text-xs font-semibold text-primary_on-brand">
+          <Shuffle className="size-3.5" />
+          Draw names
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function SecretSantaShot({ className }: { className?: string }) {
   return (
     <div className={cx(FRAME, className)}>
@@ -515,6 +633,8 @@ export type ShotId =
   | keyof typeof INVITATIONS
   | keyof typeof GUEST_LISTS
   | keyof typeof SIGNUPS
+  | "checklist"
+  | "nameDraw"
   | "secretSanta"
   | "groupGift"
   | "friend"
@@ -528,17 +648,10 @@ export function Shot({ id, className }: { id: ShotId; className?: string }) {
   if (has(INVITATIONS, id)) return <InvitationShot sample={INVITATIONS[id]} className={className} />;
   if (has(GUEST_LISTS, id)) return <GuestListShot sample={GUEST_LISTS[id]} className={className} />;
   if (has(SIGNUPS, id)) return <SignupShot sample={SIGNUPS[id]} className={className} />;
+  if (id === "checklist") return <ChecklistShot className={className} />;
+  if (id === "nameDraw") return <NameDrawShot className={className} />;
   if (id === "secretSanta") return <SecretSantaShot className={className} />;
   if (id === "groupGift") return <GroupGiftShot className={className} />;
   if (id === "friend") return <FriendShot className={className} />;
   return <GiftIdeasShot className={className} />;
-}
-
-/** One picture, for an occasion page's top. */
-export function ProductShot({ id, className }: { id: ProductShotId; className?: string }) {
-  return (
-    <div aria-hidden="true" className={cx("mx-auto w-full max-w-80", className)}>
-      <Shot id={id} />
-    </div>
-  );
 }

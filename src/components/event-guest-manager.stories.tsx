@@ -541,11 +541,12 @@ export const AddingSeveralGuests: Story = {
     await expect(canvas.getByRole("textbox", { name: "Guest 2 name" })).toHaveFocus();
     await fill(canvas.getByRole("textbox", { name: "Guest 2 name" }), "Boq Woodsman");
     await fill(canvas.getByRole("textbox", { name: "Guest 2 email" }), "Boq@Example.com");
+    await fill(canvas.getByRole("textbox", { name: "Guest 2 phone" }), "(415) 555-0134");
     await userEvent.click(canvas.getByRole("button", { name: "Add another guest" }));
     await userEvent.click(canvas.getByRole("button", { name: "Add 2 guests" }));
     await expect(args.actions?.addGuests).toHaveBeenCalledWith(sampleEvent.id, [
       { name: "Fiyero Tigelaar", email: null },
-      { name: "Boq Woodsman", email: "boq@example.com" },
+      { name: "Boq Woodsman", email: "boq@example.com", phone: "4155550134" },
     ]);
     await expect(canvas.queryByRole("textbox", { name: "Guest 2 name" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue("");

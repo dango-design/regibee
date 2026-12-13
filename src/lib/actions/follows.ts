@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { profilePhotoUrl } from "@/lib/profile-photos";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
 import { getBlockState } from "@/lib/follows";
@@ -195,6 +196,8 @@ export async function unblockUser(publicId: string) {
 export type SearchResult = {
   public_id: string;
   full_name: string | null;
+  /** Their profile photo's URL, or null. */
+  photoUrl?: string | null;
   state: "self" | "none" | "pending" | "approved";
 };
 
@@ -212,7 +215,7 @@ const MAX_EMAIL_SEARCHES_PER_HOUR = 30;
 const MAX_NAME_SEARCHES_PER_HOUR = 100;
 const HOUR_MS = 60 * 60 * 1000;
 
-type FoundProfile = { id: string; public_id: string; full_name: string | null };
+type FoundProfile = { id: string; public_id: string; full_name: string | null; avatar_url: string | null };
 
 // Logs one search in `table` and says whether the searcher was still under
 // `max` for the last hour. A search over the cap isn't logged. If the count
@@ -250,7 +253,7 @@ async function findByEmail(searcherId: string, email: string) {
 
   const { data } = await supabaseAdmin
     .from("profiles")
-    .select("id, public_id, full_name")
+    .select("id, public_id, full_name, avatar_url")
     .eq("id", accountId as string)
     .eq("findable_by_email", true)
     .maybeSingle();
@@ -276,7 +279,7 @@ async function findByName(searcherId: string, rawQuery: string) {
 
   const { data } = await supabaseAdmin
     .from("profiles")
-    .select("id, public_id, full_name")
+    .select("id, public_id, full_name, avatar_url")
     .eq("discoverable", true)
     .ilike("full_name", `%${query}%`)
     .limit(MAX_SEARCH_RESULTS);
@@ -325,6 +328,7 @@ export async function searchPeople(rawQuery: string): Promise<SearchResponse> {
     results: people.map((p) => ({
       public_id: p.public_id,
       full_name: p.full_name,
+      photoUrl: profilePhotoUrl(p),
       state:
         p.id === user.id
           ? "self"
