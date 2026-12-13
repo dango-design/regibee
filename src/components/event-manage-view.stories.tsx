@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { expect, screen, userEvent, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
 import { guestForHost } from "@/lib/events";
 import { sampleEvent, sampleGuests, sampleJoinRequests } from "@/lib/event-sample-data";
@@ -97,6 +98,25 @@ export const SettingsTab: Story = {
 export const GiftsTab: Story = {
   args: { data: { ...ownerPage, event: { ...ownerPage.event, gift_note: "Bring a favorite children's book instead of a card." } } },
   parameters: { ...onTab("gifts"), storyScreenshot: { skip: true } },
+};
+
+/** Someone was asked to make a list and hasn't yet. Cancelling the request asks first. */
+export const WaitingForAList: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      registries: [],
+      listRequests: [{ id: "request-1", name: "Remi", email: "remi@example.com" }],
+    } as unknown as EventPageData,
+  },
+  parameters: onTab("gifts"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Waiting for Remi to make their list. We emailed remi@example.com.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for the request to Remi" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Cancel request" }));
+    await expect(await screen.findByRole("heading", { name: "Cancel this request?" })).toBeVisible();
+  },
 };
 
 /** A brand-new birthday with no guests or picture yet, in the host's own color. */

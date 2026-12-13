@@ -44,7 +44,7 @@ import {
 } from "@/lib/email-templates";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "@/lib/auth-email-templates";
 import { SAMPLE_DESIGN_CARD_URL } from "@/lib/event-sample-data";
-import { coHostInviteHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
+import { coHostInviteHtml, exchangeAssignmentHtml, listMadeHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
 
 const meta: Meta<typeof EmailPreview> = {
   title: "Email Templates",
@@ -833,6 +833,21 @@ export const ListRequest: Story = {
       eventDate: "Saturday, December 5, 2026",
       listNoun: "baby registry",
       requestUrl: "https://regibee.com/list-request/abc123token",
+    }),
+  },
+};
+
+// Sent to the host once that person makes their list.
+export const ListMade: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: {
+    subject: "Remi made their baby registry for Remi's Baby Shower",
+    to: "linda@example.com",
+    html: listMadeHtml({
+      honoreeName: "Remi",
+      listNoun: "baby registry",
+      eventTitle: "Remi's Baby Shower",
+      eventUrl: "https://regibee.com/dashboard/events/abc?tab=gifts",
     }),
   },
 };
