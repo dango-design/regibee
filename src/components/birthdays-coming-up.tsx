@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Cake } from "lucide-react";
 import { birthdayCountdown, formatBirthdayDate, sortBirthdays, type UpcomingBirthday } from "@/lib/gift-profile";
+import { HomeSection } from "@/components/home-section";
 import { cx } from "@/lib/utils/cx";
 
 /**
@@ -12,21 +13,20 @@ export function BirthdaysComingUp({
   birthdays,
   today,
   basePath = "",
+  className,
 }: {
   birthdays: UpcomingBirthday[];
   /** YYYY-MM-DD. */
   today: string;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
+  className?: string;
 }) {
   if (birthdays.length === 0) return null;
 
   return (
-    <section className="mt-8" aria-labelledby="birthdays-coming-up">
-      <h2 id="birthdays-coming-up" className="text-lg font-semibold">
-        Birthdays coming up
-      </h2>
-      <ul className="mt-3 flex flex-col gap-3">
+    <HomeSection id="birthdays-coming-up" title="Birthdays coming up" className={className}>
+      <ul className="flex flex-col gap-3">
         {sortBirthdays(birthdays).map((birthday) => {
           const countdown = birthdayCountdown(birthday.date, today);
           const soon = countdown === "Today" || countdown === "Tomorrow";
@@ -66,6 +66,6 @@ export function BirthdaysComingUp({
           );
         })}
       </ul>
-    </section>
+    </HomeSection>
   );
 }

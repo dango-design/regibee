@@ -28,7 +28,7 @@ import {
 } from "@/lib/events-server";
 import { copySignupSheet, insertSignupSheet } from "@/lib/signups-server";
 import { track } from "@/lib/analytics-server";
-import { sendAudience } from "@/lib/event-sends";
+import { reminderFromInvitation, sendAudience } from "@/lib/event-sends";
 import { latestSendContent, sendRightAway } from "@/lib/event-sends-server";
 import {
   MAX_CLAIM_NOTE_LENGTH,
@@ -2162,10 +2162,9 @@ export async function sendEventReminders(
     return { error: "Everyone invited has replied or got a reminder in the last day." };
   }
 
-  const look = await latestSendContent(eventId, "invitation");
   const result = await sendRightAway(access.event, {
     kind: "reminder",
-    content: { ...(look && typeof look === "object" ? look : {}), subject: "", message: note ?? "" },
+    content: reminderFromInvitation(await latestSendContent(eventId, "invitation"), note ?? ""),
     guestIds: recipients.map((g) => g.id),
     userId: access.user.id,
     replyTo: access.user.email ?? null,

@@ -10,6 +10,8 @@ paths:
   - "supabase/templates/**"
   - "supabase/config.toml"
   - "src/components/email-preview*"
+  - "src/components/email-pane*"
+  - "src/lib/actions/email-previews.ts"
   - "src/components/group-gift-emails*"
   - "src/lib/actions/events.ts"
   - "src/lib/actions/event-sends.ts"
@@ -29,7 +31,10 @@ paths:
 ## Emails
 
 - Every email uses `emailLayout` (`src/lib/email-font.ts`): the wordmark, a white card with a heading that says what happened, and the fine print under the card. The templates are in `src/lib/email-templates.ts`, `event-email-templates.ts` and `group-gift-email-templates.ts`, and every one has a story under "Email Templates". `npm test` fails if a template skips `emailLayout`.
+- Emails are in Regibee's colors (`EMAIL_COLORS`). Only an invitation, save the date or reminder passes its own `colors`, from its event (see "Sending to guests" in [event-messages-and-sends.md](event-messages-and-sends.md)), and puts a picture across the top of the card (`banner`).
 - Name a list by its title in an email, not "your registry": the same email goes to every kind of list.
+- Anyone about to send an email sees it first. A form whose words go in the email shows it beside the form (`WithEmailPreview`, `src/components/email-pane.tsx`): the invitation composer, a message to guests, a new date, time or place, and cancelling an event. A form whose email has set words has a "Preview email" button (`PreviewEmailButton`): inviting a co-host, a list manager or someone to follow, asking for a list, drawing names and deleting an event. A new form that sends an email needs one of the two. Emails Regibee sends by itself after something happens, such as an RSVP confirmation, have none.
+- A preview uses the same template and subject function as the email (`eventCancelledSubject`, `eventChangeEmail`), so the two can't drift apart. The page draws it when it has everything the email says. Otherwise, and always in the phone app, the server does, in `src/lib/actions/email-previews.ts`, which sends nothing. The app has previews for messages to guests, a new date, time or place and cancelling (`PreviewEmailToggle`, `mobile/src/components/event/email-preview.tsx`), but not yet for the emails with set words.
 - Give each email a `preheader`, the line inbox apps show under the subject, and a `footer` that says why the person got it.
 - An email someone can turn off carries a `List-Unsubscribe` header that opens the page with the switch (`unsubscribeHeaders` in `src/lib/email.ts`).
 - Resend's batch endpoint takes no attachments, so only single sends can attach a file, like the RSVP confirmation's `.ics`. Batched event emails link to `/e/<slug>/calendar` instead.

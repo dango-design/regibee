@@ -11,7 +11,8 @@ import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
 import type { CoHostRole, EventHostRole } from "./event-host-roles";
-import type { EventEmailDetails, EventSendSummary, SendContext } from "./event-sends";
+import type { EmailColors } from "./email-font";
+import type { EventEmailDetails, EventSendSummary, SendContext, SendGifts } from "./event-sends";
 
 /** An event's card on the Events tab. */
 export interface EventsTabCard {
@@ -214,8 +215,10 @@ export interface SendSetup {
   hostName: string;
   /** The invitation's design as a picture (src/app/api/event-card). */
   designUrl: string;
-  /** The event's gift lists and note, for the gifts line. */
-  gifts: { titles: string[]; note: string | null };
+  /** The event's gift lists and note. */
+  gifts: SendGifts;
+  /** The email's colors, from the event's design (src/lib/event-email-colors.ts). Missing from older servers. */
+  colors?: EmailColors;
 }
 
 /** A host of the event, who the "Hosted by" line can name with a link to their profile (src/lib/shown-hosts.ts). */

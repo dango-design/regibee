@@ -1310,6 +1310,7 @@ export function EventGuestManager({
           eventId={eventId}
           eventTitle={eventTitle}
           guest={messaging}
+          hostName={sendSetup?.hostName ?? hostedBy}
           sendAction={actions.sendMessage}
         />
       )}

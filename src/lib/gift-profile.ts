@@ -397,6 +397,10 @@ export interface UpcomingBirthday {
   linkTo: "list" | "profile";
   /** For a child's list: the name of the parent who keeps it. */
   parentName?: string;
+  /** The person's profile id, to match them in a list of people. Left out for a child. */
+  publicId?: string;
+  /** The person's profile photo, checked with profilePhotoUrl, or null. Left out for a child. */
+  photoUrl?: string | null;
 }
 
 /** The parts of a listed registry that pickBirthdayList looks at. */
