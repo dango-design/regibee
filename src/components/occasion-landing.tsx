@@ -6,6 +6,7 @@ import {
   CalendarClock,
   EyeOff,
   Gift,
+  HandCoins,
   Heart,
   Link2,
   ListChecks,
@@ -14,13 +15,29 @@ import {
   Palette,
   PiggyBank,
   Shuffle,
+  TreePine,
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { ProductShot } from "@/components/product-shots";
+import {
+  HeadlineStickers,
+  LandingClosing,
+  LandingMotion,
+  LOW_MIDDLE,
+  MarkedWords,
+  PicturePair,
+  PictureStage,
+  TALL_MIDDLE,
+  TINT_ICONS,
+  TINT_SHADING,
+  type LandingTint,
+  type Stop,
+} from "@/components/landing-stage";
+import type { ShotId } from "@/components/product-shots";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
-import { OCCASION_PAGES, type OccasionPage, type OccasionPageIcon } from "@/lib/occasion-pages";
+import { OCCASION_PAGES, type OccasionPage, type OccasionPageIcon, type OccasionPath } from "@/lib/occasion-pages";
+import { cx } from "@/lib/utils/cx";
 
 const ICONS: Record<OccasionPageIcon, LucideIcon> = {
   baby: Baby,
@@ -39,13 +56,48 @@ const ICONS: Record<OccasionPageIcon, LucideIcon> = {
   users: Users,
 };
 
-// The same tints as the occasion pills on the home page.
-const TINTS: Record<OccasionPage["tint"], string> = {
-  blush: "bg-blush-100 text-blush-700 dark:bg-blush-300/15 dark:text-blush-200",
-  sunshine: "bg-sunshine-100 text-sunshine-900 dark:bg-sunshine-400/15 dark:text-sunshine-200",
-  mint: "bg-mint-100 text-mint-800 dark:bg-mint-500/15 dark:text-mint-300",
-  teal: "bg-brand-secondary text-brand-secondary",
+/** Each page's three pictures under the headline, and the pair beside "together". */
+const PICTURES: Record<OccasionPath, { arrangement: typeof TALL_MIDDLE; stops: [Stop, Stop, Stop]; together: [ShotId, ShotId] }> = {
+  "/baby-registry": {
+    arrangement: TALL_MIDDLE,
+    stops: [
+      { label: "The big gift", icon: HandCoins, shot: "groupGift" },
+      { label: "The registry", icon: Gift, shot: "baby" },
+      { label: "The checklist", icon: ListChecks, shot: "checklist" },
+    ],
+    together: ["showerGuests", "babyShower"],
+  },
+  "/wishlist": {
+    arrangement: TALL_MIDDLE,
+    stops: [
+      { label: "Sizes and likes", icon: Heart, shot: "friend" },
+      { label: "For a birthday", icon: Cake, shot: "birthday" },
+      { label: "For Christmas", icon: TreePine, shot: "child" },
+    ],
+    together: ["birthdayGuests", "birthdayParty"],
+  },
+  "/invitations": {
+    arrangement: LOW_MIDDLE,
+    stops: [
+      { label: "For a birthday", icon: Cake, shot: "birthdayParty" },
+      { label: "For a shower", icon: Heart, shot: "shower" },
+      { label: "The guest list", icon: Users, shot: "weddingGuests" },
+    ],
+    together: ["potluckSignup", "jordan"],
+  },
+  "/gift-exchange": {
+    arrangement: LOW_MIDDLE,
+    stops: [
+      { label: "The draw", icon: Shuffle, shot: "nameDraw" },
+      { label: "Who you got", icon: Gift, shot: "secretSanta" },
+      { label: "Their wishlist", icon: Heart, shot: "jordan" },
+    ],
+    together: ["christmasSignup", "party"],
+  },
 };
+
+// The round icons take these in turn, as on the home page. A page's own tint comes first.
+const TINTS: LandingTint[] = ["blush", "sunshine", "mint", "teal"];
 
 /**
  * Cards that link to the occasion pages. The home page shows all of them, and
@@ -71,53 +123,60 @@ export function OccasionLinks({ pages, className = "" }: { pages: OccasionPage[]
 
 /**
  * One of the public pages about a kind of list or event, such as
- * /baby-registry. The words are in src/lib/occasion-pages.ts. The nav is passed
- * in, as on the home page, since the real one is a server component.
+ * /baby-registry. The words are in src/lib/occasion-pages.ts, and the parts it
+ * shares with the home page are in landing-stage.tsx. The nav is passed in, as
+ * on the home page, since the real one is a server component.
  */
 export function OccasionLanding({ page, nav }: { page: OccasionPage; nav: React.ReactNode }) {
   const others = OCCASION_PAGES.filter((p) => p.path !== page.path);
+  const { arrangement, stops, together } = PICTURES[page.path];
+  const firstTint = TINTS.indexOf(page.tint);
+  const tintAt = (i: number) => TINT_ICONS[TINTS[(firstTint + i) % TINTS.length]];
   return (
     <div className="flex min-h-screen flex-col">
       {nav}
       <main id="main-content" className="flex-1">
-        {/* The words and a picture of the thing, side by side from lg up. */}
-        <section className="container mx-auto px-4 py-16 sm:py-20">
-          <div className="mx-auto grid max-w-5xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <div className="text-center lg:text-left">
-              <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${TINTS[page.tint]}`}>
-                {page.label}
-              </span>
-              <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:mx-0">
-                {page.headline}
-              </h1>
-              <p className="mx-auto mt-6 max-w-2xl text-lg text-tertiary lg:mx-0">{page.intro}</p>
-              <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center lg:justify-start">
-                <Button size="lg" asChild>
-                  <Link href="/signup">{page.cta}</Link>
-                </Button>
-                <Button size="lg" variant="outline" asChild>
-                  <Link href={page.demo.href}>{page.demo.label}</Link>
-                </Button>
-              </div>
-              <p className="mt-4 text-sm text-tertiary">Free. Guests don&apos;t need an account.</p>
+        <section className={cx("relative overflow-hidden bg-linear-to-b from-70% to-transparent", TINT_SHADING[page.tint])}>
+          <LandingMotion />
+          <HeadlineStickers longHeadline />
+          <div className="relative container mx-auto px-4 pt-14 pb-16 text-center sm:pt-20">
+            {/* Narrow enough to stay clear of the hearts and stars beside it. */}
+            <h1 className="mx-auto max-w-75 text-4xl font-bold tracking-tight text-balance sm:max-w-[min(56rem,100vw-9rem)] sm:text-5xl lg:text-6xl">
+              {page.headline[0]} <MarkedWords>{page.headline[1]}</MarkedWords>
+            </h1>
+            <p className="mx-auto mt-6 max-w-2xl text-lg text-balance sm:px-8 text-tertiary">{page.intro}</p>
+            <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
+              <Button size="lg" asChild>
+                <Link href="/signup">{page.cta}</Link>
+              </Button>
+              <Button size="lg" variant="outline" asChild>
+                <Link href={page.demo.href}>{page.demo.label}</Link>
+              </Button>
             </div>
-            <ProductShot id={page.shot} />
+            <p className="mt-4 text-sm text-tertiary">Free. Guests don&apos;t need an account.</p>
+            <PictureStage stops={stops} arrangement={arrangement} tint={page.tint} className="mt-6" />
           </div>
         </section>
 
-        <section className="border-t bg-secondary py-20">
-          <div className="container mx-auto px-4">
-            <h2 className="text-center text-3xl font-bold">What you get</h2>
-            <div className="mx-auto mt-12 grid max-w-5xl gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {page.features.map((feature) => {
+        <section className="border-t bg-secondary py-20 sm:py-24">
+          <div className="container mx-auto max-w-6xl px-4">
+            {/* Each sentence on a line of its own. */}
+            <h2 className="text-center text-3xl font-bold sm:text-4xl">
+              <span className="block text-balance">{page.promise[0]}</span> <span className="block text-balance">{page.promise[1]}</span>
+            </h2>
+            <div className="mt-14 grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+              {page.features.map((feature, i) => {
                 const Icon = ICONS[feature.icon];
                 return (
-                  <div key={feature.title} className="rounded-2xl border bg-primary p-6">
-                    <span className={`inline-flex h-10 w-10 items-center justify-center rounded-full ${TINTS[page.tint]}`}>
-                      <Icon aria-hidden="true" className="h-5 w-5" />
+                  // On a phone the icon is beside the words, so six of them aren't a long scroll.
+                  <div key={feature.title} className="flex gap-4 sm:block">
+                    <span className={cx("flex size-12 shrink-0 items-center justify-center rounded-full", tintAt(i))}>
+                      <Icon aria-hidden="true" className="size-5.5" />
                     </span>
-                    <h3 className="mt-4 font-display font-semibold">{feature.title}</h3>
-                    <p className="mt-2 text-sm text-tertiary">{feature.text}</p>
+                    <div className="sm:mt-4">
+                      <h3 className="font-display text-xl font-semibold">{feature.title}</h3>
+                      <p className="mt-1.5 text-tertiary">{feature.text}</p>
+                    </div>
                   </div>
                 );
               })}
@@ -125,33 +184,46 @@ export function OccasionLanding({ page, nav }: { page: OccasionPage; nav: React.
           </div>
         </section>
 
-        <section className="py-20">
-          <div className="container mx-auto px-4">
-            <h2 className="text-center text-3xl font-bold">How it works</h2>
-            <ol className="mx-auto mt-12 grid max-w-4xl gap-8 md:grid-cols-3">
-              {page.steps.map((step, i) => (
-                <li key={step} className="text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-solid font-display text-lg font-semibold text-primary_on-brand">
-                    {i + 1}
-                  </span>
-                  <p className="mt-4 text-secondary">{step}</p>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-12 text-center">
-              <Button size="lg" asChild>
-                <Link href="/signup">{page.cta}</Link>
+        <section className="overflow-hidden border-t py-20 sm:py-24">
+          <div className="container mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
+            <div>
+              <h2 className="text-3xl font-bold text-balance sm:text-4xl">{page.together.title}</h2>
+              <p className="mt-4 text-lg text-tertiary">{page.together.text}</p>
+              <Button size="lg" variant="outline" className="mt-8" asChild>
+                <Link href={page.together.link.href}>{page.together.link.label}</Link>
               </Button>
             </div>
+            <PicturePair shots={together} />
           </div>
         </section>
 
-        <section className="border-t bg-secondary py-16">
+        <section className="border-t bg-secondary py-20 sm:py-24">
           <div className="container mx-auto px-4">
-            <h2 className="text-center text-2xl font-bold">More from Regibee</h2>
-            <OccasionLinks pages={others} className="mt-8" />
+            <h2 className="text-center text-3xl font-bold sm:text-4xl">How it works</h2>
+            <ol className="mx-auto mt-12 grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-3">
+              {page.steps.map((step, i) => (
+                <li key={step} className="text-center">
+                  <span className={cx("mx-auto flex size-14 items-center justify-center rounded-full font-display text-2xl font-bold", tintAt(i))}>{i + 1}</span>
+                  <p className="mx-auto mt-4 max-w-72 text-balance text-secondary">{step}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
+
+        <section className="border-t py-20 sm:py-24">
+          <div className="container mx-auto px-4">
+            <h2 className="text-center text-3xl font-bold sm:text-4xl">More from Regibee</h2>
+            <OccasionLinks pages={others} className="mt-12" />
+          </div>
+        </section>
+
+        <LandingClosing>
+          <h2 className="mt-5 text-3xl font-bold sm:text-5xl">{page.closing}</h2>
+          <Button size="lg" className="mt-8" asChild>
+            <Link href="/signup">{page.cta}</Link>
+          </Button>
+        </LandingClosing>
       </main>
 
       <SiteFooter />

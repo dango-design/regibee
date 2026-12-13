@@ -26,12 +26,11 @@ export type OccasionPageIcon =
   | "shuffle"
   | "users";
 
-/** The pictures of a list or an invitation (src/components/product-shots.tsx). */
-export type ProductShot = "baby" | "birthday" | "christmas" | "shower" | "party";
+/** Where each page lives. The pictures for each are in src/components/occasion-landing.tsx. */
+export type OccasionPath = "/baby-registry" | "/wishlist" | "/invitations" | "/gift-exchange";
 
 export interface OccasionPage {
-  /** The page's address, such as "/baby-registry". */
-  path: string;
+  path: OccasionPath;
   /** The short name in links: the footer and the other pages' "More" links. */
   label: string;
   tint: "blush" | "sunshine" | "mint" | "teal";
@@ -39,16 +38,21 @@ export interface OccasionPage {
   title: string;
   /** The search result description. About 150 characters. */
   description: string;
-  headline: string;
+  /** The page's h1. Its second part goes on a line of its own, with a marker stroke under it. */
+  headline: [string, string];
   intro: string;
   /** The main button's words. It opens sign-up. */
   cta: string;
   /** A demo page that shows this kind of thing, as a guest sees it. */
   demo: { href: string; label: string };
-  /** The picture beside the headline. */
-  shot: ProductShot;
+  /** The heading over the features: what the person does, then what Regibee does. */
+  promise: [string, string];
   features: { icon: OccasionPageIcon; title: string; text: string }[];
   steps: [string, string, string];
+  /** The other half of the celebration: the event for a list, the gifts for an event. */
+  together: { title: string; text: string; link: { href: OccasionPath; label: string } };
+  /** The heading over the last button. */
+  closing: string;
 }
 
 export const OCCASION_PAGES: OccasionPage[] = [
@@ -59,11 +63,11 @@ export const OCCASION_PAGES: OccasionPage[] = [
     title: "Baby registry from any store",
     description:
       "Make a free baby registry with items from any store, a checklist of what new parents need, gift funds and group gifts. Share one link.",
-    headline: "A baby registry with gifts from any store",
+    headline: ["A baby registry with gifts", "from any store"],
     intro: "Add anything from any shop to one list. Guests see what's left and reserve it, so nothing comes twice.",
     cta: "Start your baby registry",
     demo: { href: "/demo", label: "See an example registry" },
-    shot: "baby",
+    promise: ["You get the nursery ready.", "Regibee keeps the list."],
     features: [
       { icon: "link", title: "Any store", text: "Paste a link from any shop, and Regibee fills in the details." },
       { icon: "checklist", title: "Baby checklist", text: "A checklist of what most new parents need, with picks for car seats and strollers." },
@@ -77,6 +81,12 @@ export const OCCASION_PAGES: OccasionPage[] = [
       "Share one link with friends and family.",
       "See who gave what, with a reminder to send thank-you notes.",
     ],
+    together: {
+      title: "The shower, too",
+      text: "Send the invitation, see who's coming, and put your registry right on it.",
+      link: { href: "/invitations", label: "See invitations" },
+    },
+    closing: "Ready for baby?",
   },
   {
     path: "/wishlist",
@@ -85,11 +95,11 @@ export const OCCASION_PAGES: OccasionPage[] = [
     title: "Birthday and Christmas wishlists",
     description:
       "Make a free wishlist for birthdays, Christmas or any day, with gifts from any store. Share it with a link, and keep what's been bought a surprise.",
-    headline: "Wishlists for birthdays, Christmas and every day",
+    headline: ["Wishlists for birthdays, Christmas", "and every day"],
     intro: "Keep one list for each occasion, or one for your kids. Family and friends see what you'd like and what's already taken.",
     cta: "Make your wishlist",
     demo: { href: "/demo/r/max-turns-30", label: "See an example wishlist" },
-    shot: "birthday",
+    promise: ["You make the wish.", "Regibee keeps the secret."],
     features: [
       { icon: "link", title: "Any store", text: "Add gifts from any shop, or write in something with no link." },
       { icon: "eye-off", title: "Keep it a surprise", text: "Hide what's been bought from yourself. Guests still see it." },
@@ -103,6 +113,12 @@ export const OCCASION_PAGES: OccasionPage[] = [
       "Share the link, or show it on your profile.",
       "Guests reserve gifts, so nobody buys the same one.",
     ],
+    together: {
+      title: "Having a party?",
+      text: "Make the invitation here, too. Your wishlist goes right on it, and you see who's coming.",
+      link: { href: "/invitations", label: "See invitations" },
+    },
+    closing: "What would you love?",
   },
   {
     path: "/invitations",
@@ -111,24 +127,30 @@ export const OCCASION_PAGES: OccasionPage[] = [
     title: "Online invitations with RSVPs",
     description:
       "Send free online invitations for parties, showers and get-togethers. Collect RSVPs, keep a guest list, post updates and link a gift list.",
-    headline: "Online invitations with RSVPs",
+    headline: ["Online invitations", "with RSVPs"],
     intro: "Make an invitation for a party, a shower or a potluck. Guests answer from their own link, and you see who's coming.",
     cta: "Make an invitation",
     demo: { href: "/demo/e/max-turns-30-dinner", label: "See an example invitation" },
-    shot: "shower",
+    promise: ["You pick the day.", "Regibee counts the yeses."],
     features: [
-      { icon: "palette", title: "Your design", text: "Pick a color, a pattern and a font for the invitation." },
+      { icon: "palette", title: "Your design", text: "Start from a ready-made design, then change the colors, photo and fonts." },
       { icon: "mail", title: "Invite by email or text", text: "Email guests from Regibee, or text them their link from your own phone." },
       { icon: "users", title: "Guest list", text: "Set a limit and a waitlist, ask about meals, and add co-hosts." },
       { icon: "calendar", title: "Reminders and updates", text: "Guests get a reminder before the day, and a note when the time or place changes." },
       { icon: "message", title: "Comments", text: "Guests can leave a note for everyone, if you turn comments on." },
-      { icon: "gift", title: "Gifts if you want them", text: "Link a registry or wishlist, or start a potluck sign-up instead." },
+      { icon: "heart", title: "Families", text: "One person can answer for the whole family." },
     ],
     steps: [
       "Make the invitation and add your guests.",
       "Send it by email or text.",
       "Watch the RSVPs come in, and post updates as plans change.",
     ],
+    together: {
+      title: "The gifts and the food, too",
+      text: "Link a registry or wishlist to the invitation, and let guests sign up to bring something.",
+      link: { href: "/wishlist", label: "See wishlists" },
+    },
+    closing: "What are you celebrating?",
   },
   {
     path: "/gift-exchange",
@@ -137,11 +159,11 @@ export const OCCASION_PAGES: OccasionPage[] = [
     title: "Secret Santa and gift exchange",
     description:
       "Run a free Secret Santa or gift exchange online. Draw names, keep couples apart, set a budget, and let everyone share a wishlist.",
-    headline: "Secret Santa and gift exchanges, without the hat",
+    headline: ["Secret Santa and gift exchanges,", "without the hat"],
     intro: "Invite everyone, draw names in one click, and let each person see only who they got.",
     cta: "Start a gift exchange",
     demo: { href: "/demo/e/friendsmas-secret-santa", label: "See an example exchange" },
-    shot: "party",
+    promise: ["You bring the gift.", "Regibee draws the names."],
     features: [
       { icon: "shuffle", title: "Draw names", text: "Everyone gets one person. Nobody draws themselves." },
       { icon: "users", title: "Keep pairs apart", text: "Stop couples drawing each other, and avoid last year's matches." },
@@ -155,10 +177,16 @@ export const OCCASION_PAGES: OccasionPage[] = [
       "Guests say they're in and link a wishlist.",
       "Draw names. Each person sees who they got.",
     ],
+    together: {
+      title: "The party, too",
+      text: "Every exchange has its own invitation and RSVPs. Add a sign-up sheet for who's bringing what.",
+      link: { href: "/invitations", label: "See invitations" },
+    },
+    closing: "Ready to draw names?",
   },
 ];
 
-export function occasionPage(path: string): OccasionPage {
+export function occasionPage(path: OccasionPath): OccasionPage {
   const page = OCCASION_PAGES.find((p) => p.path === path);
   if (!page) throw new Error(`No occasion page at ${path}`);
   return page;
