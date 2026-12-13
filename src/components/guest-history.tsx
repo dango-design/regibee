@@ -26,9 +26,10 @@ export function GuestHistory({ entries }: { entries: GuestHistoryEntry[] }) {
           </li>
         ))}
       </ul>
-      {shown.length < entries.length && (
-        <Button type="button" variant="link" size="sm" className="self-start" onClick={() => setAll(true)}>
-          Show all {entries.length}
+      {/* The button stays once everything shows. Without it, the dialog moves focus to the Name field. */}
+      {entries.length > HISTORY_SHOWN && (
+        <Button type="button" variant="link" size="sm" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${entries.length}`}
         </Button>
       )}
     </section>

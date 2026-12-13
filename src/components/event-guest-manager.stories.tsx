@@ -270,7 +270,7 @@ export const EditingGuest: Story = {
 
 /**
  * A guest's details list the host's other events the same person was invited
- * to, with their answers. Three show, then "Show all". A guest with no
+ * to, with their answers. Three show, with "Show all" for the rest. A guest with no
  * history has no such section.
  */
 export const GuestHistory: Story = {
@@ -293,17 +293,20 @@ export const GuestHistory: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Edit Elphaba Thropp" }));
     const without = within(await screen.findByRole("dialog"));
+    await waitForAnimations();
     await expect(without.queryByRole("region", { name: "Your other events" })).not.toBeInTheDocument();
     await userEvent.click(without.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
     const history = within(await screen.findByRole("region", { name: "Your other events" }));
+    await waitForAnimations();
     await expect(history.getAllByRole("listitem")).toHaveLength(3);
     await expect(history.getByText("Mar 2026 · Couldn't go")).toBeInTheDocument();
     await userEvent.click(history.getByRole("button", { name: "Show all 4" }));
     await expect(history.getAllByRole("listitem")).toHaveLength(4);
-    await expect(history.queryByRole("button")).not.toBeInTheDocument();
+    // Focus stays on the button, not on a field further up.
+    await expect(history.getByRole("button", { name: "Show fewer" })).toHaveFocus();
   },
 };
 

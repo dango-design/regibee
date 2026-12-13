@@ -35,10 +35,10 @@ export function GuestHistory({ entries }: { entries: GuestHistoryEntry[] }) {
           </Text>
         </View>
       ))}
-      {shown.length < entries.length ? (
-        <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setAll(true)} style={{ alignSelf: "flex-start" }}>
+      {entries.length > HISTORY_SHOWN ? (
+        <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setAll(!all)} style={{ alignSelf: "flex-start" }}>
           <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
-            Show all {entries.length}
+            {all ? "Show fewer" : `Show all ${entries.length}`}
           </Text>
         </Pressable>
       ) : null}
