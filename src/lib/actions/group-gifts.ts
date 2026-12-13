@@ -9,6 +9,7 @@ import { isUuid } from "@/lib/extension";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
 import { eventGuestFromToken, eventIncludesRegistry } from "@/lib/events-server";
 import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
+import { takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { DEFAULT_GIFT_HOLD_HOURS, GROUP_GIFT_HOLD_DAYS } from "@/lib/gifts";
 import {
   releaseExpiredOnItem,
@@ -220,14 +221,15 @@ async function findPledge(giftId: string, pledgeToken: unknown) {
 /**
  * Chips in. A signed-in pledger's name and email come from their account;
  * anyone else gives theirs. Someone who already chipped in from this browser
- * or account changes their amount instead. Returns the pledge's token.
+ * or account changes their amount instead. Returns the pledge's token, and
+ * `confirmationSkipped` when their email was over a limit, so none is coming.
  */
 export async function pledgeToGroupGift(input: {
   token: string;
   amount: string | number;
   name?: string;
   email?: string;
-}): Promise<Result<{ pledgeToken: string }>> {
+}): Promise<Result<{ pledgeToken: string; confirmationSkipped?: true }>> {
   const found = await openForPledges(input.token);
   if ("error" in found) return found;
   const { gift } = found;
@@ -308,10 +310,14 @@ export async function pledgeToGroupGift(input: {
   }
 
   await rememberPledge(gift.token, pledgeToken);
-  after(() => sendPledgeEmails(gift.token, saved.id as string));
+  // The organizer chipping in on their own gift gets no email.
+  const emailTo = viewer?.id === gift.organizer_id ? null : email;
+  const allow = visitorEmailAllowance({ pageId: gift.id, ownerId: gift.organizer_id }, "pledge");
+  const confirmed = emailTo ? (await allow(1, emailTo)) > 0 : false;
+  after(() => sendPledgeEmails(gift.token, saved.id as string, takenAllowance(confirmed)));
   track("group_gift_pledge", { guest: true }, {});
   revalidateGift(gift.token);
-  return { success: true, pledgeToken };
+  return { success: true, pledgeToken, ...(emailTo && !confirmed ? { confirmationSkipped: true } : {}) };
 }
 
 /** Changes how much the pledger is chipping in. */

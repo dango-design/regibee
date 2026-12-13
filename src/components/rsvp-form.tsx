@@ -7,6 +7,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Button } from "@/components/ui/button";
+import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -205,7 +206,7 @@ export interface RsvpFormProps {
   spotsLeft?: number | null;
   submitAction?: (
     input: RsvpInput,
-  ) => Promise<{ error: string | null; token?: string; waitlisted?: boolean; requested?: boolean }>;
+  ) => Promise<{ error: string | null; token?: string; waitlisted?: boolean; requested?: boolean; confirmationSkipped?: true }>;
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
   /** For stories: sends a guest's new email to the host. */
   requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
@@ -318,6 +319,8 @@ export function RsvpForm({
     family: { name: string; status: Shown }[];
     /** Only the answers to the questions changed, so there's no thanks line. */
     answersOnly?: boolean;
+    /** Their confirmation email was over a limit, so none is coming. */
+    emailSkipped?: boolean;
   } | null>(null);
   const current =
     saved ??
@@ -448,6 +451,9 @@ export function RsvpForm({
               {answeredHeading}
             </h2>
             {subline && <p className="text-sm text-tertiary">{subline}</p>}
+            {saved?.emailSkipped && (
+              <p className="text-sm text-tertiary">{NO_CONFIRMATION_EMAIL} Come back to this page to change your RSVP.</p>
+            )}
           </div>
           {/* One edit control. Changing the RSVP emails the host again; editing
               the answers alone doesn't, so with answers to edit it offers both. */}
@@ -752,6 +758,7 @@ export function RsvpForm({
       inExchange,
       picks: answer === "no" ? new Map() : new Map(picks),
       answers: replies,
+      emailSkipped: Boolean(result.confirmationSkipped),
     });
     if (answer === "no") setPicks(new Map());
     // A public message is in the comments now. Another RSVP starts a new one.

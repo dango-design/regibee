@@ -19,6 +19,7 @@ import { useState, type ReactNode } from "react";
 import { Modal, Platform, Pressable, StatusBar, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
 import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, formatReservedUntil, holdLength, type MyItemGift } from "@shared/gifts";
 import { ADDRESS_REQUEST_WORDS } from "@shared/address-requests";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
@@ -105,6 +106,8 @@ export function GiftSheet({
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
   const [address, setAddress] = useState(page.shippingAddress ?? undefined);
   const [error, setError] = useState("");
+  // The confirmation for the last thing saved was over a limit, so it never went.
+  const [emailSkipped, setEmailSkipped] = useState(false);
   const [copied, setCopied] = useState(false);
   // Where "Back" goes from the reserve / already-bought form.
   const [formBackTo, setFormBackTo] = useState<"shop" | "returned">("shop");
@@ -171,6 +174,7 @@ export function GiftSheet({
         onSuccess: (result) => {
           haptic("success");
           setGift({ purchaseId: result.purchaseId, status: result.status, reservedUntil: result.reservedUntil, quantity });
+          setEmailSkipped(Boolean(result.confirmationSkipped));
           if (result.shippingAddress) setAddress(result.shippingAddress);
           if (result.status === "purchased") setStep("done");
           else setStep("buy");
@@ -210,8 +214,9 @@ export function GiftSheet({
     if (!gift || busy) return;
     setError("");
     confirm.mutate(gift.purchaseId, {
-      onSuccess: () => {
+      onSuccess: (result) => {
         haptic("success");
+        setEmailSkipped(Boolean(result?.confirmationSkipped));
         setGift({ ...gift, status: "purchased", reservedUntil: null });
         setStep("done");
       },
@@ -554,8 +559,8 @@ export function GiftSheet({
             gap: spacing.sm,
           }}
         >
-          <Text variant="caption" tone="tertiary">
-            We emailed you a link to finish later.
+          <Text variant="caption" tone="tertiary" style={{ flexShrink: 1 }}>
+            {emailSkipped ? `${NO_CONFIRMATION_EMAIL} Come back to this list to finish.` : "We emailed you a link to finish later."}
           </Text>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={goToRelease}>
             <Text variant="footnote" tone="danger" style={{ fontWeight: "600" }}>
@@ -604,7 +609,8 @@ export function GiftSheet({
           <Image source={require("@/assets/images/panda.png")} style={{ width: 96, height: 110 }} contentFit="contain" accessibilityIgnoresInvertColors />
         </View>
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
-          {parentName} will see the {item.title} is from {fromWhom}. We emailed you a copy. ❤️
+          {parentName} will see the {item.title} is from {fromWhom}.{" "}
+          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </Text>
         <Button title="Done" onPress={onClose} />
         {/* Signed out: a free account keeps track of this gift. A secret

@@ -9,6 +9,7 @@ import { Image } from "expo-image";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
+import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
 import { SECRET_GIVER_NAME, type MyItemGift } from "@shared/gifts";
 import { paymentNote } from "@shared/payment-links";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
@@ -57,6 +58,8 @@ export function CoverSheet({
   const [message, setMessage] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
+  // The confirmation for the last thing saved was over a limit, so it never went.
+  const [emailSkipped, setEmailSkipped] = useState(false);
   const [step, setStep] = useState<Step>(giftProp ? "details" : "pay");
   const [error, setError] = useState("");
   // Where "Keep it" goes back to from the release step.
@@ -96,6 +99,7 @@ export function CoverSheet({
       {
         onSuccess: (result) => {
           haptic("success");
+          setEmailSkipped(Boolean(result.confirmationSkipped));
           setGift({ purchaseId: result.purchaseId, status: "purchased", reservedUntil: null, quantity });
           setStep("done");
         },
@@ -198,7 +202,7 @@ export function CoverSheet({
           {prefill?.secretGiver
             ? `${parentName} will see the ${item.title} is from ${SECRET_GIVER_NAME}.`
             : `${parentName} will see the ${item.title} is from you.`}{" "}
-          We emailed you a copy. ❤️
+          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </Text>
         <Button title="Done" onPress={onClose} />
         {/* Signed out: a free account keeps track of this gift. A secret

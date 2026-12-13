@@ -69,6 +69,8 @@ export function ContributeFundDialog({
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(alreadyPurchased ?? false);
   const [showCelebration, setShowCelebration] = useState(false);
+  // The confirmation for the last gift was over a limit, so it never went.
+  const [emailSkipped, setEmailSkipped] = useState(false);
   // The last gift, for the thank-you, and everything this guest gave, for the card.
   const [contributedAmount, setContributedAmount] = useState<number>(previousAmount ?? 0);
   const [totalGiven, setTotalGiven] = useState<number>(previousAmount ?? 0);
@@ -96,6 +98,7 @@ export function ContributeFundDialog({
     } else {
       const amount = Number(formData.get("amount")) || 0;
       setContributedAmount(amount);
+      setEmailSkipped(Boolean(result && "confirmationSkipped" in result && result.confirmationSkipped));
       setTotalGiven((total) => total + amount);
       setSuccess(true);
       setOpen(false);
@@ -145,6 +148,7 @@ export function ContributeFundDialog({
         parentName={parentName}
         variant="contribute"
         amount={contributedAmount}
+        emailSkipped={emailSkipped}
         paymentMethods={paymentMethods}
         demo={demo}
         account={

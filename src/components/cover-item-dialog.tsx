@@ -23,6 +23,7 @@ import {
   releaseGift,
   type CoverItemResult,
 } from "@/lib/actions/registry";
+import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { paymentNote } from "@/lib/payment-links";
 import { SECRET_GIVER_NAME, type MyItemGift } from "@/lib/gifts";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
@@ -112,6 +113,8 @@ export function CoverItemDialog({
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>(giftProp ? "details" : "pay");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
+  // The confirmation was over a limit, so it never went.
+  const [emailSkipped, setEmailSkipped] = useState(false);
   const [quantityChosen, setQuantity] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -192,6 +195,7 @@ export function CoverItemDialog({
       setError(result?.error ?? "Couldn't save this gift. Try again.");
       return;
     }
+    setEmailSkipped(Boolean(result.confirmationSkipped));
     setGift({ purchaseId: result.purchaseId, status: "purchased", reservedUntil: null, quantity });
     setStep("done");
   };
@@ -344,7 +348,7 @@ export function CoverItemDialog({
           {prefill?.secretGiver
             ? `${parentName} will see the ${item.title} is from ${SECRET_GIVER_NAME}.`
             : `${parentName} will see the ${item.title} is from you.`}{" "}
-          We emailed you a copy. ❤️
+          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </p>
         <Button onClick={close}>Done</Button>
         {offerAccount && (

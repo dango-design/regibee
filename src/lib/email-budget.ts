@@ -1,8 +1,10 @@
+import crypto from "crypto";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import {
   BASIC_SITE_DAILY_EMAILS,
   BASIC_SITE_DAILY_VISITOR_EMAILS,
   DAILY_EMAILS,
+  DAILY_EMAILS_TO_ADDRESS,
   DAILY_VISITOR_EMAILS,
   EMAILS_UNAVAILABLE,
   noEmailsLeftMessage,
@@ -66,8 +68,32 @@ export function noEmailsMessage(reservation: EmailReservation): string {
   return reservation.failed ? EMAILS_UNAVAILABLE : noEmailsLeftMessage();
 }
 
-/** Says how many of `wanted` emails may go out now. */
-export type EmailAllowance = (wanted: number) => Promise<number>;
+/**
+ * Says how many of `wanted` emails may go out now. For the one email to an
+ * address a visitor typed, pass that address as `to`, so it counts against
+ * the address's own limit too. Leave it out for a page's owners.
+ */
+export type EmailAllowance = (wanted: number, to?: string | null) => Promise<number>;
+
+/**
+ * An allowance for an email already taken from the page's (or turned down).
+ * An action takes the visitor's own confirmation before it answers, so the
+ * page can say when none is coming, and the email goes out after.
+ */
+export function takenAllowance(granted: boolean): EmailAllowance {
+  return async (wanted) => (granted ? wanted : 0);
+}
+
+/**
+ * What's kept of an address a visitor typed, to count its emails: a keyed
+ * hash, so the table never holds the address and can't be matched to one
+ * without the server's key.
+ */
+function addressHash(address: string): string {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required to count emails to an address");
+  return crypto.createHmac("sha256", key).update(`visitor-email:${address.trim().toLowerCase()}`).digest("base64url");
+}
 
 /**
  * The allowance for emails a visitor sets off on a list, event or group gift
@@ -77,22 +103,35 @@ export type EmailAllowance = (wanted: number) => Promise<number>;
  * returns from the page's allowance. If the database can't be asked, it
  * returns 0, so an error can't skip the limit. A send that fails after this
  * still counts; that's rare and only makes the limit a little stricter.
+ *
+ * An email to an address the visitor typed also has that address's limit
+ * (20261213073019_visitor_email_address_limit.sql).
  */
 export function visitorEmailAllowance(
   page: { pageId: string; ownerId: string | null },
   kind: VisitorEmailKind,
 ): EmailAllowance {
-  return async (wanted) => {
+  return async (wanted, to) => {
     if (wanted <= 0) return 0;
-    const { data, error } = await supabaseAdmin.rpc("reserve_visitor_emails", {
+    const limits = {
       p_page: page.pageId,
       p_owner: page.ownerId,
       p_kind: kind,
-      p_wanted: wanted,
       p_basic_daily: DAILY_VISITOR_EMAILS.basic,
       p_star_daily: DAILY_VISITOR_EMAILS.star,
       p_basic_site_daily: BASIC_SITE_DAILY_VISITOR_EMAILS,
-    });
+    };
+    const fromPage = () => supabaseAdmin.rpc("reserve_visitor_emails", { ...limits, p_wanted: wanted });
+    let { data, error } = to
+      ? await supabaseAdmin.rpc("reserve_visitor_email_to", {
+          ...limits,
+          p_address_hash: addressHash(to),
+          p_address_daily: DAILY_EMAILS_TO_ADDRESS,
+        })
+      : await fromPage();
+    // PGRST202: the migration with the address's limit hasn't run. Keep the
+    // page's limit rather than stop every guest's email.
+    if (to && error?.code === "PGRST202") ({ data, error } = await fromPage());
     const row = Array.isArray(data) ? data[0] : null;
     if (error || !row) {
       console.error("[email-budget] Couldn't check the visitor email limit:", error);
@@ -100,10 +139,20 @@ export function visitorEmailAllowance(
     }
     const granted = row.granted ?? 0;
     if (granted < wanted) {
-      console.warn(`[email-budget] Skipped ${wanted - granted} ${kind} email(s): the page reached today's limit.`);
+      console.warn(`[email-budget] Skipped ${wanted - granted} ${kind} email(s): the page or the address reached today's limit.`);
     }
     return granted;
   };
+}
+
+/** Forgets which address each email went to once its day is over. Run daily. */
+export async function clearOldAddressHashes(now = new Date()): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("visitor_email_sends")
+    .update({ address_hash: null })
+    .not("address_hash", "is", null)
+    .lt("sent_at", new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString());
+  if (error) console.error("[email-budget] Couldn't clear old address hashes:", error);
 }
 
 /**

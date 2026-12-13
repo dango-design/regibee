@@ -25,6 +25,7 @@ import {
   type GroupGiftView,
   type GroupGiftViewer,
 } from "@/lib/group-gifts";
+import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { formatAmount as money, formatPrice } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -214,7 +215,9 @@ export function GroupGiftPage({
     setNotice(
       viewer.signedIn || isOrganizer
         ? `You're in for ${money(value)}.`
-        : `You're in for ${money(value)}. We emailed you a link to change it later.`,
+        : "confirmationSkipped" in result && result.confirmationSkipped
+          ? `You're in for ${money(value)}. ${NO_CONFIRMATION_EMAIL} Come back to this page to change it.`
+          : `You're in for ${money(value)}. We emailed you a link to change it later.`,
     );
     router.refresh();
   }

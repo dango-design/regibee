@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { PaymentOptions } from "@/components/payment-methods-display";
 import { AccountPrompt } from "@/components/account-prompt";
+import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { paymentNote } from "@/lib/payment-links";
 import { formatPrice } from "@/lib/money";
 import type { PaymentMethods } from "@/lib/types";
@@ -24,6 +25,8 @@ interface CelebrationDialogProps {
   /** Gifts of items finish in the reserve and cover dialogs' own last steps. */
   variant: "contribute";
   amount?: number;
+  /** Their confirmation email was over a limit, so the dialog says none is coming. */
+  emailSkipped?: boolean;
   shippingAddress?: string;
   paymentMethods?: PaymentMethods;
   shopUrl?: string;
@@ -52,6 +55,7 @@ export function CelebrationDialog({
   parentName,
   variant,
   amount,
+  emailSkipped,
   shippingAddress,
   paymentMethods,
   shopUrl,
@@ -110,6 +114,7 @@ export function CelebrationDialog({
           >
             {getMessage(variant, itemTitle, parentName, amount)}
           </p>
+          {emailSkipped && <p className="text-sm text-tertiary">{NO_CONFIRMATION_EMAIL}</p>}
 
           {shopUrl && (
             <Button
