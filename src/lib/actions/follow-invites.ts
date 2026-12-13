@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
 import { getBlockState, getFollowStatus } from "@/lib/follows";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { getFollowInvite, newInviteToken, sha256 } from "@/lib/follow-invites";
 import { sendFollowInviteEmail } from "@/lib/email";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
@@ -118,7 +119,7 @@ export async function sendFollowInvite(rawEmail: string) {
   if (send) {
     after(() => sendFollowInviteEmail({ toEmail: email, inviterName, token }));
   }
-  return { success: true };
+  return { success: true, ...(await photoAskFor(user.id)) };
 }
 
 export async function acceptFollowInvite(token: string) {
@@ -166,7 +167,7 @@ export async function acceptFollowInvite(token: string) {
   revalidatePath("/u/[profile]", "page");
   revalidatePath("/dashboard/account");
   revalidatePath("/dashboard/following");
-  return { success: true };
+  return { success: true, ...(await photoAskFor(user.id)) };
 }
 
 export async function declineFollowInvite(token: string) {

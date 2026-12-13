@@ -104,7 +104,7 @@ paths:
 - Put a new color after the first six in `HEADER_COLORS`: those are the ones profiles get by default, and moving them would change people's profiles.
 - The picker shows a baby or wedding registry the patterns that suit it first (`headerOccasion`). Wishlists get the usual order.
 - The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
-- `setListHeader` saves it, and any manager can change it. The owner's page, the wishlist guest page and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header until the owner picks a band.
+- `setListHeader` saves it, and any manager can change it. The owner's page, the guest page (`WishListHero`) and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header (`PublicRegistryHero`) until the owner picks a band. The demo's baby registry has one picked, to match its picture on the home page (`src/components/product-shots.tsx`). Change both together.
 - The phone app draws the band with `BandPattern` (`mobile/src/components/band-pattern.tsx`): it lays the same SVG tiles out in rows of expo-image images, since React Native has no repeating background. Its picker is `mobile/src/app/registry/[id]/header.tsx`.
 
 ## Items on several lists

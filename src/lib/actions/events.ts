@@ -163,6 +163,7 @@ import {
   sendCoHostInvite,
   sendEventHandedOff,
   sendExchangeAssignments,
+  sendListMade,
   sendListRequest,
 } from "@/lib/event-email";
 import {
@@ -177,6 +178,8 @@ import {
 import { findEventBySlug, slugForTitle } from "@/lib/event-links";
 import { EVENT_LINK, linkSlug } from "@/lib/link-names";
 import { findListBySlug } from "@/lib/list-links";
+import type { PhotoAsk } from "@/lib/photo-ask";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { insertRegistry } from "@/lib/registry-create";
 import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
@@ -3159,7 +3162,7 @@ function roleArg(role: unknown): CoHostRole | { error: string } {
 }
 
 /** Emails someone an invitation to co-host, with the role they'll get. */
-export async function inviteCoHost(eventId: string, email: string, role?: CoHostRole): Promise<Result> {
+export async function inviteCoHost(eventId: string, email: string, role?: CoHostRole): Promise<Result<{ photoAsk?: PhotoAsk }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   const address = email.trim().toLowerCase();
@@ -3184,11 +3187,11 @@ export async function inviteCoHost(eventId: string, email: string, role?: CoHost
     sendCoHostInvite({ toEmail: address, inviterName: hostName, eventTitle: access.event.title, token, role: chosen }),
   );
   revalidateEvent(access.event);
-  return { error: null };
+  return { error: null, ...(await photoAskFor(access.user.id)) };
 }
 
 /** A co-host link the host sends themselves. Anyone who opens it before it expires co-hosts with its role. */
-export async function createCoHostLink(eventId: string, role?: CoHostRole): Promise<Result<{ token: string }>> {
+export async function createCoHostLink(eventId: string, role?: CoHostRole): Promise<Result<{ token: string; photoAsk?: PhotoAsk }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   const chosen = roleArg(role);
@@ -3199,7 +3202,7 @@ export async function createCoHostLink(eventId: string, role?: CoHostRole): Prom
     .insert({ event_id: eventId, invited_by: access.user.id, email: null, token, role: chosen });
   if (error) return { error: "The link wasn't made. Try again." };
   revalidateEvent(access.event);
-  return { error: null, token };
+  return { error: null, token, ...(await photoAskFor(access.user.id)) };
 }
 
 export async function revokeCoHostInvite(eventId: string, inviteId: string): Promise<Result> {
@@ -4123,9 +4126,64 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
 }
 
 /**
+ * Emails the person an event is for again, with the same link to make their
+ * list. It counts against the host's daily emails, like the first one.
+ */
+export async function resendListRequest(eventId: string, requestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const { data: request } = await supabaseAdmin
+    .from("event_list_requests")
+    .select("name, email, token, fulfilled_at")
+    .eq("id", requestId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!request) return { error: "That request was cancelled." };
+  if (request.fulfilled_at) return { error: `${request.name} already made their list.` };
+
+  const reservation = await reserveEmails(access.user.id, "list_request", 1);
+  if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
+  const hostName = await hostNameFor(access.event, access.user.id);
+  after(() =>
+    sendListRequest({
+      toEmail: request.email,
+      // With no name given, the request is saved under their address.
+      honoreeName: request.name === request.email ? "there" : request.name,
+      hostName,
+      eventTitle: access.event.title,
+      eventDate: access.event.event_date,
+      listNoun: occasionFor(access.event.event_type).list.noun,
+      token: request.token,
+      replyTo: access.user.email ?? null,
+    }),
+  );
+  return { error: null };
+}
+
+/** Takes back a request that's still waiting. The emailed link stops working. */
+export async function cancelListRequest(eventId: string, requestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  // Only while it's waiting: once they've made a list, it stays on the event.
+  const { data: deleted, error } = await supabaseAdmin
+    .from("event_list_requests")
+    .delete()
+    .eq("id", requestId)
+    .eq("event_id", eventId)
+    .is("fulfilled_at", null)
+    .select("id");
+  if (error) return { error: "That didn't work. Try again." };
+  revalidateEvent(access.event);
+  if (!deleted || deleted.length === 0) return { error: "That request isn't waiting anymore. Reload the page." };
+  return { error: null };
+}
+
+/**
  * Someone an event is for makes the gift list its host asked for. The list is
  * theirs, of the kind the occasion calls for, and it's linked to the event at
- * once. Each request makes one list. Returns the new list's id.
+ * once, and the host gets an email. Each request makes one list. Returns the
+ * new list's id.
  */
 export async function acceptListRequest(token: string): Promise<Result<{ registryId: string }>> {
   const { user, supabase, error: authError } = await requireAccount();
@@ -4172,14 +4230,33 @@ export async function acceptListRequest(token: string): Promise<Result<{ registr
     .from("event_registries")
     .select("registry_id", { count: "exact", head: true })
     .eq("event_id", event.id);
-  await supabaseAdmin.from("event_registries").insert({
+  const { error: linkError } = await supabaseAdmin.from("event_registries").insert({
     event_id: event.id,
     registry_id: made.id,
     linked_by: request.requested_by,
     sort_order: count ?? 0,
   });
+  if (linkError) console.error("[plan] Failed to link a requested list:", linkError);
   await supabaseAdmin.from("event_list_requests").update({ registry_id: made.id }).eq("id", request.id);
   await hideReservationsOnLinkedLists(event.id, user.id);
+
+  // Tell whoever asked, or the owner when they don't host it anymore. The
+  // email says the list is on the invitation, so it only goes when it is.
+  if (!linkError && !event.cancelled_at) {
+    const asker = request.requested_by as string | null;
+    const hostId = asker && (await getEventForManager(event.id, asker)) ? asker : event.owner_id;
+    if (hostId !== user.id) {
+      after(() =>
+        sendListMade({
+          hostId,
+          honoreeName: request.name,
+          listNoun: occasion.list.noun,
+          eventId: event.id,
+          eventTitle: event.title,
+        }),
+      );
+    }
+  }
 
   revalidateEvent(event);
   revalidatePath("/dashboard");

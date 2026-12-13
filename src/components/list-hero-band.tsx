@@ -4,8 +4,8 @@ import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style
 import type { ListHeader } from "@/lib/list-headers";
 import { cx } from "@/lib/utils/cx";
 
-// The band at the top of a list's page, for its guests (WishListHero and
-// PublicRegistryHero) and its managers (OwnerListTop): the owner's color and
+// The band at the top of a list's page, for its guests (WishListHero) and its
+// managers (OwnerListTop): the owner's color and
 // pattern, or their photo across the whole band with the words in white on it.
 
 /** Whether the list's photo fills the band. */

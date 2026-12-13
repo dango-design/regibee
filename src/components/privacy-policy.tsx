@@ -173,6 +173,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               You can add a profile photo, which anyone who opens your profile can see. Before it&apos;s uploaded,
               your browser makes a small square copy of it, which leaves out the photo&apos;s other details, such
               as where it was taken. We delete it when you change or remove it, or delete your account.
+              We may ask you to add one when you follow or invite someone. If you say not now, or remove your
+              photo, we keep the date so we don&apos;t ask again.
             </P>
             <P>
               You can save your shipping address on your Account page. It fills in your answer when a guest asks

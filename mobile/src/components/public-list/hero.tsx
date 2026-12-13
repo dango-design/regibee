@@ -11,10 +11,12 @@ import { Alert, Pressable, View } from "react-native";
 import { formatBirthday, sizeSummary, type GiftProfile } from "@shared/gift-profile";
 import { listHeader } from "@shared/list-headers";
 import type { PublicListPageData } from "@shared/public-list-page-types";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { Icon } from "@/components/icon";
 import { hasCoverPhoto, ListBandFill, useBandTones } from "@/components/list-band";
 import { Button, Card, ProgressBar, Text } from "@/components/ui";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
 import { useFollowOwner } from "@/lib/public-list-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -127,6 +129,7 @@ function OwnerLine({ page, ink, link }: { page: PublicListPageData; ink: string;
       { publicId: owner.publicId, follow: next },
       {
         onError: (e) => Alert.alert("That didn't work", errorMessage(e)),
+        onSuccess: (result) => offerPhotoAsk("list-owner", result, owner.name),
         // The hook reloads the list first, so this runs once the new state is in.
         onSettled: () => setTapped(null),
       },
@@ -165,6 +168,7 @@ function OwnerLine({ page, ink, link }: { page: PublicListPageData; ink: string;
           }}
         />
       )}
+      <PhotoAskLine spot="list-owner" />
     </View>
   );
 }

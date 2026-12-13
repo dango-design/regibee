@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LockOpen } from "lucide-react";
+import { Calendar, LockOpen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { ClampedText } from "@/components/clamped-text";
 import { GiftProfileChips } from "@/components/gift-profile-card";
@@ -11,8 +11,10 @@ import { cx } from "@/lib/utils/cx";
 
 export interface WishListHeroProps {
   title: string;
-  /** "Wishlist" or "Wedding registry": listKindLabel (src/lib/occasions.ts). */
+  /** "Wishlist", "Wedding registry" or "Baby registry": listKindLabel (src/lib/occasions.ts). */
   kind?: string;
+  /** YYYY-MM-DD. Only a baby registry passes it. */
+  eventDate?: string | null;
   photoUrl?: string | null;
   /** The owner's note about the list. Blank lines are paragraph breaks. */
   description: string | null;
@@ -51,16 +53,18 @@ const ONE_COLUMN_FROM: Record<number, string> = {
 const PART = "flex min-w-0 flex-col bg-primary px-5 py-4 sm:px-6 sm:py-5";
 
 /**
- * The top of a wishlist's page. A band in the color and pattern the owner
+ * The top of a list's page. A band in the color and pattern the owner
  * chose (src/lib/list-headers.ts) holds the title and who
  * shared it. Under it, a card overlapping the band's edge sums the list up:
  * the owner's note, how much has been gifted, and the person's sizes and
  * likes. A wishlist usually serves many occasions, so it shows no date.
- * Baby registries keep their own header (PublicRegistryHero).
+ * A baby registry has this one once its owner picks a band, with its date.
+ * Until then it has the illustrated one (PublicRegistryHero).
  */
 export function WishListHero({
   title,
   kind = "Wishlist",
+  eventDate,
   photoUrl,
   description,
   fulfilledItems,
@@ -98,6 +102,12 @@ export function WishListHero({
             {kind} · {totalItems} {totalItems === 1 ? "item" : "items"}
           </p>
           <ListHeroTitle header={header} cover={cover}>{title}</ListHeroTitle>
+          {eventDate && (
+            <p className={cx("flex items-center gap-2", words.secondary)}>
+              <Calendar className="size-4" aria-hidden="true" />
+              {longDate(eventDate)}
+            </p>
+          )}
           {ownerChip && <div className="mt-1 max-w-full">{ownerChip}</div>}
         </div>
       </ListHeroBand>
@@ -147,6 +157,11 @@ export function WishListHero({
       </div>
     </>
   );
+}
+
+/** "June 15, 2026", from a YYYY-MM-DD date. */
+export function longDate(date: string) {
+  return new Date(`${date}T00:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }
 
 /**
