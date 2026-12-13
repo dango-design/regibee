@@ -1,0 +1,9 @@
+com.regibee.autofillsave.autofill-save-pngs-0 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/build/generated/res/pngs/debug
+com.regibee.autofillsave.autofill-save-updated_navigation_xml-1 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/build/generated/updated_navigation_xml/debug
+com.regibee.autofillsave.autofill-save-mergeDebugResources-2 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
+com.regibee.autofillsave.autofill-save-mergeDebugResources-3 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
+com.regibee.autofillsave.autofill-save-debug-4 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/build/intermediates/merged_res/debug/mergeDebugResources
+com.regibee.autofillsave.autofill-save-debug-5 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/build/intermediates/packaged_res/debug/packageDebugResources
+com.regibee.autofillsave.autofill-save-debug-6 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/src/debug/res
+com.regibee.autofillsave.autofill-save-main-7 /Users/brian/Projects/regibee/.claude/worktrees/github-issues-cleanup-83ffe0/mobile/modules/autofill-save/android/src/main/res
+gradleHome-0 /Users/brian/.gradle
