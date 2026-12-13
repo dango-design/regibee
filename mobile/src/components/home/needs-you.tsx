@@ -11,6 +11,7 @@ import type { DashboardData, DashboardDetailReview, DashboardFollowRequest } fro
 import { addressRequestText, hostInvitePath, hostInviteText, plainText } from "@shared/home-feed";
 import { addressRequestPath } from "@shared/address-requests";
 import { checkInHomeText } from "@shared/gift-checkin";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { HomeNote } from "@/components/home/home-note";
 import { HomeSection } from "@/components/home/home-section";
@@ -170,7 +171,9 @@ function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
   async function answer(kind: "approve" | "decline") {
     setBusy(kind);
     try {
-      await run(kind === "approve" ? "follows.approveFollower" : "follows.removeFollower", request.publicId);
+      const result = await run(kind === "approve" ? "follows.approveFollower" : "follows.removeFollower", request.publicId);
+      // This card goes away, so Home shows the line.
+      if (kind === "approve") offerPhotoAsk("home", result, request.name);
       haptic("success");
     } catch (e) {
       Alert.alert("That didn't work", errorMessage(e));

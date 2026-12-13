@@ -201,9 +201,8 @@ export default async function PublicRegistryPage({
             </Link>
           </div>
         )}
-        {isBabyRegistry ? (
+        {isBabyRegistry && !page.header ? (
           <PublicRegistryHero
-            isBabyRegistry
             title={registry.title}
             photoUrl={registry.photo_url}
             names={registry.honoree_names || registry.parent_names}
@@ -212,7 +211,6 @@ export default async function PublicRegistryPage({
             fulfilledItems={page.fulfilledItems}
             totalItems={page.totalItems}
             owner={owner && ownerRelation ? owner : null}
-            header={page.header ? listHeader(page.header) : null}
             followButton={
               owner &&
               ownerRelation &&
@@ -227,10 +225,11 @@ export default async function PublicRegistryPage({
             }
           />
         ) : (
-          // A wishlist: no date, since one list usually serves many
+          // A wishlist has no date, since one list usually serves many
           // occasions. The owner's sizes and likes go in its summary card.
           <WishListHero
             kind={page.kindLabel}
+            eventDate={isBabyRegistry ? registry.event_date : null}
             title={registry.title}
             photoUrl={registry.photo_url}
             description={registry.description}

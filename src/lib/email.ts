@@ -6,8 +6,8 @@ import { parseGiftEmails, type GiftEmails } from "./gift-emails";
 import { sendPush } from "./push-server";
 import { supabaseAdmin } from "./supabase-admin";
 import { formatPrice } from "./money";
-import { SECRET_GIVER_NAME, hidesGiftStatus, hidesReservations, holdLength } from "./gifts";
-import { itemsHiddenFromOwner } from "./list-items";
+import { SECRET_GIVER_NAME, giftStatusHiddenFrom, holdLength, reservationsHiddenFrom } from "./gifts";
+import { listsForItems } from "./list-items";
 import {
   itemReservedBuyerHtml,
   itemReservationReminderBuyerHtml,
@@ -106,6 +106,8 @@ interface ManagerEmailInfo {
   name: string;
   registryTitle: string;
   registryId: string;
+  /** Every list the email is about that they manage, registryId first. */
+  managedIds: string[];
   parentNames: string;
   /** How they hear about gifts by email (profiles.gift_emails). */
   giftEmails: GiftEmails;
@@ -125,23 +127,42 @@ function giverFor(manager: Pick<ManagerEmailInfo, "anonymous">, name: string): s
   return manager.anonymous ? UNNAMED_GIVER : name;
 }
 
-/** A gift's push, with the giver's name for those who see it and "Someone" for the others. */
+/**
+ * A gift's push, with the giver's name for those who see it and "Someone" for
+ * the others. Each opens the list the person's email names.
+ */
 function sendGiftPush(
   managers: ManagerEmailInfo[],
   giver: string,
-  message: (giver: string) => { title: string; body: string; path: string },
+  message: (giver: string, list: Pick<ManagerEmailInfo, "registryId" | "registryTitle">) => { title: string; body: string; path: string },
   kind: Parameters<typeof sendPush>[2],
 ) {
-  const named = managers.filter((m) => !m.anonymous).map((m) => m.userId);
-  const unnamed = managers.filter((m) => m.anonymous).map((m) => m.userId);
-  return Promise.all([
-    named.length > 0 ? sendPush(named, message(giver), kind) : null,
-    unnamed.length > 0 ? sendPush(unnamed, message(UNNAMED_GIVER), kind) : null,
-  ]);
+  const groups = new Map<string, ManagerEmailInfo[]>();
+  for (const manager of managers) {
+    const key = `${manager.registryId} ${manager.anonymous ? "unnamed" : "named"}`;
+    groups.set(key, [...(groups.get(key) ?? []), manager]);
+  }
+  return Promise.all(
+    [...groups.values()].map((group) =>
+      sendPush(
+        group.map((m) => m.userId),
+        message(giverFor(group[0], giver), group[0]),
+        kind,
+      ),
+    ),
+  );
 }
 
+/**
+ * Everyone to tell about something on a list: its managers, or the managers of
+ * every list an item is on, since a gift shows on all of them. Each person
+ * comes once, with a list they manage: the one the gift was given through when
+ * they manage that one, then the item's home list, then any other.
+ */
 async function getRegistryManagerEmails(opts: {
   itemId?: string;
+  /** With itemId: the gift, whose given_on_list comes first. */
+  purchaseId?: string;
   fundId?: string;
   registryId?: string;
   /**
@@ -151,76 +172,76 @@ async function getRegistryManagerEmails(opts: {
    */
   giftNews?: boolean;
 }): Promise<ManagerEmailInfo[] | null> {
-  let registryId = opts.registryId;
+  let registryIds: string[] = opts.registryId ? [opts.registryId] : [];
 
   if (opts.itemId) {
-    const { data } = await supabaseAdmin
-      .from("registry_items")
-      .select("registry_id")
-      .eq("id", opts.itemId)
-      .single();
-    registryId = data?.registry_id;
+    const [lists, { data: gift }] = await Promise.all([
+      listsForItems([opts.itemId]),
+      opts.purchaseId
+        ? supabaseAdmin.from("purchases").select("given_on_list").eq("id", opts.purchaseId).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    registryIds = lists.get(opts.itemId) ?? [];
+    const givenOn = gift?.given_on_list as string | null | undefined;
+    if (givenOn && registryIds.includes(givenOn)) registryIds = [givenOn, ...registryIds.filter((id) => id !== givenOn)];
   } else if (opts.fundId) {
     const { data } = await supabaseAdmin
       .from("cash_funds")
       .select("registry_id")
       .eq("id", opts.fundId)
       .single();
-    registryId = data?.registry_id;
+    registryIds = data?.registry_id ? [data.registry_id as string] : [];
   }
 
-  if (!registryId) return null;
+  if (registryIds.length === 0) return null;
 
-  const { data: registry } = await supabaseAdmin
-    .from("registries")
-    .select("title, parent_names, honoree_names, owner_id, registry_type, event_type, settings")
-    .eq("id", registryId)
-    .single();
+  const [{ data: rows }, { data: managers }] = await Promise.all([
+    supabaseAdmin
+      .from("registries")
+      .select("id, title, parent_names, honoree_names, owner_id, settings")
+      .in("id", registryIds),
+    supabaseAdmin.from("registry_managers").select("registry_id, user_id").in("registry_id", registryIds),
+  ]);
+  const registries = registryIds
+    .map((id) => (rows ?? []).find((r) => r.id === id))
+    .filter((r): r is NonNullable<typeof r> => Boolean(r));
+  if (registries.length === 0) return null;
 
-  if (!registry) return null;
-  // An item can be on several of its owner's lists, and its gifts show on all
-  // of them. If any of them hides what's been taken, the owner isn't told. If
-  // any hides only who gave it, the owner is told without the name.
-  const hiddenFor = async (what: "details" | "status") =>
-    opts.itemId
-      ? (await itemsHiddenFromOwner([opts.itemId], registry.owner_id, what).catch(() => new Set<string>())).has(opts.itemId)
-      : false;
-  const skipOwner = Boolean(opts.giftNews) && (hidesGiftStatus(registry.settings) || (await hiddenFor("status")));
-  const anonymousOwner =
-    Boolean(opts.giftNews) && !skipOwner && (hidesReservations(registry.settings) || (await hiddenFor("details")));
-
-  const parentNames =
-    registry.honoree_names || registry.parent_names || "there";
-
-  // Fetch all managers for this registry
-  const { data: managers } = await supabaseAdmin
-    .from("registry_managers")
-    .select("user_id")
-    .eq("registry_id", registryId);
-
-  // Fall back to the registry owner if registry_managers has no rows
-  const userIds = (managers && managers.length > 0
-    ? managers.map((m) => m.user_id)
-    : [registry.owner_id]
-  ).filter((uid) => !(skipOwner && uid === registry.owner_id));
+  // The lists each person manages, in the order above.
+  const listsOf = new Map<string, typeof registries>();
+  for (const registry of registries) {
+    const userIds = (managers ?? []).filter((m) => m.registry_id === registry.id).map((m) => m.user_id as string);
+    // Fall back to the registry owner if registry_managers has no rows
+    for (const uid of userIds.length > 0 ? userIds : [registry.owner_id as string]) {
+      listsOf.set(uid, [...(listsOf.get(uid) ?? []), registry]);
+    }
+  }
 
   // Look up each manager's email and name
   const results: ManagerEmailInfo[] = [];
-  for (const uid of userIds) {
+  for (const [uid, managed] of listsOf) {
+    // If any of an owner's lists with the item hides what's been taken, the
+    // owner isn't told. If any hides only who gave it, they're told without
+    // the name.
+    if (opts.giftNews && registries.some((r) => giftStatusHiddenFrom(r, uid))) continue;
+    const anonymous = Boolean(opts.giftNews) && registries.some((r) => reservationsHiddenFrom(r, uid));
     const [{ data: userData }, { data: profile }] = await Promise.all([
       supabaseAdmin.auth.admin.getUserById(uid),
       supabaseAdmin.from("profiles").select("full_name, gift_emails").eq("id", uid).single(),
     ]);
     if (userData?.user?.email) {
+      const registry = managed[0];
+      const parentNames = registry.honoree_names || registry.parent_names || "there";
       results.push({
         userId: uid,
         email: userData.user.email,
         name: profile?.full_name || parentNames,
         registryTitle: registry.title,
-        registryId,
+        registryId: registry.id,
+        managedIds: managed.map((r) => r.id as string),
         parentNames,
         giftEmails: parseGiftEmails(profile?.gift_emails),
-        ...(anonymousOwner && uid === registry.owner_id ? { anonymous: true } : {}),
+        ...(anonymous ? { anonymous: true } : {}),
       });
     }
   }
@@ -485,23 +506,26 @@ export async function notifyItemGiven(opts: {
   itemPrice?: number | null;
   message?: string | null;
   /** Set when this gift may have unlocked a store's welcome box. */
-  welcomeBox?: { storeName: string; boxName: string } | null;
+  welcomeBox?: { storeName: string; boxName: string; registryId: string } | null;
 } & Limited) {
   try {
-    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, giftNews: true });
+    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, purchaseId: opts.purchaseId, giftNews: true });
     if (!managers) return;
     const buyerName = opts.hideGiver ? SECRET_GIVER_NAME : opts.buyerName;
     const now = await managersToEmailNow(managers, { purchaseId: opts.purchaseId, kind: "given", shownName: buyerName });
     const allowed = now.slice(0, await allowedCount(opts.allow, now.length));
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-    const dashboardLink = `${siteUrl}/dashboard/registry/${managers[0].registryId}?highlight=${opts.itemId}`;
-    const welcomeBox = opts.welcomeBox
-      ? {
-          ...opts.welcomeBox,
-          perksLink: `${siteUrl}/dashboard/registry/${managers[0].registryId}?tab=perks`,
-        }
-      : null;
+    const dashboardLink = (m: ManagerEmailInfo) => `${siteUrl}/dashboard/registry/${m.registryId}?highlight=${opts.itemId}`;
+    // Only for people who manage the baby registry the box belongs to.
+    const welcomeBoxFor = (m: ManagerEmailInfo) =>
+      opts.welcomeBox && m.managedIds.includes(opts.welcomeBox.registryId)
+        ? {
+            storeName: opts.welcomeBox.storeName,
+            boxName: opts.welcomeBox.boxName,
+            perksLink: `${siteUrl}/dashboard/registry/${opts.welcomeBox.registryId}?tab=perks`,
+          }
+        : null;
 
     // The same people get a push on their phones, past the email limit too:
     // pushes cost nothing. getRegistryManagerEmails already left out an owner
@@ -509,7 +533,7 @@ export async function notifyItemGiven(opts: {
     const push = sendGiftPush(
       managers,
       buyerName,
-      (giver) => ({ title: `🎁 ${giver} bought “${opts.itemTitle}”`, body: managers[0].registryTitle, path: `/registry/${managers[0].registryId}` }),
+      (giver, list) => ({ title: `🎁 ${giver} bought “${opts.itemTitle}”`, body: list.registryTitle, path: `/registry/${list.registryId}` }),
       "item_given",
     );
 
@@ -531,8 +555,8 @@ export async function notifyItemGiven(opts: {
             itemImageUrl: opts.itemImageUrl,
             itemPrice: opts.itemPrice,
             message: m.anonymous ? null : opts.message,
-            dashboardLink,
-            welcomeBox,
+            dashboardLink: dashboardLink(m),
+            welcomeBox: welcomeBoxFor(m),
           }),
         })
       ),
@@ -656,24 +680,24 @@ export async function notifyItemCovered(opts: {
   message?: string | null;
 } & Limited) {
   try {
-    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, giftNews: true });
+    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, purchaseId: opts.purchaseId, giftNews: true });
     if (!managers) return;
     const buyerName = opts.hideGiver ? SECRET_GIVER_NAME : opts.buyerName;
     const now = await managersToEmailNow(managers, { purchaseId: opts.purchaseId, kind: "covered", shownName: buyerName });
     const allowed = now.slice(0, await allowedCount(opts.allow, now.length));
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-    const dashboardLink = `${siteUrl}/dashboard/registry/${managers[0].registryId}?highlight=${opts.itemId}`;
+    const dashboardLink = (m: ManagerEmailInfo) => `${siteUrl}/dashboard/registry/${m.registryId}?highlight=${opts.itemId}`;
     const sent = opts.amount != null ? formatPrice(opts.amount) : "money";
 
     // A push too, as for notifyItemGiven.
     const push = sendGiftPush(
       managers,
       buyerName,
-      (giver) => ({
+      (giver, list) => ({
         title: `🎉 ${giver} sent you ${sent} for “${opts.itemTitle}”`,
-        body: managers[0].registryTitle,
-        path: `/registry/${managers[0].registryId}`,
+        body: list.registryTitle,
+        path: `/registry/${list.registryId}`,
       }),
       "item_covered",
     );
@@ -696,7 +720,7 @@ export async function notifyItemCovered(opts: {
             amount: opts.amount,
             itemImageUrl: opts.itemImageUrl,
             message: m.anonymous ? null : opts.message,
-            dashboardLink,
+            dashboardLink: dashboardLink(m),
           }),
         })
       ),

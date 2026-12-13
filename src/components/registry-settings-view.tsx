@@ -63,7 +63,9 @@ import { StoreRegistriesCard } from "@/components/store-registries-card";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { copyFor } from "@/lib/registry-copy";
 import { listNounFor } from "@/lib/occasions";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import { RegistryAvatar, monogramFor } from "@/components/registry-avatar";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ReservationPrivacyCard } from "@/components/reservation-privacy-card";
@@ -383,6 +385,7 @@ export function RegistrySettingsView({
       setInviteEmailError(result.error);
     } else {
       setInviteEmailSuccess(true);
+      offerPhotoAsk("manager-email", result);
       setInviteEmail("");
       setTimeout(() => setInviteEmailSuccess(false), 3000);
     }
@@ -396,9 +399,10 @@ export function RegistrySettingsView({
     const result = await generateInviteLink(registryId, uses);
     if (result.error) {
       setInviteEmailError(result.error);
-    } else if (result.token) {
+    } else if ("token" in result && result.token) {
       const url = `${window.location.origin}/invite/${result.token}`;
       setGeneratedLink(url);
+      offerPhotoAsk("manager-link", result);
     }
     setGeneratingLink(false);
   };
@@ -960,6 +964,7 @@ export function RegistrySettingsView({
                 {inviteEmailError && (
                   <p className="text-sm text-error-primary">{inviteEmailError}</p>
                 )}
+                <PhotoAskLine spot="manager-email" />
               </div>
 
               <Separator />
@@ -1013,6 +1018,7 @@ export function RegistrySettingsView({
                     </button>
                   </div>
                 )}
+                <PhotoAskLine spot="manager-link" />
               </div>
 
               {/* Active invites */}

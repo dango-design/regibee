@@ -27,6 +27,7 @@ import {
   type ListVisibility,
   type ProfileAudience,
 } from "@/lib/list-access";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { registryPhotoUrlPrefix } from "@/lib/registry-photos";
 import { buildBuyerRegistryUrl } from "@/lib/buyer-link";
 import {
@@ -2497,7 +2498,7 @@ export async function inviteManagerByEmail(registryId: string, email: string) {
   });
 
   revalidatePath(`/dashboard/registry/${registryId}/settings`);
-  return { success: true };
+  return { success: true, ...(await photoAskFor(user.id)) };
 }
 
 export async function generateInviteLink(registryId: string, maxUses: number | null) {
@@ -2518,7 +2519,7 @@ export async function generateInviteLink(registryId: string, maxUses: number | n
   }
 
   revalidatePath(`/dashboard/registry/${registryId}/settings`);
-  return { success: true, token };
+  return { success: true, token, ...(await photoAskFor(user.id)) };
 }
 
 export async function acceptInvite(token: string) {

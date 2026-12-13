@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { AuthPage } from "@/components/auth-page";
+import { MarkedWords } from "@/components/landing-decor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { createClient } from "@/utils/supabase/client";
-import { Logo } from "@/components/logo";
 import { SocialSignIn } from "@/components/social-sign-in";
 import type { SignInProvider } from "@/lib/sign-in-providers";
 
@@ -43,60 +43,58 @@ export function LoginForm({ providers }: { providers: SignInProvider[] }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <Link href="/" className="mx-auto flex items-center gap-2 font-semibold mb-4">
-            <Logo size="lg" />
-          </Link>
-          {/* Like the app's sign-in screen: the logo and tagline. The heading is for screen readers. */}
-          <h1 className="sr-only">Sign in to Regibee</h1>
-          <CardDescription className="text-balance">Gift lists and invitations for every celebration.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <SocialSignIn providers={providers} next={redirectTo} />
-          <form onSubmit={handleLogin} className="space-y-4">
+    <AuthPage
+      title={
+        <>
+          Welcome <MarkedWords inline>back</MarkedWords>
+        </>
+      }
+      // The same line as on the app's sign-in screen.
+      intro="Gift lists and invitations for every celebration."
+    >
+      <div className="space-y-4">
+        <SocialSignIn providers={providers} next={redirectTo} />
+        <form onSubmit={handleLogin} className="space-y-4">
+          <Input
+            label="Email"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            enterKeyHint="next"
+            value={email}
+            onChange={(val) => setEmail(val)}
+            isRequired
+          />
+          <div>
             <Input
-              label="Email"
-              type="email"
-              placeholder="you@example.com"
-              autoComplete="email"
-              enterKeyHint="next"
-              value={email}
-              onChange={(val) => setEmail(val)}
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              enterKeyHint="go"
+              value={password}
+              onChange={(val) => setPassword(val)}
               isRequired
             />
-            <div>
-              <Input
-                label="Password"
-                type="password"
-                autoComplete="current-password"
-                enterKeyHint="go"
-                value={password}
-                onChange={(val) => setPassword(val)}
-                isRequired
-              />
-              <div className="mt-1 text-right">
-                <Link href="/forgot-password" className="text-sm text-brand-tertiary underline-offset-4 hover:underline max-sm:inline-block max-sm:py-2.5">
-                  Forgot your password?
-                </Link>
-              </div>
+            <div className="mt-1 text-right">
+              <Link href="/forgot-password" className="text-sm text-brand-tertiary underline-offset-4 hover:underline max-sm:inline-block max-sm:py-2.5">
+                Forgot your password?
+              </Link>
             </div>
-            {error && (
-              <p className="text-sm text-error-primary">{error}</p>
-            )}
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Signing in..." : "Sign in"}
-            </Button>
-          </form>
-          <p className="text-center text-sm text-tertiary">
-            New to Regibee?{" "}
-            <Link href={redirectTo !== "/dashboard" ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : "/signup"} className="text-brand-tertiary underline-offset-4 hover:underline">
-              Create an account
-            </Link>
-          </p>
-        </CardContent>
-      </Card>
-    </div>
+          </div>
+          {error && (
+            <p className="text-sm text-error-primary">{error}</p>
+          )}
+          <Button type="submit" className="w-full" disabled={loading}>
+            {loading ? "Signing in..." : "Sign in"}
+          </Button>
+        </form>
+        <p className="text-center text-sm text-tertiary">
+          New to Regibee?{" "}
+          <Link href={redirectTo !== "/dashboard" ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : "/signup"} className="text-brand-tertiary underline-offset-4 hover:underline">
+            Create an account
+          </Link>
+        </p>
+      </div>
+    </AuthPage>
   );
 }
