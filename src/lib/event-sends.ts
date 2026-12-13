@@ -179,9 +179,14 @@ export function sendFromName(content: Pick<SendContent, "from">, hostName: strin
 
 const text = (value: unknown, max: number): string => (typeof value === "string" ? cutTo(value.trim(), max) : "");
 
-// Content saved before the host could word the button names one of four, and
-// "RSVP" and "See the details" were the defaults.
-const DEFAULT_BUTTONS = ["RSVP", SAVE_THE_DATE_BUTTON];
+/**
+ * Whether the button says what it did before the host could word it. Content
+ * from then, and from older app builds, names the default. A save the date
+ * has no RSVP yet, so its button never says that.
+ */
+function isDefaultButton(button: string, kind: SendKind): boolean {
+  return button === "RSVP" || (kind === "save_the_date" && button === SAVE_THE_DATE_BUTTON);
+}
 
 /**
  * A send's content from what a form or the database holds, starting from the
@@ -205,7 +210,7 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
   if (!context.hasGifts) content.gifts = false;
   if (!context.hasExtras) content.extras = false;
   content.button = text(input.button, MAX_SEND_BUTTON_LENGTH);
-  if (DEFAULT_BUTTONS.includes(content.button)) content.button = "";
+  if (isDefaultButton(content.button, kind)) content.button = "";
   if (typeof input.from === "string") content.from = cleanFromName(input.from);
   if (input.words && typeof input.words === "object") {
     const words = input.words as Record<string, unknown>;

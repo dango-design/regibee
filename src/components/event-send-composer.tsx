@@ -240,7 +240,8 @@ export function EventSendComposer({
         rsvpUrl: "#",
         send: {
           kind,
-          content,
+          // Cleaned the way the server does it, so this is the email that goes out.
+          content: cleanSendContent(content, kind, setup.context),
           greeting: sample ? greetingName(sample.name) : "Alex",
           designUrl: setup.designUrl,
           gifts: setup.gifts,

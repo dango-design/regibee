@@ -101,6 +101,7 @@ test("the button an older app build sends is the default, or one it offered", ()
   assert.equal(cleanSendContent({ button: "RSVP" }, "save_the_date", shower).button, "");
   assert.equal(cleanSendContent({ button: SAVE_THE_DATE_BUTTON }, "save_the_date", shower).button, "");
   assert.equal(cleanSendContent({ button: "Will you come?" }, "invitation", shower).button, "Will you come?");
+  assert.equal(cleanSendContent({ button: SAVE_THE_DATE_BUTTON }, "invitation", shower).button, SAVE_THE_DATE_BUTTON);
   assert.equal(cleanSendContent({ replyBy: true }, "save_the_date", shower).replyBy, false);
 });
 
