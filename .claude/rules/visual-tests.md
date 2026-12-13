@@ -30,6 +30,7 @@ paths:
 `.github/workflows/chromatic.yml` runs it about once per pull request and once a day on `main`:
 
 - A pull request that changes files the stories can use gets one build when it opens, reopens or leaves draft. The `start` job starts a `workflow_dispatch` run on the PR's branch, so the build is of the branch's own commit, as Chromatic's docs ask, not of GitHub's temporary merge commit.
+- A branch's build takes only the stories the branch's own changes affect (see "TurboSnap"). When there are none, the job passes with no build in Chromatic, and the run's summary page says so.
 - Later pushes don't build. To build the branch again, run `gh workflow run chromatic.yml --ref <branch>`, or "Run workflow" on the Actions tab. The review page does this when the branch's build is older than its head commit.
 - `main` builds once a day, at 11:17 UTC, and skips the day when nothing the stories use changed. Merges don't build: a merge commit always costs snapshots (see the costs below), and there were about 17 merges a day.
 - A branch build accepts nothing by itself. `main`'s daily build accepts its own changes (`autoAcceptChanges: main`), so changes merged without being accepted become the baselines within a day.
@@ -51,6 +52,10 @@ From Chromatic's billing docs (checked 2026-12-06):
   - `mobile/**`. A change to the phone app's `package.json` used to re-capture every story.
   - `public/**`. Chromatic can't tell which stories use an image, so a changed image used to re-capture every story. Now it re-captures none. After changing an image a story shows, look at that story yourself.
 - The `paths` of the workflow's `pull_request` trigger skip the same `src/` files, so a PR that only changes them gets no build. Change both lists together.
+- TurboSnap compares a build with the builds before it. `main` has one build a day, so a branch that was up to date with `main` also re-captured every story changed by anything merged since that build: 33 of the 41 on average in the two days to 2026-12-13, when the branches' own changes affected about 17. Squash merging makes it worse. Chromatic adds the last build of every pull request merged since `main`'s build as one more build to compare with, up to 21 of them, and takes the files changed since any of them.
+- So a branch's build doesn't use `onlyChanged`. `scripts/chromatic-branch-stories.mjs` lists the files the branch changed since it left `main` (on a second build, only those that also changed since the first), traces them with `npx chromatic trace`, and gives Chromatic the story files as `onlyStoryFiles`. The other stories are copied from their baselines at 0.2 each, as with TurboSnap.
+- That script leaves a build to normal TurboSnap when the branch changes `package.json`, `.storybook/`, `globals.css`, `fonts.ts` or an `externals` file, or when the trace fails.
+- `main`'s daily build still uses `onlyChanged`, so it tests everything merged that day together.
 - `npx chromatic doctor` checks the setup without starting a build. Build Storybook with `npm run build-storybook -- --stats-json` first, so it can say which files `.storybook/preview.ts` reaches.
 - `npx chromatic trace <changed files>` lists the story files a change would re-capture. It needs the same stats build, and a `--untraced <glob>` for each entry in the list.
 

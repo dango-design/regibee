@@ -43,9 +43,14 @@ at an earlier commit; count it as passed. When Chromatic is paused, wait for
   gh workflow run chromatic.yml --repo dango-design/regibee --ref <head branch>
   ```
 
-  When nothing the stories use changed since the branch's last build (accepted
-  screenshots, docs, server code), Chromatic skips that build and it costs no
-  snapshots. If a build is still running, wait for it.
+  If a build is still running, wait for it. A run makes no build when no
+  story Chromatic snapshots uses what the branch changed, or changed since its
+  last build: its "Find the stories this branch affects" step says "No Chromatic
+  build". Don't start another. If the branch has an earlier build, review that
+  one. If it has none, the PR changes no Chromatic snapshot: skip steps 3 and 4's
+  Chromatic queries, use the **Story screenshots** pictures if that check found
+  changes, and treat the rest as in "When Chromatic is paused", except that the
+  footer says no Chromatic story is affected.
 - **Base commit**: `git fetch origin && git merge-base origin/main <head sha>`.
   Later steps call it `<base sha>`.
 - **Compare with Chromatic's baselines**: each head test's `baseline` capture.
@@ -276,7 +281,7 @@ When the user clicks the button, or asks for the same thing in words:
 1. Check the PR is still open at the reviewed commit:
    `gh pr view <n> --repo dango-design/regibee --json state,headRefOid`. If it
    moved, change nothing, say so, and offer a new review.
-2. Check the head build is still the branch's latest:
+2. If the PR has a Chromatic build, check the head build is still the branch's latest:
    `chromatic_get_latest_build` must return the same build number and commit,
    with `isSuperseded` false.
 3. If the PR has a migration that runs before merging, run step 6's query
@@ -295,7 +300,7 @@ When the user clicks the button, or asks for the same thing in words:
      to run it. If production has part of a file, don't run it: running the
      whole file again could fail or apply some of it twice, so tell the user
      what's there and what isn't.
-4. If Chromatic was paused, step 2 doesn't apply, and you accept the
+4. If Chromatic was paused or the PR has no Chromatic build, step 2 doesn't apply, and you accept the
    screenshots instead of Chromatic tests: on the PR's branch, run `npm run screenshots:accept`
    (add `-- --run <run id>` to name the reviewed run when a later commit only
    changed files the check doesn't watch, such as `CLAUDE.md`),
