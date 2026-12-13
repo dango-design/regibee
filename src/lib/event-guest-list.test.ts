@@ -12,15 +12,19 @@ import {
   commentAnswer,
   commentsSummary,
   feedRsvpSentences,
+  friendsAmong,
+  friendsGoingLine,
   guestListCounts,
   cleanGuestListGroups,
   guestListGroups,
   guestListName,
   guestListSummary,
+  guestsWhoMayBeFriends,
   invitationGuestList,
   isInvitedGuest,
   legacyGuestListShows,
   MAX_COMMENT_LENGTH,
+  seesFriendsGoing,
   seesGuestNames,
 } from "./event-guest-list.ts";
 import { cleanPhone, formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "./text-invites.ts";
@@ -126,6 +130,70 @@ test("names wait for an answer only when the host asks", () => {
   const waiting = invitationGuestList(guests, { you: "e", showNames: false, afterRsvp: true });
   assert.equal(waiting.afterRsvp, true);
   assert.equal(waiting.going, null);
+});
+
+const signedInGuest = {
+  signedIn: true,
+  guestStatus: "pending",
+  isHost: false,
+  showGuestList: true,
+  groups: ["yes", "maybe", "invited"] as ("yes" | "maybe" | "no" | "invited")[],
+  afterRsvp: false,
+  cancelled: false,
+};
+
+test("friends going show only to a signed-in guest who sees the names of guests going", () => {
+  assert.equal(seesFriendsGoing(signedInGuest), true);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, signedIn: false }), false);
+  // The plain link, or someone still asking to join.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, guestStatus: null }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, guestStatus: "requested" }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, guestStatus: "declined" }), false);
+  // The host hides the list, or leaves Going off it.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, showGuestList: false }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, groups: ["maybe", "no", "invited"] }), false);
+  // The host shows names only after an answer.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, afterRsvp: true }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, afterRsvp: true, guestStatus: "no" }), true);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, cancelled: true }), false);
+  // A host is held to the same settings.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, isHost: true, showGuestList: false }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, isHost: true, guestStatus: null }), false);
+});
+
+test("only named guests who said yes can be friends going", () => {
+  const rows = [
+    ...["yes", "maybe", "no", "pending", "waitlist", "requested", "declined"].map((rsvp_status) => ({ id: rsvp_status, rsvp_status })),
+    { id: "you", rsvp_status: "yes" },
+    { id: "plus-one", rsvp_status: "yes", unnamed: true },
+  ];
+  assert.deepEqual(guestsWhoMayBeFriends(rows, "you").map((g) => g.id), ["yes"]);
+});
+
+test("friends going leaves out strangers, blocks and the viewer, and names each account once", () => {
+  const rows = ["me", "glinda", "stranger", "blocked", "oz", "oz-again", "no-account"].map((id) => ({ id }));
+  const friends = friendsAmong(rows, {
+    viewerId: "acct-me",
+    accountOf: new Map([
+      ["me", "acct-me"],
+      ["glinda", "acct-glinda"],
+      ["stranger", "acct-stranger"],
+      ["blocked", "acct-blocked"],
+      ["oz", "acct-oz"],
+      ["oz-again", "acct-oz"],
+    ]),
+    friendIds: new Set(["acct-me", "acct-glinda", "acct-blocked", "acct-oz"]),
+    blockedIds: new Set(["acct-blocked"]),
+  });
+  assert.deepEqual(friends.map((f) => f.guest.id), ["glinda", "oz"]);
+});
+
+test("the friends line names up to three, then counts the rest", () => {
+  const line = (...names: string[]) => friendsGoingLine(names.map((name) => ({ name })));
+  assert.equal(line("Glinda"), "Glinda is going");
+  assert.equal(line("Glinda", "Oz"), "Glinda and Oz are going");
+  assert.equal(line("Glinda", "Oz", "Boq"), "Glinda, Oz and Boq are going");
+  assert.equal(line("Glinda", "Oz", "Boq", "Nessa"), "Glinda, Oz and 2 other friends are going");
 });
 
 test("the host's settings say what each choice is", () => {

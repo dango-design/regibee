@@ -1,5 +1,13 @@
 import { Users } from "lucide-react";
-import { guestListCounts, guestListName, type GuestListEntry, type InvitationGuestList } from "@/lib/event-guest-list";
+import { ProfileAvatar } from "@/components/profile-avatar";
+import {
+  friendsGoingLine,
+  guestListCounts,
+  guestListName,
+  type FriendGoing,
+  type GuestListEntry,
+  type InvitationGuestList,
+} from "@/lib/event-guest-list";
 import { SECTION_CARD } from "@/lib/invitation-style";
 import { cx } from "@/lib/utils/cx";
 
@@ -15,11 +23,35 @@ function NamePills({ entries, label, pill }: { entries: GuestListEntry[]; label:
   );
 }
 
+/** The most faces beside the friends line. */
+const MAX_FACES = 3;
+
+/** "Glinda and Oz are going", with their faces: the signed-in guest's friends. */
+function FriendsGoing({ friends }: { friends: FriendGoing[] }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span aria-hidden="true" className="flex shrink-0 -space-x-1">
+        {friends.slice(0, MAX_FACES).map((friend, index) => (
+          <ProfileAvatar
+            key={index}
+            name={friend.name}
+            photoUrl={friend.photoUrl}
+            className="ring-2 ring-bg-primary"
+            fallbackClassName="bg-brand-secondary text-xs font-semibold text-brand-secondary"
+          />
+        ))}
+      </span>
+      <p className="min-w-0 text-sm font-medium text-primary">{friendsGoingLine(friends)}</p>
+    </div>
+  );
+}
+
 /**
  * The guest list, on the invitation, when the host shows it: the
  * groups the host chose to show (going, maybe, can't go, invited). Hosts and guests on their own link see
  * names, unless the host shows them only after the guest answers. Anyone
- * else sees how many are going.
+ * else sees how many are going. A signed-in guest also sees which of their
+ * friends are going.
  */
 export function EventGuestList({ guestList }: { guestList: InvitationGuestList }) {
   const { going, maybe, cantGo, invited } = guestList;
@@ -37,6 +69,7 @@ export function EventGuestList({ guestList }: { guestList: InvitationGuestList }
         </div>
       </div>
       {guestList.afterRsvp && <p className="text-sm text-tertiary">RSVP to see who&apos;s coming.</p>}
+      {guestList.friendsGoing && guestList.friendsGoing.length > 0 && <FriendsGoing friends={guestList.friendsGoing} />}
       {going && going.length > 0 && (
         <NamePills entries={going} label="Going" pill="bg-mint-50 text-mint-900 dark:bg-mint-500/10 dark:text-mint-200" />
       )}
