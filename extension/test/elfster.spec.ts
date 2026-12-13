@@ -278,6 +278,8 @@ test("a registry kept in sync syncs each time, lists wishes that left, and can s
   const syncs = calls.filter((call) => call.path === "/api/extension/import/sync");
   expect(syncs).toHaveLength(1);
   expect((syncs[0].body as WishlistSyncRequest).items).toHaveLength(5);
+  // Nobody asked to start it, so a stop on Regibee in the meantime stands.
+  expect((syncs[0].body as WishlistSyncRequest).background).toBe(true);
 
   // Stopping asks first.
   await popup.getByRole("button", { name: "Stop syncing" }).click();
@@ -291,6 +293,9 @@ test("a registry kept in sync syncs each time, lists wishes that left, and can s
   synced = true;
   await popup.getByRole("button", { name: "Keep in sync with Elfster" }).click();
   await expect(popup.getByText("Synced with this wishlist")).toBeVisible();
+  // The button asks to start. Then the popup opens again and syncs as before.
+  const later = calls.filter((call) => call.path === "/api/extension/import/sync").slice(1);
+  expect(later.map((call) => (call.body as WishlistSyncRequest).background)).toEqual([false, true]);
 });
 
 test("a sync that adds new wishes says so, and doesn't offer them again", async ({ context, worker, extensionId }) => {

@@ -128,8 +128,8 @@ export function ElfsterSync({
         type="button"
         className="shrink-0 text-sm font-semibold text-secondary hover:text-primary"
         onClick={() => {
-          // No sync starts while the dialog is open: one that finished after
-          // the stop would turn syncing back on. The next visit syncs as usual.
+          // No sync starts while the dialog is open, since it would open a tab
+          // for a sync they're about to stop. The next visit syncs as usual.
           queue.current = [];
           setError(undefined);
           setConfirming(true);

@@ -78,8 +78,11 @@ export async function elfsterSyncStatus(registryId: string): Promise<{ wishlists
 }
 
 /**
- * Starts keeping the list in sync with the wishlist, if it wasn't already,
- * and saves which item each wish is and how many have been given on Elfster.
+ * Keeps the list in sync with the wishlist. With `start`, it starts doing so
+ * if it wasn't already. Without, it returns null and changes nothing when the
+ * list isn't kept in sync with that wishlist.
+ *
+ * It saves which item each wish is and how many have been given on Elfster.
  * Then adds the wishes the list hasn't seen before (planNewWishes), with
  * `client`, the manager's own session, so the items record who added them.
  * The first sync of a link only records the wishes as seen: the owner just
@@ -87,6 +90,11 @@ export async function elfsterSyncStatus(registryId: string): Promise<{ wishlists
  *
  * Returns the items it added, and the items whose wish is no longer on the
  * wishlist, so the manager can decide what to do with them.
+ *
+ * Someone can stop the sync while this runs, from another tab or as another
+ * manager. The stop wins: nothing here makes the link again once it's gone,
+ * and what's been given doesn't stay saved without it. Then this returns
+ * null too. Items it had already added stay on the list.
  */
 export async function syncWishlist(
   client: SupabaseClient,
@@ -94,7 +102,8 @@ export async function syncWishlist(
   wishlistId: string,
   userId: string,
   wishes: ImportItem[],
-): Promise<WishlistSyncResponse> {
+  { start }: { start: boolean },
+): Promise<WishlistSyncResponse | null> {
   const now = new Date().toISOString();
   const { data: link, error: linkReadError } = await supabaseAdmin
     .from("elfster_wishlists")
@@ -103,15 +112,21 @@ export async function syncWishlist(
     .eq("wishlist_id", wishlistId)
     .maybeSingle();
   if (linkReadError) throw new Error(`Couldn't read the Elfster sync: ${linkReadError.message}`);
+  if (!link && !start) return null;
   const addsNew = link?.adds_new_wishes === true;
 
-  const { error: linkError } = await supabaseAdmin
-    .from("elfster_wishlists")
-    .upsert({ registry_id: registryId, wishlist_id: wishlistId, linked_by: userId, synced_at: now }, {
-      onConflict: "registry_id,wishlist_id",
-      ignoreDuplicates: false,
-    });
+  // Only `start` may make the link. Anything else updates the one that's
+  // there, so a stop since the read above isn't undone.
+  const links = supabaseAdmin.from("elfster_wishlists");
+  const { data: saved, error: linkError } = await (start
+    ? links.upsert(
+        { registry_id: registryId, wishlist_id: wishlistId, linked_by: userId, synced_at: now },
+        { onConflict: "registry_id,wishlist_id", ignoreDuplicates: false },
+      )
+    : links.update({ linked_by: userId, synced_at: now }).eq("registry_id", registryId).eq("wishlist_id", wishlistId)
+  ).select("registry_id");
   if (linkError) throw new Error(`Couldn't save the Elfster sync: ${linkError.message}`);
+  if (saved.length === 0) return null;
 
   // Items placed on this list from the owner's other lists count too.
   const rows = await loadListItems<LinkRow>(registryId, LINK_COLUMNS);
@@ -154,6 +169,7 @@ export async function syncWishlist(
   );
 
   const added = addsNew ? await addNewWishes(client, registryId, wishlistId, newWishes.add, now) : [];
+  if (!added) return null;
 
   const matched = [...plan.matched, ...added.map((a) => ({ itemId: a.id, wishId: a.wishId, given: a.given }))];
   if (matched.length > 0) {
@@ -168,10 +184,28 @@ export async function syncWishlist(
       { onConflict: "item_id" },
     );
     if (error) throw new Error(`Couldn't save the Elfster wishes: ${error.message}`);
+
+    // If someone stopped the sync before that save, nothing else would clear
+    // it: take it back. If they stop it after this check, the stop clears it
+    // (stopWishlistSync clears the wishes once more after the link goes).
+    if (!(await isSyncedWith(registryId, wishlistId))) {
+      const { error: undoError } = await supabaseAdmin
+        .from("elfster_wishes")
+        .delete()
+        .eq("wishlist_id", wishlistId)
+        // Only this sync's rows, not those of one started since.
+        .eq("synced_at", now)
+        .in(
+          "item_id",
+          matched.map((m) => m.itemId),
+        );
+      if (undoError) throw new Error(`Couldn't clear the Elfster wishes: ${undoError.message}`);
+      return null;
+    }
   }
 
   // Every wish on the wishlist now has been seen, so no later sync adds it.
-  await markSeen(registryId, wishlistId, newWishes.seen, now);
+  if (!(await markSeen(registryId, wishlistId, newWishes.seen, now))) return null;
   if (!addsNew) {
     const { error } = await supabaseAdmin
       .from("elfster_wishlists")
@@ -187,22 +221,29 @@ export async function syncWishlist(
   };
 }
 
-async function markSeen(registryId: string, wishlistId: string, wishIds: string[], now: string) {
-  if (wishIds.length === 0) return;
+// What the database answers when a seen wish has no link to belong to: the
+// sync was stopped. elfster_seen_wishes rows can't exist without one.
+const FOREIGN_KEY_VIOLATION = "23503";
+
+/** Records the wishes as seen. False when the sync has been stopped. */
+async function markSeen(registryId: string, wishlistId: string, wishIds: string[], now: string): Promise<boolean> {
+  if (wishIds.length === 0) return true;
   const { error } = await supabaseAdmin
     .from("elfster_seen_wishes")
     .upsert(
       wishIds.map((wishId) => ({ registry_id: registryId, wishlist_id: wishlistId, wish_id: wishId, seen_at: now })),
       { onConflict: "registry_id,wishlist_id,wish_id", ignoreDuplicates: true },
     );
+  if (error?.code === FOREIGN_KEY_VIOLATION) return false;
   if (error) throw new Error(`Couldn't save the Elfster wishes: ${error.message}`);
+  return true;
 }
 
 /**
  * Adds the new wishes as items. Each wish is claimed first, by recording it
  * as seen, so two syncs running at once (the popup and the list's page) add
  * it only once. If the items can't be added, the claims are taken back, so
- * the next sync tries again.
+ * the next sync tries again. Null when the sync has been stopped.
  */
 async function addNewWishes(
   client: SupabaseClient,
@@ -210,7 +251,7 @@ async function addNewWishes(
   wishlistId: string,
   wishes: (ImportItem & { wishId: string })[],
   now: string,
-): Promise<{ id: string; title: string; key: string; wishId: string; given: number }[]> {
+): Promise<{ id: string; title: string; key: string; wishId: string; given: number }[] | null> {
   if (wishes.length === 0) return [];
   const { data: claimed, error: claimError } = await supabaseAdmin
     .from("elfster_seen_wishes")
@@ -219,6 +260,7 @@ async function addNewWishes(
       { onConflict: "registry_id,wishlist_id,wish_id", ignoreDuplicates: true },
     )
     .select("wish_id");
+  if (claimError?.code === FOREIGN_KEY_VIOLATION) return null;
   if (claimError) throw new Error(`Couldn't save the Elfster wishes: ${claimError.message}`);
   const ours = new Set((claimed ?? []).map((row) => row.wish_id as string));
   const toAdd = wishes.filter((w) => ours.has(w.wishId));
@@ -250,23 +292,24 @@ async function addNewWishes(
   });
 }
 
-/**
- * Stops keeping the list in sync with the wishlist. Its items stop counting
- * what's been given on Elfster, so guests can choose them again.
- */
-export async function stopWishlistSync(registryId: string, wishlistId: string): Promise<void> {
-  // The link goes last. If anything here fails, the list still shows as
-  // synced, so the manager can try again.
+/** Forgets what's been given on the wishlist for the items on the list. */
+async function clearWishes(registryId: string, wishlistId: string): Promise<void> {
   const rows = await loadListItems<LinkRow>(registryId, LINK_COLUMNS);
   const ids = rows.map((row) => row.id);
-  if (ids.length > 0) {
-    const { error: wishError } = await supabaseAdmin
-      .from("elfster_wishes")
-      .delete()
-      .eq("wishlist_id", wishlistId)
-      .in("item_id", ids);
-    if (wishError) throw new Error(`Couldn't stop the Elfster sync: ${wishError.message}`);
-  }
+  if (ids.length === 0) return;
+  const { error } = await supabaseAdmin.from("elfster_wishes").delete().eq("wishlist_id", wishlistId).in("item_id", ids);
+  if (error) throw new Error(`Couldn't stop the Elfster sync: ${error.message}`);
+}
+
+/**
+ * Stops keeping the list in sync with the wishlist. Its items stop counting
+ * what's been given on Elfster, so guests can choose them again. A sync that's
+ * running doesn't turn it back on (syncWishlist).
+ */
+export async function stopWishlistSync(registryId: string, wishlistId: string): Promise<void> {
+  // The link goes after the wishes. If clearing them fails, the list still
+  // shows as synced, so the manager can try again.
+  await clearWishes(registryId, wishlistId);
 
   const { error } = await supabaseAdmin
     .from("elfster_wishlists")
@@ -274,6 +317,9 @@ export async function stopWishlistSync(registryId: string, wishlistId: string): 
     .eq("registry_id", registryId)
     .eq("wishlist_id", wishlistId);
   if (error) throw new Error(`Couldn't stop the Elfster sync: ${error.message}`);
+
+  // A sync that was running may have saved some again before the link went.
+  await clearWishes(registryId, wishlistId);
 }
 
 /** Stops keeping the list in sync with every Elfster wishlist it's linked to. */
