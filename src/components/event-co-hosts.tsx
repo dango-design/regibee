@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { SegmentedControl } from "@/components/segmented-control";
 import {
@@ -19,6 +20,7 @@ import {
   setCoHostRole,
 } from "@/lib/actions/events";
 import { isEmail } from "@/lib/events";
+import { offerPhotoAsk, type PhotoAsk } from "@/lib/photo-ask";
 import {
   CO_HOST_ROLES,
   canEditEvent,
@@ -31,7 +33,7 @@ import {
   type EventHostRole,
 } from "@/lib/event-host-roles";
 
-type ActionResult = { error: string | null };
+type ActionResult = { error: string | null; photoAsk?: PhotoAsk };
 
 export interface CoHostActions {
   invite: (eventId: string, email: string, role: CoHostRole) => Promise<ActionResult>;
@@ -132,6 +134,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
       return false;
     }
     if (success) toast.success(success);
+    offerPhotoAsk("co-hosts", result);
     router.refresh();
     return true;
   };
@@ -155,6 +158,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
       setError(result.error ?? "The link wasn't made. Try again.");
       return;
     }
+    offerPhotoAsk("co-hosts", result);
     const url = `${window.location.origin}/host-invite/${result.token}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -276,6 +280,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
             </div>
           </form>
         )}
+        <PhotoAskLine spot="co-hosts" />
         {error && (
           <p role="alert" className="text-sm text-error-primary">
             {error}

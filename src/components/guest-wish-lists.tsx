@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { ExternalLink, Gift, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { InvitationRegistry } from "@/components/event-invitation";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
 import { initialsFor } from "@/lib/initials";
 import { storeName, type GuestWishList } from "@/lib/events";
@@ -333,11 +334,13 @@ export function GuestWishLists({
                         name={entry.name}
                         state={entry.follow.state}
                         followsYou={entry.follow.followsYou}
+                        photoAskSpot={`wishlist-${entry.guestId}`}
                         {...followActions}
                       />
                     )
                   }
                 />
+                {entry.follow && <PhotoAskLine as="li" spot={`wishlist-${entry.guestId}`} />}
                 {/* Their other lists, each on its own row under theirs. One
                     that says whose it is, like a child's, leads with that name. */}
                 {(entry.more ?? []).map((list) => {

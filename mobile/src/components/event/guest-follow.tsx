@@ -3,12 +3,14 @@
 // guest's screen, since the whole row in the guest list is already one button,
 // with a link to their profile.
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Alert, View } from "react-native";
 
 import type { EventGuest } from "@shared/events";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { Button, haptic, Text } from "@/components/ui";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { spacing } from "@/lib/theme";
@@ -38,12 +40,14 @@ function FollowState({ guest, follow }: Props) {
   const { run } = useRunEventAction();
   const [state, setState] = useState(follow.state);
   const [busy, setBusy] = useState(false);
+  const spot = useId();
 
   async function go(action: string, next: typeof state) {
     setBusy(true);
     try {
-      await run(action, follow.publicId);
+      const result = await run(action, follow.publicId);
       haptic("success");
+      offerPhotoAsk(spot, result, guest.name);
       setState(next);
     } catch (e) {
       Alert.alert("That didn't work", errorMessage(e));
@@ -79,6 +83,7 @@ function FollowState({ guest, follow }: Props) {
       <Text variant="footnote" tone="tertiary" style={{ flexShrink: 1 }}>
         {state === "pending" ? `Waiting for ${guest.name} to approve.` : `${guest.name} approves every follower.`}
       </Text>
+      <PhotoAskLine spot={spot} style={{ width: "100%" }} />
     </View>
   );
 }

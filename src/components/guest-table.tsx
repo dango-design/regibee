@@ -25,6 +25,7 @@ import { ArrowDown, ArrowUp, GripVertical, Lock, Mail, MessageCircle, Users } fr
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GuestTagChip } from "@/components/guest-tags";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
 import { RSVP_LABELS, type EventGuest } from "@/lib/events";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
@@ -763,6 +764,7 @@ export function GuestTable({
                     name={guest.name}
                     state={guest.follow.state}
                     followsYou={guest.follow.followsYou}
+                    photoAskSpot="guest-list"
                     {...followActions}
                   />
                 </span>
@@ -803,6 +805,8 @@ export function GuestTable({
   };
 
   return (
+    <>
+    <PhotoAskLine spot="guest-list" className="mt-4" />
     <div className="mt-4 md:overflow-x-auto md:rounded-xl md:border md:border-secondary">
       <DndContext
         id={contextId}
@@ -889,5 +893,6 @@ export function GuestTable({
         </table>
       </DndContext>
     </div>
+    </>
   );
 }

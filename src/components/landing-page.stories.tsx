@@ -49,13 +49,14 @@ export const Phone: Story = {
 // The hero's shading, path and card colors each have their own dark version.
 export const Dark: Story = { parameters: { theme: "dark" } };
 
-// Signed-in people get a button back to their dashboard instead of the
-// sign-up ones. The demos stay.
+// Signed-in people get a Dashboard button at the top right and no sign-up
+// buttons. The demos stay.
 export const SignedIn: Story = {
   args: {
     signedIn: true,
     nav: (
       <NavBar
+        dashboardButton
         account={{
           name: "Remi & Max",
           profilePath: "/u/remi-max-k7m2p9qx4t",

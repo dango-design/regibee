@@ -77,12 +77,14 @@ export function useMyProfile() {
   return useQuery({
     queryKey: ["profile", userId],
     enabled: Boolean(userId) && !demo,
-    queryFn: async (): Promise<{ fullName: string | null; photoUrl: string | null }> => {
-      const { data } = await supabase.from("profiles").select("full_name, avatar_url").eq("id", userId).single();
+    queryFn: async (): Promise<{ fullName: string | null; photoUrl: string | null; publicId: string | null }> => {
+      const { data } = await supabase.from("profiles").select("full_name, avatar_url, public_id").eq("id", userId).single();
       return {
         fullName: (data?.full_name as string | null)?.trim() || null,
         // New profiles start with an empty string, not null.
         photoUrl: (data?.avatar_url as string | null) || null,
+        // Names the account's photo folder, for adding a photo.
+        publicId: (data?.public_id as string | null) || null,
       };
     },
   });

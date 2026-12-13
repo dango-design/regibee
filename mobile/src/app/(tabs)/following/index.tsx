@@ -1,24 +1,40 @@
-// The Friends tab (route "following"): finding people, birthdays coming up, lists shared with
-// your groups, and the lists of people who approved your follow. The
-// website's (src/components/following-feed.tsx, people-search.tsx and
-// birthdays-coming-up.tsx), from the same loader (src/lib/people-page.ts).
-// Other people's lists and profiles open on the website, as guests see them.
+// The Friends tab (route "following"): the people you follow in a row at the
+// top, then what's new with them, as on the website
+// (src/components/following-feed.tsx), from the same loader
+// (src/lib/people-page.ts). The feed's rules are in src/lib/friends-feed.ts.
+// With nothing new, everyone's lists show straight away in place of the feed.
+// Other people's lists and profiles open as guests see them.
 
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, RefreshControl, View, type StyleProp, type ViewStyle } from "react-native";
+import { Alert, RefreshControl, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { looksLikeEmail } from "@shared/email-address";
+import {
+  FEED_FILTER_LABELS,
+  feedBirthdays,
+  feedFilters,
+  friendFaces,
+  hasNewItems,
+  readFeedFilter,
+  type FeedFilter,
+} from "@shared/friends-feed";
 import { birthdayCountdown, formatBirthdayDate, sortBirthdays } from "@shared/gift-profile";
+import type { FollowingTabData } from "@shared/people-page-types";
 import { profilePath, displayName } from "@shared/profile-link";
 import { isPastEvent, LISTED_FOR_LABELS, listedLook, sortListedRegistries, type ListedRegistry } from "@shared/registry-listing";
 import { listKindLabel } from "@shared/occasions";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
+import { FriendFaces } from "@/components/friends/faces";
+import { BirthdayPost, FriendsPostCard } from "@/components/friends/posts";
+import { HomeSection } from "@/components/home/home-section";
+import { FollowRequestCard } from "@/components/home/needs-you";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
 import { NavRow } from "@/components/nav-row";
 import { ProfileAvatar } from "@/components/profile-avatar";
-import { Button, Card, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
+import { Button, Card, Chip, CHIP_ROW, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { Icon } from "@/components/icon";
 import { errorMessage } from "@/lib/data";
@@ -27,6 +43,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import { OpenLinkCard } from "@/components/open-link-card";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { Grid, pageContent } from "@/lib/layout";
 
 const MIN_NAME_LENGTH = 3;
@@ -38,18 +55,11 @@ export default function FollowingScreen() {
   const tab = useFollowingTab();
   const pull = usePullToRefresh(tab.refetch);
   const update = useUpdateStatus(tab, pull.refreshing);
+  const [finding, setFinding] = useState(false);
+  const [picked, setPicked] = useState<FeedFilter>("all");
 
   const data = tab.data;
-  const approved = data?.people.filter((p) => p.status === "approved") ?? [];
-  const waiting = data?.people.filter((p) => p.status === "pending") ?? [];
-  const sorted = data ? sortListedRegistries(data.registries, data.today) : [];
-  const groups = data
-    ? [
-        { title: "Coming up", registries: sorted.filter((r) => r.event_date !== null && !isPastEvent(r, data.today)) },
-        { title: "Anytime", registries: sorted.filter((r) => r.event_date === null) },
-        { title: "Past events", registries: sorted.filter((r) => isPastEvent(r, data.today)) },
-      ]
-    : [];
+  const followsNobody = data?.people.length === 0;
 
   return (
     <KeyboardScrollView
@@ -65,9 +75,6 @@ export default function FollowingScreen() {
       }
     >
       <Stack.Screen options={updatingHeader(update, theme.textSecondary, { largeTitle: true })} />
-      <PeopleSearch />
-      <OpenLinkCard />
-
       {!data ? (
         tab.isError ? (
           <ErrorState message={errorMessage(tab.error)} onRetry={() => tab.refetch()} />
@@ -77,7 +84,103 @@ export default function FollowingScreen() {
       ) : (
         <>
           {update === "failed" ? <UpdateFailedNotice onRetry={() => tab.refetch()} /> : null}
-          {data.birthdays.length > 0 ? (
+          {followsNobody ? null : (
+            <FriendFaces
+              faces={friendFaces({
+                people: data.people,
+                posts: data.posts ?? [],
+                birthdays: data.birthdays,
+                today: data.today,
+                now: new Date(),
+              })}
+              finding={finding}
+              onFind={() => setFinding(!finding)}
+            />
+          )}
+          {finding || followsNobody ? (
+            <>
+              <PeopleSearch autoFocus={finding} />
+              <OpenLinkCard />
+            </>
+          ) : null}
+          {/* After approving a follow request here. It's outside the section,
+              which goes away with the last request. */}
+          <PhotoAskLine spot="friends" />
+          {data.followRequests && data.followRequests.length > 0 ? (
+            <HomeSection
+              title="Want to follow you"
+              more={
+                (data.followRequestCount ?? 0) > data.followRequests.length
+                  ? { title: "See all", href: "/account/follows" }
+                  : undefined
+              }
+            >
+              <View style={{ gap: spacing.md }}>
+                {data.followRequests.map((request) => (
+                  <FollowRequestCard key={request.publicId} request={request} photoAskSpot="friends" />
+                ))}
+              </View>
+            </HomeSection>
+          ) : null}
+          <WhatsNew data={data} picked={picked} onPick={setPicked} />
+        </>
+      )}
+    </KeyboardScrollView>
+  );
+}
+
+/** The filters and what they show: birthdays and posts, or everyone's lists. */
+function WhatsNew({
+  data,
+  picked,
+  onPick,
+}: {
+  data: FollowingTabData;
+  picked: FeedFilter;
+  onPick: (filter: FeedFilter) => void;
+}) {
+  const now = new Date();
+  // Older servers send none, so the tab shows the lists, as it did before.
+  const posts = data.posts ?? [];
+  const filters = feedFilters({
+    posts,
+    birthdays: data.birthdays,
+    hasLists: data.registries.length > 0 || data.shared.length > 0,
+    today: data.today,
+  });
+  const quiet = filters.length === 0;
+  const filter = readFeedFilter(picked, filters);
+  const birthdays =
+    filter === "all" ? feedBirthdays(data.birthdays, data.today) : filter === "birthdays" ? sortBirthdays(data.birthdays) : [];
+  const shownPosts = filter === "all" ? posts : filter === "items" ? posts.filter(hasNewItems) : [];
+
+  return (
+    <View style={{ gap: spacing.lg }}>
+      {filters.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          // To the screen's edges, past the page's padding.
+          style={[CHIP_ROW.style, { marginHorizontal: -spacing.lg }]}
+          contentContainerStyle={[CHIP_ROW.contentContainerStyle, { paddingHorizontal: spacing.lg }]}
+        >
+          {filters.map((id) => (
+            <Chip key={id} label={FEED_FILTER_LABELS[id]} selected={filter === id} onPress={() => onPick(id)} />
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {data.people.length === 0 ? (
+        <EmptyState
+          icon="people"
+          title="You're not following anyone yet"
+          message="Follow friends to see what's new with them here."
+        />
+      ) : null}
+
+      {quiet || filter === "lists" ? (
+        <View style={{ gap: spacing.xl }}>
+          {quiet && data.birthdays.length > 0 ? (
             <Section title="Birthdays coming up">
               {sortBirthdays(data.birthdays).map((birthday, index) => (
                 <View key={birthday.key}>
@@ -93,82 +196,64 @@ export default function FollowingScreen() {
               ))}
             </Section>
           ) : null}
-
-          {data.shared.length > 0 ? (
-            <View style={{ gap: spacing.sm }}>
-              <Text variant="title" style={{ fontSize: 20 }}>
-                Shared with your groups
-              </Text>
-              <Grid gap={spacing.sm}>
-                {sortListedRegistries(data.shared, data.today).map((registry) => (
-                  <RegistryCard
-                    key={registry.slug}
-                    registry={registry}
-                    owner={displayName(registry.owner)}
-                    today={data.today}
-                    extra={registry.groupNames.join(", ")}
-                  />
-                ))}
-              </Grid>
-            </View>
-          ) : null}
-
-          {data.people.length === 0 ? (
+          {data.people.length > 0 && data.registries.length === 0 ? (
             <EmptyState
-              icon="people"
-              title="You're not following anyone yet"
-              message="Follow friends to see their lists here."
+              icon="gift"
+              title="No lists yet"
+              message={
+                data.people.some((p) => p.status === "approved")
+                  ? "The people you follow haven't shared any lists yet."
+                  : "Their lists show here once they approve you."
+              }
             />
-          ) : (
-            <>
-              {data.registries.length === 0 ? (
-                <EmptyState
-                  icon="gift"
-                  title="No lists yet"
-                  message={
-                    approved.length === 0
-                      ? "Their lists show here once they approve you."
-                      : "The people you follow haven't shared any lists yet."
-                  }
-                />
-              ) : (
-                groups
-                  .filter((g) => g.registries.length > 0)
-                  .map((group) => (
-                    <View key={group.title} style={{ gap: spacing.sm }}>
-                      <Text variant="title" style={{ fontSize: 20 }}>
-                        {group.title}
-                      </Text>
-                      <Grid gap={spacing.sm}>
-                        {group.registries.map((registry) => (
-                          <RegistryCard key={registry.slug} registry={registry} owner={displayName(registry.owner)} today={data.today} />
-                        ))}
-                      </Grid>
-                    </View>
-                  ))
-              )}
-
-              <Section title="People you follow">
-                {[...approved, ...waiting].map((person, index) => (
-                  <View key={person.public_id}>
-                    {index > 0 ? <Divider inset={spacing.lg + 32 + spacing.md} /> : null}
-                    <NavRow
-                      leading={<ProfileAvatar name={displayName(person)} photoUrl={person.photoUrl} size={32} />}
-                      label={`${displayName(person)}${person.mutual ? " · Friends" : ""}`}
-                      detail={person.status === "pending" ? "Waiting for approval" : undefined}
-                      external
-                      onPress={() => open(profilePath(person))}
-                    />
-                  </View>
-                ))}
-              </Section>
-              <Button title="Manage who you follow" variant="ghost" size="small" onPress={() => router.push("/account/follows")} />
-            </>
-          )}
-        </>
+          ) : null}
+          {quiet && data.posts && data.registries.length > 0 ? (
+            <Text variant="subhead" tone="tertiary">
+              Nothing new in the last month.
+            </Text>
+          ) : null}
+          <AllLists data={data} />
+        </View>
+      ) : (
+        <View style={{ gap: spacing.md }}>
+          {birthdays.map((birthday) => (
+            <BirthdayPost key={birthday.key} birthday={birthday} today={data.today} />
+          ))}
+          {shownPosts.map((post) => (
+            <FriendsPostCard key={post.id} post={post} now={now} />
+          ))}
+        </View>
       )}
-    </KeyboardScrollView>
+    </View>
   );
+}
+
+/** Every list the person can see: lists shared with their groups, then everyone's, by date. */
+function AllLists({ data }: { data: FollowingTabData }) {
+  const sorted = sortListedRegistries(data.registries, data.today);
+  const groups = [
+    { title: "Shared with your groups", registries: sortListedRegistries(data.shared, data.today) },
+    { title: "Coming up", registries: sorted.filter((r) => r.event_date !== null && !isPastEvent(r, data.today)) },
+    { title: "Anytime", registries: sorted.filter((r) => r.event_date === null) },
+    { title: "Past events", registries: sorted.filter((r) => isPastEvent(r, data.today)) },
+  ];
+  return groups
+    .filter((group) => group.registries.length > 0)
+    .map((group) => (
+      <HomeSection key={group.title} title={group.title}>
+        <Grid gap={spacing.sm}>
+          {group.registries.map((registry) => (
+            <RegistryCard
+              key={registry.slug}
+              registry={registry}
+              owner={displayName(registry.owner)}
+              today={data.today}
+              extra={"groupNames" in registry ? (registry.groupNames as string[]).join(", ") : undefined}
+            />
+          ))}
+        </Grid>
+      </HomeSection>
+    ));
 }
 
 function RegistryCard({
@@ -221,7 +306,7 @@ function RegistryCard({
 }
 
 /** "Find people": the website's PeopleSearch. */
-function PeopleSearch() {
+function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   const theme = useTheme();
   const { run } = useRunPeopleAction();
   const [query, setQuery] = useState("");
@@ -268,8 +353,9 @@ function PeopleSearch() {
     const name = displayName(person);
     const go = async (action: string, next: SearchResult["state"]) => {
       try {
-        await run(action, person.public_id);
+        const result = await run(action, person.public_id);
         haptic("success");
+        offerPhotoAsk(`search-${person.public_id}`, result, name);
         setResults((r) =>
           r ? { ...r, list: r.list.map((p) => (p.public_id === person.public_id ? { ...p, state: next } : p)) } : r
         );
@@ -293,6 +379,7 @@ function PeopleSearch() {
         <View style={{ flex: 1 }}>
           <Field
             label="Find people"
+            autoFocus={autoFocus}
             value={query}
             onChangeText={(text) => {
               setQuery(text);
@@ -339,9 +426,12 @@ function PeopleSearch() {
       {showEmpty && results.kind === "email" ? (
         <Card>
           {invite === "sent" ? (
-            <Text variant="footnote" tone="secondary">
-              Invite sent to <Text variant="footnote" style={{ fontWeight: "600" }}>{results.query}</Text>.
-            </Text>
+            <>
+              <Text variant="footnote" tone="secondary">
+                Invite sent to <Text variant="footnote" style={{ fontWeight: "600" }}>{results.query}</Text>.
+              </Text>
+              <PhotoAskLine spot="search-invite" />
+            </>
           ) : (
             <>
               <Text variant="footnote" tone="secondary">
@@ -358,8 +448,9 @@ function PeopleSearch() {
                 onPress={async () => {
                   setInvite("sending");
                   try {
-                    await run("followInvites.sendFollowInvite", results.query);
+                    const result = await run("followInvites.sendFollowInvite", results.query);
                     setInvite("sent");
+                    offerPhotoAsk("search-invite", result);
                     haptic("success");
                   } catch (e) {
                     setInvite("idle");
@@ -417,6 +508,7 @@ function PeopleSearch() {
                   />
                 )}
               </View>
+              <PhotoAskLine spot={`search-${person.public_id}`} style={{ margin: spacing.md, marginTop: 0 }} />
             </View>
           ))}
         </Section>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CalendarHeart, ClipboardCheck, Eye, Gift, Lightbulb, Moon, Palette, Puzzle, Smartphone, Tag, type LucideIcon } from "lucide-react";
+import { CalendarHeart, ClipboardCheck, Eye, Gift, Lightbulb, Moon, Palette, Puzzle, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -29,6 +29,7 @@ const ICONS: Record<UpdateIcon, LucideIcon> = {
   moon: Moon,
   price: Tag,
   checklist: ClipboardCheck,
+  friends: Users,
   idea: Lightbulb,
   eye: Eye,
 };

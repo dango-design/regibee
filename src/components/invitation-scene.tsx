@@ -147,10 +147,10 @@ function ScenePicture({ scene, shape, className }: { scene: EventScene; shape: S
 /**
  * A scene behind the whole invitation (InvitationBackdrop in
  * src/components/event-invitation.tsx). It stays put in the window while the
- * page scrolls over it (sticky, one window tall). Where that can't reach,
- * such as in the designer's computer preview, the scene's own shade shows.
- * The layer uses overflow-clip, not overflow-hidden, so it follows the
- * page's scroll.
+ * page scrolls over it (sticky, one window tall). In the designer's preview
+ * the pane is the window, and its height is --window-height
+ * (InvitationStudio). The layer uses overflow-clip, not overflow-hidden, so
+ * it follows the page's scroll.
  *
  * A window taller than it's wide gets the tall picture. The designer's
  * preview says which to draw, since it isn't the size of the window.
@@ -166,7 +166,7 @@ export function InvitationSceneLayer({ scene, shape }: { scene: EventScene; shap
       <style href="invitation-scene" precedence="medium">
         {SCENE_CSS}
       </style>
-      <div className="sticky top-0 h-svh max-h-full overflow-hidden" style={{ containerType: "size" }}>
+      <div data-scene-window className="sticky top-0 h-[var(--window-height,100svh)] max-h-full overflow-hidden" style={{ containerType: "size" }}>
         {shape ? (
           <ScenePicture scene={scene} shape={shape} />
         ) : (
