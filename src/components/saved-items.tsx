@@ -107,7 +107,8 @@ function PopoverPanel({ className, ...props }: Omit<AriaPopoverProps, "className
       {...props}
       className={(state) =>
         cx(
-          "w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-primary p-3 shadow-lg ring-1 ring-secondary_alt outline-hidden",
+          // transition-none so it opens upward when it doesn't fit below (DropdownPopover in base/dropdown).
+          "w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-primary p-3 shadow-lg ring-1 ring-secondary_alt outline-hidden transition-none",
           state.isEntering &&
             "duration-150 ease-out animate-in fade-in placement-top:slide-in-from-bottom-0.5 placement-bottom:slide-in-from-top-0.5",
           state.isExiting && "duration-100 ease-in animate-out fade-out",

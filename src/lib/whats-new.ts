@@ -58,6 +58,13 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "big",
+    icon: "event",
+    title: "Invitation emails that match your invitation",
+    body: "The whole email now takes your design's colors. Change any of its words, choose the name it comes from, and send yourself a test before it goes to guests.",
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
     icon: "friends",
     title: "See what's new with friends",
     body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",

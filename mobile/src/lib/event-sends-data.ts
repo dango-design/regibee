@@ -49,7 +49,7 @@ function formatDay(iso: string): string {
 
 /** The line under a send on the Messages tab: who it's for, when, and how it went. The website's sendLine. */
 export function sendLine(send: EventSendSummary): string {
-  if (send.status === "draft") return `Draft · ${plural(send.guestIds.length, "1 guest", "# guests")}`;
+  if (send.status === "draft") return `Draft · ${send.guestIds.length === 0 ? "No guests yet" : plural(send.guestIds.length, "1 guest", "# guests")}`;
   if (send.status === "scheduled") {
     return `${send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : "Scheduled"} · ${plural(send.guestIds.length, "1 guest", "# guests")}`;
   }
@@ -74,7 +74,8 @@ export function latestSendContent(sends: EventSendSummary[]): Partial<Record<Sen
 }
 
 /**
- * Opens the composer for these guests. `draftId` opens a saved draft, with
+ * Opens the composer for these guests, or to write the email first with none,
+ * which then offers every guest. `draftId` opens a saved draft, with
  * its own content and guests.
  */
 export function openComposer(eventId: string, kind: SendKind, guestIds: string[], draftId?: string | null) {
