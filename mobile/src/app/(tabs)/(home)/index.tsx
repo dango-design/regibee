@@ -14,6 +14,7 @@ import { NeedsYou } from "@/components/home/needs-you";
 import { PlayUpdateNotice } from "@/components/play-update-notice";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage, homeLists, useDashboard } from "@/lib/data";
 import { Grid, pageContent, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -168,6 +169,10 @@ export default function HomeScreen() {
         <PlayUpdateNotice />
 
         {update === "failed" ? <UpdateFailedNotice onRetry={() => dashboard.refetch()} /> : null}
+
+        {/* After approving a follow request here. It's outside Needs you, which
+            goes away with the last request. */}
+        <PhotoAskLine spot="home" />
 
         {featured ? <FeaturedEvent event={featured.event} when={featured.when} /> : null}
 

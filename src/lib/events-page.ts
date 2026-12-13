@@ -359,6 +359,7 @@ async function buildEventPage(
     followedPeople: (canEdit ? followed : []).map((person) => ({
       publicId: person.public_id,
       name: displayName(person),
+      photoUrl: person.photoUrl,
       mutual: person.mutual,
       onList: guestAccounts.has(person.id),
     })),

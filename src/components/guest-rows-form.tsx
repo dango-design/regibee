@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, UserPlus, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { filledGuestRows, readGuestRows, type ParsedGuest } from "@/lib/guest-input";
+import { filledGuestRows, readGuestRows, type GuestRowField, type ParsedGuest } from "@/lib/guest-input";
 import { parseHouseholdName } from "@/lib/households";
+import { MAX_PHONE_LENGTH } from "@/lib/text-invites";
 import { HouseholdMembersEditor, memberDraft, type MemberDraft } from "@/components/household-members-editor";
 import { cx } from "@/lib/utils/cx";
 
@@ -13,15 +14,18 @@ interface Row {
   id: number;
   name: string;
   email: string;
+  /** For texting a guest their link. Stays "" for a group, which has no phone field. */
+  phone: string;
   /** A family's people, once the host opens them. Each becomes a guest. Null reads them from the name. */
   members: MemberDraft[] | null;
   /** Started with "Add a family": the cursor goes to the first person. */
   family?: boolean;
 }
 
-const emptyRow = (id: number): Row => ({ id, name: "", email: "", members: null });
-const familyRow = (id: number): Row => ({ id, name: "", email: "", members: [memberDraft(), memberDraft()], family: true });
-const isBlank = (row: Row) => !row.name.trim() && !row.email.trim() && !row.members?.some((m) => m.name.trim() || m.email.trim());
+const emptyRow = (id: number): Row => ({ id, name: "", email: "", phone: "", members: null });
+const familyRow = (id: number): Row => ({ id, name: "", email: "", phone: "", members: [memberDraft(), memberDraft()], family: true });
+const isBlank = (row: Row) =>
+  !row.name.trim() && !row.email.trim() && !row.phone.trim() && !row.members?.some((m) => m.name.trim() || m.email.trim());
 
 /** What the form adds: guests on an event, or people in a group. */
 const NOUNS = {
@@ -31,13 +35,13 @@ const NOUNS = {
 
 /**
  * The add guests form on an event's guest list: a name and an optional email
- * on each row. "Add another guest" adds a row, so a host can add several
+ * and phone number on each row. "Add another guest" adds a row, so a host can add several
  * people in one go without pasting a list. Rows left blank are skipped
  * (readGuestRows in src/lib/guest-input.ts, which the phone app uses too).
  * A row can be a family: a name like "Maria & Luis Garcia" names its people,
  * "Add a family" starts one, and the people button lists them, kids included
  * (src/lib/households.ts). A group's page uses it too, to add people to the
- * group (`noun="person"`).
+ * group (`noun="person"`), without the phone field: a group keeps no numbers.
  */
 export function GuestRowsForm({
   adding,
@@ -59,14 +63,15 @@ export function GuestRowsForm({
   noun?: keyof typeof NOUNS;
 }) {
   const words = NOUNS[noun];
+  const withPhone = noun === "guest";
   const nextId = useRef(1);
   const [rows, setRows] = useState<Row[]>(() => [emptyRow(0)]);
-  const [invalid, setInvalid] = useState<{ id: number; field: "name" | "email" } | null>(null);
+  const [invalid, setInvalid] = useState<{ id: number; field: GuestRowField } | null>(null);
   const filled = filledGuestRows(rows);
   const dirty = rows.some((row) => !isBlank(row));
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
-  const change = (id: number, field: "name" | "email", value: string) => {
+  const change = (id: number, field: GuestRowField, value: string) => {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
     if (invalid?.id === id && invalid.field === field) setInvalid(null);
   };
@@ -107,6 +112,7 @@ export function GuestRowsForm({
       rows.map((row) => ({
         name: row.name,
         email: row.email,
+        phone: row.phone,
         members: row.members && row.members.map((m) => ({ name: m.name, kid: m.kid, email: m.email.trim() || null })),
       })),
     );
@@ -130,13 +136,23 @@ export function GuestRowsForm({
         const named = row.members ? [] : parseHouseholdName(row.name);
         return (
           // On a phone each row's fields stack, so a line between rows keeps
-          // each name with its email, and the buttons sit beside both.
+          // each name with its email, and the buttons sit beside them. With a
+          // phone field, the three share a line only where there's room.
           <div
             key={row.id}
-            className={cx("flex flex-col gap-2", !first && "max-sm:border-t max-sm:border-secondary max-sm:pt-3")}
+            className={cx(
+              "flex flex-col gap-2",
+              !first &&
+                (withPhone ? "max-md:border-t max-md:border-secondary max-md:pt-3" : "max-sm:border-t max-sm:border-secondary max-sm:pt-3"),
+            )}
           >
-            <div className="flex items-center gap-2 sm:items-end">
-              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:gap-3">
+            <div className={cx("flex items-center gap-2", withPhone ? "md:items-end" : "sm:items-end")}>
+              <div
+                className={cx(
+                  "grid min-w-0 flex-1 gap-2 sm:grid-cols-2 sm:gap-3",
+                  withPhone && "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]",
+                )}
+              >
                 {/* A guest's details, not the owner's, so no autofill. */}
                 <Input
                   label={first ? (row.members ? "Family name (optional)" : "Name") : undefined}
@@ -150,7 +166,6 @@ export function GuestRowsForm({
                   autoFocus={row.family ? false : first ? autoFocus : true}
                   autoComplete="off"
                   enterKeyHint="next"
-                  className="sm:flex-1"
                   maxLength={100}
                 />
                 <Input
@@ -162,9 +177,22 @@ export function GuestRowsForm({
                   onChange={(value) => change(row.id, "email", value)}
                   isInvalid={invalid?.id === row.id && invalid.field === "email"}
                   autoComplete="off"
-                  enterKeyHint="done"
-                  className="sm:flex-1"
+                  enterKeyHint={withPhone ? "next" : "done"}
                 />
+                {withPhone && (
+                  <Input
+                    label={first ? "Phone (optional)" : undefined}
+                    aria-label={first ? undefined : `${capital(words.row)} ${index + 1} phone`}
+                    placeholder={first ? undefined : "Phone (optional)"}
+                    type="tel"
+                    value={row.phone}
+                    onChange={(value) => change(row.id, "phone", value)}
+                    isInvalid={invalid?.id === row.id && invalid.field === "phone"}
+                    autoComplete="off"
+                    enterKeyHint="done"
+                    maxLength={MAX_PHONE_LENGTH}
+                  />
+                )}
               </div>
               <Button
                 type="button"

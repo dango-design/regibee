@@ -7,6 +7,9 @@ paths:
   - "src/lib/link-names*"
   - "src/lib/occasions*"
   - "src/lib/item-placements*"
+  - "src/lib/list-items*"
+  - "src/lib/split-shared-items*"
+  - "src/lib/account-deletion.ts"
   - "src/lib/item-share*"
   - "src/lib/event-list-preview*"
   - "src/lib/guest-linked-lists*"
@@ -101,7 +104,7 @@ paths:
 - Put a new color after the first six in `HEADER_COLORS`: those are the ones profiles get by default, and moving them would change people's profiles.
 - The picker shows a baby or wedding registry the patterns that suit it first (`headerOccasion`). Wishlists get the usual order.
 - The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
-- `setListHeader` saves it, and any manager can change it. The owner's page, the wishlist guest page and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header until the owner picks a band.
+- `setListHeader` saves it, and any manager can change it. The owner's page, the guest page (`WishListHero`) and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header (`PublicRegistryHero`) until the owner picks a band. The demo's baby registry has one picked, to match its picture on the home page (`src/components/product-shots.tsx`). Change both together.
 - The phone app draws the band with `BandPattern` (`mobile/src/components/band-pattern.tsx`): it lays the same SVG tiles out in rows of expo-image images, since React Native has no repeating background. Its picker is `mobile/src/app/registry/[id]/header.tsx`.
 
 ## Items on several lists
@@ -110,6 +113,7 @@ paths:
 - Only the server reads placements. To list a list's items, use `src/lib/list-items.ts`, not `registry_items` filtered by `registry_id`, or placed items go missing.
 - Taking an item off its home list moves it to the next list it's on. Only an item on no other list is deleted. A database trigger does this for direct deletes too, so the phone app and the extension follow the same rule.
 - Deleting an item or a gift fund deletes guests' gifts on it, with their names, emails and messages. Database triggers do this on every path, a list's deletion included (`20261116012811_delete_gifts_with_items.sql`). A group gift's reservation stays until its group gift goes, since the group gift page reads its status from it. So never delete and re-add an item to move or change it: its gifts go with the delete.
+- Deleting an account deletes several lists in one go, and the database can't move an item from one of them to another. So `deleteAccount` (`src/lib/account-deletion.ts`) first takes items off the lists that are going. An item that's also on a list handed to a co-manager moves there with its gifts. When two lists that share an item go to different people, each gets their own copy (`src/lib/split-shared-items.ts`), unless it has a gift: then it stays shared, so nobody buys it twice.
 - An owner who hides what's been reserved on any list an item is on doesn't see that item's gifts on any of them (`itemsHiddenFromOwner`).
 
 ## Setting up a list

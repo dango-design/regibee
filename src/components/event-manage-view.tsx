@@ -187,6 +187,7 @@ export function EventManageView({
     ),
     gifts: (
       <EventGiftsPanel
+        eventId={event.id}
         registries={registries.map((r) => ({
           id: r.id,
           title: r.title,
@@ -198,6 +199,7 @@ export function EventManageView({
         giftNote={event.gift_note}
         editPath={editPath}
         viewOnly={viewOnly}
+        readOnly={readOnly}
         offerExchange={!exchange}
       />
     ),

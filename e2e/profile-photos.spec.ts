@@ -3,8 +3,9 @@
 // (src/lib/upload-profile-photo.ts and setProfilePhoto in
 // src/lib/actions/profile.ts).
 
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { createAccount, db, signIn, waitForReact } from "./fixtures";
+import { createAccount, db, signIn, uniqueId, waitForReact } from "./fixtures";
 
 const BUCKET = "profile-photos";
 
@@ -114,6 +115,117 @@ test("adding, changing and removing a profile photo", async ({ page }) => {
   await expect.poll(async () => (await storedPhotos(publicId)).length).toBe(0);
   const { data: removed } = await db.from("profiles").select("avatar_url").eq("id", account.id).single();
   expect(removed?.avatar_url).toBeNull();
+});
+
+test("a person's photo shows wherever people are listed, except once they're blocked", async ({ page }) => {
+  const viewer = await createAccount("Vera Viewer");
+  const name = `Photo ${uniqueId()}`;
+  const friend = await createAccount(name);
+  const { data: profile } = await db.from("profiles").select("public_id").eq("id", friend.id).single();
+  const file = `${profile!.public_id}/${randomUUID()}.jpg`;
+  await signIn(page, viewer);
+  const { error: uploadError } = await db.storage
+    .from(BUCKET)
+    .upload(file, await makePhoto(page, 100, 100), { contentType: "image/jpeg" });
+  if (uploadError) throw uploadError;
+  const url = db.storage.from(BUCKET).getPublicUrl(file).data.publicUrl;
+  await db.from("profiles").update({ avatar_url: url, discoverable: true }).eq("id", friend.id);
+  // Each follows the other.
+  const { error: followError } = await db.from("follows").insert([
+    { follower_id: viewer.id, followee_id: friend.id, status: "approved" },
+    { follower_id: friend.id, followee_id: viewer.id, status: "approved" },
+  ]);
+  if (followError) throw followError;
+
+  // The Friends tab: people you follow, and search.
+  await page.goto("/dashboard/following");
+  await expect(page.getByRole("listitem").filter({ hasText: name }).locator("img")).toHaveAttribute("src", url);
+  const search = page.getByRole("searchbox", { name: "Find people" });
+  await waitForReact(search);
+  await search.fill(name);
+  // Once in the results, once under People you follow.
+  await expect(page.getByRole("listitem").filter({ hasText: name }).locator("img")).toHaveCount(2);
+
+  // Followers and Following on the Account page.
+  await page.goto("/dashboard/account");
+  await expect(page.locator(`#followers img[src="${url}"]`)).toHaveCount(1);
+  await expect(page.locator(`#following img[src="${url}"]`)).toHaveCount(1);
+
+  // A photo from anywhere else on the web doesn't count.
+  await db.from("profiles").update({ avatar_url: "https://example.com/someone.jpg" }).eq("id", friend.id);
+  await page.reload();
+  await expect(page.locator("#followers").getByText(name)).toBeVisible();
+  await expect(page.locator("#followers img, #following img")).toHaveCount(0);
+
+  // Someone blocked shows as initials.
+  await db.from("profiles").update({ avatar_url: url }).eq("id", friend.id);
+  await db.from("follows").delete().or(`follower_id.eq.${viewer.id},followee_id.eq.${viewer.id}`);
+  await db.from("user_blocks").insert({ blocker_id: viewer.id, blocked_id: friend.id });
+  await page.reload();
+  await expect(page.getByRole("link", { name })).toBeVisible();
+  await expect(page.locator(`img[src="${url}"]`)).toHaveCount(0);
+});
+
+test("the account menu adds a first photo, then stops offering", async ({ page }) => {
+  const account = await createAccount("Remi Menu");
+  await signIn(page, account);
+  await page.goto("/dashboard");
+  const menuButton = page.getByRole("button", { name: /Account menu/ });
+  await waitForReact(menuButton);
+  await menuButton.click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Add a photo" }).click();
+  await (await chooser).setFiles({ name: "me.jpg", mimeType: "image/jpeg", buffer: await makePhoto(page, 800, 600) });
+  await expect(page.getByText("Photo added")).toBeVisible();
+  await expect(menuButton.locator("img")).toHaveAttribute("src", new RegExp(`/${BUCKET}/`));
+
+  await menuButton.click();
+  await expect(page.getByRole("menuitem", { name: "Your profile" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Add a photo" })).toHaveCount(0);
+});
+
+test("following and approving ask for a photo until it's added or declined", async ({ page }) => {
+  const account = await createAccount("Asa Asked");
+  const people = await Promise.all(["Flo", "Gus", "Hal"].map((first) => createAccount(`${first} ${uniqueId()}`)));
+  const { data } = await db.from("profiles").select("id, public_id, full_name").in("id", people.map((p) => p.id));
+  const [flo, gus, hal] = people.map((p) => data!.find((row) => row.id === p.id)!);
+  const ask = page.getByText(/^Add a photo so .* can see it's you\.$/);
+  const follow = async (person: { public_id: string }) => {
+    await page.goto(`/u/${person.public_id}`);
+    await page.getByRole("main").getByRole("button", { name: "Follow", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Requested" })).toBeVisible();
+  };
+
+  await signIn(page, account);
+  await follow(flo);
+  await expect(ask).toHaveText(`Add a photo so ${flo.full_name} can see it's you.`);
+
+  // Approving the only request on Home takes its card away. The line stays.
+  await db.from("follows").insert({ follower_id: gus.id, followee_id: account.id, status: "pending" });
+  await page.goto("/dashboard");
+  await expect(ask).toHaveCount(0);
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(ask).toHaveText(`Add a photo so ${gus.full_name} can see it's you.`);
+
+  // "Not now" is for good.
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect
+    .poll(async () => (await db.from("profiles").select("photo_ask_closed_at").eq("id", account.id).single()).data?.photo_ask_closed_at)
+    .toBeTruthy();
+  await follow(hal);
+  await expect(ask).toHaveCount(0);
+
+  // Someone who never said no can add one right there, and isn't asked again.
+  await db.from("profiles").update({ photo_ask_closed_at: null }).eq("id", account.id);
+  await db.from("follows").delete().eq("follower_id", account.id);
+  await follow(flo);
+  const input = page.locator('main input[type="file"]');
+  await input.setInputFiles({ name: "me.jpg", mimeType: "image/jpeg", buffer: await makePhoto(page, 600, 600) });
+  await expect(page.getByText("Photo added")).toBeVisible();
+  await follow(hal);
+  await expect(ask).toHaveCount(0);
 });
 
 test("a file that isn't a photo is refused", async ({ page }) => {

@@ -15,6 +15,7 @@ import { formatReservedUntil } from "@shared/gifts";
 import { GIFTS_GIVEN_INTRO, givenEmptyMessage, givenGiftLine, type GivenGift, type GivenList } from "@shared/gifts-given";
 import type { SavedItem, SavedList } from "@shared/saved-items-types";
 
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { Button, Chip, CHIP_ROW, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
@@ -145,6 +146,9 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
   const dismissPrompt = useDismissWishlistPrompt();
   const notice = useSavedNotice("items");
   const [status, setStatus] = useState<Status>("wanted");
+  // The one list to show, or null for all of them.
+  const [listFilter, setListFilter] = useState<string | null>(null);
+  const [choosingList, setChoosingList] = useState(false);
   const [search, setSearch] = useState("");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -153,8 +157,12 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
   const data = saved.data;
   const listsById = useMemo(() => new Map((data?.lists ?? []).map((l) => [l.id, l])), [data?.lists]);
   const query = search.trim().toLowerCase();
-  // The counts follow the search, as on the website.
-  const matching = (data?.items ?? []).filter((i) => !query || i.title.toLowerCase().includes(query));
+  // A list deleted since it was picked counts as no choice.
+  const onlyList = (listFilter && listsById.get(listFilter)) || null;
+  // The counts follow the list and the search, as on the website.
+  const matching = (data?.items ?? []).filter(
+    (i) => (!onlyList || i.listIds.includes(onlyList.id)) && (!query || i.title.toLowerCase().includes(query))
+  );
   const counts = {
     wanted: matching.filter((i) => matchesStatus(i, "wanted")).length,
     gifted: matching.filter((i) => matchesStatus(i, "gifted")).length,
@@ -225,6 +233,17 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
             <Chip label="Gifted" count={counts.gifted} selected={status === "gifted"} onPress={() => setStatus("gifted")} />
             <Chip label="All" count={counts.all} selected={status === "all"} onPress={() => setStatus("all")} />
           </ScrollView>
+          {data.lists.length > 1 ? (
+            <Button
+              title={onlyList?.title ?? "All lists"}
+              icon="chevronDown"
+              size="small"
+              variant="secondary"
+              accessibilityLabel={`Which list to show: ${onlyList?.title ?? "All lists"}`}
+              onPress={() => setChoosingList(true)}
+              style={{ alignSelf: "flex-start", maxWidth: "100%" }}
+            />
+          ) : null}
           <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center" }}>
             <View style={{ flex: 1 }}>
               <Field
@@ -273,7 +292,8 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
   );
 
   let noMatches = "";
-  if (query) noMatches = `Nothing matches “${search.trim()}”.`;
+  if (query) noMatches = `Nothing matches “${search.trim()}”${onlyList ? ` on ${onlyList.title}` : ""}.`;
+  else if (onlyList && matching.length === 0) noMatches = `Nothing on ${onlyList.title} yet.`;
   else if (status === "wanted") noMatches = "Nothing still wanted. Everything is gifted or you have it.";
   else if (status === "gifted") noMatches = "No gifts yet.";
 
@@ -336,6 +356,7 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
                   size="medium"
                   onPress={() => {
                     setStatus("all");
+                    setListFilter(null);
                     setSearch("");
                   }}
                 />
@@ -343,6 +364,20 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
             />
           )
         }
+      />
+      <ChoiceSheet
+        visible={choosingList}
+        onClose={() => setChoosingList(false)}
+        title="Which list to show"
+        choices={[
+          { key: "all", label: "All lists", selected: !onlyList, onPress: () => setListFilter(null) },
+          ...(data?.lists ?? []).map((list) => ({
+            key: list.id,
+            label: list.title,
+            selected: onlyList?.id === list.id,
+            onPress: () => setListFilter(list.id),
+          })),
+        ]}
       />
       {selecting ? (
         <View style={[styles.toolbar, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>

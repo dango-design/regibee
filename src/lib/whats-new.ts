@@ -55,6 +55,12 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-13",
+    size: "small",
+    title: "Add a profile photo from the menu at the top right",
+    app: { title: "Tap your picture on the Account screen to add or change your photo" },
+  },
+  {
     date: "2026-12-12",
     size: "big",
     icon: "event",
@@ -75,7 +81,17 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Type or paste phone numbers as you add guests, then text them their invitations",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Rename a list or event and its link changes to match. Links you already sent still work",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "Get an email when someone you asked to make a list for your event has made it",
   },
   {
     date: "2026-12-12",
@@ -85,7 +101,17 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Pick one list on Saved to see only what's on it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Guests get an email when you take them off a sign-up sheet",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "Profile photos show next to names in search, on Friends and in your followers",
   },
   {
     date: "2026-12-12",

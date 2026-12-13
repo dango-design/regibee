@@ -16,7 +16,10 @@ supabase stop --no-backup || true
 
 # The tests don't use Studio, so it stays off to save memory. Storage takes
 # longer to start than the CLI waits for, so this script waits for it instead.
-supabase start --exclude studio,postgres-meta --ignore-health-check
+# E2E_DOCKER_NETWORK names the Docker network to use instead of Supabase's own.
+# Only GitHub's runs set it (see e2e/ci-db.sh).
+supabase start --exclude studio,postgres-meta --ignore-health-check \
+  ${E2E_DOCKER_NETWORK:+--network-id "$E2E_DOCKER_NETWORK"}
 
 echo "Waiting for storage"
 status=""

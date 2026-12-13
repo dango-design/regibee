@@ -18,19 +18,18 @@ or comment on the PR from this skill.
 ## 1. Wait for the checks
 
 `gh pr checks <n> --repo dango-design/regibee`. Wait until `chromatic` (GitHub
-Actions), `Vercel`, `Story screenshots` and `End-to-end tests` (GitHub Actions)
-have finished. The last two report on every pull request, and pass in seconds
-when it changes nothing they test.
+Actions), `Website build`, `Story screenshots` and `End-to-end tests` (GitHub
+Actions) have finished. The last three report on every pull request, and pass in
+seconds when it changes nothing they test. Pull requests don't deploy, so there's
+no `Vercel` check and no preview to link (see "Previews" in CLAUDE.md).
 Chromatic builds a branch once, when its PR opens or leaves draft (see "Visual
 tests (Chromatic)" in `.claude/rules/visual-tests.md`), so `chromatic` can be missing or on an older commit; step 2
 says what to do then. A failed `End-to-end tests` makes the verdict
 **Check first**: name the failing test and link its run. If you opened the PR, the app wakes you
 when CI finishes; don't poll. `UI Tests` and `UI Review` stay pending until
-someone reviews in Chromatic, so don't wait for those. A `Vercel` check that
-passed with "Canceled by Ignored Build Step" means the push changed nothing
-the site builds from (`scripts/vercel-ignore-build.sh`), so the preview stays
-at an earlier commit; count it as passed. When Chromatic is paused, wait for
-`Story screenshots` instead of `chromatic` (see "When Chromatic is paused").
+someone reviews in Chromatic, so don't wait for those. When Chromatic is paused,
+wait for `Story screenshots` instead of `chromatic` (see "When Chromatic is
+paused").
 
 ## 2. Find the two builds
 
@@ -77,7 +76,7 @@ screenshots" in `.claude/rules/visual-tests.md` and `story-screenshots/README.md
 build's `isLimited` is true, it takes Chromatic's place for the whole review:
 
 - **Waiting**: don't wait for `chromatic`, `UI Tests`, `UI Review` or the
-  Storybook. Wait for `Story screenshots`, `End-to-end tests` and `Vercel`.
+  Storybook. Wait for `Story screenshots`, `End-to-end tests` and `Website build`.
   `Story screenshots` passes without taking pictures when the pull request
   changes nothing the stories use. The run's summary page says so. Then say the
   PR changes nothing the stories show.

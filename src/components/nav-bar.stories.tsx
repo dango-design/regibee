@@ -45,6 +45,15 @@ export const AppearanceMenu: Story = {
   },
 };
 
+// Without a profile photo, the menu offers to add one.
+export const AddPhoto: Story = {
+  args: { account: { ...account, publicId: "k7m2p9qx4t" } },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Account menu" }));
+    await screen.findByRole("menuitem", { name: "Add a photo" });
+  },
+};
+
 export const SignedOut: Story = {
   args: { account: null },
 };
