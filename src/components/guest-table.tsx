@@ -158,6 +158,14 @@ function PlainHeading({ children, className }: { children: React.ReactNode; clas
   );
 }
 
+// Guest stays narrow, so a guest's RSVP sits beside their name. It's 288px, and
+// grows to 320px when someone's email line needs the room. Every other
+// column has a width too, except the one that takes the spare room: Message,
+// or the buttons at the end when no guest left one.
+const GUEST_WIDTH = "md:w-72 md:max-w-80";
+const ANSWER_WIDTH = "md:w-48 md:max-w-56";
+const MESSAGE_WIDTH = "md:min-w-56";
+
 // On a phone the table turns into a card per guest: each row is a block, and
 // each cell that has a label shows it in front of its value.
 const CELL = "px-3 py-2.5 align-middle max-md:block max-md:p-0 max-md:empty:hidden";
@@ -482,13 +490,17 @@ export function GuestTable({
       inFamilyTree && guests[index + 1] && householdKey(guests[index + 1]) === familyKey ? false : true;
     const familyFacts = inFamilyTree ? familyFactsByKey.get(familyKey) : undefined;
     const familyRowPad = inFamilyTree ? (lastOfFamily ? "md:pt-2 md:pb-3" : "md:py-2") : undefined;
-    const innerDivider = inFamilyTree && !lastOfFamily ? "md:border-b md:border-tertiary" : undefined;
     const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
     const sent = lastSent(guest);
     const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, all);
     const lines = coming ? answerLines(questions, storedAnswers(guest.answers)) : [];
     const memberSignups = inFamilyTree && familyFacts?.signups ? [] : (signups?.[guest.id] ?? []);
     const memberMessage = inFamilyTree && familyFacts?.message ? null : messageOf(guest);
+    const details = guest.unnamed
+      ? `Added by their family · ${onOpen && !onlyLook ? "add their details" : "no details yet"}`
+      : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size) ?? ""]
+          .filter(Boolean)
+          .join(" · ");
     const isSelected = selected.has(guest.id);
     const main = selecting
       ? () => onSelect(guest.id, !isSelected)
@@ -551,7 +563,7 @@ export function GuestTable({
                 {showExchange && <td className="max-md:hidden" />}
                 {showTags && <td className="max-md:hidden" />}
                 {showMessages && (
-                  <td className={cx(FAMILY_CELL, "max-w-64 text-secondary")}>
+                  <td className={cx(FAMILY_CELL, MESSAGE_WIDTH, "text-secondary")}>
                     <GuestMessageView message={familyFacts?.message ?? null} />
                   </td>
                 )}
@@ -565,7 +577,13 @@ export function GuestTable({
             "group/row relative border-b border-secondary max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1.5 max-md:rounded-xl max-md:border max-md:p-3",
             main && "cursor-pointer hover:bg-primary_hover",
             isSelected && "bg-brand-primary hover:bg-brand-primary",
-            inFamilyTree && !lastOfFamily && "md:border-b-0",
+            // The line between a family's people starts under the name, clear of the connectors.
+            inFamilyTree &&
+              !lastOfFamily &&
+              cx(
+                "md:border-b-0 md:after:pointer-events-none md:after:absolute md:after:right-0 md:after:bottom-0 md:after:border-b md:after:border-tertiary",
+                selecting ? "md:after:left-32" : "md:after:left-21",
+              ),
           );
           // A guest on their own drags with their whole row; a family's people move inside the family.
           const ownDrag = inFamilyTree ? null : unitDrag;
@@ -582,7 +600,7 @@ export function GuestTable({
                   />
                 </td>
               )}
-              <td className={cx(CELL, "max-md:w-full md:relative", inFamilyTree && "md:h-px md:py-0")}>
+              <td className={cx(CELL, GUEST_WIDTH, "max-md:w-full md:relative", inFamilyTree && "md:h-px md:py-0")}>
                 <DragGrip drag={drag} />
                 <div className={cx(inFamilyTree && "md:flex md:h-full md:items-stretch")}>
                   {inFamilyTree && (
@@ -627,16 +645,8 @@ export function GuestTable({
                         )}
                         {guest.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Child</span>}
                       </div>
-                      <p className="truncate text-xs text-tertiary">
-                        {guest.unnamed
-                          ? `Added by their family · ${onOpen && !onlyLook ? "add their details" : "no details yet"}`
-                          : [
-                              emailLabel(guest),
-                              guest.phone ? formatPhone(guest.phone) : "",
-                              guestPartyLimitNote(guest.max_party_size) ?? "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
+                      <p className="truncate text-xs text-tertiary" title={details}>
+                        {details}
                       </p>
                       {!groupFamilies && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
                     </div>
@@ -645,7 +655,7 @@ export function GuestTable({
               </td>
               {answers ? (
                 <>
-                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)} title={progress?.detail ?? progressTitle(guest)}>
+                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad)} title={progress?.detail ?? progressTitle(guest)}>
                     {/* The answer, then how far a guest who hasn't replied got, or a bounce. */}
                     <div className="flex items-center gap-x-3 gap-y-1 md:flex-col md:items-start">
                       <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
@@ -664,25 +674,25 @@ export function GuestTable({
                       )}
                     </div>
                   </td>
-                  <td className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label="Last sent">
+                  <td className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad)} data-label="Last sent">
                     <span className={cx(sent.none ? "text-tertiary" : "text-primary")}>{sent.label}</span>
                     {sent.at && <span className="text-tertiary md:block md:text-xs"> {shortDate(sent.at)}</span>}
                   </td>
                   {answerColumns.map((q) => {
                     const value = inFamilyTree && familyFacts?.answers[q.id] ? undefined : lines.find((line) => line.label === q.label)?.value;
                     return (
-                      <td key={q.id} className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad, innerDivider)} data-label={q.label}>
+                      <td key={q.id} className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad)} data-label={q.label}>
                         {value && <span className="line-clamp-2" title={value}>{value}</span>}
                       </td>
                     );
                   })}
                   {showSignups && (
-                    <td className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad, innerDivider)} data-label="Signed up for">
+                    <td className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad)} data-label="Signed up for">
                       {memberSignups.length > 0 ? memberSignups.join(" · ") : null}
                     </td>
                   )}
                   {showExchange && (
-                    <td className={cx(CELL, "whitespace-nowrap text-secondary", familyRowPad, innerDivider)}>
+                    <td className={cx(CELL, "whitespace-nowrap text-secondary", familyRowPad)}>
                       {guest.in_exchange
                         ? everyoneGives
                           ? guest.wishlist_url
@@ -693,7 +703,7 @@ export function GuestTable({
                     </td>
                   )}
                   {showTags && (
-                    <td className={cx(CELL, familyRowPad, innerDivider)}>
+                    <td className={cx(CELL, familyRowPad)}>
                       {tagsOf(guest, tags).length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {tagsOf(guest, tags).map((tag) => (
@@ -704,7 +714,7 @@ export function GuestTable({
                     </td>
                   )}
                   {showMessages && (
-                    <td className={cx(CELL, "max-w-64 text-secondary", familyRowPad, innerDivider)}>
+                    <td className={cx(CELL, MESSAGE_WIDTH, "text-secondary", familyRowPad)}>
                       <GuestMessageView message={memberMessage} />
                     </td>
                   )}
@@ -716,7 +726,7 @@ export function GuestTable({
                 const { cell, via } = familySendCell(send, guest, all);
                 const label = send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind);
                 return (
-                  <td key={send.id} className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad, innerDivider)} data-label={cell ? `${label}:` : undefined}>
+                  <td key={send.id} className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad)} data-label={cell ? `${label}:` : undefined}>
                     {cell ? (
                       <span className={cx("inline-flex items-center gap-1.5", cell === "bounced" ? "font-medium text-error-primary" : "text-secondary")}>
                         <Dot className={CELL_DOTS[cell]} />
@@ -729,14 +739,14 @@ export function GuestTable({
                   </td>
                 );
               })}
-              <td className={cx(CELL, "whitespace-nowrap", familyRowPad, innerDivider)}>
+              <td className={cx(CELL, "whitespace-nowrap", familyRowPad)}>
                 <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
                   {RSVP_LABELS[guest.rsvp_status]}
                 </span>
               </td>
             </>
           )}
-          <td className={cx(CELL, "w-px whitespace-nowrap max-md:absolute max-md:top-2 max-md:right-2", familyRowPad, innerDivider)}>
+          <td className={cx(CELL, showMessages && "w-px", "whitespace-nowrap max-md:absolute max-md:top-2 max-md:right-2", familyRowPad)}>
             <div className="flex items-center justify-end gap-0.5">
               {/* A guest with a Regibee account this host may be shown (src/lib/guest-follow-rules.ts). */}
               {guest.follow && !onlyLook && !selecting && (
@@ -812,25 +822,25 @@ export function GuestTable({
           <thead className="bg-secondary_subtle max-md:hidden">
             <tr className="border-b border-secondary">
               {selecting && <th scope="col" className="w-10 px-3"><span className="sr-only">Select</span></th>}
-              <SortHeading label="Guest" sortKey="name" sort={sort} onSort={onSort} className="min-w-56" />
+              <SortHeading label="Guest" sortKey="name" sort={sort} onSort={onSort} className={cx("min-w-56", GUEST_WIDTH)} />
               {answers ? (
                 <>
-                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
-                  <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} />
+                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} className="md:w-40" />
+                  <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} className="md:w-36" />
                   {answerColumns.map((q) => (
-                    <PlainHeading key={q.id} className="max-w-48">
+                    <PlainHeading key={q.id} className={ANSWER_WIDTH}>
                       <span className="line-clamp-2">{q.label}</span>
                     </PlainHeading>
                   ))}
-                  {showSignups && <PlainHeading>Signed up for</PlainHeading>}
-                  {showExchange && <PlainHeading>Gift exchange</PlainHeading>}
-                  {showTags && <PlainHeading>Tags</PlainHeading>}
-                  {showMessages && <PlainHeading>Message</PlainHeading>}
+                  {showSignups && <PlainHeading className={ANSWER_WIDTH}>Signed up for</PlainHeading>}
+                  {showExchange && <PlainHeading className="md:w-40">Gift exchange</PlainHeading>}
+                  {showTags && <PlainHeading className="md:w-48">Tags</PlainHeading>}
+                  {showMessages && <PlainHeading className={MESSAGE_WIDTH}>Message</PlainHeading>}
                 </>
               ) : (
                 <>
                   {sends.map((send) => (
-                    <PlainHeading key={send.id} className="min-w-32">
+                    <PlainHeading key={send.id} className="min-w-32 md:w-40">
                       <span className="block text-primary">
                         {send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind)}
                       </span>
@@ -839,10 +849,10 @@ export function GuestTable({
                       </span>
                     </PlainHeading>
                   ))}
-                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} />
+                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} className="md:w-40" />
                 </>
               )}
-              <th scope="col" className="w-px px-3">
+              <th scope="col" className={cx("px-3", showMessages && "w-px")}>
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
