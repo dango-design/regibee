@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 12, 2026",
+  effectiveDate: "December 13, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -153,7 +153,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               When you use Regibee to email other people, such as invitations or messages to your guests, we keep
               how many emails went out, when and what kind, but not who they went to. We count the emails a list,
               event or group gift sends when someone reserves a gift, RSVPs or chips in there the same way. That
-              lets us limit how many one account, or one page, sends in a day. Some accounts, such as people
+              lets us limit how many one account, or one page, sends in a day. When you email yourself a test
+              invitation, we keep the time of it for about a day, for the same reason. Some accounts, such as people
               helping us test Regibee, have higher limits.
             </P>
 
@@ -173,6 +174,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               You can add a profile photo, which anyone who opens your profile can see. Before it&apos;s uploaded,
               your browser makes a small square copy of it, which leaves out the photo&apos;s other details, such
               as where it was taken. We delete it when you change or remove it, or delete your account.
+              We may ask you to add one when you follow or invite someone. If you say not now, or remove your
+              photo, we keep the date so we don&apos;t ask again.
             </P>
             <P>
               You can save your shipping address on your Account page. It fills in your answer when a guest asks
@@ -765,6 +768,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Vercel</strong> hosts the website and runs its server.
               </li>
               <li>
+                <strong className="font-semibold text-primary">GitHub and Cloudflare</strong> help us keep our own
+                backups, in case something goes wrong with the database. Each night a job on GitHub&apos;s servers
+                copies the database and uploaded photos, encrypts the copy and sends it to Cloudflare, which stores
+                it. Only we have the key that opens it. GitHub doesn&apos;t keep a copy.
+              </li>
+              <li>
                 <strong className="font-semibold text-primary">Resend</strong> sends our emails, including the
                 ones that confirm your email address and reset your password, and records whether they&apos;re
                 opened and clicked.
@@ -876,7 +885,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               or the person who started it deletes their account, and so does its reservation of the item, even if
               the owner deletes the item. We keep a note of
               each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
-              notification we send for 30 days. Deleted information can
+              notification we send for 30 days. Deleted information stays in our own encrypted backups until
+              they expire: we keep each night&apos;s copy for 30 days, and one copy a month for a year. It can also
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
               until they expire on those providers&apos; own schedules. Usage counts and recordings stay in PostHog

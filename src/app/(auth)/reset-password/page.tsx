@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AuthPage } from "@/components/auth-page";
+import { MarkedWords } from "@/components/landing-decor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createClient } from "@/utils/supabase/client";
-import { Logo } from "@/components/logo";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -46,43 +45,39 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <Link href="/" className="mx-auto flex items-center gap-2 font-semibold mb-4">
-            <Logo size="lg" />
-          </Link>
-          <CardTitle className="text-2xl">Set new password</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="New password"
-              type="password"
-              autoComplete="new-password"
-              enterKeyHint="next"
-              value={password}
-              onChange={(val) => setPassword(val)}
-              isRequired
-            />
-            <Input
-              label="Confirm password"
-              type="password"
-              autoComplete="new-password"
-              enterKeyHint="go"
-              value={confirmPassword}
-              onChange={(val) => setConfirmPassword(val)}
-              isRequired
-            />
-            {error && (
-              <p className="text-sm text-error-primary">{error}</p>
-            )}
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Updating..." : "Update password"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <AuthPage
+      title={
+        <>
+          Set a new <MarkedWords inline>password</MarkedWords>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          enterKeyHint="next"
+          value={password}
+          onChange={(val) => setPassword(val)}
+          isRequired
+        />
+        <Input
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          enterKeyHint="go"
+          value={confirmPassword}
+          onChange={(val) => setConfirmPassword(val)}
+          isRequired
+        />
+        {error && (
+          <p className="text-sm text-error-primary">{error}</p>
+        )}
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? "Updating..." : "Update password"}
+        </Button>
+      </form>
+    </AuthPage>
   );
 }

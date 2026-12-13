@@ -14,6 +14,7 @@ import { signIn, useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
+import { offerToSavePassword } from "../../modules/autofill-save";
 
 export default function SignInScreen() {
   const theme = useTheme();
@@ -45,6 +46,7 @@ export default function SignInScreen() {
     setLoading(true);
     try {
       await signIn(email, password);
+      offerToSavePassword();
       haptic("success");
     } catch (e) {
       haptic("warning");

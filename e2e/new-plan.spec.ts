@@ -204,6 +204,12 @@ test("asking the person it's for to make a list links it once they do", async ({
   await waitForReact(requestMenu);
   await requestMenu.click();
   await page.getByRole("menuitem", { name: "Send again" }).click();
+  const resend = page.getByRole("dialog", { name: "Email Remi again?" });
+  await resend.getByRole("button", { name: "Preview email" }).click();
+  const preview = page.getByRole("dialog", { name: "Email preview" });
+  await expect(preview.frameLocator("iframe").getByText("Hal Host asked you to make a baby registry").first()).toBeVisible();
+  await preview.getByRole("button", { name: "Close" }).click();
+  await resend.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText(`Emailed ${remi.email} again`)).toBeVisible();
   await expect.poll(async () => (await emailsTo(remi.email)).length).toBe(2);
   for (const sent of await emailsTo(remi.email)) expect(linkIn(sent, /\/list-request\/[0-9a-f]+$/)).toBe(requestUrl);

@@ -15,6 +15,7 @@ const meta: Meta<typeof EventCoHosts> = {
   parameters: { layout: "padded" },
   args: {
     eventId: sampleEvent.id,
+    emailAbout: { hostName: "Sally Owens", eventTitle: sampleEvent.title, eventDate: null },
     actions: {
       invite: ok,
       createLink: fn(async () => ({ error: null, token: "sample-co-host-token" })),

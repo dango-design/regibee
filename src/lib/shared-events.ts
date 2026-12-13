@@ -5,7 +5,7 @@
 // its guest list and replied yes. An invitation alone doesn't count, and
 // neither does "maybe" or "no": a guest's reply is otherwise shown only to
 // the hosts, so the profile gives away no more than seeing each other there
-// would.
+// would. A cancelled event isn't shown to anyone, whatever they replied.
 //
 // A list's page uses a looser rule for the events the list is on: both the
 // visitor and the list's owner are invited, and neither said no (`invited`).
@@ -85,6 +85,23 @@ export function sortSharedEvents<T extends Pick<SharedEvent, "eventDate">>(event
     if (a.eventDate === null || b.eventDate === null) return 0;
     return rank(a) === 2 ? b.eventDate.localeCompare(a.eventDate) : a.eventDate.localeCompare(b.eventDate);
   });
+}
+
+/**
+ * The profile's two groups, each in the order given: events still coming (or
+ * with no date yet), and past ones. `today` is YYYY-MM-DD.
+ */
+export function splitSharedEvents<T extends Pick<SharedEvent, "eventDate">>(
+  events: T[],
+  today: string,
+): { upcoming: T[]; past: T[] } {
+  const isPast = (event: T) => event.eventDate !== null && event.eventDate < today;
+  return { upcoming: events.filter((event) => !isPast(event)), past: events.filter(isPast) };
+}
+
+/** "1 event together" or "4 events together", for the link at the top of the profile. */
+export function eventsTogetherLabel(count: number): string {
+  return count === 1 ? "1 event together" : `${count} events together`;
 }
 
 /**

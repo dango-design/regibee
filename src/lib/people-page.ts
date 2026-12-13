@@ -4,7 +4,9 @@
 // the phone app (src/app/api/app/data) both load them here.
 
 import { getSavedAddress } from "@/lib/address-requests-server";
-import { listFollowingFeed, listFollows } from "@/lib/follows";
+import { countFollowRequests, listFollowingFeed, listFollows } from "@/lib/follows";
+import { loadFriendsPosts } from "@/lib/friends-feed-server";
+import { loadFollowRequests } from "@/lib/home-feed-server";
 import { parseGiftEmails } from "./gift-emails";
 import { accountEmail, type AccountEmail } from "./account-email";
 import { listUpcomingBirthdays } from "@/lib/birthdays-server";
@@ -28,13 +30,19 @@ export async function loadFollowingTab(): Promise<FollowingTabData | null> {
   if (!user) return null;
 
   const today = new Date().toISOString().slice(0, 10);
-  const [feed, shared, birthdays] = await Promise.all([
-    listFollowingFeed(user.id),
+  const [{ people, registries, posts }, shared, birthdays, followRequests, followRequestCount] = await Promise.all([
+    listFollowingFeed(user.id).then(async ({ people, registries, feedLists, friends }) => ({
+      people,
+      registries,
+      posts: await loadFriendsPosts(feedLists, friends),
+    })),
     // An email counts for group membership only once it's confirmed.
     listRegistriesSharedWithViewer({ id: user.id, email: user.email_confirmed_at ? user.email : null }),
     listUpcomingBirthdays(user.id, today),
+    loadFollowRequests(user.id),
+    countFollowRequests(user.id),
   ]);
-  return { people: feed.people, registries: feed.registries, shared, birthdays, today };
+  return { people, registries, shared, birthdays, posts, followRequests, followRequestCount, today };
 }
 
 /** The Account page. Null for guests and people who aren't signed in. */

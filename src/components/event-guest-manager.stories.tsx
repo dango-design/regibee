@@ -804,8 +804,9 @@ export const MessagingOneGuest: Story = {
     await expect(canvas.queryByRole("button", { name: "Message Shiz Roommate" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Message Chistery Monkey" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByText("It's emailed to them, and shows on their own invitation link.")).toBeInTheDocument();
+    await expect(dialog.getByText(/^They get this by email, and see it on their invitation/)).toBeInTheDocument();
     await fill(dialog.getByRole("textbox", { name: /^Message/ }), "Are you coming?");
+    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("Are you coming?"));
     await userEvent.click(dialog.getByRole("button", { name: "Send" }));
     await expect(args.actions?.sendMessage).toHaveBeenCalledWith(sampleEvent.id, {
       audience: "going",

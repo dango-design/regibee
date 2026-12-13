@@ -22,6 +22,7 @@ export type UpdateIcon =
   | "price"
   | "checklist"
   | "idea"
+  | "friends"
   | "eye";
 
 export type Update = {
@@ -54,6 +55,37 @@ export const ANDROID_BETA_EMAIL =
 // first shipped with: the first version had ten lines, and the new date shows
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "event",
+    title: "Invitation emails that match your invitation",
+    body: "The whole email now takes your design's colors. Change any of its words, choose the name it comes from, and send yourself a test before it goes to guests.",
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "friends",
+    title: "See what's new with friends",
+    body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "See an email before you send it, like a message to guests or a co-host invite",
+    app: { title: "See a message to your guests before you send it" },
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a friend's profile to see the events you've been to together, and the ones coming up",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Add a profile photo from the menu at the top right",
+    app: { title: "Tap your picture on the Account screen to add or change your photo" },
+  },
   {
     date: "2026-12-12",
     size: "big",

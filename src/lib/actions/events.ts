@@ -28,7 +28,7 @@ import {
 } from "@/lib/events-server";
 import { copySignupSheet, insertSignupSheet } from "@/lib/signups-server";
 import { track } from "@/lib/analytics-server";
-import { sendAudience } from "@/lib/event-sends";
+import { reminderFromInvitation, sendAudience } from "@/lib/event-sends";
 import { latestSendContent, sendRightAway } from "@/lib/event-sends-server";
 import {
   MAX_CLAIM_NOTE_LENGTH,
@@ -178,6 +178,8 @@ import {
 import { findEventBySlug, slugForTitle } from "@/lib/event-links";
 import { EVENT_LINK, linkSlug } from "@/lib/link-names";
 import { findListBySlug } from "@/lib/list-links";
+import type { PhotoAsk } from "@/lib/photo-ask";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { insertRegistry } from "@/lib/registry-create";
 import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
@@ -2159,10 +2161,9 @@ export async function sendEventReminders(
     return { error: "Everyone invited has replied or got a reminder in the last day." };
   }
 
-  const look = await latestSendContent(eventId, "invitation");
   const result = await sendRightAway(access.event, {
     kind: "reminder",
-    content: { ...(look && typeof look === "object" ? look : {}), subject: "", message: note ?? "" },
+    content: reminderFromInvitation(await latestSendContent(eventId, "invitation"), note ?? ""),
     guestIds: recipients.map((g) => g.id),
     userId: access.user.id,
     replyTo: access.user.email ?? null,
@@ -3160,7 +3161,7 @@ function roleArg(role: unknown): CoHostRole | { error: string } {
 }
 
 /** Emails someone an invitation to co-host, with the role they'll get. */
-export async function inviteCoHost(eventId: string, email: string, role?: CoHostRole): Promise<Result> {
+export async function inviteCoHost(eventId: string, email: string, role?: CoHostRole): Promise<Result<{ photoAsk?: PhotoAsk }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   const address = email.trim().toLowerCase();
@@ -3185,11 +3186,11 @@ export async function inviteCoHost(eventId: string, email: string, role?: CoHost
     sendCoHostInvite({ toEmail: address, inviterName: hostName, eventTitle: access.event.title, token, role: chosen }),
   );
   revalidateEvent(access.event);
-  return { error: null };
+  return { error: null, ...(await photoAskFor(access.user.id)) };
 }
 
 /** A co-host link the host sends themselves. Anyone who opens it before it expires co-hosts with its role. */
-export async function createCoHostLink(eventId: string, role?: CoHostRole): Promise<Result<{ token: string }>> {
+export async function createCoHostLink(eventId: string, role?: CoHostRole): Promise<Result<{ token: string; photoAsk?: PhotoAsk }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   const chosen = roleArg(role);
@@ -3200,7 +3201,7 @@ export async function createCoHostLink(eventId: string, role?: CoHostRole): Prom
     .insert({ event_id: eventId, invited_by: access.user.id, email: null, token, role: chosen });
   if (error) return { error: "The link wasn't made. Try again." };
   revalidateEvent(access.event);
-  return { error: null, token };
+  return { error: null, token, ...(await photoAskFor(access.user.id)) };
 }
 
 export async function revokeCoHostInvite(eventId: string, inviteId: string): Promise<Result> {

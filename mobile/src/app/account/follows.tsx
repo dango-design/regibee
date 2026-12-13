@@ -9,6 +9,7 @@ import { Alert, RefreshControl, ScrollView, View } from "react-native";
 
 import type { FollowPerson, PersonSummary } from "@shared/people-page-types";
 import { displayName, profilePath } from "@shared/profile-link";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { ProfileAvatar } from "@/components/profile-avatar";
@@ -16,6 +17,7 @@ import { Button, Card, Divider, ErrorState, haptic, LoadingState, Pill, Text } f
 import { errorMessage } from "@/lib/data";
 import { useAccountPage, useRunPeopleAction } from "@/lib/people-data";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
@@ -45,13 +47,13 @@ export default function FollowsScreen() {
     following.some((p) => p.public_id === person.public_id && p.status === "approved") &&
     followers.some((p) => p.public_id === person.public_id);
 
-  async function act(key: string, action: string, publicId: string, onDone?: () => void) {
+  async function act(key: string, action: string, publicId: string, onDone?: (result: unknown) => void) {
     setBusy(key);
     setError(null);
     try {
-      await run(action, publicId);
+      const result = await run(action, publicId);
       haptic("success");
-      onDone?.();
+      onDone?.(result);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -134,7 +136,7 @@ export default function FollowsScreen() {
 
   // Following back is a request like any other. While it waits it says
   // "Requested", as on the website.
-  const followBack = (person: PersonSummary) =>
+  const followBack = (person: PersonSummary, card: "requests" | "followers") =>
     followingStatus(person) === "pending" ? (
       <RowNote>Requested</RowNote>
     ) : followingStatus(person) ? null : (
@@ -143,7 +145,11 @@ export default function FollowsScreen() {
         size="small"
         variant="secondary"
         disabled={busy !== null}
-        onPress={() => act(`follow-${person.public_id}`, "follows.requestFollow", person.public_id)}
+        onPress={() =>
+          act(`follow-${person.public_id}`, "follows.requestFollow", person.public_id, (result) =>
+            offerPhotoAsk(card, result, displayName(person))
+          )
+        }
       />
     );
 
@@ -184,7 +190,7 @@ export default function FollowsScreen() {
           {justApproved.map((person) => (
             <PersonRow key={person.public_id} person={person} mutual={isMutual(person)}>
               <RowNote>Approved</RowNote>
-              {isMutual(person) ? null : followBack(person)}
+              {isMutual(person) ? null : followBack(person, "requests")}
             </PersonRow>
           ))}
           {requests
@@ -196,9 +202,10 @@ export default function FollowsScreen() {
                   size="small"
                   disabled={busy !== null}
                   onPress={() =>
-                    act(`approve-${person.public_id}`, "follows.approveFollower", person.public_id, () =>
-                      setJustApproved((list) => [...list, { ...person, status: "approved" }])
-                    )
+                    act(`approve-${person.public_id}`, "follows.approveFollower", person.public_id, (result) => {
+                      setJustApproved((list) => [...list, { ...person, status: "approved" }]);
+                      offerPhotoAsk("requests", result, displayName(person));
+                    })
                   }
                 />
                 <Button
@@ -210,6 +217,7 @@ export default function FollowsScreen() {
                 />
               </PersonRow>
             ))}
+          <PhotoAskLine spot="requests" />
         </Card>
 
         <Card>
@@ -232,10 +240,11 @@ export default function FollowsScreen() {
                 mutual={isMutual(person)}
                 menu={rowMenu(person, [removeChoice(person), blockChoice(person)])}
               >
-                {isMutual(person) ? null : followBack(person)}
+                {isMutual(person) ? null : followBack(person, "followers")}
               </PersonRow>
             ))
           )}
+          <PhotoAskLine spot="followers" />
         </Card>
 
         <Card>
