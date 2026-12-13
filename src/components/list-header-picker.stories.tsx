@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
-import { listHeader } from "@/lib/list-headers";
+import { HEADER_COLORS, HEADER_PATTERNS, listHeader } from "@/lib/list-headers";
+import { ListHeroBand } from "./list-hero-band";
 import { ListHeaderPicker } from "./list-header-picker";
 
 const meta: Meta<typeof ListHeaderPicker> = {
@@ -42,4 +43,22 @@ export const PickAndSave: Story = {
       photo: "circle",
     });
   },
+};
+
+/** Every pattern on a band, each in the next color, to check how they tile. */
+export const AllPatterns: Story = {
+  render: () => (
+    <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
+      {HEADER_PATTERNS.map((pattern, i) => (
+        <ListHeroBand
+          key={pattern.id}
+          header={{ color: HEADER_COLORS[i % HEADER_COLORS.length], pattern }}
+          photoUrl={null}
+          className="flex h-28 items-center justify-center rounded-xl border border-secondary text-lg font-bold text-primary"
+        >
+          {pattern.label}
+        </ListHeroBand>
+      ))}
+    </div>
+  ),
 };

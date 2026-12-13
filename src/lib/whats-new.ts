@@ -56,6 +56,13 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
+    size: "small",
+    title: "15 new patterns for lists, profiles and invitations, such as plaid, honeycomb and daisies",
+    // The app has no picker for a profile's header.
+    app: { title: "15 new patterns for lists and invitations, such as plaid, honeycomb and daisies" },
+  },
+  {
+    date: "2026-12-12",
     size: "big",
     icon: "event",
     title: "Illustrated scenes for invitations",

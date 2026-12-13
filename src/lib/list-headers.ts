@@ -202,17 +202,32 @@ export const HEADER_PATTERNS: HeaderPattern[] = [
   { id: "stripes", label: "Stripes", suits: [] },
   { id: "waves", label: "Waves", suits: [] },
   { id: "gingham", label: "Gingham", suits: ["food"] },
+  { id: "polka", label: "Polka dots", suits: [] },
+  { id: "pinstripes", label: "Pinstripes", suits: [] },
+  { id: "checkers", label: "Checkerboard", suits: ["food"] },
+  { id: "plaid", label: "Plaid", suits: [] },
+  { id: "argyle", label: "Argyle", suits: [] },
+  { id: "zigzag", label: "Zigzag", suits: [] },
+  { id: "scallops", label: "Scallops", suits: [] },
+  { id: "arches", label: "Arches", suits: [] },
+  { id: "rings", label: "Rings", suits: [] },
+  { id: "honeycomb", label: "Honeycomb", suits: [] },
+  { id: "plus", label: "Plus signs", suits: [] },
+  { id: "squiggles", label: "Squiggles", suits: [] },
+  { id: "terrazzo", label: "Terrazzo", suits: [] },
   { id: "feet", label: "Little feet", suits: ["baby"] },
   { id: "animals", label: "Animals", suits: ["baby"] },
   { id: "dreams", label: "Moon and stars", suits: ["baby"] },
   { id: "baby", label: "Baby things", suits: ["baby"] },
   { id: "balloons", label: "Balloons", suits: ["birthday"] },
   { id: "confetti", label: "Confetti", suits: ["birthday", "graduation", "party"] },
+  { id: "bunting", label: "Bunting", suits: ["birthday", "party"] },
   { id: "cake", label: "Cake and gifts", suits: ["birthday"] },
   { id: "snowflakes", label: "Snowflakes", suits: ["christmas"] },
   { id: "holiday", label: "Holiday", suits: ["christmas"] },
   { id: "hearts", label: "Hearts", suits: ["wedding", "baby"] },
   { id: "flowers", label: "Flowers", suits: ["wedding", "housewarming"] },
+  { id: "daisies", label: "Daisies", suits: ["wedding", "housewarming", "baby"] },
   { id: "stars", label: "Stars", suits: ["graduation", "christmas"] },
   { id: "grad", label: "Caps and diplomas", suits: ["graduation"] },
   { id: "sunny", label: "Sunny days", suits: ["housewarming"] },
@@ -261,11 +276,13 @@ const PATTERN_LIST_ICONS: Record<string, string> = {
   baby: "baby",
   balloons: "cake",
   confetti: "party",
+  bunting: "party",
   cake: "cake",
   snowflakes: "snowflake",
   holiday: "tree",
   hearts: "heart",
   flowers: "leaf",
+  daisies: "leaf",
   stars: "star",
   grad: "graduation",
   sunny: "sun",
@@ -463,10 +480,79 @@ const CONFETTI = [
 const CONFETTI_TILE = 72;
 
 /**
+ * A see-through fill. Put it on each shape itself, never on a group around
+ * them: the link previews (Satori) and iPhones each ignore the opacity when
+ * the color and the opacity aren't both on the shape.
+ */
+const pale = (color: string, opacity: number) => `fill='${color}' fill-opacity='${opacity}'`;
+
+/**
+ * Five cells across and six rows down, close enough to regular hexagons that
+ * the tile can be square. Each cell draws its top and right edges; its
+ * neighbors draw the rest. A few cells are filled.
+ */
+const HONEYCOMB_TILE = 100;
+const HONEYCOMB = (() => {
+  const step = HONEYCOMB_TILE / 5;
+  const row = HONEYCOMB_TILE / 6;
+  const side = row / 3;
+  const n = (value: number) => Number(value.toFixed(2));
+  const center = (c: number, r: number) => ({ x: c * step + (r % 2 ? step / 2 : 0), y: r * row });
+  let edges = "";
+  for (let r = 0; r <= 6; r++) {
+    for (let c = -1; c <= 5; c++) {
+      const { x, y } = center(c, r);
+      edges += `M${n(x - step / 2)} ${n(y - side)} ${n(x)} ${n(y - 2 * side)} ${n(x + step / 2)} ${n(y - side)} ${n(x + step / 2)} ${n(y + side)}`;
+    }
+  }
+  const filled = [[1, 1], [3, 2], [2, 4], [3, 5]].map(([c, r]) => {
+    const { x, y } = center(c, r);
+    return `M${n(x)} ${n(y - 2 * side)} ${n(x + step / 2)} ${n(y - side)} ${n(x + step / 2)} ${n(y + side)} ${n(x)} ${n(y + 2 * side)} ${n(x - step / 2)} ${n(y + side)} ${n(x - step / 2)} ${n(y - side)}z`;
+  }).join("");
+  return { edges, filled };
+})();
+
+/** Short wavy lines, turned every way. */
+const SQUIGGLES = [
+  { x: 17, y: 12, turn: -20 },
+  { x: 54, y: 27, turn: 50 },
+  { x: 19, y: 48, turn: 75 },
+  { x: 58, y: 63, turn: -35 },
+]
+  .map((s) => `<path d='M-12 0q4-7 8 0t8 0 8 0' transform='translate(${s.x} ${s.y}) rotate(${s.turn})'/>`)
+  .join("");
+
+/** Stone chips. Half of them are paler. */
+const TERRAZZO = {
+  solid: "M8 10l9-4 5 6-6 7-8-2zM50 6l7 2 1 7-8 1zM70 30l8-3 4 7-5 6-8-3zM30 40l10 2 1 8-9 3-5-6zM8 62l6-4 5 5-3 7-7-1zM57 66l9-3 4 7-7 6-7-4z",
+  pale: "M30 14l8 3-2 9-8-2zM10 34l7-2 5 8-8 4-6-4zM50 28l7 3-1 6-8-1zM52 48l9-1 2 7-7 3-5-3zM34 64l8 1 1 9-7 3-5-5zM72 52l7 2-1 7-7-1zM72 8l6-2 3 6-6 3zM20 77l7-2 3 5-6 3zM45 76l6 1 1 5-7 1zM76 69l6 2-1 7-6-1z",
+};
+
+/** A row of flags on a string that dips once across 64px, starting at `x`, `y`. */
+function bunting(color: string, x: number, y: number): string {
+  const flags = [0.14, 0.38, 0.62, 0.86].map((t, i) => {
+    // Where the string is, so each flag hangs from it.
+    const top = y + 28 * t * (1 - t);
+    const middle = x + 64 * t;
+    return `<path d='M${(middle - 5.5).toFixed(1)} ${top.toFixed(1)}h11l-5.5 12z' ${i % 2 ? pale(color, 0.5) : `fill='${color}'`}/>`;
+  });
+  return `<path d='M${x} ${y}q32 14 64 0' fill='none' stroke='${color}' stroke-width='1.5'/>${flags.join("")}`;
+}
+
+/** A six-petal daisy. */
+function daisy(x: number, y: number, scale: number, turn: number): string {
+  const petals = [0, 60, 120, 180, 240, 300]
+    .map((angle) => `<ellipse cx='0' cy='-7' rx='3' ry='4.2' transform='rotate(${angle})'/>`)
+    .join("");
+  return `<g transform='translate(${x} ${y}) scale(${scale}) rotate(${turn})'>${petals}<circle r='2'/></g>`;
+}
+
+/**
  * Patterns made of lines and shapes instead of icons, each one tile in the
  * pattern's color. Each tile's edges meet the next tile's, so the band shows
- * no seams. Gingham's two stripes are see-through where they cross, which
- * makes its darker squares.
+ * no seams: a shape that reaches over one edge is drawn again at the other.
+ * Gingham's two stripes are see-through where they cross, which makes its
+ * darker squares, and Plaid's work the same way.
  */
 const SHAPES: Record<string, (color: string) => PatternTile> = {
   stripes: (color) => ({
@@ -479,7 +565,89 @@ const SHAPES: Record<string, (color: string) => PatternTile> = {
   }),
   gingham: (color) => ({
     size: 24,
-    body: `<g fill='${color}' fill-opacity='0.45'><rect width='24' height='12'/><rect width='12' height='24'/></g>`,
+    body: `<rect width='24' height='12' ${pale(color, 0.45)}/><rect width='12' height='24' ${pale(color, 0.45)}/>`,
+  }),
+  polka: (color) => ({
+    size: 36,
+    body: `<g fill='${color}'><circle cx='9' cy='9' r='4.5'/><circle cx='27' cy='27' r='4.5'/></g>`,
+  }),
+  pinstripes: (color) => ({
+    size: 48,
+    body: `<path d='M6 0V48M18 0V48M30 0V48M42 0V48' stroke='${color}' stroke-width='1.5'/>`,
+  }),
+  checkers: (color) => ({
+    size: 32,
+    body: `<path d='M0 0H16V16H0zM16 16H32V32H16z' ${pale(color, 0.5)}/>`,
+  }),
+  plaid: (color) => ({
+    size: 48,
+    body: ["M0 6H48V22H0z", "M6 0H22V48H6z", "M0 34H48V36H0zM0 40H48V42H0z", "M34 0H36V48H34zM40 0H42V48H40z"]
+      .map((d) => `<path d='${d}' ${pale(color, 0.4)}/>`)
+      .join(""),
+  }),
+  argyle: (color) => ({
+    size: 72,
+    body:
+      `<path d='${[0, 24, 48].flatMap((x) => [0, 36].map((y) => `M${x + 12} ${y}l12 18-12 18-12-18z`)).join("")}' ${pale(color, 0.45)}/>` +
+      `<path d='${[-48, -24, 0, 24, 48].map((x) => `M${x} 0l48 72M${x + 72} 0l-48 72`).join("")}' fill='none' stroke='${color}' stroke-width='1.2'/>`,
+  }),
+  zigzag: (color) => ({
+    size: 32,
+    body: `<path d='M-8 4 0 12 8 4 16 12 24 4 32 12 40 4M-8 20 0 28 8 20 16 28 24 20 32 28 40 20' fill='none' stroke='${color}' stroke-width='2.5'/>`,
+  }),
+  scallops: (color) => ({
+    size: 32,
+    body: `<path d='M-16-16a16 16 0 0 0 32 0a16 16 0 0 0 32 0M-32 0a16 16 0 0 0 32 0a16 16 0 0 0 32 0a16 16 0 0 0 32 0M-16 16a16 16 0 0 0 32 0a16 16 0 0 0 32 0' fill='none' stroke='${color}' stroke-width='2'/>`,
+  }),
+  arches: (color) => ({
+    size: 48,
+    body: `<path d='${[
+      [24, 22],
+      [0, 46],
+      [48, 46],
+    ]
+      .flatMap(([x, y]) => [19, 12, 5].map((r) => `M${x - r} ${y}a${r} ${r} 0 0 1 ${2 * r} 0`))
+      .join("")}' fill='none' stroke='${color}' stroke-width='2.5' stroke-linecap='round'/>`,
+  }),
+  rings: (color) => ({
+    size: 40,
+    body: `<g fill='none' stroke='${color}' stroke-width='1.6'>${[
+      [20, 20],
+      [0, 0],
+      [40, 0],
+      [0, 40],
+      [40, 40],
+      [-20, 20],
+      [60, 20],
+      [20, -20],
+      [20, 60],
+    ]
+      .map(([x, y]) => `<circle cx='${x}' cy='${y}' r='20'/>`)
+      .join("")}</g>`,
+  }),
+  honeycomb: (color) => ({
+    size: HONEYCOMB_TILE,
+    body: `<path d='${HONEYCOMB.filled}' ${pale(color, 0.5)}/><path d='${HONEYCOMB.edges}' fill='none' stroke='${color}' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>`,
+  }),
+  plus: (color) => ({
+    size: 40,
+    body: `<path d='M10 5V15M5 10H15M30 25V35M25 30H35' stroke='${color}' stroke-width='2.5' stroke-linecap='round'/>`,
+  }),
+  squiggles: (color) => ({
+    size: 76,
+    body: `<g fill='none' stroke='${color}' stroke-width='2.5' stroke-linecap='round'>${SQUIGGLES}</g>`,
+  }),
+  terrazzo: (color) => ({
+    size: 84,
+    body: `<path d='${TERRAZZO.solid}' fill='${color}'/><path d='${TERRAZZO.pale}' ${pale(color, 0.5)}/>`,
+  }),
+  bunting: (color) => ({
+    size: 64,
+    body: bunting(color, 0, 5) + bunting(color, -32, 37) + bunting(color, 32, 37),
+  }),
+  daisies: (color) => ({
+    size: 80,
+    body: `<g fill='${color}'>${daisy(18, 18, 1.1, 10)}${daisy(58, 30, 0.8, 35)}${daisy(30, 58, 0.8, 0)}${daisy(64, 66, 1, 20)}<circle cx='40' cy='8' r='1.6'/><circle cx='36' cy='36' r='1.6'/><circle cx='8' cy='44' r='1.6'/><circle cx='46' cy='74' r='1.6'/></g>`,
   }),
 };
 
