@@ -107,6 +107,7 @@ paths:
 ## Gift emails
 
 - Each account chooses how it hears about gifts on lists it manages: each gift, once a day, or off (`profiles.gift_emails`, on the Account page and in the app). Phone pushes don't change. The rules are in `src/lib/gift-emails.ts`.
+- An item can be on several lists, and its gifts show on all of them. So the managers of every one of those lists hear about a gift, each once, with the name and link of a list they manage (`getRegistryManagerEmails` in `src/lib/email.ts`). The list the guest was on comes first. Store perks and the thank-you reminder count placed items too. The reminder leaves out, for the owner, a gift that another of their lists hides.
 - A gift for a manager who chose "once a day" goes into `gift_email_digest` instead of an email (`managersToEmailNow` in `src/lib/email.ts`). The daily gift cron sends one summary per manager and deletes the rows (`src/lib/gift-digest-server.ts`). A new kind of gift email to managers should go through `managersToEmailNow` too.
 - Three days after a list's date, its managers get a thank-you reminder with who gave what, once per date (`registries.thanks_reminded_for`). Lists that hide what's been reserved get the gifts revealed email instead.
 

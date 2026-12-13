@@ -81,12 +81,27 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Type or paste phone numbers as you add guests, then text them their invitations",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Rename a list or event and its link changes to match. Links you already sent still work",
   },
   {
     date: "2026-12-12",
     size: "small",
+    title: "Get an email when someone you asked to make a list for your event has made it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "A new list for Christmas, a birthday or another occasion starts with a header to match",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "Pick one list on Saved to see only what's on it",
   },
   {
     date: "2026-12-12",

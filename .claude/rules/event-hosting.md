@@ -100,6 +100,11 @@ paths:
 - Nobody is emailed about a day that has passed, or an event that's over or cancelled. A guest with no address hears through their family. The host who made the change gets no email.
 - The host's dialog says first who will get an email (`removalNotice` in `src/lib/signups.ts`, which the phone app shares). If some emails don't go out, the removal still stands and the host is told.
 
+## Asking for a list
+
+- With "Ask them to make one", the person an event is for gets an emailed link to make their list (`startPlan`, `event_list_requests`). It's linked to the event as soon as they make it (`acceptListRequest`), and whoever asked gets an email. If that person doesn't host the event anymore, the owner gets it.
+- Until then, the Gifts tab says who it's waiting for. The "…" menu there sends the same link again (`resendListRequest`, which counts against the host's daily emails) or cancels the request (`cancelListRequest`), and then its link stops working. The app's Gifts tab has the same menu.
+
 ## Event places
 
 - The event form's Place and Address fields suggest places from Google as the host types, on the website (`PlaceFields`, `src/components/place-fields.tsx`) and in the phone app (`mobile/src/components/event/place-fields.tsx`). The rules and their tests are in `src/lib/place-search.ts`, which the app shares.
