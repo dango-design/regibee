@@ -255,10 +255,11 @@ export interface WishlistSyncRequest {
   wishlistId: string;
   items: ImportItem[];
   /**
-   * True when the extension read the wishlist on its own, for a list's page
-   * on Regibee. The server then only syncs a list that's already kept in
-   * sync with the wishlist, and never starts one. Versions before 0.5.0 leave
-   * it out.
+   * True when nobody asked to start a sync: the extension read the wishlist
+   * on its own, for a list's page on Regibee, or the popup is syncing a list
+   * that was already synced. The server then only syncs a list that's still
+   * kept in sync with the wishlist, and never starts one. Older versions leave
+   * it out: before 0.5.0 always, and from the popup until December 2026.
    */
   background?: boolean;
 }

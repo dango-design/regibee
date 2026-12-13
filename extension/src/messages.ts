@@ -78,8 +78,10 @@ export type BackgroundRequest =
   // From the popup's import screen on an Elfster wishlist.
   | { type: "import-check"; registryId: string; items: ImportItem[]; wishlistId?: string }
   | { type: "import"; registryId: string; items: ImportItem[] }
-  // Keeps the registry in sync with the wishlist, or stops.
-  | { type: "import-sync"; registryId: string; wishlistId: string; items: ImportItem[] }
+  // Keeps the registry in sync with the wishlist, or stops. `start` is true
+  // when the owner asked for it. Otherwise it only syncs a registry that's
+  // still synced, so a stop on Regibee since the popup opened isn't undone.
+  | { type: "import-sync"; registryId: string; wishlistId: string; items: ImportItem[]; start: boolean }
   | { type: "import-stop"; registryId: string; wishlistId: string }
   // Swaps in a registry link for an item already on Regibee with a plain one.
   | { type: "link"; registryId: string; items: StoreItem[] }
