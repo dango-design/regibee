@@ -12,7 +12,8 @@ paths:
   - "src/lib/page-titles-server.ts"
   - "src/lib/site-origin.ts"
   - "src/components/occasion-landing*"
-  - "src/components/landing-page*"
+  - "src/components/landing-*"
+  - "src/components/product-shots*"
   - "src/components/site-footer*"
   - "e2e/page-titles*"
 ---
@@ -23,6 +24,7 @@ paths:
 
 - Google lists the pages in `src/app/sitemap.ts` and stays out of the paths in `src/app/robots.ts`. Both build addresses from `SITE_ORIGIN` (`src/lib/site-origin.ts`), the www address that regibee.com redirects to.
 - The occasion pages (`/baby-registry`, `/wishlist`, `/invitations`, `/gift-exchange`) are for people who don't know Regibee yet. Their words are in `src/lib/occasion-pages.ts`, and the home page and the footer link all of them. Every feature they list must work today, so check the code before adding one. Add the extension and the phone app once their store listings are public.
+- The home page's hero (`src/components/landing-hero.tsx`) lets someone pick what they're celebrating, and changes the headline, three pictures, the buttons and the example. Its occasions are in `OCCASIONS` there, with the same rule: name only what works today. The server draws the first one, so that's the headline a search engine reads. The area for the pictures has a set height that fits the tallest set, so picking another occasion moves nothing below. Check that when you add or change one. Each pick also sends the character (`FLYER`, the panda for now) along the dotted path, and the pictures and stickers drift a little. All of it stays still for people who ask for less motion. The pictures are in `src/components/product-shots.tsx`, drawn from the same bands, patterns and fonts as the real pages.
 - The root layout adds " | Regibee" to every page's title (`title.template` in `src/app/layout.tsx`), so a page sets only its own name: "Gift lists", not "Gift lists | Regibee". Use `{ absolute: "…" }` for a title that already names Regibee. A signed-in page about one list, event or group names it in the tab, through `src/lib/page-titles-server.ts`, which checks access the way the page does. Support pages name only the kind of thing ("List · Support"), since a support page must record the look in `support_views` before it shows anyone's data.
 - Every public page sets its own title and description. Without them, Google writes its own from the page's text: before this, the demo dashboard showed in search as "This is a demo dashboard". A client component can't set a title, so a small `layout.tsx` or a server `page.tsx` beside it does.
 - The demo's layout keeps its pages out of search (`noindex`). Only `/demo` and `/demo/dashboard`, which the home page links, ask to be indexed.
