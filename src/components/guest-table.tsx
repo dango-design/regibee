@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useId, useRef, useState, type ReactNode } from "react";
 import {
   closestCenter,
@@ -640,6 +641,11 @@ export function GuestTable({
                           >
                             {guest.name}
                           </button>
+                        ) : guest.follow ? (
+                          // A co-host who can only view has no details to open, so the name opens the profile.
+                          <Link href={guest.follow.path} className="font-medium text-primary underline decoration-current/40 underline-offset-3 hover:decoration-current">
+                            {guest.name}
+                          </Link>
                         ) : (
                           <span className={cx("font-medium", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
                         )}

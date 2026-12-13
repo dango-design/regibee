@@ -284,12 +284,13 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   // hosts, and to guests on their own link unless the host waits for their
   // answer. Comments go to guests on their own link and hosts. Anyone else
   // on the plain link sees how many are going.
+  const you = guest?.id ?? null;
   const [guestList, comments] = await Promise.all([
     event.show_guest_list || event.capacity
       ? Promise.all([
           supabaseAdmin
             .from("event_guests")
-            .select("id, name, rsvp_status, party_size, invited_at, first_opened_at")
+            .select("id, name, rsvp_status, party_size, invited_at, first_opened_at, email, profile_id")
             .eq("event_id", event.id)
             .order("created_at")
             .then(({ data }) =>
@@ -301,13 +302,34 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
                   party_size: number;
                   invited_at: string | null;
                   first_opened_at: string | null;
+                  email: string | null;
+                  profile_id: string | null;
                 }[]
               ).filter(
                 (row) => !isRequest(row.rsvp_status),
               ),
             ),
           hostCheck,
-        ]).then(([rows, isHost]) => ({ rows, isHost }))
+        ]).then(async ([rows, isHost]) => {
+          const showNames = seesGuestNames({
+            isHost,
+            guestStatus: guest?.rsvp_status ?? null,
+            afterRsvp: Boolean(event.guest_list_after_rsvp),
+          });
+          // A signed-in viewer who sees the names can open the profile of each
+          // guest who has an account they may be shown
+          // (src/lib/guest-follow-rules.ts). The guests' emails and account
+          // ids are read here and stay on the server.
+          const follows =
+            viewer && event.show_guest_list && showNames
+              ? await guestFollowsFor(
+                  viewer.id,
+                  rows.filter((row) => row.id !== you),
+                  "guest",
+                )
+              : null;
+          return { rows, showNames, follows };
+        })
       : null,
     hostAccess.then((host) =>
       loadInvitationComments(event, {
@@ -321,14 +343,11 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const shownGuestList =
     guestList && event.show_guest_list
       ? invitationGuestList(guestList.rows, {
-          you: guest?.id ?? null,
-          showNames: seesGuestNames({
-            isHost: guestList.isHost,
-            guestStatus: guest?.rsvp_status ?? null,
-            afterRsvp: Boolean(event.guest_list_after_rsvp),
-          }),
+          you,
+          showNames: guestList.showNames,
           groups: guestListGroups(event),
           afterRsvp: Boolean(guest) && Boolean(event.guest_list_after_rsvp),
+          profiles: new Map([...(guestList.follows ?? [])].map(([id, follow]) => [id, follow.path])),
         })
       : null;
   const spots = guestList && event.capacity ? spotsLeft(event.capacity, guestList.rows) : null;
@@ -396,9 +415,10 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   // A signed-in guest or host gets a Follow button beside each other guest
   // who has an account they may be shown (src/lib/guest-follow-rules.ts).
   // The guests' emails and account ids are read here and stay on the server.
+  // The guest list above already looked everyone up when it shows names.
   const guestFollows =
     showGuestLists && viewer && guestLists.some((entry) => !entry.isYou)
-      ? await supabaseAdmin
+      ? guestList?.follows ?? await supabaseAdmin
           .from("event_guests")
           .select("id, email, profile_id")
           .eq("event_id", event.id)

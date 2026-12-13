@@ -1,6 +1,7 @@
 // Follow, for a guest with a Regibee account this host may be shown: the
 // website's GuestFollowButton (src/components/follow-button.tsx). It's on the
-// guest's screen, since the whole row in the guest list is already one button.
+// guest's screen, since the whole row in the guest list is already one button,
+// with a link to their profile.
 
 import { useState } from "react";
 import { Alert, View } from "react-native";
@@ -11,8 +12,29 @@ import { Button, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { spacing } from "@/lib/theme";
+import { openSite } from "@/lib/web";
 
-export function GuestFollow({ guest, follow }: { guest: EventGuest; follow: NonNullable<EventGuest["follow"]> }) {
+type Props = { guest: EventGuest; follow: NonNullable<EventGuest["follow"]> };
+
+export function GuestFollow({ guest, follow }: Props) {
+  return (
+    <View style={{ gap: spacing.sm, alignItems: "flex-start" }}>
+      <Text
+        variant="footnote"
+        tone="tint"
+        style={{ fontWeight: "600" }}
+        accessibilityRole="link"
+        accessibilityLabel={`See ${guest.name}'s profile`}
+        onPress={() => openSite(follow.path)}
+      >
+        See profile
+      </Text>
+      <FollowState guest={guest} follow={follow} />
+    </View>
+  );
+}
+
+function FollowState({ guest, follow }: Props) {
   const { run } = useRunEventAction();
   const [state, setState] = useState(follow.state);
   const [busy, setBusy] = useState(false);

@@ -1,13 +1,14 @@
-// The Follow button beside each guest on an event's guest list: the host's
-// list on the event's manage page, and everyone's wishlists on the event's
-// own page. The rules for who gets one are in src/lib/guest-follow-rules.ts.
+// The Follow button and profile link for each guest on an event's guest list:
+// the host's list on the event's manage page, and the guest list and everyone's
+// wishlists on the event's own page. The rules for who gets one are in src/lib/guest-follow-rules.ts.
 //
 // Server-only. These read with the service-role client and take a raw user
 // id, so call them only with an id you got from auth. The guests' account ids
-// and emails never leave the server: a page gets only the id from the
+// and emails never leave the server: a page gets only the
 // profile link of a guest it may offer to follow.
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { profilePath } from "@/lib/profile-link";
 import { guestFollow, type GuestFollow } from "@/lib/guest-follow-rules";
 
 export type { GuestFollow } from "@/lib/guest-follow-rules";
@@ -70,7 +71,7 @@ export async function guestFollowsFor(
   const [profileRows, { data: following }, { data: followers }, { data: blocks }] = await Promise.all([
     Promise.all(
       chunks.map((ids) =>
-        supabaseAdmin.from("profiles").select("id, public_id, discoverable, findable_by_email").in("id", ids),
+        supabaseAdmin.from("profiles").select("id, public_id, full_name, discoverable, findable_by_email").in("id", ids),
       ),
     ),
     supabaseAdmin.from("follows").select("followee_id, status").eq("follower_id", viewerId),
@@ -81,7 +82,13 @@ export async function guestFollowsFor(
       .or(`blocker_id.eq.${viewerId},blocked_id.eq.${viewerId}`),
   ]);
 
-  type ProfileRow = { id: string; public_id: string; discoverable: boolean | null; findable_by_email: boolean | null };
+  type ProfileRow = {
+    id: string;
+    public_id: string;
+    full_name: string | null;
+    discoverable: boolean | null;
+    findable_by_email: boolean | null;
+  };
   const profiles = new Map(
     profileRows.flatMap(({ data }) => (data || []) as ProfileRow[]).map((profile) => [profile.id, profile]),
   );
@@ -98,6 +105,7 @@ export async function guestFollowsFor(
     const follow = guestFollow(
       {
         publicId: profile.public_id,
+        path: profilePath(profile),
         discoverable: Boolean(profile.discoverable),
         findableByEmail: Boolean(profile.findable_by_email),
         status: statusById.get(accountId) ?? null,

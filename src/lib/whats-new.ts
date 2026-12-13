@@ -55,6 +55,11 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a guest's profile from an event's guest list, when they're on Regibee",
+  },
+  {
     date: "2026-12-12",
     size: "big",
     icon: "event",

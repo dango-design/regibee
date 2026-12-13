@@ -187,6 +187,52 @@ test("guests on their own link see who's coming and post comments; the host dele
   await hostPage.context().close();
 });
 
+test("a signed-in guest opens another guest's profile from the guest list, when that account can be found", async ({ page, browser }) => {
+  const host = await createAccount("Hal Host");
+  const viewer = await createAccount("Vera Viewer");
+  const findable = await createAccount("Fay Findable");
+  const hidden = await createAccount("Hugo Hidden");
+  await db.from("profiles").update({ discoverable: true }).eq("id", findable.id);
+  await db.from("profiles").update({ discoverable: false }).eq("id", hidden.id);
+  const { event, guests } = await createEvent(host.id, { show_guest_list: true }, [
+    { name: "Vera", email: viewer.email, rsvp_status: "yes" },
+    { name: "Fay", email: findable.email, rsvp_status: "yes" },
+    { name: "Hugo", email: hidden.email, rsvp_status: "yes" },
+    { name: "Nora", email: uniqueEmail("nora"), rsvp_status: "yes" },
+  ]);
+
+  // Signed out, no name says who has an account.
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(guests[0].rsvpPath);
+  const seenSignedOut = visitor.getByRole("region", { name: "Guest list" });
+  await expect(seenSignedOut.getByText("Fay")).toBeVisible();
+  await expect(seenSignedOut.getByRole("link")).toHaveCount(0);
+  await visitor.context().close();
+
+  // Signed in, only Fay is a link. Hugo turned off people search, and Nora has no account.
+  await signIn(page, viewer);
+  await page.goto(guests[0].rsvpPath);
+  const guestList = page.getByRole("region", { name: "Guest list" });
+  await expect(guestList.getByText("Hugo")).toBeVisible();
+  await expect(guestList.getByRole("link")).toHaveCount(1);
+  await guestList.getByRole("link", { name: "Fay" }).click();
+  await page.waitForURL(/\/u\/fay-findable-/);
+  await expect(page.getByRole("heading", { name: "Fay Findable" })).toBeVisible();
+
+  // The host's guest list opens Fay's details, which link to the profile too.
+  await db.from("profiles").update({ findable_by_email: true }).eq("id", findable.id);
+  const hostPage = await (await browser.newContext()).newPage();
+  await signIn(hostPage, host);
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
+  const details = hostPage.getByRole("dialog", { name: "Fay" });
+  await expect(async () => {
+    if (!(await details.isVisible())) await hostPage.getByRole("button", { name: "Edit Fay" }).click();
+    await expect(details).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(details.getByRole("link", { name: /^See profile/ })).toHaveAttribute("href", /^\/u\/fay-findable-/);
+  await hostPage.context().close();
+});
+
 test("guests and hosts react to comments with an emoji, their own included, and take it away", async ({ page, browser }) => {
   const host = await createAccount("Hal Host");
   const { event, guests } = await createEvent(host.id, { allow_comments: true }, [

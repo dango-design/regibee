@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -2051,6 +2052,17 @@ function GuestDialog({
         <DialogHeader>
           <DialogTitle>{guest.name}</DialogTitle>
           <DialogDescription>{guestSteps(guest)}</DialogDescription>
+          {/* A guest with an account this host may be shown (src/lib/guest-follow-rules.ts).
+              It opens a new tab, so anything typed here stays. */}
+          {guest.follow && !onlyLook && (
+            <Link
+              href={guest.follow.path}
+              target="_blank"
+              className="self-start text-sm font-medium text-brand-tertiary hover:underline max-sm:self-center"
+            >
+              See profile<span className="sr-only"> of {guest.name} (opens a new tab)</span>
+            </Link>
+          )}
           {bounceNote(guest) && <p className="text-sm text-error-primary">{bounceNote(guest)}</p>}
           {seenState(guest) === "email_opened" && <p className="text-sm text-tertiary">{EMAIL_OPEN_HINT}</p>}
         </DialogHeader>

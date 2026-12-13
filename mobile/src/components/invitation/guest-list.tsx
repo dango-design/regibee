@@ -4,27 +4,45 @@
 // names, unless the host shows them only after the guest answers. Anyone else
 // sees how many are going.
 
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { guestListCounts, guestListName, type GuestListEntry, type InvitationGuestList } from "@shared/event-guest-list";
 
 import { Icon } from "@/components/icon";
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
+import { openSite } from "@/lib/web";
 
 import { useSectionColors } from "./colors";
 import { useSectionBox } from "./section-surface";
 
+/** Each name as a pill. Someone whose profile the viewer may open is underlined, and opens it. */
 function NamePills({ entries, fill, ink, label }: { entries: GuestListEntry[]; fill: string; ink: string; label: string }) {
   return (
     <View accessibilityLabel={label} style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-      {entries.map((entry, index) => (
-        <View key={`${entry.name}-${index}`} style={[styles.pill, { backgroundColor: fill }]}>
-          <Text variant="footnote" style={{ color: ink }}>
-            {guestListName(entry)}
-          </Text>
-        </View>
-      ))}
+      {entries.map((entry, index) => {
+        const { profile } = entry;
+        const key = `${entry.name}-${index}`;
+        return profile ? (
+          <Pressable
+            key={key}
+            accessibilityRole="link"
+            hitSlop={4}
+            onPress={() => openSite(profile)}
+            style={({ pressed }) => [styles.pill, { backgroundColor: fill, opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text variant="footnote" style={{ color: ink, textDecorationLine: "underline" }}>
+              {guestListName(entry)}
+            </Text>
+          </Pressable>
+        ) : (
+          <View key={key} style={[styles.pill, { backgroundColor: fill }]}>
+            <Text variant="footnote" style={{ color: ink }}>
+              {guestListName(entry)}
+            </Text>
+          </View>
+        );
+      })}
     </View>
   );
 }
