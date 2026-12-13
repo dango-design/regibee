@@ -34,6 +34,7 @@ paths:
 ## Link previews
 
 - When someone sends a Regibee link in iMessage, Slack or a similar app, the app shows the page's `openGraph` title and picture. Invitations, lists and profiles each have their own picture, drawn on the server: `src/app/api/event-card`, `list-card` and `profile-card`, all through `cardResponse` (`src/lib/share-card-server.tsx`). Their addresses come from `src/lib/share-links-server.ts`. An invitation or an item's link with a photo uses the photo.
+- The site's own picture is `src/app/opengraph-image.tsx`. Its headline, "Gift lists and invitations for every celebration", is also the home page's tab title (`src/app/layout.tsx`), and it's on the log-in page, the app's sign-in screen and in `src/app/manifest.ts`. Change them together.
 - A picture shows only what anyone with the page's link sees. A list's never names its owner, since a list that isn't on their profile doesn't name them on its page. Its address holds a code made from the list's link (`listCardKey`), so it stops working when the list gets a new link, and a private list's answers 404.
 - A group gift's preview is the same for every group gift (`src/app/api/group-gift-card`) and says nothing about the gift or who it's for: they could see the message it's in. Keep it that way.
 - A picture route needs two more lines: its fonts in `outputFileTracingIncludes` (`next.config.ts`), and its path in the `allow` list in `src/app/robots.ts`, since some apps' preview robots follow that file and `/api/` is closed.

@@ -9,7 +9,7 @@ The site's fonts are kept here, so building the site or Storybook never download
 | `bricolage-grotesque/` | Bricolage Grotesque | Headings and the wordmark |
 | `playfair-display/`, `dancing-script/`, `fredoka/`, `special-elite/` | | The fonts a host can pick for an invitation's name |
 
-`BricolageGrotesque-Bold.ttf` is separate: the social preview image (`src/app/opengraph-image.tsx`) needs a whole font file.
+The pictures apps show for a link (`src/app/opengraph-image.tsx` and the routes in `src/app/api/*-card`) can't read `.woff2`, so they use the `.ttf` copies in `card/`.
 
 ## How they load
 

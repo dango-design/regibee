@@ -15,11 +15,11 @@ export const metadata: Metadata = {
   // adds " | Regibee". Pages without a title, like the home page, use the
   // default. A page that names Regibee already uses `absolute`.
   title: {
-    default: "Regibee - One Registry, Every Occasion",
+    default: "Regibee: gift lists and invitations for every celebration",
     template: "%s | Regibee",
   },
   description:
-    "Create a registry for a baby shower, birthday, Christmas, wedding, or any occasion — with items from any store. Share one link with friends and family.",
+    "Make a registry or wishlist with gifts from any store, send invitations, collect RSVPs and run a Secret Santa. Free, and guests don't need an account.",
   // The web app manifest comes from manifest.ts and the home screen icon
   // from apple-icon.png. These name the app and keep its own window when an
   // owner adds it to an iPhone's home screen.
