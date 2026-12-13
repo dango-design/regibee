@@ -15,7 +15,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-guest-list.md](.claude/rules/event-guest-list.md): "The guest list", "Texts and tags" (the host's Guests tab, its order and columns, text invites, guest tags).
 - [event-messages-and-sends.md](.claude/rules/event-messages-and-sends.md): "Updates, messages and invitation emails", "Sending to guests" (invitations, reminders, messages and change notices to guests, who they reach, opens, bounces and the Resend webhook).
 - [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation", "Scenes, the card and motion" (the invitation designer, its colors, photo, fonts and sections, the illustrated scenes and what moves).
-- [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event links", "Event hosts and roles", "The event's host page", "Event places", "Gift exchange addresses".
+- [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event links", "Event hosts and roles", "The event's host page", "Asking for a list", "Event places", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List occasions", "List links", "List order", "Item order", "List headers", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "Profiles and invite links", "Lists on a profile", "Gift profiles".
 - [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".

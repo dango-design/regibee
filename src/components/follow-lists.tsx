@@ -6,6 +6,7 @@ import { Ban, UserMinus, UserX } from "lucide-react";
 import { SECTION_SCROLL_MARGIN, SectionTitle } from "@/components/section-nav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { FollowBackButton, MutualBadge } from "@/components/follow-button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
@@ -45,12 +46,17 @@ function PersonRow({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {/* At least 8rem, so on a narrow screen the buttons wrap under the name
+      {/* At least 10rem, photo included, so on a narrow screen the buttons wrap under the name
           instead of squeezing it. Rare actions, like Remove and Block, are in
           the row's "…" menu, not buttons, so they can't be clicked by accident. */}
-      <div className="flex min-w-0 grow basis-32 flex-wrap items-center gap-x-2 gap-y-1">
-        <PersonLabel person={person} basePath={basePath} />
-        {mutual && <MutualBadge />}
+      <div className="flex min-w-0 grow basis-40 items-center gap-3">
+        <span aria-hidden="true">
+          <ProfileAvatar name={displayName(person)} photoUrl={person.photoUrl} />
+        </span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <PersonLabel person={person} basePath={basePath} />
+          {mutual && <MutualBadge />}
+        </div>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
     </div>

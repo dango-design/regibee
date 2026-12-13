@@ -111,10 +111,19 @@ export interface EventPageHostInvite {
   role?: CoHostRole;
 }
 
+/** Someone the host asked to make a list for the event, who hasn't yet. `id` is new: older servers don't send it. */
+export interface PendingListRequest {
+  id: string;
+  name: string;
+  email: string;
+}
+
 /** Someone the host follows, to add to the guest list (inviteFollowedPeople). */
 export interface InvitablePerson {
   publicId: string;
   name: string;
+  /** Their profile photo's URL, or null. Missing from older servers. */
+  photoUrl?: string | null;
   /** They follow the host back, so the host will see their email. */
   mutual: boolean;
   /** Already on this event's guest list. */
@@ -151,7 +160,7 @@ export interface EventPageData {
   copySources: { id: string; title: string; guestCount: number }[];
   groups: GroupSummary[];
   /** People asked to make a list for the event who haven't yet. */
-  listRequests: { name: string; email: string }[];
+  listRequests: PendingListRequest[];
   signupSheet: { sheet: SignupSheet; rows: HostSignupRow[] } | null;
   /** What each guest signed up for, by guest id. */
   signupsByGuest?: Record<string, string[]>;
