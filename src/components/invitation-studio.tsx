@@ -154,27 +154,32 @@ export function InvitationStudio({
               <div className="mx-auto flex max-w-xl flex-col gap-8">{controls}</div>
             </div>
 
+            {/* The preview's window: a background stays put in it and is as tall as it is
+                (--window-height). The padding is inside, so it isn't taken off that height. */}
             <div
+              data-preview-pane
               className={cx(
-                "h-full overflow-y-auto overscroll-contain bg-secondary px-4 py-5 sm:px-8 lg:py-8",
+                "h-full overflow-y-auto overscroll-contain bg-secondary [container-type:size]",
                 view === "edit" && "max-lg:hidden",
               )}
             >
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 max-lg:hidden">
-                <p className="text-sm text-tertiary">What guests see. The guest and their names are examples.</p>
-                <Segmented
-                  label="Preview on"
-                  value={device}
-                  onChange={setDevice}
-                  options={[
-                    { value: "phone", label: "Phone", icon: Smartphone },
-                    { value: "computer", label: "Computer", icon: Monitor },
-                  ]}
-                />
+              <div className="px-4 py-5 [--window-height:100cqh] sm:px-8 lg:py-8">
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 max-lg:hidden">
+                  <p className="text-sm text-tertiary">What guests see. The guest and their names are examples.</p>
+                  <Segmented
+                    label="Preview on"
+                    value={device}
+                    onChange={setDevice}
+                    options={[
+                      { value: "phone", label: "Phone", icon: Smartphone },
+                      { value: "computer", label: "Computer", icon: Monitor },
+                    ]}
+                  />
+                </div>
+                <p className="mb-4 text-sm text-tertiary lg:hidden">What guests see. The guest and their names are examples.</p>
+                {/* A narrow window always previews the phone layout. */}
+                {wide ? preview(device) : view === "preview" && preview("phone")}
               </div>
-              <p className="mb-4 text-sm text-tertiary lg:hidden">What guests see. The guest and their names are examples.</p>
-              {/* A narrow window always previews the phone layout. */}
-              {wide ? preview(device) : view === "preview" && preview("phone")}
             </div>
           </div>
         </Dialog>
