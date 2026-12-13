@@ -6,6 +6,7 @@ import { FollowButton } from "@/components/follow-button";
 import { PublicProfile } from "@/components/public-profile";
 import { listHeader, profileHeader, type ListHeader } from "@/lib/list-headers";
 import { demoFollowState, demoOk, demoProfileAbout, demoProfilePath, findDemoPerson } from "@/lib/demo-people";
+import { demoSharedEvents } from "@/lib/demo-events";
 import { demoProfileRegistries } from "@/lib/demo-registries";
 import { publicIdFromPath } from "@/lib/profile-link";
 import { sortListedRegistries } from "@/lib/registry-listing";
@@ -33,6 +34,7 @@ export function DemoProfile({ segment }: { segment: string }) {
       <PublicProfile
         fullName={person.full_name}
         registries={sortListedRegistries(demoProfileRegistries(today, person, isOwnProfile || state === "approved"), today)}
+        sharedEvents={isOwnProfile ? [] : demoSharedEvents(today, person)}
         today={today}
         isOwnProfile={isOwnProfile}
         canSeeMore={!isOwnProfile && state !== "approved"}

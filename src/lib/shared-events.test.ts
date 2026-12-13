@@ -3,10 +3,12 @@ import { test } from "node:test";
 import {
   eventIdsBothInvited,
   eventParts,
+  eventsTogetherLabel,
   goes,
   invited,
   sharedEventIds,
   sortSharedEvents,
+  splitSharedEvents,
   type PartGuestRow,
 } from "./shared-events.ts";
 
@@ -63,6 +65,18 @@ test("upcoming events come soonest first, then undated, then past most recent fi
     sortSharedEvents(events, "2026-11-24").map((event) => event.eventDate),
     ["2026-11-24", "2026-12-25", null, "2026-06-01", "2026-01-05"],
   );
+});
+
+test("past events are their own group, and today's event is still coming", () => {
+  const events = ["2026-11-24", "2026-12-25", null, "2026-11-23", "2026-01-05"].map((eventDate) => ({ eventDate }));
+  const { upcoming, past } = splitSharedEvents(events, "2026-11-24");
+  assert.deepEqual(upcoming.map((event) => event.eventDate), ["2026-11-24", "2026-12-25", null]);
+  assert.deepEqual(past.map((event) => event.eventDate), ["2026-11-23", "2026-01-05"]);
+});
+
+test("the link at the top of a profile counts the events", () => {
+  assert.equal(eventsTogetherLabel(1), "1 event together");
+  assert.equal(eventsTogetherLabel(4), "4 events together");
 });
 
 test("anyone on an event who hasn't said no is invited", () => {
