@@ -17,6 +17,7 @@ paths:
   - "src/lib/guest-follow*"
   - "src/lib/upcoming-events*"
   - "src/lib/profile-*"
+  - "src/lib/shared-events*"
   - "src/lib/actions/gift-profile.ts"
   - "src/lib/actions/profile.ts"
   - "src/lib/actions/follow*"
@@ -61,6 +62,7 @@ paths:
   - "e2e/birthdays*"
   - "e2e/follow*"
   - "e2e/friends*"
+  - "e2e/shared-events*"
 ---
 
 # Home, profiles and gift profiles
@@ -94,6 +96,7 @@ paths:
   - "Not now", and taking a photo off, set `profiles.photo_ask_closed_at` (`20261213071823_photo_ask_closed.sql`), which stops it for good on every device.
   - A photo can also be added from the website's account menu (only while there is none) and by tapping the picture on the app's Account screen. The app opens the front camera and a square crop for it (`pickPhoto({ face: true })`, through `useChangeProfilePhoto`).
 - Under the name, one line says what's next: the birthday, when the viewer may see it, or the soonest date of a list they can see, up to 90 days ahead (`nextUp` in `src/lib/profile-next-up.ts`).
+- "Events together", under the lists, has the events the viewer and this person both went to or are going to: coming up, then past. A line under the name counts them and jumps there. Going means hosting or having said yes (`sharedEventIds` in `src/lib/shared-events.ts`). An invitation, a maybe or a no doesn't count, since only the hosts see those, and a cancelled event never shows. Only the signed-in viewer sees it. It's left out on their own profile and for someone who blocked the person. Never show someone an event they weren't at themselves, or how many events another person has been to.
 - Each list is a card in its own look (`ProfileListCard`). A list that isn't for everyone has a badge with who it shows to: Friends, Followers or Your group (`listedFor` in `src/lib/registry-listing.ts`). The Following page and the app's Friends tab use the same badge.
 - `LISTED_REGISTRY_COLUMNS` takes only the band out of a list's settings (`header:settings->header`). Never add `settings` itself: it holds the owner's address and payment handles.
 - The pages behind invite links (co-manage, co-host, follow, make a list) all use `InviteCard` (`src/components/invite-card.tsx`): the event or list in its own look, with the face of whoever asked. A link that opens nothing shows `DeadLink`, and so do the not-found pages for `/r`, `/e`, `/u`, `/group-gift` and the whole site. A not-found page says the same for a typo, something deleted and something hidden from the viewer.
