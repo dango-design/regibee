@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, screen, userEvent, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
 import { guestForHost } from "@/lib/events";
 import { sampleEvent, sampleGuests, sampleJoinRequests } from "@/lib/event-sample-data";
@@ -115,7 +115,9 @@ export const WaitingForAList: Story = {
     await expect(canvas.getByText("Waiting for Remi to make their list. We emailed remi@example.com.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "More actions for the request to Remi" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Cancel request" }));
-    await expect(await screen.findByRole("heading", { name: "Cancel this request?" })).toBeVisible();
+    const heading = await screen.findByRole("heading", { name: "Cancel this request?" });
+    // The dialog fades in.
+    await waitFor(() => expect(heading).toBeVisible());
   },
 };
 
