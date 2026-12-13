@@ -123,27 +123,27 @@ export function EventOutbox({
   return (
     <Card className="py-0">
       <CardContent className="flex flex-col gap-3 p-4">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 max-sm:flex-wrap">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-primary">
             <Inbox aria-hidden="true" className="size-4.5 text-brand-tertiary" />
           </span>
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-[calc(100%-3rem)]">
             <p className="font-medium text-primary">Invitations and reminders</p>
             <p className="text-sm text-tertiary">
               {sends.length === 0 ? "To send one, pick guests on the Guests tab." : "Pick guests on the Guests tab to send another."}
             </p>
-            {/* Before the host has picked or added anyone: to write it, see it and send themself a test. */}
-            {!readOnly && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-1 self-start"
-                onClick={() => setComposing({ kind: "invitation", guestIds: [] })}
-              >
-                Write an invitation
-              </Button>
-            )}
           </div>
+          {/* Before the host has picked or added anyone: to write it, see it and send themself a test. */}
+          {!readOnly && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 max-sm:ml-12"
+              onClick={() => setComposing({ kind: "invitation", guestIds: [] })}
+            >
+              Write an invitation
+            </Button>
+          )}
         </div>
 
         {ordered.length > 0 && (
