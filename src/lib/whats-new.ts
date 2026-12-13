@@ -63,6 +63,12 @@ export const UPDATES: Update[] = [
     body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",
   },
   {
+    date: "2026-12-13",
+    size: "small",
+    title: "Add a profile photo from the menu at the top right",
+    app: { title: "Tap your picture on the Account screen to add or change your photo" },
+  },
+  {
     date: "2026-12-12",
     size: "big",
     icon: "event",

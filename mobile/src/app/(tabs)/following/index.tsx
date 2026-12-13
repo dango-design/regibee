@@ -24,6 +24,7 @@ import type { FollowingTabData } from "@shared/people-page-types";
 import { profilePath, displayName } from "@shared/profile-link";
 import { isPastEvent, LISTED_FOR_LABELS, listedLook, sortListedRegistries, type ListedRegistry } from "@shared/registry-listing";
 import { listKindLabel } from "@shared/occasions";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { FriendFaces } from "@/components/friends/faces";
 import { BirthdayPost, FriendsPostCard } from "@/components/friends/posts";
@@ -42,6 +43,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import { OpenLinkCard } from "@/components/open-link-card";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { Grid, pageContent } from "@/lib/layout";
 
 const MIN_NAME_LENGTH = 3;
@@ -101,6 +103,9 @@ export default function FollowingScreen() {
               <OpenLinkCard />
             </>
           ) : null}
+          {/* After approving a follow request here. It's outside the section,
+              which goes away with the last request. */}
+          <PhotoAskLine spot="friends" />
           {data.followRequests && data.followRequests.length > 0 ? (
             <HomeSection
               title="Want to follow you"
@@ -112,7 +117,7 @@ export default function FollowingScreen() {
             >
               <View style={{ gap: spacing.md }}>
                 {data.followRequests.map((request) => (
-                  <FollowRequestCard key={request.publicId} request={request} />
+                  <FollowRequestCard key={request.publicId} request={request} photoAskSpot="friends" />
                 ))}
               </View>
             </HomeSection>
@@ -348,8 +353,9 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
     const name = displayName(person);
     const go = async (action: string, next: SearchResult["state"]) => {
       try {
-        await run(action, person.public_id);
+        const result = await run(action, person.public_id);
         haptic("success");
+        offerPhotoAsk(`search-${person.public_id}`, result, name);
         setResults((r) =>
           r ? { ...r, list: r.list.map((p) => (p.public_id === person.public_id ? { ...p, state: next } : p)) } : r
         );
@@ -420,9 +426,12 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
       {showEmpty && results.kind === "email" ? (
         <Card>
           {invite === "sent" ? (
-            <Text variant="footnote" tone="secondary">
-              Invite sent to <Text variant="footnote" style={{ fontWeight: "600" }}>{results.query}</Text>.
-            </Text>
+            <>
+              <Text variant="footnote" tone="secondary">
+                Invite sent to <Text variant="footnote" style={{ fontWeight: "600" }}>{results.query}</Text>.
+              </Text>
+              <PhotoAskLine spot="search-invite" />
+            </>
           ) : (
             <>
               <Text variant="footnote" tone="secondary">
@@ -439,8 +448,9 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                 onPress={async () => {
                   setInvite("sending");
                   try {
-                    await run("followInvites.sendFollowInvite", results.query);
+                    const result = await run("followInvites.sendFollowInvite", results.query);
                     setInvite("sent");
+                    offerPhotoAsk("search-invite", result);
                     haptic("success");
                   } catch (e) {
                     setInvite("idle");
@@ -498,6 +508,7 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                   />
                 )}
               </View>
+              <PhotoAskLine spot={`search-${person.public_id}`} style={{ margin: spacing.md, marginTop: 0 }} />
             </View>
           ))}
         </Section>

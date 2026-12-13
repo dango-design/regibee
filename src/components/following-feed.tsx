@@ -10,6 +10,7 @@ import { HomeFollowRequests } from "@/components/home-follow-requests";
 import { HomeSection } from "@/components/home-section";
 import { ProfileRegistryCard } from "@/components/profile-registry-card";
 import { PandaMark } from "@/components/panda-mark";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import type { FollowActions } from "@/components/follow-button";
 import type { searchPeople } from "@/lib/actions/follows";
 import type { sendFollowInvite } from "@/lib/actions/follow-invites";
@@ -217,9 +218,17 @@ export function FollowingFeed({
               basePath={basePath}
             />
           </div>
+          {/* After approving a follow request here. It's outside the section,
+              which goes away with the last request. */}
+          <PhotoAskLine spot="friends" />
           {followRequests.length > 0 && (
             <HomeSection id="follow-requests" title="Want to follow you">
-              <HomeFollowRequests requests={followRequests} total={followRequestCount} basePath={basePath} />
+              <HomeFollowRequests
+                requests={followRequests}
+                total={followRequestCount}
+                basePath={basePath}
+                photoAskSpot="friends"
+              />
             </HomeSection>
           )}
           <BirthdaysComingUp

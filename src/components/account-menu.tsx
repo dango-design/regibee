@@ -1,12 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ChevronDown, LifeBuoy, LogOut, Moon, MonitorSmartphone, Settings, Sun, SunMoon, UserPlus, UserRound } from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { Camera, ChevronDown, LifeBuoy, LogOut, Moon, MonitorSmartphone, Settings, Sun, SunMoon, UserPlus, UserRound } from "lucide-react";
 import { Button as AriaButton, RouterProvider, SubmenuTrigger } from "react-aria-components";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { cx } from "@/lib/utils/cx";
+import { hidePhotoAsk } from "@/lib/photo-ask";
 import { parseThemeChoice, readThemeChoice, saveThemeChoice } from "@/lib/theme-choice";
 import type { NavAccount } from "@/components/nav-bar";
 
@@ -16,6 +18,36 @@ export function AccountMenu({ account, basePath, demo }: { account: NavAccount; 
   const router = useRouter();
   const count = account.followRequestCount;
   const requestLabel = count === 1 ? "1 follow request" : `${count} follow requests`;
+
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const publicId = account.publicId;
+  const canAddPhoto = Boolean(publicId) && !account.photoUrl && !demo;
+
+  // The upload code loads on the pick, like the Supabase client below.
+  const addPhoto = async (file: File) => {
+    if (!publicId) return;
+    setUploading(true);
+    try {
+      const [{ uploadProfilePhoto }, { setProfilePhoto }] = await Promise.all([
+        import("@/lib/upload-profile-photo"),
+        import("@/lib/actions/profile"),
+      ]);
+      const uploaded = await uploadProfilePhoto(publicId, file);
+      const error = "error" in uploaded ? uploaded.error : (await setProfilePhoto(uploaded.url)).error;
+      if (error) {
+        toast.error(error);
+        return;
+      }
+      toast.success("Photo added");
+      hidePhotoAsk();
+      router.refresh();
+    } catch {
+      toast.error("The photo didn't upload. Try again.");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const signOut = async () => {
     // The demo has no session to end. Leaving it goes back to the home page.
@@ -32,6 +64,22 @@ export function AccountMenu({ account, basePath, demo }: { account: NavAccount; 
 
   return (
     <RouterProvider navigate={router.push}>
+      {/* Outside the menu, which closes as soon as "Add a photo" is picked. */}
+      {canAddPhoto && (
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void addPhoto(file);
+          }}
+        />
+      )}
       <Dropdown.Root>
         <AriaButton
           aria-label={count > 0 ? `Account menu, ${requestLabel}` : "Account menu"}
@@ -62,9 +110,13 @@ export function AccountMenu({ account, basePath, demo }: { account: NavAccount; 
             selectionMode="none"
             onAction={(key) => {
               if (key === "sign-out") signOut();
+              if (key === "add-photo") photoInput.current?.click();
             }}
           >
             <Dropdown.Item id="profile" href={account.profilePath} icon={UserRound} label="Your profile" />
+            {canAddPhoto && (
+              <Dropdown.Item id="add-photo" icon={Camera} label={uploading ? "Uploading…" : "Add a photo"} isDisabled={uploading} />
+            )}
             <Dropdown.Item
               id="requests"
               href={`${basePath}/dashboard/account#follow-requests`}

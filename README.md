@@ -199,6 +199,8 @@ The files in `supabase/migrations` hold the full schema, the access rules (RLS) 
 3. Add environment variables from `.env.local`
 4. Deploy
 
+Only `main` deploys. `git.deploymentEnabled` in `vercel.json` turns other branches off. See "Previews" in [CLAUDE.md](CLAUDE.md).
+
 ### Environment Variables
 
 | Variable | Where | Description |

@@ -1043,9 +1043,9 @@ export function InvitationBackdrop({
 
 /**
  * The host's photo behind the whole page. A sharp copy stays put in the
- * window while the page scrolls over it (sticky, one window tall). Where it
- * can't reach, such as in the designer's preview, a blurred copy fills the
- * rest. A dark wash over both keeps the white words on it readable. The
+ * window while the page scrolls over it (sticky, one window tall, or one
+ * pane tall in the designer's preview). Where it can't reach, a blurred copy
+ * fills the rest. A dark wash over both keeps the white words on it readable. The
  * layer uses overflow-clip, not overflow-hidden, so the sticky copy follows
  * the page's scroll.
  */
@@ -1054,7 +1054,7 @@ function PhotoBehind({ src }: { src: string }) {
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip">
       {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
       <img src={src} alt="" className="absolute inset-0 size-full scale-110 object-cover blur-2xl" />
-      <div className="sticky top-0 h-svh max-h-full">
+      <div className="sticky top-0 h-[var(--window-height,100svh)] max-h-full">
         {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
         <img src={src} alt="" className="size-full object-cover" />
       </div>

@@ -9,6 +9,9 @@ const meta: Meta<typeof OccasionLanding> = {
   component: OccasionLanding,
   parameters: {
     layout: "fullscreen",
+    // The pictures drift all the time, as on the home page, and Chromatic
+    // stops comparing a story that never holds still.
+    chromatic: { prefersReducedMotion: "reduce" },
     nextjs: { appDirectory: true },
   },
   args: {
@@ -29,15 +32,28 @@ export const BabyRegistryOnPhone: Story = {
   globals: { viewport: { value: "mobile1" } },
 };
 
-// The other pages share the baby registry's layout and differ only in their
-// words, so Chromatic doesn't snapshot them.
-export const Wishlist: Story = {
-  args: { page: occasionPage("/wishlist") },
-  parameters: { storyScreenshot: { skip: true } },
-};
-
+// The pictures here are about the same height, so they sit another way, and the
+// flyer crosses from right to left.
 export const Invitations: Story = {
   args: { page: occasionPage("/invitations") },
+};
+
+export const InvitationsOnPhone: Story = {
+  args: { page: occasionPage("/invitations") },
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+};
+
+// Each page has a shading of its own, with its own dark version.
+export const Dark: Story = {
+  args: { page: occasionPage("/invitations") },
+  parameters: { theme: "dark" },
+};
+
+// The wishlist page is laid out like the baby registry's, and the gift exchange
+// page like the invitations'. Only their words, pictures and colors differ.
+export const Wishlist: Story = {
+  args: { page: occasionPage("/wishlist") },
   parameters: { storyScreenshot: { skip: true } },
 };
 

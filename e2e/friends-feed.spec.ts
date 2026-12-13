@@ -132,6 +132,8 @@ test("a new list, a new friend and a birthday show in the feed, and a request ca
   await waitForReact(approve);
   await approve.click();
   await expect(requests).toHaveCount(0);
+  // Remi has no photo, so the page asks for one now that Dot can see the account.
+  await expect(page.getByText(`Add a photo so Dot ${id} can see it's you.`)).toBeVisible();
   const { data } = await db.from("follows").select("status").eq("follower_id", dot.id).eq("followee_id", me.id).single();
   expect(data?.status).toBe("approved");
 });

@@ -12,6 +12,7 @@ import { errorMessage } from "@/lib/data";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
+import { offerToSavePassword } from "../../modules/autofill-save";
 
 export default function SignUpScreen() {
   const theme = useTheme();
@@ -44,6 +45,7 @@ export default function SignUpScreen() {
     setLoading(true);
     try {
       const result = await signUp({ fullName, email, password, findable, next: returnTo });
+      offerToSavePassword();
       haptic("success");
       // Signed in straight away when the project doesn't ask for email confirmation.
       if (result === "confirm") setCheckEmail(true);

@@ -11,6 +11,7 @@ import type { DashboardData, DashboardDetailReview, DashboardFollowRequest } fro
 import { addressRequestText, hostInvitePath, hostInviteText, plainText } from "@shared/home-feed";
 import { addressRequestPath } from "@shared/address-requests";
 import { checkInHomeText } from "@shared/gift-checkin";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { HomeNote } from "@/components/home/home-note";
 import { HomeSection } from "@/components/home/home-section";
@@ -163,7 +164,14 @@ export function NeedsYou({ data }: { data: DashboardData }) {
  * Follows screen. Either one reloads Home and the Friends tab, which takes
  * the card away. The Friends tab shows the same card.
  */
-export function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
+export function FollowRequestCard({
+  request,
+  photoAskSpot = "home",
+}: {
+  request: DashboardFollowRequest;
+  /** Where the screen shows PhotoAskLine after an approval: outside this card, which goes away. */
+  photoAskSpot?: string;
+}) {
   const theme = useTheme();
   const { run } = useRunPeopleAction();
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
@@ -171,7 +179,9 @@ export function FollowRequestCard({ request }: { request: DashboardFollowRequest
   async function answer(kind: "approve" | "decline") {
     setBusy(kind);
     try {
-      await run(kind === "approve" ? "follows.approveFollower" : "follows.removeFollower", request.publicId);
+      const result = await run(kind === "approve" ? "follows.approveFollower" : "follows.removeFollower", request.publicId);
+      // This card goes away, so the screen shows the line.
+      if (kind === "approve") offerPhotoAsk(photoAskSpot, result, request.name);
       haptic("success");
     } catch (e) {
       Alert.alert("That didn't work", errorMessage(e));
