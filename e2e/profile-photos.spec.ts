@@ -224,7 +224,7 @@ test("following and approving ask for a photo until it's added or declined", asy
   const input = page.locator('main input[type="file"]');
   await input.setInputFiles({ name: "me.jpg", mimeType: "image/jpeg", buffer: await makePhoto(page, 600, 600) });
   await expect(page.getByText("Photo added")).toBeVisible();
-  await follow(gus);
+  await follow(hal);
   await expect(ask).toHaveCount(0);
 });
 

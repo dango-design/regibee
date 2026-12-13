@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
 import { PhotoAskLine } from "./photo-ask-line";
 import { offerPhotoAsk } from "@/lib/photo-ask";
+import { PHONE_MODES } from "@/stories/viewports";
 
 const asks = { success: true, photoAsk: { publicId: "k7m2p9qx4t" } };
 
@@ -30,6 +31,7 @@ type Story = StoryObj<typeof Asked>;
 export const AfterFollowing: Story = {};
 
 export const Phone: Story = {
+  parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
 };
 
