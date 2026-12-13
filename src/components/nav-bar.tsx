@@ -36,11 +36,14 @@ export interface NavAccount {
 export function NavBar({
   account,
   demo = false,
+  dashboardButton = false,
   returnTo,
 }: {
   account: NavAccount | null;
   /** The demo's bar: links stay under /demo, and signing out just leaves. */
   demo?: boolean;
+  /** Adds a Dashboard button for signed-in people, for the home page. */
+  dashboardButton?: boolean;
   /**
    * Where Log in and Sign up come back to, such as a guest's own event link.
    * Left out, they go to the dashboard.
@@ -68,7 +71,17 @@ export function NavBar({
 
         <div className="ml-auto flex items-center gap-2">
           {account ? (
-            <AccountMenu account={account} basePath={basePath} demo={demo} />
+            <>
+              {dashboardButton && (
+                <Button size="sm" asChild>
+                  <Link href={`${basePath}/dashboard`}>Dashboard</Link>
+                </Button>
+              )}
+              {/* Its own parent, so the lazy menu stays an only child (see AccountMenu above). */}
+              <div>
+                <AccountMenu account={account} basePath={basePath} demo={demo} />
+              </div>
+            </>
           ) : (
             <>
               <Button variant="ghost" size="sm" asChild>

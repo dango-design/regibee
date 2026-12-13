@@ -37,9 +37,9 @@ const KEEPS_TRACK = [
 
 // The nav is passed in because the real one is a server component, which
 // Storybook can't render; stories pass the presentational NavBar instead.
-// Signed-in people already have an account, so they get a button back to their
-// dashboard instead of the sign-up ones. The demos stay, for showing someone
-// how Regibee works.
+// Signed-in people already have an account, so they get a Dashboard button in
+// the nav and one at the end of the page, and no sign-up ones. The demos stay,
+// for showing someone how Regibee works.
 export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
