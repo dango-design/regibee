@@ -36,12 +36,16 @@ paths:
   - "src/components/follow*"
   - "src/components/people-search*"
   - "src/components/birthday*"
+  - "src/components/friends-feed*"
+  - "src/lib/friends-feed*"
+  - "src/lib/demo-friends.ts"
   - "src/components/account-settings*"
   - "src/components/list-access-field*"
   - "src/components/audience-button*"
   - "mobile/src/app/*tabs*/**"
   - "mobile/src/app/account/**"
   - "mobile/src/components/home/**"
+  - "mobile/src/components/friends/**"
   - "mobile/src/components/gift-profile-*"
   - "mobile/src/components/profile-*"
   - "mobile/src/components/list-access-*"
@@ -51,19 +55,29 @@ paths:
   - "e2e/profile-*"
   - "e2e/birthdays*"
   - "e2e/follow*"
+  - "e2e/friends*"
 ---
 
 # Home, profiles and gift profiles
 
 ## Home and the tabs
 
-- The website's tabs and the phone app's tabs are the same five: Home, Gift lists, Saved, Events and Friends. Friends is the page of people you follow, still at `/dashboard/following`. Gift lists is `/dashboard/lists`.
+- The website's tabs and the phone app's tabs are the same five: Home, Gift lists, Saved, Events and Friends. Friends is what's new with the people you follow (see "The Friends tab"), still at `/dashboard/following`. Gift lists is `/dashboard/lists`.
 - The account settings aren't a tab. On the website they're in the account menu at the top right of every page. In the app, Home has a round account button at the top right that opens the Account screen (`mobile/src/app/account/index.tsx`), with a dot when someone wants to follow you.
 - Home shows what matters to the person now, most urgent first, each section only when it has something: an event today or tomorrow that they host or are going to, "Needs you" (follow requests to answer, co-host invitations waiting for an answer, guests asking for their address, new prices to review, lists whose gift check-in is due, the profile prompt), Coming up, "On your lists" (gifts, items a co-manager added, suggestions and RSVPs from the last 14 days), "From people you follow" (items they added, and birthdays in the next two weeks), then the first few of their lists.
 - On a busy day, when "On your lists" or "From people you follow" has something, those can run long, so the lists move up. On a phone they come right after "Needs you", in one row of cards that scrolls sideways. On a wide screen they go under Coming up, in the column at the right. On a quiet day they stay last, where they have more room. A new section that can run long counts as busy too (`busy` in both files). The website's markup is `DashboardHome` (`src/components/dashboard-home.tsx`), and the app's is `mobile/src/app/(tabs)/(home)/index.tsx`.
 - `loadDashboard` (`src/lib/dashboard-page.ts`) loads it, with the sections in `src/lib/home-feed-server.ts`. Co-host invitations come from `listHostInvitesForUser`, as on the Events tab: emailed invitations to the account's confirmed address, for events that aren't over or cancelled. Each opens `/host-invite/<token>` to accept, and goes once accepted or expired. Co-manager invites for lists are accepted on the person's own visit to Home instead, so they never wait there. Their words and rules are in `src/lib/home-feed.ts`, which the app shares. A section that fails to load is left out, and Home still shows.
 - The rules for any update on Home: no gift ideas; nothing about gifts on a list whose owner hides what's been reserved; and a followed person's list only if the viewer sees it on their profile (`profileAudience` and `seesOnProfile`), never a private one.
 - `registry_items.added_by` (`20261130092200_item_added_by.sql`) records who added each item. A signed-in session's insert always records that session's user. Items added before it, or by the service-role client without one, have none and aren't shown as added by anyone.
+
+## The Friends tab
+
+- The tab is a What's new feed: a row of faces, filters (Everything, New items, Birthdays, Lists), then posts. The website's is `FollowingFeed` (`src/components/following-feed.tsx`, with its parts in `friends-feed.tsx`), and the app's is `mobile/src/app/(tabs)/following/index.tsx` with `mobile/src/components/friends`. The words and rules, with their tests, are in `src/lib/friends-feed.ts`, which the app shares.
+- A post is one of three things from the last 30 days: items someone added to a list, a list they started, or someone following the person back. Items added less than a day apart share a post, and a new list's first day of items goes in the post about the list. Birthdays in the next two weeks go above the posts.
+- Nothing in the feed is stored. `loadFollowingTab` works the posts out from `registries`, `registry_items` and `follows` each time. It uses only the lists `listFollowingFeed` (`src/lib/follows.ts`) found the person may see on their owners' profiles, so a new kind of post about a list must start from those too. Never add anything about gifts given or reserved, or gift ideas.
+- A yellow ring with a cake is a birthday in the next two weeks, and a green one is something new in the last 7 days. The green ring goes by date, not by what the person has seen: nothing records when they last looked.
+- With no posts and no birthday soon, the tab shows everyone's lists instead of an empty feed, with no filters. The website keeps the filter in the address (`?show=lists`).
+- On a wide screen, the people search, follow requests and "Birthdays coming up" are in a column at the right. On a phone, the Find button in the row of faces opens the search.
 
 ## Profiles and invite links
 

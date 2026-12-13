@@ -160,9 +160,10 @@ export function NeedsYou({ data }: { data: DashboardData }) {
 
 /**
  * One follow request, with Approve and Decline, the same actions as the
- * Follows screen. Either one reloads Home, which takes the card away.
+ * Follows screen. Either one reloads Home and the Friends tab, which takes
+ * the card away. The Friends tab shows the same card.
  */
-function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
+export function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
   const theme = useTheme();
   const { run } = useRunPeopleAction();
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
