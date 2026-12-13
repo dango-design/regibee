@@ -158,9 +158,8 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
   return (
     <DemoGuestShell>
       <DemoGuestHeader />
-      {isBaby ? (
+      {isBaby && !headerChoice(registry.settings) ? (
         <PublicRegistryHero
-          isBabyRegistry
           title={registry.title}
           names={registry.honoree_names}
           eventDate={registry.event_date}
@@ -168,7 +167,6 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
           fulfilledItems={fulfilledCount}
           totalItems={items.length}
           owner={owner}
-          header={headerChoice(registry.settings) ? listHeader(headerChoice(registry.settings)) : null}
           followButton={
             followState !== "self" && (
               <FollowButton
@@ -186,6 +184,7 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
       ) : (
         <WishListHero
           kind={listKindLabel(registry.registry_type, registry.event_type)}
+          eventDate={isBaby ? registry.event_date : null}
           header={listHeader(headerChoice(registry.settings))}
           title={registry.title}
           description={registry.description}

@@ -19,20 +19,8 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import {
-  HeadlineStickers,
-  LandingClosing,
-  LandingMotion,
-  LOW_MIDDLE,
-  MarkedWords,
-  PicturePair,
-  PictureStage,
-  TALL_MIDDLE,
-  TINT_ICONS,
-  TINT_SHADING,
-  type LandingTint,
-  type Stop,
-} from "@/components/landing-stage";
+import { HeadlineStickers, LandingClosing, LandingMotion, MarkedWords, TINT_ICONS, TINT_SHADING, type LandingTint } from "@/components/landing-decor";
+import { LOW_MIDDLE, PicturePair, PictureStage, TALL_MIDDLE, type Stop } from "@/components/landing-stage";
 import type { ShotId } from "@/components/product-shots";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
