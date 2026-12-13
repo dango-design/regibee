@@ -10,12 +10,12 @@ import { headerChoice, listHeader } from "@/lib/list-headers";
 import { OwnerChip } from "@/components/owner-chip";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { SuggestItemDialog } from "@/components/suggest-item-dialog";
-import { DEMO_ME, demoFollowState, demoOk, demoProfilePath } from "@/lib/demo-people";
+import { DEMO_ME, demoFollowState, demoOk, demoProfileAbout, demoProfilePath } from "@/lib/demo-people";
 import { findDemoRegistry } from "@/lib/demo-registries";
 import { DEFAULT_GIFT_HOLD_HOURS, isExpiredReservation, isOpenReservation, listProgress, type MyItemGift } from "@/lib/gifts";
 import { PAYBACK_NOTE_MAX, parseGroupGiftAmount } from "@/lib/group-gifts";
 import { listKindLabel } from "@/lib/occasions";
-import { copyForRegistry } from "@/lib/registry-copy";
+import { copyForRegistry, giftProfileNameFor } from "@/lib/registry-copy";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { useDemoToday } from "../demo-today";
 import { DemoGuestShell } from "./demo-shell";
@@ -140,6 +140,9 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
   // them. On friends' registries, you're Remi & Max, who may already follow.
   const ownedByDemoAccount = registry.owner.public_id === DEMO_ME.public_id;
   const followState = ownedByDemoAccount ? "none" : demoFollowState(registry.owner.public_id);
+  // Like visibleListGiftProfile: the owner's friends see their sizes, likes
+  // and birthday beside the list. A guest who doesn't follow them doesn't.
+  const giftProfile = followState === "approved" ? demoProfileAbout(registry.owner.public_id, today).giftProfile : null;
 
   // How many of each item guests have only reserved, not bought, so the grid
   // tags them "Reserved by a guest" rather than "Gifted". Like reservedCounts
@@ -192,6 +195,9 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
           fulfilledItems={fulfilledCount}
           totalItems={items.length}
           ownerName={owner?.name}
+          giftProfile={giftProfile}
+          giftProfileName={giftProfileNameFor({ ...registry, parent_names: null }, owner?.name)}
+          showBirthday={Boolean(giftProfile?.birthday)}
           ownerChip={
             owner && (
               <OwnerChip

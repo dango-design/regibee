@@ -58,6 +58,8 @@ export interface StoreInfo {
   openRegistryStep?: string;
   /** The copy-link step that says how to copy the item's link, when the store's registry page has no item links to copy. */
   copyItemLinkStep?: string;
+  /** The same step in the phone app. */
+  copyItemLinkStepOnPhone?: string;
   /** Missing when the extension can't read this store's registry yet. Needs `links` too. */
   registryPage?: RegistryPage;
 }
@@ -119,6 +121,7 @@ export const STORES: StoreInfo[] = [
     // registry link.
     copyItemLinkStep:
       "Click the item to open it, then copy the address from the top of the browser. On a phone, use Share, then Copy.",
+    copyItemLinkStepOnPhone: "Tap the item to open it, then use Share and Copy to copy its link.",
     // Checked on a real owner view on 2026-11-29: each item is a card with
     // the product's path and Target's id for the item, and the extension
     // builds the registry link from those (see targetRegistryItemLink). Still
@@ -481,13 +484,18 @@ export function parseHiddenPlainLinkItems(settings: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
 }
 
-/** Steps for copying an item's registry link from the store's registry page. */
-export function copyLinkSteps(store: StoreInfo): string[] {
+/**
+ * Steps for copying an item's registry link from the store's registry page.
+ * The phone app passes `onPhone`, which leaves out the steps for a mouse.
+ */
+export function copyLinkSteps(store: StoreInfo, { onPhone = false }: { onPhone?: boolean } = {}): string[] {
   return [
     `Add the item to your ${store.name} registry.`,
     store.openRegistryStep ?? `Open your registry on ${store.domain}.`,
-    store.copyItemLinkStep ??
-      "Right-click the item's name and choose Copy Link Address. On a phone, press and hold the name instead.",
+    onPhone
+      ? (store.copyItemLinkStepOnPhone ?? "Press and hold the item's name, then copy the link.")
+      : (store.copyItemLinkStep ??
+        "Right-click the item's name and choose Copy Link Address. On a phone, press and hold the name instead."),
     "Paste the link here.",
   ];
 }

@@ -76,6 +76,16 @@ test("Target's copy steps open the item, since its registry page has no item lin
   assert.match(copyLinkSteps(getStore("amazon")).join(" "), /Right-click/);
 });
 
+test("the phone app's copy steps leave out the mouse", () => {
+  for (const id of ["amazon", "target", "walmart"] as const) {
+    const steps = copyLinkSteps(getStore(id), { onPhone: true });
+    assert.equal(steps.length, 4);
+    assert.doesNotMatch(steps.join(" "), /click|top of the browser|on a phone/i);
+  }
+  assert.match(copyLinkSteps(getStore("amazon"), { onPhone: true })[2], /^Press and hold/);
+  assert.match(copyLinkSteps(getStore("target"), { onPhone: true })[2], /^Tap the item/);
+});
+
 const REGISTRY_PAGE = "https://www.target.com/gift-registry/gift-giver?registryId=REG-1&type=BABY";
 const itemLink = (slug: string, tcin: string) =>
   `https://www.target.com/p/${slug}/-/A-${tcin}?regMode=REGST&registryId=REG-1&itemLineNum=${LINE}`;
