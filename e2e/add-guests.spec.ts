@@ -35,6 +35,7 @@ test("a host adds several guests at once, one row each", async ({ page }) => {
   await page.getByRole("textbox", { name: "Email (optional)" }).fill(fiyero);
   await another.click();
   await page.getByRole("textbox", { name: "Guest 2 name" }).fill("Boq Woodsman");
+  await page.getByRole("textbox", { name: "Guest 2 phone" }).fill("(415) 555-0134");
   await another.click();
   // Glinda's already on the list: the same email in capitals doesn't add her again.
   await page.getByRole("textbox", { name: "Guest 3 name" }).fill("Glinda again");
@@ -51,10 +52,18 @@ test("a host adds several guests at once, one row each", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Guest 2 name" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
 
-  const { data: guests } = await db.from("event_guests").select("name, email").eq("event_id", event.id).order("name");
+  const { data: guests } = await db.from("event_guests").select("name, email, phone").eq("event_id", event.id).order("name");
   expect(guests).toEqual([
-    { name: "Boq Woodsman", email: null },
-    { name: "Fiyero Tigelaar", email: fiyero },
-    { name: "Glinda Upland", email: glinda },
+    { name: "Boq Woodsman", email: null, phone: "4155550134" },
+    { name: "Fiyero Tigelaar", email: fiyero, phone: null },
+    { name: "Glinda Upland", email: glinda, phone: null },
   ]);
+
+  // A pasted list can carry numbers too.
+  await page.getByRole("button", { name: "Paste a list" }).click();
+  await page.getByRole("textbox", { name: "Guest list" }).fill("Nessa Thropp, 415-555-0199");
+  await page.locator("#add-guests-form").getByRole("button", { name: "Add guests" }).click();
+  await expect(table.getByText("Nessa Thropp", { exact: true })).toBeVisible();
+  const { data: nessa } = await db.from("event_guests").select("name, phone").eq("event_id", event.id).eq("name", "Nessa Thropp");
+  expect(nessa).toEqual([{ name: "Nessa Thropp", phone: "4155550199" }]);
 });
