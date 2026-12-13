@@ -767,6 +767,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Vercel</strong> hosts the website and runs its server.
               </li>
               <li>
+                <strong className="font-semibold text-primary">GitHub and Cloudflare</strong> help us keep our own
+                backups, in case something goes wrong with the database. Each night a job on GitHub&apos;s servers
+                copies the database and uploaded photos, encrypts the copy and sends it to Cloudflare, which stores
+                it. Only we have the key that opens it. GitHub doesn&apos;t keep a copy.
+              </li>
+              <li>
                 <strong className="font-semibold text-primary">Resend</strong> sends our emails, including the
                 ones that confirm your email address and reset your password, and records whether they&apos;re
                 opened and clicked.
@@ -878,7 +884,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               or the person who started it deletes their account, and so does its reservation of the item, even if
               the owner deletes the item. We keep a note of
               each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
-              notification we send for 30 days. Deleted information can
+              notification we send for 30 days. Deleted information stays in our own encrypted backups until
+              they expire: we keep each night&apos;s copy for 30 days, and one copy a month for a year. It can also
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
               until they expire on those providers&apos; own schedules. Usage counts and recordings stay in PostHog
