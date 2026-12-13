@@ -20,7 +20,7 @@ async function follow(followerId: string, followeeId: string, status: "pending" 
   if (error) throw error;
 }
 
-/** A list on its owner's profile, made two months ago with nothing added since. */
+/** A list made two months ago with nothing added since, on its owner's profile unless `sharing` says otherwise. */
 async function oldList(ownerId: string, title: string, sharing: Record<string, unknown>) {
   const { registry } = await createWishlist(ownerId);
   const { data, error } = await db
@@ -53,7 +53,12 @@ test("the feed shows what people you follow added, only on lists you may see, wi
   const open = await oldList(maya.id, `Open List ${id}`, { profile_audience: "everyone" });
   // Maya doesn't follow back, so a list for friends isn't Fay's to see.
   const friendsOnly = await oldList(maya.id, `Friends List ${id}`, { profile_audience: "friends" });
-  const hidden = await oldList(maya.id, `Private List ${id}`, { is_private: true, is_public: false });
+  // The database won't let a private list be on a profile.
+  const hidden = await oldList(maya.id, `Private List ${id}`, {
+    is_private: true,
+    is_public: false,
+    listed_on_profile: false,
+  });
 
   // Two added together this morning, and one a week before.
   const itemId = await addItem(open.id, `Teapot ${id}`, daysAgo(0.1));
