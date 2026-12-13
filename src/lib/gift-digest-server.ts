@@ -9,6 +9,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { sendEmail } from "@/lib/mailer";
 import { giftNewsManagers } from "@/lib/email";
+import { itemsHiddenFromOwner, LINK_COLUMNS, loadListItems } from "@/lib/list-items";
 import { giftDigestHtml, thanksReminderHtml, type GiftSummaryRow } from "@/lib/email-templates";
 import {
   THANKS_REMINDER_DAYS,
@@ -174,15 +175,27 @@ export async function processGiftDigests(now = new Date()): Promise<{ digests: n
 
 // ── Thank-you reminder ───────────────────────────────────────
 
-/** The gifts guests said they gave from a list: its own items and its gift funds. */
+// Filters with long id lists go in the URL, so they're sent in batches.
+const BATCH = 100;
+
+/**
+ * The gifts guests said they gave from a list: on its items, the ones placed
+ * on it from the owner's other lists too, and on its gift funds.
+ */
 async function givenGifts(registryId: string): Promise<PurchaseRow[]> {
-  const [{ data: onItems }, { data: onFunds }] = await Promise.all([
-    supabaseAdmin
-      .from("purchases")
-      .select(`${PURCHASE_COLUMNS}, registry_items!registry_item_id!inner(registry_id)`)
-      .eq("registry_items.registry_id", registryId)
-      .eq("status", "purchased")
-      .order("created_at"),
+  const itemIds = (await loadListItems(registryId, LINK_COLUMNS)).map((i) => i.id);
+  const lookups = [];
+  for (let i = 0; i < itemIds.length; i += BATCH) {
+    lookups.push(
+      supabaseAdmin
+        .from("purchases")
+        .select(`${PURCHASE_COLUMNS}, created_at`)
+        .in("registry_item_id", itemIds.slice(i, i + BATCH))
+        .eq("status", "purchased"),
+    );
+  }
+  const [onItems, { data: onFunds }] = await Promise.all([
+    Promise.all(lookups),
     supabaseAdmin
       .from("purchases")
       .select(`${PURCHASE_COLUMNS}, cash_funds!cash_fund_id!inner(registry_id)`)
@@ -190,7 +203,10 @@ async function givenGifts(registryId: string): Promise<PurchaseRow[]> {
       .eq("status", "purchased")
       .order("created_at"),
   ]);
-  return [...((onItems ?? []) as unknown as PurchaseRow[]), ...((onFunds ?? []) as unknown as PurchaseRow[])];
+  const items = onItems
+    .flatMap(({ data }) => (data ?? []) as unknown as (PurchaseRow & { created_at: string })[])
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return [...items, ...((onFunds ?? []) as unknown as PurchaseRow[])];
 }
 
 /**
@@ -201,7 +217,7 @@ export async function processThanksReminders(now = new Date()): Promise<{ thanks
   const today = now.toISOString().slice(0, 10);
   const { data: lists, error } = await supabaseAdmin
     .from("registries")
-    .select("id, title, settings, event_date, thanks_reminded_for")
+    .select("id, title, owner_id, settings, event_date, thanks_reminded_for")
     .lte("event_date", shiftDate(today, -THANKS_REMINDER_DAYS))
     .gte("event_date", shiftDate(today, -THANKS_REMINDER_DAYS - THANKS_REMINDER_LATE_DAYS));
   if (error) throw new Error(`Couldn't read lists for thank-you reminders: ${error.message}`);
@@ -232,11 +248,21 @@ export async function processThanksReminders(now = new Date()): Promise<{ thanks
       if (!claimed || claimed.length === 0) continue;
 
       const details = await giftDetails(gifts);
-      const rows = gifts
-        .map((p) => summaryRow(p, details, p.hide_giver ? SECRET_GIVER_NAME : p.buyer_name))
-        .filter((r): r is GiftSummaryRow => r !== null);
+      const rowsFor = (shown: PurchaseRow[]) =>
+        shown
+          .map((p) => summaryRow(p, details, p.hide_giver ? SECRET_GIVER_NAME : p.buyer_name))
+          .filter((r): r is GiftSummaryRow => r !== null);
+      // An item can also be on a list that hides its gifts from the owner.
+      const ownerId = list.owner_id as string;
+      const hiddenItems = await itemsHiddenFromOwner(
+        gifts.map((p) => p.registry_item_id).filter((id): id is string => Boolean(id)),
+        ownerId,
+      );
+      const ownerGifts = gifts.filter((p) => !p.registry_item_id || !hiddenItems.has(p.registry_item_id));
       const managers = (await giftNewsManagers(list.id as string)).filter((m) => m.giftEmails !== "off");
       for (const manager of managers) {
+        const rows = rowsFor(manager.userId === ownerId ? ownerGifts : gifts);
+        if (rows.length === 0) continue;
         await sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || manager.email,
