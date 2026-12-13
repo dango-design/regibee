@@ -6,7 +6,8 @@
 // asking, the same way the pages always have.
 
 import { designCardUrl } from "@/lib/share-links-server";
-import { getEventSends, senderName, sendContextFor } from "@/lib/event-sends-server";
+import { eventEmailColors } from "@/lib/event-email-colors";
+import { getEventSends, senderName, sendContextFor, sendGifts } from "@/lib/event-sends-server";
 import { eventEmailDetails } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -354,7 +355,8 @@ async function buildEventPage(
       details: eventEmailDetails(withAddressFor(event, false), exchange, signupSheet?.sheet.title ?? null),
       hostName,
       designUrl: designCardUrl(event),
-      gifts: { titles: registries.map((r) => r.title), note: event.gift_note ?? null },
+      gifts: sendGifts(event, registries),
+      colors: eventEmailColors(event),
     },
     followedPeople: (canEdit ? followed : []).map((person) => ({
       publicId: person.public_id,

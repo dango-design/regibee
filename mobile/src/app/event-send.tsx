@@ -21,17 +21,21 @@ import {
   defaultSendContent,
   defaultSendSubject,
   isSendKind,
+  MAX_SEND_FROM_LENGTH,
   MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
-  SEND_BUTTONS,
   SEND_KINDS,
   sendAudience,
+  sendFromName,
   sendKindLabel,
   sendTimeProblem,
+  sendWordFields,
   skippedLines,
+  switchSendKind,
   type SendContent,
   type SendHero,
   type SendKind,
+  type SendWordField,
 } from "@shared/event-sends";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
@@ -146,19 +150,24 @@ function Composer({
   const [kind, setKind] = useState<SendKind>(startKind);
   const [content, setContent] = useState<SendContent>(() => contentFor(startKind, startContent));
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(startGuestIds));
-  const [showGuests, setShowGuests] = useState(false);
+  const [showGuests, setShowGuests] = useState(startGuestIds.length === 0);
+  const [showWords, setShowWords] = useState(false);
   const [when, setWhen] = useState<"now" | "later">("now");
   const [date, setDate] = useState<string | null>(tomorrow);
   const [hour, setHour] = useState("9");
   const [view, setView] = useState<"edit" | "preview">("edit");
-  const [choosing, setChoosing] = useState<"button" | "hour" | null>(null);
-  const [busy, setBusy] = useState<"send" | "draft" | null>(null);
+  const [choosing, setChoosing] = useState<"hour" | null>(null);
+  const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const set = <K extends keyof SendContent>(key: K, value: SendContent[K]) => setContent((c) => ({ ...c, [key]: value }));
 
+  const setWord = (id: SendWordField["id"], value: string) =>
+    setContent((c) => (id === "button" ? { ...c, button: value } : { ...c, words: { ...c.words, [id]: value } }));
+
   // The guests as the list has them now. One removed since is left out.
-  const picked = data.guests.filter((g) => startGuestIds.includes(g.id));
+  // Opened with nobody picked, it offers every guest.
+  const picked = startGuestIds.length > 0 ? data.guests.filter((g) => startGuestIds.includes(g.id)) : data.guests;
   const included = picked.filter((g) => chosen.has(g.id));
   const audience = sendAudience(kind, included, undefined, data.guests);
   const count = audience.send.length;
@@ -177,12 +186,14 @@ function Composer({
   // The preview is the email as the first guest it goes to gets it.
   const sample = audience.send[0] ?? included[0] ?? null;
   const subject = content.subject.trim() || defaultSendSubject(kind, setup.details.title);
+  const fromName = sendFromName(content, setup.hostName);
+  const wordFields = sendWordFields(kind, content, { hostName: setup.hostName, event: setup.details, gifts: setup.gifts });
 
   function pickKind(next: SendKind) {
     setKind(next);
     // The look carries over; the words start again for the new kind.
     const fresh = contentFor(next);
-    setContent((current) => cleanSendContent({ ...fresh, hero: current.hero, greeting: current.greeting }, next, context));
+    setContent((current) => cleanSendContent(switchSendKind(current, fresh), next, context));
   }
 
   const sendAt = when === "later" ? laterTime(date, hour) : null;
@@ -229,8 +240,22 @@ function Composer({
     }
   }
 
+  async function sendTest() {
+    setBusy("test");
+    setError(null);
+    try {
+      const { to } = await run<{ to: string }>("eventSends.sendTestEmail", eventId, { kind, content });
+      haptic("success");
+      showToast(`Sent a test to ${to}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const sendLabel =
-    when === "later" ? "Schedule" : `Send ${sendKindLabel(kind).toLowerCase()} to ${plural(count, "1 guest", "# guests")}`;
+    when === "later" ? "Schedule" : `Send ${sendKindLabel(kind).toLowerCase()}${count > 0 ? ` to ${plural(count, "1 guest", "# guests")}` : ""}`;
   const heroOptions: { value: SendHero; label: string }[] = [
     { value: "design", label: "Your design" },
     ...(context.hasPicture ? [{ value: "picture" as const, label: "Your picture" }] : []),
@@ -246,7 +271,7 @@ function Composer({
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 80 })}
       >
         <Text variant="footnote" tone="secondary">
-          {plural(count, "1 guest gets", "# guests get")} this
+          {count === 0 ? "No one gets this yet" : `${plural(count, "1 guest gets", "# guests get")} this`}
           {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
           {data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
         </Text>
@@ -274,63 +299,65 @@ function Composer({
               />
             </View>
 
-            <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.sm }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showGuests }}
-                onPress={() => {
-                  haptic();
-                  setShowGuests(!showGuests);
-                }}
-                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32, opacity: pressed ? 0.6 : 1 })}
-              >
-                <Text variant="callout" style={{ flex: 1, fontWeight: "600" }}>
-                  To {plural(count, "1 guest", "# guests")}
-                  {already > 0 ? (
-                    <Text variant="callout" tone="tertiary">
-                      {" "}
-                      · {plural(already, "1 already got one", "# already got one")}
-                    </Text>
-                  ) : null}
-                </Text>
-                <Icon name={showGuests ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
-              </Pressable>
-              {showGuests
-                ? picked.map((g) => {
-                    const on = chosen.has(g.id);
-                    return (
-                      <Pressable
-                        key={g.id}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: on }}
-                        accessibilityLabel={g.name}
-                        onPress={() => {
-                          haptic();
-                          setChosen((current) => {
-                            const next = new Set(current);
-                            if (on) next.delete(g.id);
-                            else next.add(g.id);
-                            return next;
-                          });
-                        }}
-                        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 40, opacity: pressed ? 0.6 : 1 })}
-                      >
-                        <View style={{ marginTop: -8 }}>
-                          <SelectBox selected={on} />
-                        </View>
-                        <Text variant="callout" style={{ flex: 1 }} numberOfLines={1}>
-                          {g.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })
-                : null}
-              {skipped.map((line) => (
-                <Text key={line} variant="footnote" tone="tertiary">
-                  {line}
-                </Text>
-              ))}
-            </View>
+            {picked.length > 0 ? (
+              <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.sm }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showGuests }}
+                  onPress={() => {
+                    haptic();
+                    setShowGuests(!showGuests);
+                  }}
+                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32, opacity: pressed ? 0.6 : 1 })}
+                >
+                  <Text variant="callout" style={{ flex: 1, fontWeight: "600" }}>
+                    To {plural(count, "1 guest", "# guests")}
+                    {already > 0 ? (
+                      <Text variant="callout" tone="tertiary">
+                        {" "}
+                        · {plural(already, "1 already got one", "# already got one")}
+                      </Text>
+                    ) : null}
+                  </Text>
+                  <Icon name={showGuests ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
+                </Pressable>
+                {showGuests
+                  ? picked.map((g) => {
+                      const on = chosen.has(g.id);
+                      return (
+                        <Pressable
+                          key={g.id}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          accessibilityLabel={g.name}
+                          onPress={() => {
+                            haptic();
+                            setChosen((current) => {
+                              const next = new Set(current);
+                              if (on) next.delete(g.id);
+                              else next.add(g.id);
+                              return next;
+                            });
+                          }}
+                          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 40, opacity: pressed ? 0.6 : 1 })}
+                        >
+                          <View style={{ marginTop: -8 }}>
+                            <SelectBox selected={on} />
+                          </View>
+                          <Text variant="callout" style={{ flex: 1 }} numberOfLines={1}>
+                            {g.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })
+                  : null}
+                {skipped.map((line) => (
+                  <Text key={line} variant="footnote" tone="tertiary">
+                    {line}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
 
             <View style={{ gap: spacing.sm }}>
               <FieldLabel>Top of the email</FieldLabel>
@@ -342,6 +369,14 @@ function Composer({
               />
             </View>
 
+            <Field
+              label="From"
+              value={content.from}
+              onChangeText={(value) => set("from", value)}
+              placeholder={setup.hostName}
+              hint={`Guests see "${fromName} via Regibee".`}
+              maxLength={MAX_SEND_FROM_LENGTH}
+            />
             <Field
               label="Subject"
               value={content.subject}
@@ -376,7 +411,36 @@ function Composer({
               ) : null}
             </View>
 
-            {!saveTheDate ? <ValueRow label="Button" value={content.button} onPress={() => setChoosing("button")} /> : null}
+            <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.md }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showWords }}
+                onPress={() => {
+                  haptic();
+                  setShowWords(!showWords);
+                }}
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32, opacity: pressed ? 0.6 : 1 })}
+              >
+                <Text variant="callout" style={{ flex: 1, fontWeight: "600" }}>
+                  Change other words
+                </Text>
+                <Icon name={showWords ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
+              </Pressable>
+              {showWords
+                ? wordFields.map((field) => (
+                    <Field
+                      key={field.id}
+                      label={field.label}
+                      value={field.id === "button" ? content.button : content.words[field.id]}
+                      onChangeText={(value) => setWord(field.id, value)}
+                      placeholder={field.placeholder}
+                      hint={field.hint}
+                      maxLength={field.maxLength}
+                      multiline={field.id === "closing"}
+                    />
+                  ))
+                : null}
+            </View>
 
             <View style={{ gap: spacing.sm }}>
               <FieldLabel>When</FieldLabel>
@@ -413,7 +477,7 @@ function Composer({
               <Text variant="footnote" tone="tertiary" numberOfLines={1}>
                 From{" "}
                 <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
-                  {setup.hostName} via Regibee
+                  {fromName} via Regibee
                 </Text>
                 {sample ? (
                   <>
@@ -448,6 +512,14 @@ function Composer({
             onPress={send}
           />
           <Button
+            title="Send me a test"
+            size="medium"
+            variant="secondary"
+            loading={busy === "test"}
+            disabled={busy !== null}
+            onPress={sendTest}
+          />
+          <Button
             title="Save draft"
             size="medium"
             variant="secondary"
@@ -458,12 +530,6 @@ function Composer({
         </View>
       </KeyboardScrollView>
 
-      <ChoiceSheet
-        visible={choosing === "button"}
-        onClose={() => setChoosing(null)}
-        title="Button"
-        choices={SEND_BUTTONS.map((b) => ({ key: b, label: b, selected: content.button === b, onPress: () => set("button", b) }))}
-      />
       <ChoiceSheet
         visible={choosing === "hour"}
         onClose={() => setChoosing(null)}

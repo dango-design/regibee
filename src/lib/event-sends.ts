@@ -27,13 +27,60 @@ export function isSendKind(value: unknown): value is SendKind {
 /** What leads the email: the invitation's design as a picture, the host's uploaded picture, or nothing. */
 export type SendHero = "design" | "picture" | "none";
 
-/** The words the email's button can say. A save the date always says "See the details". */
-export const SEND_BUTTONS = ["RSVP", "Will you come?", "See the invitation", "Reply"] as const;
-
+/** A save the date's button, unless the host words it. */
 export const SAVE_THE_DATE_BUTTON = "See the details";
 
 export const MAX_SEND_SUBJECT_LENGTH = 120;
 export const MAX_SEND_MESSAGE_LENGTH = 2000;
+export const MAX_SEND_FROM_LENGTH = 60;
+export const MAX_SEND_BUTTON_LENGTH = 40;
+
+/**
+ * The email's other words, which the host can change. Each is "" for the
+ * default (defaultSendWords). The date, time and place aren't here: they
+ * come from the event.
+ */
+export interface SendWords {
+  /** The small line above the title: "Linda invited you". */
+  eyebrow: string;
+  /** The title. The event's name by default. */
+  heading: string;
+  /** "Hi [name],". The guest's own name goes where [name] is (greetingLine). */
+  greeting: string;
+  /** "Please reply by [date]." (replyByLine). */
+  replyBy: string;
+  /** The link to the gift lists, under the button: "See the registry". */
+  gifts: string;
+  signup: string;
+  exchange: string;
+  /** The last line, after everything else. Nothing by default. */
+  closing: string;
+}
+
+export type SendWord = keyof SendWords;
+
+export const NO_SEND_WORDS: SendWords = {
+  eyebrow: "",
+  heading: "",
+  greeting: "",
+  replyBy: "",
+  gifts: "",
+  signup: "",
+  exchange: "",
+  closing: "",
+};
+
+/** The most letters each can have. */
+export const MAX_SEND_WORDS: Record<SendWord, number> = {
+  eyebrow: 120,
+  heading: 120,
+  greeting: 80,
+  replyBy: 160,
+  gifts: 60,
+  signup: 300,
+  exchange: 300,
+  closing: 500,
+};
 
 export const SAVE_THE_DATE_MESSAGE = "Save the date! The invitation with all the details will follow.";
 
@@ -57,8 +104,11 @@ export interface SendContent {
   gifts: boolean;
   /** The sign-up sheet and gift exchange lines. */
   extras: boolean;
-  /** One of SEND_BUTTONS. */
+  /** The button's words, or empty for the default (defaultSendButton). */
   button: string;
+  /** Who the email is from, before "via Regibee". Empty for the host's name (senderName in event-sends-server.ts). */
+  from: string;
+  words: SendWords;
 }
 
 /** What the event has, which sets what the composer offers and its defaults. */
@@ -88,28 +138,64 @@ export function defaultSendContent(kind: SendKind, context: SendContext): SendCo
     replyBy: context.hasReplyBy,
     gifts: context.hasGifts && context.giftsByDefault,
     extras: context.hasExtras,
-    button: "RSVP",
+    button: "",
+    from: "",
+    words: { ...NO_SEND_WORDS },
   };
   if (kind === "save_the_date") {
     // A save the date goes out before the details are settled: just the
     // date, no RSVP, no gifts.
-    return { ...base, message: SAVE_THE_DATE_MESSAGE, replyBy: false, gifts: false, extras: false, button: SAVE_THE_DATE_BUTTON };
+    return { ...base, message: SAVE_THE_DATE_MESSAGE, replyBy: false, gifts: false, extras: false };
   }
   if (kind === "reminder") return { ...base, message: DEFAULT_REMINDER_NOTE };
   return base;
 }
 
+// Characters that could break the From line or hide what it says: control
+// characters, quotes, angle brackets and backslashes, and the marks that
+// turn text around.
+const NOT_IN_FROM = /[\u0000-\u001f\u007f-\u009f"<>\\\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+
+/** The first `max` letters, without cutting an emoji at the end in half. */
+function cutTo(value: string, max: number): string {
+  if (value.length <= max) return value;
+  let cut = "";
+  for (const character of value) {
+    if (cut.length + character.length > max) break;
+    cut += character;
+  }
+  return cut.trim();
+}
+
+/** A name that's safe in an email's From line. Accents, "&" and emoji stay. */
+export function cleanFromName(name: string): string {
+  return cutTo(name.replace(NOT_IN_FROM, " ").replace(/\s+/g, " ").trim(), MAX_SEND_FROM_LENGTH);
+}
+
+/** Who the email is from: the name the host typed for it, or their own. */
+export function sendFromName(content: Pick<SendContent, "from">, hostName: string): string {
+  return cleanFromName(content.from) || hostName;
+}
+
+const text = (value: unknown, max: number): string => (typeof value === "string" ? cutTo(value.trim(), max) : "");
+
+// Content saved before the host could word the button names one of four, and
+// "RSVP" and "See the details" were the defaults.
+const DEFAULT_BUTTONS = ["RSVP", SAVE_THE_DATE_BUTTON];
+
 /**
  * A send's content from what a form or the database holds, starting from the
  * defaults and keeping only values it knows. A line the event can't show,
- * such as the reply-by line with no reply-by date, stays off.
+ * such as the reply-by line with no reply-by date, stays off. Content from
+ * before `from` and `words`, or from an older app build, has neither and gets
+ * the defaults.
  */
 export function cleanSendContent(value: unknown, kind: SendKind, context: SendContext): SendContent {
   const content = defaultSendContent(kind, context);
   if (!value || typeof value !== "object") return content;
   const input = value as Record<string, unknown>;
-  if (typeof input.subject === "string") content.subject = input.subject.trim().slice(0, MAX_SEND_SUBJECT_LENGTH);
-  if (typeof input.message === "string") content.message = input.message.trim().slice(0, MAX_SEND_MESSAGE_LENGTH);
+  if (typeof input.subject === "string") content.subject = text(input.subject, MAX_SEND_SUBJECT_LENGTH);
+  if (typeof input.message === "string") content.message = text(input.message, MAX_SEND_MESSAGE_LENGTH);
   if (input.hero === "design" || input.hero === "picture" || input.hero === "none") content.hero = input.hero;
   if (content.hero === "picture" && !context.hasPicture) content.hero = "design";
   for (const key of ["greeting", "details", "replyBy", "gifts", "extras"] as const) {
@@ -118,11 +204,45 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
   if (!context.hasReplyBy || kind === "save_the_date") content.replyBy = false;
   if (!context.hasGifts) content.gifts = false;
   if (!context.hasExtras) content.extras = false;
-  if (kind === "save_the_date") content.button = SAVE_THE_DATE_BUTTON;
-  else if (typeof input.button === "string" && (SEND_BUTTONS as readonly string[]).includes(input.button)) {
-    content.button = input.button;
+  content.button = text(input.button, MAX_SEND_BUTTON_LENGTH);
+  if (DEFAULT_BUTTONS.includes(content.button)) content.button = "";
+  if (typeof input.from === "string") content.from = cleanFromName(input.from);
+  if (input.words && typeof input.words === "object") {
+    const words = input.words as Record<string, unknown>;
+    for (const key of Object.keys(NO_SEND_WORDS) as SendWord[]) content.words[key] = text(words[key], MAX_SEND_WORDS[key]);
   }
   return content;
+}
+
+/**
+ * The content when the host picks another kind in the composer: the new
+ * kind's own words, with the look, the From name and the greeting kept.
+ */
+export function switchSendKind(current: SendContent, next: SendContent): SendContent {
+  return {
+    ...next,
+    hero: current.hero,
+    greeting: current.greeting,
+    from: current.from,
+    words: { ...next.words, greeting: current.words.greeting },
+  };
+}
+
+/**
+ * A reminder made from the latest invitation, for the reminders Regibee sends
+ * without the composer. The look, the From name and the other lines carry
+ * over. The subject, the title and the line above it say it's an invitation,
+ * so those are the reminder's own. Without a `message`, it's the usual note.
+ */
+export function reminderFromInvitation(invitation: unknown, message?: string): Record<string, unknown> {
+  const content = invitation && typeof invitation === "object" ? (invitation as Record<string, unknown>) : {};
+  const words = content.words && typeof content.words === "object" ? content.words : null;
+  return {
+    ...content,
+    subject: "",
+    message,
+    ...(words && { words: { ...words, eyebrow: "", heading: "" } }),
+  };
 }
 
 /** The subject when the host leaves it empty. */
@@ -155,6 +275,24 @@ export function greetingName(name: string, members?: { name: string; kid?: boole
   return first(trimmed) || trimmed;
 }
 
+/** "Hi Maria,": the greeting with the guest's name where [name] is, or after it when the host left [name] out. */
+export function greetingLine(greeting: string, name: string): string {
+  const words = greeting.trim() || DEFAULT_GREETING;
+  // A function, so a "$" in a name stays a "$".
+  if (NAME_SLOT.test(words)) return words.replace(new RegExp(NAME_SLOT, "gi"), () => name);
+  const end = words.match(/[,!.:]+$/)?.[0] ?? "";
+  return `${words.slice(0, words.length - end.length).trimEnd()} ${name}${end || ","}`;
+}
+
+/** "Please reply by Saturday, March 7, 2026.": the line with the reply-by date where [date] is. */
+export function replyByLine(line: string, date: string): string {
+  return (line.trim() || DEFAULT_REPLY_BY).replace(/\[date\]/gi, () => date);
+}
+
+const NAME_SLOT = /\[name\]/i;
+const DEFAULT_GREETING = "Hi [name],";
+const DEFAULT_REPLY_BY = "Please reply by [date].";
+
 /** What every event email says about the event. Built by eventEmailDetails in email.ts. */
 export interface EventEmailDetails {
   title: string;
@@ -176,6 +314,116 @@ export interface EventEmailDetails {
   } | null;
   /** The event's sign-up sheet. A meal train has no get-together: guests pick a day to help. */
   signup?: { title: string; mealTrain: boolean } | null;
+}
+
+/** The event's gift lists and the host's note about gifts, for the email. */
+export interface SendGifts {
+  titles: string[];
+  note: string | null;
+  /** What each list is called: "Wishlist", "Baby registry" (listKindLabel). Older servers leave it out. */
+  kinds?: string[];
+}
+
+/** The link to the gift lists, which are on the guest's invitation: "See the registry". */
+function giftLinkLabel(gifts: SendGifts): string {
+  const many = gifts.titles.length > 1;
+  const kinds = gifts.kinds ?? [];
+  if (kinds.length > 0 && kinds.every((kind) => /registry$/i.test(kind))) return many ? "See the registries" : "See the registry";
+  if (kinds.length > 0 && kinds.every((kind) => /wishlist$/i.test(kind))) return many ? "See the wishlists" : "See the wishlist";
+  return many ? "See the gift lists" : "See the gift list";
+}
+
+/** The button's words when the host leaves them empty. */
+export function defaultSendButton(kind: SendKind, event: Pick<EventEmailDetails, "signup">): string {
+  if (kind === "save_the_date") return SAVE_THE_DATE_BUTTON;
+  return event.signup?.mealTrain ? "Pick a day" : "RSVP";
+}
+
+/**
+ * What each line says when the host leaves it empty. The email uses these,
+ * and the composer shows them in the empty fields. A line is "" when the
+ * event has nothing for it, such as a gift list.
+ */
+export function defaultSendWords(
+  kind: SendKind,
+  opts: { fromName: string; event: EventEmailDetails; gifts?: SendGifts | null },
+): SendWords {
+  const { fromName, event, gifts } = opts;
+  const mealTrain = Boolean(event.signup?.mealTrain);
+  return {
+    eyebrow:
+      kind === "reminder"
+        ? `Reminder from ${fromName}`
+        : kind === "save_the_date"
+          ? `${fromName} asked you to save the date`
+          : mealTrain
+            ? `${fromName} is asking for help`
+            : `${fromName} invited you`,
+    heading: event.title,
+    greeting: DEFAULT_GREETING,
+    replyBy: event.rsvpBy ? DEFAULT_REPLY_BY : "",
+    gifts: gifts && gifts.titles.length > 0 ? giftLinkLabel(gifts) : "",
+    signup: event.signup
+      ? `${event.signup.title}: ${
+          mealTrain
+            ? "Pick a day to help when you reply. You'll get the drop-off address once you sign up."
+            : "Pick what you'll bring when you RSVP."
+        }`
+      : "",
+    exchange: event.exchange
+      ? event.exchange.kind === "everyone"
+        ? "Gifts: everyone gives everyone. Add your wishlist when you RSVP."
+        : "Gift exchange: join when you RSVP."
+      : "",
+    closing: "",
+  };
+}
+
+/** One of the email's words, as a field in the composer. */
+export interface SendWordField {
+  id: SendWord | "button";
+  label: string;
+  /** What the email says while the field is empty. */
+  placeholder: string;
+  maxLength: number;
+  /** The one thing the field can't show by itself. */
+  hint?: string;
+}
+
+/**
+ * The fields under "Change other words" in the composer, in the email's
+ * order: only lines the email shows with these choices.
+ */
+export function sendWordFields(
+  kind: SendKind,
+  content: SendContent,
+  opts: { hostName: string; event: EventEmailDetails; gifts?: SendGifts | null },
+): SendWordField[] {
+  const defaults = defaultSendWords(kind, { fromName: sendFromName(content, opts.hostName), event: opts.event, gifts: opts.gifts });
+  const field = (id: SendWord, label: string, hint?: string): SendWordField => ({
+    id,
+    label,
+    placeholder: defaults[id],
+    maxLength: MAX_SEND_WORDS[id],
+    ...(hint && { hint }),
+  });
+  const invites = kind !== "save_the_date";
+  return [
+    field("eyebrow", "Line above the title"),
+    field("heading", "Title"),
+    ...(content.greeting ? [field("greeting", "Greeting", "[name] is each guest's name.")] : []),
+    {
+      id: "button" as const,
+      label: "Button",
+      placeholder: defaultSendButton(kind, opts.event),
+      maxLength: MAX_SEND_BUTTON_LENGTH,
+    },
+    ...(invites && content.replyBy && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
+    ...(invites && content.gifts && defaults.gifts ? [field("gifts", "Link to gifts")] : []),
+    ...(invites && content.extras && defaults.signup ? [field("signup", "Sign-up line")] : []),
+    ...(invites && content.extras && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),
+    field("closing", "Closing note"),
+  ];
 }
 
 // ── Who a send reaches ───────────────────────────────────────
