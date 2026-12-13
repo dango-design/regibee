@@ -51,7 +51,7 @@ export function LoginForm({ providers }: { providers: SignInProvider[] }) {
           </Link>
           {/* Like the app's sign-in screen: the logo and tagline. The heading is for screen readers. */}
           <h1 className="sr-only">Sign in to Regibee</h1>
-          <CardDescription>One registry, every occasion.</CardDescription>
+          <CardDescription className="text-balance">Gift lists and invitations for every celebration.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <SocialSignIn providers={providers} next={redirectTo} />

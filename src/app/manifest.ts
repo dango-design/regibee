@@ -12,7 +12,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Regibee",
     short_name: "Regibee",
-    description: "One registry for every occasion, with gifts from any store.",
+    description: "Gift lists and invitations for every celebration.",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

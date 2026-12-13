@@ -73,7 +73,7 @@ export default function SignInScreen() {
           Regibee
         </Text>
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
-          One registry, every occasion.
+          Gift lists and invitations for every celebration.
         </Text>
       </View>
 
