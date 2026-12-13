@@ -38,9 +38,9 @@ const KEEPS_TRACK = [
 
 // The nav is passed in because the real one is a server component, which
 // Storybook can't render; stories pass the presentational NavBar instead.
-// Signed-in people already have an account, so they get a button back to their
-// dashboard instead of the sign-up ones. The demos stay, for showing someone
-// how Regibee works.
+// Signed-in people already have an account, so they get a Dashboard button in
+// the nav and one at the end of the page, and no sign-up ones. The demos stay,
+// for showing someone how Regibee works.
 export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
@@ -51,7 +51,7 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
         <section className="border-t bg-secondary py-20 sm:py-24">
           <div className="container mx-auto grid max-w-6xl grid-cols-1 gap-12 px-4 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
             <div>
-              <h2 className="text-3xl font-bold text-balance sm:text-4xl">You throw the party. Regibee keeps track.</h2>
+              <h2 className="text-3xl font-bold text-balance sm:text-4xl">Keep track of guests, gifts and sign-ups</h2>
               <Button size="lg" variant="outline" className="mt-8" asChild>
                 <Link href="/demo/dashboard">See the host&apos;s side</Link>
               </Button>

@@ -56,7 +56,7 @@ interface SignupSample {
   rows: { label: string; who: string; spots: number }[];
 }
 
-const LISTS: Record<"baby" | "birthday" | "christmas" | "wedding" | "jordan" | "child", ListSample> = {
+const LISTS: Record<"baby" | "birthday" | "jordan" | "child", ListSample> = {
   baby: {
     kind: "Baby registry",
     title: "Remi & Max's Baby Registry",
@@ -85,34 +85,6 @@ const LISTS: Record<"baby" | "birthday" | "christmas" | "wedding" | "jordan" | "
       { title: "Coffee mug", price: "$18", tag: "Gifted" },
     ],
   },
-  christmas: {
-    kind: "Wishlist",
-    title: "Glinda's Christmas List",
-    icon: "snowflake",
-    header: { color: "meadow", pattern: "snowflakes", font: "script" },
-    gifted: 1,
-    total: 6,
-    items: [
-      { title: "Wool sweater", price: "$60" },
-      { title: "Board game", price: "$35", tag: "Most wanted" },
-      { title: "Candle", price: "$22" },
-      { title: "Novel", price: "$17" },
-    ],
-  },
-  wedding: {
-    kind: "Wedding registry",
-    title: "Glinda & Fiyero",
-    icon: "ring",
-    header: { color: "iris", pattern: "flowers", font: "classic" },
-    gifted: 14,
-    total: 32,
-    items: [
-      { title: "Cookware set", price: "$220", tag: "Most wanted" },
-      { title: "Wine glasses", price: "$48" },
-      { title: "Linen blanket", price: "$95", tag: "Gifted" },
-      { title: "Table lamp", price: "$70" },
-    ],
-  },
   jordan: {
     kind: "Wishlist",
     title: "Jordan's Wishlist",
@@ -139,7 +111,7 @@ const LISTS: Record<"baby" | "birthday" | "christmas" | "wedding" | "jordan" | "
   },
 };
 
-const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | "weddingDay" | "christmasDinner" | "potluck", InvitationSample> = {
+const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | "potluck" | "gameNight" | "housewarming" | "reunion", InvitationSample> = {
   shower: {
     title: "Olivia's Bridal Shower",
     host: "Hosted by Aunt Linda",
@@ -180,26 +152,6 @@ const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | 
     font: "playful",
     icon: "cake",
   },
-  weddingDay: {
-    title: "Glinda & Fiyero",
-    host: "Hosted by both families",
-    date: "Saturday, August 21 · 4 PM",
-    place: "Poppy Hill Farm",
-    color: "#f9bcc3",
-    pattern: "hearts",
-    font: "elegant",
-    icon: "ring",
-  },
-  christmasDinner: {
-    title: "Christmas Dinner",
-    host: "Hosted by Remi & Max",
-    date: "Friday, December 25 · 3 PM",
-    place: "Remi & Max's house",
-    color: "#f9bcc3",
-    pattern: "holiday",
-    font: "script",
-    icon: "tree",
-  },
   potluck: {
     title: "Block Party",
     host: "Hosted by Oz & Nessa",
@@ -209,6 +161,36 @@ const INVITATIONS: Record<"shower" | "party" | "babyShower" | "birthdayParty" | 
     pattern: "food",
     font: "handwritten",
     icon: "sun",
+  },
+  gameNight: {
+    title: "Game Night",
+    host: "Hosted by Jordan",
+    date: "Thursday, March 4 · 7 PM",
+    place: "Jordan's apartment",
+    color: "#d9c8f0",
+    pattern: "games",
+    font: "playful",
+    icon: "games",
+  },
+  housewarming: {
+    title: "Come See Our New Place",
+    host: "Hosted by Remi & Max",
+    date: "Saturday, April 17 · 6 PM",
+    place: "Remi & Max's house",
+    color: "#a0e6d2",
+    pattern: "sunny",
+    font: "classic",
+    icon: "home",
+  },
+  reunion: {
+    title: "Gale Family Reunion",
+    host: "Hosted by Dorothy Gale",
+    date: "Sunday, July 11 · 11 AM",
+    place: "Poppy Hill Farm",
+    color: "#ffc8a3",
+    pattern: "gingham",
+    font: "handwritten",
+    icon: "people",
   },
 };
 
