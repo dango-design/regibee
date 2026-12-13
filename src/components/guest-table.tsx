@@ -158,10 +158,11 @@ function PlainHeading({ children, className }: { children: React.ReactNode; clas
   );
 }
 
-// Guest stays narrow, so a guest's RSVP sits beside their name. Every other
+// Guest stays narrow, so a guest's RSVP sits beside their name. It's 288px, and
+// grows to 320px when someone's email line needs the room. Every other
 // column has a width too, except the one that takes the spare room: Message,
 // or the buttons at the end when no guest left one.
-const GUEST_WIDTH = "md:w-80 md:max-w-80";
+const GUEST_WIDTH = "md:w-72 md:max-w-80";
 const ANSWER_WIDTH = "md:w-48 md:max-w-56";
 const MESSAGE_WIDTH = "md:min-w-56";
 
