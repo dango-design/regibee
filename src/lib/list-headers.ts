@@ -466,7 +466,8 @@ const CONFETTI_TILE = 72;
  * Patterns made of lines and shapes instead of icons, each one tile in the
  * pattern's color. Each tile's edges meet the next tile's, so the band shows
  * no seams. Gingham's two stripes are see-through where they cross, which
- * makes its darker squares.
+ * makes its darker squares. Each stripe has its own color and opacity: on a
+ * group around them, link previews ignore the opacity and draw solid blocks.
  */
 const SHAPES: Record<string, (color: string) => PatternTile> = {
   stripes: (color) => ({
@@ -479,7 +480,9 @@ const SHAPES: Record<string, (color: string) => PatternTile> = {
   }),
   gingham: (color) => ({
     size: 24,
-    body: `<g fill='${color}' fill-opacity='0.45'><rect width='24' height='12'/><rect width='12' height='24'/></g>`,
+    body: ["width='24' height='12'", "width='12' height='24'"]
+      .map((box) => `<rect ${box} fill='${color}' fill-opacity='0.45'/>`)
+      .join(""),
   }),
 };
 

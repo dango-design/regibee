@@ -60,6 +60,17 @@ export const UPDATES: Update[] = [
     title: "Open a guest's details to see how they answered your other events",
   },
   {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a friend's profile to see the events you've been to together, and the ones coming up",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Add a profile photo from the menu at the top right",
+    app: { title: "Tap your picture on the Account screen to add or change your photo" },
+  },
+  {
     date: "2026-12-12",
     size: "big",
     icon: "event",

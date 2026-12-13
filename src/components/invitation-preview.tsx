@@ -82,26 +82,26 @@ const COMPUTER_WIDTH = 1200;
  * Draws its children at a laptop window's width and shrinks them to fit.
  * Tailwind's breakpoints follow the window, not the pane, so this shows the
  * wide layout, with its sizes, even in a pane narrower than a laptop's window.
+ *
+ * It shrinks with zoom, not a transform, so the cover stays put (sticky) as
+ * the pane scrolls, as it does on the page. The background stays outside it:
+ * Safari sizes a scene's picture wrong inside a zoomed box.
  */
 function ScaledToFit({ children }: { children: React.ReactNode }) {
   const outer = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ scale: 1, height: 0 });
+  const [scale, setScale] = useState(1);
   useEffect(() => {
-    const measure = () => {
-      if (!outer.current || !inner.current) return;
-      const scale = Math.min(1, outer.current.clientWidth / COMPUTER_WIDTH);
-      setSize({ scale, height: inner.current.offsetHeight * scale });
-    };
+    const box = outer.current;
+    if (!box) return;
+    const measure = () => setScale(Math.min(1, box.clientWidth / COMPUTER_WIDTH));
     const observer = new ResizeObserver(measure);
-    if (outer.current) observer.observe(outer.current);
-    if (inner.current) observer.observe(inner.current);
+    observer.observe(box);
     measure();
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={outer} className="w-full overflow-hidden" style={{ height: size.height || undefined }}>
-      <div ref={inner} className="origin-top-left" style={{ width: COMPUTER_WIDTH, transform: `scale(${size.scale})` }}>
+    <div ref={outer} className="w-full overflow-clip">
+      <div className="mx-auto p-12" style={{ width: COMPUTER_WIDTH, zoom: scale }}>
         {children}
       </div>
     </div>
@@ -144,20 +144,20 @@ export function InvitationPreview({
       inert
       className={cx("mx-auto w-full", phone && "max-w-[390px]", highlight && highlight !== "background" && highlight !== "motion" && PART_OUTLINE[highlight])}
     >
-      <Frame>
-        <InvitationBackdrop
-          event={event}
-          shape={phone ? "tall" : "wide"}
-          className={cx(
-            // Clip, not hidden, so a photo behind the invitation stays put as the pane scrolls.
-            "overflow-clip",
-            phone
-              ? // A phone's outline around it, except on a phone, which is one already.
-                "rounded-2xl px-4 py-6 ring-1 ring-secondary lg:rounded-[2rem] lg:shadow-lg lg:ring-8 lg:ring-gray-900 dark:lg:ring-gray-700"
-              : "rounded-2xl border border-secondary p-12",
-            highlight === "background" && BACKGROUND_OUTLINE,
-          )}
-        >
+      <InvitationBackdrop
+        event={event}
+        shape={phone ? "tall" : "wide"}
+        className={cx(
+          // Clip, not hidden, so the background and the cover stay put as the pane scrolls.
+          "overflow-clip",
+          phone
+            ? // A phone's outline around it, except on a phone, which is one already.
+              "rounded-2xl px-4 py-6 ring-1 ring-secondary lg:rounded-[2rem] lg:shadow-lg lg:ring-8 lg:ring-gray-900 dark:lg:ring-gray-700"
+            : "rounded-2xl border border-secondary",
+          highlight === "background" && BACKGROUND_OUTLINE,
+        )}
+      >
+        <Frame>
           <EventInvitation
             stacked={phone}
             preview={play}
@@ -206,8 +206,8 @@ export function InvitationPreview({
               />
             }
           />
-        </InvitationBackdrop>
-      </Frame>
+        </Frame>
+      </InvitationBackdrop>
     </div>
   );
 }

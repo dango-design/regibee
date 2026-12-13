@@ -63,6 +63,11 @@ test("a profile lists the events you and that person both go to", async ({ page,
   const hike = await createEvent(host.id, `Hike ${id}`, inDays(8));
   await addGuest(hike.id, { name: "Vera", email: vera.email, rsvp_status: "yes" });
   await addGuest(hike.id, { name: "Pat", email: pat.email, rsvp_status: "maybe" });
+  // Both said yes to this one, and the host cancelled it.
+  const gala = await createEvent(host.id, `Gala ${id}`, inDays(-3));
+  await addGuest(gala.id, { name: "Vera", email: vera.email, rsvp_status: "yes" });
+  await addGuest(gala.id, { name: "Pat", email: pat.email, rsvp_status: "yes" });
+  await db.from("events").update({ cancelled_at: new Date().toISOString() }).eq("id", gala.id);
   // Only Pat goes to this one.
   const concert = await createEvent(host.id, `Concert ${id}`, inDays(9));
   await addGuest(concert.id, { name: "Pat", email: pat.email, rsvp_status: "yes" });
@@ -81,7 +86,10 @@ test("a profile lists the events you and that person both go to", async ({ page,
   await expect(cards.nth(1)).toContainText(`Vera's Dinner ${id}`);
   await expect(cards.nth(1)).toHaveAttribute("href", `/dashboard/events/${dinner.id}`);
   await expect(cards.nth(2)).toContainText(`Last Week's Brunch ${id}`);
-  await expect(cards.nth(2)).toContainText("Past");
+  await expect(page.getByRole("heading", { name: "Coming up", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Past", exact: true })).toBeVisible();
+  // The line under the name counts them and jumps to the section.
+  await expect(page.getByRole("link", { name: "3 events together" })).toHaveAttribute("href", "#events-together");
 
   // The host sees the events Pat goes to, as the one who hosts them.
   const hostPage = await (await browser.newContext()).newPage();
@@ -93,7 +101,7 @@ test("a profile lists the events you and that person both go to", async ({ page,
     "href",
     `/dashboard/events/${concert.id}`,
   );
-  await expect(hostPage.getByText(new RegExp(`Picnic ${id}|Recital ${id}|Hike ${id}`))).toHaveCount(0);
+  await expect(hostPage.getByText(new RegExp(`Picnic ${id}|Recital ${id}|Hike ${id}|Gala ${id}`))).toHaveCount(0);
 
   // Signed out, and on Pat's own profile, there's no such section.
   const guestPage = await (await browser.newContext()).newPage();

@@ -11,10 +11,12 @@ import {
   type FollowActions,
   type FollowToggleState,
 } from "@/components/follow-button";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { searchPeople, type SearchResponse, type SearchResult } from "@/lib/actions/follows";
 import { sendFollowInvite } from "@/lib/actions/follow-invites";
 import { looksLikeEmail } from "@/lib/email-address";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import { displayName, profilePath } from "@/lib/profile-link";
 
 const MIN_NAME_LENGTH = 3;
@@ -30,17 +32,19 @@ function PersonCard({
   detail,
   error,
   action,
+  photoAsk,
   basePath,
 }: {
   person: SearchResult;
   detail?: React.ReactNode;
   error?: string;
   action?: React.ReactNode;
+  photoAsk?: React.ReactNode;
   basePath: string;
 }) {
   const name = displayName(person);
   return (
-    <li className={`flex items-center gap-4 ${CARD}`}>
+    <li className={`flex flex-wrap items-center gap-4 ${CARD}`}>
       <span aria-hidden="true">
         <ProfileAvatar
           size="lg"
@@ -57,6 +61,7 @@ function PersonCard({
         {error && <span className="mt-0.5 block text-sm text-error-primary">{error}</span>}
       </span>
       {action && <span className="shrink-0">{action}</span>}
+      {photoAsk}
     </li>
   );
 }
@@ -79,7 +84,7 @@ function FollowablePerson({
   followActions?: FollowActions;
 }) {
   const name = displayName(person);
-  const { state, busy, error, toggle, dialog } = useFollow({
+  const { state, busy, error, toggle, dialog, photoAsk } = useFollow({
     publicId: person.public_id,
     name,
     state: initialState,
@@ -99,6 +104,7 @@ function FollowablePerson({
         )
       }
       error={error}
+      photoAsk={photoAsk}
       action={
         <>
           <FollowToggle state={state} busy={busy} onClick={toggle} />
@@ -171,6 +177,7 @@ export function PeopleSearch({
   const handleInvite = async (email: string) => {
     setInvite({ status: "sending" });
     const result = await inviteAction(email);
+    offerPhotoAsk("search-invite", result);
     setInvite(result?.error ? { status: "idle", error: result.error } : { status: "sent" });
   };
 
@@ -223,9 +230,12 @@ export function PeopleSearch({
       {showEmpty && response.kind === "email" && (
         <div className={`space-y-3 ${CARD}`}>
           {invite.status === "sent" ? (
-            <p className="text-sm text-secondary">
-              Invite sent to <strong className="break-words">{response.query}</strong>.
-            </p>
+            <>
+              <p className="text-sm text-secondary">
+                Invite sent to <strong className="break-words">{response.query}</strong>.
+              </p>
+              <PhotoAskLine spot="search-invite" />
+            </>
           ) : (
             <>
               <p className="text-sm text-secondary">

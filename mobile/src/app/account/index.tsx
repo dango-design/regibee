@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import * as Application from "expo-application";
 import * as WebBrowser from "expo-web-browser";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/icon";
 import { BIRTHDAY_REMINDER_DAYS } from "@shared/gift-profile";
@@ -21,6 +21,7 @@ import { useDeleteAccount } from "@/lib/account";
 import { PUSH_SUPPORTED, useNotificationsSwitch } from "@/lib/notifications";
 import { errorMessage } from "@/lib/data";
 import { useAccountPage, useMyProfile, useRunPeopleAction, useSessionEmailSync } from "@/lib/people-data";
+import { useChangeProfilePhoto } from "@/lib/profile-photo";
 import { signOut, useSession } from "@/lib/auth";
 import { clearCache } from "@/lib/query";
 import { SITE_URL } from "@/lib/supabase";
@@ -32,6 +33,7 @@ export default function AccountScreen() {
   const { session, demo, endDemo } = useSession();
   // The same name and photo as the avatar at the top of Home. Not loaded in the demo.
   const profile = useMyProfile();
+  const photo = useChangeProfilePhoto();
   const name = demo ? "Remi & Max" : (profile.data?.fullName ?? session?.user.email ?? "You");
   const open = (path: string) => WebBrowser.openBrowserAsync(`${SITE_URL}${path}`);
   const deletion = useDeleteAccount();
@@ -72,7 +74,7 @@ export default function AccountScreen() {
       contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxl * 2 })}
     >
       <View style={styles.profile}>
-        <ProfileAvatar name={name} photoUrl={demo ? null : profile.data?.photoUrl} size={60} />
+        <ProfilePhotoButton name={name} photoUrl={demo ? null : profile.data?.photoUrl} publicId={demo ? null : profile.data?.publicId} onPick={photo.change} busy={photo.busy} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="headline" numberOfLines={1}>
             {name}
@@ -80,6 +82,11 @@ export default function AccountScreen() {
           {session?.user.email && session.user.email !== name ? (
             <Text variant="subhead" tone="secondary" numberOfLines={1}>
               {session.user.email}
+            </Text>
+          ) : null}
+          {photo.error ? (
+            <Text variant="caption" tone="danger" accessibilityLiveRegion="polite">
+              {photo.error}
             </Text>
           ) : null}
         </View>
@@ -119,6 +126,44 @@ export default function AccountScreen() {
 }
 
 /**
+ * The account's picture, with a camera on it. A tap adds a photo or changes
+ * it. Removing one is on "Your profile". In the demo, and until the profile
+ * has loaded, it's only a picture.
+ */
+function ProfilePhotoButton({
+  name,
+  photoUrl,
+  publicId,
+  onPick,
+  busy,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  publicId?: string | null;
+  onPick: (publicId: string) => Promise<unknown>;
+  busy: boolean;
+}) {
+  const theme = useTheme();
+  const avatar = <ProfileAvatar name={name} photoUrl={photoUrl} size={AVATAR} />;
+  if (!publicId) return avatar;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={photoUrl ? "Change your profile photo" : "Add a profile photo"}
+      accessibilityState={{ busy, disabled: busy }}
+      disabled={busy}
+      onPress={() => void onPick(publicId)}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      {avatar}
+      <View style={[styles.camera, { backgroundColor: theme.tint, borderColor: theme.background }]}>
+        {busy ? <ActivityIndicator size="small" color={theme.onTint} style={styles.spinner} /> : <Icon name="camera" size={12} color={theme.onTint} />}
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * The website's Account page (src/components/account-settings.tsx), as
  * screens: your profile, gift profile, follows and birthday emails.
  */
@@ -137,7 +182,7 @@ function AccountSections() {
   return (
     <>
       <Section>
-        <NavRow icon="person1" label="Your profile" detail="Name, search, profile link" onPress={() => router.push("/account/profile")} />
+        <NavRow icon="person1" label="Your profile" detail="Name, photo, profile link" onPress={() => router.push("/account/profile")} />
         <Divider inset={52} />
         <NavRow icon="cake" label="Gift profile" detail="Birthday, sizes, likes" onPress={() => router.push("/account/gift-profile")} />
         <Divider inset={52} />
@@ -253,7 +298,22 @@ function Row({ icon, label, onPress, destructive }: { icon: IconName; label: str
   );
 }
 
+const AVATAR = 60;
+
 const styles = StyleSheet.create({
+  // Over the picture's lower right edge, with a ring in the page's color.
+  camera: {
+    position: "absolute",
+    right: -4,
+    bottom: -4,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  spinner: { transform: [{ scale: 0.7 }] },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, padding: spacing.md },
   profile: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg, minHeight: 52 },
