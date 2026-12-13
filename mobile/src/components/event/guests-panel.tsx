@@ -25,7 +25,7 @@ import { stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { storedAnswers } from "@shared/rsvp-questions";
-import { textQueue } from "@shared/text-invites";
+import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
@@ -177,7 +177,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [seen, setSeen] = useState<"all" | SeenState>("all");
   // The note for "Remind everyone who hasn't replied", while it's open.
   const [reminderNote, setReminderNote] = useState<string | null>(null);
-  // The add guests form: a name and an optional email on each row, or a
+  // The add guests form: a name, an optional email and phone on each row, or a
   // family, like the website's GuestRowsForm (src/components/guest-rows-form.tsx).
   const form = useGuestRows();
   const [pasting, setPasting] = useState(false);
@@ -234,7 +234,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // With groupFamilies, a family's people stay together under the family's name even when sorted.
   const ordered = sortGuests(shown, sort, { groupFamilies, everyone: guests });
   const selectedGuests = guests.filter((g) => selected.has(g.id));
-  const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
+  const pastePreview = useMemo(() => parseGuestList(pasted, { phones: true }), [pasted]);
   // Opens a guest's details, as tapping their row does. A co-host who can
   // only view has no details screen to open, so names don't open anything.
   const openGuest = viewOnly
@@ -259,7 +259,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     }
   }
 
-  function add(list: (ParsedGuest & { phone?: string | null })[], from: "rows" | "pasted") {
+  function add(list: ParsedGuest[], from: "rows" | "pasted") {
     return attempt(
       "add",
       () => run<{ added: number; alreadyListed: number }>("events.addEventGuests", event.id, list),
@@ -278,7 +278,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   function fillRow(name: string, email: string, phone: string | null) {
     setPasting(false);
     setMessage(null);
-    form.fill(name, email, phone);
+    form.fill(name, email, phone ? formatPhone(phone) : "");
   }
 
   const contacts = useContactPicker(fillRow, (text) => setMessage({ text, error: true, from: "add" }));
@@ -520,8 +520,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 value={pasted}
                 onChangeText={setPasted}
                 multiline
-                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp"}
-                hint="One guest per line: name and email."
+                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp, (415) 555-0134"}
+                hint="One guest per line: name, email and phone."
                 autoCapitalize="words"
                 accessibilityLabel="Guest list"
               />
