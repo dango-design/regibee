@@ -83,6 +83,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "small",
+    title: "Open a guest's details to see how they answered your other events",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
     title: "Open a friend's profile to see the events you've been to together, and the ones coming up",
   },
   {
