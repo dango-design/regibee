@@ -11,6 +11,7 @@ import type { FollowPerson, PersonSummary } from "@shared/people-page-types";
 import { displayName, profilePath } from "@shared/profile-link";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, Card, Divider, ErrorState, haptic, LoadingState, Pill, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useAccountPage, useRunPeopleAction } from "@/lib/people-data";
@@ -315,6 +316,7 @@ function PersonRow({
     <View style={{ gap: spacing.sm }}>
       <Divider />
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
+        <ProfileAvatar name={displayName(person)} photoUrl={person.photoUrl} size={32} />
         <Text
           variant="subhead"
           style={{ fontWeight: "600", flexShrink: 1 }}

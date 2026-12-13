@@ -91,6 +91,8 @@ export function useMyProfile() {
 export interface SearchResult {
   public_id: string;
   full_name: string | null;
+  /** Their profile photo's URL, or null. Missing from older servers. */
+  photoUrl?: string | null;
   state: "self" | "none" | "pending" | "approved";
 }
 

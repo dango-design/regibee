@@ -122,6 +122,8 @@ export interface PendingListRequest {
 export interface InvitablePerson {
   publicId: string;
   name: string;
+  /** Their profile photo's URL, or null. Missing from older servers. */
+  photoUrl?: string | null;
   /** They follow the host back, so the host will see their email. */
   mutual: boolean;
   /** Already on this event's guest list. */

@@ -100,6 +100,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Profile photos show next to names in search, on Friends and in your followers",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Links you send show your invitation, list or profile in the preview",
   },
   {

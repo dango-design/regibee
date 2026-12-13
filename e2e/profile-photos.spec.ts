@@ -3,8 +3,9 @@
 // (src/lib/upload-profile-photo.ts and setProfilePhoto in
 // src/lib/actions/profile.ts).
 
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { createAccount, db, signIn, waitForReact } from "./fixtures";
+import { createAccount, db, signIn, uniqueId, waitForReact } from "./fixtures";
 
 const BUCKET = "profile-photos";
 
@@ -114,6 +115,55 @@ test("adding, changing and removing a profile photo", async ({ page }) => {
   await expect.poll(async () => (await storedPhotos(publicId)).length).toBe(0);
   const { data: removed } = await db.from("profiles").select("avatar_url").eq("id", account.id).single();
   expect(removed?.avatar_url).toBeNull();
+});
+
+test("a person's photo shows wherever people are listed, except once they're blocked", async ({ page }) => {
+  const viewer = await createAccount("Vera Viewer");
+  const name = `Photo ${uniqueId()}`;
+  const friend = await createAccount(name);
+  const { data: profile } = await db.from("profiles").select("public_id").eq("id", friend.id).single();
+  const file = `${profile!.public_id}/${randomUUID()}.jpg`;
+  await signIn(page, viewer);
+  const { error: uploadError } = await db.storage
+    .from(BUCKET)
+    .upload(file, await makePhoto(page, 100, 100), { contentType: "image/jpeg" });
+  if (uploadError) throw uploadError;
+  const url = db.storage.from(BUCKET).getPublicUrl(file).data.publicUrl;
+  await db.from("profiles").update({ avatar_url: url, discoverable: true }).eq("id", friend.id);
+  // Each follows the other.
+  const { error: followError } = await db.from("follows").insert([
+    { follower_id: viewer.id, followee_id: friend.id, status: "approved" },
+    { follower_id: friend.id, followee_id: viewer.id, status: "approved" },
+  ]);
+  if (followError) throw followError;
+
+  // The Friends tab: people you follow, and search.
+  await page.goto("/dashboard/following");
+  await expect(page.getByRole("listitem").filter({ hasText: name }).locator("img")).toHaveAttribute("src", url);
+  const search = page.getByRole("searchbox", { name: "Find people" });
+  await waitForReact(search);
+  await search.fill(name);
+  // Once in the results, once under People you follow.
+  await expect(page.getByRole("listitem").filter({ hasText: name }).locator("img")).toHaveCount(2);
+
+  // Followers and Following on the Account page.
+  await page.goto("/dashboard/account");
+  await expect(page.locator(`#followers img[src="${url}"]`)).toHaveCount(1);
+  await expect(page.locator(`#following img[src="${url}"]`)).toHaveCount(1);
+
+  // A photo from anywhere else on the web doesn't count.
+  await db.from("profiles").update({ avatar_url: "https://example.com/someone.jpg" }).eq("id", friend.id);
+  await page.reload();
+  await expect(page.locator("#followers").getByText(name)).toBeVisible();
+  await expect(page.locator("#followers img, #following img")).toHaveCount(0);
+
+  // Someone blocked shows as initials.
+  await db.from("profiles").update({ avatar_url: url }).eq("id", friend.id);
+  await db.from("follows").delete().or(`follower_id.eq.${viewer.id},followee_id.eq.${viewer.id}`);
+  await db.from("user_blocks").insert({ blocker_id: viewer.id, blocked_id: friend.id });
+  await page.reload();
+  await expect(page.getByRole("link", { name })).toBeVisible();
+  await expect(page.locator(`img[src="${url}"]`)).toHaveCount(0);
 });
 
 test("a file that isn't a photo is refused", async ({ page }) => {
