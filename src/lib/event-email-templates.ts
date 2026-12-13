@@ -41,6 +41,10 @@ export function registryLinkedHtml(opts: {
   });
 }
 
+export function coHostInviteSubject(inviterName: string, eventTitle: string): string {
+  return `${inviterName} asked you to co-host ${eventTitle}`;
+}
+
 /** Invites someone to co-host an event. */
 export function coHostInviteHtml(opts: {
   inviterName: string;
@@ -89,6 +93,10 @@ export function eventHandedOffHtml(opts: {
   });
 }
 
+export function listRequestSubject(hostName: string, listNoun: string, eventTitle: string): string {
+  return `${hostName} asked you to make a ${listNoun} for ${eventTitle}`;
+}
+
 /**
  * Asks the person an event is for to make a gift list. The list is linked to
  * the event as soon as they make it.
@@ -133,6 +141,10 @@ export function listMadeHtml(opts: {
       ${emailButton(opts.eventUrl, "Open the event")}`,
     footer: `You're getting this because ${escapeHtml(opts.honoreeName)} was asked to make a ${escapeHtml(opts.listNoun)} for an event you host on Regibee.`,
   });
+}
+
+export function exchangeDrawSubject(eventTitle: string, redraw: boolean): string {
+  return redraw ? `New Secret Santa name for ${eventTitle}` : `Your Secret Santa name for ${eventTitle}`;
 }
 
 /** Tells one person in a gift exchange whose name they drew. */

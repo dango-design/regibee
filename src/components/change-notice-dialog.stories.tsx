@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { ChangeNoticeDialog } from "./change-notice-dialog";
+import { eventChangedHtml } from "@/lib/email-templates";
 import type { PendingChange } from "@/lib/event-updates";
 import { PHONE_MODES } from "@/stories/viewports";
 
@@ -27,13 +28,35 @@ const meta: Meta<typeof ChangeNoticeDialog> = {
     onDone: fn(),
     // Server actions can't run in Storybook, so this pretends to send.
     sendAction: fn(async () => ({ error: null, sent: 14 })),
+    previewAction: async () => ({
+      error: null,
+      from: "Sally Owens via Regibee",
+      subject: "New time: Remi's Baby Shower",
+      html: eventChangedHtml({
+        guestName: "Guest",
+        hostName: "Sally Owens",
+        event: {
+          title: "Remi's Baby Shower",
+          date: "Sunday, March 14, 2027",
+          time: "3:30 – 5:30 PM PDT",
+          locationName: "Grandma Jo's",
+          locationAddress: "12 Elm St, Portland, OR",
+        },
+        changes: [{ label: "Time", before: "2 – 4 PM PDT", after: "3:30 – 5:30 PM PDT" }],
+        rsvpUrl: "#",
+      }),
+    }),
   },
 };
 export default meta;
 type Story = StoryObj<typeof ChangeNoticeDialog>;
 
 /** After saving a new time, the host chooses whether to email guests, and whom. */
-export const Default: Story = {};
+export const Default: Story = {
+  play: async () => {
+    await expect(await within(document.body).findByTitle("Email preview")).toBeInTheDocument();
+  },
+};
 
 /** A new date and place, with "Everyone invited" chosen. */
 export const EveryoneInvited: Story = {

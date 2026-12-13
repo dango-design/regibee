@@ -14,6 +14,8 @@ import {
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { searchPeople, type SearchResponse, type SearchResult } from "@/lib/actions/follows";
+import { PreviewEmailButton, type LoadEmail } from "@/components/email-pane";
+import { previewFollowInvite } from "@/lib/actions/email-previews";
 import { sendFollowInvite } from "@/lib/actions/follow-invites";
 import { looksLikeEmail } from "@/lib/email-address";
 import { offerPhotoAsk } from "@/lib/photo-ask";
@@ -124,11 +126,15 @@ function FollowablePerson({
 export function PeopleSearch({
   searchAction = searchPeople,
   inviteAction = sendFollowInvite,
+  // A stand-in for sending, as in the demo, has no account to draw the email for.
+  previewAction = inviteAction === sendFollowInvite ? previewFollowInvite : undefined,
   followActions,
   basePath = "",
 }: {
   searchAction?: typeof searchPeople;
   inviteAction?: typeof sendFollowInvite;
+  /** Draws the invite email for its preview. Without it, there's no preview. */
+  previewAction?: LoadEmail;
   /** Stand-ins for the Follow buttons' server actions. The demo passes them. */
   followActions?: FollowActions;
   /** Put in front of profile links. The demo passes "/demo". */
@@ -242,13 +248,18 @@ export function PeopleSearch({
                 No one found with <strong className="break-words">{response.query}</strong>. Invite
                 them to follow each other?
               </p>
-              <Button
-                size="sm"
-                onClick={() => handleInvite(response.query)}
-                disabled={invite.status === "sending"}
-              >
-                {invite.status === "sending" ? "Sending..." : "Send invite"}
-              </Button>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Button
+                  size="sm"
+                  onClick={() => handleInvite(response.query)}
+                  disabled={invite.status === "sending"}
+                >
+                  {invite.status === "sending" ? "Sending..." : "Send invite"}
+                </Button>
+                {previewAction && (
+                  <PreviewEmailButton email={previewAction} to={response.query} className="self-auto" />
+                )}
+              </div>
               {invite.error && <p className="text-sm text-error-primary">{invite.error}</p>}
             </>
           )}

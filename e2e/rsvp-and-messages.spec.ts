@@ -257,6 +257,9 @@ test("after a new time or place, the host chooses whether to email guests, and w
   await expect(dialog.getByRole("radio", { name: /Going, maybe and no answer yet/ })).toBeChecked();
   await page.waitForTimeout(1000);
   expect((await emailsTo(emails.yes)).map((e) => e.subject)).not.toContain(`New time: ${event.title}`);
+  // The email shows beside the choices, with the new time and the old one.
+  const changeEmail = dialog.frameLocator('iframe[title="Email preview"]');
+  await expect(changeEmail.getByText("(was 2 PM", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Send to 3 guests" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
 
@@ -692,6 +695,9 @@ test("the host messages one guest from their row", async ({ page }) => {
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Message" }).fill("Are you coming Saturday?");
+  // The email shows as it's typed.
+  const messageEmail = dialog.frameLocator('iframe[title="Email preview"]');
+  await expect(messageEmail.getByText("Are you coming Saturday?").last()).toBeVisible();
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
