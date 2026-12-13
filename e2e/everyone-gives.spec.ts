@@ -217,6 +217,42 @@ test("guests see each other's lists and who reserved what, and the owner sees it
   await mayaSignedIn.close();
 });
 
+test("a gift from the list's plain link counts for the guest with that email", async ({ page }) => {
+  const maya = await createAccount("Maya Owner");
+  const hal = await createAccount("Hal Host");
+  const { registry, item } = await createWishlist(maya.id);
+  const benEmail = uniqueEmail("ben");
+  const { event, guests } = await createEveryoneEvent(hal.id, [
+    { name: "Maya", email: maya.email },
+    { name: "Ben", email: benEmail },
+  ]);
+  const [mayaGuest, benGuest] = guests;
+  const { error } = await db
+    .from("event_guests")
+    .update({ rsvp_status: "yes", in_exchange: true, wishlist_registry_id: registry.id })
+    .eq("id", mayaGuest.id);
+  if (error) throw error;
+  const giverOf = async (itemId: string) => {
+    const { data } = await db.from("purchases").select("event_guest_id").eq("registry_item_id", itemId).single();
+    return data?.event_guest_id ?? null;
+  };
+
+  // Ben never opened his invitation here, and types his email in capitals.
+  await reserveGift(page, { slug: registry.slug, name: "Ben", email: benEmail.toUpperCase() });
+  expect(await giverOf(item.id)).toBe(benGuest.id);
+
+  // On a second event that's coming, nothing says which one a gift is for.
+  const { registry: otherList, item: otherItem } = await createWishlist(maya.id);
+  const second = await createEveryoneEvent(hal.id, [{ name: "Ben", email: benEmail }]);
+  const { error: linkError } = await db.from("event_registries").insert([
+    { event_id: event.id, registry_id: otherList.id },
+    { event_id: second.event.id, registry_id: otherList.id },
+  ]);
+  if (linkError) throw linkError;
+  await reserveGift(page, { slug: otherList.slug, name: "Ben", email: benEmail });
+  expect(await giverOf(otherItem.id)).toBeNull();
+});
+
 test("a guest without an account makes one and a wishlist right after they RSVP", async ({ page }) => {
   // A sign-up and its confirmation email: longer than one RSVP.
   test.setTimeout(90_000);

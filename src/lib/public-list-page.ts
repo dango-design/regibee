@@ -265,7 +265,7 @@ async function withAccountPrefill(
  * names of the event's guests who reserved each item here, so nobody doubles
  * up. Only guests of the same event see them, and only names of guests of
  * that event: a gift is matched to a guest when they reserved it from their
- * invitation (purchases.event_guest_id). Never on the guest's own list, and
+ * invitation, or gave the email on the guest list (purchases.event_guest_id). Never on the guest's own list, and
  * never a Secret Santa's name. Null when the viewer gets none.
  */
 async function loadFellowGuestClaims(
