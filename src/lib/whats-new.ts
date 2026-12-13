@@ -95,6 +95,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Pick one list on Saved to see only what's on it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Guests get an email when you take them off a sign-up sheet",
   },
   {
