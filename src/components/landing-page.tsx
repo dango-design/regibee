@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ClipboardList, Gift, Heart, Users } from "lucide-react";
 import { DashboardButton } from "@/components/dashboard-button";
 import { LandingHero } from "@/components/landing-hero";
+import { LandingClosing, PicturePair } from "@/components/landing-stage";
 import { OccasionLinks } from "@/components/occasion-landing";
-import { Shot } from "@/components/product-shots";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { OCCASION_PAGES } from "@/lib/occasion-pages";
@@ -71,17 +71,7 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
 
         <section className="overflow-hidden border-t py-20 sm:py-24">
           <div className="container mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
-            {/* A phone draws the pair smaller, so both fit. The negative margins take up the room that leaves. */}
-            <div aria-hidden="true" className="relative flex items-start justify-center max-lg:order-last max-sm:-my-12 max-[379px]:scale-90 max-[339px]:scale-80">
-              <div className="landing-float mt-10 w-68 shrink-0 -rotate-2 max-sm:-mx-10 max-sm:scale-70">
-                <Shot id="friend" />
-              </div>
-              <div className="landing-float relative -ml-6 w-68 shrink-0 rotate-2 [animation-duration:8.2s] max-sm:-mr-10 max-sm:-ml-17 max-sm:scale-70">
-                <Shot id="giftIdeas" className="shadow-[0_24px_56px_rgba(35,27,24,0.2)]" />
-              </div>
-              <img src="/hero/star-teal-left.svg" alt="" className="landing-sway absolute bottom-8 left-2 w-11 -rotate-12 sm:-bottom-7 sm:left-[2%] sm:w-14" />
-              <img src="/hero/heart-yellow.svg" alt="" className="landing-sway absolute top-8 right-2 w-9 rotate-12 [animation-delay:-2s] sm:-top-6 sm:right-[4%] sm:w-13" />
-            </div>
+            <PicturePair shots={["friend", "giftIdeas"]} className="max-lg:order-last" />
             <div>
               <h2 className="text-3xl font-bold text-balance sm:text-4xl">And for the people you love, all year</h2>
               <p className="mt-4 text-lg text-tertiary">
@@ -102,30 +92,22 @@ export function LandingPage({ signedIn, nav }: { signedIn: boolean; nav: React.R
           </div>
         </section>
 
-        <section className="relative overflow-hidden bg-mint-100 py-20 dark:bg-mint-500/10">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 mx-auto max-w-[1440px]">
-            <img src="/hero/heart-yellow.svg" alt="" className="landing-sway absolute top-14 left-[8%] w-10 -rotate-12 md:top-16 md:left-[14%] md:w-[54px]" />
-            <img src="/hero/heart-red.svg" alt="" className="landing-sway absolute top-24 right-[8%] w-10 rotate-12 [animation-delay:-2s] md:right-[15%] md:w-[58px]" />
-            <img src="/hero/star-teal-right.svg" alt="" className="landing-sway absolute bottom-10 left-[10%] w-9 rotate-6 [animation-delay:-3s] md:left-[22%] md:w-12" />
-          </div>
-          <div className="relative container mx-auto px-4 text-center">
-            <img src="/hero/panda.svg" alt="" aria-hidden="true" className="mx-auto h-24 w-auto" />
-            {signedIn ? (
-              <>
-                <h2 className="mt-5 text-3xl font-bold sm:text-5xl">Pick up where you left off</h2>
-                <DashboardButton className="mt-8" />
-              </>
-            ) : (
-              <>
-                <h2 className="mt-5 text-3xl font-bold sm:text-5xl">What&apos;s your next big day?</h2>
-                <p className="mt-4 text-lg text-secondary">It&apos;s free, and guests don&apos;t need an account.</p>
-                <Button size="lg" className="mt-8" asChild>
-                  <Link href="/signup">Start planning</Link>
-                </Button>
-              </>
-            )}
-          </div>
-        </section>
+        <LandingClosing>
+          {signedIn ? (
+            <>
+              <h2 className="mt-5 text-3xl font-bold sm:text-5xl">Pick up where you left off</h2>
+              <DashboardButton className="mt-8" />
+            </>
+          ) : (
+            <>
+              <h2 className="mt-5 text-3xl font-bold sm:text-5xl">What&apos;s your next big day?</h2>
+              <p className="mt-4 text-lg text-secondary">It&apos;s free, and guests don&apos;t need an account.</p>
+              <Button size="lg" className="mt-8" asChild>
+                <Link href="/signup">Start planning</Link>
+              </Button>
+            </>
+          )}
+        </LandingClosing>
       </main>
 
       <SiteFooter />
