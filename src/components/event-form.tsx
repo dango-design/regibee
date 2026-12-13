@@ -328,6 +328,8 @@ export function EventForm({
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
   const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
+  // On a phone the preview is away while the host picks, so it plays the pick when it's back.
+  const replyShown = useRef(0);
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -944,6 +946,7 @@ export function EventForm({
   };
 
   const discardDesign = () => {
+    replyShown.current = previewPlay.reply;
     if (designerStart) {
       setThemeColor(designerStart.themeColor);
       setDesign(designerStart.design);
@@ -1000,7 +1003,7 @@ export function EventForm({
           feedTimes={feedTimes}
           today={today}
           highlight={designPart}
-          play={previewPlay}
+          play={{ ...previewPlay, replyShown }}
         />
       )}
     />

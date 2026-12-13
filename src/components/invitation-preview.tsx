@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { EventInvitation, InvitationBackdrop, type InvitationEvent, type InvitationRegistry } from "@/components/event-invitation";
+import {
+  EventInvitation,
+  InvitationBackdrop,
+  type InvitationEvent,
+  type InvitationRegistry,
+  type PreviewPlay,
+} from "@/components/event-invitation";
 import { RsvpForm } from "@/components/rsvp-form";
 import { EventComments } from "@/components/event-comments";
 import { invitationReplyCta, type GiftExchange } from "@/lib/events";
@@ -47,10 +53,7 @@ export interface InvitationPreviewProps {
   play?: PreviewPlay;
 }
 
-export interface PreviewPlay {
-  opening: number;
-  reply: number;
-}
+export type { PreviewPlay };
 
 const NOT_PLAYED: PreviewPlay = { opening: 0, reply: 0 };
 

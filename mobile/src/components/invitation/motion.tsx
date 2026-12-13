@@ -9,7 +9,7 @@
 // tilts stay still, and Foil title is gold with no shine moving over it.
 
 import { Image } from "expo-image";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { cardSnowPath } from "@shared/card-snow";
@@ -313,16 +313,23 @@ export function useReplyEffect() {
  * Around the invitation's screen, so the burst covers what shows on it and
  * not the whole length of the page. `burst` is what falls (replyBurst), or
  * null for nothing. In the designer's preview, `demo` going up plays it.
+ * `demoShown` is the last one that played, kept by the form: the preview isn't
+ * drawn while the host picks on a phone, so one picked meanwhile plays once the
+ * preview opens, `demoWait` milliseconds in, after the invitation's opening.
  */
 export function ReplyEffectProvider({
   burst,
   colors,
   demo = 0,
+  demoShown,
+  demoWait = 0,
   children,
 }: {
   burst: ReturnType<typeof replyBurst>;
   colors: string[];
   demo?: number;
+  demoShown?: RefObject<number>;
+  demoWait?: number;
   children: ReactNode;
 }) {
   const still = useLessMotion();
@@ -335,11 +342,20 @@ export function ReplyEffectProvider({
     },
     [burst, still],
   );
-  const [lastDemo, setLastDemo] = useState(demo);
-  if (demo !== lastDemo) {
-    setLastDemo(demo);
-    play("yes");
-  }
+  const firstDemo = useRef(demo);
+  const lastDemo = useRef(demo);
+  useEffect(() => {
+    const shown = demoShown ?? lastDemo;
+    if (demo === shown.current) return;
+    const timer = setTimeout(
+      () => {
+        shown.current = demo;
+        play("yes");
+      },
+      demo === firstDemo.current ? demoWait : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [demo, demoShown, demoWait, play]);
   return (
     <ReplyEffectContext.Provider value={play}>
       {children}

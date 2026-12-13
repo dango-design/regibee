@@ -4,7 +4,7 @@
 // designer's preview (./invitation-preview.tsx) from the event form's values.
 
 import { Image } from "expo-image";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, type RefObject } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
 import {
@@ -14,6 +14,7 @@ import {
   giftListsColor,
   hasPictureBehind,
   invitationScene,
+  openingTime,
   photoPlacement,
   playedOpening,
   replyBurst,
@@ -78,12 +79,31 @@ export function PictureBehind({ page, maxHeight }: { page: InvitationPageData | 
 
 /**
  * Around the invitation's screen: plays the host's reply effect over it
- * after Going or Maybe. In the designer's preview, `demo` going up plays it.
+ * after Going or Maybe. In the designer's preview, `demo` going up plays it,
+ * and `demoShown` is the last one that played.
  */
-export function InvitationEffects({ page, demo, children }: { page: InvitationPageData; demo?: number; children: ReactNode }) {
-  const burst = page.event.cancelled_at ? null : replyBurst(eventDesign(page.event.design), page.event.image_url);
+export function InvitationEffects({
+  page,
+  demo,
+  demoShown,
+  children,
+}: {
+  page: InvitationPageData;
+  demo?: number;
+  demoShown?: RefObject<number>;
+  children: ReactNode;
+}) {
+  const design = eventDesign(page.event.design);
+  const burst = page.event.cancelled_at ? null : replyBurst(design, page.event.image_url);
+  const demoWait = openingTime(playedOpening(design, page.event.header_pattern, page.event.image_url));
   return (
-    <ReplyEffectProvider burst={burst} colors={confettiColors(page.event.theme_color)} demo={demo}>
+    <ReplyEffectProvider
+      burst={burst}
+      colors={confettiColors(page.event.theme_color)}
+      demo={demo}
+      demoShown={demoShown}
+      demoWait={demoWait}
+    >
       {children}
     </ReplyEffectProvider>
   );

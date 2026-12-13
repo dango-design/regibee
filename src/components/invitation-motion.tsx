@@ -115,19 +115,26 @@ export function useReplyEffect() {
  * Around the invitation. `burst` is what falls (replyBurst in
  * src/lib/event-design.ts), or null for nothing. It plays over the whole
  * window, or over the invitation in the designer's preview (`contained`),
- * where `demo` going up plays it.
+ * where `demo` going up plays it. `demoShown` is the last one that played,
+ * kept by the form: on a phone the preview isn't drawn while the host picks,
+ * so one picked meanwhile plays once the preview opens, `demoWait`
+ * milliseconds in, after the invitation's opening.
  */
 export function ReplyEffectProvider({
   burst,
   colors,
   contained = false,
   demo = 0,
+  demoShown,
+  demoWait = 0,
   children,
 }: {
   burst: BurstKind | null;
   colors: string[];
   contained?: boolean;
   demo?: number;
+  demoShown?: React.RefObject<number>;
+  demoWait?: number;
   children: React.ReactNode;
 }) {
   const still = useLessMotion();
@@ -145,12 +152,20 @@ export function ReplyEffectProvider({
     },
     [burst, still],
   );
+  const firstDemo = useRef(demo);
   const lastDemo = useRef(demo);
   useEffect(() => {
-    if (demo === lastDemo.current) return;
-    lastDemo.current = demo;
-    play("yes");
-  }, [demo, play]);
+    const shown = demoShown ?? lastDemo;
+    if (demo === shown.current) return;
+    const timer = window.setTimeout(
+      () => {
+        shown.current = demo;
+        play("yes");
+      },
+      demo === firstDemo.current ? demoWait : 0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [demo, demoShown, demoWait, play]);
 
   const done = useCallback(() => setPlaying(null), []);
   const canvas = playing && burst && (

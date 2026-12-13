@@ -39,6 +39,7 @@ import {
   eventPattern,
   hasDesignedCover,
   invitationScene,
+  openingTime,
   photoPlacement,
   playedCoverMotion,
   playedOpening,
@@ -159,8 +160,16 @@ export interface EventInvitationProps {
    * designer's preview, it plays every time it's drawn.
    */
   openingOnce?: string;
-  /** The designer's preview: going up plays the opening again (`opening`) or the reply effect (`reply`). */
-  preview?: { opening: number; reply: number };
+  /** The designer's preview: what it plays again. */
+  preview?: PreviewPlay;
+}
+
+/** What the designer's preview plays. Going up plays the opening or the reply effect again. */
+export interface PreviewPlay {
+  opening: number;
+  reply: number;
+  /** The last reply effect that played, so one picked while the preview was away plays when it's back. */
+  replyShown?: React.RefObject<number>;
 }
 
 /**
@@ -615,6 +624,8 @@ export function EventInvitation({
       colors={confettiColors}
       contained={Boolean(preview)}
       demo={preview?.reply}
+      demoShown={preview?.replyShown}
+      demoWait={openingTime(opening)}
     >
     {moves && (
       <style href="invitation-motion" precedence="medium">

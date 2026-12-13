@@ -415,6 +415,8 @@ function EventForm({
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
   const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
+  // On a phone the preview is away while the host picks, so it plays the pick when it's back.
+  const replyShown = useRef(0);
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -1031,6 +1033,7 @@ function EventForm({
   };
 
   const discardDesign = () => {
+    replyShown.current = previewPlay.reply;
     setStudioOpen(false);
     const start = designerStart;
     if (!start) return;
@@ -1121,7 +1124,7 @@ function EventForm({
           feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
           highlight={designPart}
-          play={previewPlay}
+          play={{ ...previewPlay, replyShown }}
         />
       )}
     />

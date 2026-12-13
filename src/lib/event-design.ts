@@ -350,6 +350,15 @@ export function playedOpening(
   return "words";
 }
 
+/**
+ * About how long an opening takes, in milliseconds. A reply effect the host
+ * picked while the designer's preview was away waits this long once it shows.
+ */
+export function openingTime(opening: string): number {
+  if (opening === "none") return 0;
+  return opening === "envelope" || opening === "settle" ? 2700 : 2000;
+}
+
 export function playedCoverMotion(
   design: MotionDesign & Pick<EventDesign, "coverMotion">,
   pattern: string | null | undefined,

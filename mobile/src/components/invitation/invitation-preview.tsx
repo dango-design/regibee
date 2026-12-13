@@ -5,6 +5,7 @@
 // Nothing in it can be tapped. The website's InvitationPreview
 // (src/components/invitation-preview.tsx) shows the same.
 
+import type { RefObject } from "react";
 import { View } from "react-native";
 
 import { exchangeKind, type GiftExchange } from "@shared/events";
@@ -31,6 +32,8 @@ export interface PreviewRsvp {
 export interface PreviewPlay {
   opening: number;
   reply: number;
+  /** The last reply effect that played, so one picked while the preview was away plays when it's back. */
+  replyShown?: RefObject<number>;
 }
 
 const NOT_PLAYED: PreviewPlay = { opening: 0, reply: 0 };
@@ -131,7 +134,7 @@ export function InvitationPreview({
       }}
     >
       <PictureBehind page={page} maxHeight={SCENE_HEIGHT} />
-      <InvitationEffects page={page} demo={play.reply}>
+      <InvitationEffects page={page} demo={play.reply} demoShown={play.replyShown}>
         <PartHighlightProvider part={highlight}>
           <InvitationBody page={page} today={today} onReply={() => {}} onNewToken={() => {}} preview={play.opening} />
         </PartHighlightProvider>
