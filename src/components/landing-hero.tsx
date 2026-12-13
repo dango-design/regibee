@@ -80,7 +80,7 @@ const OCCASIONS: Occasion[] = [
     name: "Potluck",
     icon: CookingPot,
     headline: "a potluck",
-    line: "The invitation, the headcount and a sign-up sheet, so it isn't all dessert.",
+    line: "The invitation, the guest list and a sign-up sheet for food.",
     cta: "Plan a potluck",
     // The demo's Christmas dinner has a sign-up sheet for the food.
     example: "/demo/e/family-christmas",
