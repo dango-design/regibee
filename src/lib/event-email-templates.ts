@@ -116,6 +116,25 @@ export function listRequestHtml(opts: {
   });
 }
 
+/** Tells the host that the person they asked made their list (acceptListRequest). */
+export function listMadeHtml(opts: {
+  honoreeName: string;
+  /** "baby registry", "birthday wishlist". */
+  listNoun: string;
+  eventTitle: string;
+  eventUrl: string;
+}): string {
+  return emailLayout({
+    preheader: `It's on your invitation to ${opts.eventTitle}.`,
+    eyebrow: opts.eventTitle,
+    heading: `${opts.honoreeName} made their ${opts.listNoun}`,
+    body: `
+      <p>It's on your invitation to <strong>${escapeHtml(opts.eventTitle)}</strong>, so guests can see it when they open it.</p>
+      ${emailButton(opts.eventUrl, "Open the event")}`,
+    footer: `You're getting this because ${escapeHtml(opts.honoreeName)} was asked to make a ${escapeHtml(opts.listNoun)} for an event you host on Regibee.`,
+  });
+}
+
 /** Tells one person in a gift exchange whose name they drew. */
 export function exchangeAssignmentHtml(opts: {
   giverName: string;

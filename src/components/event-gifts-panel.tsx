@@ -9,24 +9,31 @@ import Link from "next/link";
 import { ExternalLink, Gift, Pencil, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { EventListRequest } from "@/components/event-list-request";
 import { editSectionHref } from "@/lib/edit-event-sections";
+import type { PendingListRequest } from "@/lib/events-page-types";
 
 export function EventGiftsPanel({
+  eventId,
   registries,
   listRequests,
   giftNote,
   editPath,
   viewOnly,
+  readOnly = false,
   offerExchange,
 }: {
+  eventId: string;
   /** The linked lists, each with the link to its guest page (its support page on the support copy). */
   registries: { id: string; title: string; honoree: string | null; href: string }[];
   /** People asked to make a list for the event who haven't yet. */
-  listRequests: { name: string; email: string }[];
+  listRequests: PendingListRequest[];
   giftNote: string | null;
   editPath: string;
   /** A co-host who can only view: nothing that leads to a change. */
   viewOnly: boolean;
+  /** The support team's copy: a waiting request has no menu. */
+  readOnly?: boolean;
   /** Offer to set up a gift exchange: the event has none. */
   offerExchange: boolean;
 }) {
@@ -72,9 +79,7 @@ export function EventGiftsPanel({
               </ul>
             )}
             {listRequests.map((request) => (
-              <p key={request.email} className="text-sm text-tertiary">
-                Waiting for {request.name} to make their list. We emailed {request.email}.
-              </p>
+              <EventListRequest key={request.id} eventId={eventId} request={request} canEdit={!viewOnly && !readOnly} />
             ))}
           </CardContent>
         </Card>

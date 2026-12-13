@@ -689,6 +689,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
             ? [{ id: registry.id, title: registry.title, honoree: registry.honoree_names, href: demoRegistryPath(registry) }]
             : []
         }
+        eventId={event.id}
         listRequests={[]}
         giftNote={event.gift_note}
         editPath={editPath}
