@@ -306,10 +306,13 @@ export function HeadlineStickers({ longHeadline = false }: { longHeadline?: bool
   );
 }
 
-/** The end of a headline, on a line of its own with a yellow marker stroke under it. */
-export function MarkedWords({ children }: { children: string }) {
+/**
+ * Words in a headline with a yellow marker stroke under them. They go on a
+ * line of their own, or stay in the line with `inline`.
+ */
+export function MarkedWords({ inline = false, children }: { inline?: boolean; children: string }) {
   return (
-    <span className="relative isolate mx-auto block w-fit text-brand-tertiary">
+    <span className={cx("relative isolate text-brand-tertiary", inline ? "inline-block" : "mx-auto block w-fit")}>
       <span aria-hidden="true" className="absolute inset-x-0 bottom-[0.06em] -z-10 h-[0.32em] rounded-full bg-sunshine-200 dark:bg-sunshine-400/20" />
       {children}
     </span>

@@ -130,6 +130,7 @@ export function OccasionLinks({ pages, className = "" }: { pages: OccasionPage[]
 export function OccasionLanding({ page, nav }: { page: OccasionPage; nav: React.ReactNode }) {
   const others = OCCASION_PAGES.filter((p) => p.path !== page.path);
   const { arrangement, stops, together } = PICTURES[page.path];
+  const { before, marked, after } = page.headline;
   const firstTint = TINTS.indexOf(page.tint);
   const tintAt = (i: number) => TINT_ICONS[TINTS[(firstTint + i) % TINTS.length]];
   return (
@@ -142,7 +143,7 @@ export function OccasionLanding({ page, nav }: { page: OccasionPage; nav: React.
           <div className="relative container mx-auto px-4 pt-14 pb-16 text-center sm:pt-20">
             {/* Narrow enough to stay clear of the hearts and stars beside it. */}
             <h1 className="mx-auto max-w-75 text-4xl font-bold tracking-tight text-balance sm:max-w-[min(56rem,100vw-9rem)] sm:text-5xl lg:text-6xl">
-              {page.headline[0]} <MarkedWords>{page.headline[1]}</MarkedWords>
+              {before} <MarkedWords inline>{marked}</MarkedWords> {after}
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg text-balance sm:px-8 text-tertiary">{page.intro}</p>
             <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
@@ -160,10 +161,7 @@ export function OccasionLanding({ page, nav }: { page: OccasionPage; nav: React.
 
         <section className="border-t bg-secondary py-20 sm:py-24">
           <div className="container mx-auto max-w-6xl px-4">
-            {/* Each sentence on a line of its own. */}
-            <h2 className="text-center text-3xl font-bold sm:text-4xl">
-              <span className="block text-balance">{page.promise[0]}</span> <span className="block text-balance">{page.promise[1]}</span>
-            </h2>
+            <h2 className="text-center text-3xl font-bold sm:text-4xl">What you get</h2>
             <div className="mt-14 grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
               {page.features.map((feature, i) => {
                 const Icon = ICONS[feature.icon];
