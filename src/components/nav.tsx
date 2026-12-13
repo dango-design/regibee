@@ -29,6 +29,7 @@ export async function Nav({ returnTo }: { returnTo?: string } = {}) {
     account = {
       name: profile?.full_name?.trim() || viewer.email || "Your account",
       profilePath: profile ? profilePath(profile) : "/dashboard/account",
+      publicId: profile?.public_id,
       photoUrl: profile ? profilePhotoUrl(profile) : null,
       email: viewer.email ?? null,
       followRequestCount,

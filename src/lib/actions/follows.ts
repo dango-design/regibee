@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
@@ -87,7 +88,7 @@ export async function requestFollow(publicId: string) {
   }
 
   revalidateFollowPages();
-  return { success: true };
+  return { success: true, ...(await photoAskFor(user.id)) };
 }
 
 // Withdraws a request, or unfollows.
@@ -130,7 +131,7 @@ export async function approveFollower(publicId: string) {
 
   after(() => notifyFollowApproved({ followerId: follower.id, followeeId: user.id }));
   revalidateFollowPages();
-  return { success: true };
+  return { success: true, ...(await photoAskFor(user.id)) };
 }
 
 // Declines a request, or removes an approved follower.

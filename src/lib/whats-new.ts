@@ -55,6 +55,12 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-13",
+    size: "small",
+    title: "Add a profile photo from the menu at the top right",
+    app: { title: "Tap your picture on the Account screen to add or change your photo" },
+  },
+  {
     date: "2026-12-12",
     size: "big",
     icon: "event",

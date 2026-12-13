@@ -22,6 +22,8 @@ export interface NavAccount {
   name: string;
   /** Link to the account's profile page. */
   profilePath: string;
+  /** The profile's public id, for uploading a photo. Without it the menu doesn't offer to add one. */
+  publicId?: string;
   /** The profile photo. Without one, the menu button shows the name's initials. */
   photoUrl?: string | null;
   email: string | null;
