@@ -269,6 +269,45 @@ export const EditingGuest: Story = {
 };
 
 /**
+ * A guest's details list the host's other events the same person was invited
+ * to, with their answers. Three show, then "Show all". A guest with no
+ * history has no such section.
+ */
+export const GuestHistory: Story = {
+  args: {
+    guests: sampleGuests.map((g) =>
+      g.id === "g1"
+        ? {
+            ...g,
+            other_events: [
+              { eventId: "h1", title: "New Year's Eve", eventDate: "2026-12-31", answer: "No reply" },
+              { eventId: "h2", title: "Housewarming", eventDate: "2026-03-07", answer: "Couldn't go" },
+              { eventId: "h3", title: "Thanksgiving with the whole family and a few of the neighbors", eventDate: "2025-11-27", answer: "Went" },
+              { eventId: "h4", title: "Game night", eventDate: "2025-06-14", answer: "Said maybe" },
+            ],
+          }
+        : g,
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Elphaba Thropp" }));
+    const without = within(await screen.findByRole("dialog"));
+    await expect(without.queryByRole("region", { name: "Your other events" })).not.toBeInTheDocument();
+    await userEvent.click(without.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
+    const history = within(await screen.findByRole("region", { name: "Your other events" }));
+    await expect(history.getAllByRole("listitem")).toHaveLength(3);
+    await expect(history.getByText("Mar 2026 · Couldn't go")).toBeInTheDocument();
+    await userEvent.click(history.getByRole("button", { name: "Show all 4" }));
+    await expect(history.getAllByRole("listitem")).toHaveLength(4);
+    await expect(history.queryByRole("button")).not.toBeInTheDocument();
+  },
+};
+
+/**
  * On a phone, "Guest list" keeps its line: Select is the one button beside
  * it, and Save as a group and Download CSV are in the "…" menu.
  */
