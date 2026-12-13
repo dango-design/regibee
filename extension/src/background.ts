@@ -557,7 +557,12 @@ async function handle(request: BackgroundRequest, sender: chrome.runtime.Message
     case "import-sync":
       return api<WishlistSyncResponse>("/api/extension/import/sync", {
         method: "POST",
-        body: { registryId: request.registryId, wishlistId: request.wishlistId, items: request.items },
+        body: {
+          registryId: request.registryId,
+          wishlistId: request.wishlistId,
+          items: request.items,
+          background: !request.start,
+        },
       });
     case "import-stop":
       return api<{ stopped: boolean }>("/api/extension/import/stop", {

@@ -571,7 +571,7 @@ async function showWishlist(ctx: WishlistContext) {
   let addedBySync: NonNullable<WishlistSyncResponse["added"]> = [];
   let syncFailed = false;
   if (synced && wishlistId) {
-    const result = await ask<WishlistSyncResponse>({ type: "import-sync", registryId, wishlistId, items: wishlist.wishes });
+    const result = await ask<WishlistSyncResponse>({ type: "import-sync", registryId, wishlistId, items: wishlist.wishes, start: false });
     if (result.ok) {
       gone = result.data.gone;
       addedBySync = result.data.added ?? [];
@@ -636,7 +636,7 @@ async function showWishlist(ctx: WishlistContext) {
       startButton.addEventListener("click", async () => {
         startButton.disabled = true;
         startButton.textContent = "Syncing…";
-        const result = await ask<WishlistSyncResponse>({ type: "import-sync", registryId, wishlistId, items: wishlist.wishes });
+        const result = await ask<WishlistSyncResponse>({ type: "import-sync", registryId, wishlistId, items: wishlist.wishes, start: true });
         if (!result.ok) return handleFailure(result, user, ctx.reload);
         await showWishlist({ ...ctx, registryId });
       });
@@ -778,7 +778,7 @@ async function showWishlist(ctx: WishlistContext) {
     // Sync again, so the new items are matched to their wishes.
     let syncError = false;
     if (keepInSync && wishlistId) {
-      const result = await ask<WishlistSyncResponse>({ type: "import-sync", registryId, wishlistId, items: wishlist.wishes });
+      const result = await ask<WishlistSyncResponse>({ type: "import-sync", registryId, wishlistId, items: wishlist.wishes, start: !synced });
       syncError = !result.ok;
     }
     await showImported(user, registryId, registryTitle(), added.data, syncError, keepInSync && Boolean(wishlistId));
