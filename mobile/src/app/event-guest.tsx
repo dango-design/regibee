@@ -45,6 +45,7 @@ import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { GuestFollow } from "@/components/event/guest-follow";
 import { FamilyCard } from "@/components/event/family-card";
 import { membersToSend, type MemberDraft } from "@/components/event/family-members";
+import { GuestHistory } from "@/components/event/guest-history";
 import { GuestTagsEditor } from "@/components/event/guest-tags";
 import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -458,6 +459,8 @@ function GuestForm({
             </Text>
           ) : null}
         </View>
+
+        <GuestHistory entries={guest.other_events ?? []} />
 
         <FamilyCard
           current={guest.id}
