@@ -7,6 +7,9 @@ paths:
   - "src/lib/link-names*"
   - "src/lib/occasions*"
   - "src/lib/item-placements*"
+  - "src/lib/list-items*"
+  - "src/lib/split-shared-items*"
+  - "src/lib/account-deletion.ts"
   - "src/lib/item-share*"
   - "src/lib/event-list-preview*"
   - "src/lib/guest-linked-lists*"
@@ -110,6 +113,7 @@ paths:
 - Only the server reads placements. To list a list's items, use `src/lib/list-items.ts`, not `registry_items` filtered by `registry_id`, or placed items go missing.
 - Taking an item off its home list moves it to the next list it's on. Only an item on no other list is deleted. A database trigger does this for direct deletes too, so the phone app and the extension follow the same rule.
 - Deleting an item or a gift fund deletes guests' gifts on it, with their names, emails and messages. Database triggers do this on every path, a list's deletion included (`20261116012811_delete_gifts_with_items.sql`). A group gift's reservation stays until its group gift goes, since the group gift page reads its status from it. So never delete and re-add an item to move or change it: its gifts go with the delete.
+- Deleting an account deletes several lists in one go, and the database can't move an item from one of them to another. So `deleteAccount` (`src/lib/account-deletion.ts`) first takes items off the lists that are going. An item that's also on a list handed to a co-manager moves there with its gifts. When two lists that share an item go to different people, each gets their own copy (`src/lib/split-shared-items.ts`), unless it has a gift: then it stays shared, so nobody buys it twice.
 - An owner who hides what's been reserved on any list an item is on doesn't see that item's gifts on any of them (`itemsHiddenFromOwner`).
 
 ## Setting up a list
