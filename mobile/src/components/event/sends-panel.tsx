@@ -15,7 +15,7 @@ import { defaultSendSubject, sendKindLabel, type EventSendSummary } from "@share
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { showToast } from "@/components/toast";
-import { Card, Divider, haptic, Text } from "@/components/ui";
+import { Button, Card, Divider, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { openComposer, sendLine } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -113,6 +113,16 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
           <Text variant="footnote" tone="secondary">
             {sends.length === 0 ? "To send one, pick guests on the Guests tab." : "Pick guests on the Guests tab to send another."}
           </Text>
+          {/* Before the host has picked or added anyone: to write it, see it and send themself a test. */}
+          {!viewOnly ? (
+            <Button
+              title="Write an invitation"
+              size="small"
+              variant="secondary"
+              onPress={() => openComposer(eventId, "invitation", [])}
+              style={{ alignSelf: "flex-start", marginTop: spacing.xs }}
+            />
+          ) : null}
         </View>
       </View>
       {error ? (

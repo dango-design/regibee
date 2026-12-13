@@ -66,7 +66,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { defaultSendSubject, greetingName, sendSubject } from "./event-sends";
+import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
@@ -1146,7 +1146,7 @@ export function eventEmailDetails(
 // The From line shows the host's name, so guests know who the invitation is
 // from. Quotes and angle brackets would break the address, so they go.
 function fromHost(hostName: string): string {
-  const name = hostName.replace(/["<>\\\r\n]/g, "").trim().slice(0, 60);
+  const name = cleanFromName(hostName);
   return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 
@@ -1225,7 +1225,7 @@ export async function sendEventInvitations(opts: {
     try {
       const { error } = await getMailer().sendBatch(
         chunk.map(({ guest, to }) => ({
-          from: fromHost(opts.hostName),
+          from: fromHost(opts.send ? sendFromName(opts.send.content, opts.hostName) : opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
           subject,
@@ -1260,6 +1260,43 @@ export async function sendEventInvitations(opts: {
   }
 
   return { sentTokens: [...sentTokens], emails, error: null };
+}
+
+/**
+ * Emails a send to the host who's writing it, so they see it in their own
+ * inbox. It's the email a guest would get, with "[Test]" before the subject,
+ * the event's plain link in place of a guest's, and no tracking. False when
+ * it didn't go.
+ */
+export async function sendTestInvitation(opts: {
+  event: EventDetails;
+  exchange?: GiftExchange | null;
+  signupTitle?: string | null;
+  hostName: string;
+  /** The host's own address. */
+  to: string;
+  send: InvitationSend;
+}): Promise<boolean> {
+  const { event, send, hostName } = opts;
+  try {
+    await sendEmail({
+      from: fromHost(sendFromName(send.content, hostName)),
+      to: TEST_RECIPIENT_OVERRIDE || opts.to,
+      replyTo: opts.to,
+      subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
+      html: eventInvitationHtml({
+        guestName: "Guest",
+        hostName,
+        event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
+        rsvpUrl: `${siteUrl()}/e/${event.slug}`,
+        send,
+      }),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to send a test invitation:", err);
+    return false;
+  }
 }
 
 /**

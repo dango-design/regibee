@@ -7,7 +7,7 @@ import { getEventForManager, getEventGuests } from "@/lib/events-server";
 import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import { familyEmails } from "@/lib/event-updates";
-import { eventEmailDetails } from "@/lib/email";
+import { eventEmailDetails, sendTestInvitation } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { withAddressFor } from "@/lib/signups";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
@@ -22,7 +22,8 @@ import {
   type SendKind,
 } from "@/lib/event-sends";
 import { designCardUrl } from "@/lib/share-links-server";
-import { deliverSend, getSend, loadSendContext, senderName } from "@/lib/event-sends-server";
+import { eventEmailColors } from "@/lib/event-email-colors";
+import { deliverSend, getSend, loadSendContext, senderName, underTestLimit } from "@/lib/event-sends-server";
 import type { EventDetails } from "@/lib/events";
 
 // Sends (src/lib/event-sends.ts): a host emails an invitation, a save the
@@ -284,7 +285,52 @@ export async function previewEventSend(
       greeting: guest ? greetingName(guest.name) : "Alex",
       designUrl: designCardUrl(event),
       gifts,
+      colors: eventEmailColors(event),
     },
   });
   return { error: null, subject: sendSubject(input.kind, content, event.title), html };
+}
+
+/**
+ * Emails what's in the composer to the host's own account address, saved or
+ * not, so they see it in their own inbox. It needs no guests, saves no send,
+ * tracks nothing and doesn't count against their daily emails. `to` is where
+ * it went, for the page to say.
+ */
+export async function sendTestEmail(
+  eventId: string,
+  input: { kind: SendKind; content: unknown },
+): Promise<Result<{ to: string }>> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const { event, user } = access;
+  if (event.cancelled_at) return { error: CANCELLED };
+  if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
+  const to = user.email;
+  if (!to) return { error: "Your account has no email address." };
+  if (!(await underTestLimit(user.id))) {
+    return { error: "You've sent a lot of tests today. Try again tomorrow." };
+  }
+
+  const [{ context, gifts, exchange, signupTitle }, hostName, myName] = await Promise.all([
+    loadSendContext(event),
+    senderName(event, user.id),
+    senderName({ hosted_by: null, owner_id: user.id }, user.id),
+  ]);
+  const sent = await sendTestInvitation({
+    event,
+    exchange,
+    signupTitle,
+    hostName,
+    to,
+    send: {
+      kind: input.kind,
+      content: cleanSendContent(input.content, input.kind, context),
+      greeting: greetingName(myName),
+      designUrl: designCardUrl(event),
+      gifts,
+      colors: eventEmailColors(event),
+    },
+  });
+  return sent ? { error: null, to } : { error: "The test didn't send. Try again in a few minutes." };
 }
