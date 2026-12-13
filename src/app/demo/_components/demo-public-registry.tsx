@@ -14,6 +14,7 @@ import { DEMO_ME, demoFollowState, demoOk, demoProfilePath } from "@/lib/demo-pe
 import { findDemoRegistry } from "@/lib/demo-registries";
 import { DEFAULT_GIFT_HOLD_HOURS, isExpiredReservation, isOpenReservation, listProgress, type MyItemGift } from "@/lib/gifts";
 import { PAYBACK_NOTE_MAX, parseGroupGiftAmount } from "@/lib/group-gifts";
+import { listKindLabel } from "@/lib/occasions";
 import { copyForRegistry } from "@/lib/registry-copy";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { useDemoToday } from "../demo-today";
@@ -184,6 +185,7 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
         />
       ) : (
         <WishListHero
+          kind={listKindLabel(registry.registry_type, registry.event_type)}
           header={listHeader(headerChoice(registry.settings))}
           title={registry.title}
           description={registry.description}

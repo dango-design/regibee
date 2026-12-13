@@ -4,7 +4,7 @@
 // emoji reactions, and RSVP notices to co-hosts.
 
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { addDays, dateIn } from "../src/lib/event-updates";

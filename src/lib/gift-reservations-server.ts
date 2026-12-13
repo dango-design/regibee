@@ -6,6 +6,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { buildBuyerRegistryUrl } from "@/lib/buyer-link";
 import { giftHoldHours, giftLinkUrl, isOpenReservation, reminderDue } from "@/lib/gifts";
+import { listsForItems } from "@/lib/list-items";
 import { isUuid } from "@/lib/extension";
 import { honoreeDisplayName } from "@/lib/registry-copy";
 import { classifyStoreLink, parseRetailerRegistries, registryStoreFor } from "@/lib/retailers";
@@ -31,6 +32,33 @@ const HOUR_MS = 60 * 60 * 1000;
  * in src/lib/gifts.ts). The job only looks at reservations ending this soon.
  */
 const LONGEST_REMINDER_LEAD_MS = 24 * HOUR_MS;
+
+/**
+ * The list a gift on this item counts as given through, for the guest's
+ * address, links and emails. An item can be on several of its owner's lists.
+ * It's the one the guest was on (`listId`), when the item is on it and guests
+ * can open it. Otherwise it's the item's home list, or if that's private, the
+ * next list guests can open, so a private list's name and link stay private.
+ * Null when the item is gone.
+ */
+export async function giftListId(itemId: string, listId?: string | null): Promise<string | null> {
+  const lists = (await listsForItems([itemId])).get(itemId) ?? [];
+  if (lists.length < 2) return lists[0] ?? null;
+  const { data, error } = await supabaseAdmin.from("registries").select("id, is_private").in("id", lists);
+  if (error) throw error;
+  const open = new Set((data ?? []).filter((list) => !list.is_private).map((list) => list.id as string));
+  if (listId && open.has(listId)) return listId;
+  return lists.find((id) => open.has(id)) ?? lists[0];
+}
+
+/**
+ * Keeps the list a guest gave a gift through, for the emails that go out
+ * later (giftListId). A failure only means those name the item's home list.
+ */
+export async function recordGiftList(purchaseId: string, listId: string): Promise<void> {
+  const { error } = await supabaseAdmin.from("purchases").update({ given_on_list: listId }).eq("id", purchaseId);
+  if (error) console.error("[gifts] Failed to record the list a gift was given through:", error);
+}
 
 /**
  * How many hours a new reservation on this item holds it: the choice of the
@@ -82,7 +110,7 @@ async function loadGift(purchaseId: string) {
   const { data: purchase } = await supabaseAdmin
     .from("purchases")
     .select(
-      "id, registry_item_id, buyer_name, buyer_email, quantity, message, status, reserved_until, reminders_sent, hide_giver, created_at"
+      "id, registry_item_id, buyer_name, buyer_email, quantity, message, status, reserved_until, reminders_sent, hide_giver, created_at, given_on_list"
     )
     .eq("id", purchaseId)
     .single();
@@ -110,9 +138,11 @@ async function loadGift(purchaseId: string) {
     .single();
   if (!item) return null;
 
+  // Every email to the guest names the list they were on.
+  const listId = (await giftListId(item.id as string, purchase.given_on_list as string | null)) ?? (item.registry_id as string);
   const [registry, { data: settingsRow }] = await Promise.all([
-    getRegistryInfoForBuyer({ itemId: item.id }),
-    supabaseAdmin.from("registries").select("owner_id, registry_type, settings").eq("id", item.registry_id).single(),
+    getRegistryInfoForBuyer({ listId }),
+    supabaseAdmin.from("registries").select("owner_id, registry_type, settings").eq("id", listId).single(),
   ]);
   if (!registry) return null;
 

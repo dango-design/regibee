@@ -3,7 +3,7 @@
 // the invitation at the email on their account, and the host sees that email
 // only when the two follow each other (src/lib/guest-emails.ts).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createAccount, db, signIn, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 

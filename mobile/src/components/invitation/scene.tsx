@@ -26,14 +26,17 @@ import {
 import { SITE_URL } from "@/lib/supabase";
 import { useTheme } from "@/lib/theme";
 
-/** Whether the phone asks for less motion. True until it answers, so nothing moves before that. */
-export function useLessMotion(): boolean {
-  const [less, setLess] = useState(true);
+/** Whether the phone asks for less motion, or null until it answers. */
+export function useMotionSetting(): boolean | null {
+  const [less, setLess] = useState<boolean | null>(null);
   useEffect(() => {
     let gone = false;
-    void AccessibilityInfo.isReduceMotionEnabled().then((on) => {
-      if (!gone) setLess(on);
-    });
+    void AccessibilityInfo.isReduceMotionEnabled()
+      // No answer means no motion, so an opening never leaves the words hidden.
+      .catch(() => true)
+      .then((on) => {
+        if (!gone) setLess(on);
+      });
     const listener = AccessibilityInfo.addEventListener("reduceMotionChanged", setLess);
     return () => {
       gone = true;
@@ -41,6 +44,11 @@ export function useLessMotion(): boolean {
     };
   }, []);
   return less;
+}
+
+/** Whether the phone asks for less motion. True until it answers, so nothing moves before that. */
+export function useLessMotion(): boolean {
+  return useMotionSetting() ?? true;
 }
 
 /** A value that runs from 0 to 1 over and over, starting `from` partway. `back` runs it back to 0 each time. */
@@ -319,8 +327,27 @@ export function sceneInk(scene: EventScene, dark: boolean) {
   } as const;
 }
 
+/** Room for sceneInk's shadow around the words, without moving them. iOS cuts a text's shadow off at the edge of its box, which shows as a faint gray one. */
+export const SHADOW_ROOM = { padding: 18, margin: -18 } as const;
+
+/**
+ * A soft shade of the picture's own color behind words straight on a scene,
+ * so they read over a pale sky or a cloud. The website's SCENE_WASH
+ * (src/lib/invitation-style.ts). It goes first inside the box around the words.
+ */
+export function SceneWash({ scene }: { scene: EventScene }) {
+  const theme = useTheme();
+  // Half as strong in dark mode, where the picture is dimmed already. It stays
+  // about even behind the words and then fades, so it doesn't look like a spot.
+  const color = theme.dark ? "#05070f" : scene.wash;
+  const shade = (opacity: number) => `${color}${Math.round((theme.dark ? opacity / 2 : opacity) * 255).toString(16).padStart(2, "0")}`;
+  const stops = `${shade(0.5)} 0%, ${shade(0.44)} 40%, ${shade(0.2)} 72%, ${shade(0)} 100%`;
+  return <View pointerEvents="none" style={[styles.wash, { experimental_backgroundImage: `radial-gradient(closest-side, ${stops})` }]} />;
+}
+
 const styles = StyleSheet.create({
   piece: { position: "absolute" },
+  wash: { position: "absolute", top: -56, bottom: -56, left: -40, right: -40 },
   thread: { position: "absolute", width: 0.8, height: 8, borderRadius: 1, backgroundColor: "#FFFFFF" },
   seed: { position: "absolute", left: -0.7, width: 2.2, height: 3.4, borderRadius: 1.5, backgroundColor: "#FFFFFF" },
 });

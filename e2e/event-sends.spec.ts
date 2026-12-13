@@ -4,8 +4,8 @@
 // job delivers. The Messages tab lists each one.
 
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { CRON_SECRET, chooseOption, createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId } from "./fixtures";
+import { expect, test, type Page } from "./test";
+import { CRON_SECRET, chooseOption, createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 
 async function createShower(hostId: string, names: string[]) {
@@ -147,7 +147,10 @@ test("a scheduled send waits, can become a draft, and goes when it's due", async
 
   // The host changes their mind: it goes back to being a draft.
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  await page.getByRole("button", { name: /More actions for "You're invited/ }).click();
+  // A click before React takes over the page does nothing.
+  const sendMenu = page.getByRole("button", { name: /More actions for "You're invited/ });
+  await waitForReact(sendMenu);
+  await sendMenu.click();
   await page.getByRole("menuitem", { name: "Don't send, keep as a draft" }).click();
   await expect(page.getByText(/Draft · 1 guest/)).toBeVisible();
 

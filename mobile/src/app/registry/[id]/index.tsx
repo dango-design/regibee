@@ -34,6 +34,7 @@ import { LIST_ACCESS, PROFILE_AUDIENCE, listAccess, listVisibility, profileAudie
 import { canShareItems, itemSharePath, itemShareMessage } from "@shared/item-share";
 import { headerChoice, listHeader, type ListHeader as BandHeader } from "@shared/list-headers";
 import type { SetupStepId } from "@shared/list-setup";
+import { listKindLabel } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
 import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
@@ -86,7 +87,6 @@ import {
 } from "@/lib/data";
 import { formatDollars, formatEventDate, plural } from "@/lib/format";
 import { column, PAGE_WIDTH, useColumnInset } from "@/lib/layout";
-import { occasionLabel } from "@/lib/occasion";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { registryShareUrl, SITE_URL } from "@/lib/supabase";
 import { fonts, radius, spacing, useTheme } from "@/lib/theme";
@@ -610,7 +610,7 @@ function ListHeader({
             />
           ) : null}
           <Text variant="caption" style={[styles.eyebrow, { color: tones.ink }]}>
-            {`${occasionLabel(r)} · ${plural(itemCount, "item")}`.toUpperCase()}
+            {`${listKindLabel(r.registry_type ?? "baby", r.event_type)} · ${plural(itemCount, "item")}`.toUpperCase()}
           </Text>
           <Text variant="display" numberOfLines={3} style={[{ textAlign: "center", color: tones.title }, titleFontStyle(header.font)]}>
             {r.title}

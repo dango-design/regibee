@@ -5,7 +5,7 @@
 // does the same from its server actions.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 

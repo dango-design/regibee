@@ -10,13 +10,13 @@ export interface SavedList {
   title: string;
   registryType: RegistryType;
   eventType: PersonalEventType | null;
-  /** "Wishlist", "Baby registry", "Birthday"… */
+  /** "Wishlist", "Baby registry" or "Wedding registry": listKindLabel. */
   kindLabel: string;
   /** The child's name, for a list kept for a child. */
   forChild: string | null;
   /**
-   * The person's own wishlist: a personal list with no particular occasion,
-   * not kept for a child. "Make just a wishlist" makes one.
+   * A wishlist of the person's own, for any occasion: isOwnWishlist in
+   * src/lib/gifts.ts. These come first in the lists.
    */
   isOwnWishlist: boolean;
   /** Whether the list hides what's been reserved from its owner. */

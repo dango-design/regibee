@@ -12,7 +12,7 @@ import { LIST_ACCESS, listVisibility, profileAudience, type ProfileAudience } fr
 import { orderLists } from "@shared/list-order";
 import type { AccountRegistry } from "@shared/people-page-types";
 import { displayName, profilePath } from "@shared/profile-link";
-import { occasionLabel } from "@shared/registry-copy";
+import { listKindLabel } from "@shared/occasions";
 
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ListOrderRows, REORDER_HINT } from "@/components/list-order-rows";
@@ -405,7 +405,7 @@ function ListingRow({
     <View style={{ paddingHorizontal: spacing.lg }}>
       <ProfileAudienceChips
         label={registry.title}
-        detail={`${occasionLabel(registry.registry_type, registry.event_type)} · ${LIST_ACCESS[visibility].short}`}
+        detail={`${listKindLabel(registry.registry_type, registry.event_type)} · ${LIST_ACCESS[visibility].short}`}
         listTitle={registry.title}
         visibility={visibility}
         value={audience}

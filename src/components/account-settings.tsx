@@ -38,7 +38,8 @@ import { ListOrderEditor, type SaveListOrder } from "@/components/list-order-edi
 import { saveGiftProfile } from "@/lib/actions/gift-profile";
 import { MAX_PUBLIC_NOTE_LENGTH, type GiftProfile } from "@/lib/gift-profile";
 import { TextArea } from "@/components/base/textarea/textarea";
-import { occasionLabel } from "@/lib/registry-copy";
+import type { ListLook } from "@/lib/list-look";
+import { listKindLabel } from "@/lib/occasions";
 import { profileAudienceButtonLabel, profileAudienceNote, profileAudienceOptions, profileAudienceTitle } from "@/lib/audience-icons";
 import { LIST_ACCESS, listVisibility, profileAudience, type ProfileAudience } from "@/lib/list-access";
 import { displayName, profilePath } from "@/lib/profile-link";
@@ -59,6 +60,8 @@ export interface AccountRegistry {
   has_shipping_address: boolean;
   registry_type: RegistryType;
   event_type: PersonalEventType | null;
+  /** Its header, icon and photo, for the Reorder rows. */
+  look?: ListLook;
 }
 
 function RegistryListingRow({
@@ -87,7 +90,7 @@ function RegistryListingRow({
       <div className="min-w-0 text-sm">
         <p className="font-medium text-secondary">{registry.title}</p>
         <p className="text-tertiary">
-          {occasionLabel(registry.registry_type, registry.event_type)} · {LIST_ACCESS[visibility].short}
+          {listKindLabel(registry.registry_type, registry.event_type)} · {LIST_ACCESS[visibility].short}
         </p>
       </div>
       <AudienceButton<ProfileAudience>

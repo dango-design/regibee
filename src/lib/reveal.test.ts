@@ -161,4 +161,10 @@ test("the database reveals at the same hour as src/lib/reveal.ts", () => {
   assert.match(sql, /\(e\.event_date \+ 1\)::timestamp \+ interval '12 hours'\) at time zone 'UTC'/);
   const latest = readFileSync(new URL("../../supabase/migrations/20261211075739_gift_check_ins.sql", import.meta.url), "utf8");
   assert.match(latest, /\(v_event_date \+ 1\)::timestamp \+ interval '12 hours'\) at time zone 'UTC'/);
+  const shared = readFileSync(
+    new URL(`../../supabase/migrations/20261212103718_hide_gifts_on_shared_items.sql`, import.meta.url),
+    "utf8",
+  );
+  assert.match(shared, /\(v_event_date \+ 1\)::timestamp \+ interval '12 hours'\) at time zone 'UTC'/);
+  assert.match(shared, /\(e\.event_date \+ 1\)::timestamp \+ interval '12 hours'\) at time zone 'UTC'/);
 });

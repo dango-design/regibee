@@ -80,6 +80,16 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "A new list for Christmas, a birthday or another occasion starts with a header to match",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "Guests get an email when you take them off a sign-up sheet",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Links you send show your invitation, list or profile in the preview",
   },
   {

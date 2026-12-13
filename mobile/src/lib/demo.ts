@@ -9,6 +9,7 @@ import { PLANNED_CATEGORY_PREFIX, sortPlan } from "@shared/item-categories";
 import type { DashboardCard, DashboardData, DashboardUpdate } from "@shared/dashboard-page-types";
 import { UPDATE_DAYS } from "@shared/home-feed";
 import { listLook } from "@shared/list-look";
+import { HEADER_SETTING, startingHeader } from "@shared/list-headers";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
 import {
@@ -29,6 +30,7 @@ import {
   giftActivityAction,
   giverNameForOwner,
   hidesReservations,
+  isOwnWishlist,
   leftToMarkGifted,
   listProgress,
   readReservationPrivacy,
@@ -39,7 +41,8 @@ import {
 import { detailChanges, isMissingDetails, shownSide, type DetailChange, type DetailField, type ShownSide } from "@shared/item-details";
 import { visibilityColumns, type ListVisibility } from "@shared/list-access";
 import type { GiftIdea } from "@shared/gift-ideas";
-import { copyForRegistry, occasionLabel } from "@shared/registry-copy";
+import { listKindLabel } from "@shared/occasions";
+import { copyForRegistry } from "@shared/registry-copy";
 import type { SavedItem, SavedItemsData, SavedList } from "@shared/saved-items-types";
 import {
   parseHiddenPlainLinkItems,
@@ -351,9 +354,9 @@ function savedList(list: DemoList): SavedList {
     title: r.title,
     registryType,
     eventType: r.event_type ?? null,
-    kindLabel: occasionLabel(registryType, r.event_type ?? null),
+    kindLabel: listKindLabel(registryType, r.event_type ?? null),
     forChild,
-    isOwnWishlist: registryType === "personal" && (r.event_type === "other" || r.event_type === null) && !forChild,
+    isOwnWishlist: isOwnWishlist({ registry_type: registryType, event_type: r.event_type ?? null, settings: r.settings }),
     hidesReservations: hidesReservations(r.settings),
     categories: list.categories.map((c) => ({ id: c.id, name: c.name })),
     look: listLook(r),
@@ -692,6 +695,7 @@ export const demo = {
     withBabyCategories: boolean
   ) {
     const id = newId("registry");
+    const header = startingHeader(input.registry_type ?? "baby", input.event_type ?? null);
     const registry: Registry = {
       id,
       owner_id: DEMO_USER_ID,
@@ -705,6 +709,8 @@ export const demo = {
       event_type: input.event_type,
       honoree_names: null,
       created_at: new Date().toISOString(),
+      // As insertRegistry on the website: the occasion picks the first header.
+      ...(header && { settings: { [HEADER_SETTING]: header } }),
     };
     current().lists.set(id, {
       registry,

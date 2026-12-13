@@ -3,7 +3,7 @@
 // linked to your account (invited from a follow) or has your account's email.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId } from "./fixtures";
 
 /** YYYY-MM-DD in UTC, `days` from today, as the Events tab counts. */

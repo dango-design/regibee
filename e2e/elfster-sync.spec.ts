@@ -5,7 +5,7 @@
 // (extension/test/elfster.spec.ts).
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./test";
 import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
 import { holdTransaction } from "./held-transaction";
 import { localSupabase } from "./local-supabase";

@@ -10,6 +10,7 @@ import {
   type ProfileAudience,
 } from "./list-access.ts";
 import { settingsForNewList } from "./gifts.ts";
+import { HEADER_SETTING, startingHeader } from "./list-headers.ts";
 import { LIST_LINK, linkSlug } from "./link-names.ts";
 
 // Making a registry row, shared by the registry form (createRegistry in
@@ -72,17 +73,27 @@ export interface NewRegistry {
 }
 
 /**
+ * The settings a new list is saved with: null when there are none. A list
+ * made for an occasion starts with that occasion's header (startingHeader in
+ * src/lib/list-headers.ts).
+ */
+export function newListSettings(
+  registry: Pick<NewRegistry, "registryType" | "eventType" | "settings">,
+): Record<string, unknown> | null {
+  const header = startingHeader(registry.registryType, registry.eventType);
+  const settings = settingsForNewList(registry.registryType, {
+    ...(header && { [HEADER_SETTING]: header }),
+    ...registry.settings,
+  });
+  return Object.keys(settings).length > 0 ? settings : null;
+}
+
+/**
  * Inserts a registry, and a baby registry's starting categories. A database
  * trigger adds the owner as its first manager. A personal wishlist starts
  * hiding what's been reserved from its owner (settingsForNewList in
  * src/lib/gifts.ts).
  */
-/** The settings a new list is saved with: null when there are none. */
-export function newListSettings(registry: Pick<NewRegistry, "registryType" | "settings">): Record<string, unknown> | null {
-  const settings = settingsForNewList(registry.registryType, registry.settings);
-  return Object.keys(settings).length > 0 ? settings : null;
-}
-
 export async function insertRegistry(
   client: SupabaseClient,
   registry: NewRegistry,

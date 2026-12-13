@@ -44,10 +44,10 @@ export function eventsInDemo(): never {
  */
 const DEMO_LOADERS: Record<string, string> = { eventsTab: "demoEventsTab", eventPage: "demoEventPage" };
 
-function usePage<T>(key: readonly unknown[], loader: string, ...args: unknown[]) {
+function usePageOptions<T>(key: readonly unknown[], loader: string, args: unknown[]) {
   const { userId, demo } = useSession();
   const demoLoader = demo ? DEMO_LOADERS[loader] : undefined;
-  return useQuery({
+  return {
     // The demo's events are kept apart, so a real account never sees them.
     queryKey: demoLoader ? ["events", "demo", ...key] : key,
     // The invitation is a guest page, which works signed out and in the demo
@@ -58,7 +58,11 @@ function usePage<T>(key: readonly unknown[], loader: string, ...args: unknown[])
       if (!data) throw new ApiError("This is gone, or you can't open it anymore.");
       return data;
     },
-  });
+  };
+}
+
+function usePage<T>(key: readonly unknown[], loader: string, ...args: unknown[]) {
+  return useQuery(usePageOptions<T>(key, loader, args));
 }
 
 export function useEventsTab() {
@@ -89,11 +93,20 @@ export function useGroupPage(groupId: string) {
  * loads (src/lib/invitation-page.ts on the website). `token` is the guest's
  * own RSVP token from their link, or null for the plain event link. Signed
  * out, it's what the website shows a visitor with no account.
+ *
+ * Someone who replies from the plain event link gets their own token, which is
+ * a page of its own here. The plain one stays up until theirs has loaded, so
+ * the screen keeps its place and the host's reply effect can play. A guest's
+ * own page never stays up for another token, or for none ("Not you?").
  */
 export function useInvitationPage(slug: string, token: string | null) {
   const { session } = useSession();
-  const key = eventKeys.invitation(slug, token, session?.user.id ?? "");
-  return usePage<InvitationPageData>(key, "invitationPage", slug, token);
+  const accountId = session?.user.id ?? "";
+  const plain = eventKeys.invitation(slug, null, accountId).join("/");
+  return useQuery({
+    ...usePageOptions<InvitationPageData>(eventKeys.invitation(slug, token, accountId), "invitationPage", [slug, token]),
+    placeholderData: (before, query) => (token && query?.queryKey.join("/") === plain ? before : undefined),
+  });
 }
 
 /**

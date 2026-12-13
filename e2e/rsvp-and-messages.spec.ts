@@ -4,7 +4,7 @@
 // everyone going gets a reminder.
 
 import { createHmac, randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";

@@ -5,6 +5,8 @@ import {
   HEADER_PATTERNS,
   headerChoice,
   headerOccasion,
+  patternListIcon,
+  startingHeader,
   listHeader,
   mergeHeaderChoice,
   parseHeaderChoice,
@@ -12,6 +14,8 @@ import {
   patternsFor,
   profileHeader,
 } from "./list-headers.ts";
+import { EVENT_ICONS } from "./event-design.ts";
+import { LIST_OCCASIONS } from "./occasions.ts";
 
 test("a list with nothing saved gets the light teal with dots", () => {
   assert.equal(headerChoice({}), null);
@@ -52,8 +56,30 @@ test("patterns that suit the list come first, and none go missing", () => {
   );
   assert.equal(baby.length, HEADER_PATTERNS.length);
   assert.equal(new Set(baby.map((p) => p.id)).size, HEADER_PATTERNS.length);
-  assert.equal(patternsFor(headerOccasion("personal", "birthday"))[0].id, "balloons");
+  assert.equal(patternsFor(headerOccasion("personal", "wedding"))[0].id, "hearts");
+  // A wishlist's occasion doesn't change the picker.
+  assert.equal(patternsFor(headerOccasion("personal", "christmas")), HEADER_PATTERNS);
   assert.equal(patternsFor(headerOccasion("personal", "other")), HEADER_PATTERNS);
+});
+
+test("a new list starts with a header for its occasion that the picker could save", () => {
+  for (const occasion of LIST_OCCASIONS) {
+    const header = startingHeader("personal", occasion);
+    if (occasion === "other") assert.equal(header, null);
+    else assert.deepEqual(parseHeaderChoice(header), header, occasion);
+  }
+  assert.deepEqual(startingHeader("personal", "christmas"), { color: "mint", pattern: "holiday" });
+  assert.equal(startingHeader("personal", null), null);
+  // Its guest page keeps the illustrated header until the owner picks a band.
+  assert.equal(startingHeader("baby", null), null);
+});
+
+test("every pattern's icon is one the cards can draw", () => {
+  const icons = new Set(EVENT_ICONS.map((icon) => icon.id));
+  for (const pattern of HEADER_PATTERNS) assert.ok(icons.has(patternListIcon(pattern.id)), pattern.id);
+  assert.equal(patternListIcon("holiday"), "tree");
+  assert.equal(patternListIcon("dots"), "gift");
+  assert.equal(patternListIcon(null), "gift");
 });
 
 test("every pattern but Plain draws a tile in the color it's given", () => {

@@ -2,7 +2,7 @@
 // left until each, so they're in view without opening the Events tab.
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueId } from "./fixtures";
 
 /** YYYY-MM-DD in UTC, `days` from today, as the dashboard counts. */

@@ -81,10 +81,9 @@ export function PictureBehind({ page, maxHeight }: { page: InvitationPageData | 
  * after Going or Maybe. In the designer's preview, `demo` going up plays it.
  */
 export function InvitationEffects({ page, demo, children }: { page: InvitationPageData; demo?: number; children: ReactNode }) {
-  const colors = useInvitationColors(page.event.theme_color, page.event.event_type ?? "other");
   const burst = page.event.cancelled_at ? null : replyBurst(eventDesign(page.event.design), page.event.image_url);
   return (
-    <ReplyEffectProvider burst={burst} colors={confettiColors(colors)} demo={demo}>
+    <ReplyEffectProvider burst={burst} colors={confettiColors(page.event.theme_color)} demo={demo}>
       {children}
     </ReplyEffectProvider>
   );

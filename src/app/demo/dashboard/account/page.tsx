@@ -5,6 +5,7 @@ import { DEMO_REGISTRY } from "@/lib/demo-data";
 import { DEMO_FOLLOWS, DEMO_GIFT_PROFILE, DEMO_ME, demoOk } from "@/lib/demo-people";
 import { DEMO_ME_ID, demoEvents } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
+import { listLook } from "@/lib/list-look";
 import { useDemoToday } from "../../demo-today";
 import { DemoOwnerShell } from "../../_components/demo-shell";
 import { demoUpload } from "../../_components/demo-manage-registry";
@@ -30,6 +31,7 @@ export default function DemoAccountPage() {
           listed_on_profile: registry.listed_on_profile,
           registry_type: registry.registry_type,
           event_type: registry.event_type,
+          look: listLook(registry),
           has_shipping_address: Boolean(registry.settings.shipping_address),
         }))}
         follows={DEMO_FOLLOWS}

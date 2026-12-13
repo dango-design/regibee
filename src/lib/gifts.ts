@@ -1016,6 +1016,19 @@ export function settingsWithVisibility(
   return next;
 }
 
+/**
+ * Whether a list is a wishlist of the owner's own: not a baby or wedding
+ * registry, and not one they keep for a child. The occasion it was made for
+ * doesn't matter. The Saved tab saves new things to one of these first.
+ */
+export function isOwnWishlist(registry: { registry_type: string | null; event_type: string | null; settings: unknown }): boolean {
+  return (
+    registry.registry_type === "personal" &&
+    registry.event_type !== "wedding" &&
+    !readReservationPrivacy(registry.settings).for_child
+  );
+}
+
 /** Whether an event can hold this list: a personal wishlist not kept for a child. */
 export function canBeHeldByEvent(registry: { registry_type: string | null; settings: unknown }): boolean {
   return registry.registry_type === "personal" && !readReservationPrivacy(registry.settings).for_child;
@@ -1270,8 +1283,10 @@ export function fundAsUnpledged<T extends { current_amount: number }>(fund: T): 
  *   after the last event the list is on, or a gift check-in. Nothing says
  *   which event it was for, so it waits for all of them.
  *
- * The database has the same rule (gift_hidden_from_owner, in
- * supabase/migrations/20261211075739_gift_check_ins.sql).
+ * The database has the same rule (gift_hidden_from_owner for a gift fund, in
+ * supabase/migrations/20261211075739_gift_check_ins.sql, and
+ * item_gift_hidden_from_owner for an item, in
+ * supabase/migrations/20261212103718_hide_gifts_on_shared_items.sql).
  */
 export function isGiftRevealed(
   createdAt: string,

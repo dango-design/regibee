@@ -4,7 +4,7 @@
 // Supabase itself and land in Mailpit.
 
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "../src/lib/auth-email-templates";
 import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { linkIn, waitForEmail } from "./mailbox";

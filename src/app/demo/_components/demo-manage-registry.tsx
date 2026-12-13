@@ -74,7 +74,8 @@ import { ListItemsToolbar } from "@/components/list-items-toolbar";
 import { StorePerksCard } from "@/components/store-perks-card";
 import { ProgressCircle } from "@/components/ui/progress-circle";
 import { getChecklistProgress } from "@/lib/checklist-matching";
-import { copyForRegistry, occasionLabel } from "@/lib/registry-copy";
+import { listKindLabel } from "@/lib/occasions";
+import { copyForRegistry } from "@/lib/registry-copy";
 import { coveredQuantity, giftActivityFor, giftActivityTag, listProgress, MAX_ITEM_QUANTITY, ownerItemStatus } from "@/lib/gifts";
 import { parseRetailerRegistries, plainLinksByStore, type StoreId } from "@/lib/retailers";
 import { StoreRegistryLine } from "@/components/store-registry-line";
@@ -1171,7 +1172,7 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
       <OwnerListTop
         registryId={registry.id}
         title={registry.title}
-        occasion={occasionLabel(registry.registry_type, registry.event_type)}
+        occasion={listKindLabel(registry.registry_type, registry.event_type)}
         itemCount={totalItems}
         header={header}
         customize={

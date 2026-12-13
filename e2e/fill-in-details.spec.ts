@@ -9,7 +9,7 @@
 // tab (src/lib/fetch-product.ts). What the real reader finds on store pages is
 // tested with the extension (npm run test:extension).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { createRegistryWithItem, db, signIn, waitForReact } from "./fixtures";
 
 const LINK = (id: string) => `https://www.amazon.com/dp/${id}`;

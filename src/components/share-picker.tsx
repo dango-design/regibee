@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Gift01, Lightbulb02, Link01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { RegistryAvatar, monogramFor } from "@/components/registry-avatar";
-import { occasionLabel } from "@/lib/registry-copy";
+import { listKindLabel } from "@/lib/occasions";
 import type { SharedLink } from "@/lib/shared-link";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 
@@ -103,7 +103,7 @@ export function SharePicker({ shared, registries }: { shared: SharedLink | null;
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-primary">{registry.title}</span>
                       <span className="block text-sm text-tertiary">
-                        {occasionLabel(registry.registryType, registry.eventType)}
+                        {listKindLabel(registry.registryType, registry.eventType)}
                       </span>
                     </span>
                     <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-fg-quaternary" />

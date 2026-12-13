@@ -4,7 +4,7 @@
 // and other tests call them too, so each test checks its own list's email and
 // saved reveals, not what a call returned.
 
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./test";
 import { createAccount, createWishlist, CRON_SECRET, db, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 
@@ -80,6 +80,12 @@ async function addGift(itemId: string, daysAgo: number) {
 /** Moves an event to a day that's over. Do it last: another test's job may run right after. */
 async function endEvent(eventId: string, daysAgo: number) {
   const { error } = await db.from("events").update({ event_date: dateFromNow(-daysAgo) }).eq("id", eventId);
+  if (error) throw error;
+}
+
+/** Cancels an event, as its host does. */
+async function cancelEvent(eventId: string) {
+  const { error } = await db.from("events").update({ cancelled_at: new Date().toISOString() }).eq("id", eventId);
   if (error) throw error;
 }
 
@@ -200,4 +206,68 @@ test("an \"Everything\" list held for two events gets one email, after the last"
   expect(await revealEmails(maya.email)).toHaveLength(1);
   expect(await revealsOf(registry.id)).toHaveLength(2);
   expect(await settingsOf(registry.id)).toMatchObject({ gift_visibility: "full" });
+});
+
+test("a Hidden list on two events gets one email, after the last", async ({ request }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry, item } = await createWishlist(maya.id);
+  const first = await createEvent(maya.id);
+  const last = await createEvent(maya.id);
+  await holdList(registry, maya.id, [first.id, last.id], { before: "hidden" });
+  await addGift(item.id, 8);
+  await addGift(item.id, 4);
+  await endEvent(first.id, 6);
+
+  // A gift could be for either event, so it waits for the second.
+  await runBothJobs(request);
+  expect(await revealsOf(registry.id)).toHaveLength(0);
+
+  // Now both are revealed together.
+  await endEvent(last.id, 2);
+  await runBothJobs(request);
+  await runBothJobs(request);
+  const email = await waitForEmail(maya.email, `🎁 Your gifts from ${last.title} are revealed`);
+  expect(email.html).toContain("2 gifts</strong> came from it");
+  expect(await revealEmails(maya.email)).toHaveLength(1);
+
+  // Only the last event's reveal says it was emailed.
+  const reveals = await revealsOf(registry.id);
+  expect(reveals.map((r) => r.event_id).sort()).toEqual([first.id, last.id].sort());
+  expect(reveals.filter((r) => r.emailed_at).map((r) => r.event_id)).toEqual([last.id]);
+  expect(await settingsOf(registry.id)).toMatchObject({ gift_visibility: "hidden" });
+});
+
+test("a cancelled event reveals nothing and sends no email", async ({ request }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry, item } = await createWishlist(maya.id);
+  const event = await createEvent(maya.id);
+  await holdList(registry, maya.id, [event.id], { before: "hidden" });
+  await addGift(item.id, 4);
+  await cancelEvent(event.id);
+  await endEvent(event.id, 2);
+
+  await runBothJobs(request);
+  await runBothJobs(request);
+
+  expect(await revealsOf(registry.id)).toHaveLength(0);
+  expect(await revealEmails(maya.email)).toHaveLength(0);
+  expect(await settingsOf(registry.id)).toMatchObject({ gift_visibility: "hidden" });
+});
+
+test("the email names the last event that wasn't cancelled", async ({ request }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry, item } = await createWishlist(maya.id);
+  const party = await createEvent(maya.id);
+  const cancelled = await createEvent(maya.id);
+  await holdList(registry, maya.id, [party.id, cancelled.id], { before: "hidden" });
+  await addGift(item.id, 8);
+  await cancelEvent(cancelled.id);
+  await endEvent(cancelled.id, 2);
+  await endEvent(party.id, 6);
+
+  await runBothJobs(request);
+
+  await waitForEmail(maya.email, `🎁 Your gifts from ${party.title} are revealed`);
+  expect(await revealEmails(maya.email)).toHaveLength(1);
+  expect((await revealsOf(registry.id)).map((r) => r.event_id)).toEqual([party.id]);
 });

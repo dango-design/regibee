@@ -25,11 +25,17 @@ test("a list with nothing saved keeps the default band and a gift icon", () => {
   assert.equal(look.photoUrl, null);
 });
 
-test("each kind of list gets its own icon", () => {
-  assert.equal(listIcon("personal", "birthday"), "cake");
-  assert.equal(listIcon("personal", "christmas"), "tree");
+test("a wishlist's icon follows its header, not the occasion it was made for", () => {
+  const christmas = { registry_type: "personal", event_type: "christmas" };
+  const holiday = listLook({ ...christmas, settings: { header: { color: "mint", pattern: "holiday" } } });
+  assert.equal(holiday.icon, "tree");
+  assert.equal(holiday.kind, "Wishlist");
+  assert.equal(listLook({ ...christmas, settings: { header: { color: "mint", pattern: "dots" } } }).icon, "gift");
+  assert.equal(listLook({ ...christmas, settings: {} }).icon, "gift");
+});
+
+test("baby and wedding registries keep their own icons", () => {
+  assert.equal(listIcon("baby", null, "holiday"), "baby");
+  assert.equal(listIcon("personal", "wedding", "flowers"), "heart");
   assert.equal(listIcon("personal", "wedding"), "heart");
-  assert.equal(listIcon("personal", "housewarming"), "home");
-  assert.equal(listIcon("personal", "graduation"), "graduation");
-  assert.equal(listIcon("personal", null), "gift");
 });

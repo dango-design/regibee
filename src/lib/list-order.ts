@@ -27,6 +27,19 @@ export function orderLists<T extends { id: string }>(lists: T[], order: readonly
 }
 
 /**
+ * The order of the lists on the Saved tab: the person's own wishlists, then
+ * the rest, each part in their order on the Gift lists tab. New things are
+ * saved to the first one unless they pick another.
+ */
+export function orderSavedLists<T extends { id: string }>(
+  lists: T[],
+  order: readonly string[] | null | undefined,
+  isOwnWishlist: (list: T) => boolean,
+): T[] {
+  return orderLists(lists, order).sort((a, b) => Number(isOwnWishlist(b)) - Number(isOwnWishlist(a)));
+}
+
+/**
  * The order of the lists on a profile. With no saved order, it's the soonest
  * date first (sortListedRegistries). With one, it's the saved order, and
  * lists missing from it go first, soonest date first.

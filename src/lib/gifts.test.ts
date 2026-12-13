@@ -39,6 +39,7 @@ import {
   settingsWaitingToRelease,
   takenByOthers,
   takenLast,
+  isOwnWishlist,
   settingsForNewList,
   hiddenByRegibee,
   reservationsHiddenText,
@@ -164,6 +165,15 @@ test("no event holds a baby registry or a list kept for a child", () => {
   assert.equal(settingsWithEventHold({ registry_type: "baby", settings: {} }, ["e1"], NOW), null);
   assert.equal(settingsWithEventHold(wishlist({ for_child: true }), ["e1"], NOW), null);
   assert.equal(settingsWithEventHold(wishlist({}), [], NOW), null);
+});
+
+test("a wishlist for any occasion is your own, unless it's a registry or kept for a child", () => {
+  for (const event_type of [null, "other", "christmas", "birthday"]) {
+    assert.equal(isOwnWishlist({ registry_type: "personal", event_type, settings: null }), true, String(event_type));
+  }
+  assert.equal(isOwnWishlist({ registry_type: "personal", event_type: "wedding", settings: null }), false);
+  assert.equal(isOwnWishlist({ registry_type: "personal", event_type: null, settings: { for_child: true } }), false);
+  assert.equal(isOwnWishlist({ registry_type: "baby", event_type: null, settings: null }), false);
 });
 
 test("a new personal wishlist starts hidden", () => {

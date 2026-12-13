@@ -2,7 +2,7 @@
 // only, and get a new link that turns the old one off. Guests' gift emails
 // still lead to their gifts (src/lib/list-links.ts).
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import {
   createAccount,
   createExchangeEvent,

@@ -14,16 +14,14 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "rea
 import { listVisibility } from "@shared/list-access";
 import { NEW_GIFTS_HIDDEN } from "@shared/gifts";
 import { headerChoice, listHeader } from "@shared/list-headers";
-import { countdownLabel, listTint } from "@shared/occasions";
+import { countdownLabel, listKindLabel } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
 
 import { BandPattern } from "@/components/band-pattern";
 import { Icon } from "@/components/icon";
-import { useTintColors } from "@/components/invitation/colors";
 import { ListProgressBar } from "@/components/list-progress";
 import { ManagerFaces, sharedWithLabel } from "@/components/manager-faces";
 import { ProgressBar, Text } from "@/components/ui";
-import { occasionLabel } from "@/lib/occasion";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import type { RegistrySummary } from "@/lib/types";
 
@@ -46,7 +44,6 @@ export function ListCoverCard({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
-  const colors = useTintColors(listTint(registry.registry_type ?? "baby", registry.event_type));
   // The header the owner picked, or the default light teal with dots.
   const header = listHeader(headerChoice(registry.settings));
   const tones = theme.dark ? header.color.dark : header.color.light;
@@ -78,7 +75,7 @@ export function ListCoverCard({
       accessibilityRole="button"
       accessibilityLabel={[
         registry.title,
-        occasionLabel(registry),
+        listKindLabel(registry.registry_type ?? "baby", registry.event_type),
         when,
         isPrivate ? "Private" : null,
         managers.length > 0 ? sharedWithLabel(managers) : null,
@@ -94,7 +91,7 @@ export function ListCoverCard({
         style,
       ]}
     >
-      <View style={[styles.cover, { backgroundColor: registry.photo_url ? colors.fill : tones.bg }]}>
+      <View style={[styles.cover, { backgroundColor: tones.bg }]}>
         {registry.photo_url ? (
           <Image source={{ uri: registry.photo_url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" />
         ) : (
@@ -103,7 +100,7 @@ export function ListCoverCard({
         <View style={styles.badges}>
           {when ? (
             <View style={[styles.badge, { backgroundColor: theme.surface }]}>
-              <Text variant="caption" style={{ color: registry.photo_url ? colors.ink : tones.ink, fontWeight: "700" }}>
+              <Text variant="caption" style={{ color: tones.ink, fontWeight: "700" }}>
                 {when}
               </Text>
             </View>
@@ -128,7 +125,7 @@ export function ListCoverCard({
       </View>
 
       <View style={styles.body}>
-        {/* Only read out: the card shows the occasion's name nowhere else. */}
+        {/* Only read out: the card shows what kind of list it is nowhere else. */}
         <Text variant="title" numberOfLines={2} style={{ fontSize: 21, lineHeight: 26 }}>
           {registry.title}
         </Text>

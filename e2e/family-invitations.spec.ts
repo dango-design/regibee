@@ -7,7 +7,7 @@
 // (src/lib/household-split.ts).
 
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { linkIn, waitForEmail } from "./mailbox";
 

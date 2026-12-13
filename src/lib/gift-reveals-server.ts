@@ -11,7 +11,8 @@ import { listsForItems } from "@/lib/list-items";
 // as soon as the moment passes (gifts_revealed_through in
 // 20261211075739_gift_check_ins.sql). This job logs each reveal in
 // gift_reveals, which keeps it in place if the event is later moved or
-// unlinked, and sends the owner one "your gifts are revealed" email.
+// unlinked, and sends the owner one "your gifts are revealed" email. A
+// cancelled event reveals nothing.
 //
 // processEventHolds (src/lib/event-holds-server.ts) calls it every hour, just
 // before it ends the holds of events that are over. It has to come first: a
@@ -136,12 +137,22 @@ async function ownerContact(ownerId: string): Promise<{ email: string; name: str
   return { email, name };
 }
 
+/** An event whose day after has come. */
+interface PastEvent {
+  id: string;
+  title: string;
+  event_date: string;
+}
+
 /**
  * Reveals the hidden gifts of events whose day-after has come, and emails
- * each list's owner once. `opening` is the lists whose holds are about to end
- * and that then show everything, by id. Returns how many lists were revealed
- * and emailed, and the ids of lists whose reveal couldn't be saved, to try
- * again. Throws when it can't read the events or their lists.
+ * each list's owner once, however many of its events are revealed together.
+ * A cancelled event reveals nothing, as in gifts_revealed_through.
+ * `opening` is the lists whose holds are about to end and that then show
+ * everything, by id. Returns how many reveals were logged and emails sent,
+ * and the ids of lists to try again: their reveals couldn't be saved, or
+ * their events changed during the run. Throws when it can't read the events
+ * or their lists.
  */
 export async function revealGiftsAfterEvents(
   now: Date = new Date(),
@@ -151,68 +162,96 @@ export async function revealGiftsAfterEvents(
   // this date has revealed: the date it is at UTC-12, the last place on
   // earth to reach a new day.
   const lastPlaceToday = new Date(now.getTime() - REVEAL_HOUR_UTC * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const { data: events, error } = await supabaseAdmin
+  const oldest = addDays(lastPlaceToday, -LOOKBACK_DAYS);
+  const isDue = (date: string) => date < lastPlaceToday && date >= oldest;
+  const { data, error } = await supabaseAdmin
     .from("events")
     .select("id, title, event_date")
+    .is("cancelled_at", null)
     .lt("event_date", lastPlaceToday)
-    .gte("event_date", addDays(lastPlaceToday, -LOOKBACK_DAYS));
+    .gte("event_date", oldest)
+    // Last event first. The id breaks a tie between two events on one day, so
+    // runs at the same time pick the same one.
+    .order("event_date", { ascending: false })
+    .order("id");
   if (error) throw new Error(`Couldn't read events to reveal: ${error.message}`);
+
+  // Each list with its events, last one first.
+  const lists = new Map<string, { list: RevealedList; events: PastEvent[] }>();
+  for (const event of (data ?? []) as PastEvent[]) {
+    for (const list of await hiddenListsFor(event.id)) {
+      const entry = lists.get(list.id);
+      if (entry) entry.events.push(event);
+      else lists.set(list.id, { list, events: [event] });
+    }
+  }
 
   let revealed = 0;
   let emailed = 0;
   const failed: string[] = [];
-  for (const event of events || []) {
-    const revealedAt = revealMomentFor(event.event_date as string).toISOString();
-    for (const list of await hiddenListsFor(event.id as string)) {
-      // A gift from the list's own link waits for the last event the list is
-      // on, so another event still coming keeps the reveal for later. That
-      // doesn't go for a list about to show everything: its owner sees those
-      // gifts as soon as the hold ends.
-      const opens = opening.get(list.id);
-      if (!opens && nextReveal(await getEventsForReveal(list.id), now)) continue;
-      // Claim the reveal first: a list already revealed for this event, by
-      // an earlier run, comes back empty and gets no second email.
-      const { data: claimed, error: claimError } = await supabaseAdmin
-        .from("gift_reveals")
-        .upsert(
-          { event_id: event.id, registry_id: list.id, revealed_at: revealedAt },
-          { onConflict: "event_id,registry_id", ignoreDuplicates: true },
-        )
-        .select("id");
-      if (claimError) {
-        console.error("[reveal] Failed to log a reveal:", claimError);
-        failed.push(list.id);
-        continue;
-      }
-      if (!claimed || claimed.length === 0) continue;
-      revealed++;
-      // One email for the whole hold, however many events it covered.
-      if (opens && opens.eventId !== event.id) continue;
+  for (const { list, events } of lists.values()) {
+    // A gift from the list's own link waits for the last event the list is
+    // on, so another event still coming keeps the reveal for later. That
+    // doesn't go for a list about to show everything: its owner sees those
+    // gifts as soon as the hold ends.
+    const opens = opening.get(list.id);
+    const current = await getEventsForReveal(list.id);
+    if (!opens && nextReveal(current, now)) continue;
+    // An event moved, cancelled or linked since this run read them all leaves
+    // the list to the next run. Otherwise this run could email about one event
+    // and the next run about the other.
+    const over = current.filter((event) => event.event_date && isDue(event.event_date)).map((event) => event.id);
+    if (over.length !== events.length || events.some((event) => !over.includes(event.id))) {
+      failed.push(list.id);
+      continue;
+    }
+    // Claim the reveals first, all at once: ones an earlier run logged don't
+    // come back, so they get no second email.
+    const { data: claimed, error: claimError } = await supabaseAdmin
+      .from("gift_reveals")
+      .upsert(
+        events.map((event) => ({
+          event_id: event.id,
+          registry_id: list.id,
+          revealed_at: revealMomentFor(event.event_date).toISOString(),
+        })),
+        { onConflict: "event_id,registry_id", ignoreDuplicates: true },
+      )
+      .select("id, event_id");
+    if (claimError) {
+      console.error("[reveal] Failed to log a list's reveals:", claimError);
+      failed.push(list.id);
+      continue;
+    }
+    revealed += claimed?.length ?? 0;
 
-      // A failure here skips this list's email, not the lists after it.
-      const count = await giftsBefore(list, revealedAt, now, opens?.since).catch((error) => {
-        console.error("[reveal] Failed to count a list's gifts:", error);
-        return 0;
-      });
-      if (count === 0) continue;
-      const owner = await ownerContact(list.owner_id);
-      if (!owner) continue;
-      const sent = await notifyGiftsRevealed({
-        toEmail: owner.email,
-        ownerName: owner.name,
-        registryId: list.id,
-        registryTitle: list.title,
-        eventTitle: event.title as string,
-        giftCount: count,
-        showsEverything: Boolean(opens),
-      });
-      if (sent) {
-        emailed++;
-        await supabaseAdmin
-          .from("gift_reveals")
-          .update({ emailed_at: new Date().toISOString() })
-          .eq("id", claimed[0].id);
-      }
+    // One email for all of them, for the last event, or the last one that
+    // held a list about to show everything.
+    const last = opens ? events.find((event) => event.id === opens.eventId) : events[0];
+    const claim = last && claimed?.find((row) => row.event_id === last.id);
+    if (!last || !claim) continue;
+
+    // A failure here skips this list's email, not the lists after it.
+    const revealedAt = revealMomentFor(last.event_date).toISOString();
+    const count = await giftsBefore(list, revealedAt, now, opens?.since).catch((error) => {
+      console.error("[reveal] Failed to count a list's gifts:", error);
+      return 0;
+    });
+    if (count === 0) continue;
+    const owner = await ownerContact(list.owner_id);
+    if (!owner) continue;
+    const sent = await notifyGiftsRevealed({
+      toEmail: owner.email,
+      ownerName: owner.name,
+      registryId: list.id,
+      registryTitle: list.title,
+      eventTitle: last.title,
+      giftCount: count,
+      showsEverything: Boolean(opens),
+    });
+    if (sent) {
+      emailed++;
+      await supabaseAdmin.from("gift_reveals").update({ emailed_at: new Date().toISOString() }).eq("id", claim.id);
     }
   }
   return { revealed, emailed, failed };

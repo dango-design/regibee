@@ -14,7 +14,7 @@ import {
   giftPlanLabel,
   giftPlanRows,
   giftPlansFor,
-  listTint,
+  listKindLabel,
   listNounFor,
   listTitleFor,
   occasionFor,
@@ -61,15 +61,11 @@ test("each occasion's list is a kind of list a registry can store", () => {
   }
 });
 
-test("colors match what registries and events showed before the lists merged", () => {
+test("colors match what events showed before the lists merged", () => {
   assert.equal(occasionFor("baby_shower").tint, "blush");
   assert.equal(occasionFor("kids_birthday").tint, "sunshine");
   assert.equal(occasionFor("holiday").tint, "mint");
   assert.equal(occasionFor("wedding").tint, "teal");
-  assert.equal(listTint("baby", null), "blush");
-  assert.equal(listTint("personal", "birthday"), "sunshine");
-  assert.equal(listTint("personal", "christmas"), "mint");
-  assert.equal(listTint("personal", "graduation"), "teal");
 });
 
 test("titles read naturally, with or without a name", () => {
@@ -219,11 +215,13 @@ test("every occasion is in exactly one of the picker's groups", () => {
   assert.deepEqual([...grouped].sort(), [...OCCASION_IDS].sort());
 });
 
-test("each kind of list has its own name", () => {
+test("a list is a baby registry, a wedding registry or a wishlist, whatever its occasion", () => {
   assert.equal(listNounFor("baby", null), "baby registry");
-  assert.equal(listNounFor("personal", "birthday"), "birthday wishlist");
-  assert.equal(listNounFor("personal", "christmas"), "Christmas list");
   assert.equal(listNounFor("personal", "wedding"), "wedding registry");
-  assert.equal(listNounFor("personal", "other"), "wishlist");
-  assert.equal(listNounFor("personal", null), "wishlist");
+  for (const occasion of ["birthday", "christmas", "housewarming", "graduation", "other", null]) {
+    assert.equal(listNounFor("personal", occasion), "wishlist", String(occasion));
+  }
+  assert.equal(listKindLabel("baby", null), "Baby registry");
+  assert.equal(listKindLabel("personal", "wedding"), "Wedding registry");
+  assert.equal(listKindLabel("personal", "christmas"), "Wishlist");
 });

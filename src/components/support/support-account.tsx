@@ -6,7 +6,7 @@ import { RSVP_LABELS, eventTypeLabel } from "@/lib/events";
 import { NO_RECIPIENT_LABEL } from "@/lib/gift-ideas";
 import { formatPrice } from "@/lib/money";
 import { LIST_ACCESS, listVisibility } from "@/lib/list-access";
-import { occasionLabel } from "@/lib/registry-copy";
+import { listKindLabel } from "@/lib/occasions";
 import type { SupportAccount, SupportList } from "@/lib/support";
 import { GroupGiftRows } from "./support-group-gift-rows";
 import {
@@ -37,7 +37,7 @@ function ListRows({ lists, empty }: { lists: SupportList[]; empty: string }) {
             <SupportTag>{LIST_ACCESS[listVisibility({ is_public: list.isPublic, is_private: list.isPrivate })].short}</SupportTag>
           </div>
           <p className="text-tertiary">
-            {occasionLabel(list.registryType, list.eventType)} · {count(list.itemCount, "item", "items")}
+            {listKindLabel(list.registryType, list.eventType)} · {count(list.itemCount, "item", "items")}
             {list.eventDate && ` · ${supportDate(list.eventDate)}`} · Made {supportDate(list.createdAt)}
           </p>
         </SupportLinkRow>
