@@ -19,7 +19,7 @@ import { Icon } from "@/components/icon";
 import { BandCard, backdropFor } from "@/components/invitation/band-card";
 import { useInvitationColors } from "@/components/invitation/colors";
 import { eventIconName } from "@/components/invitation/event-icon";
-import { sceneInk } from "@/components/invitation/scene";
+import { sceneInk, SHADOW_ROOM } from "@/components/invitation/scene";
 import { SectionSurfaceProvider, useSectionBox } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
 import { SITE_URL } from "@/lib/supabase";
@@ -73,13 +73,15 @@ export function SmallScene({ scene, title, font = "modern", fontSize = 17 }: { s
       />
       {theme.dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0, 0, 0, 0.42)" }]} /> : null}
       {title !== undefined ? (
-        <Text
-          variant="headline"
-          numberOfLines={2}
-          style={[{ textAlign: "center", fontSize, lineHeight: Math.round(fontSize * 1.3), marginBottom: "14%", paddingHorizontal: spacing.sm }, sceneInk(scene, theme.dark), titleFontPreviewStyle(font)]}
-        >
-          {title.trim() || "Your event"}
-        </Text>
+        <View style={{ marginBottom: "14%", paddingHorizontal: spacing.sm }}>
+          <Text
+            variant="headline"
+            numberOfLines={2}
+            style={[{ textAlign: "center", fontSize, lineHeight: Math.round(fontSize * 1.3) }, sceneInk(scene, theme.dark), SHADOW_ROOM, titleFontPreviewStyle(font)]}
+          >
+            {title.trim() || "Your event"}
+          </Text>
+        </View>
       ) : null}
     </View>
   );

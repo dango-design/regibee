@@ -31,7 +31,9 @@ export default function InvitationScreen() {
   const theme = useTheme();
   const page = useInvitationPage(slug, token);
   const pull = usePullToRefresh(page.refetch);
-  const update = useUpdateStatus(page, pull.refreshing);
+  // Loading the guest's own page right after they reply stays quiet.
+  const status = useUpdateStatus(page, pull.refreshing);
+  const update = page.isPlaceholderData ? null : status;
   const data = page.data;
   const backdrop = useInvitationBackdrop(data);
   const webPath = `/e/${slug}${token ? `?g=${encodeURIComponent(token)}` : ""}`;
