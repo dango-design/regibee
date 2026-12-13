@@ -4,7 +4,7 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 
 ## How it works
 
-- `.github/workflows/story-screenshots.yml` starts on every pull request, so the check always reports and can be required. Its first job, **Story screenshots (needed?)**, runs `reuse-result.sh`, which decides whether to take the screenshots. It takes them when the pull request changes `src/`, `public/`, `.storybook/`, this folder (except `.md` files), `package.json` or `package-lock.json`, with three exceptions:
+- `.github/workflows/story-screenshots.yml` starts on every pull request, so the check always reports. It's a required check: a pull request can't merge until it passes. Its first job, **Story screenshots (needed?)**, runs `reuse-result.sh`, which decides whether to take the screenshots. It takes them when the pull request changes `src/`, `public/`, `.storybook/`, this folder (except `.md` files), `package.json` or `package-lock.json`, with three exceptions:
   - a pull request that changes none of those passes in a few seconds,
   - a push that changes none of those reuses the previous commit's run if it passed,
   - a push that only accepts the pictures the previous commit's run took reuses that run (see "When the check fails").

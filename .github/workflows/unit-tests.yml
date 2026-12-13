@@ -6,14 +6,12 @@ name: Unit tests
 # check that the account email templates in supabase/templates/ were
 # rewritten after a change. They take seconds. The website itself is tested
 # by the End-to-end tests workflow.
+#
+# It runs on every pull request, with no `paths` under `pull_request`, so the
+# check always reports and can be required. GitHub keeps a pull request
+# waiting forever for a required check that never starts.
 on:
   pull_request:
-    paths:
-      - src/lib/**
-      - supabase/**
-      - package.json
-      - package-lock.json
-      - .github/workflows/unit-tests.yml
   push:
     branches: [main]
     paths:
