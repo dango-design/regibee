@@ -41,6 +41,7 @@ import type { GuestTag } from "@shared/guest-tags";
 import { cleanPhone, MAX_PHONE_LENGTH, smsLink, textInviteMessage } from "@shared/text-invites";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { GuestFollow } from "@/components/event/guest-follow";
 import { FamilyCard } from "@/components/event/family-card";
 import { membersToSend, type MemberDraft } from "@/components/event/family-members";
@@ -575,7 +576,7 @@ function GuestForm({
           <View style={{ gap: spacing.md }}>
             <Text variant="headline">Message {guest.name}</Text>
             <Text variant="footnote" tone="secondary">
-              It&apos;s emailed to them, and shows on their own invitation link.
+              They get this by email, and see it on their invitation under “Updates from the host”.
             </Text>
             <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={MAX_MESSAGE_SUBJECT_LENGTH} />
             <Field
@@ -586,6 +587,10 @@ function GuestForm({
               autoFocus
               maxLength={MAX_MESSAGE_BODY_LENGTH}
               placeholder="Hope you can make it! Let me know if you can come."
+            />
+            <PreviewEmailToggle
+              action="emailPreviews.previewEventMessage"
+              args={[data.event.id, { subject, body: messageBody }]}
             />
             <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
               <Button title="Cancel" size="small" variant="ghost" disabled={busy === "message"} onPress={() => setWriting(false)} />

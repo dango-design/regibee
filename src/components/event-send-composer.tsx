@@ -16,6 +16,7 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { EmailPane } from "@/components/email-pane";
 import { SegmentedControl } from "@/components/segmented-control";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { familyEmails } from "@/lib/event-updates";
@@ -470,24 +471,10 @@ export function EventSendComposer({
           </div>
 
           {/* The email as a guest gets it */}
-          <div className={cx("flex min-w-0 flex-col gap-2 lg:sticky lg:top-0 lg:self-start", view === "edit" && "max-lg:hidden")}>
-            <div className="rounded-xl bg-secondary px-3 py-2 text-sm">
-              <p className="truncate text-tertiary">
-                From <span className="font-medium text-secondary">{setup.hostName} via Regibee</span>
-                {sample && (
-                  <>
-                    {" "}
-                    to <span className="font-medium text-secondary">{sample.name}</span>
-                  </>
-                )}
-              </p>
-              <p className="truncate font-medium text-primary">{subject}</p>
-            </div>
-            <iframe
-              title="Email preview"
-              srcDoc={html}
-              sandbox=""
-              className="h-[34rem] w-full rounded-xl border border-secondary bg-white"
+          <div className={cx("min-w-0 lg:sticky lg:top-0 lg:self-start", view === "edit" && "max-lg:hidden")}>
+            <EmailPane
+              email={{ subject, html, from: `${setup.hostName} via Regibee`, to: sample?.name }}
+              className="h-[34rem]"
             />
           </div>
         </div>

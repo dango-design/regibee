@@ -3,7 +3,17 @@ import { supabaseAdmin } from "./supabase-admin";
 import { withoutStopped } from "./email-bounces-server";
 import { guestEmailTags } from "./email-tracking";
 import { formatEventDate, type EventDetails, type EventGuest, type GiftExchange } from "./events";
-import { coHostInviteHtml, eventHandedOffHtml, exchangeAssignmentHtml, listMadeHtml, listRequestHtml, registryLinkedHtml } from "./event-email-templates";
+import {
+  coHostInviteHtml,
+  coHostInviteSubject,
+  eventHandedOffHtml,
+  exchangeAssignmentHtml,
+  exchangeDrawSubject,
+  listMadeHtml,
+  listRequestHtml,
+  listRequestSubject,
+  registryLinkedHtml,
+} from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
@@ -91,7 +101,7 @@ export async function sendCoHostInvite(opts: {
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      subject: `${opts.inviterName} asked you to co-host ${opts.eventTitle}`,
+      subject: coHostInviteSubject(opts.inviterName, opts.eventTitle),
       html: coHostInviteHtml({
         inviterName: opts.inviterName,
         eventTitle: opts.eventTitle,
@@ -145,7 +155,7 @@ export async function sendListRequest(opts: {
       from: fromHost(opts.hostName),
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
       ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
-      subject: `${opts.hostName} asked you to make a ${opts.listNoun} for ${opts.eventTitle}`,
+      subject: listRequestSubject(opts.hostName, opts.listNoun, opts.eventTitle),
       html: listRequestHtml({
         honoreeName: opts.honoreeName,
         hostName: opts.hostName,
@@ -240,9 +250,7 @@ export async function sendExchangeAssignments(opts: {
           ? `Reminder: your Secret Santa gift for ${opts.event.title}`
           : opts.reason === "wishlist"
             ? `${giftee.name} added a wishlist for ${opts.event.title}`
-            : opts.redraw
-              ? `New Secret Santa name for ${opts.event.title}`
-              : `Your Secret Santa name for ${opts.event.title}`,
+            : exchangeDrawSubject(opts.event.title, opts.redraw),
       html: exchangeAssignmentHtml({
         giverName: giver.name,
         gifteeName: giftee.name,
