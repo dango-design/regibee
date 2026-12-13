@@ -1,7 +1,7 @@
 // The occasion a list is made for only sets how it starts. After that it's a
 // wishlist like any other ("List occasions" in .claude/rules/lists.md).
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueId, waitForReact } from "./fixtures";
 
 test("a list made for Christmas starts with a Christmas header, and is called a wishlist", async ({ page }) => {
