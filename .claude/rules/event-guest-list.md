@@ -8,6 +8,7 @@ paths:
   - "src/lib/guest-opens*"
   - "src/lib/guest-messages*"
   - "src/lib/guest-tags*"
+  - "src/lib/guest-history*"
   - "src/lib/text-invites*"
   - "src/lib/host-todos*"
   - "src/lib/events-page*"
@@ -20,6 +21,7 @@ paths:
   - "mobile/src/components/event/guest*"
   - "mobile/src/components/event/text-invites-*"
   - "e2e/add-guests*"
+  - "e2e/guest-history*"
 ---
 
 # The host's guest list
@@ -34,6 +36,8 @@ paths:
 - The Emails view swaps those columns for one per email the host sent or scheduled (`gridSends`), oldest first, with how it went for each guest: delivered, opened, bounced, skipped or scheduled (`sendCell`). A person with no email address of their own shows how the family member's email went, with "via Krystal" (`familySendCell`), since their own row only ever says sent. It reads `results` on each send, which `getEventSends` builds from `event_send_guests`, read in pages of 1,000 rows (the most Supabase's API returns at once). Invitations sent before sends existed, and text invites, have no column; Last sent still shows them. The switch shows only when there's a send.
 - On a phone the same table shows each row as a card (`max-md:` classes on the table's elements), so there's one list in the page, not two.
 - The phone app's guest list (`GuestsPanel`, `mobile/src/components/event/guests-panel.tsx`) shows the same: the counts line, "Needs you" (`mobile/src/components/event/guest-todos.tsx`) with the same cards and buttons, and a row per person (`GuestRow`, `mobile/src/components/event/guest-row.tsx`) with the RSVP and the same line under it, then the last sent, answers and message facts. With "Group families" on (a chip and an option in the Sort sheet when the event has families), a family's people sit together under the family's name even when sorted; with it off, rows are flat and each family member says which family they're in. Sort is a button that opens a sheet, with a Reverse choice in place of a second tap. A phone has no room for a column per email, so its Emails view lists each guest's emails under their name, from the same `gridSends` and `sendCell`. A change to the website's Guests tab needs the same change there.
+- A guest's details list the viewer's other events the same person was invited to, with the answer ("Nov 2025 · Went"), under "Your other events" (`GuestHistory`: `src/components/guest-history.tsx`, and `mobile/src/components/event/guest-history.tsx` in the app). With none, nothing shows. `buildEventPage` puts them on each guest as `other_events`. The rules and their tests are in `src/lib/guest-history.ts`, which the app shares, and the reads are in `src/lib/guest-history-server.ts`.
+- That history is private to each host. It covers only events the viewer owns or co-hosts now, so two hosts of one event can see different histories for the same guest, and nobody sees another host's event or answer. Two guest rows are the same person when they have the same account (`profile_id`), or the same email address and the viewer sees it on both (`showEmailTo`), never by name: matching a private email to a guest the host typed in would say whose address it is. Requests to join, and people the host never invited, aren't in it. Never show it to guests or on a profile.
 
 ## Texts and tags
 
