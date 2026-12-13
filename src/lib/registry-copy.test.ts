@@ -22,6 +22,15 @@ test("every kind of list says the same thing about an item its owner bought", ()
   }
 });
 
+test("every wishlist uses the same field names, whatever its occasion", () => {
+  const plain = copyFor({ registryType: "personal" });
+  for (const eventType of ["birthday", "christmas", "housewarming", "graduation", "other"] as const) {
+    const copy = copyFor({ registryType: "personal", eventType });
+    assert.deepEqual({ ...copy, titlePlaceholder: "" }, { ...plain, titlePlaceholder: "" }, eventType);
+  }
+  assert.equal(copyFor({ registryType: "personal", eventType: "wedding" }).eventDateLabel, "Wedding date");
+});
+
 test("honoreeDisplayName uses the list's names, then the fallback", () => {
   assert.equal(honoreeDisplayName({ honoree_names: " Alex ", parent_names: null }), "Alex");
   assert.equal(honoreeDisplayName({ honoree_names: "", parent_names: "Remi & Max" }), "Remi & Max");

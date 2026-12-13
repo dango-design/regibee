@@ -178,7 +178,7 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
     });
   }
 
-  // For someone who keeps a birthday wishlist or a Christmas list instead.
+  // For someone who only keeps a registry or a child's list.
   function closeWishlistPrompt() {
     setStartError("");
     dismissPrompt.mutate(undefined, {

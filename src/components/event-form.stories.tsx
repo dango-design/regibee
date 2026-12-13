@@ -17,7 +17,7 @@ const registries = [
   {
     id: "00000000-0000-4000-8000-000000000003",
     title: "Max's Birthday Wishlist",
-    look: { header: { color: "peach", pattern: "balloons" }, kind: "Birthday", icon: "cake", photoUrl: null },
+    look: { header: { color: "peach", pattern: "balloons" }, kind: "Wishlist", icon: "cake", photoUrl: null },
   },
 ];
 

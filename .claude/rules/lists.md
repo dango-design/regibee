@@ -5,6 +5,7 @@ paths:
   - "src/app/*/dashboard/*/lists/**"
   - "src/lib/list-*"
   - "src/lib/link-names*"
+  - "src/lib/occasions*"
   - "src/lib/item-placements*"
   - "src/lib/item-share*"
   - "src/lib/event-list-preview*"
@@ -52,6 +53,15 @@ paths:
 
 # Lists
 
+## List occasions
+
+- There are two kinds of list: registries (baby and wedding) and wishlists. A wishlist can be made for an occasion, such as Christmas or a birthday. The occasion only sets how the list starts: its title and its header (`startingHeader` in `src/lib/list-headers.ts`, saved by `insertRegistry`). After that it's a wishlist like any other, and its managers change its look with Header.
+- So don't show a list's occasion, or change how a list works by it. `registries.event_type` still holds it. Read it only to tell a wedding registry apart, and in `pickBirthdayList` (`src/lib/gift-profile.ts`), which picks the list a birthday links to. Settings has no occasion field, so someone whose list was made for the wrong occasion never has to fix it.
+- Every wishlist uses the same field names (`copyFor`). Only the title suggested while it's being made follows the occasion.
+- A wishlist's icon follows its header's pattern (`listIcon` in `src/lib/list-look.ts`): trees give a tree, dots give a gift. Baby and wedding registries keep their own icons.
+- Only a baby registry works differently: it has the checklist, starting categories and store registries, and it starts out showing what's been reserved. A wedding registry is a wishlist with its own names and icon.
+- The Saved tab puts someone's own wishlists first (`isOwnWishlist` in `src/lib/gifts.ts`), in their order from the Gift lists tab, and saves new things to the first one (`orderSavedLists`).
+
 ## List links
 
 - A list is private, link-only or public (`src/lib/list-access.ts`). The database keeps this as `is_private` and `is_public`; both can't be set. New lists start link-only.
@@ -86,9 +96,10 @@ paths:
 
 ## List headers
 
-- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern, font, photo }`. A list with nothing saved keeps the light teal with dots.
+- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern, font, photo }`. A list with nothing saved keeps the light teal with dots. A new wishlist or wedding registry made for an occasion is saved with that occasion's header.
 - `font` is the title's font, from the same fonts as an invitation's name (`src/lib/title-font-choices.ts`). `photo` says where the list's own photo goes: `circle`, or `cover` for across the whole band, with the words in white on a dark wash. Older app builds send neither, so `mergeHeaderChoice` keeps the saved ones. The website draws the band with `ListHeroBand` (`src/components/list-hero-band.tsx`), and the app with `ListBandFill` (`mobile/src/components/list-band.tsx`).
 - Put a new color after the first six in `HEADER_COLORS`: those are the ones profiles get by default, and moving them would change people's profiles.
+- The picker shows a baby or wedding registry the patterns that suit it first (`headerOccasion`). Wishlists get the usual order.
 - The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
 - `setListHeader` saves it, and any manager can change it. The owner's page, the wishlist guest page and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header until the owner picks a band.
 - The phone app draws the band with `BandPattern` (`mobile/src/components/band-pattern.tsx`): it lays the same SVG tiles out in rows of expo-image images, since React Native has no repeating background. Its picker is `mobile/src/app/registry/[id]/header.tsx`.

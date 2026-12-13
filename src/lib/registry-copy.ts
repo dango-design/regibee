@@ -88,19 +88,12 @@ const PERSONAL_DEFAULTS: RegistryCopy = {
   checklistAvailable: false,
 };
 
+// Every wishlist uses the same words, whatever occasion it was made for. The
+// occasion only suggests a title while the list is being made. A wedding
+// registry has its own words.
 const PERSONAL_OVERRIDES: Record<PersonalEventType, Partial<RegistryCopy>> = {
-  birthday: {
-    eventDateLabel: "Birthday",
-    honoreeLabel: "Birthday person",
-    honoreePlaceholder: 'e.g., "Alex"',
-    titlePlaceholder: "Alex's 30th Birthday",
-  },
-  christmas: {
-    eventDateLabel: "Celebration date",
-    honoreeLabel: "Household",
-    honoreePlaceholder: 'e.g., "The Chen Family"',
-    titlePlaceholder: "The Chen Family Christmas",
-  },
+  birthday: { titlePlaceholder: "Alex's 30th Birthday" },
+  christmas: { titlePlaceholder: "The Chen Family Christmas" },
   wedding: {
     eventDateLabel: "Wedding date",
     honoreeLabel: "Couple",
@@ -108,18 +101,8 @@ const PERSONAL_OVERRIDES: Record<PersonalEventType, Partial<RegistryCopy>> = {
     titlePlaceholder: "Alex & Sam's Wedding Registry",
     registryNoun: "wedding registry",
   },
-  housewarming: {
-    eventDateLabel: "Housewarming date",
-    honoreeLabel: "Household",
-    honoreePlaceholder: 'e.g., "Alex & Sam"',
-    titlePlaceholder: "Our New Home",
-  },
-  graduation: {
-    eventDateLabel: "Graduation date",
-    honoreeLabel: "Graduate",
-    honoreePlaceholder: 'e.g., "Alex"',
-    titlePlaceholder: "Alex's Graduation",
-  },
+  housewarming: { titlePlaceholder: "Our New Home" },
+  graduation: { titlePlaceholder: "Alex's Graduation" },
   other: {},
 };
 
@@ -180,18 +163,6 @@ export function giftProfileNameFor(
   const settings = registry.settings as { for_child?: unknown } | null | undefined;
   const forSomeoneElse = registry.registry_type === "personal" && settings?.for_child === true;
   return honoreeDisplayName(registry, forSomeoneElse ? "the person this list is for" : (ownerName ?? "this list's owner"));
-}
-
-export function occasionLabel(
-  registryType: RegistryType,
-  eventType: PersonalEventType | null,
-): string {
-  if (registryType === "baby") return "Baby registry";
-  if (!eventType || eventType === "other") return "Wishlist";
-  return (
-    PERSONAL_EVENT_TYPE_OPTIONS.find((option) => option.value === eventType)
-      ?.label ?? "Wishlist"
-  );
 }
 
 /** The registry form's occasion menu, from src/lib/occasions.ts. */

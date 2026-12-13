@@ -8,8 +8,8 @@ import type { DashboardManager } from "@/lib/dashboard-page-types";
 import { NEW_GIFTS_HIDDEN, type ListProgress } from "@/lib/gifts";
 import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
 import { listHeader, type HeaderChoice } from "@/lib/list-headers";
-import { countdownLabel, occasionTheme } from "@/lib/occasion-theme";
-import { copyFor, occasionLabel } from "@/lib/registry-copy";
+import { countdownLabel, listKindLabel } from "@/lib/occasions";
+import { copyFor } from "@/lib/registry-copy";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 import { cx } from "@/lib/utils/cx";
 
@@ -87,7 +87,6 @@ export function DashboardRegistryCard({
   headingLevel = 2,
 }: DashboardRegistryCardProps) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
-  const theme = occasionTheme(registryType, eventType);
   const progress = totalItems > 0 ? (fulfilledItems / totalItems) * 100 : 0;
   // Done once nothing is left to buy, whether guests gave it or a manager bought it.
   const allDone = totalItems > 0 && (parts ? parts.toBuy === 0 : fulfilledItems >= totalItems);
@@ -98,7 +97,8 @@ export function DashboardRegistryCard({
     <Card className="group/card clickable-card gap-0 overflow-hidden py-0">
       <div
         className={cx("relative h-28 overflow-hidden", !photoUrl && HEADER_BAND)}
-        style={photoUrl ? undefined : listHeaderVars(listHeader(header))}
+        // With a photo too: the countdown on it is in the header's ink.
+        style={listHeaderVars(listHeader(header))}
       >
         {photoUrl && (
           // The title follows, so the photo needs no alt text of its own.
@@ -106,7 +106,7 @@ export function DashboardRegistryCard({
         )}
         <div className="relative flex items-center gap-2 p-3.5">
           {countdown && (
-            <span className={cx("rounded-full bg-primary px-2.5 py-1 text-xs font-semibold", photoUrl ? theme.text : HEADER_INK)}>
+            <span className={cx("rounded-full bg-primary px-2.5 py-1 text-xs font-semibold", HEADER_INK)}>
               {countdown}
             </span>
           )}
@@ -132,8 +132,8 @@ export function DashboardRegistryCard({
             {title}
           </Link>
         </Heading>
-        {/* Only read out: the card shows the occasion's name nowhere else. */}
-        <p className="sr-only">{occasionLabel(registryType, eventType)}</p>
+        {/* Only read out: the card shows what kind of list it is nowhere else. */}
+        <p className="sr-only">{listKindLabel(registryType, eventType)}</p>
 
         {reservationsHidden && revealedGifts === 0 ? (
           <p className="flex items-center gap-2 text-sm text-tertiary">

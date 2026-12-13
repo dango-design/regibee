@@ -30,7 +30,7 @@ export function DeleteRegistryCard({
   noun = "gift list",
 }: {
   registryId: string;
-  /** What the list is called, like "baby registry" or "Christmas list" (listNounFor). */
+  /** What the list is called, like "baby registry" or "wishlist" (listNounFor). */
   noun?: string;
   /** Stand-ins for the server actions. Stories pass them. */
   loadSummary?: LoadSummary;

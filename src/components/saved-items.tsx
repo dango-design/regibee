@@ -61,7 +61,7 @@ function countLabel(n: number, one = "item", many = "items") {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** "Wishlist", "Birthday", or "Wishlist for Max" for a list kept for a child. */
+/** "Wishlist", "Baby registry", or "Wishlist for Max" for a list kept for a child. */
 function listKind(list: SavedList) {
   return list.forChild ? `${list.kindLabel} for ${list.forChild}` : list.kindLabel;
 }

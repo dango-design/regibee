@@ -12,7 +12,7 @@ import { looksLikeEmail } from "@shared/email-address";
 import { birthdayCountdown, formatBirthdayDate, sortBirthdays } from "@shared/gift-profile";
 import { profilePath, displayName } from "@shared/profile-link";
 import { isPastEvent, LISTED_FOR_LABELS, listedLook, sortListedRegistries, type ListedRegistry } from "@shared/registry-listing";
-import { occasionLabel } from "@shared/registry-copy";
+import { listKindLabel } from "@shared/occasions";
 
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
@@ -197,7 +197,7 @@ function RegistryCard({
             {extra ? ` · ${extra}` : ""}
           </Text>
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-            <Pill label={occasionLabel(registry.registry_type ?? "baby", registry.event_type)} tone="accent" />
+            <Pill label={listKindLabel(registry.registry_type ?? "baby", registry.event_type)} tone="accent" />
             {registry.event_date ? (
               <Pill
                 label={new Date(`${registry.event_date}T00:00:00`).toLocaleDateString("en-US", {

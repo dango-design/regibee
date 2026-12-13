@@ -32,7 +32,7 @@ function list(
   };
   return {
     ...base,
-    look: { ...listLook({ registry_type: base.registryType, event_type: base.eventType }), header },
+    look: listLook({ registry_type: base.registryType, event_type: base.eventType, settings: { header } }),
   };
 }
 
@@ -42,7 +42,7 @@ const birthday = list({
   id: "birthday",
   title: "Sam Turns 30",
   eventType: "birthday",
-  kindLabel: "Birthday",
+  isOwnWishlist: true,
   header: { color: "peach", pattern: "balloons" },
 });
 const babyRegistry = list({
@@ -157,8 +157,8 @@ export const NoWishlistYet: Story = {
 };
 
 /**
- * Sam keeps a birthday wishlist instead of one main wishlist, so they close
- * the prompt. It stays closed on every device.
+ * Sam only keeps lists for the kids, so they close the prompt. It stays
+ * closed on every device.
  */
 export const WishlistPromptClosed: Story = {
   parameters: { storyScreenshot: { skip: true } },

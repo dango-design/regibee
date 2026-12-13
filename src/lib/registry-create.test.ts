@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateRegistrySlug } from "./registry-create.ts";
+import { generateRegistrySlug, newListSettings } from "./registry-create.ts";
 
 // The same shape new_registry_slug makes in the database
 // (supabase/migrations/20261114100553_list_links.sql).
@@ -33,4 +33,13 @@ test("a long title is cut to 50 characters, with no hyphen left at the end", () 
 test("two links for the same title differ", () => {
   const seen = new Set(Array.from({ length: 200 }, () => generateRegistrySlug("Wishlist")));
   assert.equal(seen.size, 200);
+});
+
+test("a new list is saved with its occasion's header, unless one was given", () => {
+  const christmas = { registryType: "personal" as const, eventType: "christmas" as const };
+  assert.deepEqual(newListSettings(christmas)?.header, { color: "mint", pattern: "holiday" });
+  const own = { color: "sky", pattern: "dots" };
+  assert.deepEqual(newListSettings({ ...christmas, settings: { header: own } })?.header, own);
+  assert.equal(newListSettings({ registryType: "personal", eventType: null })?.header, undefined);
+  assert.equal(newListSettings({ registryType: "baby", eventType: null }), null);
 });

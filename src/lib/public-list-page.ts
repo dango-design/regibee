@@ -30,6 +30,7 @@ import { renamedList } from "@/lib/list-links";
 import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types";
 import { copyForRegistry, giftProfileNameFor, honoreeDisplayName, LIST_OWNER } from "@/lib/registry-copy";
 import { headerChoice } from "@/lib/list-headers";
+import { listKindLabel } from "@/lib/occasions";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
 import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
@@ -687,6 +688,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       parent_names: registry.parent_names ?? null,
       registry_type: registryType,
     },
+    kindLabel: listKindLabel(registryType, registry.event_type),
     header: headerChoice(registry.settings),
     owner,
     ownerRelation: owner && ownerRelation

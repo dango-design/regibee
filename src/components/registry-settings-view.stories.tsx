@@ -66,7 +66,8 @@ export const Phone: Story = {
   globals: { viewport: { value: "mobile1" } },
 };
 
-// A Christmas list, so the title and the Delete section name its kind.
+// A wishlist made for Christmas: the title, the fields and the Delete section
+// say the same as on any wishlist.
 export const ChristmasList: Story = {
   args: {
     data: {

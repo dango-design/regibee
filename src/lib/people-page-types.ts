@@ -5,6 +5,7 @@
 import type { GiftProfile, UpcomingBirthday } from "./gift-profile";
 import type { GiftEmails } from "./gift-emails";
 import type { AccountEmail } from "./account-email";
+import type { ListLook } from "./list-look";
 import type { ListedRegistry } from "./registry-listing";
 import type { PersonalEventType, RegistryType } from "./types";
 
@@ -42,6 +43,8 @@ export interface AccountRegistry {
   has_shipping_address: boolean;
   registry_type: RegistryType;
   event_type: PersonalEventType | null;
+  /** Its header, icon and photo. */
+  look?: ListLook;
 }
 
 export interface AccountPageData {

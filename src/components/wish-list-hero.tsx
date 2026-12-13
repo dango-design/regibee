@@ -11,6 +11,8 @@ import { cx } from "@/lib/utils/cx";
 
 export interface WishListHeroProps {
   title: string;
+  /** "Wishlist" or "Wedding registry": listKindLabel (src/lib/occasions.ts). */
+  kind?: string;
   photoUrl?: string | null;
   /** The owner's note about the list. Blank lines are paragraph breaks. */
   description: string | null;
@@ -58,6 +60,7 @@ const PART = "flex min-w-0 flex-col bg-primary px-5 py-4 sm:px-6 sm:py-5";
  */
 export function WishListHero({
   title,
+  kind = "Wishlist",
   photoUrl,
   description,
   fulfilledItems,
@@ -92,7 +95,7 @@ export function WishListHero({
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 text-center">
           {photoUrl && !cover && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
           <p className={cx(words.label, "text-xs font-semibold tracking-[0.08em] uppercase")}>
-            Wishlist · {totalItems} {totalItems === 1 ? "item" : "items"}
+            {kind} · {totalItems} {totalItems === 1 ? "item" : "items"}
           </p>
           <ListHeroTitle header={header} cover={cover}>{title}</ListHeroTitle>
           {ownerChip && <div className="mt-1 max-w-full">{ownerChip}</div>}
