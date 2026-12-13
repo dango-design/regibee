@@ -42,6 +42,50 @@ test("points at an email that doesn't look right", () => {
   });
 });
 
+test("keeps a typed phone number, cleaned up, and points at one that doesn't look right", () => {
+  assert.deepEqual(readGuestRows([{ ...row("Glinda"), phone: " (415) 555-0134 " }, { ...row("Nessa"), phone: " " }]).guests, [
+    { name: "Glinda", email: null, phone: "4155550134" },
+    { name: "Nessa", email: null },
+  ]);
+  assert.deepEqual(readGuestRows([row("Glinda"), { ...row("Elphaba"), phone: "555" }]), {
+    guests: null,
+    error: "That phone number doesn't look right.",
+    row: 1,
+    field: "phone",
+  });
+  // A number alone still needs a name, and counts as a filled row.
+  const alone = [{ ...row(""), phone: "415 555 0134" }];
+  assert.equal(readGuestRows(alone).error, "Add the guest's name.");
+  assert.equal(filledGuestRows(alone), 1);
+});
+
+test("reads a phone number anywhere on a pasted line", () => {
+  const read = (line: string) => parseGuestList(line, { phones: true });
+  const glinda = { name: "Glinda Upland", email: "glinda@example.com", phone: "4155550134" };
+  for (const line of [
+    "Glinda Upland, glinda@example.com, (415) 555-0134",
+    "Glinda Upland, 415-555-0134, glinda@example.com",
+    "Glinda Upland\tglinda@example.com\t415.555.0134",
+    "Glinda Upland <glinda@example.com>, 415 555 0134",
+    // A second number, such as a work one, isn't part of the name.
+    "Glinda Upland\t415-555-0134\t415-555-0199\tglinda@example.com",
+  ]) {
+    assert.deepEqual(read(line), { guests: [glinda], skipped: [] }, line);
+  }
+  assert.deepEqual(read("Nessa Thropp +44 20 7946 0958").guests, [{ name: "Nessa Thropp", email: null, phone: "+442079460958" }]);
+  assert.deepEqual(read("Maria & Luis Garcia, 415-555-0134").guests, [
+    { name: "Maria & Luis Garcia", email: null, phone: "4155550134", members: [{ name: "Maria Garcia" }, { name: "Luis Garcia" }] },
+  ]);
+  // Digits in an address or a name aren't a phone number, and a number alone names nobody.
+  assert.deepEqual(read("Boq 4155550134@example.com").guests, [{ name: "Boq", email: "4155550134@example.com" }]);
+  assert.deepEqual(read("Table 12").guests, [{ name: "Table 12", email: null }]);
+  assert.deepEqual(read("415-555-0134"), { guests: [], skipped: ["415-555-0134"] });
+});
+
+test("leaves phone numbers alone for a group, which keeps none", () => {
+  assert.deepEqual(parseGuestList("Glinda 415-555-0134").guests, [{ name: "Glinda 415-555-0134", email: null }]);
+});
+
 test("asks for a name when nothing is filled in", () => {
   assert.deepEqual(readGuestRows([row(""), row(" ")]), {
     guests: null,

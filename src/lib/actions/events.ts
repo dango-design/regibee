@@ -1169,7 +1169,8 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
 
 export async function addEventGuests(
   eventId: string,
-  guests: (ParsedGuest & { phone?: string | null })[],
+  // Older app builds send null for a contact with no phone number.
+  guests: (Omit<ParsedGuest, "phone"> & { phone?: string | null })[],
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
@@ -1184,7 +1185,7 @@ export async function addEventGuests(
   for (const guest of guests.slice(0, MAX_GUESTS_PER_EVENT)) {
     const name = typeof guest.name === "string" ? guest.name.trim().slice(0, 100) : "";
     const email = typeof guest.email === "string" && guest.email.trim() ? guest.email.trim().toLowerCase() : null;
-    // A number from the phone's contacts, for texting the guest their link.
+    // For texting the guest their link. Typed, pasted, or from the phone's contacts.
     const phone = cleanPhone(guest.phone);
     if (phone === "invalid") return { error: `${name || "A guest"}'s phone number doesn't look right.` };
     const people = (Array.isArray(guest.members) ? guest.members : [])
