@@ -12,9 +12,10 @@ import type { CoHostRole } from "@/lib/event-host-roles";
 import { addDays, DEMO_REGISTRY, demoDueDate } from "@/lib/demo-data";
 import { demoChristmas } from "@/lib/demo-registries";
 import { bandIcon, eventDesign } from "@/lib/event-design";
-import type { EventDetails, EventGuest, GiftExchange, RsvpStatus } from "@/lib/events";
+import { formatEventTime, type EventDetails, type EventGuest, type GiftExchange, type RsvpStatus } from "@/lib/events";
 import type { EventMessage, MessageAudience } from "@/lib/event-updates";
 import { newQuestion, presetQuestion, type RsvpAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
+import { sortSharedEvents, type SharedEvent } from "@/lib/shared-events";
 import type { SignupSheetWithRows } from "@/lib/signups";
 
 export interface DemoHost {
@@ -719,6 +720,31 @@ export function findDemoEvent(today: string, match: { id?: string; slug?: string
     demoEvents(today).find(
       (e) => (match.id !== undefined && e.id === match.id) || (match.slug !== undefined && e.slug === match.slug),
     ) ?? null
+  );
+}
+
+/**
+ * "Events together" on a demo person's profile, by the rules the real one uses
+ * (src/lib/shared-events.ts). Remi & Max host every event they go to in the
+ * demo, so each opens its host page.
+ */
+export function demoSharedEvents(today: string, person: { full_name: string; email: string }): SharedEvent[] {
+  const events = demoEvents(today).filter(
+    (event) =>
+      isDemoHost(event) &&
+      (event.hosts.some((host) => host.name === person.full_name) ||
+        event.guests.some((guest) => guest.email === person.email && guest.rsvp_status === "yes")),
+  );
+  return sortSharedEvents(
+    events.map((event) => ({
+      id: event.id,
+      title: event.title,
+      eventType: event.event_type,
+      eventDate: event.event_date,
+      time: formatEventTime(event),
+      href: `/dashboard/events/${event.id}`,
+    })),
+    today,
   );
 }
 
