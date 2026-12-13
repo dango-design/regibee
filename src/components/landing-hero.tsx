@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Baby, Cake, ClipboardList, CookingPot, Dices, Gift, HandCoins, Heart, House, Mail, PartyPopper, Users, type LucideIcon } from "lucide-react";
-import { HeadlineStickers, LandingMotion, MarkedWords, PictureStage, TALL_MIDDLE, TINT_SHADING, type Stop } from "@/components/landing-stage";
+import { HeadlineStickers, LandingMotion, MarkedWords, TINT_SHADING } from "@/components/landing-decor";
+import { PictureStage, TALL_MIDDLE, type Stop } from "@/components/landing-stage";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/utils/cx";
 
