@@ -68,6 +68,7 @@ paths:
 ## Profiles and invite links
 
 - A profile (`PublicProfile`, `src/components/public-profile.tsx`) has a band in a color and pattern from `src/lib/list-headers.ts`. The person picks it with the Header button on their own profile (`setProfileHeader`), saved in `profiles.profile_header` (`20261212054712_profile_header.sql`). Until then they get a color made from their profile's id (`profileHeader`).
+- A person's photo shows next to their name in people search, followers and following, the Friends tab and "Invite people you follow", on the website and in the app. Read it with `profilePhotoUrl` (`src/lib/profile-photos.ts`) on the server and send the page `photoUrl`, never `avatar_url`: that column can hold any address. Someone the account blocked shows as initials.
 - Under the name, one line says what's next: the birthday, when the viewer may see it, or the soonest date of a list they can see, up to 90 days ahead (`nextUp` in `src/lib/profile-next-up.ts`).
 - Each list is a card in its own look (`ProfileListCard`). A list that isn't for everyone has a badge with who it shows to: Friends, Followers or Your group (`listedFor` in `src/lib/registry-listing.ts`). The Following page and the app's Friends tab use the same badge.
 - `LISTED_REGISTRY_COLUMNS` takes only the band out of a list's settings (`header:settings->header`). Never add `settings` itself: it holds the owner's address and payment handles.

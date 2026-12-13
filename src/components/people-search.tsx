@@ -11,10 +11,10 @@ import {
   type FollowActions,
   type FollowToggleState,
 } from "@/components/follow-button";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { searchPeople, type SearchResponse, type SearchResult } from "@/lib/actions/follows";
 import { sendFollowInvite } from "@/lib/actions/follow-invites";
 import { looksLikeEmail } from "@/lib/email-address";
-import { initialsFor } from "@/lib/initials";
 import { displayName, profilePath } from "@/lib/profile-link";
 
 const MIN_NAME_LENGTH = 3;
@@ -41,11 +41,13 @@ function PersonCard({
   const name = displayName(person);
   return (
     <li className={`flex items-center gap-4 ${CARD}`}>
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-solid/10 text-sm font-semibold text-brand-tertiary"
-      >
-        {initialsFor(name)}
+      <span aria-hidden="true">
+        <ProfileAvatar
+          size="lg"
+          name={name}
+          photoUrl={person.photoUrl}
+          fallbackClassName="bg-brand-solid/10 font-semibold text-brand-tertiary"
+        />
       </span>
       <span className="min-w-0 flex-1">
         <Link href={`${basePath}${profilePath(person)}`} className="block break-words font-medium text-primary hover:underline">
