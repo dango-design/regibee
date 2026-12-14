@@ -65,11 +65,12 @@ import { InviteFollowed } from "@/components/event/invite-followed";
 import { ManageTags, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
 import { EmailChangeRequests } from "@/components/event/email-change-requests";
+import { ActivityList, eventActivity } from "@/components/event/activity-list";
 import { ResponsesCard } from "@/components/event/responses-card";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { SegmentedControl } from "@/components/segmented-control";
-import { Button, Card, Chip, Divider, Field, haptic, Text } from "@/components/ui";
+import { Button, Card, Chip, Divider, Field, GroupHeading, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -140,6 +141,9 @@ function guestListCsv(data: EventPageData) {
   ];
   return rows.map((row) => row.map(csvCell).join(",")).join("\n");
 }
+
+/** How many of the latest things guests did show on the tab. The rest have a screen. */
+const ACTIVITY_SHOWN = 5;
 
 export function GuestsPanel({ data }: { data: EventPageData }) {
   const theme = useTheme();
@@ -237,6 +241,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const pastePreview = useMemo(() => parseGuestList(pasted, { phones: true }), [pasted]);
   // Opens a guest's details, as tapping their row does. A co-host who can
   // only view has no details screen to open, so names don't open anything.
+  // Under the guest list, the latest few things guests did.
+  const activity = eventActivity(data);
   const openGuest = viewOnly
     ? undefined
     : (guestId: string) => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId } });
@@ -1030,6 +1036,22 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
       {/* Below the list, as on the website: how guests answered each question. */}
       <ResponsesCard questions={data.questions} guests={guests} onOpenGuest={openGuest} />
+
+      {activity.length > 0 ? (
+        <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+          <GroupHeading style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs }}>Activity</GroupHeading>
+          <ActivityList activity={activity.slice(0, ACTIVITY_SHOWN)} timeZone={event.time_zone} onOpenGuest={openGuest} />
+          {activity.length > ACTIVITY_SHOWN ? (
+            <Button
+              title="See all activity"
+              size="small"
+              variant="ghost"
+              onPress={() => router.push({ pathname: "/event-activity", params: { eventId: event.id } })}
+              style={{ alignSelf: "flex-start", margin: spacing.sm }}
+            />
+          ) : null}
+        </Card>
+      ) : null}
 
       {addFirst || viewOnly ? null : addSection}
       {addFirst || viewOnly ? null : followedPicker}

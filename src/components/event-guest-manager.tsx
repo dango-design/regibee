@@ -30,6 +30,9 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { SegmentedControl } from "@/components/segmented-control";
 import { EventResponses } from "@/components/event-responses";
+import { GuestActivity } from "@/components/guest-activity";
+import { guestActivity } from "@/lib/guest-activity";
+import type { InvitationComments } from "@/lib/event-guest-list";
 import { GuestTable, type GuestTableView } from "@/components/guest-table";
 import { GuestTodos } from "@/components/guest-todos";
 import { DIALOG_FOOTER_MENU, RowActionsMenu } from "@/components/row-actions-menu";
@@ -299,6 +302,10 @@ export interface EventGuestManagerProps {
    * See "Support view" in CLAUDE.md.
    */
   inspect?: boolean;
+  /** The invitation's comments, for the activity list. */
+  comments?: InvitationComments["comments"];
+  /** The event's time zone, for the activity list's times. */
+  timeZone?: string | null;
   /**
    * What the composer needs (src/lib/event-sends.ts). With it, sending opens
    * the composer for the guests picked. Without it, as in the demo, Send
@@ -433,6 +440,8 @@ export function EventGuestManager({
   tags = [],
   readOnly = false,
   inspect = false,
+  comments,
+  timeZone = null,
   sendSetup,
   sends = [],
   sendActions,
@@ -1161,6 +1170,12 @@ export function EventGuestManager({
       <EventResponses
         questions={questions}
         guests={guests}
+        onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
+      />
+
+      <GuestActivity
+        activity={guestActivity(guests, comments)}
+        timeZone={timeZone}
         onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
       />
 

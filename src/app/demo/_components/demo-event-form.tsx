@@ -46,7 +46,7 @@ export function DemoEventForm({
 }: {
   eventId?: string;
   registryId?: string;
-  /** "Change design" on the event's page opens the designer straight away. */
+  /** "Edit invitation" on the event's page opens the designer straight away. */
   openDesigner?: boolean;
 }) {
   const today = useDemoToday();

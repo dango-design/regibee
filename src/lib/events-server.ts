@@ -797,7 +797,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, tag_name, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })

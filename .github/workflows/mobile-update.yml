@@ -65,6 +65,7 @@ on:
       - src/lib/home-feed.ts
       - src/lib/host-todos.ts
       - src/lib/groups.ts
+      - src/lib/guest-activity.ts
       - src/lib/guest-emails.ts
       - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
@@ -101,11 +102,13 @@ on:
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
       - src/lib/place-search.ts
+      - src/lib/plan-again.ts
       - src/lib/photo-ask.ts
       - src/lib/profile-link.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts
       - src/lib/push.ts
+      - src/lib/recipients.ts
       - src/lib/registry-copy.ts
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts
