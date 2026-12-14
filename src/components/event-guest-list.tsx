@@ -4,6 +4,7 @@ import {
   friendsGoingLine,
   guestListCounts,
   guestListName,
+  seeAfterRsvpLine,
   type FriendGoing,
   type GuestListEntry,
   type InvitationGuestList,
@@ -55,6 +56,8 @@ function FriendsGoing({ friends }: { friends: FriendGoing[] }) {
  */
 export function EventGuestList({ guestList }: { guestList: InvitationGuestList }) {
   const { going, maybe, cantGo, invited } = guestList;
+  const counts = guestListCounts(guestList);
+  if (!counts) return null;
   return (
     <section aria-labelledby="guest-list-heading" className={cx("flex flex-col gap-3 rounded-2xl border border-secondary p-4 sm:p-5", SECTION_CARD)}>
       <div className="flex items-center gap-3">
@@ -65,10 +68,10 @@ export function EventGuestList({ guestList }: { guestList: InvitationGuestList }
           <h2 id="guest-list-heading" className="font-medium text-primary">
             Guest list
           </h2>
-          <p className="text-sm text-tertiary">{guestListCounts(guestList)}</p>
+          <p className="text-sm text-tertiary">{counts}</p>
         </div>
       </div>
-      {guestList.afterRsvp && <p className="text-sm text-tertiary">RSVP to see who&apos;s coming.</p>}
+      {guestList.afterRsvp && <p className="text-sm text-tertiary">{seeAfterRsvpLine(guestList)}</p>}
       {guestList.friendsGoing && guestList.friendsGoing.length > 0 && <FriendsGoing friends={guestList.friendsGoing} />}
       {going && going.length > 0 && (
         <NamePills entries={going} label="Going" pill="bg-mint-50 text-mint-900 dark:bg-mint-500/10 dark:text-mint-200" />

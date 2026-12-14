@@ -24,6 +24,7 @@ import {
   isInvitedGuest,
   legacyGuestListShows,
   MAX_COMMENT_LENGTH,
+  seeAfterRsvpLine,
   seesFriendsGoing,
   seesGuestNames,
 } from "./event-guest-list.ts";
@@ -75,6 +76,27 @@ test("the host picks which groups the guest list shows", () => {
   const cantGoOnly = invitationGuestList(guests, { you: null, showNames: true, groups: ["no"] });
   assert.equal(cantGoOnly.maybe, null);
   assert.deepEqual(cantGoOnly.cantGo?.map((g) => g.name), ["Kai"]);
+});
+
+test("leaving Going off the guest list hides who and how many are going", () => {
+  const list = invitationGuestList(guests, { you: "a", showNames: true, groups: ["maybe", "invited"] });
+  assert.equal(list.going, null);
+  assert.equal(list.goingHidden, true);
+  assert.equal(list.goingCount, 0);
+  assert.equal(guestListCounts(list), "1 maybe · 2 invited · 2 on the waitlist");
+  assert.ok(!JSON.stringify(list).includes("Maya"));
+  // Someone who sees only the counts gets none for going either.
+  const plain = invitationGuestList(guests, { you: null, showNames: false, groups: ["maybe"] });
+  assert.equal(guestListCounts(plain), "1 maybe · 2 on the waitlist");
+  // With nobody in the other groups, there's nothing to show.
+  const empty = invitationGuestList(guests.slice(0, 1), { you: null, showNames: true, groups: ["maybe"] });
+  assert.equal(guestListCounts(empty), "");
+  // With Going on the list, "0 going" still shows.
+  const nobodyYet = invitationGuestList([], { you: null, showNames: true, groups: ["yes"] });
+  assert.equal(nobodyYet.goingHidden, undefined);
+  assert.equal(guestListCounts(nobodyYet), "0 going");
+  assert.equal(seeAfterRsvpLine(list), "RSVP to see the guest list.");
+  assert.equal(seeAfterRsvpLine(nobodyYet), "RSVP to see who's coming.");
 });
 
 test("invited lists guests who have the invitation and haven't replied", () => {
