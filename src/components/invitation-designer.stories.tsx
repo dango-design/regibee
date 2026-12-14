@@ -22,7 +22,9 @@ const meta: Meta<typeof InvitationDesigner> = {
     const [title, setTitle] = useState(args.title);
     const [part, setPart] = useState<InvitationPart | null>(null);
     return (
-      <div className="flex max-w-xl flex-col gap-3">
+      // Padded as in InvitationStudio. overflow-hidden keeps the tabs at the top: they stick to
+      // whatever scrolls around them, which in a story would be the window.
+      <div className="flex max-w-xl flex-col gap-3 overflow-hidden px-4 py-5 sm:px-6">
         <InvitationDesigner
           {...args}
           title={title}
@@ -118,7 +120,7 @@ export const Parts: Story = {
     await expect(canvas.queryByRole("button", { name: /^Boxes: / })).toBeNull();
     await userEvent.click(row(canvas, "Background"));
     await expect(canvas.getByTestId("part")).toHaveTextContent("background");
-    await userEvent.click(within(canvas.getByRole("group", { name: "Plain" })).getByRole("button", { name: "Match" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Plain" })).getByRole("button", { name: "Match card" }));
     await userEvent.click(row(canvas, "Boxes"));
     await expect(canvas.getByTestId("part")).toHaveTextContent("sections");
     await userEvent.click(within(canvas.getByRole("group", { name: "Boxes" })).getByRole("button", { name: /One sheet/ }));

@@ -647,7 +647,7 @@ export function InvitationDesigner({
   // no Card row, and a "Match" background follows the accent instead.
   const placement = photoPlacement(design, picture);
   const designedTop = hasColoredCover(design, picture);
-  const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match cover" : "Match accent") : label);
+  const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match card" : "Match buttons") : label);
   const accent = accentColor(design);
   // With none picked, a list's accent is its scene's or its card's own. An invitation's is Regibee's teal.
   const ownAccent = list ? defaultAccent({ ...value, design }) : null;
@@ -748,7 +748,7 @@ export function InvitationDesigner({
                   className={cx("block aspect-[1.6] w-full rounded-lg ring-1 ring-secondary ring-inset", colors ? BACKDROP_FILL : "bg-primary")}
                   style={colors ? backdropVars(colors) : undefined}
                 />
-                <span className="text-center text-xs leading-tight font-medium text-secondary">{option.label}</span>
+                <span className="text-center text-xs leading-tight font-medium text-secondary">{backdropLabel(option.id, option.label)}</span>
               </button>
             );
           })}

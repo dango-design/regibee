@@ -818,7 +818,7 @@ export function InvitationDesigner({
   // Card row, and a "Match" background follows the accent instead.
   const placement = photoPlacement(design, picture);
   const designedTop = hasColoredCover(design, picture);
-  const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match cover" : "Match accent") : label);
+  const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match card" : "Match buttons") : label);
   const accent = accentColor(design);
   const accentName = accent ? (THEME_COLOR_PRESETS.find((p) => p.color === accent)?.label ?? "Custom color") : null;
   const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
@@ -903,7 +903,7 @@ export function InvitationDesigner({
             renderItem={(option) => (
               <Tile
                 key={option.id}
-                label={option.label}
+                label={backdropLabel(option.id, option.label)}
                 selected={!photoBehind && !scene && design.backdrop === option.id}
                 onPress={() => pickBackground({ ...(design.scene ? withScene(design, "") : design), backdrop: option.id })}
               >
