@@ -219,6 +219,7 @@ export const SceneWithCard: Story = {
 export const ScenePhone: Story = {
   args: Scene.args,
   globals: { viewport: { value: "mobile1" } },
+  parameters: { chromatic: { modes: PHONE_MODES } },
 };
 
 export const SceneDark: Story = {
