@@ -97,6 +97,7 @@ export function readListDesign(value: unknown): ListDesign | null {
       shape: LIST_SHAPES.some((shape) => shape.id === raw.shape) ? (raw.shape as string) : LIST_DEFAULTS.shape,
       // What only an invitation has.
       countdown: true,
+      sceneMotion: true,
       opening: "none",
       coverMotion: "none",
       replyEffect: "none",
@@ -111,7 +112,7 @@ export function readListDesign(value: unknown): ListDesign | null {
  */
 export function storeListDesign({ color, pattern, font, design }: ListDesign): Record<string, unknown> {
   return {
-    ...storedDesign({ ...design, countdown: true, opening: "none", coverMotion: "none", replyEffect: "none", sections: DEFAULT_DESIGN.sections }),
+    ...storedDesign({ ...design, countdown: true, sceneMotion: true, opening: "none", coverMotion: "none", replyEffect: "none", sections: DEFAULT_DESIGN.sections }),
     color: normalizeThemeColor(color) ?? DEFAULT_COLOR,
     pattern,
     font,

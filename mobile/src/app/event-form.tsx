@@ -57,6 +57,7 @@ import {
   dateIn,
   type PendingChange,
 } from "@shared/event-updates";
+import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@shared/invitation-samples";
 import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
@@ -410,6 +411,8 @@ function EventForm({
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
   const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
+  // Which guest the preview shows. Picking a reply effect plays a guest answering Going.
+  const [previewGuest, setPreviewGuest] = useState<PreviewGuest>("new");
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -977,7 +980,10 @@ function EventForm({
       }
       sectionsField={sectionsField}
       onPartChange={setDesignPart}
-      onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}
+      onPlay={(what) => {
+        setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }));
+        if (what === "reply") setPreviewGuest("replying");
+      }}
     />
   );
 
@@ -1003,6 +1009,7 @@ function EventForm({
 
   const openStudio = () => {
     setDesignerStart(designerFields());
+    setPreviewGuest("new");
     setStudioOpen(true);
   };
 
@@ -1044,6 +1051,15 @@ function EventForm({
       onDiscard={discardDesign}
       hasChanges={designerChanged}
       controls={invitationControls}
+      previewTools={
+        <SegmentedControl
+          accessibilityLabel="Preview as a guest who"
+          role="tab"
+          value={previewGuestChoice(previewGuest)}
+          onChange={setPreviewGuest}
+          options={PREVIEW_GUESTS}
+        />
+      }
       preview={() => (
         <InvitationPreview
           // The event as guests will see it, from what the form holds now.
@@ -1093,10 +1109,15 @@ function EventForm({
           showGuestList={showGuestList}
           allowComments={allowComments}
           guestListGroups={groups}
+          guestListAfterRsvp={afterRsvp}
+          signup={data.signup}
+          showUpdates={editing}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
           highlight={designPart}
+          guest={previewGuest}
+          onReplied={() => setPreviewGuest((was) => (was === "replying" ? "replied" : was))}
           play={previewPlay}
         />
       )}

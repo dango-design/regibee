@@ -80,6 +80,8 @@ const SCENE_CSS = `
 @keyframes scene-float { from { transform: translate(0, 4%) rotate(-1deg); } to { transform: translate(var(--x), var(--y)) rotate(1deg); } }
 .scene-light { background: radial-gradient(circle, rgb(255 225 150 / 0.75), rgb(255 180 80 / 0.28) 35%, transparent 68%); mix-blend-mode: screen; animation: scene-light var(--t) ease-in-out infinite alternate; }
 .scene-float { animation: scene-float var(--t) ease-in-out infinite alternate; }
+.scene-still .scene-light { display: none; }
+.scene-still .scene-float { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .scene-light { display: none; }
   .scene-float { animation: none; }
@@ -185,13 +187,17 @@ function ScenePicture({
  *
  * A window taller than it's wide gets the tall picture. The designer's
  * preview says which to draw, since it isn't the size of the window.
+ *
+ * `moving` false is the host's choice of a still picture (design.sceneMotion).
+ * It looks the same as for someone whose device asks for less motion.
  */
-export function InvitationSceneLayer({ scene, shape }: { scene: EventScene; shape?: SceneShape }) {
-  const still = useLessMotion();
+export function InvitationSceneLayer({ scene, shape, moving = true }: { scene: EventScene; shape?: SceneShape; moving?: boolean }) {
+  const lessMotion = useLessMotion();
+  const still = lessMotion || !moving;
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 -z-10 overflow-clip bg-(--shade) dark:bg-gray-950"
+      className={cx("pointer-events-none absolute inset-0 -z-10 overflow-clip bg-(--shade) dark:bg-gray-950", !moving && "scene-still")}
       style={{ "--shade": scene.wash } as React.CSSProperties}
     >
       <style href="invitation-scene" precedence="medium">

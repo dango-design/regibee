@@ -68,18 +68,19 @@ export function PictureBehind({ page, maxHeight }: { page: InvitationPageData | 
       scene={invitationScene(design, page.event.image_url)}
       photo={photoPlacement(design, page.event.image_url) === "behind" ? page.event.image_url : null}
       maxHeight={maxHeight}
+      sceneMoves={design.sceneMotion}
     />
   );
 }
 
 /**
  * Around the invitation's screen: plays the host's reply effect over it
- * after Going or Maybe. In the designer's preview, `demo` going up plays it.
+ * after Going or Maybe.
  */
-export function InvitationEffects({ page, demo, children }: { page: InvitationPageData; demo?: number; children: ReactNode }) {
+export function InvitationEffects({ page, children }: { page: InvitationPageData; children: ReactNode }) {
   const burst = page.event.cancelled_at ? null : replyBurst(eventDesign(page.event.design), page.event.image_url);
   return (
-    <ReplyEffectProvider burst={burst} colors={confettiColors(page.event.theme_color)} demo={demo}>
+    <ReplyEffectProvider burst={burst} colors={confettiColors(page.event.theme_color)}>
       {children}
     </ReplyEffectProvider>
   );
@@ -95,6 +96,7 @@ export function InvitationBody({
   onNotYou = () => {},
   notice,
   preview = null,
+  onDemoReply,
 }: {
   page: InvitationPageData;
   /** Today's date (YYYY-MM-DD) for the countdown. Defaults to today where the event is. */
@@ -113,6 +115,8 @@ export function InvitationBody({
   notice?: ReactNode;
   /** In the designer's preview: the opening always plays, and again each time this goes up. */
   preview?: number | null;
+  /** In the designer's preview: the RSVP form answers Going by itself, then calls this. */
+  onDemoReply?: () => void;
 }) {
   const theme = useTheme();
   const colors = useInvitationColors(page.event.theme_color, page.event.event_type ?? "other");
@@ -161,6 +165,7 @@ export function InvitationBody({
             page={page}
             onNewToken={onNewToken}
             onNotYou={onNotYou}
+            onDemoReply={onDemoReply}
           />
         )}
       </SectionGroup>

@@ -16,6 +16,7 @@ export function PageBackdrop({
   scene = null,
   backdrop = null,
   shape,
+  sceneMoves = true,
   className,
   children,
 }: {
@@ -25,6 +26,8 @@ export function PageBackdrop({
   backdrop?: BackdropColors | null;
   /** Which of a scene's pictures to draw. Left out, the window's shape picks. */
   shape?: SceneShape;
+  /** False keeps the scene still. */
+  sceneMoves?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -39,7 +42,7 @@ export function PageBackdrop({
   if (scene) {
     return (
       <div className={cx("relative isolate", className)}>
-        <InvitationSceneLayer scene={scene} shape={shape} />
+        <InvitationSceneLayer scene={scene} shape={shape} moving={sceneMoves} />
         {children}
       </div>
     );

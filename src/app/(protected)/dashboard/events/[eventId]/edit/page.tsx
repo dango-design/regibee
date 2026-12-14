@@ -26,7 +26,7 @@ export default async function EditEventPage({
   // The phone app loads the same data (src/lib/events-page.ts).
   const data = await loadEventForm(eventId);
   if (!data?.event) notFound();
-  const { event, registries, linkedRegistries, exchange, hasSignup, hosts, answerCounts } = data;
+  const { event, registries, linkedRegistries, exchange, signup, hosts, answerCounts } = data;
 
   return (
     // As wide as the Account page, for the section navigation on the left from lg.
@@ -46,7 +46,7 @@ export default async function EditEventPage({
           registries={registries}
           linkedRegistries={linkedRegistries}
           exchange={exchange}
-          hasSignup={hasSignup}
+          signup={signup}
           hosts={hosts}
           answerCounts={answerCounts}
           // "Change design" on the event's page opens the designer straight away.

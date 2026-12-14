@@ -59,12 +59,14 @@ import {
   startingReplyEffect,
   type EventDesign,
 } from "@/lib/event-design";
-import { InvitationStudio } from "@/components/invitation-studio";
+import { InvitationStudio, Segmented } from "@/components/invitation-studio";
 import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { HostedByField } from "@/components/hosted-by-field";
 import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
 import type { EventFormHost } from "@/lib/events-page-types";
+import type { InvitationSignup } from "@/lib/invitation-page-types";
+import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@/lib/invitation-samples";
 import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
@@ -161,8 +163,8 @@ export interface EventFormProps {
   startRegistryId?: string | null;
   /** The event's gift exchange, when it has one. */
   exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience" | "family_can_draw"> | null;
-  /** The event has a sign-up sheet, so the invitation's sections include it. */
-  hasSignup?: boolean;
+  /** The event's sign-up sheet as guests see it, when it has one. */
+  signup?: InvitationSignup | null;
   /**
    * The event's owner and co-hosts (for a new event, the person making it),
    * whom "Hosted by" can name with a link to their profile. Without it, as in
@@ -226,7 +228,7 @@ export function EventForm({
   linkedRegistries,
   startRegistryId = null,
   exchange = null,
-  hasSignup = false,
+  signup = null,
   hosts,
   answerCounts,
   createAction = createEvent,
@@ -328,6 +330,8 @@ export function EventForm({
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
   const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
+  // Which guest the preview shows. Picking a reply effect plays a guest answering Going.
+  const [previewGuest, setPreviewGuest] = useState<PreviewGuest>("new");
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -813,7 +817,7 @@ export function EventForm({
         hasMessage: Boolean(message.trim()),
         editing,
         exchange: exchangeOn ? kind : null,
-        hasSignup,
+        hasSignup: signup !== null,
       }}
       showGuestList={showGuestList}
       onShowGuestListChange={setShowGuestList}
@@ -886,7 +890,10 @@ export function EventForm({
         }
         sectionsField={sectionsField}
         onPartChange={setDesignPart}
-        onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}
+        onPlay={(what) => {
+          setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }));
+          if (what === "reply") setPreviewGuest("replying");
+        }}
         readOnly={readOnly}
       />
     </>
@@ -938,6 +945,7 @@ export function EventForm({
 
   const openStudio = () => {
     setDesignerStart(designerFields());
+    setPreviewGuest("new");
     setStudioOpen(true);
   };
 
@@ -966,6 +974,9 @@ export function EventForm({
       hasChanges={designerChanged}
       readOnly={readOnly}
       controls={invitationControls}
+      previewTools={
+        <Segmented label="Preview as a guest who" value={previewGuestChoice(previewGuest)} onChange={setPreviewGuest} options={PREVIEW_GUESTS} />
+      }
       preview={(device) => (
         <InvitationPreview
           device={device}
@@ -994,10 +1005,15 @@ export function EventForm({
           showGuestList={showGuestList}
           allowComments={allowComments}
           guestListGroups={groups}
+          guestListAfterRsvp={afterRsvp}
+          signup={signup}
+          showUpdates={editing}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={today}
           highlight={designPart}
+          guest={previewGuest}
+          onReplied={() => setPreviewGuest((was) => (was === "replying" ? "replied" : was))}
           play={previewPlay}
         />
       )}

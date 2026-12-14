@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { EventForm } from "./event-form";
-import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries } from "@/lib/event-sample-data";
+import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries, samplePotluckSheet } from "@/lib/event-sample-data";
+import { signupForPreview } from "@/lib/signups";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -422,6 +423,39 @@ export const DesigningOnComputer: Story = {
     await expect(cover.getBoundingClientRect().top).toBeGreaterThanOrEqual(top);
     await expect(picture.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(pane.getBoundingClientRect().bottom - 2);
     await settle();
+  },
+};
+
+/**
+ * The preview as a guest who's going: the answered RSVP, with Sam on the
+ * guest list. The event's own sign-up sheet shows too. Picking a reply
+ * effect plays a guest answering, which ends in the same place.
+ */
+export const PreviewingAsGoing: Story = {
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
+  globals: { viewport: { value: "desktop" } },
+  args: {
+    eventId: sampleEvent.id,
+    initial: { ...sampleEvent, image_url: null, show_guest_list: true },
+    linkedRegistries,
+    today,
+    signup: signupForPreview(samplePotluckSheet, today, false),
+  },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    const guest = within(designer.getByRole("group", { name: "Preview as a guest who" }));
+    await waitFor(() => expect(designer.getByText(samplePotluckSheet.sheet.title)).toBeInTheDocument());
+    await expect(designer.getByText(/Hi Sam, can you make it/)).toBeInTheDocument();
+    await userEvent.click(guest.getByRole("button", { name: "Going" }));
+    await expect(designer.getByText("You're going")).toBeInTheDocument();
+    await userEvent.click(guest.getByRole("button", { name: "Hasn't replied" }));
+    await expect(designer.queryByText("You're going")).toBeNull();
+    await userEvent.click(designer.getByRole("tab", { name: "Animation" }));
+    await userEvent.click(designer.getByRole("button", { name: "Confetti" }));
+    await expect(designer.getByText(/Hi Sam, can you make it/)).toBeInTheDocument();
+    await waitFor(() => expect(designer.getByText("You're going")).toBeInTheDocument(), { timeout: 5000 });
+    await expect(guest.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true");
   },
 };
 
