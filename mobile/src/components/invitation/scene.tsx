@@ -11,7 +11,7 @@
 
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 
 import { mix } from "@shared/event-colors";
 import {
@@ -265,6 +265,9 @@ function FloatingPicture({ float, i, width, height, still }: { float: Float; i: 
   );
 }
 
+/** How far the sky above a phone's picture comes down over it, in points. */
+const SKY_FADE = 48;
+
 /**
  * One of a scene's pictures with its lights and balloons, as wide as it needs
  * to be to cover a box from the bottom up: the ground is the part worth
@@ -277,6 +280,7 @@ function ScenePicture({
   width,
   height,
   cut = 1,
+  phone,
   still,
   glints = false,
 }: {
@@ -287,6 +291,8 @@ function ScenePicture({
   height: number;
   /** How far down the picture the box's bottom edge is, 0 to 1. */
   cut?: number;
+  /** Draws it at this height instead of covering the box, with its right side showing and its sky going on above it. */
+  phone?: EventScene["phone"];
   still: boolean;
   /** Draws the glints on the water here, in the picture's own measurements. */
   glints?: boolean;
@@ -294,14 +300,14 @@ function ScenePicture({
   const ratio = SCENE_RATIOS[shape];
   const parts = useMemo(() => sceneParts(scene.id, shape), [scene.id, shape]);
   // Wide enough to fill the box with the part above the cut.
-  const pictureWidth = Math.max(width, (height * ratio) / cut);
+  const pictureWidth = Math.max(width, phone ? phone.height * ratio : (height * ratio) / cut);
   const pictureHeight = pictureWidth / ratio;
   return (
     <View
       style={{
         position: "absolute",
         bottom: -(1 - cut) * pictureHeight,
-        left: (width - pictureWidth) / 2,
+        left: phone ? width - pictureWidth : (width - pictureWidth) / 2,
         width: pictureWidth,
         height: pictureHeight,
       }}
@@ -314,6 +320,19 @@ function ScenePicture({
         accessible={false}
         accessibilityIgnoresInvertColors
       />
+      {/* The sky above the picture. It comes down over the picture's top edge and fades, so there's no line. */}
+      {phone ? (
+        <View
+          style={[
+            styles.sky,
+            {
+              top: -height,
+              height: height + SKY_FADE,
+              experimental_backgroundImage: `linear-gradient(to top, ${phone.sky}00 0%, ${phone.sky} ${((100 * SKY_FADE) / (height + SKY_FADE)).toFixed(1)}%)`,
+            },
+          ]}
+        />
+      ) : null}
       {/* Half the lights, since each is its own view here. */}
       {still ? null : parts.lights.filter((_, i) => i % 2 === 0).map((light, i) => <Light key={i} light={light} i={i} width={pictureWidth} height={pictureHeight} />)}
       {parts.floats.map((float, i) => (
@@ -390,13 +409,19 @@ const WIDE_STAGE = 520;
  * It fills its parent, and goes `below` points past its bottom edge. The box
  * picks the picture: the tall one when it's taller than it's wide, and always
  * on a phone, where the sides of the wide one, with half its animals, don't
- * fit. The website's is SceneStage in src/components/invitation-scene.tsx.
+ * fit. A scene whose main thing is high in the sky is drawn from the wide one
+ * there (`phone`), since the title would cover it in the tall one. The
+ * website's is SceneStage in src/components/invitation-scene.tsx.
  */
 export function SceneStage({ scene, below }: { scene: EventScene; below: number }) {
   const theme = useTheme();
   const still = useLessMotion();
   const [{ width, height }, onLayout] = useBox();
-  const shape: SceneShape = width >= WIDE_STAGE && width >= height ? "wide" : "tall";
+  const phone = width < WIDE_STAGE ? scene.phone : undefined;
+  const shape: SceneShape = phone || (width >= WIDE_STAGE && width >= height) ? "wide" : "tall";
+  // Where the shade behind white words starts to go and is gone, in percent. With
+  // `phone` it's gone by the stork, which is the same distance from the bottom under any title.
+  const shadeEnds = phone ? [100 - 24000 / height, 100 - 15000 / height] : [45, 78];
   // Glints have a place on the water, so they go on the picture, not on the part of it that shows.
   const glints = scene.motion === "glints";
   const ground = sceneGround(scene, theme.dark);
@@ -410,7 +435,7 @@ export function SceneStage({ scene, below }: { scene: EventScene; below: number 
     >
       {width > 0 && height > 0 ? (
         <>
-          <ScenePicture scene={scene} shape={shape} width={width} height={height} cut={scene.stands?.[shape]} still={still} glints={glints} />
+          <ScenePicture scene={scene} shape={shape} width={width} height={height} cut={phone?.stands ?? scene.stands?.[shape]} phone={phone} still={still} glints={glints} />
           {theme.dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: DIM }]} /> : null}
           {scene.motion && !glints && !still ? (
             <MotionLayer key={`${scene.id}-${shape}`} scene={scene} motion={scene.motion} width={width} height={height} />
@@ -420,7 +445,7 @@ export function SceneStage({ scene, below }: { scene: EventScene; below: number 
             <View
               style={[
                 StyleSheet.absoluteFill,
-                { experimental_backgroundImage: `linear-gradient(to bottom, ${scene.wash}b8 0%, ${scene.wash}8c 45%, ${scene.wash}00 78%)` },
+                { experimental_backgroundImage: `linear-gradient(to bottom, ${scene.wash}b8 0%, ${scene.wash}8c ${shadeEnds[0]}%, ${scene.wash}00 ${shadeEnds[1]}%)` },
               ]}
             />
           ) : null}
@@ -439,9 +464,12 @@ export function SceneStage({ scene, below }: { scene: EventScene; below: number 
  */
 export function SceneEnds({ scene }: { scene: EventScene }) {
   const { dark } = useTheme();
+  const phone = useWindowDimensions().width < WIDE_STAGE ? scene.phone : undefined;
+  // On a phone with its own picture, the color along that picture's top, under the shade behind white words.
+  const sky = !phone ? scene.wash : scene.ink === "light" && !dark ? mix(phone.sky, scene.wash, 0.72) : phone.sky;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: sceneGround(scene, dark) }]}>
-      <View style={{ height: "50%", backgroundColor: dark ? dimmed(scene.wash) : scene.wash }} />
+      <View style={{ height: "50%", backgroundColor: dark ? dimmed(sky) : sky }} />
     </View>
   );
 }
@@ -503,6 +531,7 @@ export function SceneWash({ scene }: { scene: EventScene }) {
 const styles = StyleSheet.create({
   piece: { position: "absolute" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 64 },
+  sky: { position: "absolute", left: 0, right: 0 },
   wash: { position: "absolute", top: -56, bottom: -56, left: -40, right: -40 },
   thread: { position: "absolute", width: 0.8, height: 8, borderRadius: 1, backgroundColor: "#FFFFFF" },
   seed: { position: "absolute", left: -0.7, width: 2.2, height: 3.4, borderRadius: 1.5, backgroundColor: "#FFFFFF" },
