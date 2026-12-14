@@ -103,7 +103,7 @@ function coverPaint({ color, pattern }: ListDesign) {
 }
 
 /** The photo filling a cover, dark enough for white words on it. */
-function CoverPhoto({ src }: { src: string }) {
+export function CoverPhoto({ src }: { src: string }) {
   return (
     <div aria-hidden="true" className="absolute inset-0">
       {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
@@ -122,7 +122,7 @@ export interface DesignedWords {
   secondary: string;
 }
 
-const ON_PHOTO: DesignedWords = {
+export const ON_PHOTO: DesignedWords = {
   box: "[text-shadow:0_1px_14px_rgb(0_0_0/0.55)]",
   label: "text-white",
   title: "text-white",
