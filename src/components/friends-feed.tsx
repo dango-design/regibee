@@ -167,7 +167,13 @@ export function ComingUpTogether({ events, basePath = "" }: { events: EventWithF
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 font-medium break-words text-primary">{event.title}</span>
-                  <span className="mt-1.5 flex items-center gap-2">
+                  {/* In a row of narrow cards, the faces go above the names, so the names have room. */}
+                  <span
+                    className={cx(
+                      "mt-1.5 flex gap-x-2 gap-y-1",
+                      events.length > 1 ? "flex-col lg:flex-row lg:items-center" : "items-center",
+                    )}
+                  >
                     <span aria-hidden="true" className="flex shrink-0 -space-x-1.5">
                       {event.friends.slice(0, TOGETHER_FACES).map((friend) => (
                         <ProfileAvatar
