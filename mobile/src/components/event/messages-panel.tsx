@@ -23,6 +23,7 @@ import { stoppedNotice } from "@shared/email-bounces";
 import { sortTags } from "@shared/guest-tags";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { HeaderMenu } from "@/components/header-menu";
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Button, Card, Divider, Field, haptic, Text } from "@/components/ui";
@@ -188,7 +189,7 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
               ? `It's emailed only to guests tagged ${tag.name}. It isn't posted on the invitation.`
               : everyone
                 ? "It's emailed to guests, and anyone with the invitation's link can see it there."
-                : "It's emailed to them, and shows on their own invitation links."}
+                : "They get this by email, and see it on their own invitations under “Updates from the host”."}
           </Text>
           <View style={{ gap: spacing.sm }}>
             <ValueRow
@@ -218,6 +219,9 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
                 : "Parking is behind the building. See you Saturday!"
             }
           />
+          {emailed > 0 ? (
+            <PreviewEmailToggle action="emailPreviews.previewEventMessage" args={[event.id, { subject, body }]} />
+          ) : null}
           <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <Button title="Cancel" size="small" variant="ghost" onPress={() => setOpen(false)} />
             <Button

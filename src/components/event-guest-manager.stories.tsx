@@ -269,6 +269,48 @@ export const EditingGuest: Story = {
 };
 
 /**
+ * A guest's details list the host's other events the same person was invited
+ * to, with their answers. Three show, with "Show all" for the rest. A guest with no
+ * history has no such section.
+ */
+export const GuestHistory: Story = {
+  args: {
+    guests: sampleGuests.map((g) =>
+      g.id === "g1"
+        ? {
+            ...g,
+            other_events: [
+              { eventId: "h1", title: "New Year's Eve", eventDate: "2026-12-31", answer: "No reply" },
+              { eventId: "h2", title: "Housewarming", eventDate: "2026-03-07", answer: "Couldn't go" },
+              { eventId: "h3", title: "Thanksgiving with the whole family and a few of the neighbors", eventDate: "2025-11-27", answer: "Went" },
+              { eventId: "h4", title: "Game night", eventDate: "2025-06-14", answer: "Said maybe" },
+            ],
+          }
+        : g,
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Elphaba Thropp" }));
+    const without = within(await screen.findByRole("dialog"));
+    await waitForAnimations();
+    await expect(without.queryByRole("region", { name: "Your other events" })).not.toBeInTheDocument();
+    await userEvent.click(without.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
+    const history = within(await screen.findByRole("region", { name: "Your other events" }));
+    await waitForAnimations();
+    await expect(history.getAllByRole("listitem")).toHaveLength(3);
+    await expect(history.getByText("Mar 2026 · Couldn't go")).toBeInTheDocument();
+    await userEvent.click(history.getByRole("button", { name: "Show all 4" }));
+    await expect(history.getAllByRole("listitem")).toHaveLength(4);
+    // Focus stays on the button, not on a field further up.
+    await expect(history.getByRole("button", { name: "Show fewer" })).toHaveFocus();
+  },
+};
+
+/**
  * On a phone, "Guest list" keeps its line: Select is the one button beside
  * it, and Save as a group and Download CSV are in the "…" menu.
  */
@@ -804,8 +846,9 @@ export const MessagingOneGuest: Story = {
     await expect(canvas.queryByRole("button", { name: "Message Shiz Roommate" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Message Chistery Monkey" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByText("It's emailed to them, and shows on their own invitation link.")).toBeInTheDocument();
+    await expect(dialog.getByText(/^They get this by email, and see it on their invitation/)).toBeInTheDocument();
     await fill(dialog.getByRole("textbox", { name: /^Message/ }), "Are you coming?");
+    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("Are you coming?"));
     await userEvent.click(dialog.getByRole("button", { name: "Send" }));
     await expect(args.actions?.sendMessage).toHaveBeenCalledWith(sampleEvent.id, {
       audience: "going",

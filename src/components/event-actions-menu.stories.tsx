@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { EventActionsMenu } from "./event-actions-menu";
+import { typeInto } from "@/stories/type-into";
 
 const meta: Meta<typeof EventActionsMenu> = {
   title: "Components/EventActionsMenu",
@@ -10,6 +11,8 @@ const meta: Meta<typeof EventActionsMenu> = {
     eventId: "e1",
     isOwner: true,
     guestCount: 12,
+    cancellationCount: 9,
+    emailAbout: { hostName: "Sally Owens", eventTitle: "Remi's Baby Shower", eventDate: "Saturday, March 14, 2026" },
     planAction: async () => ({ error: null, id: "e2" }),
     deleteAction: async () => ({ error: null }),
   },
@@ -36,6 +39,16 @@ const choose =
 /** "Plan it again" says what the copy keeps before making it. */
 export const PlanAgain: Story = { play: choose("Plan it again") };
 
+/** "Cancel event" shows the email guests get, with the host's note as it's typed. */
+export const Cancel: Story = {
+  play: async (context) => {
+    await choose("Cancel event")!(context);
+    const dialog = within(await screen.findByRole("dialog"));
+    await typeInto(dialog.getByRole("textbox", { name: /^Note to guests/ }), "We're under the weather.");
+    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("under the weather."));
+  },
+};
+
 /**
  * "Delete event" asks first, and says how many guests go with it. An event
  * with guests also asks for a sentence before the button turns on.
@@ -45,6 +58,6 @@ export const Delete: Story = { play: choose("Delete event") };
 /** An event with no guests yet asks with the buttons alone. */
 export const DeleteNewEvent: Story = {
   parameters: { storyScreenshot: { skip: true } },
-  args: { guestCount: 0 },
+  args: { guestCount: 0, cancellationCount: 0 },
   play: choose("Delete event"),
 };

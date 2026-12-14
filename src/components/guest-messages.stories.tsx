@@ -68,6 +68,7 @@ const meta: Meta<typeof GuestMessages> = {
   args: {
     eventId: sampleEvent.id,
     eventTitle: sampleEvent.title,
+    hostName: "Sally Owens",
     counts: { going: 12, going_maybe: 15, maybe: 3, pending: 3, waitlist: 0, declined: 2, not_declined: 19 },
     totals: { going: 12, going_maybe: 15, maybe: 3, pending: 5, waitlist: 0, declined: 2, not_declined: 21 },
     messages,
@@ -204,6 +205,8 @@ export const NoEmailAddresses: Story = {
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("button", { name: "Post on the invitation" })).toBeInTheDocument();
     await expect(dialog.getByText("None of the 4 have an email address, so they won't get it.")).toBeInTheDocument();
+    // Nothing is emailed, so there's no email to show.
+    await expect(dialog.queryByTitle("Email preview")).not.toBeInTheDocument();
   },
 };
 
@@ -216,6 +219,9 @@ export const WritingAMessage: Story = {
     // In the document, not "visible": the dialog fades in, and Chromatic
     // snapshots the end of the fade.
     await expect(dialog.getByRole("button", { name: "Send to 12 guests" })).toBeInTheDocument();
+    // The email shows what's typed, as guests get it.
+    await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Parking is behind the building.");
+    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("Parking is behind the building."));
   },
 };
 
@@ -232,7 +238,7 @@ export const WritingToGuestsWhoHaventReplied: Story = {
     await userEvent.click(dialog.getByRole("button", { name: /Send to$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "No reply yet · 5" }));
     await expect(dialog.getByText("2 of them have no email address, so they won't get it.")).toBeInTheDocument();
-    await expect(dialog.getByText(/shows on their own invitation links/)).toBeInTheDocument();
+    await expect(dialog.getByText(/see it on their own invitations/)).toBeInTheDocument();
     await expect(dialog.getByRole("button", { name: "Send to 3 guests" })).toBeInTheDocument();
   },
 };

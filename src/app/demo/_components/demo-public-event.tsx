@@ -9,7 +9,7 @@ import { RsvpForm } from "@/components/rsvp-form";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import type { RsvpInput } from "@/lib/actions/events";
 import { addDays } from "@/lib/demo-data";
-import { findDemoEvent, type DemoEvent } from "@/lib/demo-events";
+import { demoGuestList, findDemoEvent, type DemoEvent } from "@/lib/demo-events";
 import { DEMO_GROUP_GIFTS, demoEventGroupGift } from "@/lib/demo-group-gifts";
 import { demoRegistryPath, findDemoRegistry, type DemoRegistry } from "@/lib/demo-registries";
 import {
@@ -223,6 +223,7 @@ function GuestPage({ event, token, today }: { event: DemoEvent; token: string | 
           calendar={google ? { google, ics: `/demo/e/${event.slug}/calendar` } : null}
           signup={sheet ? { title: sheet.sheet.title, note: sheet.sheet.note, rows: signupRows, mealTrain } : null}
           addressHidden={addressHidden}
+          guestList={demoGuestList(event, guests, guest)}
           replyCta={invitationReplyCta({
             guest: guest ? { status: guest.rsvp_status } : null,
             openRsvp: event.open_rsvp && !(exchange?.drawn_at && exchange.mailed),

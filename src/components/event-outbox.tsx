@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Eye, FilePen, Inbox, Pencil, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -37,7 +38,7 @@ function formatDay(iso: string): string {
 
 /** The line under a send: who it's for, when, and how it went. */
 function sendLine(send: EventSendSummary): string {
-  if (send.status === "draft") return `Draft · ${plural(send.guestIds.length, "1 guest", "# guests")}`;
+  if (send.status === "draft") return `Draft · ${send.guestIds.length === 0 ? "No guests yet" : plural(send.guestIds.length, "1 guest", "# guests")}`;
   if (send.status === "scheduled") {
     return `${send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : "Scheduled"} · ${plural(send.guestIds.length, "1 guest", "# guests")}`;
   }
@@ -114,6 +115,7 @@ export function EventOutbox({
           greeting: "Alex",
           designUrl: setup.designUrl,
           gifts: setup.gifts,
+          colors: setup.colors,
         },
       })
     : "";
@@ -121,16 +123,27 @@ export function EventOutbox({
   return (
     <Card className="py-0">
       <CardContent className="flex flex-col gap-3 p-4">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 max-sm:flex-wrap">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-primary">
             <Inbox aria-hidden="true" className="size-4.5 text-brand-tertiary" />
           </span>
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-[calc(100%-3rem)]">
             <p className="font-medium text-primary">Invitations and reminders</p>
             <p className="text-sm text-tertiary">
               {sends.length === 0 ? "To send one, pick guests on the Guests tab." : "Pick guests on the Guests tab to send another."}
             </p>
           </div>
+          {/* Before the host has picked or added anyone: to write it, see it and send themself a test. */}
+          {!readOnly && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 max-sm:ml-12"
+              onClick={() => setComposing({ kind: "invitation", guestIds: [] })}
+            >
+              Write an invitation
+            </Button>
+          )}
         </div>
 
         {ordered.length > 0 && (

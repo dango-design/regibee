@@ -25,8 +25,10 @@ import {
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   managerInviteHtml,
+  managerInviteSubject,
   followRequestHtml,
   followInviteHtml,
+  followInviteSubject,
   birthdayReminderHtml,
   birthdayReminderSubject,
   type BirthdayReminderEntry,
@@ -39,6 +41,7 @@ import {
   eventChangedHtml,
   dayBeforeReminderHtml,
   eventCancelledHtml,
+  eventCancelledSubject,
   signupRemovedHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
@@ -63,7 +66,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { defaultSendSubject, greetingName, sendSubject } from "./event-sends";
+import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
@@ -740,7 +743,7 @@ export async function sendManagerInvite(opts: {
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      subject: `${opts.inviterName} invited you to manage "${opts.registryTitle}"`,
+      subject: managerInviteSubject(opts.inviterName, opts.registryTitle),
       html: managerInviteHtml({
         inviterName: opts.inviterName,
         registryTitle: opts.registryTitle,
@@ -1058,7 +1061,7 @@ export async function sendFollowInviteEmail(opts: { toEmail: string; inviterName
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      subject: `${inviterName} wants to follow you on Regibee`,
+      subject: followInviteSubject(inviterName),
       html: followInviteHtml({
         inviterName,
         inviteUrl: `${siteUrl}/follow-invite/${opts.token}`,
@@ -1143,7 +1146,7 @@ export function eventEmailDetails(
 // The From line shows the host's name, so guests know who the invitation is
 // from. Quotes and angle brackets would break the address, so they go.
 function fromHost(hostName: string): string {
-  const name = hostName.replace(/["<>\\\r\n]/g, "").trim().slice(0, 60);
+  const name = cleanFromName(hostName);
   return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 
@@ -1222,7 +1225,7 @@ export async function sendEventInvitations(opts: {
     try {
       const { error } = await getMailer().sendBatch(
         chunk.map(({ guest, to }) => ({
-          from: fromHost(opts.hostName),
+          from: fromHost(opts.send ? sendFromName(opts.send.content, opts.hostName) : opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
           ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
           subject,
@@ -1257,6 +1260,43 @@ export async function sendEventInvitations(opts: {
   }
 
   return { sentTokens: [...sentTokens], emails, error: null };
+}
+
+/**
+ * Emails a send to the host who's writing it, so they see it in their own
+ * inbox. It's the email a guest would get, with "[Test]" before the subject,
+ * the event's plain link in place of a guest's, and no tracking. False when
+ * it didn't go.
+ */
+export async function sendTestInvitation(opts: {
+  event: EventDetails;
+  exchange?: GiftExchange | null;
+  signupTitle?: string | null;
+  hostName: string;
+  /** The host's own address. */
+  to: string;
+  send: InvitationSend;
+}): Promise<boolean> {
+  const { event, send, hostName } = opts;
+  try {
+    await sendEmail({
+      from: fromHost(sendFromName(send.content, hostName)),
+      to: TEST_RECIPIENT_OVERRIDE || opts.to,
+      replyTo: opts.to,
+      subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
+      html: eventInvitationHtml({
+        guestName: "Guest",
+        hostName,
+        event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
+        rsvpUrl: `${siteUrl()}/e/${event.slug}`,
+        send,
+      }),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to send a test invitation:", err);
+    return false;
+  }
 }
 
 /**
@@ -1688,49 +1728,63 @@ function describePart(event: EventDetails, part: ChangedPart): string {
   return eventLocationText(event) || "No place";
 }
 
-/**
- * Tells guests the date, time or place changed. A meal train's address goes
- * only to guests who signed up for a day (withAddressFor in signups.ts), so a
- * place change on a meal train reaches only them.
- */
-export async function sendEventChangeEmails(opts: {
+/** What a change to the date, time or place tells guests. */
+interface EventChange {
   before: EventDetails;
   after: EventDetails;
   parts: ChangedPart[];
   hostName: string;
-  replyTo: string | null;
-  guests: { name: string; email: string; token: string; signedUp: boolean }[];
-}): Promise<{ sent: number; emails: number; error: string | null }> {
-  const what = opts.parts.map((p) => PART_LABELS[p].toLowerCase());
-  const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${opts.after.title}`;
-  const siteEventUrl = `${siteUrl()}/e/${opts.after.slug}`;
-  const emails: GuestEmail[] = [];
-  for (const guest of opts.guests) {
-    const before = withAddressFor(opts.before, guest.signedUp);
-    const after = withAddressFor(opts.after, guest.signedUp);
-    // Only the parts this guest can see: a meal train's place is for helpers.
-    const parts = opts.parts.filter(
-      (part) => part !== "place" || guest.signedUp || !hidesAddressUntilSignup(opts.after.event_type),
-    );
-    if (parts.length === 0) continue;
-    emails.push({
-      to: guest.email,
-      subject,
-      html: eventChangedHtml({
-        guestName: guest.name,
-        hostName: opts.hostName,
-        event: eventEmailDetails(after),
-        changes: parts.map((part) => ({
-          label: PART_LABELS[part],
-          before: describePart(before, part),
-          after: describePart(after, part),
-        })),
-        rsvpUrl: guestRsvpUrl(opts.after.slug, guest.token),
-        calendarUrl: parts.includes("date") || parts.includes("time") ? googleCalendarUrl(after, siteEventUrl) : null,
-        icsUrl: parts.includes("date") || parts.includes("time") ? calendarFileUrl(opts.after.slug, guest.token) : null,
-      }),
-    });
-  }
+}
+
+/**
+ * One guest's email about a change, for sending and for the host's preview.
+ * A meal train's address goes only to guests who signed up for a day
+ * (withAddressFor in signups.ts), so a place change on a meal train reaches
+ * only them: null when nothing this guest can see changed.
+ */
+export function eventChangeEmail(
+  change: EventChange,
+  guest: { name: string; token: string; signedUp: boolean },
+): { subject: string; html: string } | null {
+  const what = change.parts.map((p) => PART_LABELS[p].toLowerCase());
+  const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${change.after.title}`;
+  const before = withAddressFor(change.before, guest.signedUp);
+  const after = withAddressFor(change.after, guest.signedUp);
+  // Only the parts this guest can see: a meal train's place is for helpers.
+  const parts = change.parts.filter(
+    (part) => part !== "place" || guest.signedUp || !hidesAddressUntilSignup(change.after.event_type),
+  );
+  if (parts.length === 0) return null;
+  const newTime = parts.includes("date") || parts.includes("time");
+  return {
+    subject,
+    html: eventChangedHtml({
+      guestName: guest.name,
+      hostName: change.hostName,
+      event: eventEmailDetails(after),
+      changes: parts.map((part) => ({
+        label: PART_LABELS[part],
+        before: describePart(before, part),
+        after: describePart(after, part),
+      })),
+      rsvpUrl: guestRsvpUrl(change.after.slug, guest.token),
+      calendarUrl: newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null,
+      icsUrl: newTime ? calendarFileUrl(change.after.slug, guest.token) : null,
+    }),
+  };
+}
+
+/** Tells guests the date, time or place changed (eventChangeEmail). */
+export async function sendEventChangeEmails(
+  opts: EventChange & {
+    replyTo: string | null;
+    guests: { name: string; email: string; token: string; signedUp: boolean }[];
+  },
+): Promise<{ sent: number; emails: number; error: string | null }> {
+  const emails = opts.guests.flatMap((guest) => {
+    const email = eventChangeEmail(opts, guest);
+    return email ? [{ to: guest.email, ...email }] : [];
+  });
   return sendGuestEmails(emails, { ...opts, event: opts.after });
 }
 
@@ -1749,7 +1803,7 @@ export async function sendEventCancelledEmails(opts: {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
-      subject: `Cancelled: ${opts.event.title}`,
+      subject: eventCancelledSubject(opts.event.title),
       html: eventCancelledHtml({
         guestName: guest.name,
         hostName: opts.hostName,

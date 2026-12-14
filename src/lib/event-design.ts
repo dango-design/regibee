@@ -831,7 +831,7 @@ export function bodyFont(id: string | null | undefined): TitleFont {
 
 // The website's 100 shades of each occasion's tint (src/styles/theme.css),
 // which an invitation's band uses when the host picked no color.
-const TINT_COLORS: Record<OccasionTint, string> = {
+export const TINT_COLORS: Record<OccasionTint, string> = {
   blush: "#ffdfdf",
   sunshine: "#f7efa9",
   mint: "#cdf6e9",

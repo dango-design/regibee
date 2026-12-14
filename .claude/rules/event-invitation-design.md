@@ -64,3 +64,4 @@ paths:
 - Anyone whose device asks for less motion gets a still picture and none of the rest.
 - React Native can't mask a title or draw a line around a card, so the app plays the closest it can: the words come in a line at a time, and the openings for a card let it settle in. Drifting pattern and Card tilts stay still there, and Foil title has no shine (`mobile/src/components/invitation/motion.tsx`).
 - With a scene and no card, the picture on top of the emails and in link previews is the scene with the name on it, as a JPEG (`sceneCardResponse`, `src/lib/scene-card-server.tsx`).
+- The emails a host sends take their colors from the design too (`eventEmailColors`, `src/lib/event-email-colors.ts`). A new color choice on the invitation needs a look there.

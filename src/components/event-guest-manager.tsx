@@ -84,6 +84,7 @@ import {
   planCombine,
 } from "@/lib/households";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { GuestHistory } from "@/components/guest-history";
 import { GuestFamilyCard } from "@/components/guest-family-card";
 import { MAX_PARTY_SIZE_LIMIT } from "@/lib/party-limits";
 import { membersToSend, type MemberDraft } from "@/components/household-members-editor";
@@ -1310,6 +1311,7 @@ export function EventGuestManager({
           eventId={eventId}
           eventTitle={eventTitle}
           guest={messaging}
+          hostName={sendSetup?.hostName ?? hostedBy}
           sendAction={actions.sendMessage}
         />
       )}
@@ -2097,6 +2099,8 @@ function GuestDialog({
             options={hostRsvpChoices(guest.rsvp_status).map((value) => ({ value, label: RSVP_LABELS[value] }))}
           />
           {guest.rsvp_note && <p className="-mt-2 text-sm text-secondary">Their note: “{guest.rsvp_note}”</p>}
+
+          <GuestHistory entries={guest.other_events ?? []} />
 
           <GuestFamilyCard
             current={guest.id}
