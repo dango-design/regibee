@@ -627,11 +627,11 @@ export const FollowingGuests: Story = {
       ...guest,
       follow: (
         [
-          { publicId: "abcdefghjk", state: "none", followsYou: false },
-          { publicId: "bcdefghjkm", state: "none", followsYou: true },
-          { publicId: "cdefghjkmn", state: "pending", followsYou: false },
-          { publicId: "defghjkmnp", state: "approved", followsYou: false },
-          { publicId: "efghjkmnpq", state: "approved", followsYou: true },
+          { publicId: "abcdefghjk", path: "/u/abcdefghjk", state: "none", followsYou: false },
+          { publicId: "bcdefghjkm", path: "/u/bcdefghjkm", state: "none", followsYou: true },
+          { publicId: "cdefghjkmn", path: "/u/cdefghjkmn", state: "pending", followsYou: false },
+          { publicId: "defghjkmnp", path: "/u/defghjkmnp", state: "approved", followsYou: false },
+          { publicId: "efghjkmnpq", path: "/u/efghjkmnpq", state: "approved", followsYou: true },
         ] as const
       )[index],
     })),
@@ -642,6 +642,24 @@ export const FollowingGuests: Story = {
     await userEvent.click(follow);
     await expect(args.followActions?.requestAction).toHaveBeenCalledWith("abcdefghjk");
     await expect(canvas.getAllByRole("button", { name: /^Requested / })).toHaveLength(2);
+    // The name still opens the guest's details, which link to their profile.
+    await userEvent.click(canvas.getAllByRole("button", { name: /^Edit / })[0]);
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("link", { name: /^See profile/ })).toHaveAttribute("href", "/u/abcdefghjk");
+  },
+};
+
+/**
+ * A co-host who can only view has no details to open, so the name of a guest
+ * with a profile they may be shown opens it.
+ */
+export const ViewOnlyWithProfiles: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { ...FollowingGuests.args, readOnly: true },
+  play: async ({ canvasElement }) => {
+    const table = within(within(canvasElement).getByRole("table"));
+    await expect(table.getAllByRole("link")).toHaveLength(5);
+    await expect(table.getAllByRole("link")[0]).toHaveAttribute("href", "/u/abcdefghjk");
   },
 };
 
