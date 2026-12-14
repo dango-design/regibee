@@ -59,6 +59,15 @@ export interface SendWords {
 
 export type SendWord = keyof SendWords;
 
+/**
+ * A line the host can leave out of the email. Not the closing note, which is
+ * empty until the host writes one, or the button, which is how guests reply.
+ */
+export type SendLine = Exclude<SendWord, "closing">;
+
+/** The lines with no switch of their own in SendContent, kept in `leftOut`. */
+const NO_SWITCH = ["eyebrow", "heading", "signup", "exchange"] as const;
+
 export const NO_SEND_WORDS: SendWords = {
   eyebrow: "",
   heading: "",
@@ -102,13 +111,36 @@ export interface SendContent {
   replyBy: boolean;
   /** The event's gift lists and gift note. */
   gifts: boolean;
-  /** The sign-up sheet and gift exchange lines. */
+  /** The sign-up sheet and gift exchange lines. Either can also be left out alone (leftOut). */
   extras: boolean;
   /** The button's words, or empty for the default (defaultSendButton). */
   button: string;
   /** Who the email is from, before "via Regibee". Empty for the host's name (senderName in event-sends-server.ts). */
   from: string;
   words: SendWords;
+  /** Lines the host left out that have no switch above. Read every line with showsSendLine. */
+  leftOut: SendLine[];
+}
+
+/** Whether the email has this line, when the event has something for it. */
+export function showsSendLine(content: SendContent, line: SendLine): boolean {
+  if (line === "greeting" || line === "replyBy" || line === "gifts") return content[line];
+  if ((line === "signup" || line === "exchange") && !content.extras) return false;
+  return !content.leftOut.includes(line);
+}
+
+/** The content with one line left out, or put back. The host's words for it stay either way. */
+export function setSendLine(content: SendContent, line: SendLine, on: boolean): SendContent {
+  if (line === "greeting" || line === "replyBy" || line === "gifts") return { ...content, [line]: on };
+  const leftOut = new Set(content.leftOut);
+  if (on) leftOut.delete(line);
+  else leftOut.add(line);
+  if (on && !content.extras && (line === "signup" || line === "exchange")) {
+    // `extras` turns on both lines, and the host only asked for this one.
+    leftOut.add(line === "signup" ? "exchange" : "signup");
+    return { ...content, extras: true, leftOut: [...leftOut] };
+  }
+  return { ...content, leftOut: [...leftOut] };
 }
 
 /** What the event has, which sets what the composer offers and its defaults. */
@@ -141,6 +173,7 @@ export function defaultSendContent(kind: SendKind, context: SendContext): SendCo
     button: "",
     from: "",
     words: { ...NO_SEND_WORDS },
+    leftOut: [],
   };
   if (kind === "save_the_date") {
     // A save the date goes out before the details are settled: just the
@@ -192,8 +225,8 @@ function isDefaultButton(button: string, kind: SendKind): boolean {
  * A send's content from what a form or the database holds, starting from the
  * defaults and keeping only values it knows. A line the event can't show,
  * such as the reply-by line with no reply-by date, stays off. Content from
- * before `from` and `words`, or from an older app build, has neither and gets
- * the defaults.
+ * before `from`, `words` and `leftOut`, or from an older app build, has none
+ * of them and gets the defaults.
  */
 export function cleanSendContent(value: unknown, kind: SendKind, context: SendContext): SendContent {
   const content = defaultSendContent(kind, context);
@@ -216,6 +249,8 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
     const words = input.words as Record<string, unknown>;
     for (const key of Object.keys(NO_SEND_WORDS) as SendWord[]) content.words[key] = text(words[key], MAX_SEND_WORDS[key]);
   }
+  const leftOut = input.leftOut;
+  if (Array.isArray(leftOut)) content.leftOut = NO_SWITCH.filter((line) => leftOut.includes(line));
   return content;
 }
 
@@ -393,41 +428,49 @@ export interface SendWordField {
   maxLength: number;
   /** The one thing the field can't show by itself. */
   hint?: string;
+  /** The line to leave out or put back (setSendLine). Missing for one that can't be left out. */
+  line?: SendLine;
+  /** Whether the email has it now. */
+  shown: boolean;
 }
 
 /**
  * The fields under "Change other words" in the composer, in the email's
- * order: only lines the email shows with these choices.
+ * order: every line the event has something for. One the host left out is
+ * there too, with `shown` false, so they can put it back.
  */
 export function sendWordFields(
   kind: SendKind,
   content: SendContent,
-  opts: { hostName: string; event: EventEmailDetails; gifts?: SendGifts | null },
+  opts: { hostName: string; event: EventEmailDetails; gifts?: SendGifts | null; context: Pick<SendContext, "hasGifts"> },
 ): SendWordField[] {
   const defaults = defaultSendWords(kind, { fromName: sendFromName(content, opts.hostName), event: opts.event, gifts: opts.gifts });
-  const field = (id: SendWord, label: string, hint?: string): SendWordField => ({
+  const field = (id: SendLine, label: string, hint?: string): SendWordField => ({
     id,
     label,
     placeholder: defaults[id],
     maxLength: MAX_SEND_WORDS[id],
     ...(hint && { hint }),
+    line: id,
+    shown: showsSendLine(content, id),
   });
   const invites = kind !== "save_the_date";
   return [
     field("eyebrow", "Line above the title"),
     field("heading", "Title"),
-    ...(content.greeting ? [field("greeting", "Greeting", "[name] is each guest's name.")] : []),
+    field("greeting", "Greeting", "[name] is each guest's name."),
     {
       id: "button" as const,
       label: "Button",
       placeholder: defaultSendButton(kind, opts.event),
       maxLength: MAX_SEND_BUTTON_LENGTH,
+      shown: true,
     },
-    ...(invites && content.replyBy && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
-    ...(invites && content.gifts && defaults.gifts ? [field("gifts", "Link to gifts")] : []),
-    ...(invites && content.extras && defaults.signup ? [field("signup", "Sign-up line")] : []),
-    ...(invites && content.extras && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),
-    field("closing", "Closing note"),
+    ...(invites && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
+    ...(invites && opts.context.hasGifts && defaults.gifts ? [field("gifts", "Link to gifts")] : []),
+    ...(invites && defaults.signup ? [field("signup", "Sign-up line")] : []),
+    ...(invites && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),
+    { id: "closing" as const, label: "Closing note", placeholder: "", maxLength: MAX_SEND_WORDS.closing, shown: true },
   ];
 }
 

@@ -20,6 +20,8 @@ import {
   sendSubject,
   sendTimeProblem,
   sendWordFields,
+  setSendLine,
+  showsSendLine,
   skippedLines,
   switchSendKind,
   waitingForInvitation,
@@ -171,24 +173,52 @@ test("the usual words follow the From name, the kind of send and the lists", () 
   assert.equal(defaultSendButton("invitation", { signup: { title: "Meals", mealTrain: true } }), "Pick a day");
 });
 
-test("the composer offers only the words the email shows", () => {
+test("the composer offers every line the event has something for", () => {
   const opts = {
     hostName: "Linda",
     event: { ...showerEmail, signup: { title: "Food", mealTrain: false } },
     gifts: { titles: ["Registry"], note: null, kinds: ["Baby registry"] },
+    context: shower,
   };
   const content = cleanSendContent({}, "invitation", { ...shower, hasExtras: true });
   const ids = (kind: Parameters<typeof sendWordFields>[0], changes = {}) =>
     sendWordFields(kind, { ...content, ...changes }, opts).map((f) => f.id);
   assert.deepEqual(ids("invitation"), ["eyebrow", "heading", "greeting", "button", "replyBy", "gifts", "signup", "closing"]);
-  assert.deepEqual(ids("invitation", { greeting: false, replyBy: false, gifts: false, extras: false }), [
-    "eyebrow",
-    "heading",
-    "button",
-    "closing",
-  ]);
+  // A line that's off stays in the list, so the host can put it back.
+  const off = sendWordFields("invitation", { ...content, greeting: false, replyBy: false, gifts: false, extras: false }, opts);
+  assert.deepEqual(off.filter((f) => !f.shown).map((f) => f.id), ["greeting", "replyBy", "gifts", "signup"]);
+  // Guests reply with the button, and the closing note starts empty.
+  assert.deepEqual(off.filter((f) => !f.line).map((f) => f.id), ["button", "closing"]);
+  // When everyone gives everyone, the email has no gift link to put back.
+  const exchange = sendWordFields("invitation", content, { ...opts, context: { hasGifts: false } });
+  assert.equal(exchange.some((f) => f.id === "gifts"), false);
   assert.deepEqual(ids("save_the_date"), ["eyebrow", "heading", "greeting", "button", "closing"]);
   assert.equal(sendWordFields("invitation", { ...content, from: "Remi&Max" }, opts)[0].placeholder, "Remi&Max invited you");
+});
+
+test("a host can leave out a line and put it back, words and all", () => {
+  const context = { ...shower, hasExtras: true };
+  const start = cleanSendContent({ words: { exchange: "Bring one wrapped gift." } }, "invitation", context);
+  const without = setSendLine(setSendLine(start, "exchange", false), "eyebrow", false);
+  const saved = cleanSendContent(JSON.parse(JSON.stringify(without)), "invitation", context);
+  assert.equal(showsSendLine(saved, "exchange"), false);
+  assert.equal(showsSendLine(saved, "eyebrow"), false);
+  assert.equal(showsSendLine(saved, "signup"), true);
+  const back = setSendLine(saved, "exchange", true);
+  assert.equal(showsSendLine(back, "exchange"), true);
+  assert.equal(back.words.exchange, "Bring one wrapped gift.");
+  // These have a switch of their own, which is what changes.
+  assert.equal(setSendLine(start, "greeting", false).greeting, false);
+  assert.deepEqual(setSendLine(start, "gifts", false).leftOut, []);
+  // Both lines were off together; only the one asked for comes back.
+  const one = setSendLine({ ...start, extras: false }, "signup", true);
+  assert.equal(showsSendLine(one, "signup"), true);
+  assert.equal(showsSendLine(one, "exchange"), false);
+  // Only lines it knows. The button and the closing note can't be left out.
+  assert.deepEqual(cleanSendContent({ leftOut: ["button", "heading", 3, "heading"] }, "invitation", context).leftOut, ["heading"]);
+  assert.deepEqual(cleanSendContent({ leftOut: "heading" }, "invitation", context).leftOut, []);
+  // A reminder Regibee sends leaves out the same lines.
+  assert.equal(showsSendLine(cleanSendContent(reminderFromInvitation(saved), "reminder", context), "exchange"), false);
 });
 
 test("another kind of send keeps the look, the From name and the greeting", () => {

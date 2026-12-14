@@ -116,13 +116,14 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await invite.getByRole("textbox", { name: "Title", exact: true }).fill("Tea & <b>tiny</b> socks");
   await invite.getByRole("textbox", { name: "Greeting" }).fill("Dearest [name]!");
   await invite.getByRole("textbox", { name: "Button" }).fill("Count me in");
+  await invite.getByRole("button", { name: "Leave out: Line above the title" }).click();
   await sendFromComposer(page, { message: "Brunch, games and a lot of tiny socks." });
 
   const invitation = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
   expect(invitation.html).toContain("Brunch, games and a lot of tiny socks.");
   expect(invitation.html).not.toContain("Please reply by");
   expect(invitation.from).toContain("Priya&Sam 🍼 via Regibee");
-  expect(invitation.html).toContain("Priya&amp;Sam 🍼 invited you");
+  expect(invitation.html).not.toContain("Priya&amp;Sam 🍼 invited you");
   expect(invitation.html).toContain("Tea &amp; &lt;b&gt;tiny&lt;/b&gt; socks");
   expect(invitation.html).toContain("Dearest Glinda!");
   expect(invitation.html).toContain("Count me in");

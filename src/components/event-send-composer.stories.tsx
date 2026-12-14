@@ -109,6 +109,39 @@ export const TheirOwnWords: Story = {
   },
 };
 
+/** A line the host doesn't want can be left out, and put back. */
+export const LinesLeftOut: Story = {
+  args: {
+    setup: {
+      ...sampleSendSetup,
+      context: { ...sampleSendSetup.context, hasExtras: true },
+      details: {
+        ...sampleSendSetup.details,
+        signup: { title: "Food", mealTrain: false },
+        exchange: { kind: "draw" },
+      },
+    },
+  },
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    const preview = dialog.getByTitle("Email preview");
+    await expect(preview.getAttribute("srcdoc")).toContain("join when you RSVP.");
+    await userEvent.click(dialog.getByRole("button", { name: "Change other words" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Leave out: Gift exchange line" }));
+    await waitFor(() => expect(preview.getAttribute("srcdoc")).not.toContain("join when you RSVP."));
+    await expect(preview.getAttribute("srcdoc")).toContain("bring when you RSVP.");
+    await expect(dialog.getByRole("checkbox", { name: "Gift exchange" })).not.toBeChecked();
+    await expect(dialog.queryByRole("textbox", { name: "Gift exchange line" })).toBeNull();
+
+    // Put back, then left out again with the line above the title.
+    await userEvent.click(dialog.getByRole("button", { name: "Add: Gift exchange line" }));
+    await waitFor(() => expect(preview.getAttribute("srcdoc")).toContain("join when you RSVP."));
+    await userEvent.click(dialog.getByRole("button", { name: "Leave out: Gift exchange line" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Leave out: Line above the title" }));
+    await waitFor(() => expect(preview.getAttribute("srcdoc")).not.toContain("invited you</p>"));
+  },
+};
+
 /** Before the event has any guests, the host can write it and send themself a test. */
 export const NoGuestsYet: Story = {
   args: { guests: [], start: { kind: "invitation", guestIds: [] } },
