@@ -4,12 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  accentWithScene,
-  accentWithStyle,
   DESIGN_KINDS,
   designInUse,
   firstDesigns,
   galleryDesigns,
+  sceneAccent,
   styleAccent,
   BACKDROPS,
   bandIcon,
@@ -505,13 +504,17 @@ test("an invitation with a few things changed still counts as its design", () =>
   assert.equal(designInUse(value, withScene(design, "painted-sea"), picnic)?.id, "painted-sea");
 });
 
-test("the accent follows the design until the host picks one", () => {
-  const moon = designNamed("painted-moon");
-  const sea = designNamed("painted-sea");
-  assert.equal(accentWithStyle("", moon), styleAccent(moon));
-  assert.equal(accentWithStyle(styleAccent(moon), sea), styleAccent(sea));
-  assert.equal(accentWithStyle("#123abc", sea), "#123abc");
-  assert.equal(accentWithScene(styleAccent(moon), "painted-sea"), styleAccent(sea));
-  assert.equal(accentWithScene("", "painted-sea"), "");
-  assert.equal(accentWithScene("#123abc", "painted-sea"), "#123abc");
+test("a scene's accent is its ready-made design's", () => {
+  assert.equal(sceneAccent("painted-sea"), styleAccent(designNamed("painted-sea")));
+  assert.equal(sceneAccent("nowhere"), "");
+});
+
+test("a scene moves until the host makes it still, whichever scene it is", () => {
+  assert.equal(eventDesign({ scene: "painted-sea" }).sceneMotion, true);
+  const still = eventDesign({ scene: "painted-sea", scene_motion: false });
+  assert.equal(still.sceneMotion, false);
+  assert.deepEqual(storedDesign(still), { scene: "painted-sea", scene_motion: false });
+  assert.equal(withStyle(still, designNamed("painted-moon")).sceneMotion, false);
+  // Moving again leaves nothing saved.
+  assert.deepEqual(designToSend({ scene: "painted-sea", scene_motion: false }, { ...still, sceneMotion: true }), { scene: "painted-sea" });
 });

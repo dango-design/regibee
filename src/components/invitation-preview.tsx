@@ -8,7 +8,15 @@ import { invitationReplyCta, type GiftExchange } from "@/lib/events";
 import { dateIn } from "@/lib/event-updates";
 import type { RsvpQuestion } from "@/lib/rsvp-questions";
 import type { GuestListGroup } from "@/lib/event-guest-list";
-import { sampleComments, sampleGuestList } from "@/lib/invitation-samples";
+import type { InvitationSignup } from "@/lib/invitation-page-types";
+import {
+  previewAnswer,
+  sampleComments,
+  sampleGuest,
+  sampleGuestList,
+  sampleUpdates,
+  type PreviewGuest,
+} from "@/lib/invitation-samples";
 import { cx } from "@/lib/utils/cx";
 import type { InvitationPart } from "@/components/invitation-designer";
 
@@ -33,6 +41,12 @@ export interface InvitationPreviewProps {
   allowComments: boolean;
   /** Which groups the guest list shows. A new event's when left out. */
   guestListGroups?: GuestListGroup[];
+  /** The host shows the guests' names only to someone who answered. */
+  guestListAfterRsvp?: boolean;
+  /** The event's sign-up sheet, as guests see it. */
+  signup?: InvitationSignup | null;
+  /** The event can have updates from its host, so an example shows where they go. */
+  showUpdates?: boolean;
   /** The comments show who answered. */
   feedRsvps?: boolean;
   /** The comments show when each was posted. */
@@ -43,7 +57,14 @@ export interface InvitationPreviewProps {
   today?: string;
   /** The part the host is changing in the designer, drawn with a dashed outline. */
   highlight?: InvitationPart | null;
-  /** Going up plays the opening or the reply effect again. The designer raises them as the host picks. */
+  /** Which guest it shows: one who hasn't answered, or one who's going. */
+  guest?: PreviewGuest;
+  /** The form finished answering by itself ("replying"). */
+  onReplied?: () => void;
+  /**
+   * `opening` going up plays the opening again. `reply` counts the times the
+   * form answered by itself ("replying"), so each starts from a new form.
+   */
   play?: PreviewPlay;
 }
 
@@ -67,10 +88,6 @@ const PART_OUTLINE: Record<Exclude<InvitationPart, "background" | "motion">, str
     "[&_[data-invitation-part=sections]]:outline-2 [&_[data-invitation-part=sections]]:outline-offset-8 [&_[data-invitation-part=sections]]:outline-dashed [&_[data-invitation-part=sections]]:outline-brand-500 [&_[data-invitation-part=sections]]:rounded-lg",
 };
 const BACKGROUND_OUTLINE = "outline-2 -outline-offset-8 outline-dashed outline-brand-500";
-
-// A guest who hasn't answered yet, so the preview shows the RSVP form as
-// most guests first see it.
-const SAMPLE_GUEST = { name: "Sam", status: "pending" as const, partySize: 1, note: null };
 
 const notSaved = async () => ({ error: "This is a preview." });
 
@@ -121,11 +138,16 @@ export function InvitationPreview({
   showGuestList,
   allowComments,
   guestListGroups,
+  guestListAfterRsvp = false,
+  signup = null,
+  showUpdates = false,
   feedRsvps = true,
   feedTimes = true,
   device,
   today: fixedToday,
   highlight = null,
+  guest = "new",
+  onReplied,
   play = NOT_PLAYED,
 }: InvitationPreviewProps) {
   // Worked out in the browser, so the server's HTML and the browser's agree.
@@ -136,12 +158,16 @@ export function InvitationPreview({
 
   const phone = device === "phone";
   const Frame = phone ? "div" : ScaledToFit;
-  const reply = { guest: SAMPLE_GUEST, openRsvp: rsvp.openRsvp, askToJoin: rsvp.askToJoin, passed: false, mealTrain: rsvp.mealTrain };
+  const answer = previewAnswer(guest);
+  const sam = sampleGuest(answer);
+  const reply = { guest: sam, openRsvp: rsvp.openRsvp, askToJoin: rsvp.askToJoin, passed: false, mealTrain: rsvp.mealTrain };
 
   return (
     // inert: links and buttons in the preview do nothing, and Tab skips them.
+    // data-invitation-preview: the reply effect plays only over what shows of it (invitation-motion.tsx).
     <div
       inert
+      data-invitation-preview
       className={cx("mx-auto w-full", phone && "max-w-[390px]", highlight && highlight !== "background" && highlight !== "motion" && PART_OUTLINE[highlight])}
     >
       <InvitationBackdrop
@@ -166,7 +192,9 @@ export function InvitationPreview({
             exchange={exchange}
             replyCta={invitationReplyCta(reply)}
             today={today}
-            guestList={showGuestList ? sampleGuestList(guestListGroups) : null}
+            signup={signup}
+            updates={showUpdates ? sampleUpdates(today ?? "2027-01-01") : []}
+            guestList={showGuestList ? sampleGuestList(guestListGroups, { answer, afterRsvp: guestListAfterRsvp }) : null}
             comments={
               allowComments ? (
                 <EventComments
@@ -179,6 +207,8 @@ export function InvitationPreview({
                     groups: guestListGroups,
                     feedRsvps,
                     feedTimes,
+                    answer,
+                    afterRsvp: guestListAfterRsvp,
                   })}
                   postAction={notSaved}
                   deleteAction={notSaved}
@@ -188,9 +218,13 @@ export function InvitationPreview({
             }
             reply={
               <RsvpForm
+                // A new form for each guest, and each time it answers by itself.
+                key={guest === "replying" || guest === "replied" ? `reply-${play.reply}` : guest}
                 slug="preview"
                 token="preview"
-                guest={SAMPLE_GUEST}
+                guest={sam}
+                onDemoReply={guest === "replying" ? (onReplied ?? (() => {})) : undefined}
+                signup={signup}
                 openRsvp={rsvp.openRsvp}
                 askToJoin={rsvp.askToJoin}
                 publicMessage={allowComments}

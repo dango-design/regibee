@@ -55,15 +55,23 @@ html.dark-mode .cover-foil { --foil: #e8c377; --foil-shine: #fff6da; }
   .opening-envelope .opening-pocket-front { z-index: 3; clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%); }
   .opening-envelope .opening-seal { z-index: 5; animation: opening-seal 2.7s both; }
 
-  @keyframes cover-foil { 0%, 25% { background-position: 100% 0; } 75%, 100% { background-position: 0 0; } }
+  @keyframes cover-foil { from { background-position: 100% 0; } 45%, to { background-position: 0 0; } }
   @keyframes cover-drift { to { background-position: var(--tile) var(--tile); } }
   @keyframes cover-turn { to { transform: rotate(360deg); } }
   @keyframes cover-beat { 0%, 55%, 100% { transform: none; } 12% { transform: scale(1.17); } 24% { transform: scale(1); } 34% { transform: scale(1.09); } }
   @keyframes cover-sway { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
   @keyframes cover-twinkle { 0%, 60%, 100% { transform: scale(0); opacity: 0; } 30% { transform: scale(1) rotate(40deg); opacity: 1; } }
-  .cover-foil .title-word { animation: cover-foil 7s ease-in-out infinite; animation-delay: calc(var(--n) * 0.18s); }
-  .opening-words .cover-foil .title-word { animation: opening-up 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both, cover-foil 7s ease-in-out infinite; animation-delay: calc(var(--n) * 0.14s + 0.25s), calc(var(--n) * 0.18s); }
-  .opening-write .cover-foil .title-word { animation: opening-wipe 0.8s cubic-bezier(0.45, 0.1, 0.4, 1) both, cover-foil 7s ease-in-out infinite; animation-delay: calc(var(--n) * 0.45s - 0.2s), calc(var(--n) * 0.18s); }
+  /* The foil shines as soon as the title shows. --foil-wait is how long that takes with each opening. */
+  .cover-foil .title-word { animation: cover-foil 7s ease-in-out infinite; animation-delay: calc(var(--foil-wait, 0s) + (var(--n) - 1) * 0.14s); }
+  .opening-words { --foil-wait: 0.5s; }
+  .opening-settle { --foil-wait: 1.5s; }
+  .opening-puff { --foil-wait: 0.3s; }
+  .opening-frame { --foil-wait: 1.4s; }
+  .opening-bloom { --foil-wait: 0.5s; }
+  .opening-fold { --foil-wait: 1.2s; }
+  .opening-envelope { --foil-wait: 1.9s; }
+  .opening-words .cover-foil .title-word, .opening-words.cover-foil .title-word { animation: opening-up 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both, cover-foil 7s ease-in-out infinite; animation-delay: calc(var(--n) * 0.14s + 0.25s), calc(var(--foil-wait) + (var(--n) - 1) * 0.14s); }
+  .opening-write .cover-foil .title-word, .opening-write.cover-foil .title-word { animation: opening-wipe 0.8s cubic-bezier(0.45, 0.1, 0.4, 1) both, cover-foil 7s ease-in-out infinite; animation-delay: calc(var(--n) * 0.45s - 0.2s), calc(var(--n) * 0.45s); }
   .cover-drift .opening-pattern { animation: cover-drift 26s linear infinite; }
   .cover-icon .icon-turn { animation: cover-turn 14s linear infinite; }
   .cover-icon .icon-beat { animation: cover-beat 2.6s ease-in-out infinite; }
@@ -74,7 +82,7 @@ html.dark-mode .cover-foil { --foil: #e8c377; --foil-shine: #fff6da; }
   html.opening-seen .opening-only { display: none; }
   html.opening-seen .opening-card, html.opening-seen .opening-part, html.opening-seen .opening-settle-after, html.opening-seen .opening-line, html.opening-seen .opening-words-box { animation: none; }
   html.opening-seen [class*="opening-"] .title-word { animation: none; -webkit-mask: none; mask: none; }
-  html.opening-seen .cover-foil .title-word { animation: cover-foil 7s ease-in-out infinite; }
+  html.opening-seen .cover-foil .title-word { animation: cover-foil 7s ease-in-out infinite; animation-delay: calc((var(--n) - 1) * 0.14s); }
   html.opening-seen .opening-bloom .opening-pattern { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) { .cover-star { display: none; } }

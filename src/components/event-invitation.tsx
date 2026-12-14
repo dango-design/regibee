@@ -157,8 +157,8 @@ export interface EventInvitationProps {
    * designer's preview, it plays every time it's drawn.
    */
   openingOnce?: string;
-  /** The designer's preview: going up plays the opening again (`opening`) or the reply effect (`reply`). */
-  preview?: { opening: number; reply: number };
+  /** The designer's preview: `opening` going up plays the opening again. */
+  preview?: { opening: number };
 }
 
 /**
@@ -611,8 +611,6 @@ export function EventInvitation({
     <ReplyEffectProvider
       burst={cancelled ? null : replyBurst(design, event.image_url)}
       colors={confettiColors}
-      contained={Boolean(preview)}
-      demo={preview?.reply}
     >
     {moves && (
       <style href="invitation-motion" precedence="medium">
@@ -1022,6 +1020,7 @@ export function InvitationBackdrop({
       scene={invitationScene(design, event.image_url)}
       backdrop={eventBackdrop(design, event.theme_color, event.event_type, event.image_url)}
       shape={shape}
+      sceneMoves={design.sceneMotion}
       className={className}
     >
       {children}

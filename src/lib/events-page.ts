@@ -56,10 +56,11 @@ import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { bandIcon, eventDesign } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
-import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupRowsForHost, withAddressFor } from "@/lib/signups";
+import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { claimsThatEmail } from "@/lib/signup-removals";
 import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
 import { orderGuests } from "@/lib/guest-order";
+import type { InvitationSignup } from "@/lib/invitation-page-types";
 import type {
   EventFormData,
   EventFormHost,
@@ -380,13 +381,13 @@ async function buildEventPage(
   };
 }
 
-/** Whether the event has a sign-up sheet, for the form's list of the invitation's sections. */
-async function hasSignupSheet(eventId: string): Promise<boolean> {
-  const { count } = await supabaseAdmin
-    .from("signup_sheets")
-    .select("event_id", { count: "exact", head: true })
-    .eq("event_id", eventId);
-  return (count ?? 0) > 0;
+/** The event's sign-up sheet as guests see it, for the invitation designer's preview and its list of sections. */
+async function formSignup(event: EventDetails): Promise<InvitationSignup | null> {
+  const sheet = await getSignupSheet(event.id);
+  if (!sheet) return null;
+  // A day counts as over only once yesterday in UTC is past it, as on the invitation.
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return signupForPreview(sheet, yesterday, hidesAddressUntilSignup(event.event_type));
 }
 
 /** How many guests answered each RSVP question, for the warning before one is removed. Requests don't count. */
@@ -438,11 +439,11 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
   // The edit form is only for hosts who can change the event.
   const found = await getEventForEditor(eventId, viewer.id);
   if (!found) return null;
-  const [registries, linked, exchange, hasSignup, hosts, answered] = await Promise.all([
+  const [registries, linked, exchange, signup, hosts, answered] = await Promise.all([
     getManageableRegistries(viewer.id),
     getEventRegistries(found.event.id),
     getGiftExchange(found.event.id),
-    hasSignupSheet(found.event.id),
+    formSignup(found.event),
     formHosts(found.event, viewer.id),
     getAnswerCounts(found.event.id),
   ]);
@@ -452,7 +453,8 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
     event: found.event,
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
     exchange,
-    hasSignup,
+    hasSignup: signup !== null,
+    signup,
     answerCounts: answered,
   };
 }
@@ -468,11 +470,11 @@ export async function loadEventFormForSupport(eventId: string): Promise<(EventFo
   const { data } = await supabaseAdmin.from("events").select("*").eq("id", eventId).maybeSingle();
   if (!data) return null;
   const event = data as EventDetails;
-  const [registries, linked, exchange, hasSignup, hosts, answered] = await Promise.all([
+  const [registries, linked, exchange, signup, hosts, answered] = await Promise.all([
     getManageableRegistries(event.owner_id),
     getEventRegistries(event.id),
     getGiftExchange(event.id),
-    hasSignupSheet(event.id),
+    formSignup(event),
     // As the owner sees it.
     formHosts(event, event.owner_id),
     getAnswerCounts(event.id),
@@ -483,7 +485,8 @@ export async function loadEventFormForSupport(eventId: string): Promise<(EventFo
     event,
     linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
     exchange,
-    hasSignup,
+    hasSignup: signup !== null,
+    signup,
     answerCounts: answered,
   };
 }

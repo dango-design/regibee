@@ -19,6 +19,7 @@ import {
   PHOTO_PLACEMENTS,
   REPLY_EFFECTS,
   SCENES_SHOWN,
+  SCENE_MOTIONS,
   SECTION_BORDERS,
   SECTION_LAYOUTS,
   SECTION_OPACITY_STEP,
@@ -37,12 +38,11 @@ import {
   playedCoverMotion,
   playedOpening,
   accentColor,
-  accentWithScene,
-  accentWithStyle,
   designInUse,
   firstDesigns,
   galleryDesigns,
   hasColoredCover,
+  sceneAccent,
   sectionOpacity,
   styleAccent,
   styleLook,
@@ -80,7 +80,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "design", label: "Design" },
   { id: "words", label: "Words" },
   { id: "sections", label: "Sections" },
-  { id: "motion", label: "Motion" },
+  { id: "motion", label: "Animation" },
 ];
 
 // A list's page has no sections to arrange and nothing that plays, and its
@@ -300,7 +300,7 @@ function DesignTile({
   picture: string | null;
   /** Where the photo goes (photoPlacement), or null without one. */
   placement: PhotoPlacement | null;
-  /** The host's accent color, which a "Match" background follows when a photo takes the cover's place. */
+  /** The design's accent color, which a "Match" background follows when a photo takes the cover's place. */
   accent: string;
   selected: boolean;
   onPick: () => void;
@@ -534,7 +534,7 @@ function LookRow({
  * made of: the photo, the background, the card, the buttons' color and the
  * boxes. Those change what each other can be, so they sit together.
  *
- * Words, Sections and Motion don't depend on the design, so each has a tab.
+ * Words, Sections and Animation don't depend on the design, so each has a tab.
  * The preview outlines what the host is changing (onPartChange).
  *
  * The event form holds the values and the fields it shares with the rest of
@@ -632,9 +632,10 @@ export function InvitationDesigner({
     const next = withStyle(design, style);
     // A photo behind it all would cover the design just picked, so it moves.
     if (next.photoPlacement === "behind") next.photoPlacement = photoHome;
-    // A list with no accent picked draws the design's own (defaultAccent). An
-    // invitation saves it, since older app builds and emails read what's saved.
-    onDesignChange(list ? next : { ...next, accent: accentWithStyle(design.accent, style) });
+    // The buttons always take the design's color. A list with no accent saved
+    // draws it by itself (defaultAccent). An invitation saves it, since older
+    // app builds and emails read what's saved.
+    onDesignChange({ ...next, accent: list ? "" : styleAccent(style) });
     onPlay?.("opening");
   };
 
@@ -690,7 +691,7 @@ export function InvitationDesigner({
         title={title}
         picture={picture}
         placement={placement === "behind" ? photoHome : placement}
-        accent={accentWithStyle(design.accent, style)}
+        accent={styleAccent(style)}
         small={small}
         selected={selected}
         onPick={onPick}
@@ -708,11 +709,8 @@ export function InvitationDesigner({
   // a scene or a color moves a photo that's behind it all out of the way.
   const photoBehind = placement === "behind";
   const pickBackground = (next: EventDesign) => onDesignChange(photoBehind ? { ...next, photoPlacement: photoHome } : next);
-  // The buttons follow the scene until the host picks a color for them. A list does that by itself (defaultAccent).
-  const pickScene = (id: string) => {
-    const next = withScene(design, id);
-    pickBackground(list ? next : { ...next, accent: accentWithScene(design.accent, id) });
-  };
+  // The buttons take the scene's color, whatever it was before. A list draws it by itself (defaultAccent).
+  const pickScene = (id: string) => pickBackground({ ...withScene(design, id), accent: list ? "" : sceneAccent(id) });
   const plainColors = eventBackdrop({ ...design, accent: accent ?? ownAccent ?? "" }, value.color, eventType, picture);
 
   const rows: { id: LookRowId; label: string; summary: string; swatch: React.ReactNode; body: React.ReactNode }[] = [];
@@ -1148,6 +1146,14 @@ export function InvitationDesigner({
     ),
     motion: (
       <>
+        {scene && (
+          <MotionChoices
+            label="In the background"
+            choices={SCENE_MOTIONS}
+            value={design.sceneMotion ? "moving" : "still"}
+            onPick={(id) => set({ sceneMotion: id === "moving" })}
+          />
+        )}
         <MotionChoices
           label="When a guest opens it"
           choices={motionsFor(OPENINGS, design, value.pattern, picture)}
@@ -1164,7 +1170,7 @@ export function InvitationDesigner({
           onPick={(id) => set({ coverMotion: id })}
         />
         <MotionChoices
-          label="After Going or Maybe"
+          label='After a guest RSVPs "Going" or "Maybe"'
           choices={motionsFor(REPLY_EFFECTS, design, value.pattern, picture)}
           value={design.replyEffect === "scene" && !scene ? "confetti" : design.replyEffect}
           onPick={(id) => {

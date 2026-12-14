@@ -1,25 +1,25 @@
 // A registry's or wishlist's page in the design its managers picked
 // (@shared/list-design), as guests see it: the picture or color behind it all
-// (useListBackdrop, ListPictureBehind), its top (DesignedListHero) and its
+// (useListBackdrop, useListGround, ListPictureBehind), its top (DesignedListHero) and its
 // gifts (DesignedListGifts), in the accent (ListAccentColors). The managers' screen
 // has its own top and draws only the band (useDesignedBand). A list with no
 // design is drawn from its header instead (public-list/hero.tsx). The
 // website's is src/components/designed-list.tsx.
 
 import { Image } from "expo-image";
-import type { ReactNode } from "react";
-import { StyleSheet, View, type TextStyle } from "react-native";
+import { useState, type ReactNode } from "react";
+import { StyleSheet, View, type TextStyle, type ViewStyle } from "react-native";
 
 import { themeColors } from "@shared/event-colors";
 import { eventBackdrop, eventPattern, invitationScene, photoPlacement } from "@shared/event-design";
 import { scenePicture } from "@shared/event-scenes";
-import { giftsOnSheet, giftsOpacity, headerColorOf, listAccent, listCoverIcon, listHasPictureBehind, type ListDesign } from "@shared/list-design";
+import { giftsOnSheet, giftsOpacity, headerColorOf, listAccent, listCoverIcon, listHasPictureBehind, listTopScene, type ListDesign } from "@shared/list-design";
 
 import { BandPattern } from "@/components/band-pattern";
 import { Icon } from "@/components/icon";
 import { BandCard, backdropFor, type PatternPaint } from "@/components/invitation/band-card";
 import { eventIconName } from "@/components/invitation/event-icon";
-import { ON_PHOTO, PagePicture, sceneInk, SceneWash, SHADOW_ROOM } from "@/components/invitation/scene";
+import { ON_PHOTO, PagePicture, SceneEnds, sceneGround, sceneInk, SceneStage, SceneWash, SHADOW_ROOM } from "@/components/invitation/scene";
 import { surfaceLook } from "@/components/invitation/section-surface";
 import { CoverPhoto } from "@/components/list-band";
 import { Text } from "@/components/ui";
@@ -29,7 +29,7 @@ import { SITE_URL } from "@/lib/supabase";
 import { accentThemes, spacing, ThemeColorsProvider, useTheme } from "@/lib/theme";
 import { titleFontStyle } from "@/lib/title-fonts";
 
-/** How far the summary card comes up over a band across the whole page. */
+/** How far the summary card comes up over a band across the whole page, or over the bottom of a scene at its top. */
 const CARD_OVERLAP = 48;
 
 /** Around everything on a designed list: its buttons, links and progress bar take the accent, or the design's own with none picked. */
@@ -45,9 +45,26 @@ export function useListBackdrop(look: ListDesign | null, photoUrl: string | null
   return backdropFor(eventBackdrop({ ...look.design, accent: listAccent(look) ?? "" }, look.color, "other", photoUrl), dark);
 }
 
-/** The scene or the photo behind the whole page. Goes behind the scroll view, so it stays put. */
+/**
+ * The color the page goes on in under a scene that stands at the top of it
+ * (listTopScene), or undefined. It goes on the scroll view's content, which
+ * then fills the screen even on a short list.
+ */
+export function useListGround(look: ListDesign | null, photoUrl: string | null | undefined): ViewStyle | undefined {
+  const { dark } = useTheme();
+  const scene = look && listTopScene(look.design, photoUrl);
+  return scene ? { flexGrow: 1, backgroundColor: sceneGround(scene, dark) } : undefined;
+}
+
+/**
+ * The scene or the photo behind the whole page. Goes behind the scroll view,
+ * so it stays put. A scene with no card is at the top of the page instead
+ * (DesignedListHero), and only its colors are here, past the page's ends.
+ */
 export function ListPictureBehind({ look, photoUrl }: { look: ListDesign | null; photoUrl: string | null | undefined }) {
   if (!look) return null;
+  const topScene = listTopScene(look.design, photoUrl);
+  if (topScene) return <SceneEnds scene={topScene} />;
   return (
     <PagePicture
       scene={invitationScene(look.design, photoUrl)}
@@ -173,7 +190,8 @@ export function DesignedListHero({
   const theme = useTheme();
   const { design } = look;
   const placement = photoPlacement(design, photoUrl);
-  const scene = invitationScene(design, photoUrl);
+  const topScene = listTopScene(design, photoUrl);
+  const [width, setWidth] = useState(0);
   const paint = useCoverPaint(look.color);
   const band = useDesignedBand(look, photoUrl);
   const onPhoto = same({ ...ON_PHOTO, ...SHADOW_ROOM });
@@ -222,16 +240,32 @@ export function DesignedListHero({
       </>
     );
   }
-  // No card: the words sit on the scene or the background.
+  // No card, on a scene: the picture stands on the summary card and the gifts.
+  if (topScene) {
+    return (
+      <>
+        {/* On a wide screen it's at least 30% as tall as it's wide, so enough of the picture shows. */}
+        <View style={[styles.scene, { minHeight: width * 0.3 }]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+          <SceneStage scene={topScene} below={CARD_OVERLAP} />
+          <View style={column(WIDE_PAGE_WIDTH)}>
+            <View style={styles.words}>
+              <SceneWash scene={topScene} />
+              {photoCircle}
+              {lines(same({ ...sceneInk(topScene, theme.dark), ...SHADOW_ROOM }), true)}
+            </View>
+          </View>
+        </View>
+        {card}
+      </>
+    );
+  }
+  // No card: the words sit on the background.
   if (design.cover === "none" && placement !== "top") {
-    const words: ListWords = scene
-      ? same({ ...sceneInk(scene, theme.dark), ...SHADOW_ROOM })
-      : { label: { color: theme.textTertiary }, title: { color: theme.text }, secondary: { color: theme.textSecondary } };
+    const words: ListWords = { label: { color: theme.textTertiary }, title: { color: theme.text }, secondary: { color: theme.textSecondary } };
     return (
       <>
         <View style={[column(WIDE_PAGE_WIDTH), styles.open]}>
           <View style={styles.words}>
-            {scene ? <SceneWash scene={scene} /> : null}
             {photoCircle}
             {lines(words, true)}
           </View>
@@ -328,6 +362,8 @@ const styles = StyleSheet.create({
   photo: { width: 96, height: 96, borderRadius: 48, borderWidth: 4 },
   icon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   words: { alignItems: "center", gap: spacing.md },
+  // The space under the words keeps the scene's animals and houses clear of them and of the card.
+  scene: { paddingTop: 40, paddingBottom: 160 },
   open: { alignItems: "center", gap: spacing.md, paddingVertical: 48 },
   band: { overflow: "hidden", paddingTop: spacing.xl, paddingBottom: CARD_OVERLAP + spacing.xl },
   photoBand: { paddingTop: 80, paddingBottom: CARD_OVERLAP + 56 },
