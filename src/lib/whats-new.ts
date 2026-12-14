@@ -56,6 +56,21 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-14",
+    size: "big",
+    icon: "palette",
+    title: "Ten new scenes",
+    body: "Put your invitation, registry or wishlist under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    app: {
+      body: "Put your invitation under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
+  },
+  {
     date: "2026-12-13",
     size: "big",
     icon: "palette",
@@ -76,11 +91,6 @@ export const UPDATES: Update[] = [
     icon: "friends",
     title: "See what's new with friends",
     body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",
-  },
-  {
-    date: "2026-12-13",
-    size: "small",
-    title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
   },
   {
     date: "2026-12-13",

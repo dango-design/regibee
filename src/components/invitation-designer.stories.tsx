@@ -178,9 +178,9 @@ export const PhotoBehind: Story = {
     await userEvent.click(photo);
     await expect(row(canvas, "Background")).toHaveAccessibleName(/Your photo/);
     await expect(row(canvas, "Boxes")).toHaveAccessibleName(/90% fill/);
-    await userEvent.click(designs.getByRole("button", { name: "Summer meadow" }));
+    await userEvent.click(designs.getByRole("button", { name: "Cake and bunting" }));
     await expect(photo).toHaveAttribute("aria-pressed", "false");
-    await expect(row(canvas, "Background")).toHaveAccessibleName(/Summer meadow/);
+    await expect(row(canvas, "Background")).toHaveAccessibleName(/Cake and bunting/);
     await expect(row(canvas, "Photo")).toHaveAccessibleName(/On top/);
     await userEvent.click(photo);
     await expect(photo).toHaveAttribute("aria-pressed", "true");
