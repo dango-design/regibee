@@ -4,8 +4,10 @@
 // support sees what the managers see. See "Support view" in CLAUDE.md.
 //
 // With `readOnly`, everything that changes the list is still shown but can't
-// be clicked (src/components/read-only.tsx). Only the tabs stay live. The
-// parts that ask the browser extension to read store pages are left out,
+// be clicked (src/components/read-only.tsx). Everything that only opens or
+// shows something works: the tabs, Share, each item's store page and who gave
+// it, and links to the list's other pages, which open their support copies.
+// The parts that ask the browser extension to read store pages are left out,
 // since they'd run with the support account's extension.
 
 import Link from "next/link";
@@ -54,7 +56,7 @@ import { listDesign } from "@/lib/list-design";
 import { listPreview } from "@/lib/list-preview";
 import { listVisibility, profileAudience } from "@/lib/list-access";
 import { type ListPageData, type ListPageItem } from "@/lib/list-page-types";
-import { registrySettingsHref } from "@/lib/registry-settings-sections";
+import { registrySettingsHref, supportSettingsHref } from "@/lib/registry-settings-sections";
 import { ReadOnly } from "@/components/read-only";
 import type { SharedLink } from "@/lib/shared-link";
 
@@ -109,7 +111,10 @@ export function ListManageView({
   const allItems = data.items;
   const otherListsByItem = new Map(allItems.map((item) => [item.id, item.otherLists.length > 0 ? item.otherLists : undefined]));
   // Under hidden reservations, "Change this in settings" goes to that setting.
-  const settingsHref = registrySettingsHref(registryId, "reservations");
+  // The support team's links go to its own copies of the list's pages.
+  const listHref = readOnly ? `/support/lists/${registryId}` : `/dashboard/registry/${registryId}`;
+  const sectionHref = readOnly ? supportSettingsHref : registrySettingsHref;
+  const settingsHref = sectionHref(registryId, "reservations");
   const copy = copyForRegistry(registry);
 
   // Build purchase lookup maps for item/fund cards
@@ -178,11 +183,13 @@ export function ListManageView({
             Gift Funds
             <Badge variant="secondary">{allFunds.length}</Badge>
           </h3>
-          <FundsPositionMenu registryId={registryId} position={fundsAt} />
+          <ReadOnly on={readOnly}>
+            <FundsPositionMenu registryId={registryId} position={fundsAt} />
+          </ReadOnly>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {allFunds.map((fund) => (
-            <CashFundCard key={fund.id} fund={fund} registryId={registryId} highlightId={highlight} purchases={purchasesByFundId.get(fund.id)} />
+            <CashFundCard key={fund.id} fund={fund} registryId={registryId} highlightId={highlight} purchases={purchasesByFundId.get(fund.id)} readOnly={readOnly} />
           ))}
         </div>
       </div>
@@ -218,6 +225,7 @@ export function ListManageView({
         otherListIds={item.otherListIds}
         ownerLists={data.ownerLists}
         share={itemsShareable ? { path: itemSharePath(registry.slug, item.id), listTitle: registry.title } : undefined}
+        readOnly={readOnly}
       />
     ),
   });
@@ -244,7 +252,9 @@ export function ListManageView({
       header: (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-lg font-semibold">Other</h3>
-          <SortIntoCategoriesButton registryId={registryId} count={uncategorizedItems.length} />
+          <ReadOnly on={readOnly}>
+            <SortIntoCategoriesButton registryId={registryId} count={uncategorizedItems.length} />
+          </ReadOnly>
         </div>
       ),
       items: uncategorizedItems.map(itemCard),
@@ -265,8 +275,8 @@ export function ListManageView({
     <>
       {/* The top looks like the page guests see. Notices that used to stack
           here each take one part of the card under the title. */}
-      <ReadOnly on={readOnly}>
       <OwnerListTop
+        readOnly={readOnly}
         registryId={registryId}
         title={registry.title}
         photoUrl={registry.photo_url}
@@ -282,21 +292,23 @@ export function ListManageView({
             : null
         }
         // canPlanEvents is false only for a guest account, which has no profile.
-        access={{ visibility, audience, href: registrySettingsHref(registryId, "sharing"), noProfile: !canPlanEvents }}
+        access={{ visibility, audience, href: sectionHref(registryId, "sharing"), noProfile: !canPlanEvents }}
         sharePath={registryUrl}
         // Copying the link from Share ticks the setup card's Share step too.
         linkCopiedAction={
-          setup?.steps.some((step) => step.id === "share" && !step.done)
+          !readOnly && setup?.steps.some((step) => step.id === "share" && !step.done)
             ? setListSetup.bind(null, registryId, { shared: true })
             : undefined
         }
         links={{
-          preview: registryUrl,
-          settings: `/dashboard/registry/${registryId}/settings`,
+          // A private list opens only for its managers, so the support team
+          // would get the not-found page.
+          preview: readOnly && visibility === "private" ? null : registryUrl,
+          settings: `${listHref}/settings`,
           // Once the card's "Planning a party?" is dismissed, or the list has
           // an event, planning one is still in the ⋯ menu.
           plan:
-            canPlanEvents && (eventPromptDismissed || linkedEvents.length > 0)
+            !readOnly && canPlanEvents && (eventPromptDismissed || linkedEvents.length > 0)
               ? planEventHref(registryId)
               : null,
         }}
@@ -331,7 +343,7 @@ export function ListManageView({
           hideReservations
             ? {
                 revealed: revealInfo?.revealedCount ?? 0,
-                href: `/dashboard/registry/${registryId}?tab=purchases`,
+                href: `${listHref}?tab=purchases`,
                 settingsHref,
                 next: revealInfo?.next,
                 turnedOnByExchange,
@@ -344,7 +356,7 @@ export function ListManageView({
         planPrompt={canPlanEvents && !eventPromptDismissed}
         checklist={
           showChecklist
-            ? { ...checklistProgress, essentials: data.checklistEssentials, href: `/dashboard/registry/${registryId}/checklist` }
+            ? { ...checklistProgress, essentials: data.checklistEssentials, href: `${listHref}/checklist` }
             : null
         }
         // What guests see at the top of the list, so managers see it too.
@@ -353,7 +365,6 @@ export function ListManageView({
           data.giftProfile ? { profile: data.giftProfile, name: data.giftProfileName ?? "this list's owner" } : null
         }
       />
-      </ReadOnly>
 
     <div className="container mx-auto px-4 py-8">
 
@@ -480,10 +491,10 @@ export function ListManageView({
                 {/* Shown from one section up, like the public page, so a
                     registry with a single category still gets the sidebar. */}
                 {navItems.length >= 1 && <CategoryNav categories={navItems} />}
-                <div className="flex-1 min-w-0 space-y-8" inert={readOnly || undefined}>
+                <div className="flex-1 min-w-0 space-y-8">
                   {fundsAt === "top" && fundsSection}
 
-                  <ListItemSections registryId={registryId} sections={itemSections} />
+                  <ListItemSections registryId={registryId} sections={itemSections} readOnly={readOnly} />
 
                   {fundsAt === "bottom" && fundsSection}
                 </div>
@@ -499,7 +510,6 @@ export function ListManageView({
 
             {/* With reservations hidden, only revealed gifts are listed. */}
             {hideReservations && (
-              <ReadOnly on={readOnly}>
               <ReservationsHiddenNotice
                 className={allPurchases.length > 0 ? "mb-4" : undefined}
                 settingsHref={settingsHref}
@@ -508,7 +518,6 @@ export function ListManageView({
                 level={data.giftVisibility}
                 reveal={revealInfo}
               />
-              </ReadOnly>
             )}
             {allPurchases.length === 0 ? (
               hideReservations ? null : (
@@ -597,20 +606,17 @@ export function ListManageView({
           </>
         }
         suggestionsContent={
-          <ReadOnly on={readOnly}>
-            <SuggestionInbox suggestions={allSuggestions} registryId={registryId} />
-          </ReadOnly>
+          <SuggestionInbox suggestions={allSuggestions} registryId={registryId} readOnly={readOnly} />
         }
         perksContent={
           perkRows.length > 0 ? (
-            <ReadOnly on={readOnly}>
-              <StorePerksCard
-                registryId={registryId}
-                rows={perkRows}
-                emails={data.perkEmails}
-                hasDueDate={!!registry.event_date}
-              />
-            </ReadOnly>
+            <StorePerksCard
+              registryId={registryId}
+              rows={perkRows}
+              emails={data.perkEmails}
+              hasDueDate={!!registry.event_date}
+              readOnly={readOnly}
+            />
           ) : undefined
         }
         perksCount={data.readyPerkCount}
