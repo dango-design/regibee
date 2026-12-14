@@ -280,9 +280,40 @@ export function storeListPageFor(raw: string | null | undefined): StoreInfo | nu
 }
 
 /**
+ * True for a store's short link, such as a.co/d/... It hides the product's
+ * real address, so nothing in it says which product it opens or whether it's
+ * a registry link.
+ */
+export function isShortStoreLink(raw: string | null | undefined): boolean {
+  const url = parseUrl(raw);
+  if (!url) return false;
+  const rules = detectStore(url.toString())?.links;
+  if (!rules) return false;
+  const hostname = url.hostname.toLowerCase();
+  return !rules.hosts.some((h) => hostMatches(hostname, h));
+}
+
+/**
+ * The address to save in place of a short link: the page it opened, when
+ * that's a product page at the same store. Null when `raw` isn't a short link,
+ * or it led anywhere else. The page's address is kept exactly, so a registry
+ * link stays one.
+ */
+export function fullLinkForShortLink(
+  raw: string | null | undefined,
+  pageUrl: string | null | undefined
+): string | null {
+  if (!pageUrl || !isShortStoreLink(raw)) return null;
+  const page = classifyStoreLink(pageUrl);
+  if (!page || page.kind === "unknown" || page.store.id !== detectStore(raw)?.id) return null;
+  return pageUrl;
+}
+
+/**
  * The store whose registry a gift bought through this link counts toward, or
- * null. A registry item link counts on its own. A link we can't classify, such
- * as a short link, counts only if the owner linked that store.
+ * null. A registry item link counts on its own. A short link never does, since
+ * it may open a plain product page. Any other link we can't classify counts
+ * only if the owner linked that store.
  */
 export function registryStoreFor(
   raw: string | null | undefined,
@@ -291,6 +322,7 @@ export function registryStoreFor(
   const result = classifyStoreLink(raw);
   if (!result) return null;
   if (result.kind === "registry") return result.store;
+  if (isShortStoreLink(raw)) return null;
   if (result.kind === "unknown" && linkedStores.includes(result.store.id)) return result.store;
   return null;
 }

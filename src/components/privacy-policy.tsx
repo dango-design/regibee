@@ -617,7 +617,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Store links on regibee.com.</strong> When
                 you paste a link from one of those stores while adding an item, or click &ldquo;Fill them in&rdquo; on
                 a list whose items are missing a photo or price, the extension may open each link in a background tab,
-                read the product, and close the tab. When you open one of your lists, it also checks the prices of a
+                read the product, and close the tab. If the link is a short one, such as a.co, Regibee saves the full
+                address it opens instead. When you open one of your lists, it also checks the prices of a
                 few items whose price hasn&apos;t been checked for a week, the same way. The list shows when it&apos;s
                 checking, and you can stop it.
               </li>

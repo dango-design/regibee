@@ -11,6 +11,8 @@ import { gtinFromStorePageData, gtinFromStructuredData, normalizeGtin } from "./
 import { storeCategoryPath } from "./item-categories.ts";
 
 export interface ProductDetails {
+  /** The address of the page the extension read. The server leaves it out. */
+  url?: string;
   title?: string;
   imageUrl?: string;
   imageUrls?: string[];
