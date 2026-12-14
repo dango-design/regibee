@@ -6,6 +6,7 @@ import { ExternalLink, Lightbulb, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { ReadOnly } from "@/components/read-only";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { acceptOffering, acceptSuggestion, declineSuggestion, deleteSuggestion } from "@/lib/actions/registry";
 import { SuggestionActions } from "./suggestion-actions";
@@ -73,10 +74,13 @@ export function SuggestionInbox({
   suggestions,
   registryId,
   handlers,
+  readOnly = false,
 }: {
   suggestions: Suggestion[];
   registryId: string;
   handlers?: SuggestionHandlers;
+  /** The support team's copy: the filters and Shop work, and nothing else does. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const form = (suggestion: Suggestion) => {
@@ -213,6 +217,7 @@ export function SuggestionInbox({
                             year: "numeric",
                           })}
                         </span>
+                        <ReadOnly on={readOnly} className="contents">
                         <RowActionsMenu
                           label={`More actions for ${suggestion.title}`}
                           actions={[{ id: "delete", label: "Delete suggestion", icon: Trash2, destructive: true }]}
@@ -222,6 +227,7 @@ export function SuggestionInbox({
                           }}
                           className="-my-1.5 -mr-2 shrink-0"
                         />
+                        </ReadOnly>
                       </div>
                       {suggestion.price && (
                         <p className="text-sm font-semibold text-secondary">
@@ -257,12 +263,14 @@ export function SuggestionInbox({
                           <div />
                         )}
                         {(suggestion.status === "pending" || suggestion.status === "offering") && (
+                          <ReadOnly on={readOnly}>
                           <SuggestionActions
                             status={suggestion.status}
                             onAdd={() => actions.add(suggestion)}
                             onAcceptOffering={() => actions.acceptOffering(suggestion)}
                             onDecline={() => actions.decline(suggestion)}
                           />
+                          </ReadOnly>
                         )}
                       </div>
                     </div>

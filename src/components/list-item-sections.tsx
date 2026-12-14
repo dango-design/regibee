@@ -41,10 +41,13 @@ export function ListItemSections({
   sections,
   /** The demo passes one that saves nothing. */
   save = moveListItem,
+  readOnly = false,
 }: {
   registryId: string;
   sections: ItemSection[];
   save?: typeof moveListItem;
+  /** The support team's copy: the items can't be dragged. */
+  readOnly?: boolean;
 }) {
   const [hidden, hide] = useOptimistic(new Set<string>(), (ids, itemId: string) => new Set(ids).add(itemId));
   const byId = new Map(sections.map((section) => [section.categoryId ?? OTHER, section]));
@@ -59,7 +62,7 @@ export function ListItemSections({
       <DragSort
         sections={shown}
         gridClassName="grid grid-cols-1 gap-3 md:grid-cols-2"
-        disabled={itemCount < 2}
+        disabled={readOnly || itemCount < 2}
         renderSection={(section, cards) => {
           const info = byId.get(section.id);
           if (!info) return null;
