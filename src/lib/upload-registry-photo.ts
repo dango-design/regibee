@@ -39,13 +39,14 @@ export async function shrinkPhoto(file: File, maxSide = MAX_SIDE): Promise<Blob>
 /**
  * Uploads a photo to a registry's folder and returns its public URL. Runs in
  * the browser as the signed-in user, so only the registry's managers can
- * upload (see the bucket's access rule in 014_registry_photos.sql).
+ * upload (see the bucket's access rule in 014_registry_photos.sql). The
+ * list's designer keeps photos larger, since one can fill the whole page.
  */
-export async function uploadRegistryPhoto(registryId: string, file: File): Promise<PhotoUploadResult> {
+export async function uploadRegistryPhoto(registryId: string, file: File, maxSide = MAX_SIDE): Promise<PhotoUploadResult> {
   if (!file.type.startsWith("image/")) {
     return { error: "That file isn't a photo. Choose a JPEG, PNG or WebP image." };
   }
-  const photo = await shrinkPhoto(file);
+  const photo = await shrinkPhoto(file, maxSide);
   const extension = EXTENSIONS[photo.type];
   if (!extension) {
     return { error: "That photo's format isn't supported. Choose a JPEG, PNG or WebP image." };

@@ -58,6 +58,14 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "big",
+    icon: "palette",
+    title: "Design your registry or wishlist",
+    body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design, the palette at the top of your list.",
+    app: false,
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
     icon: "friends",
     title: "See what's new with friends",
     body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",
@@ -85,7 +93,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "Profiles and lists get your look",
-    body: "Pick a color and pattern for your profile with the paintbrush on it. On a list, Header now has bolder colors, title fonts and your photo as the cover.",
+    body: "Pick a color and pattern for your profile with the paintbrush on it. Lists have bolder colors, title fonts and your photo as the cover.",
     app: {
       title: "Lists get your look",
       body: "In a list's … menu, Header now has bolder colors, title fonts and your photo as the cover.",
