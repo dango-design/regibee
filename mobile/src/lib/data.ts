@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import type { DashboardData } from "@shared/dashboard-page-types";
 import type { DetailField, ShownSide } from "@shared/item-details";
+import type { LinkSide } from "@shared/link-swaps";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
 import { FUNDS_POSITION_SETTING, HIDDEN_GIFTS_DELETE_WARNING, type FundsPosition, type GiftEditInput, type RecordedGiftInput } from "@shared/gifts";
@@ -213,6 +214,7 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     missingDetails: data.missingDetails ?? [],
     detailReview: data.detailReview ?? [],
     // Older servers send none of these.
+    linkReview: data.linkReview ?? [],
     giftProfile: data.giftProfile ?? null,
     giftProfileName: data.giftProfileName ?? "this list's owner",
     noteFrom: data.noteFrom ?? null,
@@ -1124,6 +1126,36 @@ export function useFinishDetailReview(registryId: string) {
       await act("itemDetails.finishDetailReview", registryId, itemIds);
     },
     (detail, itemIds) => ({ ...detail, detailReview: detail.detailReview.filter((r) => !itemIds.includes(r.itemId)) })
+  );
+}
+
+/**
+ * Switches an item between its registry link and the link it had before the
+ * browser extension swapped it. The demo has no extension, so it has none.
+ */
+export function useChooseSwappedLink(registryId: string) {
+  return useListChange<{ itemId: string; side: LinkSide }>(
+    () => registryId,
+    async ({ itemId, side }) => {
+      if (isDemo()) return;
+      await act("itemDetails.chooseSwappedLink", registryId, itemId, side);
+    },
+    (detail, { itemId, side }) => ({
+      ...detail,
+      linkReview: detail.linkReview.map((review) => (review.itemId === itemId ? { ...review, shown: side } : review)),
+    })
+  );
+}
+
+/** "Looks good" on the swapped links: the items keep the links they have now. */
+export function useFinishLinkReview(registryId: string) {
+  return useListChange<string[]>(
+    () => registryId,
+    async (itemIds) => {
+      if (isDemo()) return;
+      await act("itemDetails.finishLinkReview", registryId, itemIds);
+    },
+    (detail, itemIds) => ({ ...detail, linkReview: detail.linkReview.filter((r) => !itemIds.includes(r.itemId)) })
   );
 }
 

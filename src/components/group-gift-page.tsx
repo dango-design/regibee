@@ -62,7 +62,7 @@ export interface GroupGiftPageProps {
   basePath?: string;
   /**
    * For the support pages: the organizer's view shows, with every pledge,
-   * but nothing on it can be clicked or changed.
+   * and only its links and the share link can be clicked.
    */
   readOnly?: boolean;
 }
@@ -338,7 +338,7 @@ export function GroupGiftPage({
     ) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6" inert={readOnly}>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       {/* The gift */}
       <section
         className="grid overflow-hidden rounded-3xl border border-secondary sm:grid-cols-2"
@@ -385,6 +385,9 @@ export function GroupGiftPage({
 
       {isOrganizer && view.status === "open" && <ShareLink url={shareUrl} />}
 
+      {/* On the support team's copy, the gift's links and the share link above
+          work, and nothing from here down does. */}
+      <div className="flex flex-col gap-6" inert={readOnly}>
       {/* Progress */}
       <section aria-label="How much is pledged" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -650,6 +653,7 @@ export function GroupGiftPage({
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }

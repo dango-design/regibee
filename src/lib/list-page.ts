@@ -50,6 +50,7 @@ import {
 import { getSessionUser } from "@/lib/viewer";
 import { itemsHiddenFromOwner, listsForItems, loadListItems, type ListItem } from "@/lib/list-items";
 import { loadItemDetailsState } from "@/lib/item-details-server";
+import { loadLinkReview } from "@/lib/link-swaps-server";
 import { elfsterSyncsDue, elfsterSyncStatus } from "@/lib/elfster-sync-server";
 import type {
   ListPageCategory,
@@ -328,11 +329,13 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   const ownerName = ownerProfile ? displayName(ownerProfile as { full_name: string | null }) : null;
 
   const listItems = items || [];
-  const [{ purchases: placedPurchases, otherListsByItem, otherListIdsByItem, hiddenItemIds, eventsByItem, statusHiddenElsewhere }, { missingDetails, priceChecks, detailReview, priceCheckSettings }] =
+  const [{ purchases: placedPurchases, otherListsByItem, otherListIdsByItem, hiddenItemIds, eventsByItem, statusHiddenElsewhere }, { missingDetails, priceChecks, detailReview, priceCheckSettings }, { linkReview, linkPutBack }] =
     await Promise.all([
       loadPlacementDetails(listItems, registryId, viewer.hiddenItemsFor, hideReservations ? viewer.userId : null),
       // Items the extension can fill in or check the price of, and what it changed (src/lib/item-details.ts).
       loadItemDetailsState(listItems, { canEditPlaced: viewer.isOwner }),
+      // Links the extension swapped for registry links (src/lib/link-swaps.ts).
+      loadLinkReview(listItems),
     ]);
   // A gift belongs to the item. If another list it's on hides what's been
   // reserved from the owner, this page hides that item's gifts too.
@@ -446,13 +449,14 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   // even before they link it in settings.
   const registryLinkStores = linkedRegistries ? storesWithRegistryLinks(allItems.map((i) => i.external_url)) : undefined;
   // Items with a plain link at a store where the owner has a registry, minus
-  // the ones the owner asked not to be reminded about.
+  // the ones the owner asked not to be reminded about or put the plain link
+  // back on.
   const hiddenPlainLinkItems = new Set(parseHiddenPlainLinkItems(settings));
   const plainLinkGroups = linkedRegistries
     ? [...plainLinksByStore(allItems, linkedRegistries.map((r) => r.store))]
         .map(([storeId, items]) => ({
           storeId,
-          items: items.filter((i) => !hiddenPlainLinkItems.has(i.id)).map((i) => ({ id: i.id, title: i.title })),
+          items: items.filter((i) => !hiddenPlainLinkItems.has(i.id) && !linkPutBack.has(i.id)).map((i) => ({ id: i.id, title: i.title })),
         }))
         .filter((group) => group.items.length > 0)
     : [];
@@ -526,6 +530,7 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     missingDetails,
     priceChecks,
     detailReview,
+    linkReview,
     elfsterSync,
     perkRows,
     perkEmails: parseStorePerksState(settings).emails,

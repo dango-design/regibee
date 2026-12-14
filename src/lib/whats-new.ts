@@ -68,6 +68,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "See which links the browser extension changed to registry links, and switch any of them back",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
   },
   {

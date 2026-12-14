@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 13, 2026",
+  effectiveDate: "December 14, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -580,6 +580,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 quantities and registry links. It compares them with your Regibee registry. Items are added to
                 Regibee when you pick them, or on their own if you turn on automatic mode. Items already on Regibee
                 get their store registry links, so gifts bought through Regibee count at the store.
+                Regibee keeps the link each one had before, so you can switch back.
               </li>
               <li>
                 <strong className="font-semibold text-primary">The page you&apos;re on, when you ask.</strong> It reads

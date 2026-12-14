@@ -838,9 +838,10 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   const { gifted, total } = progress;
   const completion = total > 0 ? gifted / total : 0;
   const reviewCount = detail.detailReview.length;
+  const linkCount = detail.linkReview.length;
   const missingCount = detail.missingDetails.length;
   const plainCount = detail.plainLinkGroups.reduce((sum, g) => sum + g.items.length, 0);
-  const checkCount = reviewCount + missingCount + plainCount;
+  const checkCount = reviewCount + linkCount + missingCount + plainCount;
 
   const rows: RowProps[] = [];
   const openGifts = () => router.push({ pathname: "/registry/[id]/gifts", params: { id } });
@@ -919,7 +920,7 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
     rows.push({
       key: "check",
       icon: "sparkles",
-      label: checkLabel(reviewCount, missingCount, plainCount),
+      label: checkLabel(reviewCount, linkCount, missingCount, plainCount),
       onPress: () => router.push({ pathname: "/registry/[id]/check", params: { id } }),
     });
   }
@@ -1070,9 +1071,10 @@ function EventBar({ event, when, onPress }: { event: RegistryDetail["linkedEvent
 }
 
 /** "Filled in details for 2 items", or "3 items to check" when there's more than one kind. */
-function checkLabel(review: number, missing: number, plain: number) {
-  const kinds = [review, missing, plain].filter((n) => n > 0).length;
-  if (kinds > 1) return `${review + missing + plain} items to check`;
+function checkLabel(review: number, links: number, missing: number, plain: number) {
+  const kinds = [review, links, missing, plain].filter((n) => n > 0).length;
+  if (kinds > 1) return `${review + links + missing + plain} items to check`;
+  if (links > 0) return links === 1 ? "1 item has a new registry link" : `${links} items have new registry links`;
   if (review > 0) return review === 1 ? "Check 1 item's new details" : `Check ${review} items' new details`;
   if (missing > 0) return missing === 1 ? "1 item has no photo or price" : `${missing} items have no photo or price`;
   return plain === 1 ? "1 item has a plain store link" : `${plain} items have plain store links`;
