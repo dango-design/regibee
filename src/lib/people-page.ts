@@ -14,6 +14,7 @@ import { listRegistriesSharedWithViewer } from "@/lib/groups-server";
 import { cleanPublicNote, parseGiftProfile } from "@/lib/gift-profile";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { listLook } from "@/lib/list-look";
+import { listNextEventsTogether } from "@/lib/shared-events-server";
 import { orderProfileLists } from "@/lib/list-order";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -30,19 +31,22 @@ export async function loadFollowingTab(): Promise<FollowingTabData | null> {
   if (!user) return null;
 
   const today = new Date().toISOString().slice(0, 10);
-  const [{ people, registries, posts }, shared, birthdays, followRequests, followRequestCount] = await Promise.all([
-    listFollowingFeed(user.id).then(async ({ people, registries, feedLists, friends }) => ({
-      people,
-      registries,
-      posts: await loadFriendsPosts(feedLists, friends),
-    })),
-    // An email counts for group membership only once it's confirmed.
-    listRegistriesSharedWithViewer({ id: user.id, email: user.email_confirmed_at ? user.email : null }),
+  // An email counts for group membership and invitations only once it's confirmed.
+  const account = { id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null };
+  const [feed, shared, birthdays, followRequests, followRequestCount] = await Promise.all([
+    listFollowingFeed(user.id).then(async ({ people, registries, feedLists, friends, friendAccounts }) => {
+      const [posts, eventsTogether] = await Promise.all([
+        loadFriendsPosts(feedLists, friends),
+        listNextEventsTogether(account, friendAccounts, today),
+      ]);
+      return { people, registries, posts, eventsTogether };
+    }),
+    listRegistriesSharedWithViewer(account),
     listUpcomingBirthdays(user.id, today),
     loadFollowRequests(user.id),
     countFollowRequests(user.id),
   ]);
-  return { people, registries, shared, birthdays, posts, followRequests, followRequestCount, today };
+  return { ...feed, shared, birthdays, followRequests, followRequestCount, today };
 }
 
 /** The Account page. Null for guests and people who aren't signed in. */

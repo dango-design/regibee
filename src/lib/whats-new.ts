@@ -77,6 +77,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "small",
+    title: "The Friends tab shows the next event you're going to with each friend",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
     title: "See which of your friends are going on an event's invitation, when the host shows the guest list",
   },
   {

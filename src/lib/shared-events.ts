@@ -12,10 +12,14 @@
 // The visitor already sees those events and their lists on their own
 // invitation, so the page only adds that the owner hasn't said no.
 //
-// This file imports only a type, so the server and tests can both use it.
+// The Friends tab shows the next event the viewer has with each friend
+// (nextEventsTogether), by the same rule as a profile.
+//
+// This file imports only types, so the server and tests can both use it.
 // The reads are in src/lib/shared-events-server.ts.
 
 import type { EventType } from "./events";
+import type { PersonSummary } from "./people-page-types";
 
 /** How one person is on an event: a host, or a guest with this reply. */
 export type EventPart = "host" | "yes" | "no" | "maybe" | "pending";
@@ -97,6 +101,39 @@ export function splitSharedEvents<T extends Pick<SharedEvent, "eventDate">>(
 ): { upcoming: T[]; past: T[] } {
   const isPast = (event: T) => event.eventDate !== null && event.eventDate < today;
   return { upcoming: events.filter((event) => !isPast(event)), past: events.filter(isPast) };
+}
+
+/** An event the viewer and some of their friends are going to, as the Friends tab shows it. */
+export interface EventWithFriends extends SharedEvent {
+  /** YYYY-MM-DD. An event with no date yet isn't next. */
+  eventDate: string;
+  /** Every friend who's going, in the order given. Never empty. */
+  friends: PersonSummary[];
+}
+
+/**
+ * The next event the viewer has with each friend, soonest first. Friends who
+ * share their next event share its entry. An entry names every friend going,
+ * so someone whose next event is an earlier one is named on this one too.
+ *
+ * `events` are the viewer's, already without the cancelled ones. `today` is
+ * YYYY-MM-DD.
+ */
+export function nextEventsTogether(
+  events: SharedEvent[],
+  viewer: EventParts,
+  friends: { person: PersonSummary; parts: EventParts }[],
+  today: string,
+): EventWithFriends[] {
+  const coming = sortSharedEvents(
+    events.filter((event): event is SharedEvent & { eventDate: string } => event.eventDate !== null && event.eventDate >= today),
+    today,
+  );
+  const going = friends.map(({ person, parts }) => ({ person, ids: new Set(sharedEventIds(viewer, parts)) }));
+  const next = new Set(going.map(({ ids }) => coming.find((event) => ids.has(event.id))?.id));
+  return coming
+    .filter((event) => next.has(event.id))
+    .map((event) => ({ ...event, friends: going.filter(({ ids }) => ids.has(event.id)).map(({ person }) => person) }));
 }
 
 /** "1 event together" or "4 events together", for the link at the top of the profile. */
