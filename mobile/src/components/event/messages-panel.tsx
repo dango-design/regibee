@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 import { router } from "expo-router";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import {
@@ -30,6 +30,7 @@ import { joinMode } from "@shared/event-rsvp-rules";
 import { sortTags } from "@shared/guest-tags";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { EmailCard } from "@/components/event/email-card";
 import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { HeaderMenu } from "@/components/header-menu";
 import { ChoiceSheet } from "@/components/choice-sheet";
@@ -85,7 +86,6 @@ export function MessagesPanel({
   const deletingReach = deleting && reachOf(deleting);
 
   function seeEmail(message: EventMessage) {
-    haptic();
     router.push({ pathname: "/event-email", params: { eventId: event.id, messageId: message.id } });
   }
 
@@ -274,23 +274,12 @@ export function MessagesPanel({
           </Text>
           {messages.map((message) => {
             const reach = reachOf(message);
-            return (
-              <Pressable
-                key={message.id}
-                // Screen readers open it from the subject, so they still reach the menu beside it.
-                accessible={false}
-                // While its words are being edited, a tap goes to the fields.
-                disabled={editing?.id === message.id}
-                onPress={() => seeEmail(message)}
-                style={({ pressed }) => ({
-                  backgroundColor: theme.surfaceAlt,
-                  borderRadius: radius.md,
-                  padding: spacing.md,
-                  gap: spacing.sm,
-                  opacity: pressed ? 0.7 : 1,
-                })}
-              >
-                {editing?.id === message.id ? (
+            if (editing?.id === message.id) {
+              return (
+                <View
+                  key={message.id}
+                  style={{ backgroundColor: theme.surfaceAlt, borderRadius: radius.md, padding: spacing.md }}
+                >
                   <View style={{ gap: spacing.md }}>
                     <Text variant="footnote" tone="secondary">
                       {reach ? editUpdateText(message, reach) : ""}
@@ -320,58 +309,43 @@ export function MessagesPanel({
                       <Button title="Save" size="small" loading={working} onPress={saveEdit} />
                     </View>
                   </View>
-                ) : (
-                  <>
-                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text
-                          variant="subhead"
-                          style={{ fontWeight: "600" }}
-                          accessibilityRole="button"
-                          accessibilityHint="Opens the email"
-                          onPress={() => seeEmail(message)}
-                        >
-                          {message.subject}
-                        </Text>
-                        <Text variant="footnote" tone="secondary">
-                          To {messageTo(message, data.guests)}
-                        </Text>
-                        <Text variant="caption" tone="tertiary">
-                          {MESSAGE_KIND_LABELS[message.kind]} · {formatDay(message.created_at)}
-                          {reach ? ` · ${updateReachText(reach)}` : ""}
-                        </Text>
-                      </View>
-                      {reach && !viewOnly ? (
-                        <HeaderMenu
-                          size="small"
-                          accessibilityLabel={`More actions for "${message.subject}"`}
-                          title={message.subject}
-                          choices={[
-                            // New words for an automatic update nobody sees would change nothing.
-                            ...(message.kind === "change" && reachesNobody(reach)
-                              ? []
-                              : [{ label: "Edit", icon: "edit" as const, onPress: () => startEdit(message) }]),
-                            {
-                              label: "Delete",
-                              icon: "trash",
-                              destructive: true,
-                              onPress: () => {
-                                setDeleteError(null);
-                                setDeleting(message);
-                              },
-                            },
-                          ]}
-                        />
-                      ) : null}
-                    </View>
-                    {message.body?.trim() ? (
-                      <Text variant="footnote" tone="secondary" numberOfLines={4}>
-                        {message.body}
-                      </Text>
-                    ) : null}
-                  </>
-                )}
-              </Pressable>
+                </View>
+              );
+            }
+            return (
+              <EmailCard
+                key={message.id}
+                title={message.subject}
+                to={messageTo(message, data.guests)}
+                detail={`${MESSAGE_KIND_LABELS[message.kind]} · ${formatDay(message.created_at)}`}
+                outcome={reach && updateReachText(reach)}
+                body={message.body?.trim()}
+                onOpen={() => seeEmail(message)}
+                menu={
+                  reach && !viewOnly ? (
+                    <HeaderMenu
+                      size="small"
+                      accessibilityLabel={`More actions for "${message.subject}"`}
+                      title={message.subject}
+                      choices={[
+                        // New words for an automatic update nobody sees would change nothing.
+                        ...(message.kind === "change" && reachesNobody(reach)
+                          ? []
+                          : [{ label: "Edit", icon: "edit" as const, onPress: () => startEdit(message) }]),
+                        {
+                          label: "Delete",
+                          icon: "trash",
+                          destructive: true,
+                          onPress: () => {
+                            setDeleteError(null);
+                            setDeleting(message);
+                          },
+                        },
+                      ]}
+                    />
+                  ) : null
+                }
+              />
             );
           })}
         </View>

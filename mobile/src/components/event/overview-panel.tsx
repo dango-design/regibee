@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
   reply: { flexDirection: "row", gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   pills: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   bar: { flexDirection: "row", height: 10, gap: 2, borderRadius: 5, overflow: "hidden" },
-  // The top of the invitation, about two thirds of a phone's screen.
-  invitation: { height: 460, overflow: "hidden" },
+  // The top of the invitation, enough for the details under the name.
+  invitation: { height: 560, overflow: "hidden" },
   settings: { flexDirection: "row", gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md },
 });

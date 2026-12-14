@@ -7,12 +7,13 @@
 
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Alert, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { defaultSendSubject, sendKindLabel, type EventSendSummary } from "@shared/event-sends";
 import { sendOutcome } from "@shared/recipients";
 
+import { EmailCard } from "@/components/event/email-card";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { showToast } from "@/components/toast";
@@ -20,7 +21,7 @@ import { Button, Card, Divider, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { openComposer, sendTo, sendWhen } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
-import { radius, spacing, useTheme } from "@/lib/theme";
+import { spacing, useTheme } from "@/lib/theme";
 
 export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: boolean }) {
   const theme = useTheme();
@@ -137,66 +138,30 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
             const menu = menuFor(send);
             const icon = send.status === "draft" ? "edit" : send.status === "scheduled" ? "clock" : null;
             const draft = send.status === "draft";
-            const open =
-              draft && viewOnly
-                ? undefined
-                : () => {
-                    haptic();
-                    if (draft) openComposer(eventId, send.kind, send.guestIds, send.id);
-                    else seeEmail(send);
-                  };
             return (
-              <Pressable
+              <EmailCard
                 key={send.id}
-                // Screen readers open it from the subject, so they still reach the menu beside it.
-                accessible={false}
-                disabled={!open}
-                onPress={open}
-                style={({ pressed }) => ({
-                  backgroundColor: theme.surfaceAlt,
-                  borderRadius: radius.md,
-                  padding: spacing.md,
-                  gap: spacing.xs,
-                  opacity: pressed ? 0.7 : 1,
-                })}
-              >
-                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      {icon ? <Icon name={icon} size={14} color={theme.textTertiary} /> : null}
-                      <Text
-                        variant="subhead"
-                        style={{ fontWeight: "600", flexShrink: 1 }}
-                        accessibilityRole={open && "button"}
-                        accessibilityHint={open && (draft ? "Opens the draft" : "Opens the email")}
-                        onPress={open}
-                      >
-                        {subject}
-                      </Text>
-                    </View>
-                    <Text variant="footnote" tone="secondary">
-                      To {sendTo(send, data.guests)}
-                    </Text>
-                    <Text variant="caption" tone="tertiary">
-                      {sendKindLabel(send.kind)} · {sendWhen(send)}
-                      {send.status === "sent" ? (
-                        <Text variant="caption" tone={send.bounced > 0 ? "danger" : "tertiary"}>
-                          {" "}
-                          · {sendOutcome(send)}
-                        </Text>
-                      ) : null}
-                    </Text>
-                    {send.error && send.status === "sent" ? (
-                      <Text variant="caption" tone="danger">
-                        {send.error}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {menu.length > 0 && !working ? (
+                title={subject}
+                icon={icon}
+                to={sendTo(send, data.guests)}
+                detail={`${sendKindLabel(send.kind)} · ${sendWhen(send)}`}
+                outcome={send.status === "sent" ? sendOutcome(send) : null}
+                bad={send.bounced > 0}
+                error={send.status === "sent" ? send.error : null}
+                opens={draft ? "Opens the draft" : "Opens the email"}
+                onOpen={
+                  draft
+                    ? viewOnly
+                      ? undefined
+                      : () => openComposer(eventId, send.kind, send.guestIds, send.id)
+                    : () => seeEmail(send)
+                }
+                menu={
+                  menu.length > 0 && !working ? (
                     <HeaderMenu size="small" accessibilityLabel={`More actions for "${subject}"`} title={subject} choices={menu} />
-                  ) : null}
-                </View>
-              </Pressable>
+                  ) : null
+                }
+              />
             );
           })}
         </View>
