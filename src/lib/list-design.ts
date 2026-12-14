@@ -5,8 +5,9 @@
 //
 // It's saved in `registries.settings.design`, next to the header every list
 // has had (`settings.header`, src/lib/list-headers.ts). A list with no design
-// is drawn from its header, as before. Saving a design also saves the closest
-// header (headerFromDesign), which the list's cards and older app builds draw.
+// is drawn from its header, as before. The list's cards and its link preview
+// draw the design too (ListCover in src/lib/list-look.ts). Saving a design also
+// saves the closest header (headerFromDesign), which older app builds draw.
 //
 // Only relative imports of shared files, since the phone app shares it.
 
@@ -141,8 +142,7 @@ function nearestHeaderColor(color: string): HeaderColor {
 }
 
 /**
- * The header closest to a design, saved with it. The list's cards, its link
- * preview and older app builds draw the header. On a scene it takes the scene's
+ * The header closest to a design, saved with it, for older app builds. On a scene it takes the scene's
  * own color and pattern, since the cover's don't show.
  */
 export function headerFromDesign({ color, pattern, font, design }: ListDesign): Required<HeaderChoice> {
