@@ -37,7 +37,6 @@ const designButton = (
     header={null}
     photoUrl={null}
     occasion={null}
-    icon="gift"
     saveAction={fn(async () => ({ error: null }))}
   />
 );

@@ -18,7 +18,6 @@ const meta: Meta<typeof ListDesigner> = {
     header: { color: "rose", pattern: "animals" },
     photoUrl: null,
     occasion: "baby",
-    icon: "baby",
     defaultOpen: true,
     saveAction: fn(async () => ({ error: null })),
     savePhoto: fn(async () => ({ error: null })),
@@ -77,7 +76,6 @@ export const Parts: Story = {
     list: CHRISTMAS_LIST,
     design: pickedDesign("painted-winter"),
     occasion: null,
-    icon: "tree",
   },
   play: async () => {
     const dialog = within(await within(document.body).findByRole("dialog"));
