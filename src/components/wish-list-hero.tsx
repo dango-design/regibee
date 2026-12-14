@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Calendar, LockOpen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { ClampedText } from "@/components/clamped-text";
@@ -78,16 +78,6 @@ export function WishListHero({
 }: WishListHeroProps) {
   const cover = hasCoverPhoto(header, photoUrl);
   const words = heroWords(cover);
-  const progress = totalItems > 0 ? (fulfilledItems / totalItems) * 100 : 0;
-
-  const summary = giftProfileSummary(giftProfile, showBirthday);
-  const { sizes, sizesApart, showAbout } = summary;
-  const note = description?.trim();
-  const parts = (note ? 1 : 0) + 1 + (sizesApart ? 1 : 0) + (showAbout ? 1 : 0);
-
-  // Progress and sizes share a row on narrow screens when both show.
-  const part = (half: boolean, extra: string) =>
-    cx(PART, half ? "col-span-1" : "col-span-2", ONE_COLUMN_FROM[parts], extra);
 
   return (
     <>
@@ -113,49 +103,96 @@ export function WishListHero({
       </ListHeroBand>
 
       <div className="container mx-auto px-4">
-        {/* The 1px gaps show the card's background through as dividers, in
-            any arrangement of parts. */}
-        <div
-          className={cx(
-            "relative -mt-14 grid grid-cols-2 gap-px overflow-hidden rounded-[20px] border border-secondary bg-[var(--color-border-secondary)] shadow-[0_8px_24px_rgba(35,27,24,0.06)] sm:-mt-16",
-            COLUMNS[parts],
-          )}
-        >
-          {note && (
-            <div className={part(false, "gap-1.5")}>
-              <ListNote text={note} from={ownerName} />
-            </div>
-          )}
-
-          <div className={part(sizesApart, "gap-2")}>
-            <div className="flex items-baseline justify-between gap-3 text-xs text-tertiary">
-              <span className="font-semibold">
-                {fulfilledItems} of {totalItems} items gifted
-              </span>
-              <span className="tabular-nums">{Math.round(progress)}%</span>
-            </div>
-            <Progress value={progress} aria-label="Items gifted" />
-            <p className="flex items-start gap-1.5 text-xs text-tertiary">
-              <LockOpen className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-              No account needed to reserve a gift.
-            </p>
-          </div>
-
-          {sizesApart && (
-            <div className={part(true, "gap-1.5 text-sm text-primary")}>
-              <p className="text-xs font-semibold text-tertiary">Sizes</p>
-              <SizeList sizes={sizes} />
-            </div>
-          )}
-
-          {showAbout && (
-            <div className={part(false, "gap-2")}>
-              <GiftProfileAbout name={giftProfileName} summary={summary} />
-            </div>
-          )}
-        </div>
+        <ListSummaryCard
+          className="relative -mt-14 sm:-mt-16"
+          description={description}
+          ownerName={ownerName}
+          fulfilledItems={fulfilledItems}
+          totalItems={totalItems}
+          giftProfile={giftProfile}
+          giftProfileName={giftProfileName}
+          showBirthday={showBirthday}
+        />
       </div>
     </>
+  );
+}
+
+/**
+ * What a list is about, in one card under its title: the owner's note, how
+ * much has been gifted, and the person's sizes and likes.
+ */
+export function ListSummaryCard({
+  description,
+  ownerName,
+  fulfilledItems,
+  totalItems,
+  giftProfile,
+  giftProfileName = "this list's owner",
+  showBirthday = false,
+  noteStyle,
+  className,
+}: Pick<
+  WishListHeroProps,
+  "description" | "ownerName" | "fulfilledItems" | "totalItems" | "giftProfile" | "giftProfileName" | "showBirthday"
+> & {
+  /** The note's font, on a list with a design. */
+  noteStyle?: CSSProperties;
+  className?: string;
+}) {
+  const progress = totalItems > 0 ? (fulfilledItems / totalItems) * 100 : 0;
+  const summary = giftProfileSummary(giftProfile, showBirthday);
+  const { sizes, sizesApart, showAbout } = summary;
+  const note = description?.trim();
+  const parts = (note ? 1 : 0) + 1 + (sizesApart ? 1 : 0) + (showAbout ? 1 : 0);
+
+  // Progress and sizes share a row on narrow screens when both show.
+  const part = (half: boolean, extra: string) =>
+    cx(PART, half ? "col-span-1" : "col-span-2", ONE_COLUMN_FROM[parts], extra);
+
+  return (
+    // The 1px gaps show the card's background through as dividers, in any
+    // arrangement of parts.
+    <div
+      className={cx(
+        "grid grid-cols-2 gap-px overflow-hidden rounded-[20px] border border-secondary bg-[var(--color-border-secondary)] shadow-[0_8px_24px_rgba(35,27,24,0.06)]",
+        COLUMNS[parts],
+        className,
+      )}
+    >
+      {note && (
+        <div className={part(false, "gap-1.5")}>
+          <ListNote text={note} from={ownerName} style={noteStyle} />
+        </div>
+      )}
+
+      <div className={part(sizesApart, "gap-2")}>
+        <div className="flex items-baseline justify-between gap-3 text-xs text-tertiary">
+          <span className="font-semibold">
+            {fulfilledItems} of {totalItems} items gifted
+          </span>
+          <span className="tabular-nums">{Math.round(progress)}%</span>
+        </div>
+        <Progress value={progress} aria-label="Items gifted" />
+        <p className="flex items-start gap-1.5 text-xs text-tertiary">
+          <LockOpen className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          No account needed to reserve a gift.
+        </p>
+      </div>
+
+      {sizesApart && (
+        <div className={part(true, "gap-1.5 text-sm text-primary")}>
+          <p className="text-xs font-semibold text-tertiary">Sizes</p>
+          <SizeList sizes={sizes} />
+        </div>
+      )}
+
+      {showAbout && (
+        <div className={part(false, "gap-2")}>
+          <GiftProfileAbout name={giftProfileName} summary={summary} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -186,11 +223,11 @@ export function giftProfileSummary(giftProfile: GiftProfile | null | undefined, 
 export type GiftProfileSummary = ReturnType<typeof giftProfileSummary>;
 
 /** The owner's note, in the summary card: "A note from Dorothy", then the note. */
-export function ListNote({ text, from }: { text: string; from?: string | null }) {
+export function ListNote({ text, from, style }: { text: string; from?: string | null; style?: CSSProperties }) {
   return (
     <>
       <p className="text-xs font-semibold text-tertiary">{from ? `A note from ${from}` : "A note"}</p>
-      <ClampedText text={text} lines={4} className="text-sm leading-relaxed text-primary" />
+      <ClampedText text={text} lines={4} className="text-sm leading-relaxed text-primary" style={style} />
     </>
   );
 }

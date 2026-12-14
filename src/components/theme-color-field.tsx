@@ -21,8 +21,8 @@ export function ThemeColorField({
   value: string;
   onChange: (value: string) => void;
   label?: string;
-  /** The words on the button for "" (no color of the host's own). */
-  noneLabel?: string;
+  /** The words on the button for "" (no color of the host's own), or null for no such button. */
+  noneLabel?: string | null;
   /** A line under the label, or null for none. */
   hint?: string | null;
 }) {
@@ -41,7 +41,7 @@ export function ThemeColorField({
         {hint && <p className="text-sm text-tertiary">{hint}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        {noneLabel !== null && <button
           type="button"
           aria-pressed={color === null}
           onClick={() => onChange("")}
@@ -51,7 +51,7 @@ export function ThemeColorField({
           )}
         >
           {noneLabel}
-        </button>
+        </button>}
         {THEME_COLOR_PRESETS.map((preset) => {
           const selected = color === preset.color;
           return (

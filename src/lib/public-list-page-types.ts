@@ -91,6 +91,14 @@ export interface PublicListPageData {
    * chose. Read it with listHeader (src/lib/list-headers.ts).
    */
   header?: HeaderChoice | null;
+  /**
+   * The design its managers picked, or null for a list drawn from its header.
+   * Read it with readListDesign (src/lib/list-design.ts). The phone app
+   * doesn't draw it yet: it draws the header saved with it.
+   */
+  design?: Record<string, unknown> | null;
+  /** The list's icon, an EVENT_ICONS id (listIcon in src/lib/list-look.ts). */
+  icon?: string;
   /** Who shared the list, when it's on their profile and they haven't blocked the viewer. */
   owner: { publicId: string; path: string; name: string } | null;
   /** How the viewer relates to the owner. Set whenever `owner` is. */

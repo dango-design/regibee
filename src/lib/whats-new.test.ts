@@ -94,3 +94,10 @@ test("the app's wording keeps the website's rules for each kind", () => {
   }
   assert.ok(!appUpdates(UPDATES).some((u) => u.link?.href === ANDROID_BETA_EMAIL));
 });
+
+// A line dated later than an account was made counts as news to it, so one
+// dated tomorrow would open the box for someone who signed up today.
+test("no update is dated in the future", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(UPDATES.filter((update) => update.date > today), []);
+});
