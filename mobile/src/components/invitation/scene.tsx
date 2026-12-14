@@ -377,8 +377,8 @@ export function sceneGround(scene: EventScene, dark: boolean): string {
   return dark ? dimmed(scene.ground) : scene.ground;
 }
 
-/** The narrowest SceneStage that can take the wide picture. */
-const WIDE_STAGE = 600;
+/** The narrowest SceneStage that can take the wide picture, as on the website. */
+const WIDE_STAGE = 520;
 
 /**
  * A scene at the top of a list (DesignedListHero in ../designed-list.tsx),
