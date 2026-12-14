@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { eventEmailColors } from "@/lib/event-email-colors";
+import { NO_SEND_WORDS } from "@/lib/event-sends";
 import { EmailPreview } from "./email-preview";
 import {
   itemReservedBuyerHtml,
@@ -44,7 +46,7 @@ import {
 } from "@/lib/email-templates";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "@/lib/auth-email-templates";
 import { SAMPLE_DESIGN_CARD_URL } from "@/lib/event-sample-data";
-import { coHostInviteHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
+import { coHostInviteHtml, exchangeAssignmentHtml, listMadeHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
 
 const meta: Meta<typeof EmailPreview> = {
   title: "Email Templates",
@@ -499,11 +501,63 @@ export const EventInvitationFromComposer: Story = {
           replyBy: true,
           gifts: true,
           extras: false,
-          button: "RSVP",
+          button: "",
+          from: "",
+          words: NO_SEND_WORDS,
+          leftOut: [],
         },
         greeting: "Glinda",
         designUrl: SAMPLE_DESIGN_CARD_URL,
-        gifts: { titles: ["Remi & Max's Baby Registry"], note: null },
+        gifts: { titles: ["Remi & Max's Baby Registry"], note: null, kinds: ["Baby registry"] },
+        colors: eventEmailColors({ event_type: "baby_shower" }),
+      },
+    }),
+  },
+};
+
+// The host's own words for every line, their own From name, two lists with a
+// gift note, and a dark color with no picture.
+export const EventInvitationInTheirWords: Story = {
+  args: {
+    subject: "Tea, cake & tiny socks",
+    from: '"Remi&Max 🍼 via Regibee" <notifications@regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda Upland",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: { ...sampleEventEmail, signup: { title: "Food", mealTrain: false } },
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      send: {
+        kind: "invitation",
+        content: {
+          subject: "Tea, cake & tiny socks",
+          message: "Join us for tea, cake and games as we celebrate the baby on the way!",
+          hero: "none",
+          greeting: true,
+          details: true,
+          replyBy: true,
+          gifts: true,
+          extras: true,
+          button: "Count me in",
+          from: "Remi&Max 🍼",
+          words: {
+            eyebrow: "A little party for a little person",
+            heading: "Come meet the bump",
+            greeting: "Dearest [name]!",
+            replyBy: "Let us know by [date], so there's enough cake.",
+            gifts: "Our lists, if you'd like ideas",
+            signup: "Bringing something? Pick it when you reply.",
+            exchange: "",
+            closing: "Can't wait to see you,\nRemi & Max",
+          },
+          leftOut: [],
+        },
+        greeting: "Glinda",
+        gifts: {
+          titles: ["Remi & Max's Baby Registry", "Books for the baby"],
+          note: "Please bring a book instead of a card.",
+          kinds: ["Baby registry", "Wishlist"],
+        },
+        colors: eventEmailColors({ event_type: "baby_shower", theme_color: "#1b2a4a" }),
       },
     }),
   },
@@ -530,10 +584,14 @@ export const EventSaveTheDate: Story = {
           replyBy: false,
           gifts: false,
           extras: false,
-          button: "See the details",
+          button: "",
+          from: "",
+          words: NO_SEND_WORDS,
+          leftOut: [],
         },
         greeting: "Glinda",
         designUrl: SAMPLE_DESIGN_CARD_URL,
+        colors: eventEmailColors({ event_type: "baby_shower" }),
       },
     }),
   },
@@ -833,6 +891,21 @@ export const ListRequest: Story = {
       eventDate: "Saturday, December 5, 2026",
       listNoun: "baby registry",
       requestUrl: "https://regibee.com/list-request/abc123token",
+    }),
+  },
+};
+
+// Sent to the host once that person makes their list.
+export const ListMade: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: {
+    subject: "Remi made their baby registry for Remi's Baby Shower",
+    to: "linda@example.com",
+    html: listMadeHtml({
+      honoreeName: "Remi",
+      listNoun: "baby registry",
+      eventTitle: "Remi's Baby Shower",
+      eventUrl: "https://regibee.com/dashboard/events/abc?tab=gifts",
     }),
   },
 };

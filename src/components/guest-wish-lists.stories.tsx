@@ -213,9 +213,9 @@ export const FollowingOtherGuests: Story = {
     followActions: { requestAction: fn(async () => ({ success: true })), cancelAction: fn(async () => ({ success: true })) },
     lists: sampleGuestWishLists.map((entry) =>
       entry.guestId === "g2"
-        ? { ...entry, follow: { publicId: "abcdefghjk", state: "none" as const, followsYou: false } }
+        ? { ...entry, follow: { publicId: "abcdefghjk", path: "/u/abcdefghjk", state: "none" as const, followsYou: false } }
         : entry.guestId === "g4"
-          ? { ...entry, follow: { publicId: "bcdefghjkm", state: "approved" as const, followsYou: true } }
+          ? { ...entry, follow: { publicId: "bcdefghjkm", path: "/u/bcdefghjkm", state: "approved" as const, followsYou: true } }
           : entry,
     ),
   },

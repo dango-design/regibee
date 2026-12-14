@@ -64,7 +64,7 @@ type EventRow = Pick<
   "id" | "slug" | "title" | "event_type" | "event_date" | "start_time" | "end_time" | "time_zone"
 >;
 
-/** Reads these events, a chunk at a time. */
+/** Reads these events, a chunk at a time. Cancelled ones are left out: nobody went, and nobody is going. */
 async function readEvents(ids: string[]): Promise<EventRow[]> {
   const chunks = Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
   const results = await Promise.all(
@@ -72,7 +72,8 @@ async function readEvents(ids: string[]): Promise<EventRow[]> {
       supabaseAdmin
         .from("events")
         .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone")
-        .in("id", chunk),
+        .in("id", chunk)
+        .is("cancelled_at", null),
     ),
   );
   const failed = results.find((result) => result.error);

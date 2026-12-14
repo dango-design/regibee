@@ -10,8 +10,9 @@ import { getViewer } from "@/lib/viewer";
 
 // Rendered on the server, so the account side of the bar arrives with the page
 // instead of popping in after it loads. A public page passes returnTo, so
-// logging in or signing up from it comes back to it.
-export async function Nav({ returnTo }: { returnTo?: string } = {}) {
+// logging in or signing up from it comes back to it. The home page passes
+// dashboardButton.
+export async function Nav({ returnTo, dashboardButton }: { returnTo?: string; dashboardButton?: boolean } = {}) {
   // Inside the phone app's web view the app has its own tabs and account
   // screen, so the page shows without the website's bar (src/lib/in-app.ts).
   if ((await cookies()).has(IN_APP_COOKIE)) return null;
@@ -29,6 +30,7 @@ export async function Nav({ returnTo }: { returnTo?: string } = {}) {
     account = {
       name: profile?.full_name?.trim() || viewer.email || "Your account",
       profilePath: profile ? profilePath(profile) : "/dashboard/account",
+      publicId: profile?.public_id,
       photoUrl: profile ? profilePhotoUrl(profile) : null,
       email: viewer.email ?? null,
       followRequestCount,
@@ -36,5 +38,5 @@ export async function Nav({ returnTo }: { returnTo?: string } = {}) {
     };
   }
 
-  return <NavBar account={account} returnTo={returnTo} />;
+  return <NavBar account={account} returnTo={returnTo} dashboardButton={dashboardButton} />;
 }

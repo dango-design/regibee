@@ -15,6 +15,25 @@ function cardVersion(parts: unknown[]): string {
 }
 
 /**
+ * Patterns whose drawing changed after pictures of them were out. Pictures
+ * are kept by address, so those with one of these need a new address. When a
+ * pattern's drawing changes, add it here or raise its number.
+ */
+const PATTERN_REDRAWN: Record<string, number> = {
+  // Its see-through stripes came out as solid blocks.
+  gingham: 2,
+};
+
+/** What to add to a picture's version for its pattern. Nothing for most, so their addresses stay the same. */
+function redrawn(pattern: unknown): unknown[] {
+  return typeof pattern === "string" && Object.hasOwn(PATTERN_REDRAWN, pattern) ? [PATTERN_REDRAWN[pattern]] : [];
+}
+
+function headerPattern(header: unknown): unknown {
+  return (header as { pattern?: unknown } | null | undefined)?.pattern;
+}
+
+/**
  * The address of the invitation's design as a picture, for the email
  * (src/app/api/event-card/[file]/route.tsx). It names the event's id, not
  * its link, since image proxies log the addresses they load. `v` changes
@@ -33,6 +52,7 @@ export function designCardUrl(
     event.header_pattern ?? null,
     event.title_font ?? null,
     event.design ?? null,
+    ...redrawn(event.header_pattern),
   ]);
   return `${siteUrl()}/api/event-card/${event.id}.png?v=${version}`;
 }
@@ -57,7 +77,7 @@ export function listCardUrl(list: {
   settings?: unknown;
 }): string {
   const header = (list.settings as { header?: unknown } | null)?.header ?? null;
-  const version = cardVersion([list.title, list.registry_type, list.event_type, list.photo_url, header]);
+  const version = cardVersion([list.title, list.registry_type, list.event_type, list.photo_url, header, ...redrawn(headerPattern(header))]);
   return `/api/list-card/${list.id}.png?k=${listCardKey(list)}&v=${version}`;
 }
 
@@ -65,5 +85,6 @@ export function profileCardUrl(
   profile: { public_id: string; full_name: string | null; avatar_url: string | null },
   header: unknown,
 ): string {
-  return `/api/profile-card/${profile.public_id}.png?v=${cardVersion([profile.full_name, profile.avatar_url, header ?? null])}`;
+  const version = cardVersion([profile.full_name, profile.avatar_url, header ?? null, ...redrawn(headerPattern(header))]);
+  return `/api/profile-card/${profile.public_id}.png?v=${version}`;
 }

@@ -3,9 +3,8 @@
 // (src/app/e/[slug].tsx) draws it from the loaded page, and the invitation
 // designer's preview (./invitation-preview.tsx) from the event form's values.
 
-import { Image } from "expo-image";
 import { Fragment, type ReactNode, type RefObject } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 
 import {
   accentColor,
@@ -36,7 +35,7 @@ import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, Wis
 import { PartOutline } from "@/components/invitation/part-outline";
 import { AccentProvider } from "@/components/invitation/accent";
 import { confettiColors, OpeningProvider, ReplyEffectProvider } from "@/components/invitation/motion";
-import { SceneBackground } from "@/components/invitation/scene";
+import { PagePicture } from "@/components/invitation/scene";
 import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -63,17 +62,14 @@ export function useInvitationBackdrop(page: InvitationPageData | undefined): str
  * preview, where the box is as tall as the whole invitation.
  */
 export function PictureBehind({ page, maxHeight }: { page: InvitationPageData | undefined; maxHeight?: number }) {
-  const theme = useTheme();
   if (!page) return null;
   const design = eventDesign(page.event.design);
-  const scene = invitationScene(design, page.event.image_url);
-  if (scene) return <SceneBackground key={scene.id} scene={scene} maxHeight={maxHeight} />;
-  if (photoPlacement(design, page.event.image_url) !== "behind") return null;
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#111827" }]}>
-      <Image source={{ uri: page.event.image_url! }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.55)" : "rgba(0, 0, 0, 0.35)" }]} />
-    </View>
+    <PagePicture
+      scene={invitationScene(design, page.event.image_url)}
+      photo={photoPlacement(design, page.event.image_url) === "behind" ? page.event.image_url : null}
+      maxHeight={maxHeight}
+    />
   );
 }
 

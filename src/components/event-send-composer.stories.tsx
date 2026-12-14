@@ -4,6 +4,7 @@ import { EventSendComposer } from "./event-send-composer";
 import { sampleEvent, sampleGuests, sampleSendSetup } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { waitForAnimations } from "@/stories/settle";
 
 // The composer opens with the guests the host picked on the guest list:
 // Fiyero (invited already), Madame Morrible (not sent anything yet) and
@@ -25,6 +26,7 @@ const meta: Meta<typeof EventSendComposer> = {
       deliver: fn(async () => ({ error: null, sent: 2, emails: 2 })),
       cancel: fn(async () => ({ error: null })),
       saveDraft: fn(async () => ({ error: null, sendId: "s9" })),
+      sendTest: fn(async () => ({ error: null, to: "linda@example.com" })),
     },
   },
 };
@@ -85,6 +87,79 @@ export const Sending: Story = {
         content: expect.objectContaining({ replyBy: false }),
       }),
     );
+  },
+};
+
+/** Every line of the email can say something else. The preview follows, and empty fields keep the usual words. */
+export const TheirOwnWords: Story = {
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "From" }), "Remi&Max 🍼");
+    await expect(dialog.getByText('Guests see "Remi&Max 🍼 via Regibee".')).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Change other words" }));
+    await expect(dialog.getByRole("textbox", { name: "Line above the title" })).toHaveAttribute(
+      "placeholder",
+      "Remi&Max 🍼 invited you",
+    );
+    await expect(dialog.getByRole("textbox", { name: "Link to gifts" })).toHaveAttribute("placeholder", "See the registry");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Title" }), "Come meet the bump");
+    const preview = dialog.getByTitle("Email preview");
+    await waitFor(() => expect(preview.getAttribute("srcdoc")).toContain("Come meet the bump"));
+    await expect(preview.getAttribute("srcdoc")).toContain("Remi&amp;Max 🍼 invited you");
+    await expect(args.actions!.send).not.toHaveBeenCalled();
+  },
+};
+
+/** A line the host doesn't want can be left out, and put back. */
+export const LinesLeftOut: Story = {
+  args: {
+    setup: {
+      ...sampleSendSetup,
+      context: { ...sampleSendSetup.context, hasExtras: true },
+      details: {
+        ...sampleSendSetup.details,
+        signup: { title: "Food", mealTrain: false },
+        exchange: { kind: "draw" },
+      },
+    },
+  },
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    // Focusing a button scrolls the dialog, so let it finish opening first.
+    await waitForAnimations();
+    const preview = dialog.getByTitle("Email preview");
+    await expect(preview.getAttribute("srcdoc")).toContain("join when you RSVP.");
+    await userEvent.click(dialog.getByRole("button", { name: "Change other words" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Leave out: Gift exchange line" }));
+    await waitFor(() => expect(preview.getAttribute("srcdoc")).not.toContain("join when you RSVP."));
+    await expect(preview.getAttribute("srcdoc")).toContain("bring when you RSVP.");
+    await expect(dialog.getByRole("checkbox", { name: "Gift exchange" })).not.toBeChecked();
+    await expect(dialog.queryByRole("textbox", { name: "Gift exchange line" })).toBeNull();
+
+    // Put back, then left out again with the line above the title.
+    await userEvent.click(dialog.getByRole("button", { name: "Add: Gift exchange line" }));
+    await waitFor(() => expect(preview.getAttribute("srcdoc")).toContain("join when you RSVP."));
+    await userEvent.click(dialog.getByRole("button", { name: "Leave out: Gift exchange line" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Leave out: Line above the title" }));
+    await waitFor(() => expect(preview.getAttribute("srcdoc")).not.toContain("invited you</p>"));
+  },
+};
+
+/** Before the event has any guests, the host can write it and send themself a test. */
+export const NoGuestsYet: Story = {
+  args: { guests: [], start: { kind: "invitation", guestIds: [] } },
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    // Focusing a field scrolls the dialog, so let it finish opening first.
+    await waitForAnimations();
+    await expect(dialog.getByRole("button", { name: "Send invitation" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Subject" }), "Tea and cake");
+    await userEvent.click(dialog.getByRole("button", { name: "Send me a test" }));
+    await expect(args.actions!.sendTest).toHaveBeenCalledWith(
+      sampleEvent.id,
+      expect.objectContaining({ kind: "invitation", content: expect.objectContaining({ subject: "Tea and cake" }) }),
+    );
+    await expect(args.actions!.saveDraft).not.toHaveBeenCalled();
   },
 };
 

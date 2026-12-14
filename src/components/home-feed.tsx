@@ -36,7 +36,7 @@ import { cx } from "@/lib/utils/cx";
 // The sentences come from src/lib/home-feed.ts, which the app shares.
 
 /** A sentence with its bold parts. */
-function Sentence({ parts }: { parts: TextPart[] }) {
+export function Sentence({ parts }: { parts: TextPart[] }) {
   return (
     <>
       {parts.map((part, index) =>

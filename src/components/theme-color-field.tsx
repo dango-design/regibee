@@ -16,13 +16,16 @@ export function ThemeColorField({
   onChange,
   label = "Color",
   noneLabel = "None",
+  noneColor = null,
   hint = null,
 }: {
   value: string;
   onChange: (value: string) => void;
   label?: string;
-  /** The words on the button for "" (no color of the host's own). */
-  noneLabel?: string;
+  /** The words on the button for "" (no color of the host's own), or null for no such button. */
+  noneLabel?: string | null;
+  /** The color "" stands for, "#rrggbb", to show on that button. Null when it isn't one color to show. */
+  noneColor?: string | null;
   /** A line under the label, or null for none. */
   hint?: string | null;
 }) {
@@ -41,17 +44,22 @@ export function ThemeColorField({
         {hint && <p className="text-sm text-tertiary">{hint}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        {noneLabel !== null && <button
           type="button"
           aria-pressed={color === null}
           onClick={() => onChange("")}
           className={cx(
-            "h-9 cursor-pointer rounded-full px-3 text-sm font-medium ring-1 transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid",
-            color === null ? "bg-brand-solid text-primary_on-brand ring-brand-solid" : "bg-primary text-secondary ring-primary",
+            "flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-solid",
+            // In its own color it's a swatch with a word on it, marked like the others when picked. That color changes at once, with the preview.
+            noneColor
+              ? (color === null ? "ring-2 ring-fg-primary ring-offset-2 ring-offset-bg-primary" : "ring-1 ring-black/10 dark:ring-white/15")
+              : cx("ring-1 transition", color === null ? "bg-brand-solid text-primary_on-brand ring-brand-solid" : "bg-primary text-secondary ring-primary"),
           )}
+          style={noneColor ? { backgroundColor: noneColor, color: markOn(noneColor) } : undefined}
         >
+          {noneColor && color === null && <Check aria-hidden="true" className="size-4" />}
           {noneLabel}
-        </button>
+        </button>}
         {THEME_COLOR_PRESETS.map((preset) => {
           const selected = color === preset.color;
           return (
@@ -78,7 +86,7 @@ export function ThemeColorField({
           <input
             type="color"
             aria-label={label === "Color" ? "Pick any color" : `Pick any ${label.toLowerCase()} color`}
-            value={color ?? "#c3e3e8"}
+            value={color ?? noneColor ?? "#c3e3e8"}
             onChange={(e) => onChange(e.target.value)}
             className="absolute inset-0 size-full cursor-pointer opacity-0"
           />

@@ -68,10 +68,12 @@ Run additional checks matching what changed:
 
 ## Post-PR review page workflow
 
-After opening a PR, wait for checks to finish (`chromatic` when active, `Vercel`, `Story screenshots`, and `End-to-end tests`; `Story screenshots` and `End-to-end tests` report on every PR and pass in seconds when it changes nothing they test; while Chromatic is paused / `isLimited: true`, skip waiting on `chromatic`, `UI Tests`, and `UI Review` and use `Story screenshots` instead). A `Vercel` check that passed with "Canceled by Ignored Build Step" is a skipped preview for a push that changed nothing the site builds from; count it as passed.
+After opening a PR, wait for checks to finish (`chromatic` when active, `Website build`, `Story screenshots`, and `End-to-end tests`; the last three report on every PR and pass in seconds when it changes nothing they test; while Chromatic is paused / `isLimited: true`, skip waiting on `chromatic`, `UI Tests`, and `UI Review` and use `Story screenshots` instead). There is no `Vercel` check to wait for: only `main` deploys, because the Vercel plan allows 100 deploys a day. "Previews" in `CLAUDE.md` says how to get a preview URL when someone needs one.
 
 Publish a review page using the `pr-review-page` skill ([`.agents/skills/pr-review-page/SKILL.md`](.agents/skills/pr-review-page/SKILL.md) / [`.claude/skills/pr-review-page/SKILL.md`](.claude/skills/pr-review-page/SKILL.md)):
 
 - Summarize what changed, why it is safe to merge, check results, visual diffs (if UI/stories changed), and whether any PR migrations are already applied on production (verify read-only; never assume a migration ran).
 - Do not accept Chromatic/screenshot changes, run migrations, or merge automatically — share the review page link and end the turn asking the user to confirm before acting.
+- `main` only takes a PR once its required checks pass (`gh pr checks <n> --required` lists them). Don't merge past a failing one with admin rights unless the user asks for it on that PR. A workflow with a required check must have no `paths` under `pull_request`, or a PR it skips can never merge. Never require `Vercel`: PRs don't deploy, so it never reports on them.
 - Merge pull requests with squash (`gh pr merge <n> --squash`), so each lands on `main` as one commit. To update a branch, merge `main` into it; never rebase, since that needs a force-push.
+- Turn on auto-merge (`gh pr merge <n> --squash --auto`) only when the user asked to merge that PR, and never on one that adds a migration. It waits only for the required checks, so make sure the others have passed first.

@@ -1,22 +1,25 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { Shot, type ShotId } from "./product-shots";
 
-// The pictures of Regibee on the home page and the occasion pages. The home
-// page shows three at a time, so this has the rest.
+// The pictures of Regibee on the home page and the occasion pages. Those show a
+// few at a time, so this has the rest.
 
 const IDS: ShotId[] = [
   "birthday",
   "birthdayParty",
   "birthdayGuests",
-  "wedding",
-  "weddingDay",
   "weddingGuests",
-  "christmas",
-  "christmasDinner",
   "christmasSignup",
   "potluck",
   "potluckSignup",
   "potluckGuests",
+  "gameNight",
+  "housewarming",
+  "reunion",
+  "showerGuests",
+  "child",
+  "checklist",
+  "nameDraw",
 ];
 
 const meta: Meta = {

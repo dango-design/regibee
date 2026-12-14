@@ -5,8 +5,10 @@ import Link from "next/link";
 import { ArrowLeft, Baby, Check, ClipboardList, Gift, Heart, Link2, Loader2, Mail, Shuffle, Users, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { PreviewEmailButton } from "@/components/email-pane";
 import { ListPickCard } from "@/components/list-swatch";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
+import { previewListRequest } from "@/lib/actions/email-previews";
 import { startPlan, type PlanInput } from "@/lib/actions/events";
 import type { PickableList } from "@/lib/list-look";
 import { themeForTint } from "@/lib/occasion-theme";
@@ -625,6 +627,19 @@ export function PlanPicker({
                 ))}
               </ul>
             </div>
+          )}
+          {state.gifts === "ask" && state.occasion && (
+            <PreviewEmailButton
+              to={state.askEmail.trim()}
+              email={() =>
+                previewListRequest({
+                  occasion: state.occasion!,
+                  name: state.name,
+                  title: state.title,
+                  date: state.date,
+                })
+              }
+            />
           )}
         </section>
       )}

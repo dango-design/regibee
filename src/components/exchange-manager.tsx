@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Loader2, Shuffle, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PreviewEmailButton, type EventEmailAbout } from "@/components/email-pane";
 import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import {
@@ -23,6 +24,7 @@ import {
   type ExchangeStatus,
   type GiftExchange,
 } from "@/lib/events";
+import { exchangeAssignmentHtml, exchangeDrawSubject } from "@/lib/event-email-templates";
 import { addressAudience, addressSummary } from "@/lib/exchange-addresses";
 
 type ActionResult = { error: string | null };
@@ -55,6 +57,8 @@ export interface ExchangeManagerProps {
   exclusions: { guest_a: string; guest_b: string }[];
   /** Where Edit goes. The demo passes its own. */
   editHref: string;
+  /** What the email with each person's name says, for its preview. Without it, there's no preview. */
+  emailAbout?: EventEmailAbout;
   actions?: Partial<ExchangeActions>;
 }
 
@@ -66,6 +70,7 @@ export function ExchangeManager({
   guests,
   exclusions,
   editHref,
+  emailAbout,
   actions: overrides,
 }: ExchangeManagerProps) {
   if (exchangeKind(exchange) === "everyone") {
@@ -79,6 +84,7 @@ export function ExchangeManager({
       guests={guests}
       exclusions={exclusions}
       editHref={editHref}
+      emailAbout={emailAbout}
       actions={overrides}
     />
   );
@@ -179,6 +185,7 @@ function DrawManager({
   guests,
   exclusions,
   editHref,
+  emailAbout,
   actions: overrides,
 }: ExchangeManagerProps) {
   const router = useRouter();
@@ -404,14 +411,39 @@ function DrawManager({
       {/* The draw */}
       {confirming ? (
         <div className="flex flex-col gap-3 rounded-xl bg-primary p-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-secondary">
-            {confirming === "draw" &&
-              `Draw names for ${participants.length} people? Each gets an email with their person.`}
-            {confirming === "again" &&
-              "Draw again? Everyone gets a new person by email."}
-            {confirming === "undo" &&
-              "Undo the draw? Everyone's person is cleared. Nobody is emailed."}
-          </p>
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm text-secondary">
+              {confirming === "draw" &&
+                `Draw names for ${participants.length} people? Each gets an email with their person.`}
+              {confirming === "again" &&
+                "Draw again? Everyone gets a new person by email."}
+              {confirming === "undo" &&
+                "Undo the draw? Everyone's person is cleared. Nobody is emailed."}
+            </p>
+            {emailAbout && confirming !== "undo" && (
+              // No name in it: names aren't drawn yet, and the host never sees who drew whom.
+              <PreviewEmailButton
+                to="each person"
+                email={{
+                  subject: exchangeDrawSubject(emailAbout.eventTitle, confirming === "again"),
+                  html: exchangeAssignmentHtml({
+                    giverName: "Guest",
+                    gifteeName: "[Name]",
+                    eventTitle: emailAbout.eventTitle,
+                    hostName: emailAbout.hostName,
+                    budget: exchange.budget,
+                    eventDate: emailAbout.eventDate,
+                    mailed: exchange.mailed,
+                    wishlist: { url: "#", title: "[Name]'s wishlist" },
+                    shippingAddress: exchange.mailed ? "[Their address]" : null,
+                    pageUrl: "#",
+                    redraw: confirming === "again",
+                  }),
+                  from: `${emailAbout.hostName} via Regibee`,
+                }}
+              />
+            )}
+          </div>
           <div className="flex shrink-0 gap-2">
             <Button
               disabled={busy}

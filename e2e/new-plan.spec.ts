@@ -2,8 +2,8 @@
 // through the page the way a person would, and checks what it made.
 
 import { expect, test, type Page } from "./test";
-import { chooseOption, createAccount, createWishlist, db, signIn, SITE_URL, uniqueEmail, waitForReact } from "./fixtures";
-import { linkIn, waitForEmail } from "./mailbox";
+import { chooseOption, createAccount, createWishlist, db, signIn, SITE_URL, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { emailsTo, linkIn, waitForEmail } from "./mailbox";
 
 async function openPicker(page: Page) {
   await page.goto("/dashboard");
@@ -199,6 +199,21 @@ test("asking the person it's for to make a list links it once they do", async ({
   const email = await waitForEmail(remi.email, "Hal Host asked you to make a baby registry for Remi's Baby Shower");
   const requestUrl = linkIn(email, /\/list-request\/[0-9a-f]+$/);
 
+  // Hal can send it again. It's the same link.
+  const requestMenu = page.getByRole("button", { name: "More actions for the request to Remi" });
+  await waitForReact(requestMenu);
+  await requestMenu.click();
+  await page.getByRole("menuitem", { name: "Send again" }).click();
+  const resend = page.getByRole("dialog", { name: "Email Remi again?" });
+  await resend.getByRole("button", { name: "Preview email" }).click();
+  const preview = page.getByRole("dialog", { name: "Email preview" });
+  await expect(preview.frameLocator("iframe").getByText("Hal Host asked you to make a baby registry").first()).toBeVisible();
+  await preview.getByRole("button", { name: "Close" }).click();
+  await resend.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(`Emailed ${remi.email} again`)).toBeVisible();
+  await expect.poll(async () => (await emailsTo(remi.email)).length).toBe(2);
+  for (const sent of await emailsTo(remi.email)) expect(linkIn(sent, /\/list-request\/[0-9a-f]+$/)).toBe(requestUrl);
+
   // Remi opens the link, signs in and makes the registry.
   const remiContext = await browser.newContext();
   const remiPage = await remiContext.newPage();
@@ -216,6 +231,10 @@ test("asking the person it's for to make a list links it once they do", async ({
   const { data: request } = await db.from("event_list_requests").select("registry_id, fulfilled_at").eq("event_id", eventId).single();
   expect(request?.registry_id).toBe(list.id);
 
+  // Hal hears about it.
+  const made = await waitForEmail(host.email, "Remi made their baby registry for Remi's Baby Shower");
+  expect(linkIn(made, /\/dashboard\/events\//)).toBe(`${SITE_URL}/dashboard/events/${eventId}?tab=gifts`);
+
   // The host's page shows the list instead of the wait.
   await page.reload();
   await expect(page.getByRole("link", { name: "Remi's Baby Registry" })).toBeVisible();
@@ -227,6 +246,39 @@ test("asking the person it's for to make a list links it once they do", async ({
   await againPage.goto(requestUrl.replace(SITE_URL, ""));
   await expect(againPage.getByText("A list was already made from this link")).toBeVisible();
   await again.close();
+});
+
+test("a host cancels a request for a list, and its link stops working", async ({ page, browser }) => {
+  const host = await createAccount("Hal Host");
+  const { data: event, error } = await db
+    .from("events")
+    .insert({ owner_id: host.id, slug: `e2e-request-${uniqueId()}`, title: "Remi's Baby Shower", event_type: "baby_shower" })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const token = uniqueId();
+  const { error: requestError } = await db
+    .from("event_list_requests")
+    .insert({ event_id: event.id, requested_by: host.id, name: "Remi", email: uniqueEmail("remi"), token });
+  if (requestError) throw requestError;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=gifts`);
+  const menu = page.getByRole("button", { name: "More actions for the request to Remi" });
+  await waitForReact(menu);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Cancel request" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cancel this request?" });
+  await dialog.getByRole("button", { name: "Cancel request" }).click();
+  await expect(page.getByText(/Waiting for Remi/)).toHaveCount(0);
+  const { data: left } = await db.from("event_list_requests").select("id").eq("event_id", event.id);
+  expect(left).toEqual([]);
+
+  const visitor = await browser.newContext();
+  const visitorPage = await visitor.newPage();
+  await visitorPage.goto(`/list-request/${token}`);
+  await expect(visitorPage.getByRole("heading", { name: "This link doesn't work anymore" })).toBeVisible();
+  await visitor.close();
 });
 
 test("a Secret Santa goes straight to its name", async ({ page }) => {

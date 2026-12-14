@@ -54,15 +54,9 @@ import {
   type GuestListGroup,
 } from "@shared/event-guest-list";
 import {
-  CHANGE_AUDIENCES,
-  CHANGE_AUDIENCE_ORDER,
-  changePromptTitle,
-  changeSendLabel,
   dateIn,
-  type ChangeAudience,
   type PendingChange,
 } from "@shared/event-updates";
-import { stoppedNotice } from "@shared/email-bounces";
 import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
@@ -112,6 +106,7 @@ import {
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
+import { ChangeNoticeDialog } from "@/components/event/change-notice";
 import { InvitationTopPreview } from "@/components/event/invitation-design-field";
 import { InvitationDesigner } from "@/components/event/invitation-designer";
 import { InvitationStudio } from "@/components/event/invitation-studio";
@@ -700,23 +695,6 @@ function EventForm({
   const current = JSON.stringify([formFields(), pasted.trim()]);
   const [opened] = useState(current);
   const leave = useUnsavedChangesWarning(editing && current !== opened);
-
-  /** Emails guests about the change the host just saved, then closes the form. */
-  const sendChange = async (audience: ChangeAudience) => {
-    if (!eventId || !pendingChange) return;
-    try {
-      await run<{ sent: number }>("events.sendEventChange", eventId, { before: pendingChange.before, audience });
-    } catch (e) {
-      haptic("warning");
-      Alert.alert("Not sent", errorMessage(e), [
-        { text: "Don't send", style: "cancel", onPress: () => router.back() },
-        { text: "Try again", onPress: () => setAskingAboutChange(true) },
-      ]);
-      return;
-    }
-    haptic("success");
-    router.back();
-  };
 
   const submit = async () => {
     if (!title.trim()) {
@@ -1766,25 +1744,14 @@ function EventForm({
       </KeyboardFooter>
       {sheets}
       {pendingChange ? (
-        <ChoiceSheet
+        <ChangeNoticeDialog
           visible={askingAboutChange}
-          onClose={() => setAskingAboutChange(false)}
-          onCancel={() => router.back()}
-          cancelLabel="Don't send"
-          title={[
-            `${changePromptTitle(pendingChange.parts)} Your changes are saved.`,
-            // Guests whose address bounced too often aren't emailed, whichever
-            // choice is picked (@shared/email-bounces). "Everyone" holds them all.
-            stoppedNotice(pendingChange.stopped?.everyone ?? 0, 0),
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          choices={CHANGE_AUDIENCE_ORDER.map((audience) => ({
-            key: audience,
-            label: CHANGE_AUDIENCES[audience].label,
-            detail: changeSendLabel(pendingChange.counts[audience]),
-            onPress: () => void sendChange(audience),
-          }))}
+          eventId={eventId!}
+          change={pendingChange}
+          onDone={() => {
+            setAskingAboutChange(false);
+            router.back();
+          }}
         />
       ) : null}
     </>

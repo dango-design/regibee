@@ -47,8 +47,10 @@ import { formatGiftDate, giftActivityFor, giftActivityTag } from "@/lib/gifts";
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { OwnerListTop } from "@/components/owner-list-top";
 import { planEventHref } from "@/lib/plan-event-link";
-import { ListHeaderPicker } from "@/components/list-header-picker";
+import { ListDesigner } from "@/components/list-designer";
 import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
+import { listDesign } from "@/lib/list-design";
+import { listPreview } from "@/lib/list-preview";
 import { listVisibility, profileAudience } from "@/lib/list-access";
 import { type ListPageData, type ListPageItem } from "@/lib/list-page-types";
 import { registrySettingsHref } from "@/lib/registry-settings-sections";
@@ -299,13 +301,27 @@ export function ListManageView({
         manager={!data.isOwner}
         boughtLabel={copy.selfPurchasedProgress}
         header={listHeader(headerChoice(registry.settings))}
+        design={listDesign(registry.settings)}
         customize={
-          <ListHeaderPicker
+          <ListDesigner
             registryId={registryId}
-            title={registry.title}
-            photoUrl={registry.photo_url}
-            header={listHeader(headerChoice(registry.settings))}
+            design={listDesign(registry.settings)}
+            header={headerChoice(registry.settings)}
+            photoUrl={registry.photo_url ?? null}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
+            list={listPreview({
+              title: registry.title,
+              kind: listKindLabel(registry.registry_type, registry.event_type),
+              isBaby: registry.registry_type === "baby",
+              eventDate: registry.event_date,
+              description: registry.description,
+              ownerName: data.noteFrom,
+              names: registry.honoree_names || registry.parent_names,
+              items: allItems,
+              categories: allCategories,
+              // The count gives away what's hidden from the owner, so it stays at none.
+              fulfilledItems: hideReservations ? 0 : progress.gifted,
+            })}
           />
         }
         progress={hideReservations && data.giftVisibility !== "gifted" ? null : progress}

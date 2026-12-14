@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Button as AriaButton,
   Dialog as AriaDialog,
   DialogTrigger,
   Heading as AriaHeading,
   Popover as AriaPopover,
+  RouterProvider,
   type PopoverProps as AriaPopoverProps,
 } from "react-aria-components";
 import {
@@ -38,7 +40,7 @@ import { dismissEventPrompt, updateListSharing } from "@/lib/actions/registry";
 import { trackClick } from "@/lib/analytics-client";
 import { eventTheme, eventTypeLabel, formatShortEventDate } from "@/lib/events";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { defaultEventIcon, eventPattern } from "@/lib/event-design";
+import { defaultEventIcon, eventPattern, photoPlacement } from "@/lib/event-design";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { eventIconComponent } from "@/lib/event-icons";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
@@ -56,6 +58,8 @@ import {
   type ProfileAudience,
 } from "@/lib/list-access";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
+import { listHasPictureBehind, type ListDesign } from "@/lib/list-design";
+import { DesignedBand, type DesignedWords } from "@/components/designed-list";
 import { planEventHref } from "@/lib/plan-event-link";
 import { hasCoverPhoto, heroWords, ListHeroBand, ListHeroTitle } from "@/components/list-hero-band";
 import { cx } from "@/lib/utils/cx";
@@ -125,7 +129,9 @@ export interface OwnerListTopProps {
   giftProfile?: { profile: GiftProfile; name: string } | null;
   /** The band's color and pattern. Defaults to the light teal with dots. */
   header?: ListHeader;
-  /** The Header button (ListHeaderPicker with `compact`), among the band's tools. */
+  /** The design its managers picked (listDesign), drawn in place of `header`. */
+  design?: ListDesign | null;
+  /** The Design button (ListDesigner), among the band's tools. */
   customize?: ReactNode;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
@@ -139,14 +145,16 @@ export interface OwnerListTopProps {
   ) => Promise<{ error: string } | { error: null; visibility: ListVisibility; audience: ProfileAudience }>;
 }
 
+const BAND_PADDING = "px-4 pt-20 pb-20 sm:pt-20 sm:pb-24";
+
 /**
  * The top of a list's page for its owner. It looks like the page guests see
- * (WishListHero): a band in the color and pattern the owner chose
- * (src/lib/list-headers.ts) with the title, and a card hanging off its edge.
+ * (GuestListLayout): a band in the list's design (src/lib/list-design.ts), or
+ * in its header's color and pattern (src/lib/list-headers.ts), with the title, and a card hanging off its edge.
  *
  * The owner's tools sit in the band's top right corner, so nothing but the
  * title sits in the middle: Share (copies the link and changes who can open
- * it), a crossed-out gift when gifts are hidden from the owner, the Header
+ * it), a crossed-out gift when gifts are hidden from the owner, the Design
  * button and a ⋯ menu with Preview, Plan an event and Settings.
  *
  * The card starts with what guests see in theirs: the owner's note, how much
@@ -178,6 +186,7 @@ export function OwnerListTop({
   note,
   giftProfile,
   header = listHeader(),
+  design = null,
   customize,
   basePath = "",
   unlinkAction,
@@ -188,8 +197,12 @@ export function OwnerListTop({
   const [promptHidden, setPromptHidden] = useState(false);
   const planLink = planEventHref(registryId, basePath);
 
-  const cover = hasCoverPhoto(header, photoUrl);
-  const words = heroWords(cover);
+  const placement = design ? photoPlacement(design.design, photoUrl) : null;
+  // A photo or a scene fills the band, so the tools on it need a background.
+  const cover = design
+    ? placement === "top" || (listHasPictureBehind(design.design, photoUrl) && (placement === "behind" || design.design.cover === "none"))
+    : hasCoverPhoto(header, photoUrl);
+  const photoInCircle = Boolean(photoUrl) && (design ? placement === "frame" : !cover);
 
   const parts: { key: string; node: ReactNode }[] = [];
 
@@ -319,53 +332,67 @@ export function OwnerListTop({
   // is at least two parts wide.
   const width = events.length > 0 ? Math.max(lgCols, 2) : lgCols;
 
+  const onBand = (words: DesignedWords) => (
+    <>
+      <div
+        className={cx(
+          "absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4",
+          // On a photo, the tools need a background of their own.
+          cover && "rounded-xl bg-primary p-0.5 shadow-sm",
+        )}
+      >
+        <ShareButton
+          registryId={registryId}
+          path={sharePath}
+          onCopied={linkCopiedAction}
+          access={access}
+          events={events}
+          manager={manager}
+          shareAction={shareAction}
+        />
+        {hidden && <HiddenGiftsButton hidden={hidden} />}
+        {customize}
+        <MoreMenu links={links} />
+      </div>
+      <div className={cx("relative mx-auto flex max-w-3xl flex-col items-center gap-3 text-center", words.box)} style={words.style}>
+        {photoInCircle && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
+        <p className={cx(words.label, "text-xs font-semibold tracking-[0.08em] uppercase")}>
+          {occasion} · {itemCount} {itemCount === 1 ? "item" : "items"}
+        </p>
+        <ListHeroTitle header={design ?? header} cover={!design && cover} ink={design ? words.title : undefined}>
+          {title}
+        </ListHeroTitle>
+        {(dateLabel || manager) && (
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
+            {dateLabel && (
+              <span className={cx("inline-flex items-center gap-1.5 text-sm", words.secondary)}>
+                <Calendar aria-hidden="true" className="size-4 shrink-0" />
+                {dateLabel}
+              </span>
+            )}
+            {manager && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary">
+                <Users aria-hidden="true" className="size-3.5 shrink-0" />
+                Manager
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <>
-      <ListHeroBand header={header} photoUrl={photoUrl} className="px-4 pt-20 pb-20 sm:pt-20 sm:pb-24">
-        <div
-          className={cx(
-            "absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4",
-            // On a photo, the tools need a background of their own.
-            cover && "rounded-xl bg-primary p-0.5 shadow-sm",
-          )}
-        >
-          <ShareButton
-            registryId={registryId}
-            path={sharePath}
-            onCopied={linkCopiedAction}
-            access={access}
-            events={events}
-            manager={manager}
-            shareAction={shareAction}
-          />
-          {hidden && <HiddenGiftsButton hidden={hidden} />}
-          {customize}
-          <MoreMenu links={links} />
-        </div>
-        <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 text-center">
-          {photoUrl && !cover && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
-          <p className={cx(words.label, "text-xs font-semibold tracking-[0.08em] uppercase")}>
-            {occasion} · {itemCount} {itemCount === 1 ? "item" : "items"}
-          </p>
-          <ListHeroTitle header={header} cover={cover}>{title}</ListHeroTitle>
-          {(dateLabel || manager) && (
-            <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
-              {dateLabel && (
-                <span className={cx("inline-flex items-center gap-1.5 text-sm", words.secondary)}>
-                  <Calendar aria-hidden="true" className="size-4 shrink-0" />
-                  {dateLabel}
-                </span>
-              )}
-              {manager && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary">
-                  <Users aria-hidden="true" className="size-3.5 shrink-0" />
-                  Manager
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </ListHeroBand>
+      {design ? (
+        <DesignedBand look={design} photoUrl={photoUrl} className={BAND_PADDING}>
+          {onBand}
+        </DesignedBand>
+      ) : (
+        <ListHeroBand header={header} photoUrl={photoUrl} className={BAND_PADDING}>
+          {onBand({ box: "", ...heroWords(cover) })}
+        </ListHeroBand>
+      )}
 
       {(n > 0 || events.length > 0) && (
         <div className="container mx-auto px-4">
@@ -452,7 +479,8 @@ function Panel({ className, ...props }: Omit<AriaPopoverProps, "className"> & { 
       {...props}
       className={(state) =>
         cx(
-          "max-w-[calc(100vw-1.5rem)] rounded-xl bg-primary p-4 text-left shadow-lg ring-1 ring-secondary_alt outline-hidden",
+          // transition-none so it opens upward when it doesn't fit below (DropdownPopover in base/dropdown).
+          "max-w-[calc(100vw-1.5rem)] rounded-xl bg-primary p-4 text-left shadow-lg ring-1 ring-secondary_alt outline-hidden transition-none",
           state.isEntering &&
             "duration-150 ease-out animate-in fade-in placement-top:slide-in-from-bottom-0.5 placement-bottom:slide-in-from-top-0.5",
           state.isExiting && "duration-100 ease-in animate-out fade-out",
@@ -809,27 +837,31 @@ function HiddenGiftsButton({ hidden }: { hidden: NonNullable<OwnerListTopProps["
 
 /** The ⋯ menu: the owner's tools that don't need a button of their own. */
 function MoreMenu({ links }: { links: OwnerListTopProps["links"] }) {
+  const router = useRouter();
   return (
-    <Dropdown.Root>
-      <AriaButton aria-label="More" className={TOOL}>
-        <MoreHorizontal aria-hidden="true" className="size-[18px]" />
-      </AriaButton>
-      <Dropdown.Popover placement="bottom end" className="w-56">
-        <Dropdown.Menu aria-label="More" selectionMode="none">
-          <Dropdown.Item
-            id="preview"
-            href={links.preview}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon={ExternalLink}
-            label="Preview as a guest"
-          />
-          {links.plan ? <Dropdown.Item id="plan" href={links.plan} icon={CalendarHeart} label="Plan an event" /> : null}
-          <Dropdown.Separator />
-          <Dropdown.Item id="settings" href={links.settings} icon={Settings} label="Settings" />
-        </Dropdown.Menu>
-      </Dropdown.Popover>
-    </Dropdown.Root>
+    // Without it, the menu's links load the whole site again.
+    <RouterProvider navigate={router.push}>
+      <Dropdown.Root>
+        <AriaButton aria-label="More" className={TOOL}>
+          <MoreHorizontal aria-hidden="true" className="size-[18px]" />
+        </AriaButton>
+        <Dropdown.Popover placement="bottom end" className="w-56">
+          <Dropdown.Menu aria-label="More" selectionMode="none">
+            <Dropdown.Item
+              id="preview"
+              href={links.preview}
+              target="_blank"
+              rel="noopener noreferrer"
+              icon={ExternalLink}
+              label="Preview as a guest"
+            />
+            {links.plan ? <Dropdown.Item id="plan" href={links.plan} icon={CalendarHeart} label="Plan an event" /> : null}
+            <Dropdown.Separator />
+            <Dropdown.Item id="settings" href={links.settings} icon={Settings} label="Settings" />
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown.Root>
+    </RouterProvider>
   );
 }
 

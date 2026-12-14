@@ -1,0 +1,87 @@
+name: Website build
+
+# Runs `next build`, as Vercel does for regibee.com, so a build that would fail
+# on main shows up on the pull request first. Vercel doesn't build pull
+# requests (see the Vercel row in CLAUDE.md), and the End-to-end tests use
+# `next dev`, which checks no types and prerenders no pages.
+#
+# The workflow starts on every pull request, so the check always reports and
+# can be required. When the pull request changes nothing the build reads, such
+# as only docs, accepted screenshots or the phone app, the check passes in a
+# few seconds without building. Any doubt builds.
+#
+# It needs no secrets. The values below are placeholders: the build only needs
+# them to be set, and it contacts no database.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# A newer push to the same pull request replaces the build of an older commit.
+concurrency:
+  group: website-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job that always runs and skips its own steps when there's nothing to
+  # build. GitHub counts a whole job that was skipped as a pass, so skipping
+  # the job could hide a build that never ran.
+  build:
+    name: Website build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # `next build` type-checks every .ts file the root tsconfig.json
+      # includes, e2e/ and extension/ among them, so those build too.
+      - name: Decide whether the site needs building
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          build() {
+            echo "Building: $1."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          [ -n "$PR" ] || build "started by hand"
+          # A moved file counts under its old name too.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)') || build "the list of changed files didn't load"
+          [ -n "$files" ] || build "the list of changed files is empty"
+          # GitHub lists at most 3,000 files.
+          [ "$(wc -l <<<"$files")" -lt 3000 ] || build "too many files changed to check"
+          while IFS= read -r file; do
+            case "$file" in
+              .github/workflows/website-build.yml) build "$file changed" ;;
+              .claude/*.ts | .claude/*.tsx | .claude/*.mts) build "$file changed" ;;
+              *.md | story-screenshots/baselines/* | .github/* | .claude/* | mobile/*) ;;
+              *) build "$file changed" ;;
+            esac
+          done <<<"$files"
+          echo "This pull request changes nothing the site builds from, so there is nothing to build."
+          echo "This pull request changes nothing the site builds from, so there was nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          echo "run=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.decide.outputs.run == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.decide.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: steps.decide.outputs.run == 'true'
+      - run: npm run build
+        if: steps.decide.outputs.run == 'true'
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
+          SUPABASE_SERVICE_ROLE_KEY: placeholder
+          RESEND_API_KEY: placeholder

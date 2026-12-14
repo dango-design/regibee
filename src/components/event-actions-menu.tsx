@@ -14,7 +14,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { PreviewEmailButton, WithEmailPreview, type EventEmailAbout } from "@/components/email-pane";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { eventCancelledHtml, eventCancelledSubject } from "@/lib/email-templates";
 import { cancelEvent, deleteEvent, planEventAgain } from "@/lib/actions/events";
 import { cancellationNotice } from "@/lib/event-updates";
 import { stoppedNotice } from "@/lib/email-bounces";
@@ -39,6 +41,7 @@ export function EventActionsMenu({
   cancellationCount = 0,
   cancellationStopped = 0,
   cancelled = false,
+  emailAbout,
   planAction = planEventAgain,
   deleteAction = deleteEvent,
   cancelAction = cancelEvent,
@@ -53,6 +56,8 @@ export function EventActionsMenu({
   cancellationStopped?: number;
   /** The event is already cancelled: no Cancel, and deleting emails nobody. */
   cancelled?: boolean;
+  /** What the "cancelled" email says about the event, for its preview. Without it, there's no preview. */
+  emailAbout?: EventEmailAbout;
   /** Stand-ins for the server actions. The demo and stories pass them. */
   planAction?: PlanAction;
   deleteAction?: DeleteAction;
@@ -63,6 +68,27 @@ export function EventActionsMenu({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+
+  // The email cancelling or deleting sends. A deleted event has no invitation
+  // left to link, and takes no note.
+  const cancelledEmail = (deleting: boolean) =>
+    emailAbout && cancellationCount > 0
+      ? {
+          subject: eventCancelledSubject(emailAbout.eventTitle),
+          html: eventCancelledHtml({
+            guestName: "Guest",
+            hostName: emailAbout.hostName,
+            eventTitle: emailAbout.eventTitle,
+            date: emailAbout.eventDate,
+            note: deleting ? null : note,
+            invitationUrl: deleting ? null : "#",
+          }),
+          from: `${emailAbout.hostName} via Regibee`,
+          to: cancellationCount === 1 ? "1 guest" : `${cancellationCount} guests`,
+        }
+      : null;
+  const cancelEmail = cancelledEmail(false);
+  const deleteEmail = cancelled ? null : cancelledEmail(true);
 
   const choose = (choice: Choice) => {
     setError("");
@@ -160,7 +186,7 @@ export function EventActionsMenu({
 
       {isOwner && !cancelled && (
         <Dialog open={open === "cancel"} onOpenChange={onOpenChange}>
-          <DialogContent>
+          <DialogContent size={cancelEmail ? "wide" : "default"}>
             <DialogHeader>
               <DialogTitle>Cancel this event?</DialogTitle>
               <DialogDescription>
@@ -173,14 +199,16 @@ export function EventActionsMenu({
                   .join(" ")}
               </DialogDescription>
             </DialogHeader>
-            <TextArea
-              label="Note to guests (optional)"
-              value={note}
-              onChange={setNote}
-              maxLength={1000}
-              rows={3}
-              placeholder="So sorry, we're under the weather. We'll pick a new date soon!"
-            />
+            <WithEmailPreview email={cancelEmail}>
+              <TextArea
+                label="Note to guests (optional)"
+                value={note}
+                onChange={setNote}
+                maxLength={1000}
+                rows={cancelEmail ? 5 : 3}
+                placeholder="So sorry, we're under the weather. We'll pick a new date soon!"
+              />
+            </WithEmailPreview>
             {error && (
               <p role="alert" className="text-sm text-error-primary">
                 {error}
@@ -223,7 +251,9 @@ export function EventActionsMenu({
           working={working}
           error={error}
           onConfirm={remove}
-        />
+        >
+          {deleteEmail && <PreviewEmailButton email={deleteEmail} />}
+        </ConfirmDeleteDialog>
       )}
     </>
   );

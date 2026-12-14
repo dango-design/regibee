@@ -22,6 +22,7 @@ export type UpdateIcon =
   | "price"
   | "checklist"
   | "idea"
+  | "friends"
   | "eye";
 
 export type Update = {
@@ -55,6 +56,72 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-14",
+    size: "big",
+    icon: "palette",
+    title: "Ten new scenes",
+    body: "Put your invitation, registry or wishlist under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    app: {
+      body: "Put your invitation under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    },
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "palette",
+    title: "Design your registry or wishlist",
+    body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design, the palette at the top of your list.",
+    app: {
+      body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design in the “…” menu at the top of your list.",
+    },
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "event",
+    title: "Invitation emails that match your invitation",
+    body: "The whole email now takes your design's colors. Change any of its words, leave out lines you don't want, choose the name it comes from, and send yourself a test before it goes to guests.",
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "friends",
+    title: "See what's new with friends",
+    body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a guest's profile from an event's guest list, when they're on Regibee",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "See which of your friends are going on an event's invitation, when the host shows the guest list",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "See an email before you send it, like a message to guests or a co-host invite",
+    app: { title: "See a message to your guests before you send it" },
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a guest's details to see how they answered your other events",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a friend's profile to see the events you've been to together, and the ones coming up",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Add a profile photo from the menu at the top right",
+    app: { title: "Tap your picture on the Account screen to add or change your photo" },
+  },
+  {
     date: "2026-12-12",
     size: "big",
     icon: "event",
@@ -66,7 +133,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "Profiles and lists get your look",
-    body: "Pick a color and pattern for your profile with the paintbrush on it. On a list, Header now has bolder colors, title fonts and your photo as the cover.",
+    body: "Pick a color and pattern for your profile with the paintbrush on it. Lists have bolder colors, title fonts and your photo as the cover.",
     app: {
       title: "Lists get your look",
       body: "In a list's … menu, Header now has bolder colors, title fonts and your photo as the cover.",
@@ -85,12 +152,27 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Get an email when someone you asked to make a list for your event has made it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "A new list for Christmas, a birthday or another occasion starts with a header to match",
   },
   {
     date: "2026-12-12",
     size: "small",
+    title: "Pick one list on Saved to see only what's on it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Guests get an email when you take them off a sign-up sheet",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "Profile photos show next to names in search, on Friends and in your followers",
   },
   {
     date: "2026-12-12",

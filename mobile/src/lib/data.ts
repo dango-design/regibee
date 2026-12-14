@@ -12,7 +12,8 @@ import type { DetailField, ShownSide } from "@shared/item-details";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
 import { FUNDS_POSITION_SETTING, HIDDEN_GIFTS_DELETE_WARNING, type FundsPosition, type GiftEditInput, type RecordedGiftInput } from "@shared/gifts";
-import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
+import { DESIGN_SETTING, headerFromDesign, storeListDesign, type ListDesign } from "@shared/list-design";
+import { HEADER_SETTING } from "@shared/list-headers";
 import { UPDATES_SHOWN } from "@shared/home-feed";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
@@ -859,17 +860,18 @@ export function useSetFundsPosition(registryId: string) {
   );
 }
 
-/** The band's color and pattern, from the Header picker. The website's is ListHeaderPicker. */
-export function useSetListHeader(registryId: string) {
-  return useListChange<HeaderChoice>(
+/** The list's design, from the Design screen. The header closest to it is saved beside it, which the list's cards draw. */
+export function useSetListDesign(registryId: string) {
+  const changes = (look: ListDesign) => ({ [HEADER_SETTING]: headerFromDesign(look), [DESIGN_SETTING]: storeListDesign(look) });
+  return useListChange<ListDesign>(
     () => registryId,
-    async (choice) => {
-      if (isDemo()) return demo.updateSettings(registryId, { [HEADER_SETTING]: choice });
-      await act("registry.setListHeader", registryId, choice);
+    async (look) => {
+      if (isDemo()) return demo.updateSettings(registryId, changes(look));
+      await act("registry.setListDesign", registryId, storeListDesign(look));
     },
-    (detail, choice) => ({
+    (detail, look) => ({
       ...detail,
-      registry: { ...detail.registry, settings: { ...detail.registry.settings, [HEADER_SETTING]: choice } },
+      registry: { ...detail.registry, settings: { ...detail.registry.settings, ...changes(look) } },
     })
   );
 }

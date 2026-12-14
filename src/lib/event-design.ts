@@ -705,7 +705,16 @@ export function matchingStyle(
 
 /** The styles in the order to show for an event: the ones that suit it first. */
 export function stylesFor(eventType: string): InvitationStyle[] {
-  const occasion = EVENT_OCCASIONS[eventType];
+  return stylesForOccasion(eventOccasion(eventType));
+}
+
+/** The kind of event for the patterns, styles and scenes that suit it, or null for none of its own. */
+export function eventOccasion(eventType: string): HeaderOccasion | null {
+  return EVENT_OCCASIONS[eventType] ?? null;
+}
+
+/** The styles with the ones that suit an occasion first. A list's designer uses it too (src/lib/list-design.ts). */
+export function stylesForOccasion(occasion: HeaderOccasion | null): InvitationStyle[] {
   if (!occasion) return INVITATION_STYLES;
   const suits = INVITATION_STYLES.filter((style) => style.suits?.includes(occasion));
   return [...suits, ...INVITATION_STYLES.filter((style) => !suits.includes(style))];
@@ -713,7 +722,11 @@ export function stylesFor(eventType: string): InvitationStyle[] {
 
 /** The scenes as designs, in the order to show for an event: the ones that suit it first. */
 export function sceneDesignsFor(eventType: string): InvitationStyle[] {
-  return eventScenesFor(eventType).map((scene) => SCENE_DESIGNS.find((style) => style.id === scene.id)!);
+  return sceneDesignsForOccasion(eventOccasion(eventType));
+}
+
+export function sceneDesignsForOccasion(occasion: HeaderOccasion | null): InvitationStyle[] {
+  return scenesFor(occasion).map((scene) => SCENE_DESIGNS.find((style) => style.id === scene.id)!);
 }
 
 /** The scenes in the order to show for an event: the ones that suit it first. */
@@ -827,7 +840,7 @@ export function bodyFont(id: string | null | undefined): TitleFont {
 
 // The website's 100 shades of each occasion's tint (src/styles/theme.css),
 // which an invitation's band uses when the host picked no color.
-const TINT_COLORS: Record<OccasionTint, string> = {
+export const TINT_COLORS: Record<OccasionTint, string> = {
   blush: "#ffdfdf",
   sunshine: "#f7efa9",
   mint: "#cdf6e9",

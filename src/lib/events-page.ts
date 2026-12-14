@@ -6,7 +6,8 @@
 // asking, the same way the pages always have.
 
 import { designCardUrl } from "@/lib/share-links-server";
-import { getEventSends, senderName, sendContextFor } from "@/lib/event-sends-server";
+import { eventEmailColors } from "@/lib/event-email-colors";
+import { getEventSends, senderName, sendContextFor, sendGifts } from "@/lib/event-sends-server";
 import { eventEmailDetails } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -48,6 +49,8 @@ import { listFollowedAccounts, mutualFollowIds } from "@/lib/follows";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
+import { accountsToCheck, guestHistories } from "@/lib/guest-history";
+import { otherHostedGuests } from "@/lib/guest-history-server";
 import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { bandIcon, eventDesign } from "@/lib/event-design";
@@ -213,7 +216,7 @@ async function buildEventPage(
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -234,20 +237,29 @@ async function buildEventPage(
       getEventRequests(event.id),
       // Each guest's comments, for the message on their row of the guest list.
       loadGuestComments(event.id),
+      // Only events this viewer hosts too, for a guest's details
+      // (src/lib/guest-history.ts). A co-host who can only view has no details to open.
+      canEdit ? otherHostedGuests(viewer.id, event.id) : { events: [], rows: [] },
     ]);
   // In the hosts' order, each family together (src/lib/guest-order.ts).
   const allGuests = withTagIds(orderGuests(untaggedGuests, event.guest_order), guestTags.byGuest);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
   const [mutualIds, follows] = await Promise.all([
-    mutualFollowIds(
-      viewer.id,
-      allGuests.map((g) => g.profile_id),
-    ),
+    mutualFollowIds(viewer.id, [
+      ...allGuests.map((g) => g.profile_id),
+      ...accountsToCheck(allGuests, otherEvents.rows),
+    ]),
     // The Follow button beside each guest who has an account this host may
     // be shown (src/lib/guest-follow-rules.ts).
     guestFollowsFor(viewer.id, allGuests, "host"),
   ]);
+  // Which of the viewer's other events each guest was invited to, and their answers.
+  const histories = guestHistories(allGuests, otherEvents.events, otherEvents.rows, {
+    id: viewer.id,
+    mutualIds,
+    today: new Date().toISOString().slice(0, 10),
+  });
   // The message each guest left with their RSVP, or else their newest comment.
   const messagesByGuest = guestMessages(allGuests, guestComments);
   const guestAccounts = new Set(allGuests.map((g) => g.profile_id).filter(Boolean));
@@ -308,6 +320,7 @@ async function buildEventPage(
         ...(canEdit ? host : guestForViewer(host)),
         follow: follows.get(g.id) ?? null,
         message: messagesByGuest.get(g.id) ?? null,
+        other_events: histories.get(g.id) ?? [],
         // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
         email_stopped: emailStopped(g, event),
       };
@@ -354,11 +367,13 @@ async function buildEventPage(
       details: eventEmailDetails(withAddressFor(event, false), exchange, signupSheet?.sheet.title ?? null),
       hostName,
       designUrl: designCardUrl(event),
-      gifts: { titles: registries.map((r) => r.title), note: event.gift_note ?? null },
+      gifts: sendGifts(event, registries),
+      colors: eventEmailColors(event),
     },
     followedPeople: (canEdit ? followed : []).map((person) => ({
       publicId: person.public_id,
       name: displayName(person),
+      photoUrl: person.photoUrl,
       mutual: person.mutual,
       onList: guestAccounts.has(person.id),
     })),
