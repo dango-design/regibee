@@ -7,7 +7,7 @@
 
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Linking, Platform, Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 
 import {
   bandIcon,
@@ -219,14 +219,13 @@ export function InvitationHero({ page, colors, top }: { page: InvitationPageData
   const placement = photoPlacement(design, event.image_url);
   const scene = invitationScene(design, event.image_url);
   const motion = playedCoverMotion(design, event.header_pattern, event.image_url);
-  const { height: windowHeight } = useWindowDimensions();
   const puff = <OpeningPuff colors={confettiColors(event.theme_color)} />;
   if (design.cover === "none" && hasDesignedCover(design, event.image_url)) {
     const ink = scene ? { ...sceneInk(scene, theme.dark), ...SHADOW_ROOM } : null;
     const foil = motion === "foil" ? { color: theme.dark || scene?.ink === "light" ? FOIL.light : FOIL.dark } : null;
     return (
       <PartOutline part="cover">
-        <View style={[styles.noCard, scene && { minHeight: Math.min(Math.max(windowHeight * 0.6, 380), 620) }]}>
+        <View style={[styles.noCard, scene && styles.noCardScene]}>
           {puff}
           <OpeningCover style={styles.noCardWords}>
             {scene ? <SceneWash scene={scene} /> : null}
@@ -740,6 +739,8 @@ export const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   noCard: { alignItems: "center", justifyContent: "center", paddingVertical: 32, paddingHorizontal: spacing.sm },
+  // Most of the scene shows here: the sections cover the rest of it.
+  noCardScene: { minHeight: 352 },
   noCardWords: { alignItems: "center", gap: spacing.lg },
   bandIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   panel: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },

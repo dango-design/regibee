@@ -3,7 +3,7 @@
 // and InvitationDesigner) with the list's guest page as the preview. Done
 // saves the design, and uploads a new photo first. Any of the list's managers
 // can use it. The website's is src/components/list-designer.tsx, with the
-// same designs, parts and words (@shared/list-design).
+// same designs, tabs and words (@shared/list-design).
 
 import type { ImagePickerAsset } from "expo-image-picker";
 import { useMemo, useState } from "react";
@@ -135,7 +135,6 @@ export function ListDesigner({ detail, onClose }: { detail: RegistryDetail; onCl
           onRemovePicture={() => setPhoto(null)}
           titleField={null}
           wordsFields={null}
-          wordsSummary={list.description?.trim() ?? ""}
           sectionsField={null}
         />
       }

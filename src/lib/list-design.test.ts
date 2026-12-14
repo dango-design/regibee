@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contrast } from "./event-colors.ts";
-import { INVITATION_STYLES, SCENE_DESIGNS, withScene, withStyle } from "./event-design.ts";
+import { INVITATION_STYLES, SCENE_DESIGNS, styleAccent, withScene, withStyle } from "./event-design.ts";
 import {
   LIST_PICTURE_OPACITY,
   defaultAccent,
@@ -18,7 +18,6 @@ import {
   readListDesign,
   sameListDesign,
   storeListDesign,
-  styleAccent,
   stylesWithoutAccent,
   type ListDesign,
 } from "./list-design.ts";

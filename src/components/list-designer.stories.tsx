@@ -42,7 +42,8 @@ async function preview(): Promise<ReturnType<typeof within>> {
 export const Open: Story = {
   play: async () => {
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await expect(within(dialog.getByRole("group", { name: "Scenes" })).getAllByRole("button")[0]).toHaveAccessibleName("Sleepy moon");
+    await expect(within(dialog.getByRole("group", { name: "Designs" })).getAllByRole("button")[0]).toHaveAccessibleName("Current design");
+    await expect(within(dialog.getByRole("group", { name: "Designs" })).getAllByRole("button")[1]).toHaveAccessibleName("Sleepy moon");
     await expect((await preview()).getByRole("heading", { level: 1 })).toHaveTextContent("Remi & Max's Baby Registry");
   },
 };
@@ -81,12 +82,11 @@ export const Parts: Story = {
   },
   play: async () => {
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: /Change anything/ }));
-    await expect(dialog.queryByRole("button", { name: /^Motion/ })).toBeNull();
-    await userEvent.click(dialog.getByRole("button", { name: /^Gifts/ }));
+    await expect(dialog.queryByRole("tab", { name: "Motion" })).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: /^Gifts: / }));
     await expect(dialog.queryByRole("group", { name: "Boxes" })).toBeNull();
     await expect(dialog.getByRole("slider", { name: "Fill" })).toHaveValue("95");
-    await userEvent.click(dialog.getByRole("button", { name: /^Background and colors/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Background: / }));
     await preview();
   },
 };
@@ -97,25 +97,31 @@ export const AccentFollowsScene: Story = {
   parameters: { storyScreenshot: { skip: true } },
   play: async () => {
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: /Change anything/ }));
-    await userEvent.click(dialog.getByRole("button", { name: /^Background and colors/ }));
-    await userEvent.click(dialog.getByRole("button", { name: "More scenes" }));
-    const accent = within(dialog.getByRole("group", { name: "Accent" }));
-    const byDefault = accent.getByRole("button", { name: "Default" });
-    const scene = (name: string) => userEvent.click(dialog.getByRole("button", { name }));
-    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("painted-evening") });
+    const open = (name: string) => userEvent.click(dialog.getByRole("button", { name: new RegExp(`^${name}: `) }));
+    const accent = () => within(dialog.getByRole("group", { name: "Button color" }));
+    const byDefault = () => accent().getByRole("button", { name: "Default" });
+    // Only one row is open at a time.
+    const scene = async (name: string) => {
+      await open("Background");
+      const more = dialog.queryByRole("button", { name: "More scenes" });
+      if (more) await userEvent.click(more);
+      await userEvent.click(within(dialog.getByRole("group", { name: "Scene" })).getByRole("button", { name }));
+      await open("Buttons");
+    };
+    await open("Buttons");
+    await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("painted-evening") });
     await scene("Cabin in the snow");
-    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("painted-winter") });
+    await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("painted-winter") });
 
-    await userEvent.click(accent.getByRole("button", { name: "Coral" }));
+    await userEvent.click(accent().getByRole("button", { name: "Coral" }));
     await scene("Duck pond");
-    await expect(accent.getByRole("button", { name: "Coral" })).toHaveAttribute("aria-pressed", "true");
-    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("painted-ducks") });
+    await expect(accent().getByRole("button", { name: "Coral" })).toHaveAttribute("aria-pressed", "true");
+    await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("painted-ducks") });
 
-    await userEvent.click(byDefault);
+    await userEvent.click(byDefault());
     await scene("Woodland friends");
-    await expect(byDefault).toHaveAttribute("aria-pressed", "true");
-    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("paper-woodland") });
+    await expect(byDefault()).toHaveAttribute("aria-pressed", "true");
+    await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("paper-woodland") });
   },
 };
 
@@ -125,7 +131,7 @@ export const SaveFails: Story = {
   args: { saveAction: fn(async () => ({ error: "Registry not found" })) },
   play: async () => {
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Duck pond" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Woodland friends" }));
     await userEvent.click(dialog.getByRole("button", { name: "Done" }));
     await expect(await dialog.findByRole("alert")).toHaveTextContent("Registry not found");
   },
