@@ -192,7 +192,7 @@ export function InvitationStudio({
               <div
                 className={cx(
                   "flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-5 sm:px-8",
-                  ownWindow ? "pb-5" : cx("border-b border-secondary pb-4", !previewTools && "max-lg:hidden"),
+                  !ownWindow && cx("border-b border-secondary pb-4", !previewTools && "max-lg:hidden"),
                 )}
               >
                 <p className={cx("text-sm text-tertiary", !ownWindow && "max-lg:hidden")}>{previewNote}</p>
@@ -216,9 +216,10 @@ export function InvitationStudio({
               <div data-preview-pane className="min-h-0 flex-1 overflow-y-auto overscroll-contain [container-type:size]">
                 <div
                   className={cx(
-                    "px-4 pb-5 [--window-height:100cqh] sm:px-8",
+                    // The space above is in here, or the pane would cut off the line around the preview.
+                    "px-4 py-5 [--window-height:100cqh] sm:px-8",
                     // Its own window fills the pane and scrolls inside.
-                    ownWindow ? "flex h-full flex-col" : "pt-5 lg:py-8",
+                    ownWindow ? "flex h-full flex-col" : "lg:py-8",
                   )}
                 >
                   {!ownWindow && <p className="mb-4 text-sm text-tertiary lg:hidden">{previewNote}</p>}
