@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { storeListDesign } from "@/lib/list-design";
+import { defaultAccent, storeListDesign } from "@/lib/list-design";
 import { BABY_LIST, CHRISTMAS_LIST, pickedDesign } from "./list-design-samples";
 import { ListDesigner } from "./list-designer";
 
@@ -26,6 +26,8 @@ const meta: Meta<typeof ListDesigner> = {
 };
 export default meta;
 type Story = StoryObj<typeof ListDesigner>;
+
+const styleAccentOf = (id: string) => defaultAccent(pickedDesign(id))!;
 
 /** The preview's page, once it has drawn. */
 async function preview(): Promise<ReturnType<typeof within>> {
@@ -88,6 +90,34 @@ export const Parts: Story = {
     await expect(dialog.getByRole("slider", { name: "Fill" })).toHaveValue("95");
     await userEvent.click(dialog.getByRole("button", { name: /^Background and colors/ }));
     await preview();
+  },
+};
+
+/** With the accent on Default, it follows the scene. One picked by hand stays until Default is picked again. */
+export const AccentFollowsScene: Story = {
+  args: { design: pickedDesign("painted-evening") },
+  parameters: { storyScreenshot: { skip: true } },
+  play: async () => {
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: /Change anything/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Background and colors/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "More scenes" }));
+    const accent = within(dialog.getByRole("group", { name: "Accent" }));
+    const byDefault = accent.getByRole("button", { name: "Default" });
+    const scene = (name: string) => userEvent.click(dialog.getByRole("button", { name }));
+    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("painted-evening") });
+    await scene("Cabin in the snow");
+    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("painted-winter") });
+
+    await userEvent.click(accent.getByRole("button", { name: "Coral" }));
+    await scene("Duck pond");
+    await expect(accent.getByRole("button", { name: "Coral" })).toHaveAttribute("aria-pressed", "true");
+    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("painted-ducks") });
+
+    await userEvent.click(byDefault);
+    await scene("Woodland friends");
+    await expect(byDefault).toHaveAttribute("aria-pressed", "true");
+    await expect(byDefault).toHaveStyle({ backgroundColor: styleAccentOf("paper-woodland") });
   },
 };
 
