@@ -20,30 +20,31 @@ test("a host picks a baby shower scene, and a guest sees it and replies", async 
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}/edit?design=1#invitation`);
   const designer = hostPage.getByRole("dialog", { name: "Invitation" });
-  const scenes = designer.getByRole("group", { name: "Scenes" });
+  const designs = designer.getByRole("group", { name: "Designs" });
   // ?design=1 opens the designer by itself once the page is ready.
   await expect(designer).toBeVisible({ timeout: 20_000 });
   await expect(async () => {
-    // Scenes made for baby showers come first.
-    await expect(scenes.getByRole("button").first()).toHaveAccessibleName("Sleepy moon", { timeout: 1000 });
-    await scenes.getByRole("button", { name: "Woodland friends" }).click({ timeout: 1000 });
-    await expect(scenes.getByRole("button", { name: "Woodland friends" })).toHaveAttribute("aria-pressed", "true", {
+    // Designs made for baby showers come first.
+    await expect(designs.getByRole("button").first()).toHaveAccessibleName("Sleepy moon", { timeout: 1000 });
+    await designs.getByRole("button", { name: "Woodland friends" }).click({ timeout: 1000 });
+    await expect(designs.getByRole("button", { name: "Woodland friends" })).toHaveAttribute("aria-pressed", "true", {
       timeout: 1000,
     });
   }).toPass();
   // The preview shows the picture. It can't be clicked, so it's found by its address.
   await expect(designer.locator('img[src*="paper-woodland-tall"], img[src*="paper-woodland-wide"]').first()).toBeVisible();
 
-  await designer.getByRole("button", { name: /Change anything/ }).click();
+  await designer.getByRole("button", { name: /^Card: No card/ }).click();
   const card = designer.getByRole("group", { name: "Card" });
   await expect(card.getByRole("button", { name: /No card.*Recommended/ })).toHaveAttribute("aria-pressed", "true");
-  await designer.getByRole("button", { name: /^Motion/ }).click();
+  await designer.getByRole("tab", { name: "Motion" }).click();
   await designer.getByRole("group", { name: "After Going or Maybe" }).getByRole("button", { name: "Confetti" }).click();
   await designer.getByRole("button", { name: "Done" }).click();
   await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: saved } = await db.from("events").select("design").eq("id", event.id).single();
-  expect(saved?.design).toEqual({ scene: "paper-woodland", cover: "none", opening: "words", reply_effect: "confetti" });
+  // The RSVP button takes the scene's color (STYLE_ACCENTS in src/lib/event-design.ts).
+  expect(saved?.design).toEqual({ scene: "paper-woodland", cover: "none", opening: "words", reply_effect: "confetti", accent: "#2f6b4c" });
 
   // A guest on a phone gets the tall picture, with the name straight on it.
   const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });

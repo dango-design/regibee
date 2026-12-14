@@ -22,6 +22,7 @@ import { PriceCheck } from "@/components/price-check";
 import { ElfsterSync } from "@/components/elfster-sync";
 import { SortIntoCategoriesButton } from "@/components/sort-into-categories-button";
 import { DetailReview } from "@/components/detail-review";
+import { LinkReview } from "@/components/link-review";
 import { ListSetupCard } from "@/components/list-setup-card";
 import { GiftCheckInCard } from "@/components/gift-check-in-card";
 import { setListSetup } from "@/lib/actions/registry";
@@ -96,6 +97,7 @@ export function ListManageView({
     missingDetails = [],
     priceChecks = [],
     detailReview = [],
+    linkReview = [],
     elfsterSyncs = [],
     elfsterSync = null,
   } = data;
@@ -395,6 +397,8 @@ export function ListManageView({
             )}
 
             <DetailReview registryId={registryId} reviews={detailReview} className="mb-6" />
+
+            <LinkReview registryId={registryId} reviews={linkReview} className="mb-6" />
 
             {/* These two ask the browser's extension to read store pages,
                 so the support team's copy leaves them out. */}

@@ -82,6 +82,7 @@ on:
       - src/lib/item-categories.ts
       - src/lib/item-details.ts
       - src/lib/item-share.ts
+      - src/lib/link-swaps.ts
       - src/lib/list-access.ts
       - src/lib/list-design.ts
       - src/lib/list-headers.ts

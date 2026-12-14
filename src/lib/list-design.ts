@@ -18,6 +18,8 @@ import {
   INVITATION_STYLES,
   PHOTO_BEHIND_OPACITY,
   SCENE_DESIGNS,
+  STYLE_ACCENTS,
+  STYLE_ACCENT_COLORS,
   accentColor,
   eventDesign,
   eventPattern,
@@ -25,12 +27,13 @@ import {
   photoPlacement,
   sectionOpacity,
   storedDesign,
+  styleAccent,
   titleFont,
   type DesignChoice,
   type EventDesign,
   type InvitationStyle,
 } from "./event-design.ts";
-import { normalizeThemeColor, themeColors } from "./event-colors.ts";
+import { normalizeThemeColor } from "./event-colors.ts";
 import { eventScene } from "./event-scenes.ts";
 import { HEADER_COLORS, HEADER_PATTERNS, type HeaderChoice, type HeaderColor, type HeaderOccasion, type ListHeader } from "./list-headers.ts";
 
@@ -195,71 +198,6 @@ export function listCoverIcon(design: EventDesign, listIcon: string): string | n
 // The accent, and the designer.
 
 const LIST_STYLES: InvitationStyle[] = [...INVITATION_STYLES, ...SCENE_DESIGNS];
-
-/**
- * The accent that goes with each ready-made design, for a button with white
- * words. Picked by eye from its picture: a design's own pale color, darkened,
- * comes out gray. A new design needs one here.
- */
-const STYLE_ACCENTS: Record<string, string> = {
-  // Cards.
-  garden: "#1f7a5f",
-  confetti: "#c0365c",
-  sweet: "#b03a5b",
-  starry: "#5b4a9c",
-  cozy: "#2e7387",
-  simple: "#a4532a",
-  elegant: "#7a5c3a",
-  cheers: "#80500a",
-  picnic: "#b3382c",
-  "game-night": "#1a6e64",
-  dance: "#a83e72",
-  grad: "#1f5f9c",
-  beach: "#1f6f92",
-  spooky: "#5f3d91",
-  // Scenes.
-  "painted-moon": "#5b4a9c",
-  "paper-woodland": "#2f6b4c",
-  "print-stork": "#2f5f93",
-  "painted-ducks": "#1f7268",
-  "paper-mobile": "#8a5a44",
-  "print-elephants": "#ad4a2a",
-  "painted-balloons": "#b8432c",
-  "paper-garden": "#b03a5b",
-  "painted-garden": "#a83e72",
-  "painted-evening": "#4a3a7a",
-  "painted-winter": "#b3382c",
-  "painted-meadow": "#1f5f9c",
-  "paper-balloons": "#2b6a9b",
-  "print-garden": "#b03a5b",
-  "print-evening": "#6a3a86",
-  "paper-winter": "#3f5f8a",
-  "print-winter": "#b3382c",
-  "painted-night": "#3a3f85",
-  "painted-sea": "#1a5f94",
-  "paper-sea": "#ad4a2a",
-  "print-sea": "#1f6f92",
-  "painted-autumn": "#8f5010",
-  "paper-autumn": "#a04c1c",
-  "print-autumn": "#a8412a",
-  "paper-party": "#b8364f",
-  "print-dinosaurs": "#2c6b52",
-  "paper-space": "#5a3f9e",
-  "paper-ocean": "#1c6a84",
-  "painted-lavender": "#6246a0",
-  "painted-lanterns": "#a34a1c",
-  "paper-city": "#7a3a72",
-  "painted-aurora": "#1c6874",
-  "print-desert": "#a3402c",
-  "print-haunted": "#5f3d91",
-};
-
-const STYLE_ACCENT_COLORS = new Set(Object.values(STYLE_ACCENTS));
-
-/** The accent that goes with a ready-made design. */
-export function styleAccent(style: InvitationStyle): string {
-  return STYLE_ACCENTS[style.id] ?? themeColors(style.color).ink;
-}
 
 /** The designs with no accent of their own, for the test. */
 export function stylesWithoutAccent(): string[] {
