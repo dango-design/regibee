@@ -60,7 +60,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Invitation emails that match your invitation",
-    body: "The whole email now takes your design's colors. Change any of its words, leave out lines you don't want, choose the name it comes from, and send yourself a test before it goes to guests.",
+    body: "The whole email now takes your design's colors. Change any of its words, leave out lines you don't want, choose the name it comes from, and send a test to yourself or a co-host before it goes to guests.",
   },
   {
     date: "2026-12-13",

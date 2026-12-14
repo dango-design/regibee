@@ -143,7 +143,7 @@ export const LinesLeftOut: Story = {
   },
 };
 
-/** Before the event has any guests, the host can write it and send themself a test. */
+/** Before the event has any guests, the host can write it and send a test, here to a co-host. */
 export const NoGuestsYet: Story = {
   args: { guests: [], start: { kind: "invitation", guestIds: [] } },
   play: async ({ args }) => {
@@ -152,11 +152,26 @@ export const NoGuestsYet: Story = {
     await waitForAnimations();
     await expect(dialog.getByRole("button", { name: "Send invitation" })).toBeDisabled();
     await userEvent.type(dialog.getByRole("textbox", { name: "Subject" }), "Tea and cake");
-    await userEvent.click(dialog.getByRole("button", { name: "Send me a test" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Send a test" }));
+    const to = dialog.getByRole("textbox", { name: "Send a test to" });
+    // It starts with the host's own address.
+    await expect(to).toHaveValue("linda@example.com");
+    await userEvent.clear(to);
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Send test" })).toBeDisabled());
+    await userEvent.type(to, "elphaba@example.com");
+    await userEvent.click(dialog.getByRole("button", { name: "Send test" }));
     await expect(args.actions!.sendTest).toHaveBeenCalledWith(
       sampleEvent.id,
-      expect.objectContaining({ kind: "invitation", content: expect.objectContaining({ subject: "Tea and cake" }) }),
+      expect.objectContaining({
+        kind: "invitation",
+        content: expect.objectContaining({ subject: "Tea and cake" }),
+        to: "elphaba@example.com",
+      }),
     );
+    // Sending closes the field. Open it again, for the picture.
+    await waitFor(() => expect(dialog.queryByRole("textbox", { name: "Send a test to" })).toBeNull());
+    await userEvent.click(dialog.getByRole("button", { name: "Send a test" }));
+    await expect(dialog.getByRole("textbox", { name: "Send a test to" })).toBeVisible();
     await expect(args.actions!.saveDraft).not.toHaveBeenCalled();
   },
 };

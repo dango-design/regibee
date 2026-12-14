@@ -4,9 +4,11 @@
 // job delivers. The Messages tab lists each one.
 
 import { randomUUID } from "node:crypto";
+import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "./test";
 import { CRON_SECRET, chooseOption, createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
+import { DAILY_TEST_EMAILS, NO_TESTS_LEFT } from "../src/lib/account-levels";
 
 async function createShower(hostId: string, names: string[]) {
   const id = uniqueId();
@@ -142,6 +144,20 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await expect(page.getByText(`You're invited: ${event.title}`)).toBeVisible();
 });
 
+/** Sends the open composer's email as a test, to the address in the field or the one given. */
+async function sendTest(composer: Locator, to?: string) {
+  await composer.getByRole("button", { name: "Send a test" }).click();
+  const field = composer.getByRole("textbox", { name: "Send a test to" });
+  if (to) await field.fill(to);
+  await composer.getByRole("button", { name: "Send test" }).click();
+}
+
+/** Logs that the account already sent this many tests today. */
+async function alreadyTested(userId: string, tests: number) {
+  const { error } = await db.from("test_email_sends").insert(Array.from({ length: tests }, () => ({ user_id: userId })));
+  if (error) throw error;
+}
+
 test("a host with no guests writes the invitation and sends themself a test", async ({ page }) => {
   const host = await createAccount("Tess Tester", { star: false });
   const { event } = await createShower(host.id, []);
@@ -151,7 +167,7 @@ test("a host with no guests writes the invitation and sends themself a test", as
   const composer = await openComposer(page, "Write an invitation");
   await expect(composer.getByRole("button", { name: "Send invitation", exact: true })).toBeDisabled();
   await composer.getByRole("textbox", { name: "Message" }).fill("Not saved anywhere yet.");
-  await composer.getByRole("button", { name: "Send me a test" }).click();
+  await sendTest(composer);
   await expect(page.getByText(`Sent a test to ${host.email}`)).toBeVisible();
 
   const email = await waitForEmail(host.email, `[Test] You're invited: ${event.title}`);
@@ -169,11 +185,46 @@ test("a host with no guests writes the invitation and sends themself a test", as
   const { data: counted } = await db.from("email_sends").select("id").eq("user_id", host.id);
   expect(counted).toHaveLength(0);
 
-  // Twenty in a day is the most.
-  const { error } = await db.from("test_email_sends").insert(Array.from({ length: 19 }, () => ({ user_id: host.id })));
-  if (error) throw error;
-  await composer.getByRole("button", { name: "Send me a test" }).click();
-  await expect(composer.getByText("You've sent a lot of tests today. Try again tomorrow.")).toBeVisible();
+  // A basic account stops at its daily limit.
+  await alreadyTested(host.id, DAILY_TEST_EMAILS.basic - 1);
+  await sendTest(composer);
+  await expect(composer.getByText(NO_TESTS_LEFT)).toBeVisible();
+});
+
+test("a host sends a test to someone else, which uses one of the day's emails", async ({ page }) => {
+  // A star account, so this can't run into the limit all basic accounts share.
+  const host = await createAccount("Tilda Tester");
+  const { event } = await createShower(host.id, []);
+  const coHost = uniqueEmail("cohost");
+  const another = uniqueEmail("another");
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const composer = await openComposer(page, "Write an invitation");
+  await sendTest(composer, "not an address");
+  await expect(composer.getByText("Check the email address.")).toBeVisible();
+
+  // The field is still open, with what they typed.
+  await composer.getByRole("textbox", { name: "Send a test to" }).fill(coHost);
+  await composer.getByRole("button", { name: "Send test" }).click();
+  await expect(page.getByText(`Sent a test to ${coHost}`)).toBeVisible();
+  const email = await waitForEmail(coHost, `[Test] You're invited: ${event.title}`);
+  expect(email.html).toContain("Hi there,");
+  expect(email.links.filter((link) => link.includes("?g="))).toHaveLength(0);
+  expect(await emailsTo(host.email)).toHaveLength(0);
+  const sentToday = () => db.from("email_sends").select("kind, emails").eq("user_id", host.id);
+  expect((await sentToday()).data).toEqual([{ kind: "test", emails: 1 }]);
+
+  // Past the basic limit, a star account still sends.
+  await alreadyTested(host.id, DAILY_TEST_EMAILS.basic);
+  await sendTest(composer, another);
+  await expect(page.getByText(`Sent a test to ${another}`)).toBeVisible();
+
+  // At its own limit nothing goes, and no daily email is used up.
+  await alreadyTested(host.id, DAILY_TEST_EMAILS.star);
+  await sendTest(composer, uniqueEmail("toomany"));
+  await expect(composer.getByText(NO_TESTS_LEFT)).toBeVisible();
+  expect((await sentToday()).data).toHaveLength(2);
 });
 
 test("a scheduled send waits, can become a draft, and goes when it's due", async ({ page }) => {

@@ -71,7 +71,10 @@ export interface SendActions {
     eventId: string,
     input: { draftId?: string | null; kind: SendKind; content: SendContent; guestIds: string[] },
   ) => Promise<ActionResult & { sendId?: string }>;
-  sendTest: (eventId: string, input: { kind: SendKind; content: SendContent }) => Promise<ActionResult & { to?: string }>;
+  sendTest: (
+    eventId: string,
+    input: { kind: SendKind; content: SendContent; to: string },
+  ) => Promise<ActionResult & { to?: string }>;
 }
 
 const DEFAULT_ACTIONS: SendActions = {
@@ -210,6 +213,8 @@ export function EventSendComposer({
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
   const [error, setError] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [testTo, setTestTo] = useState(replyToEmail ?? "");
 
   const set = <K extends keyof SendContent>(key: K, value: SendContent[K]) => setContent((c) => ({ ...c, [key]: value }));
 
@@ -331,10 +336,14 @@ export function EventSendComposer({
   const sendTest = async () => {
     setBusy("test");
     setError("");
-    const result = await actions.sendTest(eventId, { kind, content });
+    const result = await actions.sendTest(eventId, { kind, content, to: testTo.trim() });
     setBusy(null);
-    if (result.error) setError(result.error);
-    else toast.success(`Sent a test to ${result.to}`);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setTesting(false);
+    toast.success(`Sent a test to ${result.to}`);
   };
 
   const count = audience.send.length;
@@ -573,14 +582,44 @@ export function EventSendComposer({
           </div>
         </div>
 
+        {testing && (
+          <form
+            noValidate
+            className="flex flex-col gap-2 rounded-xl border border-secondary p-3 sm:flex-row sm:items-end"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (busy === null && testTo.trim()) void sendTest();
+            }}
+          >
+            <Input
+              label="Send a test to"
+              type="email"
+              autoComplete="email"
+              autoFocus
+              // Selected, so typing another address replaces the host's own.
+              onFocus={(e) => {
+                const field = e.target as HTMLInputElement;
+                field.select();
+                field.form?.scrollIntoView({ block: "nearest" });
+              }}
+              value={testTo}
+              onChange={setTestTo}
+              maxLength={254}
+              className="flex-1"
+            />
+            <Button type="submit" variant="outline" disabled={busy !== null || !testTo.trim()}>
+              {busy === "test" ? "Sending…" : "Send test"}
+            </Button>
+          </form>
+        )}
         {error && (
           <p role="alert" className="text-sm text-error-primary">
             {error}
           </p>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={sendTest} disabled={busy !== null}>
-            {busy === "test" ? "Sending…" : "Send me a test"}
+          <Button variant="outline" onClick={() => setTesting(!testing)} aria-expanded={testing} disabled={busy !== null}>
+            Send a test
           </Button>
           <Button variant="outline" onClick={saveDraft} disabled={busy !== null}>
             {busy === "draft" ? "Saving…" : "Save draft"}

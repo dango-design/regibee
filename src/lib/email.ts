@@ -1263,8 +1263,8 @@ export async function sendEventInvitations(opts: {
 }
 
 /**
- * Emails a send to the host who's writing it, so they see it in their own
- * inbox. It's the email a guest would get, with "[Test]" before the subject,
+ * Emails a send to the host who's writing it, or to one address they typed,
+ * so they see it in an inbox. It's the email a guest would get, with "[Test]" before the subject,
  * the event's plain link in place of a guest's, and no tracking. False when
  * it didn't go.
  */
@@ -1273,8 +1273,9 @@ export async function sendTestInvitation(opts: {
   exchange?: GiftExchange | null;
   signupTitle?: string | null;
   hostName: string;
-  /** The host's own address. */
   to: string;
+  /** The host's own address. */
+  replyTo: string;
   send: InvitationSend;
 }): Promise<boolean> {
   const { event, send, hostName } = opts;
@@ -1282,7 +1283,7 @@ export async function sendTestInvitation(opts: {
     await sendEmail({
       from: fromHost(sendFromName(send.content, hostName)),
       to: TEST_RECIPIENT_OVERRIDE || opts.to,
-      replyTo: opts.to,
+      replyTo: opts.replyTo,
       subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
       html: eventInvitationHtml({
         guestName: "Guest",

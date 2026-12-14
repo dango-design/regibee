@@ -162,6 +162,8 @@ function Composer({
   const [choosing, setChoosing] = useState<"hour" | null>(null);
   const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testTo, setTestTo] = useState(data.replyToEmail ?? "");
 
   const set = <K extends keyof SendContent>(key: K, value: SendContent[K]) => setContent((c) => ({ ...c, [key]: value }));
 
@@ -254,8 +256,9 @@ function Composer({
     setBusy("test");
     setError(null);
     try {
-      const { to } = await run<{ to: string }>("eventSends.sendTestEmail", eventId, { kind, content });
+      const { to } = await run<{ to: string }>("eventSends.sendTestEmail", eventId, { kind, content, to: testTo.trim() });
       haptic("success");
+      setTesting(false);
       showToast(`Sent a test to ${to}`);
     } catch (e) {
       setError(errorMessage(e));
@@ -561,14 +564,30 @@ function Composer({
             disabled={busy !== null || count === 0}
             onPress={send}
           />
-          <Button
-            title="Send me a test"
-            size="medium"
-            variant="secondary"
-            loading={busy === "test"}
-            disabled={busy !== null}
-            onPress={sendTest}
-          />
+          {testing ? (
+            <>
+              <Field
+                label="Send a test to"
+                value={testTo}
+                onChangeText={setTestTo}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                maxLength={254}
+              />
+              <Button
+                title="Send test"
+                size="medium"
+                variant="secondary"
+                loading={busy === "test"}
+                disabled={busy !== null || !testTo.trim()}
+                onPress={sendTest}
+              />
+            </>
+          ) : (
+            <Button title="Send a test" size="medium" variant="secondary" disabled={busy !== null} onPress={() => setTesting(true)} />
+          )}
           <Button
             title="Save draft"
             size="medium"

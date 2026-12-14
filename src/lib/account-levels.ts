@@ -13,8 +13,8 @@
 /**
  * How many emails to typed-in addresses an account can send in 24 hours:
  * invitations, reminders, messages to guests, change notices, name draws,
- * co-host and list-manager invites, list requests, invites to follow, and an
- * address sent to a guest who asked for it.
+ * co-host and list-manager invites, list requests, invites to follow, an
+ * address sent to a guest who asked for it, and test emails to anyone else.
  */
 export const DAILY_EMAILS = { basic: 50, star: 500 } as const;
 
@@ -45,6 +45,14 @@ export const DAILY_VISITOR_EMAILS = { basic: 20, star: 200 } as const;
  */
 export const BASIC_SITE_DAILY_VISITOR_EMAILS = 30;
 
+/**
+ * How many test emails an account can send in 24 hours from the invitation
+ * composer ("Send a test", sendTestEmail). A test to the account's own address
+ * counts only here. One to anyone else also counts as one of DAILY_EMAILS,
+ * since it reaches an address someone typed in.
+ */
+export const DAILY_TEST_EMAILS = { basic: 10, star: 30 } as const;
+
 /** What a visitor did, as logged in visitor_email_sends.kind. */
 export type VisitorEmailKind = "gift" | "suggestion" | "rsvp" | "pledge" | "address_request";
 
@@ -60,9 +68,13 @@ export type EmailKind =
   | "list_request"
   | "follow_invite"
   | "cancellation"
-  | "address_reply";
+  | "address_reply"
+  | "test";
 
 const NONE_LEFT = "You've reached today's limit for emails. Try again tomorrow.";
+
+/** When an account has sent its DAILY_TEST_EMAILS. */
+export const NO_TESTS_LEFT = "You've reached today's limit for test emails. Try again tomorrow.";
 
 /** When the limit couldn't be checked, so nothing was sent. */
 export const EMAILS_UNAVAILABLE = "Emails can't be sent right now. Try again in a few minutes.";

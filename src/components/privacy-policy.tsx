@@ -153,7 +153,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               When you use Regibee to email other people, such as invitations or messages to your guests, we keep
               how many emails went out, when and what kind, but not who they went to. We count the emails a list,
               event or group gift sends when someone reserves a gift, RSVPs or chips in there the same way. That
-              lets us limit how many one account, or one page, sends in a day. When you email yourself a test
+              lets us limit how many one account, or one page, sends in a day. When you send a test
               invitation, we keep the time of it for about a day, for the same reason. Some accounts, such as people
               helping us test Regibee, have higher limits.
             </P>
