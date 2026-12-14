@@ -188,3 +188,71 @@ export const ViewOnlyCoHostPhone: Story = {
   globals: { viewport: { value: "mobile1" } },
   parameters: { storyScreenshot: { skip: true } },
 };
+
+// A busy, bright stand-in for a host's photo, the hardest kind for white words.
+const PHOTO = "/samples/party-photo.svg";
+
+const sceneEvent = {
+  ...ownerPage.event,
+  image_url: null,
+  theme_color: "#eeb2d1",
+  header_pattern: "flowers",
+  title_font: "script",
+  design: { scene: "painted-garden", cover: "none" },
+};
+
+/** On a scene, the band and the small invitation show the scene, not the cover's color. */
+export const Scene: Story = {
+  args: { data: { ...ownerPage, event: sceneEvent } as unknown as EventPageData },
+};
+
+/** A dark scene, whose words are white. The name sits on a card on the invitation. */
+export const SceneWithCard: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: { ...sceneEvent, theme_color: "#f1cd78", header_pattern: "spooky", title_font: "typewriter", design: { scene: "print-haunted", cover: "card" } },
+    } as unknown as EventPageData,
+  },
+};
+
+export const ScenePhone: Story = {
+  args: Scene.args,
+  globals: { viewport: { value: "mobile1" } },
+};
+
+export const SceneDark: Story = {
+  args: Scene.args,
+  parameters: { theme: "dark" },
+};
+
+/** The host's photo behind it all fills the band too. */
+export const PhotoBehind: Story = {
+  args: {
+    data: { ...ownerPage, event: { ...ownerPage.event, image_url: PHOTO, design: { photo_placement: "behind" } } } as unknown as EventPageData,
+  },
+};
+
+/** No card on a plain background: the cover's color shows nowhere on the invitation, so the band takes the background's. */
+export const NoCard: Story = {
+  args: {
+    data: { ...ownerPage, event: { ...sceneEvent, design: { cover: "none", backdrop: "sky" } } } as unknown as EventPageData,
+  },
+};
+
+/** The host's photo in a frame on a scene: the small invitation shows both. */
+export const SceneWithFramedPhoto: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: { ...sceneEvent, image_url: PHOTO, design: { ...sceneEvent.design, photo_placement: "frame" } },
+    } as unknown as EventPageData,
+  },
+};
+
+/** The host's photo on top, with a scene behind it. */
+export const SceneWithPhotoOnTop: Story = {
+  args: {
+    data: { ...ownerPage, event: { ...sceneEvent, image_url: PHOTO } } as unknown as EventPageData,
+  },
+};

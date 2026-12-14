@@ -8,14 +8,15 @@ import { CalendarDays, ChevronRight, ExternalLink, Gift, MapPin, Paintbrush, Vid
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventTabLink } from "@/components/event-tabs";
-import { RSVP_LABELS, eventTheme, eventTypeLabel, formatEventDate, summarizeRsvps, type EventDetails, type EventGuest } from "@/lib/events";
+import { eventPaint } from "@/components/event-host-band";
+import { SmallScene } from "@/components/invitation-design-field";
+import { titleFontStyle } from "@/app/invitation-fonts";
+import { RSVP_LABELS, eventTypeLabel, formatEventDate, summarizeRsvps, type EventDetails, type EventGuest } from "@/lib/events";
 import { joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
 import { hostTodos, latestReplies } from "@/lib/host-todos";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
-import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { eventPattern } from "@/lib/event-design";
-import { eventPatternStyle } from "@/lib/event-band-style";
+import { eventDesign, invitationScene, photoPlacement } from "@/lib/event-design";
+import { SCENE_INK, SCENE_WASH, bandShapeClass, sceneInkVars } from "@/lib/invitation-style";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import { cx } from "@/lib/utils/cx";
 
@@ -37,6 +38,8 @@ type OverviewEvent = Pick<
   | "time_zone"
   | "theme_color"
   | "header_pattern"
+  | "title_font"
+  | "design"
 >;
 
 function shortDate(date: string): string {
@@ -178,12 +181,7 @@ export function EventOverview({
 
       <aside className="flex flex-col gap-4">
         <Card className="gap-0 overflow-hidden py-0">
-          {event.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
-            <img src={event.image_url} alt={`${event.title} invitation`} className="block h-auto w-full" />
-          ) : (
-            <MiniBand event={event} />
-          )}
+          <MiniInvitation event={event} />
           <CardContent className="flex gap-2 p-3">
             {!viewOnly && (
               <Button variant="outline" size="sm" asChild className="flex-1">
@@ -280,23 +278,85 @@ function RsvpBar({ summary }: { summary: ReturnType<typeof summarizeRsvps> }) {
   );
 }
 
-/** The invitation's band in small, for an event without a picture. */
-function MiniBand({ event }: { event: OverviewEvent }) {
-  const theme = eventTheme(event.event_type);
-  const hostColor = normalizeThemeColor(event.theme_color);
-  const colors = hostColor ? themeColors(hostColor) : null;
-  const vars = colors ? hostColorVars(colors) : undefined;
-  const pattern = eventPatternStyle(eventPattern(event.header_pattern).id);
+/**
+ * The invitation in small: the photo, the scene with what's on it, or the
+ * cover on its own.
+ */
+function MiniInvitation({ event }: { event: OverviewEvent }) {
+  const design = eventDesign(event.design);
+  const placement = photoPlacement(design, event.image_url);
+  const scene = invitationScene(design, event.image_url);
+  if (placement === "behind" || (placement === "top" && !scene)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
+      <img src={event.image_url!} alt={`${event.title} invitation`} className="block h-auto w-full" />
+    );
+  }
+  if (!scene) return <MiniCover event={event} className="min-h-44" />;
+  const noCard = design.cover === "none";
+  if (noCard && !placement) return <SmallScene scene={scene} title={event.title} font={event.title_font ?? undefined} textClass="text-2xl" />;
+  return (
+    <div className="relative flex min-h-50 items-center justify-center overflow-hidden p-6">
+      <SmallScene scene={scene} className="absolute! inset-0 aspect-auto!" />
+      {placement === "top" ? (
+        // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
+        <img
+          src={event.image_url!}
+          alt={`${event.title} invitation`}
+          className="relative block h-auto max-h-56 w-auto max-w-full rounded-xl shadow-lg"
+        />
+      ) : noCard ? (
+        <div className={cx("relative isolate mb-6 flex flex-col items-center gap-1 text-center", SCENE_INK)} style={sceneInkVars(scene)}>
+          <div aria-hidden="true" className={SCENE_WASH} />
+          <MiniPhoto src={event.image_url!} />
+          <MiniTitle event={event} />
+        </div>
+      ) : (
+        <MiniCover
+          event={event}
+          className={cx("w-full max-w-60 shadow-lg", bandShapeClass(design.shape), design.shape === "arch" && "pt-14")}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The cover in its color and pattern, with the host's photo when it's in a frame. */
+function MiniCover({ event, className }: { event: OverviewEvent; className: string }) {
+  const paint = eventPaint(event);
   return (
     <div
-      className={cx("relative flex min-h-44 flex-col items-center justify-center gap-1 px-4 py-8 text-center", colors ? HOST_FILL : theme.bg)}
-      style={vars}
+      className={cx("relative flex flex-col items-center justify-center gap-1 overflow-hidden px-4 py-8 text-center", paint.className, className)}
+      style={paint.style}
     >
-      {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
-      <p className={cx("relative text-xs font-semibold tracking-wide uppercase", colors ? HOST_INK : theme.text)} style={vars}>
-        {eventTypeLabel(event.event_type)}
-      </p>
-      <p className="relative font-display text-2xl font-bold text-balance text-primary">{event.title}</p>
+      {paint.pattern}
+      {event.image_url ? (
+        <MiniPhoto src={event.image_url} />
+      ) : (
+        <p className={cx("relative text-xs font-semibold tracking-wide uppercase", paint.ink)}>{eventTypeLabel(event.event_type)}</p>
+      )}
+      <MiniTitle event={event} className="text-primary" />
     </div>
+  );
+}
+
+function MiniTitle({ event, className }: { event: OverviewEvent; className?: string }) {
+  return (
+    <p
+      className={cx("relative max-w-full font-display text-2xl leading-tight font-bold text-balance break-words", className)}
+      style={titleFontStyle(event.title_font)}
+    >
+      {event.title}
+    </p>
+  );
+}
+
+/** The photo in a circle, as it sits in a frame on the invitation. */
+function MiniPhoto({ src }: { src: string }) {
+  return (
+    <span className="relative mb-1 rounded-full bg-primary p-1 shadow-md">
+      {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage */}
+      <img src={src} alt="" className="block size-16 rounded-full object-cover" />
+    </span>
   );
 }
