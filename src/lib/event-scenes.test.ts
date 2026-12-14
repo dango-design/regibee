@@ -40,6 +40,13 @@ test("words on every scene stand out from the shade behind them", () => {
   }
 });
 
+test("every scene has a ground color for a list's page, and a cut inside the picture", () => {
+  for (const { id, ground, stands } of EVENT_SCENES) {
+    assert.match(ground, /^#[0-9a-f]{6}$/, id);
+    for (const cut of Object.values(stands ?? {})) assert.ok(cut > 0.5 && cut <= 1, id);
+  }
+});
+
 test("the scenes that suit an event come first, and none go missing", () => {
   const christmas = scenesFor("christmas");
   assert.equal(christmas.length, EVENT_SCENES.length);
