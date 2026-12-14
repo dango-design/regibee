@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { ListedForBadge } from "@/components/listed-for-badge";
-import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
-import { listHeader } from "@/lib/list-headers";
-import { eventIconComponent } from "@/lib/event-icons";
+import { listFill } from "@/components/list-cover-fill";
 import { countdownLabel } from "@/lib/occasions";
 import { listedLook, isPastEvent, type ListedRegistry } from "@/lib/registry-listing";
 import { cx } from "@/lib/utils/cx";
 
 /**
- * A list on someone's profile: its photo, or the band from the top of its
- * page, over its name, kind and date. The whole card opens the list.
+ * A list on someone's profile: its photo, its design or the band from the top
+ * of its page (listFill), over its name, kind and date. The whole card opens the list.
  */
 export function ProfileListCard({
   registry,
@@ -22,7 +20,7 @@ export function ProfileListCard({
   basePath?: string;
 }) {
   const look = listedLook(registry);
-  const Icon = eventIconComponent(look.icon);
+  const fill = listFill(look);
   const past = isPastEvent(registry, today);
   const countdown =
     registry.event_date && !past
@@ -34,18 +32,16 @@ export function ProfileListCard({
       className="group clickable-card flex flex-col overflow-hidden rounded-2xl border border-secondary bg-primary shadow-sm"
     >
       <span
-        className={cx("relative block h-28 overflow-hidden", !look.photoUrl && HEADER_BAND)}
-        style={look.photoUrl ? undefined : listHeaderVars(listHeader(look.header))}
+        className={cx("relative block h-28 overflow-hidden", fill.className)}
+        style={fill.style}
       >
-        {look.photoUrl ? (
-          // The title follows, so the photo needs no alt text of its own.
-          <img src={look.photoUrl} alt="" className="absolute inset-0 size-full object-cover" />
-        ) : (
+        {fill.layer}
+        {fill.Icon && (
           <span
             aria-hidden="true"
             className="absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-primary shadow-xs"
           >
-            <Icon className={cx("size-6 motion-safe:group-hover:animate-wiggle", HEADER_INK)} />
+            <fill.Icon className={cx("size-6 motion-safe:group-hover:animate-wiggle", fill.ink)} />
           </span>
         )}
         {registry.listed_for && <ListedForBadge listedFor={registry.listed_for} className="absolute top-3 right-3" />}

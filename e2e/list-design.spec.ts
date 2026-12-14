@@ -60,6 +60,15 @@ test("a co-manager picks a scene, previews it at both sizes, and guests see it",
   await guest.goto(`/r/${registry.slug}`);
   await expect(guest.getByRole("heading", { name: registry.title, level: 1 })).toBeVisible();
   await expect(guest.locator('img[src*="painted-winter-wide"]')).toBeVisible();
+  // The picture in the link's preview is the scene, which is drawn as a JPEG.
+  const linkImage = await guest.locator('meta[property="og:image"]').getAttribute("content");
+  const picture = new URL(linkImage!);
+  const response = await guest.request.get(picture.pathname + picture.search);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toBe("image/jpeg");
+  // So is the list's card, for its managers.
+  await page.goto("/dashboard/lists");
+  await expect(page.locator('img[src*="painted-winter-wide"]')).toBeVisible();
   // Giving a gift works as before.
   const gift = guest.getByRole("button", { name: /Gift this/ });
   await waitForReact(gift);

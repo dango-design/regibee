@@ -76,8 +76,17 @@ export function listCardUrl(list: {
   photo_url?: string | null;
   settings?: unknown;
 }): string {
-  const header = (list.settings as { header?: unknown } | null)?.header ?? null;
-  const version = cardVersion([list.title, list.registry_type, list.event_type, list.photo_url, header, ...redrawn(headerPattern(header))]);
+  const { header = null, design } = (list.settings ?? {}) as { header?: unknown; design?: unknown };
+  const version = cardVersion([
+    list.title,
+    list.registry_type,
+    list.event_type,
+    list.photo_url,
+    header,
+    ...redrawn(headerPattern(header)),
+    // Only with a design, so every other list keeps the address it had.
+    ...(design ? [design] : []),
+  ]);
   return `/api/list-card/${list.id}.png?k=${listCardKey(list)}&v=${version}`;
 }
 

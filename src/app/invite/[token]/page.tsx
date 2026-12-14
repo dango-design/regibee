@@ -23,11 +23,11 @@ const getInvite = cache(async (token: string) => {
 });
 
 const getRegistry = cache(async (id: string) => {
-  // `header` takes only the band out of the settings, which also hold the
-  // owner's address.
+  // `header` and `design` take only the list's look out of the settings,
+  // which also hold the owner's address.
   const { data } = await supabaseAdmin
     .from("registries")
-    .select("id, slug, title, parent_names, registry_type, event_type, photo_url, is_private, header:settings->header")
+    .select("id, slug, title, parent_names, registry_type, event_type, photo_url, is_private, header:settings->header, design:settings->design")
     .eq("id", id)
     .maybeSingle();
   return data as {
@@ -40,6 +40,7 @@ const getRegistry = cache(async (id: string) => {
     photo_url: string | null;
     is_private: boolean | null;
     header: unknown;
+    design: unknown;
   } | null;
 });
 
@@ -70,7 +71,7 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
         {
           url: registry.is_private
             ? "/opengraph-image"
-            : listCardUrl({ ...registry, settings: { header: registry.header } }),
+            : listCardUrl({ ...registry, settings: { header: registry.header, design: registry.design } }),
         },
       ],
     },
@@ -101,7 +102,7 @@ export default async function InvitePage({
   const ownerName = registry?.parent_names || inviter?.name || "Someone";
   const card = {
     cover: registry ? (
-      <ListCover title={registry.title} look={listLook({ ...registry, settings: { header: registry.header } })} />
+      <ListCover title={registry.title} look={listLook({ ...registry, settings: { header: registry.header, design: registry.design } })} />
     ) : null,
     inviter: { name: inviter?.name ?? ownerName, photoUrl: inviter?.photoUrl },
     inviterHeader: inviter?.header,
