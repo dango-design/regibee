@@ -42,6 +42,16 @@ export const SceneOnPhone: Story = {
   globals: { viewport: { value: "mobile1" } },
 };
 
+/** The stork is high in its picture. On a phone it shows between the words and the summary card, under any title. */
+export const StorkOnPhone: Story = {
+  args: { list: BABY_LIST, look: pickedDesign("print-stork") },
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+};
+
+/** The moon, in the same place. */
+export const MoonOnPhone: Story = { ...StorkOnPhone, args: { list: BABY_LIST, look: pickedDesign("painted-moon") } };
+
 /** A card with a shape, a frame and an icon, on a background. The gifts sit straight on it. */
 export const Card: Story = { args: { list: WEDDING_LIST, look: pickedDesign("elegant", { icon: "heart" }) } };
 

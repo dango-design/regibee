@@ -98,6 +98,7 @@ function ScenePicture({
   scene,
   shape,
   cut = 1,
+  phone,
   className,
   children,
 }: {
@@ -105,6 +106,8 @@ function ScenePicture({
   shape: SceneShape;
   /** How far down the picture the box's bottom edge is, 0 to 1. */
   cut?: number;
+  /** Draws it at this height instead of covering the box, with its right side showing and its sky going on above it. */
+  phone?: EventScene["phone"];
   className?: string;
   /** Drawn over the whole picture, in its own measurements. */
   children?: ReactNode;
@@ -113,17 +116,24 @@ function ScenePicture({
   const ratio = SCENE_RATIOS[shape];
   return (
     <div
-      className={cx("absolute bottom-0 left-1/2 -translate-x-1/2 dark:brightness-[0.58] dark:saturate-90", className)}
+      className={cx("absolute bottom-0 dark:brightness-[0.58] dark:saturate-90", phone ? "right-0" : "left-1/2 -translate-x-1/2", className)}
       style={{
         // Wide enough to fill the box with the part above the cut.
-        width: `max(100cqw, ${((100 * ratio) / cut).toFixed(2)}cqh)`,
+        width: phone ? `max(100cqw, ${phone.height * ratio}px)` : `max(100cqw, ${((100 * ratio) / cut).toFixed(2)}cqh)`,
         aspectRatio: ratio,
         // In percent of the picture's own height.
-        translate: cut < 1 ? `-50% ${(100 * (1 - cut)).toFixed(1)}%` : undefined,
+        translate: cut < 1 ? `${phone ? "0" : "-50%"} ${(100 * (1 - cut)).toFixed(1)}%` : undefined,
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format; lazy, so only the layout that shows loads */}
       <img src={scenePicture(scene.id, shape)} alt="" loading="lazy" fetchPriority="high" className="absolute inset-0 size-full" />
+      {/* The sky above the picture. It comes down over the picture's top edge and fades, so there's no line. */}
+      {phone && (
+        <div
+          className="absolute inset-x-0 h-[100cqh]"
+          style={{ bottom: "calc(100% - 48px)", background: `linear-gradient(to top, transparent, ${phone.sky} 48px)` }}
+        />
+      )}
       {lights.map(([x, y, radius], i) => (
         <span
           key={i}
@@ -217,12 +227,15 @@ export function InvitationSceneLayer({ scene, shape, moving = true }: { scene: E
  *
  * The box picks the picture: the tall one when it's taller than it's wide, and
  * always on a phone. Under a short title the box there is a little wider than
- * it's tall, and the wide picture would lose its sides, with the animals.
+ * it's tall, and the wide picture would lose its sides, with the animals. A
+ * scene whose main thing is high in the sky is drawn from the wide one there
+ * (`phone`), since the title would cover it in the tall one.
  */
 export function SceneStage({ scene, className }: { scene: EventScene; className?: string }) {
   const moves = !useLessMotion() && scene.motion !== null;
   // Glints have a place on the water, so they go on the picture, not on the part of it that shows.
   const glints = moves && scene.motion === "glints" && <SceneParticles scene={scene} />;
+  const { phone } = scene;
   return (
     <div
       aria-hidden="true"
@@ -232,7 +245,17 @@ export function SceneStage({ scene, className }: { scene: EventScene; className?
       <style href="invitation-scene" precedence="medium">
         {SCENE_CSS}
       </style>
-      <ScenePicture scene={scene} shape="tall" cut={scene.stands?.tall} className="[@container(min-width:520px)_and_(min-aspect-ratio:1/1)]:hidden">
+      {phone && (
+        <ScenePicture scene={scene} shape="wide" cut={phone.stands} phone={phone} className="[@container(min-width:520px)]:hidden">
+          {glints}
+        </ScenePicture>
+      )}
+      <ScenePicture
+        scene={scene}
+        shape="tall"
+        cut={scene.stands?.tall}
+        className={cx("[@container(min-width:520px)_and_(min-aspect-ratio:1/1)]:hidden", phone && "[@container(max-width:519.98px)]:hidden")}
+      >
         {glints}
       </ScenePicture>
       <ScenePicture scene={scene} shape="wide" cut={scene.stands?.wide} className="[@container(max-width:519.98px)]:hidden [@container(max-aspect-ratio:999/1000)]:hidden">
@@ -241,7 +264,13 @@ export function SceneStage({ scene, className }: { scene: EventScene; className?
       {moves && !glints && <SceneParticles scene={scene} />}
       {/* The sky is cut off, so white words would sit on snow or a bright sun: more of the sky's color behind them, gone before the ground. */}
       {scene.ink === "light" && (
-        <div className="absolute inset-0 bg-linear-to-b from-[color-mix(in_srgb,var(--scene-wash)_72%,transparent)] via-[color-mix(in_srgb,var(--scene-wash)_55%,transparent)] via-45% to-transparent to-78% dark:hidden" />
+        <div
+          className={cx(
+            "absolute inset-0 bg-linear-to-b from-[color-mix(in_srgb,var(--scene-wash)_72%,transparent)] via-[color-mix(in_srgb,var(--scene-wash)_55%,transparent)] via-45% to-transparent to-78% dark:hidden",
+            // On a phone it's gone by the stork, which is the same distance from the bottom under any title.
+            phone && "[@container(max-width:519.98px)]:via-[calc(100%-240px)] [@container(max-width:519.98px)]:to-[calc(100%-150px)]",
+          )}
+        />
       )}
       {/* Into the page's own color (sceneGround), so the picture doesn't end in a line. */}
       <div className="absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-(--backdrop) to-transparent dark:from-(--backdrop-dark)" />
