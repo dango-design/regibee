@@ -239,6 +239,16 @@ const STYLE_ACCENTS: Record<string, string> = {
   "painted-autumn": "#8f5010",
   "paper-autumn": "#a04c1c",
   "print-autumn": "#a8412a",
+  "paper-party": "#b8364f",
+  "print-dinosaurs": "#2c6b52",
+  "paper-space": "#5a3f9e",
+  "paper-ocean": "#1c6a84",
+  "painted-lavender": "#6246a0",
+  "painted-lanterns": "#a34a1c",
+  "paper-city": "#7a3a72",
+  "painted-aurora": "#1c6874",
+  "print-desert": "#a3402c",
+  "print-haunted": "#5f3d91",
 };
 
 /** The accent that goes with a ready-made design. */
