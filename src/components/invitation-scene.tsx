@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import {
   SCENE_RATIOS,
   sceneFloatPicture,
@@ -92,13 +92,33 @@ const SCENE_CSS = `
  * the part worth keeping. Lights and balloons are placed in percentages of
  * the picture, so they stay on their spots at any size.
  */
-function ScenePicture({ scene, shape, className }: { scene: EventScene; shape: SceneShape; className?: string }) {
+function ScenePicture({
+  scene,
+  shape,
+  cut = 1,
+  className,
+  children,
+}: {
+  scene: EventScene;
+  shape: SceneShape;
+  /** How far down the picture the box's bottom edge is, 0 to 1. */
+  cut?: number;
+  className?: string;
+  /** Drawn over the whole picture, in its own measurements. */
+  children?: ReactNode;
+}) {
   const { lights, floats } = sceneParts(scene.id, shape);
   const ratio = SCENE_RATIOS[shape];
   return (
     <div
       className={cx("absolute bottom-0 left-1/2 -translate-x-1/2 dark:brightness-[0.58] dark:saturate-90", className)}
-      style={{ width: `max(100cqw, ${(100 * ratio).toFixed(2)}cqh)`, aspectRatio: ratio }}
+      style={{
+        // Wide enough to fill the box with the part above the cut.
+        width: `max(100cqw, ${((100 * ratio) / cut).toFixed(2)}cqh)`,
+        aspectRatio: ratio,
+        // In percent of the picture's own height.
+        translate: cut < 1 ? `-50% ${(100 * (1 - cut)).toFixed(1)}%` : undefined,
+      }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format; lazy, so only the layout that shows loads */}
       <img src={scenePicture(scene.id, shape)} alt="" loading="lazy" fetchPriority="high" className="absolute inset-0 size-full" />
@@ -140,6 +160,7 @@ function ScenePicture({ scene, shape, className }: { scene: EventScene; shape: S
           }
         />
       ))}
+      {children}
     </div>
   );
 }
@@ -177,6 +198,47 @@ export function InvitationSceneLayer({ scene, shape }: { scene: EventScene; shap
         )}
         {scene.motion && !still && <SceneParticles scene={scene} />}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A scene at the top of a list (DesignedListHero), standing on what comes
+ * under it. An invitation's scene fills the window, with its animals, cakes
+ * and houses near the bottom. A list's gifts would cover those, so here the
+ * bottom of the picture is the bottom of the box around this, and the sky is
+ * cut off instead. It scrolls away with the page.
+ *
+ * The box picks the picture: the tall one when it's taller than it's wide, and
+ * always on a phone. Under a short title the box there is a little wider than
+ * it's tall, and the wide picture would lose its sides, with the animals.
+ */
+export function SceneStage({ scene, className }: { scene: EventScene; className?: string }) {
+  const moves = !useLessMotion() && scene.motion !== null;
+  // Glints have a place on the water, so they go on the picture, not on the part of it that shows.
+  const glints = moves && scene.motion === "glints" && <SceneParticles scene={scene} />;
+  return (
+    <div
+      aria-hidden="true"
+      className={cx("pointer-events-none absolute inset-0 overflow-hidden", className)}
+      style={{ containerType: "size" }}
+    >
+      <style href="invitation-scene" precedence="medium">
+        {SCENE_CSS}
+      </style>
+      <ScenePicture scene={scene} shape="tall" cut={scene.stands?.tall} className="[@container(min-width:520px)_and_(min-aspect-ratio:1/1)]:hidden">
+        {glints}
+      </ScenePicture>
+      <ScenePicture scene={scene} shape="wide" cut={scene.stands?.wide} className="[@container(max-width:519.98px)]:hidden [@container(max-aspect-ratio:999/1000)]:hidden">
+        {glints}
+      </ScenePicture>
+      {moves && !glints && <SceneParticles scene={scene} />}
+      {/* The sky is cut off, so white words would sit on snow or a bright sun: more of the sky's color behind them, gone before the ground. */}
+      {scene.ink === "light" && (
+        <div className="absolute inset-0 bg-linear-to-b from-[color-mix(in_srgb,var(--scene-wash)_72%,transparent)] via-[color-mix(in_srgb,var(--scene-wash)_55%,transparent)] via-45% to-transparent to-78% dark:hidden" />
+      )}
+      {/* Into the page's own color (sceneGround), so the picture doesn't end in a line. */}
+      <div className="absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-(--backdrop) to-transparent dark:from-(--backdrop-dark)" />
     </div>
   );
 }

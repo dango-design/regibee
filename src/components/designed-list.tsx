@@ -4,13 +4,14 @@ import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ListSummaryCard, longDate, type WishListHeroProps } from "@/components/wish-list-hero";
 import { coverPaint } from "@/components/list-cover-fill";
 import { PageBackdrop } from "@/components/page-backdrop";
+import { SceneStage } from "@/components/invitation-scene";
 import { RegistryAvatar } from "@/components/registry-avatar";
 import { accentColors, markOn } from "@/lib/event-colors";
 import { eventBackdrop, hasSectionSurface, invitationScene, photoPlacement } from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
 import { scenePicture, type SceneShape } from "@/lib/event-scenes";
-import { SCENE_INK, SCENE_WASH, bandFrameLines, bandShapeClass, sceneInkVars } from "@/lib/invitation-style";
-import { giftsOnSheet, giftsOpacity, listAccent, listCoverIcon, type ListDesign } from "@/lib/list-design";
+import { SCENE_INK, SCENE_WASH, bandFrameLines, bandShapeClass, sceneGround, sceneInkVars } from "@/lib/invitation-style";
+import { giftsOnSheet, giftsOpacity, listAccent, listCoverIcon, listTopScene, type ListDesign } from "@/lib/list-design";
 import { cx } from "@/lib/utils/cx";
 
 // A registry's or wishlist's guest page with a design its managers picked
@@ -61,11 +62,12 @@ export function DesignedListPage({
 }) {
   const { design, color } = look;
   const accent = listAccent(look);
+  const topScene = listTopScene(design, photoUrl);
   return (
     <PageBackdrop
       photo={photoPlacement(design, photoUrl) === "behind" ? photoUrl : null}
-      scene={invitationScene(design, photoUrl)}
-      backdrop={eventBackdrop({ ...design, accent: accent ?? "" }, color, "other", photoUrl)}
+      scene={topScene ? null : invitationScene(design, photoUrl)}
+      backdrop={topScene ? sceneGround(topScene) : eventBackdrop({ ...design, accent: accent ?? "" }, color, "other", photoUrl)}
       shape={sceneShape}
       className="min-h-[calc(100svh-4rem)]"
     >
@@ -78,7 +80,7 @@ export function DesignedListPage({
 }
 
 /** The photo filling a cover, dark enough for white words on it. */
-function CoverPhoto({ src }: { src: string }) {
+export function CoverPhoto({ src }: { src: string }) {
   return (
     <div aria-hidden="true" className="absolute inset-0">
       {/* eslint-disable-next-line @next/next/no-img-element -- uploaded pictures of any size, from Supabase Storage */}
@@ -97,7 +99,7 @@ export interface DesignedWords {
   secondary: string;
 }
 
-const ON_PHOTO: DesignedWords = {
+export const ON_PHOTO: DesignedWords = {
   box: "[text-shadow:0_1px_14px_rgb(0_0_0/0.55)]",
   label: "text-white",
   title: "text-white",
@@ -178,7 +180,7 @@ export function DesignedListHero({
 }) {
   const { design, font } = look;
   const placement = photoPlacement(design, photoUrl);
-  const scene = invitationScene(design, photoUrl);
+  const topScene = listTopScene(design, photoUrl);
   const fontStyle = titleFontStyle(font);
 
   const lines = (words: DesignedWords, big: boolean) => (
@@ -225,18 +227,30 @@ export function DesignedListHero({
       </>
     );
   }
-  // No card: the words sit on the scene or the background.
+  // No card, on a scene: the picture stands on the summary card and the gifts.
+  if (topScene) {
+    return (
+      <>
+        <div className={cx("relative isolate min-h-[30vw] px-4 pt-10 pb-40 sm:pt-12", SCENE_INK)} style={sceneInkVars(topScene)}>
+          <SceneStage scene={topScene} className="-bottom-12 -z-20" />
+          <div className={centered}>
+            <div aria-hidden="true" className={SCENE_WASH} />
+            {photoCircle}
+            {lines({ box: "", label: "", title: "", secondary: "" }, true)}
+          </div>
+        </div>
+        {card("")}
+      </>
+    );
+  }
+  // No card: the words sit on the background.
   if (design.cover === "none" && placement !== "top") {
     return (
       <>
-        <div
-          className={cx(CONTAINER, "isolate py-12", scene ? cx("sm:py-16", SCENE_INK) : "text-primary")}
-          style={scene ? sceneInkVars(scene) : undefined}
-        >
+        <div className={cx(CONTAINER, "isolate py-12 text-primary")}>
           <div className={centered}>
-            {scene && <div aria-hidden="true" className={SCENE_WASH} />}
             {photoCircle}
-            {lines({ box: "", label: scene ? "" : "text-tertiary", title: "", secondary: scene ? "" : "text-secondary" }, true)}
+            {lines({ box: "", label: "text-tertiary", title: "", secondary: "text-secondary" }, true)}
           </div>
         </div>
         {card("")}
