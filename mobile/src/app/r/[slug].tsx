@@ -31,7 +31,7 @@ import { classifyStoreLink, registryStoreFor } from "@shared/retailers";
 import { findSharedItem, itemShareMessage, itemSharePath, SHARED_ITEM_HEADING, SHARED_ITEM_MISSING } from "@shared/item-share";
 
 import { AccountPrompt } from "@/components/account-prompt";
-import { DesignedListGifts, ListAccentColors, ListPictureBehind, useListBackdrop } from "@/components/designed-list";
+import { DesignedListGifts, ListAccentColors, ListPictureBehind, useListBackdrop, useListGround } from "@/components/designed-list";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Notice } from "@/components/notice";
@@ -137,6 +137,7 @@ export default function PublicListScreen() {
   // The design its managers picked, or null for a list drawn from its header.
   const look = useMemo(() => readListDesign(data?.design), [data?.design]);
   const backdrop = useListBackdrop(look, data?.registry.photo_url);
+  const ground = useListGround(look, data?.registry.photo_url);
   if (data === undefined) {
     if (!page.isError) return <LoadingState />;
     return (
@@ -401,7 +402,7 @@ export default function PublicListScreen() {
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: backdrop ?? theme.background }}
         contentContainerStyle={
-          look ? { paddingBottom: 120 } : pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }, WIDE_PAGE_WIDTH)
+          look ? { paddingBottom: 120, ...ground } : pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }, WIDE_PAGE_WIDTH)
         }
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >

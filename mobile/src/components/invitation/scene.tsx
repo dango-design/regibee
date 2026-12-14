@@ -4,14 +4,16 @@
 // InvitationSceneLayer (src/components/invitation-scene.tsx) draws the same on
 // a canvas. Here each piece is a small native view, so there are fewer.
 //
-// The screen puts it behind its scroll view, which is transparent then
-// (useInvitationBackdrop), so the picture stays put while the invitation
-// scrolls over it.
+// An invitation's screen puts it behind its scroll view, which is transparent
+// then (useInvitationBackdrop), so the picture stays put while the invitation
+// scrolls over it. A list with no card has it at the top of its page instead
+// (SceneStage).
 
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 
+import { mix } from "@shared/event-colors";
 import {
   FALLING_COLORS,
   SCENE_RATIOS,
@@ -264,6 +266,81 @@ function FloatingPicture({ float, i, width, height, still }: { float: Float; i: 
 }
 
 /**
+ * One of a scene's pictures with its lights and balloons, as wide as it needs
+ * to be to cover a box from the bottom up: the ground is the part worth
+ * keeping. Lights and balloons are placed in percentages of the picture, so
+ * they stay on their spots at any size.
+ */
+function ScenePicture({
+  scene,
+  shape,
+  width,
+  height,
+  cut = 1,
+  still,
+  glints = false,
+}: {
+  scene: EventScene;
+  shape: SceneShape;
+  /** The box's size. */
+  width: number;
+  height: number;
+  /** How far down the picture the box's bottom edge is, 0 to 1. */
+  cut?: number;
+  still: boolean;
+  /** Draws the glints on the water here, in the picture's own measurements. */
+  glints?: boolean;
+}) {
+  const ratio = SCENE_RATIOS[shape];
+  const parts = useMemo(() => sceneParts(scene.id, shape), [scene.id, shape]);
+  // Wide enough to fill the box with the part above the cut.
+  const pictureWidth = Math.max(width, (height * ratio) / cut);
+  const pictureHeight = pictureWidth / ratio;
+  return (
+    <View
+      style={{
+        position: "absolute",
+        bottom: -(1 - cut) * pictureHeight,
+        left: (width - pictureWidth) / 2,
+        width: pictureWidth,
+        height: pictureHeight,
+      }}
+    >
+      <Image
+        source={{ uri: `${SITE_URL}${scenePicture(scene.id, shape)}` }}
+        style={StyleSheet.absoluteFill}
+        contentFit="fill"
+        transition={250}
+        accessible={false}
+        accessibilityIgnoresInvertColors
+      />
+      {/* Half the lights, since each is its own view here. */}
+      {still ? null : parts.lights.filter((_, i) => i % 2 === 0).map((light, i) => <Light key={i} light={light} i={i} width={pictureWidth} height={pictureHeight} />)}
+      {parts.floats.map((float, i) => (
+        <FloatingPicture key={float.file} float={float} i={i} width={pictureWidth} height={pictureHeight} still={still} />
+      ))}
+      {glints && !still ? <MotionLayer key={`${scene.id}-${shape}`} scene={scene} motion="glints" width={pictureWidth} height={pictureHeight} /> : null}
+    </View>
+  );
+}
+
+/** A view's size once it's laid out, and what to pass it as onLayout. */
+function useBox() {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const onLayout = (event: LayoutChangeEvent) => {
+    const next = event.nativeEvent.layout;
+    if (next.width !== box.width || next.height !== box.height) setBox({ width: next.width, height: next.height });
+  };
+  return [box, onLayout] as const;
+}
+
+/** In dark mode a picture is dimmed to 58% brightness, as on the website. */
+const DIM = "rgba(0, 0, 0, 0.42)";
+
+/** A color as it looks under DIM. */
+const dimmed = (hex: string) => mix(hex, "#000000", 0.42);
+
+/**
  * Fills its parent with the scene. A box taller than it's wide gets the tall
  * picture. Like the website, it covers the box from the bottom up, since the
  * ground is the part worth keeping. `maxHeight` is for the designer's
@@ -275,47 +352,99 @@ export function SceneBackground({ scene, maxHeight, moves = true }: { scene: Eve
   const theme = useTheme();
   const lessMotion = useLessMotion();
   const still = lessMotion || !moves;
-  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [box, onLayout] = useBox();
   const width = box.width;
   const height = maxHeight ? Math.min(maxHeight, box.height) : box.height;
   const shape: SceneShape = width >= height ? "wide" : "tall";
-  const ratio = SCENE_RATIOS[shape];
-  const parts = useMemo(() => sceneParts(scene.id, shape), [scene.id, shape]);
-  const pictureWidth = Math.max(width, height * ratio);
-  const pictureHeight = pictureWidth / ratio;
   return (
     <View
       pointerEvents="none"
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      onLayout={(event) => {
-        const next = event.nativeEvent.layout;
-        if (next.width !== box.width || next.height !== box.height) setBox({ width: next.width, height: next.height });
-      }}
+      onLayout={onLayout}
       style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? "#110B0A" : scene.wash, overflow: "hidden" }]}
     >
       {width > 0 && height > 0 ? (
         <View style={{ width, height, overflow: "hidden" }}>
-          <View style={{ position: "absolute", bottom: 0, left: (width - pictureWidth) / 2, width: pictureWidth, height: pictureHeight }}>
-            <Image
-              source={{ uri: `${SITE_URL}${scenePicture(scene.id, shape)}` }}
-              style={StyleSheet.absoluteFill}
-              contentFit="fill"
-              transition={250}
-              accessible={false}
-              accessibilityIgnoresInvertColors
-            />
-            {/* Half the lights, since each is its own view here. */}
-            {still ? null : parts.lights.filter((_, i) => i % 2 === 0).map((light, i) => <Light key={i} light={light} i={i} width={pictureWidth} height={pictureHeight} />)}
-            {parts.floats.map((float, i) => (
-              <FloatingPicture key={float.file} float={float} i={i} width={pictureWidth} height={pictureHeight} still={still} />
-            ))}
-          </View>
-          {/* In dark mode the picture is dimmed, as on the website. */}
-          {theme.dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0, 0, 0, 0.42)" }]} /> : null}
+          <ScenePicture scene={scene} shape={shape} width={width} height={height} still={still} />
+          {theme.dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: DIM }]} /> : null}
           {scene.motion && !still ? <MotionLayer key={`${scene.id}-${shape}`} scene={scene} motion={scene.motion} width={width} height={height} /> : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** The page under a scene that stands at the top of it (SceneStage): the picture's ground, dimmed in dark mode as the picture is. */
+export function sceneGround(scene: EventScene, dark: boolean): string {
+  return dark ? dimmed(scene.ground) : scene.ground;
+}
+
+/** The narrowest SceneStage that can take the wide picture, as on the website. */
+const WIDE_STAGE = 520;
+
+/**
+ * A scene at the top of a list (DesignedListHero in ../designed-list.tsx),
+ * standing on what comes under it. An invitation's scene fills the screen,
+ * with its animals, cakes and houses near the bottom. A list's gifts would
+ * cover those, so here the bottom of the picture is the bottom of this box,
+ * and the sky is cut off instead. It scrolls away with the page.
+ *
+ * It fills its parent, and goes `below` points past its bottom edge. The box
+ * picks the picture: the tall one when it's taller than it's wide, and always
+ * on a phone, where the sides of the wide one, with half its animals, don't
+ * fit. The website's is SceneStage in src/components/invitation-scene.tsx.
+ */
+export function SceneStage({ scene, below }: { scene: EventScene; below: number }) {
+  const theme = useTheme();
+  const still = useLessMotion();
+  const [{ width, height }, onLayout] = useBox();
+  const shape: SceneShape = width >= WIDE_STAGE && width >= height ? "wide" : "tall";
+  // Glints have a place on the water, so they go on the picture, not on the part of it that shows.
+  const glints = scene.motion === "glints";
+  const ground = sceneGround(scene, theme.dark);
+  return (
+    <View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      onLayout={onLayout}
+      style={[StyleSheet.absoluteFill, { bottom: -below, backgroundColor: theme.dark ? "#110B0A" : scene.wash, overflow: "hidden" }]}
+    >
+      {width > 0 && height > 0 ? (
+        <>
+          <ScenePicture scene={scene} shape={shape} width={width} height={height} cut={scene.stands?.[shape]} still={still} glints={glints} />
+          {theme.dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: DIM }]} /> : null}
+          {scene.motion && !glints && !still ? (
+            <MotionLayer key={`${scene.id}-${shape}`} scene={scene} motion={scene.motion} width={width} height={height} />
+          ) : null}
+          {/* The sky is cut off, so white words would sit on snow or a bright sun: more of the sky's color behind them, gone before the ground. */}
+          {scene.ink === "light" && !theme.dark ? (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { experimental_backgroundImage: `linear-gradient(to bottom, ${scene.wash}b8 0%, ${scene.wash}8c 45%, ${scene.wash}00 78%)` },
+              ]}
+            />
+          ) : null}
+          {/* Into the page's own color, so the picture doesn't end in a line. */}
+          <View style={[styles.fade, { experimental_backgroundImage: `linear-gradient(to top, ${ground}, ${ground}00)` }]} />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Behind the scroll view of a list with a SceneStage, for when someone pulls
+ * the page past its ends: the sky's color above the picture, and the ground's
+ * below the page.
+ */
+export function SceneEnds({ scene }: { scene: EventScene }) {
+  const { dark } = useTheme();
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: sceneGround(scene, dark) }]}>
+      <View style={{ height: "50%", backgroundColor: dark ? dimmed(scene.wash) : scene.wash }} />
     </View>
   );
 }
@@ -387,6 +516,7 @@ export function SceneWash({ scene }: { scene: EventScene }) {
 
 const styles = StyleSheet.create({
   piece: { position: "absolute" },
+  fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 64 },
   wash: { position: "absolute", top: -56, bottom: -56, left: -40, right: -40 },
   thread: { position: "absolute", width: 0.8, height: 8, borderRadius: 1, backgroundColor: "#FFFFFF" },
   seed: { position: "absolute", left: -0.7, width: 2.2, height: 3.4, borderRadius: 1.5, backgroundColor: "#FFFFFF" },
