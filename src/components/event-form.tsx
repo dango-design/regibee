@@ -885,7 +885,6 @@ export function EventForm({
             />
           </>
         }
-        wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
         sectionsField={sectionsField}
         onPartChange={setDesignPart}
         onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}

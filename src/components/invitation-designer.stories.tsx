@@ -35,7 +35,6 @@ const meta: Meta<typeof InvitationDesigner> = {
           onRemovePicture={() => {}}
           titleField={<Input label="Event name" value={title} onChange={setTitle} />}
           wordsFields={<Input label="Hosted by (optional)" />}
-          wordsSummary="Who's hosting, and a message"
           sectionsField={<p className="text-sm text-tertiary">The section order goes here.</p>}
           onPartChange={setPart}
         />

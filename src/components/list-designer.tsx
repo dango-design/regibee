@@ -277,7 +277,6 @@ function Designer({
         onRemovePicture={() => setPhoto(null)}
         titleField={null}
         wordsFields={null}
-        wordsSummary={list.description?.trim() ?? ""}
         sectionsField={null}
       />
     </>
