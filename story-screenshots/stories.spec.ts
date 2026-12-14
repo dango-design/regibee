@@ -71,15 +71,32 @@ const SCREENSHOT_STYLE = "body > canvas { visibility: hidden !important; }";
 // zero duration still fires animationend and transitionend, which React Aria
 // waits for before it takes a closing dialog off the page. "Reduce motion" on
 // its own doesn't do this: most of the site's animations don't check it.
+//
+// The document has no elements yet when this runs, not even <html>, so there
+// is nothing to put a <style> in. The document can hold a stylesheet itself.
 function stopAnimations() {
-  const style = document.createElement("style");
-  style.textContent = `*, *::before, *::after {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`*, *::before, *::after {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
     transition-duration: 0s !important;
     transition-delay: 0s !important;
-  }`;
-  (document.head ?? document.documentElement).appendChild(style);
+  }`);
+  document.adoptedStyleSheets.push(sheet);
+}
+
+// Runs in the page. Gives an element a slow animation and transition, and
+// reads back the times the browser would use. They are all "0s" only while
+// the stylesheet from stopAnimations applies. An error in a script that runs
+// before the page loads fails nothing by itself, so without this check the
+// pictures would be taken with animations running and no test would say so.
+function animationTimes() {
+  const probe = document.createElement("div");
+  probe.style.cssText = "animation: probe 5s 5s; transition: opacity 5s 5s";
+  document.documentElement.appendChild(probe);
+  const { animationDuration, animationDelay, transitionDuration, transitionDelay } = getComputedStyle(probe);
+  probe.remove();
+  return { animationDuration, animationDelay, transitionDuration, transitionDelay };
 }
 
 // A play function can end a moment before the page stops changing: focus
@@ -170,7 +187,9 @@ async function openStory(page: Page, id: string): Promise<StoryState> {
       phase: render?.phase,
       failed: failed || render?.phase === "errored",
       error: document.querySelector(".sb-errordisplay")?.textContent?.trim().slice(0, 2000) ?? "",
-      playErrors: [...((window as unknown as { __PLAY_ERRORS__?: string[] }).__PLAY_ERRORS__ ?? [])],
+      // Set by recordPlayErrors. If that didn't run, this throws and the test
+      // fails, rather than reporting no errors.
+      playErrors: [...(window as unknown as { __PLAY_ERRORS__: string[] }).__PLAY_ERRORS__],
       skip: render?.story?.parameters?.storyScreenshot?.skip === true,
       viewport,
       viewportSize: viewport ? render?.story?.parameters?.viewport?.options?.[viewport]?.styles : undefined,
@@ -237,6 +256,10 @@ for (const story of stories()) {
     expect(state.playErrors, "The story's play function failed, so the picture would not show what it sets up").toEqual(
       [],
     );
+    expect(
+      await page.evaluate(animationTimes),
+      "The stylesheet from stopAnimations is not on the page, so the story ran with its animations",
+    ).toEqual({ animationDuration: "0s", animationDelay: "0s", transitionDuration: "0s", transitionDelay: "0s" });
 
     test.skip(story.id in UNSTABLE, UNSTABLE[story.id]);
 
