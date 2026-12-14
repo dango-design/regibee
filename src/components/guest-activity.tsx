@@ -72,12 +72,12 @@ export function GuestActivity({
                 <button
                   type="button"
                   onClick={() => onOpenGuest(guestId)}
-                  className="flex w-full cursor-pointer gap-3 px-4 py-3 text-left outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  className="flex w-full cursor-pointer flex-wrap gap-x-3 gap-y-1 px-4 py-3 text-left outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2"
                 >
                   {line}
                 </button>
               ) : (
-                <div className="flex gap-3 px-4 py-3">{line}</div>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 py-3">{line}</div>
               )}
             </li>
           );
@@ -120,7 +120,8 @@ function ActivityLine({ item, timeZone }: { item: Activity; timeZone: string | n
         </span>
         {item.text && <span className="mt-1 line-clamp-2 block text-sm break-words text-secondary">{item.text}</span>}
       </span>
-      <span className="shrink-0 text-sm text-tertiary">{activityTime(item.at, timeZone)}</span>
+      {/* Under the rest on a phone, where it would squeeze the name. */}
+      <span className="shrink-0 text-sm text-tertiary max-sm:basis-full max-sm:pl-7">{activityTime(item.at, timeZone)}</span>
     </>
   );
 }
