@@ -151,8 +151,9 @@ test("guests on their own link see who's coming and post comments; the host dele
 
   await page.goto(guests[2].rsvpPath);
   const whoIsComing = page.getByRole("region", { name: "Guest list" });
-  // Ann said two were coming: the other one is a guest in her family now.
-  await expect(whoIsComing.getByText("Ann's guest")).toBeVisible();
+  // Ann said two were coming and didn't name the other one, who shows as her +1.
+  await expect(whoIsComing.getByText("Ann +1", { exact: true })).toBeVisible();
+  await expect(whoIsComing.getByText("Ann's guest")).toHaveCount(0);
   await expect(whoIsComing.getByText("Ben")).toBeVisible();
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Who's bringing snacks?");
   await page.getByRole("button", { name: "Post" }).click();
@@ -162,7 +163,7 @@ test("guests on their own link see who's coming and post comments; the host dele
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`/e/${event.slug}`);
   await expect(visitor.getByText("2 going")).toBeVisible();
-  await expect(visitor.getByText("Ann's guest")).toHaveCount(0);
+  await expect(visitor.getByText("Ann +1")).toHaveCount(0);
   await expect(visitor.getByText("Who's bringing snacks?")).toHaveCount(0);
   await visitor.context().close();
 

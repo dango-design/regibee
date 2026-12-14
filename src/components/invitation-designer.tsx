@@ -23,8 +23,7 @@ import {
   bandIcon,
   eventBackdrop,
   eventPattern,
-  eventPatternsFor,
-  eventScenesFor,
+  eventOccasion,
   hasDesignedCover,
   hasSectionSurface,
   invitationScene,
@@ -36,9 +35,9 @@ import {
   playedOpening,
   accentColor,
   hasColoredCover,
-  sceneDesignsFor,
+  sceneDesignsForOccasion,
   sectionOpacity,
-  stylesFor,
+  stylesForOccasion,
   styleLook,
   titleFont,
   withScene,
@@ -48,7 +47,7 @@ import {
   type MotionChoice,
   type PhotoPlacement,
 } from "@/lib/event-design";
-import { SCENE_STYLES, eventScene, scenePicture } from "@/lib/event-scenes";
+import { SCENE_STYLES, eventScene, scenePicture, scenesFor } from "@/lib/event-scenes";
 import { BACKDROP_FILL, backdropVars } from "@/lib/invitation-style";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { LayoutIcon, ShapeIcon, SmallScene, isDefaultDesign, type InvitationDesign } from "@/components/invitation-design-field";
@@ -60,6 +59,8 @@ import { eventTheme, type EventType } from "@/lib/events";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ThemeColorField } from "@/components/theme-color-field";
 import { PhotoPlacementField } from "@/components/photo-placement-field";
+import { LIST_PICTURE_OPACITY, LIST_SHAPES, accentWithStyle, giftsOnSheet, giftsOpacity, listCoverIcon, listHasPictureBehind, styleAccent } from "@/lib/list-design";
+import { patternsFor, type HeaderOccasion } from "@/lib/list-headers";
 import { cx } from "@/lib/utils/cx";
 
 /**
@@ -77,6 +78,20 @@ const PARTS: { id: InvitationPart; label: string }[] = [
   { id: "sections", label: "Sections" },
   { id: "motion", label: "Motion" },
 ];
+
+/** What a registry's or a wishlist's page needs from the designer (src/components/list-designer.tsx). */
+export interface ListDesignerOptions {
+  /** Which designs, scenes and patterns come first (designOccasion in src/lib/list-design.ts). */
+  occasion: HeaderOccasion | null;
+  /** The list's own icon (listIcon), for a card with none picked. */
+  icon: string;
+  /** The list has a note, so its font can be picked. */
+  hasNote: boolean;
+}
+
+// A list's parts by another name. It has no Motion: guests come back to it
+// many times, and nobody replies to it.
+const LIST_PART_LABELS: Partial<Record<InvitationPart, string>> = { words: "Note", sections: "Gifts" };
 
 /** The words for SECTION_LAYOUTS here: Cards and Sheet don't say what they do. */
 function boxesLabel(layout: string) {
@@ -443,6 +458,9 @@ function PartRow({
  * The event form holds the values and the fields it shares with the rest of
  * the form (the name, who's hosting, the message and the section order), and
  * passes those in.
+ *
+ * With `list`, it designs a registry's or a wishlist's page instead: the same
+ * designs and parts, without what only an invitation has.
  */
 export function InvitationDesigner({
   eventType,
@@ -462,7 +480,10 @@ export function InvitationDesigner({
   onPartChange,
   onPlay,
   readOnly = false,
+  list,
 }: {
+  /** For a registry or a wishlist. `eventType` is then "other". */
+  list?: ListDesignerOptions;
   eventType: EventType;
   /** The event's name, for the designs and the summaries. */
   title: string;
@@ -495,7 +516,7 @@ export function InvitationDesigner({
   const chosenStyle = matchingStyle(value, design);
   // A design of the host's own opens on its parts, so they see what they picked.
   const [view, setView] = useState<"designs" | "parts">(() =>
-    readOnly || (!chosenStyle && !isDefaultDesign(value, design)) ? "parts" : "designs",
+    readOnly || (!list && !chosenStyle && !isDefaultDesign(value, design)) ? "parts" : "designs",
   );
   const [open, setOpen] = useState<InvitationPart | null>("cover");
   const [allScenes, setAllScenes] = useState(false);
@@ -509,11 +530,13 @@ export function InvitationDesigner({
   const theme = eventTheme(eventType);
   const band = color ? HOST_FILL : theme.bg;
   const ink = color ? HOST_INK : theme.icon;
-  const iconId = bandIcon(design, eventType);
+  const iconId = list ? listCoverIcon(design, list.icon) : bandIcon(design, eventType);
+  const occasion = list ? list.occasion : eventOccasion(eventType);
   const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
   const pick = (style: InvitationStyle) => {
     onChange({ color: style.color, pattern: style.pattern, font: style.font });
-    onDesignChange(withStyle(design, style));
+    const next = withStyle(design, style);
+    onDesignChange(list ? { ...next, accent: accentWithStyle(design.accent, style) } : next);
     onPlay?.("opening");
   };
 
@@ -537,7 +560,13 @@ export function InvitationDesigner({
   const coverMotion = playedCoverMotion(design, value.pattern, picture);
   const motionLabel = (choices: MotionChoice[], id: string) => choices.find((c) => c.id === id)?.label ?? "";
   const onBackground = hasSectionSurface(design, picture);
-  const fillPercent = sectionOpacity(design, picture);
+  const fillPercent = list ? giftsOpacity(design, picture) : sectionOpacity(design, picture);
+  // A list's gifts always sit on one sheet on a picture. On a plain
+  // background its managers choose, and only a sheet has a fill and an edge.
+  const pickBoxes = !list || !listHasPictureBehind(design, picture);
+  const hasBoxes = !list || giftsOnSheet(design, picture);
+  // A photo across a list's cover takes the cover's shape and frame.
+  const hasShape = designedTop || Boolean(list && placement === "top");
   const summaries: Record<InvitationPart, string> = {
     cover: [
       picture ? `Your photo · ${placementLabel}` : null,
@@ -549,13 +578,18 @@ export function InvitationDesigner({
     words: wordsSummary,
     background: [
       placement === "behind" ? "Your photo" : scene ? scene.label : backdrop.id === "none" ? "No background" : backdropLabel(backdrop.id, backdrop.label),
-      accentName ? `${accentName} accent` : null,
+      // A list's design comes with its own accent, which goes without saying.
+      accentName && !(list && chosenStyle && accent === styleAccent(chosenStyle)) ? `${accentName} accent` : null,
     ]
       .filter(Boolean)
       .join(" · "),
     sections: onBackground
-      ? `${boxesLabel(design.sectionLayout)} · ${fillPercent}% fill`
-      : "Order and what shows",
+      ? hasBoxes
+        ? `${boxesLabel(list ? "sheet" : design.sectionLayout)} · ${fillPercent}% fill`
+        : boxesLabel(design.sectionLayout)
+      : list
+        ? "On the page"
+        : "Order and what shows",
     motion:
       [
         opening === "none" ? null : motionLabel(OPENINGS, opening),
@@ -582,7 +616,7 @@ export function InvitationDesigner({
     allScenes || readOnly ? scenes : scenes.filter((s, i) => i < SCENES_SHOWN || s.id === design.scene);
 
   if (view === "designs") {
-    const styles = stylesFor(eventType);
+    const styles = stylesForOccasion(occasion);
     return (
       <div className="flex flex-col gap-6">
         {photo}
@@ -596,7 +630,7 @@ export function InvitationDesigner({
             <>
               <h4 className="text-sm font-medium text-secondary">Scenes</h4>
               <div role="group" aria-label="Scenes" className="grid grid-cols-2 gap-3">
-                {shownScenes(sceneDesignsFor(eventType)).map((style) => (
+                {shownScenes(sceneDesignsForOccasion(occasion)).map((style) => (
                   <SceneTile
                     key={style.id}
                     style={style}
@@ -633,7 +667,11 @@ export function InvitationDesigner({
         >
           <span className="flex flex-col">
             <span className="font-semibold text-primary">Change anything</span>
-            <span className="text-sm text-tertiary">Cover, title, words, background and colors, sections, motion</span>
+            <span className="text-sm text-tertiary">
+              {list
+                ? `Cover, title, ${list.hasNote ? "note, " : ""}background and colors, gifts`
+                : "Cover, title, words, background and colors, sections, motion"}
+            </span>
           </span>
           <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-tertiary" />
         </button>
@@ -643,7 +681,7 @@ export function InvitationDesigner({
 
   const isOpen = (id: InvitationPart) => readOnly || open === id;
   const toggle = (id: InvitationPart) => setOpen((was) => (was === id ? null : id));
-  const patterns = eventPatternsFor(eventType);
+  const patterns = patternsFor(occasion);
 
   const bodies: Record<InvitationPart, React.ReactNode> = {
     cover: (
@@ -676,7 +714,11 @@ export function InvitationDesigner({
         )}
         {designedTop && (
           <>
-            <ThemeColorField value={value.color} onChange={(next) => onChange({ ...value, color: next })} />
+            <ThemeColorField
+              value={value.color}
+              onChange={(next) => onChange({ ...value, color: next })}
+              noneLabel={list ? null : undefined}
+            />
             <ChoiceGroup label="Pattern" className="grid grid-cols-4 sm:grid-cols-6">
               {patterns.map((option) => {
                 const selected = (value.pattern || DEFAULT_EVENT_PATTERN) === option.id;
@@ -721,8 +763,12 @@ export function InvitationDesigner({
                 );
               })}
             </ChoiceGroup>}
+          </>
+        )}
+        {hasShape && (
+          <>
             <ChoiceGroup label="Shape">
-              {CARD_SHAPES.map((shape) => (
+              {(list ? LIST_SHAPES : CARD_SHAPES).map((shape) => (
                 <WordChoice key={shape.id} selected={design.shape === shape.id} onPress={() => set({ shape: shape.id })}>
                   <span className={ink} style={fill}>
                     <ShapeIcon shape={shape.id} />
@@ -731,7 +777,8 @@ export function InvitationDesigner({
                 </WordChoice>
               ))}
             </ChoiceGroup>
-            <ChoiceGroup label="Frame">
+            {/* Nothing to frame on a cover across the whole page. */}
+            {design.shape !== "band" && <ChoiceGroup label="Frame">
               {CARD_FRAMES.map((frame) => (
                 <WordChoice key={frame.id} selected={design.frame === frame.id} onPress={() => set({ frame: frame.id })}>
                   <span className={ink} style={fill}>
@@ -740,14 +787,16 @@ export function InvitationDesigner({
                   {frame.label}
                 </WordChoice>
               ))}
-            </ChoiceGroup>
+            </ChoiceGroup>}
           </>
         )}
-        <Checkbox
-          isSelected={design.countdown}
-          onChange={(next) => set({ countdown: next })}
-          label={<span className="font-normal">Show a countdown</span>}
-        />
+        {!list && (
+          <Checkbox
+            isSelected={design.countdown}
+            onChange={(next) => set({ countdown: next })}
+            label={<span className="font-normal">Show a countdown</span>}
+          />
+        )}
       </>
     ),
     title: (
@@ -805,7 +854,7 @@ export function InvitationDesigner({
             </span>
             <span className="text-center text-xs leading-tight font-medium text-secondary">None</span>
           </button>
-          {shownScenes(eventScenesFor(eventType)).map((option) => (
+          {shownScenes(scenesFor(occasion)).map((option) => (
             <button
               key={option.id}
               type="button"
@@ -852,7 +901,7 @@ export function InvitationDesigner({
       <ThemeColorField
         label="Accent"
         noneLabel="Default"
-        hint="The RSVP buttons and countdown."
+        hint={list ? "The buttons and the progress bar." : "The RSVP buttons and countdown."}
         value={design.accent}
         onChange={(next) => set({ accent: next })}
       />
@@ -863,7 +912,7 @@ export function InvitationDesigner({
         {sectionsField}
         {onBackground ? (
           <>
-            <ChoiceGroup label="Boxes">
+            {pickBoxes && <ChoiceGroup label="Boxes">
               {SECTION_LAYOUTS.map((layout) => (
                 <WordChoice
                   key={layout.id}
@@ -876,7 +925,8 @@ export function InvitationDesigner({
                   {boxesLabel(layout.id)}
                 </WordChoice>
               ))}
-            </ChoiceGroup>
+            </ChoiceGroup>}
+            {hasBoxes && <>
             <ChoiceGroup label="Edge">
               {SECTION_BORDERS.map((border) => (
                 <WordChoice key={border.id} selected={design.sectionBorder === border.id} onPress={() => set({ sectionBorder: border.id })}>
@@ -895,7 +945,7 @@ export function InvitationDesigner({
               <input
                 id="invitation-opacity"
                 type="range"
-                min={minSectionOpacity(design, picture)}
+                min={list && !pickBoxes ? LIST_PICTURE_OPACITY : minSectionOpacity(design, picture)}
                 max={100}
                 step={SECTION_OPACITY_STEP}
                 value={fillPercent}
@@ -903,6 +953,7 @@ export function InvitationDesigner({
                 className="h-11 w-full cursor-pointer accent-brand-600 dark:accent-brand-300"
               />
             </div>
+            </>}
           </>
         ) : (
           <p className="text-sm text-tertiary">Pick a background to change how the boxes look.</p>
@@ -951,9 +1002,9 @@ export function InvitationDesigner({
           {chosenStyle && <span className="text-sm text-tertiary">{chosenStyle.label}</span>}
         </div>
       )}
-      <h3 className="sr-only">Parts of the invitation</h3>
-      {PARTS.map((p) => (
-        <PartRow key={p.id} label={p.label} summary={summaries[p.id]} open={isOpen(p.id)} onToggle={() => toggle(p.id)}>
+      <h3 className="sr-only">{list ? "Parts of the page" : "Parts of the invitation"}</h3>
+      {PARTS.filter((p) => !list || (p.id !== "motion" && (p.id !== "words" || list.hasNote))).map((p) => (
+        <PartRow key={p.id} label={(list && LIST_PART_LABELS[p.id]) ?? p.label} summary={summaries[p.id]} open={isOpen(p.id)} onToggle={() => toggle(p.id)}>
           {bodies[p.id]}
         </PartRow>
       ))}

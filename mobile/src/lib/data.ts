@@ -859,7 +859,7 @@ export function useSetFundsPosition(registryId: string) {
   );
 }
 
-/** The band's color and pattern, from the Header picker. The website's is ListHeaderPicker. */
+/** The band's color and pattern, from the Header picker. The website saves a whole design instead (src/lib/list-design.ts). */
 export function useSetListHeader(registryId: string) {
   return useListChange<HeaderChoice>(
     () => registryId,

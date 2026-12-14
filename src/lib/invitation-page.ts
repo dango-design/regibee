@@ -291,7 +291,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       ? Promise.all([
           supabaseAdmin
             .from("event_guests")
-            .select("id, name, unnamed, email, profile_id, rsvp_status, party_size, invited_at, first_opened_at")
+            .select("id, name, unnamed, household_id, email, profile_id, rsvp_status, party_size, invited_at, first_opened_at")
             .eq("event_id", event.id)
             .order("created_at")
             .then(({ data }) =>
@@ -300,6 +300,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
                   id: string;
                   name: string;
                   unnamed: boolean | null;
+                  household_id: string | null;
                   email: string | null;
                   profile_id: string | null;
                   rsvp_status: string;

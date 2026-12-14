@@ -65,8 +65,11 @@ import { ScrollToTop } from "@/components/scroll-to-top";
 import { formatPrice } from "@/lib/money";
 import { RegistryTabs } from "@/components/registry-tabs";
 import { OwnerListTop } from "@/components/owner-list-top";
-import { ListHeaderPicker } from "@/components/list-header-picker";
-import { headerChoice, headerOccasion, listHeader, type HeaderChoice } from "@/lib/list-headers";
+import { ListDesigner } from "@/components/list-designer";
+import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
+import { listDesign, readListDesign } from "@/lib/list-design";
+import { listLook } from "@/lib/list-look";
+import { listPreview } from "@/lib/list-preview";
 import { clampProfileAudience, listVisibility, profileAudience, type ListVisibility, type ProfileAudience } from "@/lib/list-access";
 import { CashFundCard } from "@/components/cash-fund-card";
 import { PlainLinksNotice } from "@/components/plain-links-notice";
@@ -1003,10 +1006,16 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
     return { error: null };
   };
 
-  // A new header lasts until you leave too.
-  const [header, setHeader] = useState(() => listHeader(headerChoice(registry.settings)));
-  const saveHeader = async (_registryId: string, choice: HeaderChoice) => {
-    setHeader(listHeader(choice));
+  // A new design lasts until you leave too, and so does a photo, which never
+  // leaves this browser.
+  const [design, setDesign] = useState(() => listDesign(registry.settings));
+  const saveDesign = async (_registryId: string, choice: Record<string, unknown>) => {
+    setDesign(readListDesign(choice));
+    return { error: null };
+  };
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const savePhoto = async (_registryId: string, file: File | null) => {
+    setPhotoUrl(file ? URL.createObjectURL(file) : null);
     return { error: null };
   };
 
@@ -1174,15 +1183,31 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
         title={registry.title}
         occasion={listKindLabel(registry.registry_type, registry.event_type)}
         itemCount={totalItems}
-        header={header}
+        photoUrl={photoUrl}
+        header={listHeader(headerChoice(registry.settings))}
+        design={design}
         customize={
-          <ListHeaderPicker
+          <ListDesigner
             registryId={registry.id}
-            title={registry.title}
-            header={header}
+            design={design}
+            header={headerChoice(registry.settings)}
+            photoUrl={photoUrl}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
-            basePath="/demo"
-            saveAction={saveHeader}
+            icon={listLook(registry).icon}
+            list={listPreview({
+              title: registry.title,
+              kind: listKindLabel(registry.registry_type, registry.event_type),
+              isBaby: registry.registry_type === "baby",
+              eventDate: registry.event_date,
+              description: registry.description,
+              ownerName: registry.listed_on_profile ? registry.owner.full_name : null,
+              names: registry.honoree_names,
+              items,
+              categories: registry.categories,
+              fulfilledItems: progress?.gifted ?? 0,
+            })}
+            saveAction={saveDesign}
+            savePhoto={savePhoto}
           />
         }
         dateLabel={
