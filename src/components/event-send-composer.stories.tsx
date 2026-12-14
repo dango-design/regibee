@@ -4,6 +4,7 @@ import { EventSendComposer } from "./event-send-composer";
 import { sampleEvent, sampleGuests, sampleSendSetup } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
+import { waitForAnimations } from "@/stories/settle";
 
 // The composer opens with the guests the host picked on the guest list:
 // Fiyero (invited already), Madame Morrible (not sent anything yet) and
@@ -147,6 +148,8 @@ export const NoGuestsYet: Story = {
   args: { guests: [], start: { kind: "invitation", guestIds: [] } },
   play: async ({ args }) => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    // Focusing a field scrolls the dialog, so let it finish opening first.
+    await waitForAnimations();
     await expect(dialog.getByRole("button", { name: "Send invitation" })).toBeDisabled();
     await userEvent.type(dialog.getByRole("textbox", { name: "Subject" }), "Tea and cake");
     await userEvent.click(dialog.getByRole("button", { name: "Send me a test" }));
