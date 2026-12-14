@@ -7,7 +7,7 @@ import { cx } from "@/lib/utils/cx";
 
 /**
  * A color in the invitation designer (InvitationDesigner): the cover's color
- * in the Cover row, and the accent in Background and colors. None, a few to
+ * in the Card row, and the accent in the Buttons row. None, a few to
  * start from, or any color from the browser's picker. The preview shows it.
  * The value is "" for none, or "#rrggbb".
  */

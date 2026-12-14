@@ -4,7 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { PhotoPlacementField } from "./photo-placement-field";
 import type { PhotoPlacement } from "@/lib/event-design";
 
-// Where the host's photo goes on the invitation, in the designer's Cover row.
+// Where the host's photo goes on the invitation, in the designer's Photo row.
 
 const meta: Meta<typeof PhotoPlacementField> = {
   title: "Components/PhotoPlacementField",

@@ -40,7 +40,8 @@ test("a co-manager picks a scene, previews it at both sizes, and guests see it",
     .poll(() => page.locator('iframe[title="Preview"]').evaluate((frame: HTMLIFrameElement) => frame.contentWindow!.innerWidth))
     .toBe(390);
 
-  await designer.getByRole("button", { name: "More scenes" }).click();
+  await designer.getByRole("button", { name: /See all \d+ designs/ }).click();
+  await designer.getByRole("button", { name: "All", exact: true }).click();
   await designer.getByRole("button", { name: "Cabin in the snow" }).click();
   await expect(preview.locator('img[src*="painted-winter-tall"]')).toBeAttached();
   await designer.getByRole("button", { name: "Done" }).click();
@@ -72,7 +73,7 @@ test("the X throws the changes away, after asking", async ({ page }) => {
   const { registry } = await createWishlist(owner.id);
   await signIn(page, owner);
   const designer = await openDesigner(page, registry.id);
-  await designer.getByRole("button", { name: "Picnic" }).click();
+  await designer.getByRole("button", { name: "Balloon morning" }).click();
   await designer.getByRole("button", { name: "Close without saving" }).click();
   await page.getByRole("button", { name: "Leave" }).click();
   await expect(designer).toHaveCount(0);
@@ -94,12 +95,15 @@ test("a photo added in the designer goes behind the whole page", async ({ page, 
     return Array.from(bytes);
   });
   await designer.locator('input[type="file"]').setInputFiles({ name: "us.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg) });
+  await designer.getByRole("button", { name: /^Photo: In a frame/ }).click();
   await expect(designer.getByRole("img", { name: "Your photo" })).toBeVisible();
   // Nothing is saved until Done.
   expect((await settingsOf(registry.id)).photo_url).toBeNull();
 
-  await designer.getByRole("button", { name: /Change anything/ }).click();
-  await designer.getByRole("button", { name: "Behind it all" }).click();
+  // The photo is one of the designs.
+  const designs = designer.getByRole("group", { name: "Designs" });
+  await designs.getByRole("button", { name: "Your photo" }).click();
+  await expect(designer.getByRole("button", { name: /^Background: Your photo/ })).toBeVisible();
   await designer.getByRole("button", { name: "Done" }).click();
   await expect(designer).toHaveCount(0);
 
@@ -130,6 +134,8 @@ test("a wishlist's icon in the preview is the one guests get", async ({ page, br
   const { registry } = await createWishlist(owner.id, { settings: { header: { color: "mint", pattern: "holiday" } } });
   await signIn(page, owner);
   const designer = await openDesigner(page, registry.id);
+  await designer.getByRole("button", { name: /See all \d+ designs/ }).click();
+  await designer.getByRole("button", { name: "All", exact: true }).click();
   await designer.getByRole("button", { name: "Confetti", exact: true }).click();
   const preview = page.frameLocator('iframe[title="Preview"]');
   await expect(preview.locator("svg.lucide-party-popper")).toBeAttached();

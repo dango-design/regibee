@@ -918,7 +918,6 @@ function EventForm({
 
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview shows each change as it's made.
-  const trimmedHost = hostedBy.trim();
   const hostedByField = (hint?: string) =>
     hosts ? (
       <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
@@ -976,7 +975,6 @@ function EventForm({
           />
         </>
       }
-      wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
       sectionsField={sectionsField}
       onPartChange={setDesignPart}
       onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}

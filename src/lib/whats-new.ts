@@ -66,6 +66,11 @@ export const UPDATES: Update[] = [
     },
   },
   {
+    date: "2026-12-14",
+    size: "small",
+    title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
+  },
+  {
     date: "2026-12-13",
     size: "big",
     icon: "palette",
