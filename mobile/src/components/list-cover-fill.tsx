@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { eventPattern } from "@shared/event-design";
-import { scenePicture, type EventScene } from "@shared/event-scenes";
+import { scenePicture, sceneOnCard, type EventScene } from "@shared/event-scenes";
 import { listHeader } from "@shared/list-headers";
 import { drawnCover, type ListLook } from "@shared/list-look";
 
@@ -28,8 +28,7 @@ export function SceneFill({ scene, small = false }: { scene: EventScene; small?:
         source={{ uri: `${SITE_URL}${scenePicture(scene.id, small ? "small" : "wide")}` }}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        // Low in the picture, where what it shows is, as on the website's cards.
-        contentPosition={{ top: "75%", left: "50%" }}
+        contentPosition={sceneOnCard(scene)}
         transition={small ? 0 : 150}
         cachePolicy="memory-disk"
         accessible={false}

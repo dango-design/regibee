@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { themeColors } from "@/lib/event-colors";
 import { eventIconComponent } from "@/lib/event-icons";
-import { scenePicture, type EventScene } from "@/lib/event-scenes";
+import { scenePicture, sceneOnCard, type EventScene } from "@/lib/event-scenes";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { headerColorOf } from "@/lib/list-design";
 import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
@@ -40,14 +40,15 @@ export function coverPaint({ color, pattern }: { color: string; pattern: string 
  * `overflow-hidden`. `small` is for a small box.
  */
 export function SceneFill({ scene, small = false, className }: { scene: EventScene; small?: boolean; className?: string }) {
+  const { left, top } = sceneOnCard(scene);
   return (
     // eslint-disable-next-line @next/next/no-img-element -- already the right size and format
     <img
       src={scenePicture(scene.id, small ? "small" : "wide")}
       alt=""
       loading="lazy"
-      // Low in the picture, where what it shows is. Its top is kept empty for words, and a card has none on it.
-      className={cx("absolute inset-0 size-full object-cover object-[50%_75%] dark:brightness-[0.58] dark:saturate-90", className)}
+      style={{ objectPosition: `${left} ${top}` }}
+      className={cx("absolute inset-0 size-full object-cover dark:brightness-[0.58] dark:saturate-90", className)}
     />
   );
 }

@@ -140,7 +140,7 @@ export const WithEvents: Story = {
 };
 
 /**
- * Events with designs and no photo: two on a scene, one on a plain
+ * Events with designs and no photo: four on a scene, one on a plain
  * background with no card, and one with a card.
  */
 export const Designed: Story = {
@@ -193,6 +193,31 @@ export const Designed: Story = {
         imageUrl: null,
         hostedBy: "The Parks",
         rsvp: "pending",
+      },
+      // The moon and the stork are high in their pictures, so a card shows a higher part of these two.
+      {
+        ...invitedBase,
+        ...eventCardLook({ event_type: "baby_shower", design: { scene: "painted-moon", cover: "none" } }),
+        id: "moon",
+        title: "Goodnight, Baby Ruiz",
+        eventType: "baby_shower",
+        eventDate: "2026-03-14",
+        time: "2 – 5 PM PDT",
+        imageUrl: null,
+        hostedBy: "Elena Ruiz",
+        rsvp: "yes",
+      },
+      {
+        ...invitedBase,
+        ...eventCardLook({ event_type: "baby_shower", design: { scene: "print-stork", cover: "none" } }),
+        id: "stork",
+        title: "Special Delivery for the Lins",
+        eventType: "baby_shower",
+        eventDate: "2026-03-21",
+        time: "11 AM – 1 PM PDT",
+        imageUrl: null,
+        hostedBy: "Grace Lin",
+        rsvp: "maybe",
       },
     ],
   },
