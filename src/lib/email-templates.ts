@@ -23,6 +23,7 @@ import {
   greetingLine,
   replyByLine,
   sendFromName,
+  showsSendLine,
   type EventEmailDetails,
   type SendContent,
   type SendGifts,
@@ -814,6 +815,7 @@ export function eventInvitationHtml(opts: {
       button: "",
       from: "",
       words: NO_SEND_WORDS,
+      leftOut: [],
     },
   };
   const { kind, content, gifts } = send;
@@ -833,10 +835,11 @@ export function eventInvitationHtml(opts: {
 
   const greeting =
     content.greeting && send.greeting ? `<p>${escapeHtml(greetingLine(words.greeting, send.greeting))}</p>` : "";
-  // A reminder without the host's words says why it came.
+  // A reminder from before sends says why it came when it has no words. In a
+  // send, an empty message is the host's choice.
   const message = content.message
     ? `<p>${multiline(content.message)}</p>`
-    : reminder
+    : reminder && !opts.send
       ? mealTrain
         ? `<p>${escapeHtml(fromName)} is still looking for help.</p>`
         : `<p>${escapeHtml(fromName)} would love to know if you can make it.</p>`
@@ -860,7 +863,10 @@ export function eventInvitationHtml(opts: {
       : "";
   const extras =
     content.extras && !saveTheDate
-      ? `${labeledLine(words.signup, defaults.signup)}${labeledLine(words.exchange, defaults.exchange)}`
+      ? [
+          showsSendLine(content, "signup") ? labeledLine(words.signup, defaults.signup) : "",
+          showsSendLine(content, "exchange") ? labeledLine(words.exchange, defaults.exchange) : "",
+        ].join("")
       : "";
   // The reminder that follows the host's words used to sit on top; with a
   // greeting it reads better under it, so the order is greeting, message.
@@ -874,8 +880,8 @@ export function eventInvitationHtml(opts: {
     preheader: saveTheDate
       ? `Save the date${whenLine(event) ? `: ${whenLine(event)}` : ""}. The invitation will follow.`
       : whenLine(event) || `From ${fromName}.`,
-    eyebrow: words.eyebrow || defaults.eyebrow,
-    heading: words.heading || defaults.heading,
+    eyebrow: showsSendLine(content, "eyebrow") ? words.eyebrow || defaults.eyebrow : null,
+    heading: showsSendLine(content, "heading") ? words.heading || defaults.heading : "",
     body: `
       ${body}
       ${emailButton(opts.rsvpUrl, content.button || defaultSendButton(kind, event), colors)}

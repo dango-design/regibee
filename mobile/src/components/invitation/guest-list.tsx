@@ -11,6 +11,7 @@ import {
   friendsGoingLine,
   guestListCounts,
   guestListName,
+  seeAfterRsvpLine,
   type GuestListEntry,
   type InvitationGuestList,
 } from "@shared/event-guest-list";
@@ -84,6 +85,7 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
   const mint = useSectionColors("mint");
   const { going, maybe, cantGo, invited } = guestList;
   const counts = guestListCounts(guestList);
+  if (!counts) return null;
   return (
     <View style={[styles.box, { borderColor: theme.border }, box]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
@@ -101,7 +103,7 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
       </View>
       {guestList.afterRsvp ? (
         <Text variant="footnote" tone="tertiary">
-          RSVP to see who&apos;s coming.
+          {seeAfterRsvpLine(guestList)}
         </Text>
       ) : null}
       {guestList.friendsGoing && guestList.friendsGoing.length > 0 ? <FriendsGoing friends={guestList.friendsGoing} /> : null}

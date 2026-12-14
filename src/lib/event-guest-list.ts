@@ -184,9 +184,14 @@ export interface GuestListEntry {
 }
 
 export interface InvitationGuestList {
-  /** People going, counting each party. */
+  /**
+   * People going, counting each party. 0 when the host leaves Going off the
+   * list (goingHidden): older app builds always show it, so it's always sent.
+   */
   goingCount: number;
-  /** The names, for guests and hosts. Null for someone who sees only the counts. */
+  /** The host leaves Going off the list, so nothing says who or how many. Older servers never send it. */
+  goingHidden?: boolean;
+  /** The names. Null when the viewer sees only counts, or the host leaves Going off the list. */
   going: GuestListEntry[] | null;
   /** Null when the viewer sees only counts, or the host doesn't show maybes. */
   maybe: GuestListEntry[] | null;
@@ -289,9 +294,11 @@ export function invitationGuestList(
   const invited = guests.filter((g) => isInvitedGuest(g) || (g.id === opts.you && g.rsvp_status === "pending"));
   const waiting = guests.filter((g) => g.rsvp_status === "waitlist");
   const count = (list: ListGuest[]) => list.reduce((sum, g) => sum + Math.max(g.party_size, 1), 0);
+  const listsGoing = groups.includes("yes");
   return {
-    goingCount: count(going),
-    going: names(going),
+    goingCount: listsGoing ? count(going) : 0,
+    going: listsGoing ? names(going) : null,
+    ...(!listsGoing && { goingHidden: true }),
     maybe: groups.includes("maybe") ? names(maybe) : null,
     ...(groups.includes("maybe") && { maybeCount: count(maybe) }),
     ...(groups.includes("no") && { cantGo: names(cantGo), cantGoCount: cantGo.length }),
@@ -378,12 +385,16 @@ export function guestListName(entry: Pick<GuestListEntry, "name" | "extra" | "is
   return entry.extra > 0 ? `${name} +${entry.extra}` : name;
 }
 
-/** "4 going · 2 maybe · 1 can't go · 3 invited · 2 on the waitlist", under the guest list's heading. */
+/**
+ * "4 going · 2 maybe · 1 can't go · 3 invited · 2 on the waitlist", under the
+ * guest list's heading. Empty when the host leaves Going off the list and
+ * nobody is in the other groups: then there's no guest list to show.
+ */
 export function guestListCounts(list: InvitationGuestList): string {
   // Older loaders sent no maybeCount, only the names.
   const maybe = list.maybeCount ?? list.maybe?.length ?? 0;
   return [
-    `${list.goingCount} going`,
+    list.goingHidden ? null : `${list.goingCount} going`,
     maybe > 0 ? `${maybe} maybe` : null,
     list.cantGoCount ? `${list.cantGoCount} can't go` : null,
     list.invitedCount ? `${list.invitedCount} invited` : null,
@@ -391,6 +402,11 @@ export function guestListCounts(list: InvitationGuestList): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Under the counts, for a guest who sees the names once they answer. */
+export function seeAfterRsvpLine(list: Pick<InvitationGuestList, "goingHidden">): string {
+  return list.goingHidden ? "RSVP to see the guest list." : "RSVP to see who's coming.";
 }
 
 // ── Comments ─────────────────────────────────────────────────

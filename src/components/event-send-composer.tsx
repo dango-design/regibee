@@ -34,10 +34,13 @@ import {
   sendKindLabel,
   sendTimeProblem,
   sendWordFields,
+  setSendLine,
+  showsSendLine,
   skippedLines,
   switchSendKind,
   type SendContent,
   type SendKind,
+  type SendLine,
   type SendWordField,
 } from "@/lib/event-sends";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
@@ -213,6 +216,8 @@ export function EventSendComposer({
   const setWord = (id: SendWordField["id"], value: string) =>
     setContent((c) => (id === "button" ? { ...c, button: value } : { ...c, words: { ...c.words, [id]: value } }));
 
+  const setLine = (line: SendLine, on: boolean) => setContent((c) => setSendLine(c, line, on));
+
   const picked = start.guestIds.length > 0 ? guests.filter((g) => start.guestIds.includes(g.id)) : guests;
   const included = picked.filter((g) => chosen.has(g.id));
   const audience = sendAudience(kind, included, undefined, guests);
@@ -252,7 +257,12 @@ export function EventSendComposer({
   );
   const subject = content.subject.trim() || defaultSendSubject(kind, setup.details.title);
   const fromName = sendFromName(content, setup.hostName);
-  const wordFields = sendWordFields(kind, content, { hostName: setup.hostName, event: setup.details, gifts: setup.gifts });
+  const wordFields = sendWordFields(kind, content, {
+    hostName: setup.hostName,
+    event: setup.details,
+    gifts: setup.gifts,
+    context,
+  });
 
   const pickKind = (next: SendKind) => {
     setKind(next);
@@ -467,12 +477,20 @@ export function EventSendComposer({
               {context.hasGifts && !saveTheDate && (
                 <Checkbox size="sm" label="Gift lists" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
               )}
-              {context.hasExtras && !saveTheDate && (
+              {setup.details.signup && !saveTheDate && (
                 <Checkbox
                   size="sm"
-                  label="Sign-ups and gift exchange"
-                  isSelected={content.extras}
-                  onChange={(on) => set("extras", on)}
+                  label="Sign-ups"
+                  isSelected={showsSendLine(content, "signup")}
+                  onChange={(on) => setLine("signup", on)}
+                />
+              )}
+              {setup.details.exchange && !saveTheDate && (
+                <Checkbox
+                  size="sm"
+                  label="Gift exchange"
+                  isSelected={showsSendLine(content, "exchange")}
+                  onChange={(on) => setLine("exchange", on)}
                 />
               )}
             </fieldset>
@@ -491,16 +509,35 @@ export function EventSendComposer({
                 <div className="mt-3 flex flex-col gap-4">
                   {wordFields.map((field) => {
                     const Field = field.id === "closing" ? TextArea : Input;
+                    const { line } = field;
                     return (
-                      <Field
-                        key={field.id}
-                        label={field.label}
-                        value={field.id === "button" ? content.button : content.words[field.id]}
-                        onChange={(value: string) => setWord(field.id, value)}
-                        placeholder={field.placeholder}
-                        maxLength={field.maxLength}
-                        hint={field.hint}
-                      />
+                      <div key={field.id} className="relative">
+                        {field.shown ? (
+                          <Field
+                            label={field.label}
+                            value={field.id === "button" ? content.button : content.words[field.id]}
+                            onChange={(value: string) => setWord(field.id, value)}
+                            placeholder={field.placeholder}
+                            maxLength={field.maxLength}
+                            hint={field.hint}
+                          />
+                        ) : (
+                          <p className="pr-20 text-tertiary">
+                            <span className="font-medium text-secondary">{field.label}</span> · Not in the email
+                          </p>
+                        )}
+                        {/* The same button both ways, so it keeps the focus. */}
+                        {line && (
+                          <button
+                            type="button"
+                            onClick={() => setLine(line, !field.shown)}
+                            aria-label={`${field.shown ? "Leave out" : "Add"}: ${field.label}`}
+                            className="absolute -top-1 right-0 cursor-pointer rounded py-1 font-semibold text-brand-secondary underline-offset-2 outline-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                          >
+                            {field.shown ? "Leave out" : "Add"}
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
