@@ -26,6 +26,11 @@ const meta: Meta<typeof ExchangeManager> = {
   args: {
     eventId: sampleExchangeEvent.id,
     editHref: "#",
+    emailAbout: {
+      hostName: "Sally Owens",
+      eventTitle: sampleExchangeEvent.title,
+      eventDate: "Saturday, December 19, 2026",
+    },
     actions: {
       setParticipant: ok,
       addExclusion: ok,

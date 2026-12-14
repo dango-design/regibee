@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -84,6 +85,7 @@ import {
   planCombine,
 } from "@/lib/households";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { GuestHistory } from "@/components/guest-history";
 import { GuestFamilyCard } from "@/components/guest-family-card";
 import { MAX_PARTY_SIZE_LIMIT } from "@/lib/party-limits";
 import { membersToSend, type MemberDraft } from "@/components/household-members-editor";
@@ -1310,6 +1312,7 @@ export function EventGuestManager({
           eventId={eventId}
           eventTitle={eventTitle}
           guest={messaging}
+          hostName={sendSetup?.hostName ?? hostedBy}
           sendAction={actions.sendMessage}
         />
       )}
@@ -2051,6 +2054,17 @@ function GuestDialog({
         <DialogHeader>
           <DialogTitle>{guest.name}</DialogTitle>
           <DialogDescription>{guestSteps(guest)}</DialogDescription>
+          {/* A guest with an account this host may be shown (src/lib/guest-follow-rules.ts).
+              It opens a new tab, so anything typed here stays. */}
+          {guest.follow && !onlyLook && (
+            <Link
+              href={guest.follow.path}
+              target="_blank"
+              className="self-start text-sm font-medium text-brand-tertiary hover:underline max-sm:self-center"
+            >
+              See profile<span className="sr-only"> of {guest.name} (opens a new tab)</span>
+            </Link>
+          )}
           {bounceNote(guest) && <p className="text-sm text-error-primary">{bounceNote(guest)}</p>}
           {seenState(guest) === "email_opened" && <p className="text-sm text-tertiary">{EMAIL_OPEN_HINT}</p>}
         </DialogHeader>
@@ -2097,6 +2111,8 @@ function GuestDialog({
             options={hostRsvpChoices(guest.rsvp_status).map((value) => ({ value, label: RSVP_LABELS[value] }))}
           />
           {guest.rsvp_note && <p className="-mt-2 text-sm text-secondary">Their note: “{guest.rsvp_note}”</p>}
+
+          <GuestHistory entries={guest.other_events ?? []} />
 
           <GuestFamilyCard
             current={guest.id}

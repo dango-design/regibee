@@ -26,7 +26,7 @@ paths:
 
 - For a button that opens a page, put the link inside it: `<Button asChild><Link href="…">`. The button renders that link itself, so its other props (`replace`, `target`, `onClick`) work too.
 - Use Next's `<Link>` for a page of the site. It shows the next page without loading the whole site again. Use a plain `<a>` for anything that isn't a page, such as a download, a calendar file or an address under `/api`.
-- React Aria's own links, such as a `Dropdown.Item` with an `href`, load the whole site unless a `RouterProvider` is around them, as in `account-menu.tsx`. Don't put one in the root layout: calendar files and downloads in menus would go through Next's router too.
+- React Aria's own links, such as a `Dropdown.Item` with an `href`, load the whole site unless a `RouterProvider` is around them, as in `account-menu.tsx`. Put one around each menu that links to a page of the site. Don't put one in the root layout: calendar files and downloads in menus would go through Next's router too.
 - `useUnsavedChangesWarning` (`src/components/unsaved-changes-warning.tsx`) cancels a click on a link with `preventDefault`. Don't make it stop the event as well: React Aria clicks a link again when it hasn't heard of the first click within 80 ms. `e2e/link-buttons.spec.ts` covers this.
 
 ## Loading screens
@@ -57,6 +57,7 @@ paths:
 
 ## Dropdowns
 
+- A popover that animates in with `duration-150` needs `transition-none` too. Without it, its height limit changes slowly, React Aria measures it too small, and a menu near the bottom of the window is squeezed instead of opening upward.
 - Never use a plain `<select>` on the website. The browser draws its menu itself, and it looks out of place. Use `SelectField` (`src/components/base/select/select-field.tsx`), which opens a styled list. For a small filter or sort pill, use `TightSelect`.
 - In tests, Playwright's `selectOption` can't pick from these. Use `chooseOption` in `e2e/fixtures.ts`. In a story, click the field's button, then the option in `document.body`, since the list opens outside the story.
 - The extension's popup has no React, so it has its own: `dropdown()` in `extension/src/popup/dropdown.ts`. Its button holds the chosen value in `data-value`. Its tests use `chooseOption` and `expectOptions` in `extension/test/extension.ts`.

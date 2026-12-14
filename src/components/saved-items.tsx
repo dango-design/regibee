@@ -17,6 +17,7 @@ import {
 import { AddItemDialog } from "@/components/add-item-dialog";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
+import { SelectField } from "@/components/base/select/select-field";
 import { ItemImage } from "@/components/item-image";
 import { PandaMark } from "@/components/panda-mark";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,9 @@ const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: "gifted", label: "Gifted" },
   { id: "all", label: "All" },
 ];
+
+/** The list filter's choice for every list. A list's own choice is its id. */
+const ALL_LISTS = "all";
 
 function countLabel(n: number, one = "item", many = "items") {
   return `${n} ${n === 1 ? one : many}`;
@@ -103,7 +107,8 @@ function PopoverPanel({ className, ...props }: Omit<AriaPopoverProps, "className
       {...props}
       className={(state) =>
         cx(
-          "w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-primary p-3 shadow-lg ring-1 ring-secondary_alt outline-hidden",
+          // transition-none so it opens upward when it doesn't fit below (DropdownPopover in base/dropdown).
+          "w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-primary p-3 shadow-lg ring-1 ring-secondary_alt outline-hidden transition-none",
           state.isEntering &&
             "duration-150 ease-out animate-in fade-in placement-top:slide-in-from-bottom-0.5 placement-bottom:slide-in-from-top-0.5",
           state.isExiting && "duration-100 ease-in animate-out fade-out",
@@ -605,6 +610,7 @@ export function SavedItems({
   const [, startRefresh] = useTransition();
 
   const [status, setStatus] = useState<StatusFilter>("wanted");
+  const [listFilter, setListFilter] = useState(ALL_LISTS);
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState("");
@@ -633,7 +639,11 @@ export function SavedItems({
   const hidesSome = lists.some((list) => list.hidesReservations);
 
   const q = query.trim().toLowerCase();
-  const matching = current.filter((item) => !q || item.title.toLowerCase().includes(q));
+  // A list deleted since it was picked counts as no choice.
+  const onlyList = listsById.get(listFilter) ?? null;
+  const matching = current.filter(
+    (item) => (!onlyList || item.listIds.includes(onlyList.id)) && (!q || item.title.toLowerCase().includes(q)),
+  );
   const counts: Record<StatusFilter, number> = {
     wanted: matching.filter((item) => matchesStatus(item, "wanted")).length,
     gifted: matching.filter((item) => matchesStatus(item, "gifted")).length,
@@ -747,7 +757,8 @@ export function SavedItems({
 
   let noMatches = "";
   if (shown.length === 0) {
-    if (q) noMatches = `Nothing matches “${query.trim()}”.`;
+    if (q) noMatches = `Nothing matches “${query.trim()}”${onlyList ? ` on ${onlyList.title}` : ""}.`;
+    else if (onlyList && matching.length === 0) noMatches = `Nothing on ${onlyList.title} yet.`;
     else if (status === "wanted") noMatches = "Nothing still wanted. Everything is gifted or you have it.";
     else if (status === "gifted") noMatches = "No gifts yet.";
   }
@@ -803,7 +814,14 @@ export function SavedItems({
         <EmptyState hasLists={lists.length > 0} />
       ) : (
         <section aria-label="Your saved items" className="mt-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            className={cx(
+              "flex flex-col gap-3",
+              lists.length > 1
+                ? "lg:flex-row lg:items-center lg:justify-between"
+                : "sm:flex-row sm:items-center sm:justify-between",
+            )}
+          >
             <AriaToggleButtonGroup
               aria-label="Which items to show"
               selectionMode="single"
@@ -840,15 +858,29 @@ export function SavedItems({
                 </AriaToggleButton>
               ))}
             </AriaToggleButtonGroup>
-            <Input
-              type="search"
-              aria-label="Search your saved items"
-              placeholder="Search by name"
-              icon={SearchLg}
-              value={query}
-              onChange={setQuery}
-              className="sm:max-w-64"
-            />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              {lists.length > 1 && (
+                <SelectField
+                  aria-label="Which list to show"
+                  value={onlyList?.id ?? ALL_LISTS}
+                  onChange={setListFilter}
+                  className="sm:w-56"
+                  options={[
+                    { value: ALL_LISTS, label: "All lists" },
+                    ...lists.map((list) => ({ value: list.id, label: list.title })),
+                  ]}
+                />
+              )}
+              <Input
+                type="search"
+                aria-label="Search your saved items"
+                placeholder="Search by name"
+                icon={SearchLg}
+                value={query}
+                onChange={setQuery}
+                className="sm:max-w-64"
+              />
+            </div>
           </div>
 
           {hidesSome && (
@@ -880,6 +912,7 @@ export function SavedItems({
                 size="sm"
                 onClick={() => {
                   setStatus("all");
+                  setListFilter(ALL_LISTS);
                   setQuery("");
                 }}
                 className="mt-3"

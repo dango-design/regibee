@@ -11,10 +11,14 @@ import {
   type FollowActions,
   type FollowToggleState,
 } from "@/components/follow-button";
+import { PhotoAskLine } from "@/components/photo-ask-line";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { searchPeople, type SearchResponse, type SearchResult } from "@/lib/actions/follows";
+import { PreviewEmailButton, type LoadEmail } from "@/components/email-pane";
+import { previewFollowInvite } from "@/lib/actions/email-previews";
 import { sendFollowInvite } from "@/lib/actions/follow-invites";
 import { looksLikeEmail } from "@/lib/email-address";
-import { initialsFor } from "@/lib/initials";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import { displayName, profilePath } from "@/lib/profile-link";
 
 const MIN_NAME_LENGTH = 3;
@@ -30,22 +34,26 @@ function PersonCard({
   detail,
   error,
   action,
+  photoAsk,
   basePath,
 }: {
   person: SearchResult;
   detail?: React.ReactNode;
   error?: string;
   action?: React.ReactNode;
+  photoAsk?: React.ReactNode;
   basePath: string;
 }) {
   const name = displayName(person);
   return (
-    <li className={`flex items-center gap-4 ${CARD}`}>
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-solid/10 text-sm font-semibold text-brand-tertiary"
-      >
-        {initialsFor(name)}
+    <li className={`flex flex-wrap items-center gap-4 ${CARD}`}>
+      <span aria-hidden="true">
+        <ProfileAvatar
+          size="lg"
+          name={name}
+          photoUrl={person.photoUrl}
+          fallbackClassName="bg-brand-solid/10 font-semibold text-brand-tertiary"
+        />
       </span>
       <span className="min-w-0 flex-1">
         <Link href={`${basePath}${profilePath(person)}`} className="block break-words font-medium text-primary hover:underline">
@@ -55,6 +63,7 @@ function PersonCard({
         {error && <span className="mt-0.5 block text-sm text-error-primary">{error}</span>}
       </span>
       {action && <span className="shrink-0">{action}</span>}
+      {photoAsk}
     </li>
   );
 }
@@ -77,7 +86,7 @@ function FollowablePerson({
   followActions?: FollowActions;
 }) {
   const name = displayName(person);
-  const { state, busy, error, toggle, dialog } = useFollow({
+  const { state, busy, error, toggle, dialog, photoAsk } = useFollow({
     publicId: person.public_id,
     name,
     state: initialState,
@@ -97,6 +106,7 @@ function FollowablePerson({
         )
       }
       error={error}
+      photoAsk={photoAsk}
       action={
         <>
           <FollowToggle state={state} busy={busy} onClick={toggle} />
@@ -116,11 +126,15 @@ function FollowablePerson({
 export function PeopleSearch({
   searchAction = searchPeople,
   inviteAction = sendFollowInvite,
+  // A stand-in for sending, as in the demo, has no account to draw the email for.
+  previewAction = inviteAction === sendFollowInvite ? previewFollowInvite : undefined,
   followActions,
   basePath = "",
 }: {
   searchAction?: typeof searchPeople;
   inviteAction?: typeof sendFollowInvite;
+  /** Draws the invite email for its preview. Without it, there's no preview. */
+  previewAction?: LoadEmail;
   /** Stand-ins for the Follow buttons' server actions. The demo passes them. */
   followActions?: FollowActions;
   /** Put in front of profile links. The demo passes "/demo". */
@@ -169,6 +183,7 @@ export function PeopleSearch({
   const handleInvite = async (email: string) => {
     setInvite({ status: "sending" });
     const result = await inviteAction(email);
+    offerPhotoAsk("search-invite", result);
     setInvite(result?.error ? { status: "idle", error: result.error } : { status: "sent" });
   };
 
@@ -221,22 +236,30 @@ export function PeopleSearch({
       {showEmpty && response.kind === "email" && (
         <div className={`space-y-3 ${CARD}`}>
           {invite.status === "sent" ? (
-            <p className="text-sm text-secondary">
-              Invite sent to <strong className="break-words">{response.query}</strong>.
-            </p>
+            <>
+              <p className="text-sm text-secondary">
+                Invite sent to <strong className="break-words">{response.query}</strong>.
+              </p>
+              <PhotoAskLine spot="search-invite" />
+            </>
           ) : (
             <>
               <p className="text-sm text-secondary">
                 No one found with <strong className="break-words">{response.query}</strong>. Invite
                 them to follow each other?
               </p>
-              <Button
-                size="sm"
-                onClick={() => handleInvite(response.query)}
-                disabled={invite.status === "sending"}
-              >
-                {invite.status === "sending" ? "Sending..." : "Send invite"}
-              </Button>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Button
+                  size="sm"
+                  onClick={() => handleInvite(response.query)}
+                  disabled={invite.status === "sending"}
+                >
+                  {invite.status === "sending" ? "Sending..." : "Send invite"}
+                </Button>
+                {previewAction && (
+                  <PreviewEmailButton email={previewAction} to={response.query} className="self-auto" />
+                )}
+              </div>
               {invite.error && <p className="text-sm text-error-primary">{invite.error}</p>}
             </>
           )}

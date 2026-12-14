@@ -37,6 +37,11 @@ paths:
   - "src/components/tax-zip-prompt*"
   - "src/components/drag-sort*"
   - "src/components/public-registry-*"
+  - "src/components/designed-list*"
+  - "src/components/guest-list-layout*"
+  - "src/components/preview-window*"
+  - "src/components/page-backdrop*"
+  - "src/components/profile-header-picker*"
   - "mobile/src/app/registry/**"
   - "mobile/src/app/r/**"
   - "mobile/src/app/item/**"
@@ -99,13 +104,27 @@ paths:
 
 ## List headers
 
-- The band at the top of a list's page has a color and a pattern the owner picks with the Header button on their list's page, or Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern, font, photo }`. A list with nothing saved keeps the light teal with dots. A new wishlist or wedding registry made for an occasion is saved with that occasion's header.
+- On the website, a list has a whole design instead (see "List designs"). The header below is what a list with no design draws, and what the phone app, the list's cards and its link preview always draw.
+- The band at the top of a list's page has a color and a pattern, picked with Header in the list's "…" menu in the phone app. The choice is saved in `registries.settings.header` as `{ color, pattern, font, photo }`. A list with nothing saved keeps the light teal with dots. A new wishlist or wedding registry made for an occasion is saved with that occasion's header.
 - `font` is the title's font, from the same fonts as an invitation's name (`src/lib/title-font-choices.ts`). `photo` says where the list's own photo goes: `circle`, or `cover` for across the whole band, with the words in white on a dark wash. Older app builds send neither, so `mergeHeaderChoice` keeps the saved ones. The website draws the band with `ListHeroBand` (`src/components/list-hero-band.tsx`), and the app with `ListBandFill` (`mobile/src/components/list-band.tsx`).
 - Put a new color after the first six in `HEADER_COLORS`: those are the ones profiles get by default, and moving them would change people's profiles.
 - The picker shows a baby or wedding registry the patterns that suit it first (`headerOccasion`). Wishlists get the usual order.
-- The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
-- `setListHeader` saves it, and any manager can change it. The owner's page, the wishlist guest page and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header until the owner picks a band.
+- The colors, the patterns and which kinds of list each pattern suits are in `src/lib/list-headers.ts`, which the phone app shares. The icon patterns are Lucide drawings, tiled as SVG. A see-through shape in a tile needs its color and its opacity on the shape itself, not on a group, or link previews draw it solid. On the website, `listHeaderVars` and `HEADER_BAND` (`src/lib/list-header-style.ts`) draw the band in both light and dark mode.
+- `setListHeader` saves it from the phone app, and any manager can change it. The owner's page, the guest page (`WishListHero`) and the phone app's list screen draw the band. A baby registry's guest page keeps its illustrated header (`PublicRegistryHero`) until a manager picks a header or a design. The demo's baby registry has one picked, to match its picture on the home page (`src/components/product-shots.tsx`). Change both together.
 - The phone app draws the band with `BandPattern` (`mobile/src/components/band-pattern.tsx`): it lays the same SVG tiles out in rows of expo-image images, since React Native has no repeating background. Its picker is `mobile/src/app/registry/[id]/header.tsx`.
+
+## List designs
+
+- The Design button on a list's own page opens the invitation's designer (`InvitationStudio` and `InvitationDesigner`, with its `list` option) on the list's guest page: scenes, ready-made cards, a background, the cover's color, pattern, shape, frame and icon, the photo's place, fonts, and an accent for the buttons and the progress bar. `ListDesigner` (`src/components/list-designer.tsx`) holds it. Done saves with `setListDesign`, and uploads a new photo first. Any manager can change it.
+- The choice is `registries.settings.design`, read with `listDesign` or `readListDesign` (`src/lib/list-design.ts`), which skip values they don't know. It has the invitation's keys (`events.design` in [event-invitation-design.md](event-invitation-design.md)) plus `color`, `pattern` and `font`. A list's defaults differ: the cover goes across the whole page (the `band` shape, which invitations don't have) and the photo sits in a circle.
+- A list with no design looks as it did before designs. Don't save one for it or convert it.
+- Saving a design also saves the closest header (`headerFromDesign`), so the phone app and the list's cards show something like it. A header changed in the phone app changes only that part of the design (`designWithHeader`), so a scene picked on the website stays. The phone app can't draw or pick designs yet.
+- `GuestListLayout` (`src/components/guest-list-layout.tsx`) draws the guest page under the top bar, with or without a design. The share page, the demo and the designer's preview all use it, so a change to the page goes there. The managers' page shows only the band in the design (`DesignedBand` in `src/components/designed-list.tsx`).
+- On a scene or a photo, the gifts sit on one sheet at least 95% solid (`LIST_PICTURE_OPACITY`). A list has far more small text than an invitation.
+- Lists have no Motion row, countdown or openings. Guests come back to a list many times, and nobody replies to it. A scene's own snow or petals still fall.
+- Each ready-made design has its own accent (`STYLE_ACCENTS`). A new scene or card needs one there, and a test fails without it. Picking another design changes the accent unless it's one the manager picked themselves. The accent works by setting the variables behind Tailwind's brand classes (`ACCENT` in `designed-list.tsx`), so a new button on the page takes it by itself. Dialogs open outside the page and keep Regibee's teal.
+- Which designs come first follows a baby or wedding registry's kind. A wishlist's occasion isn't used (see "List occasions"), so it follows the pattern the list has now (`designOccasion`).
+- The preview draws in an iframe of its own (`PreviewWindow`, `src/components/preview-window.tsx`), since Tailwind's breakpoints follow the window. So Computer shows a computer's layout on a phone too. It shows the list's first items and says nothing about gifts (`listPreview`): an owner whose gifts are hidden sees none gifted.
 
 ## Items on several lists
 

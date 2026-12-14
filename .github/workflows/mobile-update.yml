@@ -35,6 +35,7 @@ on:
       - src/lib/demo-data.ts
       - src/lib/edit-event-sections.ts
       - src/lib/email-address.ts
+      - src/lib/email-font.ts
       - src/lib/event-colors.ts
       - src/lib/event-design.ts
       - src/lib/event-scene-parts.ts
@@ -51,6 +52,7 @@ on:
       - src/lib/events-page-types.ts
       - src/lib/events.ts
       - src/lib/exchange-addresses.ts
+      - src/lib/friends-feed.ts
       - src/lib/gift-art.ts
       - src/lib/gift-checkin.ts
       - src/lib/gift-emails.ts
@@ -66,6 +68,7 @@ on:
       - src/lib/guest-emails.ts
       - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
+      - src/lib/guest-history.ts
       - src/lib/guest-input.ts
       - src/lib/guest-messages.ts
       - src/lib/email-bounces.ts
@@ -95,6 +98,7 @@ on:
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
       - src/lib/place-search.ts
+      - src/lib/photo-ask.ts
       - src/lib/profile-link.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts

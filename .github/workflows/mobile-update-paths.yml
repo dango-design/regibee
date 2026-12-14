@@ -5,14 +5,12 @@ name: App update paths
 # changes only such a file publishes no app update, and phones keep the old
 # code. See mobile/scripts/check-update-paths.mjs. It needs no packages, so it
 # runs without `npm ci`.
+#
+# It runs on every pull request, with no `paths` under `pull_request`, so the
+# check always reports and can be required. GitHub keeps a pull request
+# waiting forever for a required check that never starts.
 on:
   pull_request:
-    paths:
-      - mobile/src/**
-      - src/lib/**
-      - mobile/scripts/check-update-paths.mjs
-      - .github/workflows/mobile-update.yml
-      - .github/workflows/mobile-update-paths.yml
   push:
     branches: [main]
     paths:

@@ -309,7 +309,7 @@ function demoRefuses(): never {
 export function useInviteManager(registryId: string) {
   return useSettingsChange(registryId, async (email: string) => {
     if (isDemo()) demoRefuses();
-    await act("registry.inviteManagerByEmail", registryId, email.trim());
+    return act("registry.inviteManagerByEmail", registryId, email.trim());
   });
 }
 

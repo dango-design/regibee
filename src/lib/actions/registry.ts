@@ -18,6 +18,7 @@ import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } f
 import { generateRegistrySlug, insertRegistry } from "@/lib/registry-create";
 import { canKeepOldLinks, renameListLink, updateWishlistLinks } from "@/lib/list-links";
 import { HEADER_SETTING, headerChoice, mergeHeaderChoice, parseHeaderChoice } from "@/lib/list-headers";
+import { DESIGN_SETTING, designWithHeader, headerFromDesign, listDesign, readListDesign, storeListDesign } from "@/lib/list-design";
 import {
   DEFAULT_LIST_VISIBILITY,
   parseListVisibility,
@@ -27,6 +28,7 @@ import {
   type ListVisibility,
   type ProfileAudience,
 } from "@/lib/list-access";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { registryPhotoUrlPrefix } from "@/lib/registry-photos";
 import { buildBuyerRegistryUrl } from "@/lib/buyer-link";
 import {
@@ -1626,8 +1628,9 @@ export async function dismissEventPrompt(registryId: string): Promise<{ error: s
 /**
  * Saves a list's header: its band's color and pattern, its title's font and
  * where its photo goes (src/lib/list-headers.ts).
- * Any manager can change it, like the list's other settings. The phone app
- * calls it too, as registry.setListHeader.
+ * Any manager can change it, like the list's other settings. Only the phone
+ * app calls it, as registry.setListHeader: the website saves a whole design
+ * (setListDesign). On a list with a design, only what changed moves in it.
  */
 export async function setListHeader(registryId: string, choice: unknown): Promise<{ error: string | null }> {
   const header = parseHeaderChoice(choice);
@@ -1640,9 +1643,41 @@ export async function setListHeader(registryId: string, choice: unknown): Promis
   const { data: registry } = await supabase.from("registries").select("settings, slug").eq("id", registryId).single();
   if (!registry) return { error: "Registry not found" };
 
+  const before = headerChoice(registry.settings);
+  const after = mergeHeaderChoice(before, header);
+  const design = listDesign(registry.settings);
   const settings = {
     ...((registry.settings as Record<string, unknown>) || {}),
-    [HEADER_SETTING]: mergeHeaderChoice(headerChoice(registry.settings), header),
+    [HEADER_SETTING]: after,
+    ...(design && { [DESIGN_SETTING]: storeListDesign(designWithHeader(design, before, after)) }),
+  };
+  const { error } = await supabase.from("registries").update({ settings }).eq("id", registryId);
+  if (error) return { error: error.message };
+
+  revalidatePath(`/dashboard/registry/${registryId}`);
+  revalidatePath(`/r/${registry.slug}`);
+  return { error: null };
+}
+
+/**
+ * Saves a list's design (src/lib/list-design.ts), and the closest header for
+ * the phone app and the list's cards. Any manager can change it.
+ */
+export async function setListDesign(registryId: string, value: unknown): Promise<{ error: string | null }> {
+  const design = readListDesign(value);
+  if (!design) return { error: "Choose a design." };
+
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+
+  const supabase = await createClient();
+  const { data: registry } = await supabase.from("registries").select("settings, slug").eq("id", registryId).single();
+  if (!registry) return { error: "Registry not found" };
+
+  const settings = {
+    ...((registry.settings as Record<string, unknown>) || {}),
+    [HEADER_SETTING]: headerFromDesign(design),
+    [DESIGN_SETTING]: storeListDesign(design),
   };
   const { error } = await supabase.from("registries").update({ settings }).eq("id", registryId);
   if (error) return { error: error.message };
@@ -2491,7 +2526,7 @@ export async function inviteManagerByEmail(registryId: string, email: string) {
   });
 
   revalidatePath(`/dashboard/registry/${registryId}/settings`);
-  return { success: true };
+  return { success: true, ...(await photoAskFor(user.id)) };
 }
 
 export async function generateInviteLink(registryId: string, maxUses: number | null) {
@@ -2512,7 +2547,7 @@ export async function generateInviteLink(registryId: string, maxUses: number | n
   }
 
   revalidatePath(`/dashboard/registry/${registryId}/settings`);
-  return { success: true, token };
+  return { success: true, token, ...(await photoAskFor(user.id)) };
 }
 
 export async function acceptInvite(token: string) {

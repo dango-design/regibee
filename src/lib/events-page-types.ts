@@ -11,7 +11,8 @@ import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
 import type { CoHostRole, EventHostRole } from "./event-host-roles";
-import type { EventEmailDetails, EventSendSummary, SendContext } from "./event-sends";
+import type { EmailColors } from "./email-font";
+import type { EventEmailDetails, EventSendSummary, SendContext, SendGifts } from "./event-sends";
 
 /** An event's card on the Events tab. */
 export interface EventsTabCard {
@@ -111,10 +112,19 @@ export interface EventPageHostInvite {
   role?: CoHostRole;
 }
 
+/** Someone the host asked to make a list for the event, who hasn't yet. `id` is new: older servers don't send it. */
+export interface PendingListRequest {
+  id: string;
+  name: string;
+  email: string;
+}
+
 /** Someone the host follows, to add to the guest list (inviteFollowedPeople). */
 export interface InvitablePerson {
   publicId: string;
   name: string;
+  /** Their profile photo's URL, or null. Missing from older servers. */
+  photoUrl?: string | null;
   /** They follow the host back, so the host will see their email. */
   mutual: boolean;
   /** Already on this event's guest list. */
@@ -151,7 +161,7 @@ export interface EventPageData {
   copySources: { id: string; title: string; guestCount: number }[];
   groups: GroupSummary[];
   /** People asked to make a list for the event who haven't yet. */
-  listRequests: { name: string; email: string }[];
+  listRequests: PendingListRequest[];
   signupSheet: { sheet: SignupSheet; rows: HostSignupRow[] } | null;
   /** What each guest signed up for, by guest id. */
   signupsByGuest?: Record<string, string[]>;
@@ -205,8 +215,10 @@ export interface SendSetup {
   hostName: string;
   /** The invitation's design as a picture (src/app/api/event-card). */
   designUrl: string;
-  /** The event's gift lists and note, for the gifts line. */
-  gifts: { titles: string[]; note: string | null };
+  /** The event's gift lists and note. */
+  gifts: SendGifts;
+  /** The email's colors, from the event's design (src/lib/event-email-colors.ts). Missing from older servers. */
+  colors?: EmailColors;
 }
 
 /** A host of the event, who the "Hosted by" line can name with a link to their profile (src/lib/shown-hosts.ts). */

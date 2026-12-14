@@ -197,6 +197,8 @@ export function demoUpcomingBirthdays(today: string): UpcomingBirthday[] {
     {
       key: "glinda",
       name: DEMO_GLINDA.full_name,
+      publicId: DEMO_GLINDA.public_id,
+      photoUrl: null,
       date,
       href: profilePath(DEMO_GLINDA),
       linkTo: "profile",

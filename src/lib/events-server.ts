@@ -854,14 +854,14 @@ export async function listOtherEventsForCopy(
 }
 
 /** People the host asked to make a gift list, who haven't yet (see startPlan). */
-export async function getPendingListRequests(eventId: string): Promise<{ name: string; email: string }[]> {
+export async function getPendingListRequests(eventId: string): Promise<{ id: string; name: string; email: string }[]> {
   const { data } = await supabaseAdmin
     .from("event_list_requests")
-    .select("name, email")
+    .select("id, name, email")
     .eq("event_id", eventId)
     .is("fulfilled_at", null)
     .order("created_at");
-  return (data || []) as { name: string; email: string }[];
+  return (data || []) as { id: string; name: string; email: string }[];
 }
 
 // ── Everyone gives everyone ──────────────────────────────────

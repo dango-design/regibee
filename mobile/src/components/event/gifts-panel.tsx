@@ -6,13 +6,17 @@
 // It shows nothing about what's been given: a list's owner may hide what's
 // been reserved, and the lists' managers never see a group gift's pledges.
 
-import { StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Alert, StyleSheet, View } from "react-native";
 
 import type { EditEventSection } from "@shared/edit-event-sections";
-import type { EventPageData } from "@shared/events-page-types";
+import type { EventPageData, PendingListRequest } from "@shared/events-page-types";
 
+import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
-import { Button, Card, GroupHeading, Text } from "@/components/ui";
+import { Button, Card, GroupHeading, haptic, Text } from "@/components/ui";
+import { errorMessage } from "@/lib/data";
+import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 
@@ -74,9 +78,7 @@ export function GiftsPanel({
           </View>
         ))}
         {listRequests.map((request) => (
-          <Text key={request.email} variant="footnote" tone="tertiary">
-            Waiting for {request.name} to make their list. We emailed {request.email}.
-          </Text>
+          <ListRequestRow key={request.email} eventId={event.id} request={request} viewOnly={viewOnly} />
         ))}
       </Card>
 
@@ -135,6 +137,76 @@ export function GiftsPanel({
     <View style={{ flexDirection: "row", gap: spacing.xl, alignItems: "flex-start" }}>
       <View style={{ flex: 1, minWidth: 0 }}>{main}</View>
       <View style={{ width: 320 }}>{exchange}</View>
+    </View>
+  );
+}
+
+/**
+ * Someone the host asked to make a list, who hasn't yet. The "…" menu emails
+ * them again or cancels the request, which asks first. The website's
+ * EventListRequest (src/components/event-list-request.tsx).
+ */
+function ListRequestRow({ eventId, request, viewOnly }: { eventId: string; request: PendingListRequest; viewOnly: boolean }) {
+  const { run } = useRunEventAction();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+
+  async function attempt(action: string, done?: string) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await run(action, eventId, request.id);
+      haptic("success");
+      if (done) setNotice({ text: done, error: false });
+    } catch (e) {
+      setNotice({ text: errorMessage(e), error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: spacing.xs }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+        <Text variant="footnote" tone="tertiary" style={{ flex: 1 }}>
+          Waiting for {request.name} to make their list. We emailed {request.email}.
+        </Text>
+        {/* Older websites don't send the id, and can't do either. */}
+        {viewOnly || !request.id ? null : (
+          <HeaderMenu
+            size="small"
+            accessibilityLabel={`More actions for the request to ${request.name}`}
+            title={request.name}
+            choices={[
+              {
+                label: "Send again",
+                icon: "mail",
+                onPress: () => attempt("events.resendListRequest", `Emailed ${request.email} again`),
+              },
+              {
+                label: "Cancel request",
+                icon: "close",
+                destructive: true,
+                onPress: () =>
+                  Alert.alert("Cancel this request?", `The link we emailed ${request.name} stops working.`, [
+                    { text: "Keep it", style: "cancel" },
+                    {
+                      text: "Cancel request",
+                      style: "destructive",
+                      onPress: () => attempt("events.cancelListRequest"),
+                    },
+                  ]),
+              },
+            ]}
+          />
+        )}
+      </View>
+      {notice ? (
+        <Text variant="footnote" tone={notice.error ? "danger" : "success"} accessibilityLiveRegion="polite">
+          {notice.text}
+        </Text>
+      ) : null}
     </View>
   );
 }

@@ -3,8 +3,19 @@ import { supabaseAdmin } from "./supabase-admin";
 import { withoutStopped } from "./email-bounces-server";
 import { guestEmailTags } from "./email-tracking";
 import { formatEventDate, type EventDetails, type EventGuest, type GiftExchange } from "./events";
-import { coHostInviteHtml, eventHandedOffHtml, exchangeAssignmentHtml, listRequestHtml, registryLinkedHtml } from "./event-email-templates";
+import {
+  coHostInviteHtml,
+  coHostInviteSubject,
+  eventHandedOffHtml,
+  exchangeAssignmentHtml,
+  exchangeDrawSubject,
+  listMadeHtml,
+  listRequestHtml,
+  listRequestSubject,
+  registryLinkedHtml,
+} from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
+import { cleanFromName } from "./event-sends";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
 // and RSVP emails are in email.ts. Both send through mailer.ts, which uses
@@ -20,7 +31,7 @@ function siteUrl() {
 }
 
 function fromHost(hostName: string): string {
-  const name = hostName.replace(/["<>\\\r\n]/g, "").trim().slice(0, 60);
+  const name = cleanFromName(hostName);
   return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 
@@ -91,7 +102,7 @@ export async function sendCoHostInvite(opts: {
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      subject: `${opts.inviterName} asked you to co-host ${opts.eventTitle}`,
+      subject: coHostInviteSubject(opts.inviterName, opts.eventTitle),
       html: coHostInviteHtml({
         inviterName: opts.inviterName,
         eventTitle: opts.eventTitle,
@@ -145,7 +156,7 @@ export async function sendListRequest(opts: {
       from: fromHost(opts.hostName),
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
       ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
-      subject: `${opts.hostName} asked you to make a ${opts.listNoun} for ${opts.eventTitle}`,
+      subject: listRequestSubject(opts.hostName, opts.listNoun, opts.eventTitle),
       html: listRequestHtml({
         honoreeName: opts.honoreeName,
         hostName: opts.hostName,
@@ -157,6 +168,34 @@ export async function sendListRequest(opts: {
     });
   } catch (err) {
     console.error("[email] Failed to send a list request:", err);
+  }
+}
+
+/** Tells the host that the person they asked made their list (see acceptListRequest). */
+export async function sendListMade(opts: {
+  hostId: string;
+  honoreeName: string;
+  listNoun: string;
+  eventId: string;
+  eventTitle: string;
+}) {
+  try {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(opts.hostId);
+    const email = data?.user?.email;
+    if (!email) return;
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || email,
+      subject: `${opts.honoreeName} made their ${opts.listNoun} for ${opts.eventTitle}`,
+      html: listMadeHtml({
+        honoreeName: opts.honoreeName,
+        listNoun: opts.listNoun,
+        eventTitle: opts.eventTitle,
+        eventUrl: `${siteUrl()}/dashboard/events/${opts.eventId}?tab=gifts`,
+      }),
+    });
+  } catch (err) {
+    console.error("[email] Failed to tell a host their list was made:", err);
   }
 }
 
@@ -212,9 +251,7 @@ export async function sendExchangeAssignments(opts: {
           ? `Reminder: your Secret Santa gift for ${opts.event.title}`
           : opts.reason === "wishlist"
             ? `${giftee.name} added a wishlist for ${opts.event.title}`
-            : opts.redraw
-              ? `New Secret Santa name for ${opts.event.title}`
-              : `Your Secret Santa name for ${opts.event.title}`,
+            : exchangeDrawSubject(opts.event.title, opts.redraw),
       html: exchangeAssignmentHtml({
         giverName: giver.name,
         gifteeName: giftee.name,

@@ -39,7 +39,14 @@ function askSource(): Promise<Source | null> {
   });
 }
 
-async function takePhoto(): Promise<ImagePicker.ImagePickerAsset | null> {
+/**
+ * For a profile photo: the crop screen, so the person's face is in the middle
+ * (uploadProfilePhoto keeps the middle square). iPhone's crop is always
+ * square; Android needs to be told.
+ */
+const CROP_SQUARE = { allowsEditing: true, aspect: [1, 1] } satisfies ImagePicker.ImagePickerOptions;
+
+async function takePhoto(face: boolean): Promise<ImagePicker.ImagePickerAsset | null> {
   // The iPhone simulator has no camera, and opening it there crashes the app.
   // The Android emulator has a pretend one, so it can open.
   if (Platform.OS === "ios" && !Device.isDevice) {
@@ -61,20 +68,26 @@ async function takePhoto(): Promise<ImagePicker.ImagePickerAsset | null> {
     );
     return null;
   }
-  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ["images"],
+    quality: 1,
+    // Some Android camera apps open the back camera anyway.
+    ...(face ? { ...CROP_SQUARE, cameraType: ImagePicker.CameraType.front } : null),
+  });
   return result.canceled ? null : (result.assets?.[0] ?? null);
 }
 
 /**
  * Asks whether to take a photo or choose one from the library, then opens the
- * camera or the photo picker. Null when the person cancels.
+ * camera or the photo picker. Null when the person cancels. `face` is for a
+ * profile photo: the front camera, then a square crop.
  */
-export async function pickPhoto(): Promise<ImagePicker.ImagePickerAsset | null> {
+export async function pickPhoto({ face = false }: { face?: boolean } = {}): Promise<ImagePicker.ImagePickerAsset | null> {
   const source = await askSource();
-  if (source === "camera") return takePhoto();
+  if (source === "camera") return takePhoto(face);
   if (source !== "library") return null;
   // The system photo picker needs no permission to choose a photo.
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, ...(face ? CROP_SQUARE : null) });
   return result.canceled ? null : (result.assets?.[0] ?? null);
 }
 

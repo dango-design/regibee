@@ -48,6 +48,7 @@ import {
 import {
   exchangeKind,
   exchangeStatus,
+  formatEventDate,
   formatEventTime,
   guestForHost,
   isEmail,
@@ -498,6 +499,11 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const time = formatEventTime(event);
   const publicPath = `/demo/e/${event.slug}`;
   const editPath = `/demo/dashboard/events/${event.id}/edit`;
+  const emailAbout = {
+    hostName: event.hosted_by || DEMO_ME.full_name,
+    eventTitle: event.title,
+    eventDate: event.event_date ? formatEventDate(event.event_date) : null,
+  };
   const isOwner = event.owner_id === DEMO_ME_ID;
   const owner = hosts.find((h) => h.isOwner);
 
@@ -650,6 +656,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         signups={signupsByGuest}
         questions={event.rsvp_questions}
         actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
+        hostedBy={event.hosted_by}
         tags={tags}
       />
     ),
@@ -658,6 +665,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         <GuestMessages
           eventId={event.id}
           eventTitle={event.title}
+          hostName={event.hosted_by}
           counts={audienceCounts}
           totals={audienceTotals}
           tags={tags}
@@ -689,6 +697,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
             ? [{ id: registry.id, title: registry.title, honoree: registry.honoree_names, href: demoRegistryPath(registry) }]
             : []
         }
+        eventId={event.id}
         listRequests={[]}
         giftNote={event.gift_note}
         editPath={editPath}
@@ -704,6 +713,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         guests={shownGuests}
         exclusions={exclusions}
         editHref={editSectionHref(editPath, "exchange")}
+        emailAbout={emailAbout}
         actions={exchangeActions(guests, setGuests, exclusions, setExclusions, setExchange)}
       />
     ),
@@ -719,7 +729,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         editPath={editPath}
         viewOnly={false}
         hosts={
-          <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={DEMO_ME_ID} actions={coHostActions} />
+          <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={DEMO_ME_ID} emailAbout={emailAbout} actions={coHostActions} />
         }
       />
     ),

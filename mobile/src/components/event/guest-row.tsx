@@ -34,6 +34,7 @@ import { Icon } from "@/components/icon";
 import { haptic, Pill, Text } from "@/components/ui";
 import { initials } from "@/lib/format";
 import { spacing, useTheme, type Theme } from "@/lib/theme";
+import { openSite } from "@/lib/web";
 
 function shortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -141,6 +142,7 @@ export function GuestRow({
 }) {
   const theme = useTheme();
   const answers = view === "answers";
+  const profile = guest.follow?.path;
   const details = guest.unnamed
     ? `Added by their family · ${onEdit ? "add their details" : "no details yet"}`
     : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size) ?? ""]
@@ -153,6 +155,8 @@ export function GuestRow({
       accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={selecting ? `Select ${guest.name}` : onEdit ? `Edit ${guest.name}` : undefined}
       disabled={!selecting && !onEdit}
+      // With nothing to open, the name may be a link of its own, which a screen reader must reach.
+      accessible={selecting || Boolean(onEdit) || !guest.follow}
       onPress={() => {
         haptic();
         if (selecting) onSelect?.();
@@ -191,6 +195,10 @@ export function GuestRow({
             variant="subhead"
             tone={guest.unnamed ? "tertiary" : undefined}
             style={{ fontWeight: "600", flexShrink: 1, fontStyle: guest.unnamed ? "italic" : "normal" }}
+            // A co-host who can only view has no details to open, so the name opens the profile.
+            {...(profile && !onEdit && !selecting
+              ? { accessibilityRole: "link" as const, onPress: () => openSite(profile) }
+              : {})}
           >
             {guest.name}
           </Text>

@@ -5,11 +5,14 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useState } from "react";
 import { Alert, Share, StyleSheet, View } from "react-native";
 
+import { offerPhotoAsk } from "@shared/photo-ask";
+
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { HeaderMenu } from "@/components/header-menu";
 import { ErrorText, ListSettingsScreen } from "@/components/list-settings";
 import { NavRow } from "@/components/nav-row";
 import { Button, Divider, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
 import { initials } from "@/lib/format";
 import { useGenerateInviteLink, useInviteManager, useManagers, useRemoveManager, useRevokeInvite } from "@/lib/settings-data";
@@ -140,7 +143,8 @@ function Managers({ detail }: { detail: RegistryDetail }) {
             loading={invite.isPending}
             onPress={() =>
               invite.mutate(email, {
-                onSuccess: () => {
+                onSuccess: (result) => {
+                  offerPhotoAsk("manager-email", result);
                   setEmail("");
                   markSent();
                 },
@@ -149,6 +153,7 @@ function Managers({ detail }: { detail: RegistryDetail }) {
             }
           />
         </View>
+        <PhotoAskLine spot="manager-email" />
       </View>
 
       <View style={{ gap: spacing.sm }}>
@@ -169,7 +174,10 @@ function Managers({ detail }: { detail: RegistryDetail }) {
           loading={generate.isPending}
           onPress={() =>
             generate.mutate(maxUses, {
-              onSuccess: (result) => setLink(`${SITE_URL}/invite/${result.token}`),
+              onSuccess: (result) => {
+                setLink(`${SITE_URL}/invite/${result.token}`);
+                offerPhotoAsk("manager-link", result);
+              },
               onError: (e) => setError(errorMessage(e)),
             })
           }
@@ -197,6 +205,7 @@ function Managers({ detail }: { detail: RegistryDetail }) {
             </View>
           </Section>
         ) : null}
+        <PhotoAskLine spot="manager-link" />
         <ChoiceSheet
           visible={pickingUses}
           onClose={() => setPickingUses(false)}

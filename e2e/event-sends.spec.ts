@@ -23,6 +23,7 @@ async function createShower(hostId: string, names: string[]) {
     .select("id, slug, title")
     .single();
   if (error) throw error;
+  if (names.length === 0) return { event, guests: [] };
   const { data: guests, error: guestError } = await db
     .from("event_guests")
     .insert(
@@ -109,11 +110,24 @@ test("a host sends a save the date to some guests, then the invitation", async (
   const invite = await openComposer(page, "Email 3");
   await expect(invite.getByText("1 is invited in person or by mail.")).toBeVisible();
   await invite.getByRole("checkbox", { name: /Please reply by/ }).locator("xpath=ancestor::label[1]").click();
+  // The host's own words and From name, with marks that mean something in HTML.
+  await invite.getByRole("textbox", { name: "From" }).fill("Priya&Sam 🍼");
+  await invite.getByRole("button", { name: "Change other words" }).click();
+  await invite.getByRole("textbox", { name: "Title", exact: true }).fill("Tea & <b>tiny</b> socks");
+  await invite.getByRole("textbox", { name: "Greeting" }).fill("Dearest [name]!");
+  await invite.getByRole("textbox", { name: "Button" }).fill("Count me in");
+  await invite.getByRole("button", { name: "Leave out: Line above the title" }).click();
   await sendFromComposer(page, { message: "Brunch, games and a lot of tiny socks." });
 
   const invitation = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
   expect(invitation.html).toContain("Brunch, games and a lot of tiny socks.");
   expect(invitation.html).not.toContain("Please reply by");
+  expect(invitation.from).toContain("Priya&Sam 🍼 via Regibee");
+  expect(invitation.html).not.toContain("Priya&amp;Sam 🍼 invited you");
+  expect(invitation.html).toContain("Tea &amp; &lt;b&gt;tiny&lt;/b&gt; socks");
+  expect(invitation.html).toContain("Dearest Glinda!");
+  expect(invitation.html).toContain("Count me in");
+  expect(invitation.html).toContain("Reply to reach Anna Host, who invited you on Regibee.");
   await waitForEmail(nessa.email, `You're invited: ${event.title}`);
   expect((await emailsTo(boq.email)).length).toBe(0);
 
@@ -126,6 +140,40 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   await expect(page.getByText("Save March 14 for Priya!")).toBeVisible();
   await expect(page.getByText(`You're invited: ${event.title}`)).toBeVisible();
+});
+
+test("a host with no guests writes the invitation and sends themself a test", async ({ page }) => {
+  const host = await createAccount("Tess Tester", { star: false });
+  const { event } = await createShower(host.id, []);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const composer = await openComposer(page, "Write an invitation");
+  await expect(composer.getByRole("button", { name: "Send invitation", exact: true })).toBeDisabled();
+  await composer.getByRole("textbox", { name: "Message" }).fill("Not saved anywhere yet.");
+  await composer.getByRole("button", { name: "Send me a test" }).click();
+  await expect(page.getByText(`Sent a test to ${host.email}`)).toBeVisible();
+
+  const email = await waitForEmail(host.email, `[Test] You're invited: ${event.title}`);
+  expect(email.from).toContain("Tess Tester via Regibee");
+  expect(email.html).toContain("Hi Tess,");
+  expect(email.html).toContain("Not saved anywhere yet.");
+  // The event's plain link, and no tracking image.
+  expect(email.links.filter((link) => link.includes(`/e/${event.slug}`)).length).toBeGreaterThan(0);
+  expect(email.links.filter((link) => link.includes("?g="))).toHaveLength(0);
+  expect(email.html).not.toContain("/api/email/open/");
+
+  // It saved no send, and didn't use the day's emails.
+  const { data: sends } = await db.from("event_sends").select("id").eq("event_id", event.id);
+  expect(sends).toHaveLength(0);
+  const { data: counted } = await db.from("email_sends").select("id").eq("user_id", host.id);
+  expect(counted).toHaveLength(0);
+
+  // Twenty in a day is the most.
+  const { error } = await db.from("test_email_sends").insert(Array.from({ length: 19 }, () => ({ user_id: host.id })));
+  if (error) throw error;
+  await composer.getByRole("button", { name: "Send me a test" }).click();
+  await expect(composer.getByText("You've sent a lot of tests today. Try again tomorrow.")).toBeVisible();
 });
 
 test("a scheduled send waits, can become a draft, and goes when it's due", async ({ page }) => {

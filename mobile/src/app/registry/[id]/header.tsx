@@ -1,7 +1,7 @@
 // The Header picker: the color and pattern of the band at the top of a list's
-// screen, its title's font and whether its photo covers the band, from "Header" in the list's "…" menu. The website's is
-// ListHeaderPicker (src/components/list-header-picker.tsx). Both save with
-// registry.setListHeader, and the colors and patterns are in @shared/list-headers.
+// screen, its title's font and whether its photo covers the band, from "Header" in the list's "…" menu. It saves with
+// registry.setListHeader, and the colors and patterns are in @shared/list-headers. On the website a list has a
+// whole design instead (src/components/list-designer.tsx), which keeps a header close to it for the app.
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
