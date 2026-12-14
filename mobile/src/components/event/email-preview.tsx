@@ -72,7 +72,7 @@ export function PreviewEmailToggle({ action, args }: { action: string; args: unk
 }
 
 /** The email a server action draws. */
-function ActionEmailPreview({
+export function ActionEmailPreview({
   action,
   args,
   showSubject = false,

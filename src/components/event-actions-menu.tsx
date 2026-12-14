@@ -17,14 +17,15 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { PreviewEmailButton, WithEmailPreview, type EventEmailAbout } from "@/components/email-pane";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { eventCancelledHtml, eventCancelledSubject } from "@/lib/email-templates";
-import { cancelEvent, deleteEvent, planEventAgain } from "@/lib/actions/events";
+import { PlanAgainDialog, type PlanAction } from "@/components/plan-again-dialog";
+import type { PlanAgainEvent } from "@/lib/plan-again";
+import { cancelEvent, deleteEvent } from "@/lib/actions/events";
 import { cancellationNotice } from "@/lib/event-updates";
 import { stoppedNotice } from "@/lib/email-bounces";
 import { deletePhrase } from "@/lib/delete-confirmation";
 
 type Choice = "plan-again" | "cancel" | "delete";
 
-type PlanAction = (eventId: string) => Promise<{ error: string } | { error: null; id: string }>;
 type DeleteAction = (eventId: string) => Promise<{ error: string | null } | undefined | void>;
 type CancelAction = (eventId: string, note: string) => Promise<{ error: string } | { error: null; emailed: number }>;
 
@@ -42,7 +43,9 @@ export function EventActionsMenu({
   cancellationStopped = 0,
   cancelled = false,
   emailAbout,
-  planAction = planEventAgain,
+  plan,
+  planAction,
+  today,
   deleteAction = deleteEvent,
   cancelAction = cancelEvent,
 }: {
@@ -58,8 +61,12 @@ export function EventActionsMenu({
   cancelled?: boolean;
   /** What the "cancelled" email says about the event, for its preview. Without it, there's no preview. */
   emailAbout?: EventEmailAbout;
+  /** The event's date and what it has, for "Plan it again". */
+  plan: PlanAgainEvent;
   /** Stand-ins for the server actions. The demo and stories pass them. */
   planAction?: PlanAction;
+  /** Today's date (YYYY-MM-DD). Stories pass a fixed one. */
+  today?: string;
   deleteAction?: DeleteAction;
   cancelAction?: CancelAction;
 }) {
@@ -98,18 +105,6 @@ export function EventActionsMenu({
   // The dialog stays open while the action runs.
   const onOpenChange = (value: boolean) => {
     if (!value && !working) setOpen(null);
-  };
-
-  const planAgain = async () => {
-    setWorking(true);
-    setError("");
-    const result = await planAction(eventId);
-    if (result.error !== null) {
-      setError(result.error);
-      setWorking(false);
-      return;
-    }
-    router.push(`/dashboard/events/${result.id}/edit`);
   };
 
   const cancel = async () => {
@@ -157,32 +152,14 @@ export function EventActionsMenu({
         </Dropdown.Popover>
       </Dropdown.Root>
 
-      <Dialog open={open === "plan-again"} onOpenChange={onOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Plan this event again?</DialogTitle>
-            <DialogDescription>
-              A new event a year later, with the same guests and settings. Replies start over. No one is emailed.
-            </DialogDescription>
-          </DialogHeader>
-          {error && (
-            <p role="alert" className="text-sm text-error-primary">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(null)} disabled={working}>
-              Cancel
-            </Button>
-            <Button onClick={planAgain} disabled={working}>
-              <span className="inline-flex items-center gap-1.5">
-                {working && <Loader2 className="size-4 animate-spin" />}
-                Plan it again
-              </span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PlanAgainDialog
+        open={open === "plan-again"}
+        onOpenChange={onOpenChange}
+        eventId={eventId}
+        event={plan}
+        planAction={planAction}
+        today={today}
+      />
 
       {isOwner && !cancelled && (
         <Dialog open={open === "cancel"} onOpenChange={onOpenChange}>

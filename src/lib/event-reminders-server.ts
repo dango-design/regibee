@@ -17,7 +17,7 @@ import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendDayBeforeReminders } from "@/lib/email";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
-import { familyEmails } from "@/lib/event-updates";
+import { emailedGuestIds, familyEmails } from "@/lib/event-updates";
 import { addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
@@ -98,6 +98,7 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
         audience: "going",
         subject: `Tomorrow: ${event.title}`.slice(0, 150),
         recipients: sent,
+        guest_ids: emailedGuestIds(going, sent),
       });
       result.events += 1;
       result.emails += sent;
