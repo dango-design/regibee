@@ -251,9 +251,12 @@ export const SceneWithFramedPhoto: Story = {
   },
 };
 
-/** The host's photo on top, with a scene behind it. */
+/** The host's photo on top, with a scene behind it. White words are hardest to read on this scene's bright clouds. */
 export const SceneWithPhotoOnTop: Story = {
   args: {
-    data: { ...ownerPage, event: { ...sceneEvent, image_url: PHOTO } } as unknown as EventPageData,
+    data: {
+      ...ownerPage,
+      event: { ...sceneEvent, title_font: "poster", image_url: PHOTO, design: { scene: "print-sea", cover: "none" } },
+    } as unknown as EventPageData,
   },
 };

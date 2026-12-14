@@ -47,6 +47,20 @@ export function eventPaint(event: EventLook) {
   };
 }
 
+// The shade under the words on a scene, by the color of the words. White words
+// need a stronger one, since a bright cloud can be right behind them. On a
+// phone it covers the words and fades out under the buttons. On a wider
+// screen it fades out to the right.
+const SHADES: Record<EventScene["ink"], string> = {
+  light: "[--shade:82%] [--shade-left:88%]",
+  dark: "[--shade:55%] [--shade-left:72%]",
+};
+const SHADE = [
+  "[--words:color-mix(in_srgb,var(--scene-wash)_var(--shade),transparent)]",
+  "bg-[linear-gradient(to_bottom,var(--words)_68%,color-mix(in_srgb,var(--scene-wash)_20%,transparent))]",
+  "md:bg-[linear-gradient(to_right,color-mix(in_srgb,var(--scene-wash)_var(--shade-left),transparent),var(--words)_50%,transparent_80%)]",
+].join(" ");
+
 /**
  * The scene across the band. The band is wide and short, so it shows the part
  * a third of the way down: the top of many scenes is only sky. The words sit
@@ -62,7 +76,7 @@ function BandScene({ scene }: { scene: EventScene }) {
         alt=""
         className="size-full object-cover object-[50%_35%] dark:brightness-[0.58] dark:saturate-90"
       />
-      <div className="absolute inset-0 bg-[color-mix(in_srgb,var(--scene-wash)_55%,transparent)] md:bg-transparent md:bg-[linear-gradient(to_right,color-mix(in_srgb,var(--scene-wash)_72%,transparent),color-mix(in_srgb,var(--scene-wash)_55%,transparent)_35%,transparent_70%)] dark:opacity-60" />
+      <div className={cx("absolute inset-0 dark:opacity-60", SHADES[scene.ink], SHADE)} />
     </div>
   );
 }
