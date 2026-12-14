@@ -8,7 +8,7 @@ import { DEFAULT_DESIGN, type EventDesign } from "@/lib/event-design";
 import { SAMPLE_INVITATION_URL } from "@/lib/event-sample-data";
 
 // The invitation designer's controls, in tabs: Design (the gallery, and what
-// a design is made of), Words, Sections and Motion.
+// a design is made of), Words, Sections and Animation.
 // The event form puts them beside the preview (InvitationStudio).
 
 const meta: Meta<typeof InvitationDesigner> = {
@@ -242,17 +242,21 @@ export const Words: Story = {
   },
 };
 
-/** What moves: when a guest opens it, on the title, and after Going or Maybe. Choices that need a card are left out without one. */
+/** What moves: the scene, when a guest opens it, on the title, and after Going or Maybe. Choices that need a card are left out without one. */
 export const Motion: Story = {
   ...BabyShowerScenes,
   play: async (context) => {
     const canvas = within(context.canvasElement);
     await BabyShowerScenes.play!(context);
-    await userEvent.click(canvas.getByRole("tab", { name: "Motion" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Animation" }));
+    const background = within(canvas.getByRole("group", { name: "In the background" }));
+    await expect(background.getByRole("button", { name: "Moving" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(background.getByRole("button", { name: "Still" }));
+    await expect(background.getByRole("button", { name: "Still" })).toHaveAttribute("aria-pressed", "true");
     const opens = within(canvas.getByRole("group", { name: "When a guest opens it" }));
     await expect(opens.getByRole("button", { name: "Words fade in" })).toHaveAttribute("aria-pressed", "true");
     await expect(opens.queryByRole("button", { name: "Envelope" })).toBeNull();
-    const reply = within(canvas.getByRole("group", { name: "After Going or Maybe" }));
+    const reply = within(canvas.getByRole("group", { name: /^After a guest RSVPs/ }));
     await userEvent.click(reply.getByRole("button", { name: "Match the scene" }));
     await expect(reply.getByRole("button", { name: "Match the scene" })).toHaveAttribute("aria-pressed", "true");
   },
@@ -260,7 +264,7 @@ export const Motion: Story = {
 
 /**
  * The background is one choice: a scene or a plain color. The buttons follow
- * a scene, and a plain color brings the card back.
+ * a scene, whatever color they had, and a plain color brings the card back.
  */
 export const ScenePicker: Story = {
   ...BabyShowerScenes,
@@ -275,7 +279,12 @@ export const ScenePicker: Story = {
     await expect(plain.getByRole("button", { name: "Sage" })).toHaveAttribute("aria-pressed", "true");
     await expect(scenes.getByRole("button", { name: "Woodland friends" })).toHaveAttribute("aria-pressed", "false");
     await expect(row(canvas, "Card")).toHaveAccessibleName(/Sage · Flowers/);
-    await userEvent.click(scenes.getByRole("button", { name: "Duck pond" }));
+    // A color the host picked themselves gives way to the scene's.
+    await userEvent.click(row(canvas, "Buttons"));
+    await userEvent.click(canvas.getByRole("button", { name: "Coral" }));
+    await expect(row(canvas, "Buttons")).toHaveAccessibleName(/Coral/);
+    await userEvent.click(row(canvas, "Background"));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Scene" })).getByRole("button", { name: "Duck pond" }));
     await expect(row(canvas, "Card")).toHaveAccessibleName(/No card/);
     await expect(row(canvas, "Buttons")).toHaveAccessibleName(/Match the design/);
   },

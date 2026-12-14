@@ -5,6 +5,7 @@
 import type { EventDetails, EventGuest, EventType, ExchangeStatus, GiftExchange, RsvpStatus, RsvpSummary } from "./events";
 import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
+import type { InvitationSignup } from "./invitation-page-types";
 import type { GuestTag } from "./guest-tags";
 import type { GroupEvent, GroupSummary } from "./groups";
 import type { PickableList } from "./list-look";
@@ -247,6 +248,8 @@ export interface EventFormData {
   exchange: GiftExchange | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. Missing from older servers. */
   hasSignup?: boolean;
+  /** That sheet as guests see it, for the invitation designer's preview. Null without one. Missing from older servers. */
+  signup?: InvitationSignup | null;
   /** How many guests answered each RSVP question, by question id. Missing from older servers. */
   answerCounts?: Record<string, number>;
 }

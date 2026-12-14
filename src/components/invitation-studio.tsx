@@ -26,7 +26,7 @@ function useWide() {
 }
 
 /** Two or three buttons that act as one choice, like iOS's segmented control. */
-function Segmented<T extends string>({
+export function Segmented<T extends string>({
   label,
   value,
   onChange,
@@ -85,6 +85,7 @@ export function InvitationStudio({
   readOnly = false,
   heading = "Invitation",
   previewNote = "What guests see. The guest and their names are examples.",
+  previewTools,
   ownWindow = false,
   saving = false,
   error = null,
@@ -105,6 +106,8 @@ export function InvitationStudio({
   heading?: string;
   /** The line above the preview. */
   previewNote?: string;
+  /** More switches above the preview, such as which guest it shows. */
+  previewTools?: React.ReactNode;
   /**
    * The preview draws in a window of its own (PreviewWindow), which scrolls by
    * itself. It can then show a computer's layout on a narrow screen too.
@@ -183,24 +186,18 @@ export function InvitationStudio({
               <div className="mx-auto flex max-w-xl flex-col gap-8">{controls}</div>
             </div>
 
-            {/* The preview's window: a background stays put in it and is as tall as it is
-                (--window-height). The padding is inside, so it isn't taken off that height. */}
-            <div
-              data-preview-pane
-              className={cx(
-                "h-full overflow-y-auto overscroll-contain bg-secondary [container-type:size]",
-                view === "edit" && "max-lg:hidden",
-              )}
-            >
+            <div className={cx("flex h-full flex-col bg-secondary", view === "edit" && "max-lg:hidden")}>
+              {/* The switches stay put above the preview, which scrolls by itself. A narrow
+                  window previews an invitation only as a phone, and its note scrolls with it. */}
               <div
                 className={cx(
-                  "px-4 py-5 [--window-height:100cqh] sm:px-8",
-                  // Its own window fills the pane and scrolls inside.
-                  ownWindow ? "flex h-full flex-col" : "lg:py-8",
+                  "flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-5 sm:px-8",
+                  ownWindow ? "pb-5" : cx("border-b border-secondary pb-4", !previewTools && "max-lg:hidden"),
                 )}
               >
-                <div className={cx("mb-5 flex flex-wrap items-center justify-between gap-3", !ownWindow && "max-lg:hidden")}>
-                  <p className="text-sm text-tertiary">{previewNote}</p>
+                <p className={cx("text-sm text-tertiary", !ownWindow && "max-lg:hidden")}>{previewNote}</p>
+                <div className="flex flex-wrap gap-3">
+                  {previewTools}
                   <Segmented
                     label="Preview on"
                     value={device}
@@ -209,11 +206,25 @@ export function InvitationStudio({
                       { value: "phone", label: "Phone", icon: Smartphone },
                       { value: "computer", label: "Computer", icon: Monitor },
                     ]}
+                    className={ownWindow ? undefined : "max-lg:hidden"}
                   />
                 </div>
-                {!ownWindow && <p className="mb-4 text-sm text-tertiary lg:hidden">{previewNote}</p>}
-                {/* A narrow window always previews an invitation's phone layout. */}
-                {wide || view === "preview" ? preview(wide || ownWindow ? device : "phone") : null}
+              </div>
+
+              {/* The preview's window: a background stays put in it and is as tall as it is
+                  (--window-height). The padding is inside, so it isn't taken off that height. */}
+              <div data-preview-pane className="min-h-0 flex-1 overflow-y-auto overscroll-contain [container-type:size]">
+                <div
+                  className={cx(
+                    "px-4 pb-5 [--window-height:100cqh] sm:px-8",
+                    // Its own window fills the pane and scrolls inside.
+                    ownWindow ? "flex h-full flex-col" : "pt-5 lg:py-8",
+                  )}
+                >
+                  {!ownWindow && <p className="mb-4 text-sm text-tertiary lg:hidden">{previewNote}</p>}
+                  {/* A narrow window always previews an invitation's phone layout. */}
+                  {wide || view === "preview" ? preview(wide || ownWindow ? device : "phone") : null}
+                </div>
               </div>
             </div>
           </div>
