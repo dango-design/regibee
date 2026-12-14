@@ -822,6 +822,30 @@ export const DesignedWithGuestListAndComments: Story = {
 };
 
 /**
+ * A signed-in guest whose friends are going: a line above the names says
+ * which, with their faces. One has a photo, and the others show initials.
+ */
+export const FriendsGoing: Story = {
+  args: {
+    event: { ...sampleEvent, image_url: null, event_type: "birthday", title: "Max Turns 30" },
+    registry: null,
+    calendar: null,
+    guestList: {
+      ...sampleGuestList,
+      friendsGoing: [
+        { name: "Elphaba", photoUrl: "/hero/panda.svg" },
+        { name: "Nessa", photoUrl: null },
+        { name: "Fiyero", photoUrl: null },
+        { name: "Boq", photoUrl: null },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Elphaba, Nessa and 2 other friends are going")).toBeVisible();
+  },
+};
+
+/**
  * The host shows every answer, only once a guest has answered, and hides
  * when comments were posted. Glinda hasn't answered: the guest list shows
  * only counts, the comments show no times and no answers, and her RSVP can

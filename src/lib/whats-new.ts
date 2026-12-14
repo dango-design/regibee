@@ -72,6 +72,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "small",
+    title: "See which of your friends are going on an event's invitation, when the host shows the guest list",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
     title: "See an email before you send it, like a message to guests or a co-host invite",
     app: { title: "See a message to your guests before you send it" },
   },
