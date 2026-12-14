@@ -25,6 +25,7 @@ It opens `page.html` in Playwright's Chromium, draws each scene on a canvas, and
 - `print.js`: the storybook print style, and its scenes. Flat shapes, shaded with grain.
 - `baby-scenes.js`: the baby shower scenes in all three styles, and the animals.
 - `party-scenes.js`: scenes for birthdays, weddings and other parties in all three styles, and more animals.
+- `gathering-scenes.js`: scenes for get-togethers in all three styles: sports, games, food, movies and the like, and the balls, drinks, books and furniture in them.
 
 Positions are fractions of the picture's width and height (`W`, `H`). `u` is a unit that keeps details the same size in both layouts, and `port` is true for the tall one.
 
@@ -33,6 +34,6 @@ Positions are fractions of the picture's width and height (`W`, `H`). `u` is a u
 1. Draw it in the file for its style, and add its name to `SCENES` in `draw.mjs`. Keep the top middle calm, since the name sits there, and put the things worth seeing at the sides and the bottom. On a phone, a list's name is in the top fifth of the picture and an invitation's is about a third of the way down, so check both. Sections cover the bottom middle.
 2. Draw anything that should float with `floating` (in `page.html`). It lands on top of the whole picture, so nothing in the picture can cover it.
 3. Run `npm run scenes <style>-<name>` and look at both pictures.
-4. Add it to `EVENT_SCENES` in `src/lib/event-scenes.ts`: its label, the events it suits, whether words on it are light or dark, and what moves over it. Give it an accent in `STYLE_ACCENTS` in `src/lib/list-design.ts`.
+4. Add it to `EVENT_SCENES` in `src/lib/event-scenes.ts`: its label, the events it suits, whether words on it are light or dark, and what moves over it. Give it an accent in `STYLE_ACCENTS` in `src/lib/event-design.ts`.
 
 When you draw a scene again that's already live, raise `PICTURES_VERSION` in `src/lib/event-scenes.ts`. Browsers and the app keep each picture for a year.

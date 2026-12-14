@@ -598,7 +598,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     pattern: "gingham",
     font: "handwritten",
     look: { frame: "dashed", backdrop: "cream", bodyFont: "handwritten", opening: "frame" },
-    suits: ["food", "party"],
+    suits: ["food", "party", "outdoors"],
   },
   {
     id: "game-night",
@@ -607,7 +607,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     pattern: "games",
     font: "poster",
     look: { shape: "square", frame: "dotted", opening: "fold" },
-    suits: ["party"],
+    suits: ["party", "games"],
   },
   {
     id: "dance",
@@ -634,6 +634,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     pattern: "beach",
     font: "handwritten",
     look: { shape: "arch", backdrop: "sand", bodyFont: "handwritten", opening: "write" },
+    suits: ["outdoors"],
   },
   {
     id: "spooky",
@@ -735,6 +736,18 @@ export const STYLE_ACCENTS: Record<string, string> = {
   "painted-aurora": "#1c6874",
   "print-desert": "#a3402c",
   "print-haunted": "#5f3d91",
+  "print-cookout": "#b3382c",
+  "paper-games": "#1a6e64",
+  "paper-pizza": "#b8321f",
+  "paper-pool": "#1c6f88",
+  "paper-court": "#b0452a",
+  "print-stadium": "#1f5f9c",
+  "paper-stage": "#a32a5c",
+  "print-movies": "#b03a44",
+  "painted-campfire": "#a8451c",
+  "painted-brunch": "#a8485c",
+  "print-cocktails": "#a8432c",
+  "painted-books": "#2c6864",
 };
 
 export const STYLE_ACCENT_COLORS = new Set(Object.values(STYLE_ACCENTS));
@@ -820,6 +833,8 @@ export const DESIGN_KINDS: { id: HeaderOccasion; label: string }[] = [
   { id: "christmas", label: "Holidays" },
   { id: "party", label: "Party" },
   { id: "food", label: "Food" },
+  { id: "games", label: "Games and sports" },
+  { id: "outdoors", label: "Outdoors" },
   { id: "housewarming", label: "New home" },
   { id: "graduation", label: "Graduation" },
 ];

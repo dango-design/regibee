@@ -37,6 +37,7 @@ import {
   giftListsColor,
   hasColoredCover,
   eventDesign,
+  eventOccasion,
   listedSections,
   moveSection,
   readEventDesign,
@@ -484,6 +485,18 @@ test("the gallery has every design once, the ones that suit first, with a card a
   assert.equal(any.length, baby.length);
   assert.ok(any.slice(0, 20).every((style) => style.suits?.join() !== "baby"));
   for (const kind of DESIGN_KINDS) assert.ok(baby.some((style) => style.suits?.includes(kind.id)), kind.id);
+});
+
+test("a get-together opens on a cookout and a game night, and can be narrowed down to games or outdoors", () => {
+  const first = galleryDesigns(eventOccasion("gathering")).slice(0, 2);
+  assert.deepEqual(first.map((style) => style.id), ["print-cookout", "paper-games"]);
+  // Weddings and birthdays still open on their own.
+  assert.equal(galleryDesigns("wedding")[0].id, "paper-garden");
+  assert.equal(galleryDesigns("birthday")[0].id, "painted-balloons");
+  for (const kind of ["games", "outdoors"] as const) {
+    const designs = galleryDesigns(null).filter((style) => style.suits?.includes(kind));
+    assert.ok(designs.some((style) => style.look?.scene) && designs.some((style) => !style.look?.scene), kind);
+  }
 });
 
 test("the picked design is always among the first few", () => {
