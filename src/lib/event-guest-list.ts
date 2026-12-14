@@ -15,7 +15,10 @@
 // (COMMENT_REACTIONS).
 //
 // The website's invitation and the phone app's invitation screen both show
-// these. No imports, so the phone app can share it (@shared/event-guest-list).
+// these. Imports only other shared files, so the phone app can share it
+// (@shared/event-guest-list).
+
+import { unnamedGuestName } from "./households.ts";
 
 // ── Who the guest list shows ─────────────────────────────────
 
@@ -168,7 +171,7 @@ export function commentsSummary(event: {
 /** A guest on the invitation's guest list: the name the host typed, or the one they gave. */
 export interface GuestListEntry {
   name: string;
-  /** People in their party besides them: "+2". */
+  /** People coming with them who have no name: "+2". */
   extra: number;
   /** The viewer's own entry. */
   isYou: boolean;
@@ -205,10 +208,37 @@ type ListGuest = {
   name: string;
   rsvp_status: string;
   party_size: number;
+  /** Their family, and whether they were added without a name (foldPlusOnes). */
+  household_id?: string | null;
+  unnamed?: boolean | null;
   /** For the invited group (isInvitedGuest). */
   invited_at?: string | null;
   first_opened_at?: string | null;
 };
+
+/**
+ * The guests to name, with the people added without a name counted on whoever
+ * they came with: "Maria +1", not "Maria" and "Maria's guest". `guests` all
+ * gave the same answer. They count on the person they're named after, or else
+ * on the first named person in their family. With nobody to count on, or when
+ * the viewer is one of them, they keep their own entry.
+ */
+export function foldPlusOnes<G extends Pick<ListGuest, "id" | "name" | "household_id" | "unnamed">>(
+  guests: G[],
+  you: string | null,
+): { guest: G; plusOnes: number }[] {
+  const plusOnes = new Map<string, number>();
+  const named = guests.filter((g) => !g.unnamed);
+  const shown = guests.filter((g) => {
+    if (!g.unnamed || !g.household_id || g.id === you) return true;
+    const family = named.filter((n) => n.household_id === g.household_id);
+    const cameWith = family.find((n) => unnamedGuestName(n.name) === g.name) ?? family[0];
+    if (!cameWith) return true;
+    plusOnes.set(cameWith.id, (plusOnes.get(cameWith.id) ?? 0) + 1);
+    return false;
+  });
+  return shown.map((guest) => ({ guest, plusOnes: plusOnes.get(guest.id) ?? 0 }));
+}
 
 /** The guest list to show, from the guests' answers. `you` is the viewer's own guest id. */
 export function invitationGuestList(
@@ -223,14 +253,14 @@ export function invitationGuestList(
   },
 ): InvitationGuestList {
   const groups = opts.groups ?? DEFAULT_GUEST_LIST_GROUPS;
-  const entry = (g: ListGuest): GuestListEntry => ({
+  const entry = ({ guest: g, plusOnes }: { guest: ListGuest; plusOnes: number }): GuestListEntry => ({
     name: g.name,
-    extra: Math.max(g.party_size - 1, 0),
+    extra: Math.max(g.party_size - 1, 0) + plusOnes,
     isYou: g.id === opts.you,
   });
   // The viewer first, then everyone else as the host's list has them.
   const byYouFirst = (a: GuestListEntry, b: GuestListEntry) => Number(b.isYou) - Number(a.isYou);
-  const names = (list: ListGuest[]) => (opts.showNames ? list.map(entry).sort(byYouFirst) : null);
+  const names = (list: ListGuest[]) => (opts.showNames ? foldPlusOnes(list, opts.you).map(entry).sort(byYouFirst) : null);
   const going = guests.filter((g) => g.rsvp_status === "yes");
   const maybe = guests.filter((g) => g.rsvp_status === "maybe");
   const cantGo = guests.filter((g) => g.rsvp_status === "no");

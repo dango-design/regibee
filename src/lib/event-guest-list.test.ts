@@ -12,6 +12,7 @@ import {
   commentAnswer,
   commentsSummary,
   feedRsvpSentences,
+  foldPlusOnes,
   guestListCounts,
   cleanGuestListGroups,
   guestListGroups,
@@ -48,6 +49,30 @@ test("guests on their own link see names, with themselves first", () => {
     list.maybe?.map((g) => g.name),
     ["Leo"],
   );
+});
+
+test("someone added without a name is a +1 on whoever brought them", () => {
+  const family = [
+    { id: "t", name: "Theresa Ray", rsvp_status: "yes", party_size: 1, household_id: "f1" },
+    { id: "m", name: "Max Ray", rsvp_status: "yes", party_size: 1, household_id: "f1" },
+    { id: "mg", name: "Max's guest", rsvp_status: "yes", party_size: 1, household_id: "f1", unnamed: true },
+    { id: "s", name: "Sandra", rsvp_status: "yes", party_size: 1 },
+  ];
+  const going = (rows: typeof family, you: string | null = null) => {
+    const list = invitationGuestList(rows, { you, showNames: true });
+    return { count: list.goingCount, names: list.going?.map((g) => guestListName(g)) };
+  };
+  assert.deepEqual(going(family), { count: 4, names: ["Theresa Ray", "Max Ray +1", "Sandra"] });
+  assert.deepEqual(going(family, "m").names, ["Max Ray (you) +1", "Theresa Ray", "Sandra"]);
+  // Max was renamed since: the first named person in the family has the +1.
+  const renamed = family.map((g) => (g.id === "m" ? { ...g, name: "Maxine Ray" } : g));
+  assert.deepEqual(going(renamed).names, ["Theresa Ray +1", "Maxine Ray", "Sandra"]);
+  // The guest on their own link still sees their own entry.
+  assert.deepEqual(going(family, "mg").names, ["Max's guest (you)", "Theresa Ray", "Max Ray", "Sandra"]);
+  // Nobody they came with gave the same answer, so they keep their own entry.
+  const alone = family.map((g) => (g.household_id && !g.unnamed ? { ...g, rsvp_status: "no" } : g));
+  assert.deepEqual(going(alone), { count: 2, names: ["Max's guest", "Sandra"] });
+  assert.deepEqual(foldPlusOnes(family, null).map((f) => [f.guest.id, f.plusOnes]), [["t", 0], ["m", 1], ["s", 0]]);
 });
 
 test("someone on the plain link sees only how many are going", () => {
