@@ -22,6 +22,7 @@ import { PriceCheck } from "@/components/price-check";
 import { ElfsterSync } from "@/components/elfster-sync";
 import { SortIntoCategoriesButton } from "@/components/sort-into-categories-button";
 import { DetailReview } from "@/components/detail-review";
+import { LinkReview } from "@/components/link-review";
 import { ListSetupCard } from "@/components/list-setup-card";
 import { GiftCheckInCard } from "@/components/gift-check-in-card";
 import { setListSetup } from "@/lib/actions/registry";
@@ -47,8 +48,10 @@ import { formatGiftDate, giftActivityFor, giftActivityTag } from "@/lib/gifts";
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { OwnerListTop } from "@/components/owner-list-top";
 import { planEventHref } from "@/lib/plan-event-link";
-import { ListHeaderPicker } from "@/components/list-header-picker";
+import { ListDesigner } from "@/components/list-designer";
 import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
+import { listDesign } from "@/lib/list-design";
+import { listPreview } from "@/lib/list-preview";
 import { listVisibility, profileAudience } from "@/lib/list-access";
 import { type ListPageData, type ListPageItem } from "@/lib/list-page-types";
 import { registrySettingsHref } from "@/lib/registry-settings-sections";
@@ -94,6 +97,7 @@ export function ListManageView({
     missingDetails = [],
     priceChecks = [],
     detailReview = [],
+    linkReview = [],
     elfsterSyncs = [],
     elfsterSync = null,
   } = data;
@@ -299,13 +303,27 @@ export function ListManageView({
         manager={!data.isOwner}
         boughtLabel={copy.selfPurchasedProgress}
         header={listHeader(headerChoice(registry.settings))}
+        design={listDesign(registry.settings)}
         customize={
-          <ListHeaderPicker
+          <ListDesigner
             registryId={registryId}
-            title={registry.title}
-            photoUrl={registry.photo_url}
-            header={listHeader(headerChoice(registry.settings))}
+            design={listDesign(registry.settings)}
+            header={headerChoice(registry.settings)}
+            photoUrl={registry.photo_url ?? null}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
+            list={listPreview({
+              title: registry.title,
+              kind: listKindLabel(registry.registry_type, registry.event_type),
+              isBaby: registry.registry_type === "baby",
+              eventDate: registry.event_date,
+              description: registry.description,
+              ownerName: data.noteFrom,
+              names: registry.honoree_names || registry.parent_names,
+              items: allItems,
+              categories: allCategories,
+              // The count gives away what's hidden from the owner, so it stays at none.
+              fulfilledItems: hideReservations ? 0 : progress.gifted,
+            })}
           />
         }
         progress={hideReservations && data.giftVisibility !== "gifted" ? null : progress}
@@ -379,6 +397,8 @@ export function ListManageView({
             )}
 
             <DetailReview registryId={registryId} reviews={detailReview} className="mb-6" />
+
+            <LinkReview registryId={registryId} reviews={linkReview} className="mb-6" />
 
             {/* These two ask the browser's extension to read store pages,
                 so the support team's copy leaves them out. */}

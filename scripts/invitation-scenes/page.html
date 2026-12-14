@@ -7,6 +7,7 @@
   <script src="print.js"></script>
   <script src="painted-scenes.js"></script>
   <script src="baby-scenes.js"></script>
+  <script src="party-scenes.js"></script>
   <script>
     // Balloons come out as their own small pictures, so the page can float them.
     const asSprite = (draw) =>
@@ -21,6 +22,16 @@
     let sprites = [];
     Painted.balloon = asSprite(Painted.balloon);
     const PB = asSprite(pballoon);
+    // The same for anything else that floats: x and y are its middle, and
+    // `draw` gets the middle of its own picture, w wide and h tall.
+    const floating = (x, y, w, h, draw) => {
+      const canvas = cv(Math.ceil(w), Math.ceil(h));
+      const before = X;
+      X = canvas.getContext("2d");
+      draw(w / 2, h / 2);
+      X = before;
+      sprites.push({ canvas, x: (x - w / 2) / W, y: (y - h / 2) / H });
+    };
 
     // Draws one scene and hands back the picture, a small one for the picker,
     // the balloons, and where the lights are.

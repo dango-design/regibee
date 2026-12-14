@@ -8,7 +8,9 @@ import {
   MAX_COMMENTS_PER_GUEST_PER_DAY,
   RSVPS_SHOWN,
   buildFeed,
+  foldPlusOnes,
   guestListGroups,
+  guestListName,
   summarizeReactions,
   type CommentReaction,
   seesGuestNames,
@@ -149,7 +151,7 @@ export async function loadInvitationComments(
     withRsvps
       ? supabaseAdmin
           .from("event_guests")
-          .select("id, name, rsvp_status, responded_at")
+          .select("id, name, unnamed, household_id, rsvp_status, responded_at")
           .eq("event_id", event.id)
           .in("rsvp_status", answers)
           .not("responded_at", "is", null)
@@ -183,10 +185,24 @@ export async function loadInvitationComments(
 
   // A guest whose comment already carries their answer gets no line of their own.
   const tagged = new Set(rows.filter((row) => row.guest_id && row.rsvp_status).map((row) => `${row.guest_id}:${row.rsvp_status}`));
-  const guests = (guestRead.data || []) as { id: string; name: string; rsvp_status: string; responded_at: string }[];
-  const rsvps: (FeedRsvp & { at: string })[] = guests
-    .filter((g) => !tagged.has(`${g.id}:${g.rsvp_status}`))
-    .map((g) => ({ name: g.name, status: g.rsvp_status as ShownAnswer, isYou: g.id === viewer.guestId, at: g.responded_at }));
+  const guests = (guestRead.data || []) as {
+    id: string;
+    name: string;
+    unnamed: boolean | null;
+    household_id: string | null;
+    rsvp_status: string;
+    responded_at: string;
+  }[];
+  // Someone added without a name is a "+1" here too, as on the guest list.
+  const rsvps: (FeedRsvp & { at: string })[] = answers
+    .flatMap((answer) => foldPlusOnes(guests.filter((g) => g.rsvp_status === answer), viewer.guestId))
+    .filter(({ guest: g }) => !tagged.has(`${g.id}:${g.rsvp_status}`))
+    .map(({ guest: g, plusOnes }) => ({
+      name: guestListName({ name: g.name, extra: plusOnes, isYou: false }),
+      status: g.rsvp_status as ShownAnswer,
+      isYou: g.id === viewer.guestId,
+      at: g.responded_at,
+    }));
 
   // A cancelled event's wall stays up to read, but takes no new comments or reactions.
   const canPost = !event.cancelled_at && (Boolean(viewer.guestId) || !viewer.readOnly);

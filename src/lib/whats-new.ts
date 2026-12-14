@@ -56,6 +56,36 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-14",
+    size: "big",
+    icon: "palette",
+    title: "Ten new scenes",
+    body: "Put your invitation, registry or wishlist under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    app: {
+      body: "Put your invitation under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See which links the browser extension changed to registry links, and switch any of them back",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "palette",
+    title: "Design your registry or wishlist",
+    body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design, the palette at the top of your list.",
+    app: {
+      body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design in the “…” menu at the top of your list.",
+    },
+  },
+  {
     date: "2026-12-13",
     size: "big",
     icon: "event",
@@ -113,7 +143,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "Profiles and lists get your look",
-    body: "Pick a color and pattern for your profile with the paintbrush on it. On a list, Header now has bolder colors, title fonts and your photo as the cover.",
+    body: "Pick a color and pattern for your profile with the paintbrush on it. Lists have bolder colors, title fonts and your photo as the cover.",
     app: {
       title: "Lists get your look",
       body: "In a list's … menu, Header now has bolder colors, title fonts and your photo as the cover.",

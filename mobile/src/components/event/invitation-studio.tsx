@@ -9,6 +9,8 @@
 //
 // It's a Modal inside the event form, not a screen of its own, so its
 // controls are the form's own fields and change the form's values directly.
+// A registry's or a wishlist's Design screen uses it too
+// (src/components/list-designer.tsx), where Done saves.
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
@@ -18,7 +20,7 @@ import { ChoiceSheet } from "@/components/choice-sheet";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button, IconButton, Text } from "@/components/ui";
-import { spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme } from "@/lib/theme";
 
 /** Wide enough to show the controls and the preview side by side. */
 const SIDE_BY_SIDE_WIDTH = 900;
@@ -41,6 +43,10 @@ export function InvitationStudio({
   onClose,
   onDiscard,
   hasChanges = false,
+  heading = "Invitation",
+  previewNote = PREVIEW_NOTE,
+  ownWindow = false,
+  saving = false,
   controls,
   preview,
 }: {
@@ -53,6 +59,13 @@ export function InvitationStudio({
   onDiscard?: () => void;
   /** Something changed since the designer opened, so the X asks first. */
   hasChanges?: boolean;
+  heading?: string;
+  /** A line above the preview. */
+  previewNote?: string;
+  /** The preview scrolls by itself and fills the pane, like a screen, so what's behind it stays put. */
+  ownWindow?: boolean;
+  /** Done is saving. */
+  saving?: boolean;
   /** The invitation's fields. */
   controls: ReactNode;
   /** The invitation as guests see it. Drawn only while it shows. */
@@ -80,7 +93,9 @@ export function InvitationStudio({
       visible={visible}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (!saving) onClose();
+      }}
       statusBarTranslucent
       navigationBarTranslucent
     >
@@ -93,7 +108,7 @@ export function InvitationStudio({
         >
           {onDiscard ? <IconButton icon="close" accessibilityLabel="Close without saving" onPress={exit} /> : null}
           <Text variant="headline" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
-            Invitation
+            {heading}
           </Text>
           <View style={{ flex: 1, alignItems: "center" }}>
             {sideBySide ? null : (
@@ -110,7 +125,7 @@ export function InvitationStudio({
               />
             )}
           </View>
-          <Button title="Done" size="small" onPress={onClose} />
+          <Button title="Done" size="small" loading={saving} onPress={onClose} />
         </View>
 
         <View style={{ flex: 1, flexDirection: "row" }}>
@@ -129,7 +144,16 @@ export function InvitationStudio({
             </KeyboardScrollView>
           </View>
 
-          {showPreview ? (
+          {showPreview && ownWindow ? (
+            <View
+              style={[styles.window, { backgroundColor: theme.surfaceAlt, paddingBottom: Math.max(insets.bottom, spacing.md) }]}
+            >
+              <Text variant="footnote" tone="tertiary">
+                {previewNote}
+              </Text>
+              <View style={[styles.windowFrame, { borderColor: theme.border, backgroundColor: theme.background }]}>{preview()}</View>
+            </View>
+          ) : showPreview ? (
             <ScrollView
               style={{ flex: 1, backgroundColor: theme.surfaceAlt }}
               contentContainerStyle={{
@@ -140,7 +164,7 @@ export function InvitationStudio({
             >
               <View style={{ width: "100%", maxWidth: PREVIEW_WIDTH, alignSelf: "center", gap: spacing.md }}>
                 <Text variant="footnote" tone="tertiary">
-                  {PREVIEW_NOTE}
+                  {previewNote}
                 </Text>
                 {preview()}
               </View>
@@ -172,4 +196,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   hidden: { display: "none" },
+  window: { flex: 1, gap: spacing.sm, paddingTop: spacing.md, paddingHorizontal: spacing.lg },
+  windowFrame: { flex: 1, width: "100%", maxWidth: PREVIEW_WIDTH, alignSelf: "center", borderWidth: 1, borderRadius: radius.xl, overflow: "hidden" },
 });

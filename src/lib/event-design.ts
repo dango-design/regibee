@@ -13,7 +13,7 @@
 // draws each with the closest font the phone has (mobile/src/lib/title-fonts.ts).
 // Only shared files here, so the phone app can share it (@shared/event-design).
 
-import { backdropColors, normalizeThemeColor, type BackdropColors } from "./event-colors.ts";
+import { backdropColors, normalizeThemeColor, themeColors, type BackdropColors } from "./event-colors.ts";
 import { HEADER_PATTERNS, patternsFor, type HeaderOccasion, type HeaderPattern } from "./list-headers.ts";
 import { DEFAULT_TITLE_FONT, TITLE_FONTS, titleFont, type TitleFont } from "./title-font-choices.ts";
 import { occasionFor, type OccasionId, type OccasionTint } from "./occasions.ts";
@@ -669,6 +669,88 @@ export function withStyle(design: EventDesign, style: InvitationStyle): EventDes
 }
 
 /**
+ * The accent that goes with each ready-made design, for a button with white
+ * words. Picked by eye from its picture: a design's own pale color, darkened,
+ * comes out gray. A new design needs one here.
+ */
+export const STYLE_ACCENTS: Record<string, string> = {
+  // Cards.
+  garden: "#1f7a5f",
+  confetti: "#c0365c",
+  sweet: "#b03a5b",
+  starry: "#5b4a9c",
+  cozy: "#2e7387",
+  simple: "#a4532a",
+  elegant: "#7a5c3a",
+  cheers: "#80500a",
+  picnic: "#b3382c",
+  "game-night": "#1a6e64",
+  dance: "#a83e72",
+  grad: "#1f5f9c",
+  beach: "#1f6f92",
+  spooky: "#5f3d91",
+  // Scenes.
+  "painted-moon": "#5b4a9c",
+  "paper-woodland": "#2f6b4c",
+  "print-stork": "#2f5f93",
+  "painted-ducks": "#1f7268",
+  "paper-mobile": "#8a5a44",
+  "print-elephants": "#ad4a2a",
+  "painted-balloons": "#b8432c",
+  "paper-garden": "#b03a5b",
+  "painted-garden": "#a83e72",
+  "painted-evening": "#4a3a7a",
+  "painted-winter": "#b3382c",
+  "painted-meadow": "#1f5f9c",
+  "paper-balloons": "#2b6a9b",
+  "print-garden": "#b03a5b",
+  "print-evening": "#6a3a86",
+  "paper-winter": "#3f5f8a",
+  "print-winter": "#b3382c",
+  "painted-night": "#3a3f85",
+  "painted-sea": "#1a5f94",
+  "paper-sea": "#ad4a2a",
+  "print-sea": "#1f6f92",
+  "painted-autumn": "#8f5010",
+  "paper-autumn": "#a04c1c",
+  "print-autumn": "#a8412a",
+  "paper-party": "#b8364f",
+  "print-dinosaurs": "#2c6b52",
+  "paper-space": "#5a3f9e",
+  "paper-ocean": "#1c6a84",
+  "painted-lavender": "#6246a0",
+  "painted-lanterns": "#a34a1c",
+  "paper-city": "#7a3a72",
+  "painted-aurora": "#1c6874",
+  "print-desert": "#a3402c",
+  "print-haunted": "#5f3d91",
+};
+
+export const STYLE_ACCENT_COLORS = new Set(Object.values(STYLE_ACCENTS));
+
+/** The accent that goes with a ready-made design. */
+export function styleAccent(style: InvitationStyle): string {
+  return STYLE_ACCENTS[style.id] ?? themeColors(style.color).ink;
+}
+
+/**
+ * An invitation's accent after its host picks a ready-made design: the
+ * design's own, unless they picked a color themselves.
+ */
+export function accentWithStyle(accent: string, style: InvitationStyle): string {
+  return accent && !STYLE_ACCENT_COLORS.has(accent) ? accent : styleAccent(style);
+}
+
+/**
+ * The same after they pick only a scene. Here no accent stays none, since on
+ * an invitation that's Regibee's teal, which the host may have chosen.
+ */
+export function accentWithScene(accent: string, scene: string): string {
+  const style = SCENE_DESIGNS.find((option) => option.id === scene);
+  return style && STYLE_ACCENT_COLORS.has(accent) ? styleAccent(style) : accent;
+}
+
+/**
  * The ready-made style the invitation looks like, if it's one of them: the
  * same color, pattern, font and look. What moves on it doesn't count, so an
  * invitation from before that existed still matches its style.
@@ -696,7 +778,16 @@ export function matchingStyle(
 
 /** The styles in the order to show for an event: the ones that suit it first. */
 export function stylesFor(eventType: string): InvitationStyle[] {
-  const occasion = EVENT_OCCASIONS[eventType];
+  return stylesForOccasion(eventOccasion(eventType));
+}
+
+/** The kind of event for the patterns, styles and scenes that suit it, or null for none of its own. */
+export function eventOccasion(eventType: string): HeaderOccasion | null {
+  return EVENT_OCCASIONS[eventType] ?? null;
+}
+
+/** The styles with the ones that suit an occasion first. A list's designer uses it too (src/lib/list-design.ts). */
+export function stylesForOccasion(occasion: HeaderOccasion | null): InvitationStyle[] {
   if (!occasion) return INVITATION_STYLES;
   const suits = INVITATION_STYLES.filter((style) => style.suits?.includes(occasion));
   return [...suits, ...INVITATION_STYLES.filter((style) => !suits.includes(style))];
@@ -704,7 +795,74 @@ export function stylesFor(eventType: string): InvitationStyle[] {
 
 /** The scenes as designs, in the order to show for an event: the ones that suit it first. */
 export function sceneDesignsFor(eventType: string): InvitationStyle[] {
-  return eventScenesFor(eventType).map((scene) => SCENE_DESIGNS.find((style) => style.id === scene.id)!);
+  return sceneDesignsForOccasion(eventOccasion(eventType));
+}
+
+export function sceneDesignsForOccasion(occasion: HeaderOccasion | null): InvitationStyle[] {
+  return scenesFor(occasion).map((scene) => SCENE_DESIGNS.find((style) => style.id === scene.id)!);
+}
+
+// ---------------------------------------------------------------------------
+// The designer's gallery. Scenes and cards are in it together: to a host, each
+// is a design.
+
+/** How many tiles the gallery shows before "See all designs". The last is the host's own photo. */
+export const GALLERY_SIZE = 6;
+
+/** The kinds of event designs suit, to narrow all of them down by. */
+export const DESIGN_KINDS: { id: HeaderOccasion; label: string }[] = [
+  { id: "baby", label: "Baby" },
+  { id: "birthday", label: "Birthday" },
+  { id: "wedding", label: "Wedding" },
+  { id: "christmas", label: "Holidays" },
+  { id: "party", label: "Party" },
+  { id: "food", label: "Food" },
+  { id: "housewarming", label: "New home" },
+  { id: "graduation", label: "Graduation" },
+];
+
+/**
+ * Every ready-made design, the ones that suit the occasion first, and the ones
+ * made only for a baby last when it isn't for one. Two scenes, then a card,
+ * and so on, so the first few show both.
+ */
+export function galleryDesigns(occasion: HeaderOccasion | null): InvitationStyle[] {
+  const mix = (scenes: InvitationStyle[], cards: InvitationStyle[]) => {
+    const mixed: InvitationStyle[] = [];
+    for (let i = 0; i * 2 < scenes.length || i < cards.length; i++) {
+      mixed.push(...scenes.slice(i * 2, i * 2 + 2), ...cards.slice(i, i + 1));
+    }
+    return mixed;
+  };
+  const suits = (style: InvitationStyle) => Boolean(occasion && style.suits?.includes(occasion));
+  const onlyBaby = (style: InvitationStyle) => !suits(style) && style.suits?.length === 1 && style.suits[0] === "baby";
+  const others = (style: InvitationStyle) => !suits(style) && !onlyBaby(style);
+  const scenes = sceneDesignsForOccasion(occasion);
+  const cards = stylesForOccasion(occasion);
+  return [suits, others, onlyBaby].flatMap((group) => mix(scenes.filter(group), cards.filter(group)));
+}
+
+/** The first few designs, with the one that's picked always among them. */
+export function firstDesigns(designs: InvitationStyle[], count: number, pickedId: string | null): InvitationStyle[] {
+  const first = designs.slice(0, count);
+  const picked = designs.find((style) => style.id === pickedId);
+  return picked && !first.includes(picked) ? [...first.slice(0, count - 1), picked] : first;
+}
+
+/**
+ * The ready-made design an invitation has, even after the host changed a few
+ * things on it: the one it looks like exactly, the one they just picked, or
+ * its scene's. Null for a look of their own.
+ */
+export function designInUse(
+  value: { color: string; pattern: string; font: string },
+  design: EventDesign,
+  lastPicked: InvitationStyle | null,
+): InvitationStyle | null {
+  const exact = matchingStyle(value, design);
+  if (exact) return exact;
+  if (lastPicked && styleLook(lastPicked).scene === design.scene) return lastPicked;
+  return SCENE_DESIGNS.find((style) => style.id === design.scene) ?? null;
 }
 
 /** The scenes in the order to show for an event: the ones that suit it first. */
