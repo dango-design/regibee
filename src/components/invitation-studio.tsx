@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-warning";
 import { cx } from "@/lib/utils/cx";
 
-type Device = "phone" | "computer";
+export type Device = "phone" | "computer";
 
 // Tailwind's lg: a wide screen shows the controls and the preview side by side.
 const WIDE = "(min-width: 64rem)";
@@ -71,6 +71,9 @@ function Segmented<T extends string>({
  * Preview switch between them. Done closes it and keeps the changes; the
  * event form saves. The X closes it and puts back the invitation as it was
  * when the designer opened, asking first if anything changed.
+ *
+ * A registry or a wishlist is designed here too (src/components/list-designer.tsx).
+ * There Done saves, so it can be busy or fail.
  */
 export function InvitationStudio({
   isOpen,
@@ -80,6 +83,11 @@ export function InvitationStudio({
   controls,
   preview,
   readOnly = false,
+  heading = "Invitation",
+  previewNote = "What guests see. The guest and their names are examples.",
+  ownWindow = false,
+  saving = false,
+  error = null,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -93,15 +101,31 @@ export function InvitationStudio({
   preview: (device: Device) => React.ReactNode;
   /** The support pages: everything shows, but only Done and the preview's switches work. */
   readOnly?: boolean;
+  /** What's being designed. */
+  heading?: string;
+  /** The line above the preview. */
+  previewNote?: string;
+  /**
+   * The preview draws in a window of its own (PreviewWindow), which scrolls by
+   * itself. It can then show a computer's layout on a narrow screen too.
+   */
+  ownWindow?: boolean;
+  /** Done is saving. */
+  saving?: boolean;
+  /** Why the last save didn't work. */
+  error?: string | null;
 }) {
   // A phone shows the controls or the preview; a wide screen shows both.
   const [view, setView] = useState<"edit" | "preview">("edit");
-  // Most guests open their invitation on a phone, so the preview starts there.
-  const [device, setDevice] = useState<Device>("phone");
   const wide = useWide();
+  // Most guests open their invitation on a phone, so the preview starts there.
+  // One in its own window starts with the kind of screen it's designed on.
+  const [picked, setDevice] = useState<Device | null>(null);
+  const device = picked ?? (ownWindow && wide ? "computer" : "phone");
   const [asking, setAsking] = useState(false);
 
   const exit = () => {
+    if (saving) return;
     if (hasChanges) setAsking(true);
     else onDiscard();
   };
@@ -111,7 +135,7 @@ export function InvitationStudio({
       isOpen={isOpen}
       onOpenChange={(open) => {
         // Escape keeps the changes, like Done. It's ignored while the dialog asks.
-        if (!open && !asking) onClose();
+        if (!open && !asking && !saving) onClose();
       }}
       isDismissable={false}
       className="fixed inset-0 z-50 bg-primary"
@@ -126,7 +150,7 @@ export function InvitationStudio({
             )}
             <Heading slot="title" id="invitation-studio-title" className="min-w-0 flex-1 truncate text-lg font-semibold text-primary">
               {/* A phone has no room for the word beside the X, Edit, Preview and Done. */}
-              <span className="max-sm:sr-only">Invitation</span>
+              <span className="max-sm:sr-only">{heading}</span>
             </Heading>
             <Segmented
               label="Show"
@@ -138,10 +162,15 @@ export function InvitationStudio({
               ]}
               className="lg:hidden"
             />
-            <Button type="button" onClick={onClose}>
-              Done
+            <Button type="button" onClick={onClose} disabled={saving}>
+              {saving ? "Saving…" : "Done"}
             </Button>
           </header>
+          {error && (
+            <p role="alert" className="shrink-0 border-b border-secondary bg-error-primary px-4 py-2 text-sm text-error-primary sm:px-6">
+              {error}
+            </p>
+          )}
 
           <div className="min-h-0 flex-1 lg:grid lg:grid-cols-[minmax(22rem,28rem)_1fr]">
             <div
@@ -163,9 +192,15 @@ export function InvitationStudio({
                 view === "edit" && "max-lg:hidden",
               )}
             >
-              <div className="px-4 py-5 [--window-height:100cqh] sm:px-8 lg:py-8">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 max-lg:hidden">
-                  <p className="text-sm text-tertiary">What guests see. The guest and their names are examples.</p>
+              <div
+                className={cx(
+                  "px-4 py-5 [--window-height:100cqh] sm:px-8",
+                  // Its own window fills the pane and scrolls inside.
+                  ownWindow ? "flex h-full flex-col" : "lg:py-8",
+                )}
+              >
+                <div className={cx("mb-5 flex flex-wrap items-center justify-between gap-3", !ownWindow && "max-lg:hidden")}>
+                  <p className="text-sm text-tertiary">{previewNote}</p>
                   <Segmented
                     label="Preview on"
                     value={device}
@@ -176,9 +211,9 @@ export function InvitationStudio({
                     ]}
                   />
                 </div>
-                <p className="mb-4 text-sm text-tertiary lg:hidden">What guests see. The guest and their names are examples.</p>
-                {/* A narrow window always previews the phone layout. */}
-                {wide ? preview(device) : view === "preview" && preview("phone")}
+                {!ownWindow && <p className="mb-4 text-sm text-tertiary lg:hidden">{previewNote}</p>}
+                {/* A narrow window always previews an invitation's phone layout. */}
+                {wide || view === "preview" ? preview(wide || ownWindow ? device : "phone") : null}
               </div>
             </div>
           </div>

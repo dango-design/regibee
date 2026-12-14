@@ -125,6 +125,8 @@ export const LinesLeftOut: Story = {
   },
   play: async () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    // Focusing a button scrolls the dialog, so let it finish opening first.
+    await waitForAnimations();
     const preview = dialog.getByTitle("Email preview");
     await expect(preview.getAttribute("srcdoc")).toContain("join when you RSVP.");
     await userEvent.click(dialog.getByRole("button", { name: "Change other words" }));

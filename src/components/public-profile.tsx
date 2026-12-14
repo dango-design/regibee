@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Cake, Calendar, CalendarHeart, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ProfileHeaderPicker } from "@/components/list-header-picker";
+import { ProfileHeaderPicker } from "@/components/profile-header-picker";
 import { ProfileListCard } from "@/components/profile-list-card";
 import { PandaMark } from "@/components/panda-mark";
 import { GiftProfileCard } from "@/components/gift-profile-card";
