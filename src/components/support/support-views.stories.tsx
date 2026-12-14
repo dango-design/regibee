@@ -419,6 +419,7 @@ export const AccountPage: Story = {
           full_name: "Remi Chen",
           discoverable: true,
           findable_by_email: false,
+          show_friends_in_common: true,
           email_follow_requests: true,
           public_note: "We're due in February!",
         }}

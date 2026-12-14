@@ -135,7 +135,7 @@ export function useRunPeopleAction() {
   };
 }
 
-/** "Your profile": the name, the public note and the three switches. */
+/** "Your profile": the name, the public note and the switches. */
 /**
  * The form saveProfile reads. Only what's given is sent, and the server
  * leaves the rest as it is: the switches save on their own, without the name.
@@ -145,6 +145,7 @@ export function profileForm(input: {
   publicNote?: string;
   discoverable?: boolean;
   findableByEmail?: boolean;
+  showFriendsInCommon?: boolean;
   emailFollowRequests?: boolean;
 }) {
   const fields: Record<string, string> = {};

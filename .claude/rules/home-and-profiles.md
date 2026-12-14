@@ -42,6 +42,8 @@ paths:
   - "src/components/birthday*"
   - "src/components/friends-feed*"
   - "src/lib/friends-feed*"
+  - "src/lib/friends-in-common*"
+  - "src/components/friends-in-common*"
   - "src/lib/demo-friends.ts"
   - "src/components/account-settings*"
   - "src/components/list-access-field*"
@@ -96,6 +98,8 @@ paths:
   - "Not now", and taking a photo off, set `profiles.photo_ask_closed_at` (`20261213071823_photo_ask_closed.sql`), which stops it for good on every device.
   - A photo can also be added from the website's account menu (only while there is none) and by tapping the picture on the app's Account screen. The app opens the front camera and a square crop for it (`pickPhoto({ face: true })`, through `useChangeProfilePhoto`).
 - Under the name, one line says what's next: the birthday, when the viewer may see it, or the soonest date of a list they can see, up to 90 days ahead (`nextUp` in `src/lib/profile-next-up.ts`).
+- "Friends with Glinda and Oz", under the name, has the people who are friends with both the viewer and this person, each opening their profile. It tells people who follows whom, so keep it narrow: only a friend of the person sees it, and it names only people who are friends with both. Never show a count or a hint of anyone else, such as how many friends someone has or that a name was left out. Anyone blocked by or blocking either of the two is left out. The rule is `friendsInCommon` (`src/lib/friends-in-common.ts`), and `loadFriendsInCommon` (`src/lib/friends-in-common-server.ts`) reads it and shows nobody when a choice or a block can't be read.
+  - "Show friends in common" in the account settings turns it off (`profiles.show_friends_in_common`, `20261214023336_friends_in_common.sql`). That hides it on the person's own profile and stops them being named on anyone else's. Null means they never chose, and `SHOW_BY_DEFAULT` says what that means. Any new place that names someone as another person's friend must check both people's choice with `showsFriendsInCommon`.
 - "Events together", under the lists, has the events the viewer and this person both went to or are going to: coming up, then past. A line under the name counts them and jumps there. Going means hosting or having said yes (`sharedEventIds` in `src/lib/shared-events.ts`). An invitation, a maybe or a no doesn't count, since only the hosts see those, and a cancelled event never shows. Only the signed-in viewer sees it. It's left out on their own profile and for someone who blocked the person. Never show someone an event they weren't at themselves, or how many events another person has been to.
 - Each list is a card in its own look (`ProfileListCard`). A list that isn't for everyone has a badge with who it shows to: Friends, Followers or Your group (`listedFor` in `src/lib/registry-listing.ts`). The Following page and the app's Friends tab use the same badge.
 - `LISTED_REGISTRY_COLUMNS` takes only the band out of a list's settings (`header:settings->header`). Never add `settings` itself: it holds the owner's address and payment handles.

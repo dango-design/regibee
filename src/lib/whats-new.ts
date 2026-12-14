@@ -85,6 +85,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "small",
+    title: "See the friends you share on a friend's profile. You can turn this off in your profile settings",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
     title: "See which of your friends are going on an event's invitation, when the host shows the guest list",
   },
   {
