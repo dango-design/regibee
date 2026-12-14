@@ -28,7 +28,7 @@ export const Checking: Story = {
       let reads = 0;
       return (url: string) =>
         reads++ === 0
-          ? Promise.resolve({ title: "Hatch Rest Baby Sound Machine", price: 59.99, images: [url], gtin: null })
+          ? Promise.resolve({ url: null, title: "Hatch Rest Baby Sound Machine", price: 59.99, images: [url], gtin: null })
           : new Promise(() => {});
     })(),
     saveAction: async () => ({ changes: [] }),
