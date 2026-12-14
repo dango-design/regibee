@@ -133,10 +133,11 @@ export async function uploadEventImage(eventId: string, asset: ImagePicker.Image
 
 /**
  * Uploads a picked photo to a list's folder and returns its public URL. In the
- * demo nothing is uploaded, and the photo stays on the phone.
+ * demo nothing is uploaded, and the photo stays on the phone. The Design
+ * screen keeps photos larger, since one can fill the whole page.
  */
-export async function uploadListPhoto(registryId: string, asset: ImagePicker.ImagePickerAsset): Promise<string> {
-  const uri = await shrink(asset);
+export async function uploadListPhoto(registryId: string, asset: ImagePicker.ImagePickerAsset, maxSide = MAX_SIDE): Promise<string> {
+  const uri = await shrink(asset, maxSide);
   if (isDemo()) return uri;
 
   return upload(

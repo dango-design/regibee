@@ -713,7 +713,7 @@ export function InvitationDesigner({
     const next = withScene(design, id);
     pickBackground(list ? next : { ...next, accent: accentWithScene(design.accent, id) });
   };
-  const plainColors = eventBackdrop(design, value.color, eventType, picture);
+  const plainColors = eventBackdrop({ ...design, accent: accent ?? ownAccent ?? "" }, value.color, eventType, picture);
 
   const rows: { id: LookRowId; label: string; summary: string; swatch: React.ReactNode; body: React.ReactNode }[] = [];
   rows.push({
@@ -734,7 +734,7 @@ export function InvitationDesigner({
         <ChoiceGroup label="Plain" className="grid grid-cols-6">
           {BACKDROPS.map((option) => {
             const selected = !photoBehind && !scene && design.backdrop === option.id;
-            const colors = eventBackdrop({ ...design, cover: design.scene ? "card" : design.cover, backdrop: option.id }, value.color, eventType, picture);
+            const colors = eventBackdrop({ ...design, accent: accent ?? ownAccent ?? "", cover: design.scene ? "card" : design.cover, backdrop: option.id }, value.color, eventType, picture);
             return (
               <button
                 key={option.id}

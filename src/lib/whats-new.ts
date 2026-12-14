@@ -76,7 +76,9 @@ export const UPDATES: Update[] = [
     icon: "palette",
     title: "Design your registry or wishlist",
     body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design, the palette at the top of your list.",
-    app: false,
+    app: {
+      body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design in the “…” menu at the top of your list.",
+    },
   },
   {
     date: "2026-12-13",

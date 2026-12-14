@@ -14,35 +14,14 @@ import { PublicRegistryGrid } from "@/components/public-registry-grid";
 import { setListDesign, updateRegistryPhoto } from "@/lib/actions/registry";
 import { HEADER_COLORS, listHeader, type HeaderChoice, type HeaderOccasion } from "@/lib/list-headers";
 import { designFromHeader, designOccasion, headerFromDesign, sameListDesign, storeListDesign, type ListDesign } from "@/lib/list-design";
-import type { GiftArtKey } from "@/lib/gift-art";
 import { listIcon } from "@/lib/list-look";
-import type { ListPreview } from "@/lib/list-preview";
+import { SAMPLE_ITEMS, previewNote, type ListPreview } from "@/lib/list-preview";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { cx } from "@/lib/utils/cx";
 
 // A photo can fill the whole page, so it keeps more detail than the circle
 // needs (uploadRegistryPhoto).
 const PHOTO_MAX_SIDE = 2000;
-
-// For a list with nothing on it yet.
-const SAMPLE_GIFTS: [title: string, price: number, art: GiftArtKey, wanted: boolean][] = [
-  ["Dutch oven", 120, "pot", true],
-  ["House plant", 34, "plant", false],
-  ["Board game", 32, "dice", false],
-  ["Candle", 22, "candle", false],
-];
-const SAMPLE: Pick<ListPreview, "items" | "categories"> = {
-  categories: [{ id: "samples", name: "Gifts", sort_order: 0 }],
-  items: SAMPLE_GIFTS.map(([title, price, gift_art, is_essential], i) => ({
-    id: `sample-${i}`,
-    title,
-    price,
-    gift_art,
-    is_essential,
-    image_url: null,
-    category_id: "samples",
-  })),
-};
 
 const doNothing = async () => ({ success: true });
 
@@ -63,7 +42,7 @@ function ListPreviewPage({
   device: Device;
 }) {
   const { items, categories, ...top } = list;
-  const shown = items.length > 0 ? { items, categories } : SAMPLE;
+  const shown = items.length > 0 ? { items, categories } : SAMPLE_ITEMS;
   return (
     <PreviewWindow
       // Another device starts again from the top of the page.
@@ -297,7 +276,7 @@ function Designer({
       isOpen
       ownWindow
       heading="Design"
-      previewNote={list.items.length > 0 ? "What guests see." : "What guests see. These gifts are examples."}
+      previewNote={previewNote(list.items.length > 0)}
       onClose={save}
       onDiscard={onClose}
       hasChanges={changed}

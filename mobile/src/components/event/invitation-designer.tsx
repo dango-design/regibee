@@ -11,6 +11,10 @@
 // The event form holds the values and the fields it shares with the rest of
 // the form (the name, who's hosting, the message and the section order), and
 // passes those in.
+//
+// With `list`, it designs a registry's or a wishlist's page instead
+// (../list-designer.tsx): the same designs, without what only an invitation
+// has. The website's `list` option works the same.
 
 import { Image } from "expo-image";
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
@@ -36,8 +40,6 @@ import {
   eventBackdrop,
   eventOccasion,
   eventPattern,
-  eventPatternsFor,
-  eventScenesFor,
   firstDesigns,
   GALLERY_SIZE,
   galleryDesigns,
@@ -69,8 +71,18 @@ import {
   type InvitationStyle,
   type PhotoPlacement,
 } from "@shared/event-design";
-import { eventScene, scenePicture } from "@shared/event-scenes";
+import { eventScene, scenePicture, scenesFor } from "@shared/event-scenes";
 import type { EventType } from "@shared/events";
+import {
+  defaultAccent,
+  giftsOnSheet,
+  giftsOpacity,
+  LIST_PICTURE_OPACITY,
+  LIST_SHAPES,
+  listCoverIcon,
+  listHasPictureBehind,
+} from "@shared/list-design";
+import { patternsFor, type HeaderOccasion } from "@shared/list-headers";
 
 import { BandPattern } from "@/components/band-pattern";
 import { isDefaultDesign, SmallScene, type InvitationDesign } from "@/components/event/invitation-design-field";
@@ -95,6 +107,23 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "sections", label: "Sections" },
   { id: "motion", label: "Motion" },
 ];
+
+// A list's page has no sections to arrange and nothing that plays, and its
+// words are edited in its settings. Only their fonts are picked here.
+const LIST_TABS: { id: TabId; label: string }[] = [
+  { id: "design", label: "Design" },
+  { id: "words", label: "Fonts" },
+];
+
+/** What a registry's or a wishlist's page needs from the designer. */
+export interface ListDesignerOptions {
+  /** Which designs, scenes and patterns come first (designOccasion in src/lib/list-design.ts). */
+  occasion: HeaderOccasion | null;
+  /** The list's own icon (listIcon), for a card with none picked. */
+  icon: string;
+  /** The list has a note, so its font can be picked. */
+  hasNote: boolean;
+}
 
 /** What can be changed on a design, under the gallery. */
 type LookRowId = "photo" | "background" | "card" | "button" | "boxes";
@@ -731,7 +760,10 @@ export function InvitationDesigner({
   sectionsField,
   onPartChange,
   onPlay,
+  list,
 }: {
+  /** For a registry or a wishlist. `eventType` is then "other". */
+  list?: ListDesignerOptions;
   eventType: EventType;
   /** The event's name, for the designs and the summaries. */
   title: string;
@@ -763,7 +795,7 @@ export function InvitationDesigner({
   const [tab, setTab] = useState<TabId>("design");
   const [browsing, setBrowsing] = useState(false);
   // All designs start on the ones that suit the event.
-  const occasion = eventOccasion(eventType);
+  const occasion = list ? list.occasion : eventOccasion(eventType);
   const [kind, setKind] = useState(occasion);
   const [open, setOpen] = useState<LookRowId | null>(null);
   // Which words are being changed, for the outline.
@@ -796,15 +828,19 @@ export function InvitationDesigner({
   }, [picture, design, onDesignChange]);
 
   const colors = useInvitationColors(value.color, eventType);
-  const iconId = bandIcon(design, eventType);
+  const iconId = list ? listCoverIcon(design, list.icon) : bandIcon(design, eventType);
+  // Where a photo goes when it isn't the design itself.
+  const photoHome: PhotoPlacement = list ? "frame" : "top";
   const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
   const pick = (style: InvitationStyle) => {
     setLastPicked(style);
     onChange({ color: style.color, pattern: style.pattern, font: style.font });
     const next = withStyle(design, style);
-    // A photo behind it all would cover the design just picked, so it goes on top.
-    if (next.photoPlacement === "behind") next.photoPlacement = "top";
-    onDesignChange({ ...next, accent: accentWithStyle(design.accent, style) });
+    // A photo behind it all would cover the design just picked, so it moves.
+    if (next.photoPlacement === "behind") next.photoPlacement = photoHome;
+    // A list with no accent picked draws the design's own (defaultAccent). An
+    // invitation saves it, since older app builds and emails read what's saved.
+    onDesignChange(list ? next : { ...next, accent: accentWithStyle(design.accent, style) });
     onPlay?.("opening");
   };
 
@@ -820,6 +856,8 @@ export function InvitationDesigner({
   const designedTop = hasColoredCover(design, picture);
   const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match card" : "Match buttons") : label);
   const accent = accentColor(design);
+  // With none picked, a list's accent is its scene's or its card's own. An invitation's is Regibee's teal.
+  const ownAccent = list ? defaultAccent({ ...value, design }) : null;
   const accentName = accent ? (THEME_COLOR_PRESETS.find((p) => p.color === accent)?.label ?? "Custom color") : null;
   const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
   // The scene behind it all, and whether the host can choose a card or none.
@@ -828,7 +866,13 @@ export function InvitationDesigner({
   const opening = playedOpening(design, value.pattern, picture);
   const coverMotion = playedCoverMotion(design, value.pattern, picture);
   const onBackground = hasSectionSurface(design, picture);
-  const fillPercent = sectionOpacity(design, picture);
+  const fillPercent = list ? giftsOpacity(design, picture) : sectionOpacity(design, picture);
+  // A list's gifts always sit on one sheet on a picture. On a plain
+  // background its managers choose, and only a sheet has a fill and an edge.
+  const pickBoxes = !list || !listHasPictureBehind(design, picture);
+  const hasBoxes = !list || giftsOnSheet(design, picture);
+  // A photo across a list's cover takes the cover's shape and frame.
+  const hasShape = designedTop || Boolean(list && placement === "top");
 
   // Which tile the invitation is: the design it opened with, the photo, or a
   // ready-made one. One with a few things changed still counts as that design.
@@ -836,7 +880,7 @@ export function InvitationDesigner({
   const hasStart =
     !matchingStyle(start.value, start.design) &&
     start.design.photoPlacement !== "behind" &&
-    !isDefaultDesign(start.value, start.design);
+    (Boolean(list) || !isDefaultDesign(start.value, start.design));
   const onStart = hasStart && JSON.stringify([value, design]) === JSON.stringify([start.value, start.design]);
   const designs = galleryDesigns(occasion);
   const basedOn = designInUse(value, design, lastPicked);
@@ -853,7 +897,7 @@ export function InvitationDesigner({
         eventType={eventType}
         title={title}
         picture={picture}
-        placement={placement === "behind" ? "top" : placement}
+        placement={placement === "behind" ? photoHome : placement}
         accent={accentWithStyle(design.accent, style)}
         small={small}
         selected={selected}
@@ -862,24 +906,32 @@ export function InvitationDesigner({
     );
 
   // The scenes that suit the event, and the rest behind a button. One picked from the rest still shows.
-  const shownScenes = eventScenesFor(eventType).filter((s, i) => allScenes || i < SCENES_SHOWN || s.id === design.scene);
-  const patterns = eventPatternsFor(eventType);
+  const shownScenes = scenesFor(occasion).filter((s, i) => allScenes || i < SCENES_SHOWN || s.id === design.scene);
+  const patterns = patternsFor(occasion);
   const patternId = value.pattern || DEFAULT_EVENT_PATTERN;
   const shownPatterns = patterns.filter((p, i) => allPatterns || i < PATTERNS_SHOWN || p.id === patternId);
 
   // The background is one choice: the photo, a scene or a plain color. Picking
-  // a scene or a color moves a photo that's behind it all on top.
+  // a scene or a color moves a photo that's behind it all out of the way.
   const photoBehind = placement === "behind";
-  const pickBackground = (next: EventDesign) => onDesignChange(photoBehind ? { ...next, photoPlacement: "top" } : next);
-  // The buttons follow the scene until the host picks a color for them.
-  const pickScene = (id: string) => pickBackground({ ...withScene(design, id), accent: accentWithScene(design.accent, id) });
+  const pickBackground = (next: EventDesign) => onDesignChange(photoBehind ? { ...next, photoPlacement: photoHome } : next);
+  // The buttons follow the scene until the host picks a color for them. A list does that by itself (defaultAccent).
+  const pickScene = (id: string) => {
+    const next = withScene(design, id);
+    pickBackground(list ? next : { ...next, accent: accentWithScene(design.accent, id) });
+  };
   const sceneImage = (id: string) => `${SITE_URL}${scenePicture(id, "small")}`;
   const picked = (uri: string) => (
     <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} accessibilityIgnoresInvertColors />
   );
   const plainColor = (option: string) =>
     backdropFor(
-      eventBackdrop({ ...design, cover: design.scene ? "card" : design.cover, backdrop: option }, value.color, eventType, picture),
+      eventBackdrop(
+        { ...design, accent: accent ?? ownAccent ?? "", cover: design.scene ? "card" : design.cover, backdrop: option },
+        value.color,
+        eventType,
+        picture,
+      ),
       theme.dark,
     ) ?? theme.background;
 
@@ -945,11 +997,11 @@ export function InvitationDesigner({
     ),
   });
   // A photo on top or behind it all takes the card's place.
-  if (canDropCard) {
+  if (canDropCard || hasShape) {
     rows.push({
       id: "card",
       label: "Card",
-      summary: designedTop ? `${colorName} · ${patternName}` : "No card",
+      summary: designedTop ? `${colorName} · ${patternName}` : canDropCard ? "No card" : "Your photo",
       swatch: designedTop ? (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.fill }]}>
           <View style={[StyleSheet.absoluteFill, { opacity: 0.5 }]}>
@@ -978,7 +1030,7 @@ export function InvitationDesigner({
         ) : null}
         {!designedTop ? null : (
           <>
-            <ThemeColorField value={value.color} onChange={(next) => onChange({ ...value, color: next })} />
+            <ThemeColorField value={value.color} onChange={(next) => onChange({ ...value, color: next })} noneLabel={list ? null : undefined} />
             <ChoiceGroup label="Pattern">
               <TileGrid
                 items={shownPatterns}
@@ -1034,14 +1086,21 @@ export function InvitationDesigner({
                 })}
               </View>
             </ChoiceGroup>}
-            <ChoiceGroup label="Shape">
-              <ChoiceChips choices={CARD_SHAPES} selected={design.shape} onSelect={(id) => set({ shape: id })} />
-            </ChoiceGroup>
-            <ChoiceGroup label="Frame">
-              <ChoiceChips choices={CARD_FRAMES} selected={design.frame} onSelect={(id) => set({ frame: id })} />
-            </ChoiceGroup>
           </>
         )}
+        {hasShape ? (
+          <>
+            <ChoiceGroup label="Shape">
+              <ChoiceChips choices={list ? LIST_SHAPES : CARD_SHAPES} selected={design.shape} onSelect={(id) => set({ shape: id })} />
+            </ChoiceGroup>
+            {/* Nothing to frame on a cover across the whole page. */}
+            {design.shape === "band" ? null : (
+              <ChoiceGroup label="Frame">
+                <ChoiceChips choices={CARD_FRAMES} selected={design.frame} onSelect={(id) => set({ frame: id })} />
+              </ChoiceGroup>
+            )}
+          </>
+        ) : null}
         </>
       ),
     });
@@ -1072,38 +1131,42 @@ export function InvitationDesigner({
       </>
     ),
   });
+  const matchesDesign = accent ? basedOn !== null && accent === styleAccent(basedOn) : ownAccent !== null;
   rows.push({
     id: "button",
     label: "Buttons",
-    summary: accent && basedOn && accent === styleAccent(basedOn) ? "Match the design" : (accentName ?? "Regibee teal"),
-    swatch: <View style={{ width: 32, height: 16, borderRadius: 8, backgroundColor: accent ?? theme.tint }} />,
+    summary: matchesDesign ? "Match the design" : (accentName ?? "Regibee teal"),
+    swatch: <View style={{ width: 32, height: 16, borderRadius: 8, backgroundColor: accent ?? ownAccent ?? theme.tint }} />,
     body: (
       <ThemeColorField
         label="Button color"
         noneLabel="Default"
-        hint="The countdown too."
+        hint={list ? "The progress bar too." : "The countdown too."}
+        noneColor={ownAccent}
         value={design.accent}
         onChange={(next) => set({ accent: next })}
       />
     ),
   });
   if (onBackground) {
+    const layout = list && hasBoxes ? "sheet" : design.sectionLayout;
     rows.push({
       id: "boxes",
-      label: "Boxes",
-      summary: `${boxesLabel(design.sectionLayout)} · ${fillPercent}% fill`,
+      label: list ? "Gifts" : "Boxes",
+      summary: hasBoxes ? `${boxesLabel(layout)} · ${fillPercent}% fill` : boxesLabel(layout),
       swatch: (
-        <View style={{ width: 22, gap: design.sectionLayout === "sheet" ? 1 : 4 }}>
+        <View style={{ width: 22, gap: layout === "sheet" ? 1 : 4 }}>
           {[0, 1].map((box) => (
             <View
               key={box}
-              style={{ height: 10, borderRadius: design.sectionLayout === "sheet" ? 1 : 3, backgroundColor: theme.textTertiary, opacity: 0.7 }}
+              style={{ height: 10, borderRadius: layout === "sheet" ? 1 : 3, backgroundColor: theme.textTertiary, opacity: 0.7 }}
             />
           ))}
         </View>
       ),
       body: (
         <>
+          {pickBoxes ? (
             <ChoiceGroup label="Boxes">
               <ChoiceChips
                 choices={SECTION_LAYOUTS}
@@ -1112,20 +1175,25 @@ export function InvitationDesigner({
                 label={(choice) => boxesLabel(choice.id)}
               />
             </ChoiceGroup>
-            <ChoiceGroup label="Edge">
-              <ChoiceChips
-                choices={SECTION_BORDERS}
-                selected={design.sectionBorder}
-                onSelect={(id) => set({ sectionBorder: id })}
-                label={edgeLabel}
+          ) : null}
+          {hasBoxes ? (
+            <>
+              <ChoiceGroup label="Edge">
+                <ChoiceChips
+                  choices={SECTION_BORDERS}
+                  selected={design.sectionBorder}
+                  onSelect={(id) => set({ sectionBorder: id })}
+                  label={edgeLabel}
+                />
+              </ChoiceGroup>
+              {/* On a scene or a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
+              <FillStepper
+                value={fillPercent}
+                min={list && !pickBoxes ? LIST_PICTURE_OPACITY : minSectionOpacity(design, picture)}
+                onChange={(next) => set({ sectionOpacity: next })}
               />
-            </ChoiceGroup>
-            {/* On a scene or a photo behind it all, the fill stays nearly solid so the sections read (sectionOpacity). */}
-            <FillStepper
-              value={fillPercent}
-              min={minSectionOpacity(design, picture)}
-              onChange={(next) => set({ sectionOpacity: next })}
-            />
+            </>
+          ) : null}
         </>
       ),
     });
@@ -1253,7 +1321,7 @@ export function InvitationDesigner({
       <View style={{ gap: spacing.xxl }}>
         <View style={{ gap: spacing.lg }} onTouchStart={() => setWords("title")}>
           {titleField}
-        <ChoiceGroup label="Font">
+        <ChoiceGroup label={list ? "Title" : "Font"}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
             {TITLE_FONTS.map((font) => {
               const selected = (value.font || DEFAULT_TITLE_FONT) === font.id;
@@ -1290,12 +1358,12 @@ export function InvitationDesigner({
           </View>
         </ChoiceGroup>
         </View>
-        <View style={{ gap: spacing.lg }} onTouchStart={() => setWords("words")}>
+        {list && !list.hasNote ? null : <View style={{ gap: spacing.lg }} onTouchStart={() => setWords("words")}>
           {wordsFields}
-        <ChoiceGroup label="Font">
+        <ChoiceGroup label={list ? "Note" : "Font"}>
           <ChoiceChips choices={BODY_FONTS} selected={design.bodyFont} onSelect={(id) => set({ bodyFont: id })} textStyle={bodyFontStyle} />
         </ChoiceGroup>
-        </View>
+        </View>}
       </View>
     ),
     sections: (
@@ -1343,7 +1411,7 @@ export function InvitationDesigner({
   return (
     <View style={{ gap: spacing.xl }}>
       <View accessibilityRole="tablist" style={[styles.tabs, { borderBottomColor: theme.border }]}>
-        {TABS.map((t) => {
+        {(list ? LIST_TABS : TABS).map((t) => {
           const selected = t.id === tab;
           return (
             <Pressable
