@@ -3,6 +3,7 @@
 // shareable files, so the app can share it through @shared/*.
 
 import type { EventDetails, EventGuest, EventType, ExchangeStatus, GiftExchange, RsvpStatus, RsvpSummary } from "./events";
+import type { EventCardLook } from "./event-design";
 import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
 import type { InvitationSignup } from "./invitation-page-types";
@@ -16,7 +17,7 @@ import type { EmailColors } from "./email-font";
 import type { EventEmailDetails, EventSendSummary, SendContext, SendGifts } from "./event-sends";
 
 /** An event's card on the Events tab. */
-export interface EventsTabCard {
+export interface EventsTabCard extends EventCardLook {
   id: string;
   slug: string;
   title: string;
@@ -25,12 +26,6 @@ export interface EventsTabCard {
   /** "6:00 PM PT", or null without a time. */
   time: string | null;
   imageUrl: string | null;
-  /** The invitation's color (events.theme_color), for the card when there's no picture. Missing from older servers. */
-  themeColor?: string | null;
-  /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
-  headerPattern?: string | null;
-  /** The band's icon (bandIcon in src/lib/event-design.ts), or null for none. Missing from older servers: use the occasion's. */
-  icon?: string | null;
   summary: RsvpSummary;
   /** Someone else made it; the viewer co-hosts it. */
   coHost: boolean;
@@ -39,7 +34,7 @@ export interface EventsTabCard {
 }
 
 /** Someone else's event on the Events tab, where the viewer is on the guest list. */
-export interface EventsTabInvite {
+export interface EventsTabInvite extends EventCardLook {
   id: string;
   slug: string;
   title: string;
@@ -48,12 +43,6 @@ export interface EventsTabInvite {
   /** "6:00 PM PT", or null without a time. */
   time: string | null;
   imageUrl: string | null;
-  /** The invitation's color (events.theme_color), for the card when there's no picture. Missing from older servers. */
-  themeColor?: string | null;
-  /** The pattern on the invitation's band (events.header_pattern). Missing from older servers. */
-  headerPattern?: string | null;
-  /** The band's icon (bandIcon in src/lib/event-design.ts), or null for none. Missing from older servers: use the occasion's. */
-  icon?: string | null;
   /** The "Hosted by" line on the invitation, or null when the host left it empty. */
   hostedBy: string | null;
   /** The viewer's own reply. */

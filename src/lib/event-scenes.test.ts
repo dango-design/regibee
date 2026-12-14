@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contrast } from "./event-colors.ts";
 import { TITLE_FONTS, eventPattern } from "./event-design.ts";
-import { EVENT_SCENES, SCENE_RATIOS, SCENE_STYLES, eventScene, sceneFloatPicture, sceneParts, scenePicture, scenesFor } from "./event-scenes.ts";
+import { EVENT_SCENES, SCENE_RATIOS, SCENE_STYLES, eventScene, sceneFloatPicture, sceneOnCard, sceneParts, scenePicture, scenesFor } from "./event-scenes.ts";
 
 const file = (address: string) => new URL(`../../public${address.replace(/\?.*$/, "")}`, import.meta.url);
 
@@ -61,6 +61,25 @@ test("a scene drawn its own way on a phone is as wide as one, and shows its stor
     assert.ok(phone!.height * SCENE_RATIOS.wide >= 430, id);
     const [top, bottom] = places[id].map((place) => (phone!.stands - place) * phone!.height - behindCard);
     assert.ok(top <= gap && bottom > 0, `${id}: ${bottom} to ${top} above the card`);
+  }
+});
+
+test("a card shows the stork and the moon whole, below the countdown, and the low part of every other scene", () => {
+  // An event's card on a wide screen. The countdown's pill ends 36 pixels down.
+  const card = { width: 398, height: 128 };
+  const pill = 36;
+  const places: Record<string, [number, number]> = { "print-stork": [0.3, 0.47], "painted-moon": [0.14, 0.33] };
+  const picture = card.width / SCENE_RATIOS.wide;
+  for (const scene of EVENT_SCENES) {
+    const { left, top } = sceneOnCard(scene);
+    const place = places[scene.id];
+    if (!place) {
+      assert.deepEqual([left, top], ["50%", "75%"], scene.id);
+      continue;
+    }
+    const cut = (picture - card.height) * (parseFloat(top) / 100);
+    assert.ok(place[0] * picture - cut >= pill - 2, `${scene.id} starts below the pill`);
+    assert.ok(place[1] * picture - cut <= card.height, `${scene.id} ends inside the card`);
   }
 });
 

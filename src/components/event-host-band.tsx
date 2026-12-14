@@ -14,7 +14,7 @@ import { titleFontStyle } from "@/app/invitation-fonts";
 import { CoverPhoto, ON_PHOTO, type DesignedWords } from "@/components/designed-list";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { eventBackdrop, eventDesign, eventPattern, hasDesignedCover, invitationScene, photoPlacement } from "@/lib/event-design";
+import { backdropWithoutCard, eventDesign, eventPattern, invitationScene, photoPlacement } from "@/lib/event-design";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { scenePicture, type EventScene } from "@/lib/event-scenes";
 import { BACKDROP_FILL, SCENE_INK, backdropVars, sceneInkVars } from "@/lib/invitation-style";
@@ -32,9 +32,7 @@ export type EventLook = Pick<
  * cover's color then shows nowhere on the invitation.
  */
 export function eventPaint(event: EventLook) {
-  const design = eventDesign(event.design);
-  const noCard = design.cover === "none" && hasDesignedCover(design, event.image_url);
-  const backdrop = noCard ? eventBackdrop(design, event.theme_color, event.event_type, event.image_url) : null;
+  const backdrop = backdropWithoutCard(event);
   if (backdrop) return { className: BACKDROP_FILL, style: backdropVars(backdrop), ink: "text-tertiary", pattern: null };
   const theme = eventTheme(event.event_type);
   const hostColor = normalizeThemeColor(event.theme_color);
