@@ -83,6 +83,8 @@ export function eventPatternsFor(eventType: string): HeaderPattern[] {
 //              own teal for the button (accentColor).
 //   scene      an EVENT_SCENES id (src/lib/event-scenes.ts): the picture
 //              behind the invitation, in place of the backdrop
+//   scene_motion  false to keep the scene still: nothing falls, flickers or
+//              floats on it
 //   cover      "none" for no card: the name sits straight on the background
 //   opening    an OPENINGS id: what happens when a guest first opens it
 //   cover_motion  a COVER_MOTIONS id: a small thing that keeps moving on it
@@ -298,6 +300,12 @@ export const COVER_MOTIONS: MotionChoice[] = [
   { id: "tilt", label: "Card tilts", needs: "card" },
 ];
 
+/** Whether the scene behind the invitation moves (sceneMotion). It does until the host says otherwise. */
+export const SCENE_MOTIONS: (DesignChoice & { on: boolean })[] = [
+  { id: "moving", label: "Moving", on: true },
+  { id: "still", label: "Still", on: false },
+];
+
 /** What happens when a guest replies Going or Maybe. */
 export const REPLY_EFFECTS: MotionChoice[] = [
   { id: "none", label: "None" },
@@ -501,6 +509,8 @@ export interface EventDesign {
   accent: string;
   /** An EVENT_SCENES id, or "" for none (invitationScene). */
   scene: string;
+  /** The scene's snow, lights, balloons and the like move. Off, it's only the picture. */
+  sceneMotion: boolean;
   /** Whether the name sits on a card. */
   cover: CoverKind;
   /** An OPENINGS id (playedOpening). */
@@ -526,6 +536,7 @@ export const DEFAULT_DESIGN: EventDesign = {
   photoPlacement: "top",
   accent: "",
   scene: "",
+  sceneMotion: true,
   cover: "card",
   opening: "none",
   coverMotion: "none",
@@ -728,26 +739,18 @@ export const STYLE_ACCENTS: Record<string, string> = {
 
 export const STYLE_ACCENT_COLORS = new Set(Object.values(STYLE_ACCENTS));
 
-/** The accent that goes with a ready-made design. */
+/**
+ * The accent that goes with a ready-made design. Picking a design or a scene
+ * sets it, whatever the buttons' color was before. The host can change it after.
+ */
 export function styleAccent(style: InvitationStyle): string {
   return STYLE_ACCENTS[style.id] ?? themeColors(style.color).ink;
 }
 
-/**
- * An invitation's accent after its host picks a ready-made design: the
- * design's own, unless they picked a color themselves.
- */
-export function accentWithStyle(accent: string, style: InvitationStyle): string {
-  return accent && !STYLE_ACCENT_COLORS.has(accent) ? accent : styleAccent(style);
-}
-
-/**
- * The same after they pick only a scene. Here no accent stays none, since on
- * an invitation that's Regibee's teal, which the host may have chosen.
- */
-export function accentWithScene(accent: string, scene: string): string {
+/** The accent that goes with a scene (an EVENT_SCENES id), or "" for one it doesn't know. */
+export function sceneAccent(scene: string): string {
   const style = SCENE_DESIGNS.find((option) => option.id === scene);
-  return style && STYLE_ACCENT_COLORS.has(accent) ? styleAccent(style) : accent;
+  return style ? styleAccent(style) : "";
 }
 
 /**
@@ -916,6 +919,7 @@ export function eventDesign(saved: unknown): EventDesign {
     photoPlacement: choice(PHOTO_PLACEMENTS, raw.photo_placement, DEFAULT_DESIGN.photoPlacement) as PhotoPlacement,
     accent: normalizeThemeColor(raw.accent) ?? DEFAULT_DESIGN.accent,
     scene: eventScene(typeof raw.scene === "string" ? raw.scene : null)?.id ?? DEFAULT_DESIGN.scene,
+    sceneMotion: raw.scene_motion !== false,
     cover: raw.cover === "none" ? "none" : "card",
     opening: choice(OPENINGS, raw.opening, DEFAULT_DESIGN.opening),
     coverMotion: choice(COVER_MOTIONS, raw.cover_motion, DEFAULT_DESIGN.coverMotion),
@@ -940,6 +944,7 @@ export function storedDesign(design: EventDesign): Record<string, unknown> | nul
   const accent = normalizeThemeColor(design.accent);
   if (accent) stored.accent = accent;
   if (design.scene) stored.scene = design.scene;
+  if (!design.sceneMotion) stored.scene_motion = false;
   if (design.cover !== DEFAULT_DESIGN.cover) stored.cover = design.cover;
   if (design.opening !== DEFAULT_DESIGN.opening) stored.opening = design.opening;
   if (design.coverMotion !== DEFAULT_DESIGN.coverMotion) stored.cover_motion = design.coverMotion;
@@ -1131,6 +1136,7 @@ export function designToSend(saved: unknown, edited: EventDesign): Record<string
     ["photoPlacement", "photo_placement"],
     ["accent", "accent"],
     ["scene", "scene"],
+    ["sceneMotion", "scene_motion"],
     ["cover", "cover"],
     ["opening", "opening"],
     ["coverMotion", "cover_motion"],

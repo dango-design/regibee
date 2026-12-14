@@ -41,7 +41,7 @@ export const Arranging: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Arrange sections" }));
-    const rows = () => canvas.getAllByRole("row").map((row) => row.textContent);
+    const rows = () => canvas.getAllByRole("listitem").map((row) => row.textContent);
     // Only the sections this event can show: no gift exchange or wishlists.
     await expect(rows()).toEqual([
       "Date and place",

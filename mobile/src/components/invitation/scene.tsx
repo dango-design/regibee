@@ -344,11 +344,14 @@ const dimmed = (hex: string) => mix(hex, "#000000", 0.42);
  * Fills its parent with the scene. A box taller than it's wide gets the tall
  * picture. Like the website, it covers the box from the bottom up, since the
  * ground is the part worth keeping. `maxHeight` is for the designer's
- * preview, which is as tall as the whole invitation.
+ * preview, which is as tall as the whole invitation. `moves` false is the
+ * host's choice of a still picture (design.sceneMotion), drawn as for someone
+ * whose phone asks for less motion.
  */
-export function SceneBackground({ scene, maxHeight }: { scene: EventScene; maxHeight?: number }) {
+export function SceneBackground({ scene, maxHeight, moves = true }: { scene: EventScene; maxHeight?: number; moves?: boolean }) {
   const theme = useTheme();
-  const still = useLessMotion();
+  const lessMotion = useLessMotion();
+  const still = lessMotion || !moves;
   const [box, onLayout] = useBox();
   const width = box.width;
   const height = maxHeight ? Math.min(maxHeight, box.height) : box.height;
@@ -452,9 +455,20 @@ export function SceneEnds({ scene }: { scene: EventScene }) {
  * white words on it read. The screen puts it behind its scroll view, so it
  * stays put. The website's is PageBackdrop (src/components/page-backdrop.tsx).
  */
-export function PagePicture({ scene, photo, maxHeight }: { scene: EventScene | null; photo: string | null; maxHeight?: number }) {
+export function PagePicture({
+  scene,
+  photo,
+  maxHeight,
+  sceneMoves,
+}: {
+  scene: EventScene | null;
+  photo: string | null;
+  maxHeight?: number;
+  /** False keeps the scene still. */
+  sceneMoves?: boolean;
+}) {
   const theme = useTheme();
-  if (scene) return <SceneBackground key={scene.id} scene={scene} maxHeight={maxHeight} />;
+  if (scene) return <SceneBackground key={scene.id} scene={scene} maxHeight={maxHeight} moves={sceneMoves} />;
   if (!photo) return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#111827" }]}>

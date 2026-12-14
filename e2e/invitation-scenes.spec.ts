@@ -37,8 +37,8 @@ test("a host picks a baby shower scene, and a guest sees it and replies", async 
   await designer.getByRole("button", { name: /^Card: No card/ }).click();
   const card = designer.getByRole("group", { name: "Card" });
   await expect(card.getByRole("button", { name: /No card.*Recommended/ })).toHaveAttribute("aria-pressed", "true");
-  await designer.getByRole("tab", { name: "Motion" }).click();
-  await designer.getByRole("group", { name: "After Going or Maybe" }).getByRole("button", { name: "Confetti" }).click();
+  await designer.getByRole("tab", { name: "Animation" }).click();
+  await designer.getByRole("group", { name: /^After a guest RSVPs/ }).getByRole("button", { name: "Confetti" }).click();
   await designer.getByRole("button", { name: "Done" }).click();
   await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
