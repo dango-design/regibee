@@ -2,17 +2,18 @@
 // from the same loader (src/lib/list-page.ts on the website).
 //
 // The top looks like the page guests see (src/components/wish-list-hero.tsx):
-// a band in the color and pattern the owner chose, with the title, and a card
+// a band in the list's design (src/components/designed-list.tsx), or in the
+// color and pattern the owner chose before designs, with the title, and a card
 // hanging off its edge. The card holds how much has been gifted and one short
 // row for each thing that needs the owner, such as a linked event or
 // suggestions. Each row opens its own screen, so the items start within the
 // first screen. The owner's tools are in the header, as on the website's band:
 // Share, a crossed-out gift when gifts are hidden from the owner, and the "…"
-// menu, which starts with who can open the list and has the Header picker.
+// menu, which starts with who can open the list and has the Design screen.
 
 import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   Platform,
@@ -29,10 +30,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatShortEventDate, eventTypeLabel } from "@shared/events";
-import { defaultEventIcon, eventPattern } from "@shared/event-design";
+import { defaultEventIcon, eventPattern, photoPlacement } from "@shared/event-design";
 import { LIST_ACCESS, PROFILE_AUDIENCE, listAccess, listVisibility, profileAudience } from "@shared/list-access";
 import { canShareItems, itemSharePath, itemShareMessage } from "@shared/item-share";
-import { headerChoice, listHeader, type ListHeader as BandHeader } from "@shared/list-headers";
+import { designFromHeader, listDesign } from "@shared/list-design";
+import { headerChoice, listHeader } from "@shared/list-headers";
 import type { SetupStepId } from "@shared/list-setup";
 import { listKindLabel } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
@@ -40,6 +42,8 @@ import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
 
 import { BandPattern } from "@/components/band-pattern";
+import { useDesignedBand, type ListWords } from "@/components/designed-list";
+import { ListDesigner } from "@/components/list-designer";
 import { useInvitationColors } from "@/components/invitation/colors";
 import { eventIconName } from "@/components/invitation/event-icon";
 import { ChoiceSheet } from "@/components/choice-sheet";
@@ -118,6 +122,8 @@ export default function RegistryScreen() {
   const { mutate: moveItem } = useMoveItem();
   // The item whose long-press card is open (src/components/item-quick-actions.tsx).
   const [quickItem, setQuickItem] = useState<Item | null>(null);
+  // The Design screen (src/components/list-designer.tsx), over this one.
+  const [designing, setDesigning] = useState(false);
   // Reorder mode: the items as plain rows to drag into place.
   const [reordering, setReordering] = useState(false);
   // The actions below stay the same object, so they read the list from here.
@@ -170,6 +176,7 @@ export default function RegistryScreen() {
   );
 
   const data = registry.data;
+  const band = useListBand(data);
   const sections = useMemo(() => (data ? itemSections(data, categoryFilter) : []), [data, categoryFilter]);
   // One array for every row, kept while the list is unchanged, so changing
   // an item doesn't redraw them all.
@@ -308,7 +315,7 @@ export default function RegistryScreen() {
           },
         ]
       : []),
-    { label: "Header", icon: "paintbrush", onPress: () => router.push({ pathname: "/registry/[id]/header", params: { id: r.id } }) },
+    { label: "Design", icon: "palette", onPress: () => setDesigning(true) },
     ...(data.items.length > 1 ? [{ label: "Reorder items", icon: "list" as const, onPress: () => setReordering(true) }] : []),
     { label: "Settings", icon: "settings", onPress: openSettings },
   ];
@@ -335,6 +342,7 @@ export default function RegistryScreen() {
         detail={data}
         categoryFilter={categoryFilter}
         onCategory={setCategoryFilter}
+        band={band!}
         bandTop={insets.top}
         setupActions={setupActions}
         notice={
@@ -350,9 +358,6 @@ export default function RegistryScreen() {
   // On iPhone the list starts under the header, so at rest it's scrolled to
   // about minus the header's height. Android's starts at 0. The title has
   // gone by about 120 points down the band.
-  const band = listHeader(headerChoice(r.settings));
-  const bandColor = theme.dark ? band.color.dark.bg : band.color.light.bg;
-  const bandInk = theme.dark ? band.color.dark.ink : band.color.light.ink;
   const restOffset = Platform.OS === "ios" ? -(insets.top + 44) : 0;
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = e.nativeEvent.contentOffset.y - restOffset > 120;
@@ -392,10 +397,11 @@ export default function RegistryScreen() {
         options={{
           title: scrolled ? r.title : "",
           // The title spot is empty at the top of the list, so the reload says so there.
-          ...updatingHeader(update, scrolled ? theme.textSecondary : bandInk),
+          ...updatingHeader(update, scrolled || !band?.bar ? theme.textSecondary : band.bar.ink),
           // At the top, the header takes the band's colour, so the band
-          // starts at the top of the screen.
-          headerStyle: { backgroundColor: scrolled ? theme.background : bandColor },
+          // starts at the top of the screen. Over a scene or a photo it
+          // keeps the app's own.
+          headerStyle: { backgroundColor: scrolled ? theme.background : (band?.bar?.bg ?? theme.background) },
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <IconButton icon="share" accessibilityLabel="Share registry link" onPress={shareRegistry} />
@@ -512,6 +518,8 @@ export default function RegistryScreen() {
         // Items get their own links only while the list's link opens for others (@shared/item-share).
         onShare={canShareItems(visibility) ? shareItem : undefined}
       />
+      {/* Made anew each time, so it starts from what's saved. */}
+      {designing ? <ListDesigner detail={data} onClose={() => setDesigning(false)} /> : null}
     </>
   );
 }
@@ -547,7 +555,7 @@ function itemChecks(detail: RegistryDetail) {
 }
 
 /** One row of a rounded group, with a hairline between rows. */
-function GroupRow({ first, last, children }: { first: boolean; last: boolean; children: React.ReactNode }) {
+function GroupRow({ first, last, children }: { first: boolean; last: boolean; children: ReactNode }) {
   const theme = useTheme();
   return (
     <View style={column()}>
@@ -568,6 +576,7 @@ function GroupRow({ first, last, children }: { first: boolean; last: boolean; ch
 
 function ListHeader({
   detail,
+  band,
   categoryFilter,
   onCategory,
   bandTop,
@@ -575,6 +584,8 @@ function ListHeader({
   notice,
 }: {
   detail: RegistryDetail;
+  /** How the band looks (useListBand). */
+  band: ListBand;
   categoryFilter: string;
   onCategory: (id: string) => void;
   /** How far the band reaches up behind the header and status bar. */
@@ -582,24 +593,21 @@ function ListHeader({
   /** What each step of "Finish setting up" opens. */
   setupActions: Partial<Record<SetupStepId, () => void>>;
   /** Shown under the card, such as when the list couldn't be updated. */
-  notice?: React.ReactNode;
+  notice?: ReactNode;
 }) {
   const theme = useTheme();
   const r = detail.registry;
   const copy = copyForRegistry(r);
   const usedCategories = detail.categories.filter((c) => detail.items.some((i) => i.category_id === c.id));
   const itemCount = detail.items.length;
-  // The band and the title's font, as a manager chose (@shared/list-headers).
-  const header = listHeader(headerChoice(r.settings));
-  const tones = useBandTones(header, r.photo_url);
-  const cover = hasCoverPhoto(header, r.photo_url);
   const setup = useListSetup(r.id);
 
   return (
     <View style={{ paddingBottom: spacing.sm }}>
-      <Band bleed={bandTop + 200} header={header} photoUrl={r.photo_url}>
-        <View style={styles.bandInner}>
-          {r.photo_url && !cover ? (
+      <Band bleed={bandTop + 200} bar={band.bar} fill={band.fill}>
+        {/* A picture starts under the screen's header, so the words need more room above them. */}
+        <View style={[styles.bandInner, !band.bar && styles.onPicture]}>
+          {r.photo_url && band.photoInCircle ? (
             <Image
               source={{ uri: r.photo_url }}
               style={[styles.photo, { borderColor: theme.surface }]}
@@ -609,10 +617,10 @@ function ListHeader({
               accessibilityIgnoresInvertColors
             />
           ) : null}
-          <Text variant="caption" style={[styles.eyebrow, { color: tones.ink }]}>
+          <Text variant="caption" style={[styles.eyebrow, band.words.label]}>
             {`${listKindLabel(r.registry_type ?? "baby", r.event_type)} · ${plural(itemCount, "item")}`.toUpperCase()}
           </Text>
-          <Text variant="display" numberOfLines={3} style={[{ textAlign: "center", color: tones.title }, titleFontStyle(header.font)]}>
+          <Text variant="display" numberOfLines={3} style={[{ textAlign: "center" }, band.words.title, titleFontStyle(band.font)]}>
             {r.title}
           </Text>
           <View style={styles.pills}>
@@ -700,29 +708,48 @@ function CategoryChips({
   );
 }
 
+interface ListBand {
+  /** The colors for the screen's header above the band, or null for the app's own, over a scene or a photo. */
+  bar: { bg: string; ink: string } | null;
+  /** The color, the pattern or the picture, which fills the band. */
+  fill: ReactNode;
+  words: ListWords;
+  /** The title's font. */
+  font: string | undefined;
+  photoInCircle: boolean;
+}
+
+/** The band in the list's design, or in its header when nobody picked a design. Null until the list loads. */
+function useListBand(detail: RegistryDetail | undefined): ListBand | null {
+  const settings = detail?.registry.settings;
+  const photoUrl = detail?.registry.photo_url ?? null;
+  const design = useMemo(() => listDesign(settings), [settings]);
+  const header = useMemo(() => listHeader(headerChoice(settings)), [settings]);
+  const tones = useBandTones(header, photoUrl);
+  const { dark } = useTheme();
+  const designed = useDesignedBand(design ?? designFromHeader(header), photoUrl);
+  if (!detail) return null;
+  if (design) return { ...designed, font: design.font, photoInCircle: photoPlacement(design.design, photoUrl) === "frame" };
+  return {
+    bar: dark ? header.color.dark : header.color.light,
+    fill: <ListBandFill header={header} photoUrl={photoUrl} />,
+    words: { label: { color: tones.ink }, title: { color: tones.title }, secondary: { color: tones.secondary } },
+    font: header.font,
+    photoInCircle: !hasCoverPhoto(header, photoUrl),
+  };
+}
+
 /**
- * The guest page's band, in the color and pattern the owner chose, or with
- * their photo across it. It reaches
- * up by `bleed` behind the header and past the top when pulled down, so no
- * strip of another colour shows above it.
+ * The band across the top. It reaches up by `bleed` behind the header and
+ * past the top when pulled down, so no strip of another colour shows above it.
  */
-function Band({
-  bleed,
-  header,
-  photoUrl,
-  children,
-}: {
-  bleed: number;
-  header: BandHeader;
-  photoUrl: string | null;
-  children: React.ReactNode;
-}) {
+function Band({ bleed, bar, fill, children }: { bleed: number; bar: ListBand["bar"]; fill: ReactNode; children: ReactNode }) {
   const theme = useTheme();
-  const tones = theme.dark ? header.color.dark : header.color.light;
+  const color = bar?.bg ?? theme.background;
   return (
-    <View style={{ backgroundColor: tones.bg, paddingBottom: CARD_OVERLAP + spacing.lg }}>
-      <View style={{ position: "absolute", left: 0, right: 0, top: -bleed, height: bleed, backgroundColor: tones.bg }} />
-      <ListBandFill header={header} photoUrl={photoUrl} />
+    <View style={{ backgroundColor: color, paddingBottom: CARD_OVERLAP + spacing.lg }}>
+      <View style={{ position: "absolute", left: 0, right: 0, top: -bleed, height: bleed, backgroundColor: color }} />
+      <View style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>{fill}</View>
       {children}
     </View>
   );
@@ -811,9 +838,10 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   const { gifted, total } = progress;
   const completion = total > 0 ? gifted / total : 0;
   const reviewCount = detail.detailReview.length;
+  const linkCount = detail.linkReview.length;
   const missingCount = detail.missingDetails.length;
   const plainCount = detail.plainLinkGroups.reduce((sum, g) => sum + g.items.length, 0);
-  const checkCount = reviewCount + missingCount + plainCount;
+  const checkCount = reviewCount + linkCount + missingCount + plainCount;
 
   const rows: RowProps[] = [];
   const openGifts = () => router.push({ pathname: "/registry/[id]/gifts", params: { id } });
@@ -892,7 +920,7 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
     rows.push({
       key: "check",
       icon: "sparkles",
-      label: checkLabel(reviewCount, missingCount, plainCount),
+      label: checkLabel(reviewCount, linkCount, missingCount, plainCount),
       onPress: () => router.push({ pathname: "/registry/[id]/check", params: { id } }),
     });
   }
@@ -1043,9 +1071,10 @@ function EventBar({ event, when, onPress }: { event: RegistryDetail["linkedEvent
 }
 
 /** "Filled in details for 2 items", or "3 items to check" when there's more than one kind. */
-function checkLabel(review: number, missing: number, plain: number) {
-  const kinds = [review, missing, plain].filter((n) => n > 0).length;
-  if (kinds > 1) return `${review + missing + plain} items to check`;
+function checkLabel(review: number, links: number, missing: number, plain: number) {
+  const kinds = [review, links, missing, plain].filter((n) => n > 0).length;
+  if (kinds > 1) return `${review + links + missing + plain} items to check`;
+  if (links > 0) return links === 1 ? "1 item has a new registry link" : `${links} items have new registry links`;
   if (review > 0) return review === 1 ? "Check 1 item's new details" : `Check ${review} items' new details`;
   if (missing > 0) return missing === 1 ? "1 item has no photo or price" : `${missing} items have no photo or price`;
   return plain === 1 ? "1 item has a plain store link" : `${plain} items have plain store links`;
@@ -1204,6 +1233,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
   },
+  onPicture: { paddingTop: spacing.xxl, paddingBottom: spacing.lg },
   photo: { width: 72, height: 72, borderRadius: 36, borderWidth: 3, marginBottom: 2 },
   eyebrow: { fontWeight: "600", letterSpacing: 0.9, fontSize: 11 },
   pills: { flexDirection: "row", gap: 6, flexWrap: "wrap", justifyContent: "center" },

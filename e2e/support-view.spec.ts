@@ -141,13 +141,21 @@ test("the support team sees any account and list, read only, and each look is re
   await page.getByRole("link", { name: new RegExp(registry.title) }).click();
   await expect(page.getByRole("heading", { name: registry.title })).toBeVisible();
   // The owner's view, below the group gift that names the same item.
-  await expect(page.locator("[inert]").getByText(item.title)).toBeVisible();
+  const itemCard = page.locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: item.title }) });
+  await expect(itemCard).toBeVisible();
   await expect(page.getByText("1 of 1 available")).toBeVisible();
   await expect(page.getByText(/The owner hides what's been reserved from themselves/)).toBeVisible();
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   // Read only: the owner's buttons are there, but none of them can be clicked.
   await expect(page.locator("[inert]").getByText("Add item").first()).toBeAttached();
   expect(await liveEditButtons(page)).toEqual([]);
+  // The list is private, so Share says so and offers no link to open.
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const privateShare = page.getByRole("dialog", { name: "Share" });
+  await expect(privateShare.getByText("This list is private")).toBeVisible();
+  await expect(privateShare.getByRole("link", { name: "Open list" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(privateShare).toHaveCount(0);
 
   // Showing the hidden gifts shows the guest's reservation, on the owner's
   // Gift Activity tab, which still opens.
@@ -158,10 +166,19 @@ test("the support team sees any account and list, read only, and each look is re
   await expect(page.getByText("Glinda Guest")).toBeVisible();
   await expect(page.getByText(guestEmail)).toBeVisible();
 
+  // On the Items tab, the item's tag opens who gave it, with nothing to change.
+  await page.getByRole("tab", { name: /Items/ }).click();
+  await itemCard.getByRole("button", { name: /Glinda/ }).click();
+  const gifts = page.getByRole("dialog", { name: /^Gifts for/ });
+  await expect(gifts.getByText(guestEmail)).toBeVisible();
+  await expect(gifts.getByRole("button", { name: /^Change/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(gifts).toHaveCount(0);
+
   // The list's Settings page opens from the list's support page, as the owner
   // sees it, with its managers. Nothing on it can be clicked either.
   await page.goto(`/support/lists/${registry.id}`);
-  await page.locator(`a[href="/support/lists/${registry.id}/settings"]`).click();
+  await page.locator(`a[href="/support/lists/${registry.id}/settings"]`).first().click();
   await expect(page.getByRole("heading", { name: / settings$/ })).toBeVisible();
   await expect(page.locator('input[name="title"]')).toHaveValue(registry.title);
   await expect(page.getByText(owner.email)).toBeVisible();
@@ -176,8 +193,34 @@ test("the support team sees any account and list, read only, and each look is re
   // A baby registry's checklist opens as its managers see it. Its filters
   // still work, and adding from it doesn't.
   const baby = await createRegistryWithItem();
+  const storeUrl = "https://example.com/support-item";
+  const { error: linkError } = await db.from("registry_items").update({ external_url: storeUrl }).eq("id", baby.item.id);
+  if (linkError) throw linkError;
   await page.goto(`/support/lists/${baby.registry.id}`);
-  await page.locator(`a[href="/support/lists/${baby.registry.id}/checklist"]`).click();
+  // The item opens its store page, and its menu only shares and shops.
+  const storeLink = page.getByRole("link", { name: baby.item.title });
+  await expect(storeLink).toHaveAttribute("href", storeUrl);
+  await expect(storeLink).toHaveAttribute("target", "_blank");
+  await page.getByRole("button", { name: `More actions for ${baby.item.title}` }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Share", "Shop"]);
+  await page.keyboard.press("Escape");
+  // Share opens the list as a guest sees it. Who can open it can't be changed.
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const share = page.getByRole("dialog", { name: "Share" });
+  await expect(share.locator("[inert]").getByText("Who can open it").first()).toBeVisible();
+  const [guestView] = await Promise.all([
+    page.waitForEvent("popup"),
+    share.getByRole("link", { name: "Open list" }).click(),
+  ]);
+  await expect(guestView).toHaveURL(new RegExp(`/r/${baby.registry.slug}$`));
+  await expect(guestView.getByText(baby.item.title).first()).toBeVisible();
+  await guestView.close();
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveCount(0);
+  // None of that changed the list, so its setup card's Share step isn't ticked.
+  const { data: untouched } = await db.from("registries").select("settings").eq("id", baby.registry.id).single();
+  expect(untouched?.settings?.setup_shared).toBeUndefined();
+  await page.locator(`a[href="/support/lists/${baby.registry.id}/checklist"]`).first().click();
   await expect(page.getByRole("heading", { name: "Checklist" })).toBeVisible();
   const all = page.getByRole("button", { name: "All", exact: true });
   await all.click();
@@ -248,12 +291,17 @@ test("the support team sees any account and list, read only, and each look is re
   await expect(page.locator(`a[href="/support/group-gifts/${groupGift.id}"]`)).toBeVisible();
 
   // The owner's Home opens from their account, as they see it today, with
-  // their list on it. Nothing on it can be clicked, and opening it accepts
-  // none of their invites.
+  // their list on it. The list opens its support page, and opening Home
+  // accepts none of their invites.
   await page.goto(`/support/users/${owner.id}`);
   await page.locator(`a[href="/support/users/${owner.id}/home"]`).click();
-  await expect(page.locator("[inert]").getByText(registry.title).first()).toBeVisible();
+  // The account's page links the list too, so wait for Home itself.
+  await expect(page).toHaveURL(new RegExp(`/support/users/${owner.id}/home$`));
+  await expect(page.getByRole("heading", { name: "Your lists" })).toBeVisible();
+  await expect(page.getByRole("link", { name: registry.title }).first()).toHaveAttribute("href", `/support/lists/${registry.id}`);
   expect(await liveEditButtons(page)).toEqual([]);
+  // Nothing on it leads to the owner's own pages, which the support account can't open.
+  expect(await page.locator('main a[href^="/dashboard"]:not([inert] a)').count()).toBe(0);
 
   // A pasted list link finds the list.
   await page.goto("/support");

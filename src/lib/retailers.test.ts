@@ -6,8 +6,11 @@ import assert from "node:assert/strict";
 import {
   classifyStoreLink,
   copyLinkSteps,
+  fullLinkForShortLink,
   getStore,
+  isShortStoreLink,
   planRegistryPageSwaps,
+  registryStoreFor,
   sameItemName,
   storeItemKey,
   storeListPageFor,
@@ -84,6 +87,38 @@ test("the phone app's copy steps leave out the mouse", () => {
   }
   assert.match(copyLinkSteps(getStore("amazon"), { onPhone: true })[2], /^Press and hold/);
   assert.match(copyLinkSteps(getStore("target"), { onPhone: true })[2], /^Tap the item/);
+});
+
+test("only a store's short links are short links", () => {
+  assert.equal(isShortStoreLink("https://a.co/d/EXAMPLE"), true);
+  assert.equal(isShortStoreLink("https://amzn.to/EXAMPLE"), true);
+  assert.equal(isShortStoreLink("https://www.amazon.com/dp/B0EXAMPLE1"), false);
+  assert.equal(isShortStoreLink("https://www.babylist.com/gp/example"), false);
+  assert.equal(isShortStoreLink("https://example.com/d/EXAMPLE"), false);
+  assert.equal(isShortStoreLink(null), false);
+});
+
+test("a short link is swapped for the product page it opened, kept exactly", () => {
+  const plain = "https://www.amazon.com/dp/B0EXAMPLE1?ref=cm_sw_r_cp_ud_dp_EXAMPLE&th=1";
+  const registry = "https://www.amazon.com/dp/B0EXAMPLE1?colid=ABC&coliid=DEF";
+  assert.equal(fullLinkForShortLink("https://a.co/d/EXAMPLE", plain), plain);
+  assert.equal(fullLinkForShortLink("http://amzn.to/EXAMPLE", registry), registry);
+
+  // Not a product page at the same store.
+  assert.equal(fullLinkForShortLink("https://a.co/d/EXAMPLE", "https://www.amazon.com/errors/validateCaptcha"), null);
+  assert.equal(fullLinkForShortLink("https://a.co/d/EXAMPLE", "https://www.amazon.com/baby-reg/your-registry"), null);
+  assert.equal(fullLinkForShortLink("https://a.co/d/EXAMPLE", "https://www.target.com/p/wool-scarf/-/A-12345678"), null);
+  assert.equal(fullLinkForShortLink("https://a.co/d/EXAMPLE", null), null);
+  // A full link stays as it is, even when the store sent the browser elsewhere.
+  assert.equal(fullLinkForShortLink(registry, plain), null);
+});
+
+test("a short link never counts toward a store registry, even a linked one", () => {
+  assert.equal(registryStoreFor("https://a.co/d/EXAMPLE", ["amazon"]), null);
+  assert.equal(registryStoreFor("https://www.amazon.com/dp/B0EXAMPLE1", ["amazon"]), null);
+  assert.equal(registryStoreFor("https://www.amazon.com/dp/B0EXAMPLE1?colid=ABC&coliid=DEF", [])?.id, "amazon");
+  // Babylist's links can't be told apart, so a linked one still counts.
+  assert.equal(registryStoreFor("https://www.babylist.com/gp/example", ["babylist"])?.id, "babylist");
 });
 
 const REGISTRY_PAGE = "https://www.target.com/gift-registry/gift-giver?registryId=REG-1&type=BABY";

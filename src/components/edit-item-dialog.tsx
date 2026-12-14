@@ -40,7 +40,7 @@ import { estimateTax } from "@/lib/actions/tax";
 import { copyFor } from "@/lib/registry-copy";
 import { findSharedLink } from "@/lib/shared-link";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
-import { classifyStoreLink, type RetailerRegistry, type StoreId } from "@/lib/retailers";
+import { classifyStoreLink, fullLinkForShortLink, type RetailerRegistry, type StoreId } from "@/lib/retailers";
 import { cn } from "@/lib/utils";
 import { StoreLinkNotice } from "@/components/store-link-notice";
 import { openableLink } from "@/lib/openable-link";
@@ -483,8 +483,16 @@ export function EditItemDialog({
       return;
     }
 
-    readGtin.current = { url, gtin: result.gtin ?? null };
-    detailsFrom.current = url;
+    // A short link is swapped for the product page it opened, so the item
+    // matches the same product's other links. Not if the owner has typed
+    // another link meanwhile.
+    const link = fullLinkForShortLink(url, result.url) ?? url;
+    if (link !== url) {
+      setExternalUrl((current) => (withScheme(current.trim()) === url ? link : current));
+      lastReadUrl.current = link;
+    }
+    readGtin.current = { url: link, gtin: result.gtin ?? null };
+    detailsFrom.current = link;
     const was: Replaced = { ...NOTHING_REPLACED };
     let changedAny = false;
 
@@ -515,7 +523,7 @@ export function EditItemDialog({
     if (candidates.length > 0) {
       setImageCandidates(candidates);
       setBrokenCandidates(new Set());
-      picturesFrom.current = url;
+      picturesFrom.current = link;
       if (candidates[0] !== imageUrl && (newProduct || !imageUrl)) {
         if (imageUrl) was.imageUrl = imageUrl;
         setImageUrl(candidates[0]);
@@ -535,9 +543,9 @@ export function EditItemDialog({
             imageUrl: before.imageUrl ?? was.imageUrl,
           },
     );
-    if (changedAny) filledFrom.current = url;
+    if (changedAny) filledFrom.current = link;
     setScrapeStatus(
-      filledFrom.current === url ? readLinkMessages.filled(store) : readLinkMessages.nothingNew(store),
+      filledFrom.current === link ? readLinkMessages.filled(store) : readLinkMessages.nothingNew(store),
     );
     // The details came from the page, so the link steps back to one line.
     setLinkOpen(false);

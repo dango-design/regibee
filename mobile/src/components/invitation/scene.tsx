@@ -317,6 +317,32 @@ export function SceneBackground({ scene, maxHeight }: { scene: EventScene; maxHe
   );
 }
 
+/**
+ * The picture behind a whole page: an invitation's (PictureBehind in
+ * ./invitation-body.tsx) or a designed list's. The photo has a dark wash, so
+ * white words on it read. The screen puts it behind its scroll view, so it
+ * stays put. The website's is PageBackdrop (src/components/page-backdrop.tsx).
+ */
+export function PagePicture({ scene, photo, maxHeight }: { scene: EventScene | null; photo: string | null; maxHeight?: number }) {
+  const theme = useTheme();
+  if (scene) return <SceneBackground key={scene.id} scene={scene} maxHeight={maxHeight} />;
+  if (!photo) return null;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#111827" }]}>
+      <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? "rgba(0, 0, 0, 0.55)" : "rgba(0, 0, 0, 0.35)" }]} />
+    </View>
+  );
+}
+
+/** Words straight on a photo, with a shadow so they read on a bright one. */
+export const ON_PHOTO = {
+  color: "#FFFFFF",
+  textShadowColor: "rgba(0, 0, 0, 0.5)",
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 8,
+} as const;
+
 /** The color and shadow for words straight on a scene: its ink, or white in dark mode, with a soft shade behind. */
 export function sceneInk(scene: EventScene, dark: boolean) {
   return {

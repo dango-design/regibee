@@ -6,6 +6,7 @@ import type { DashboardCard } from "@shared/dashboard-page-types";
 import type {
   ListPageDetailReview,
   ListPageEvent,
+  ListPageLinkReview,
   ListPageMissingDetails,
   ListPageSuggestion,
 } from "@shared/list-page-types";
@@ -249,6 +250,8 @@ export interface RegistryDetail {
   noteFrom: string | null;
   /** Items whose filled-in details nobody has reviewed yet. */
   detailReview: ListPageDetailReview[];
+  /** Links the browser extension swapped for registry links, not reviewed yet (@shared/link-swaps). */
+  linkReview: ListPageLinkReview[];
 }
 
 /** The fields of the add and edit item forms. */

@@ -6,6 +6,7 @@ paths:
   - "src/lib/product-page*"
   - "src/lib/item-categories*"
   - "src/lib/item-details*"
+  - "src/lib/link-swaps*"
   - "src/lib/new-item-categories-server.ts"
   - "src/lib/list-categories*"
   - "src/lib/store-item-name*"
@@ -21,6 +22,7 @@ paths:
   - "src/components/gift-art-*"
   - "src/components/missing-details-*"
   - "src/components/detail-review*"
+  - "src/components/link-review*"
   - "src/components/price-check*"
   - "src/components/add-item-dialog*"
   - "src/components/edit-item-dialog*"
@@ -79,16 +81,25 @@ paths:
 - Some stores, Amazon above all, block Regibee's server. An item added without the extension, such as from an iPad, then keeps its link and a name guessed from it, with no photo or price.
 - On a computer with the extension, the list's page offers to fill those in (`MissingDetailsNotice`). The extension reads each link in a background tab, and `saveReadDetails` (`src/lib/actions/item-details.ts`) saves what it found.
 - The rules are in `src/lib/item-details.ts`: a read replaces the name and price when the store's are different, fills in a photo only when there's none, and never changes the price of an item the owner marked as bought.
+- A read of a short link (a.co, amzn.to) also saves the product page it opened in its place (`fullLinkForShortLink` in `src/lib/retailers.ts`). So do the add and edit item dialogs and the gift idea dialog. The extension matches items to the owner's store registry by the product ID in the link, and a short link has none. It's the same product, so the review doesn't show it.
 - `item_detail_reads` keeps each item's last read and the value before each change, so `DetailReview` can show the new and old values and switch back. Only the server reads it, with the service-role client. An item is offered again only when its link changes.
 
 ## Checking prices
 
 - On a computer with the extension, a list's page checks a few prices each time a manager opens it (`PriceCheck`, `src/components/price-check.tsx`). A few seconds after the page opens, the extension reads up to 5 items' links in background tabs, one at a time. A line on the page says so while it reads, with a Stop button.
 - The rules and their tests are in `src/lib/item-details.ts` (`priceCheckDue`). An item is checked when its price hasn't been checked for 7 days: since its last read of the same link, or since it was added. The longest unchecked go first. Items the owner bought, items every one of which has been given, items missing a photo or price (the fill-in notice handles those) and items waiting for review are skipped.
-- A check changes only the price, never the name or photo (`savePriceCheck`). The new price shows to guests straight away, and `DetailReview` shows it with the old one, headed "New prices".
+- A check changes only the price, never the name or photo (`savePriceCheck`). It also replaces a short link, as above. The new price shows to guests straight away, and `DetailReview` shows it with the old one, headed "New prices".
 - If the owner switches back to their own price, checks go on. A later check that finds the price they turned down changes nothing (`turnedDownBefore`). One that finds a different price offers it.
 - Each replaced price on the review has "Don't check this price again" (`setPriceChecks`), on the website and in the app. It saves the item's link in `item_detail_reads.price_checks_off_url`, and checks stay off while the item has that link.
 - The item's edit dialog shows the same setting as "Check the store's price weekly", on the website and in the app, so checks can be turned back on or off later. It shows once the extension has read the item's current link, or while checks are off (`priceCheckSetting`, sent as `priceChecks` on each item), and not for a bought item or while the link is being changed.
 - Names change only on the one fill-in read of each link, never on a price check. So the review has no such box for names.
 - Each check saves its time in `item_detail_reads`, even when the price was the same.
 - The phone app has no extension, so it doesn't check prices. It shows the review and the checkbox.
+
+## Swapped store links
+
+- When a manager opens their registry at a store, the extension swaps the plain links of items already on Regibee for their registry links, without asking (`PATCH /api/extension/items`). `item_link_swaps` keeps each item's last swap, with the link before and after (`20261214064705_item_link_swaps.sql`). Only the server reads it, with the service-role client. The rules and their tests are in `src/lib/link-swaps.ts`.
+- The list's page shows the swaps nobody has reviewed (`LinkReview`), on the website and on the app's "Items to check" screen. "Switch back" puts the old link back, and "Looks good" hides the notice. Home doesn't mention them, since there's nothing to do.
+- An old link that was put back stays. `/api/extension/items/check` leaves that item out of `plain` when the request comes from a store's registry page, so the extension doesn't swap it again. The plain link notice and the extension's count of plain links leave it out too.
+- On the product's own page, the extension still offers "Use this registry link" for it, since the owner chooses it there. The server tells the two apart by the request: the product page sends one link and no names.
+- A swap whose item has been given another link since doesn't show.

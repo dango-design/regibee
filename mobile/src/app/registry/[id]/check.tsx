@@ -1,6 +1,6 @@
 // "Items to check": the notices about a list's items that used to sit above
-// them on the list's screen. Filled-in details to review, items missing a
-// photo or price, and plain store links. The list's summary card opens it
+// them on the list's screen. Filled-in details and swapped links to review,
+// items missing a photo or price, and plain store links. The list's summary card opens it
 // while any of them has something to say, and the items themselves carry a
 // tag.
 
@@ -9,6 +9,7 @@ import { Alert, RefreshControl, ScrollView, View } from "react-native";
 
 import { getStore } from "@shared/retailers";
 
+import { LinkReview } from "@/components/link-review";
 import { DetailReview, MissingDetailsNotice } from "@/components/list-details";
 import { Notice } from "@/components/notice";
 import { EmptyState, ErrorState, LoadingState, Text } from "@/components/ui";
@@ -40,7 +41,7 @@ export default function ItemsToCheckScreen() {
     );
   }
 
-  const nothing = data.detailReview.length + data.missingDetails.length + data.plainLinkGroups.length === 0;
+  const nothing = data.detailReview.length + data.linkReview.length + data.missingDetails.length + data.plainLinkGroups.length === 0;
 
   return (
     <>
@@ -52,8 +53,9 @@ export default function ItemsToCheckScreen() {
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         {update === "failed" ? <UpdateFailedNotice onRetry={() => registry.refetch()} /> : null}
-        {/* The website's order: the review, what's missing, then plain links. */}
+        {/* The website's order: the reviews, what's missing, then plain links. */}
         <DetailReview registryId={data.registry.id} reviews={data.detailReview} />
+        <LinkReview registryId={data.registry.id} reviews={data.linkReview} />
         {/* Always here, so it keeps reading while the list reloads after each item. */}
         <MissingDetailsNotice registryId={data.registry.id} items={data.missingDetails} />
         <PlainLinksNotices detail={data} />

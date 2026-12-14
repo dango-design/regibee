@@ -18,9 +18,9 @@ const OUT = join(ROOT, "public/scenes");
 const PARTS = join(ROOT, "src/lib/event-scene-parts.ts");
 
 const SCENES = {
-  painted: ["winter", "garden", "evening", "meadow", "balloons", "sea", "autumn", "night", "moon", "ducks"],
-  paper: ["winter", "garden", "sea", "autumn", "balloons", "mobile", "woodland"],
-  print: ["winter", "garden", "evening", "sea", "autumn", "stork", "elephants"],
+  painted: ["winter", "garden", "evening", "meadow", "balloons", "sea", "autumn", "night", "moon", "ducks", "aurora", "lavender", "lanterns"],
+  paper: ["winter", "garden", "sea", "autumn", "balloons", "mobile", "woodland", "party", "space", "ocean", "city"],
+  print: ["winter", "garden", "evening", "sea", "autumn", "stork", "elephants", "desert", "dinosaurs", "haunted"],
 };
 const SHAPES = { wide: [1920, 1200], tall: [860, 1500] };
 // Grain doesn't compress well, so the prints are saved a little smaller.

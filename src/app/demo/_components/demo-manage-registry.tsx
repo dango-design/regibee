@@ -68,7 +68,6 @@ import { OwnerListTop } from "@/components/owner-list-top";
 import { ListDesigner } from "@/components/list-designer";
 import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
 import { listDesign, readListDesign } from "@/lib/list-design";
-import { listLook } from "@/lib/list-look";
 import { listPreview } from "@/lib/list-preview";
 import { clampProfileAudience, listVisibility, profileAudience, type ListVisibility, type ProfileAudience } from "@/lib/list-access";
 import { CashFundCard } from "@/components/cash-fund-card";
@@ -1221,7 +1220,6 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
             header={headerChoice(registry.settings)}
             photoUrl={photoUrl}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
-            icon={listLook(registry).icon}
             list={listPreview({
               title: registry.title,
               kind: listKindLabel(registry.registry_type, registry.event_type),

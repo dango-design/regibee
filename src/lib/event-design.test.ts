@@ -4,6 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  accentWithScene,
+  accentWithStyle,
+  DESIGN_KINDS,
+  designInUse,
+  firstDesigns,
+  galleryDesigns,
+  styleAccent,
   BACKDROPS,
   bandIcon,
   BODY_FONTS,
@@ -459,4 +466,52 @@ test("every scene is a design with no card, and baby showers see theirs first", 
   const baby = sceneDesignsFor("baby_shower");
   assert.equal(baby.length, SCENE_DESIGNS.length);
   assert.ok(baby.slice(0, 6).every((style) => style.suits?.length === 1 && style.suits[0] === "baby"));
+});
+
+const designNamed = (id: string) => [...INVITATION_STYLES, ...SCENE_DESIGNS].find((style) => style.id === id)!;
+
+test("the gallery has every design once, the ones that suit first, with a card among the first few", () => {
+  const baby = galleryDesigns("baby");
+  assert.equal(baby.length, INVITATION_STYLES.length + SCENE_DESIGNS.length);
+  assert.equal(new Set(baby.map((style) => style.id)).size, baby.length);
+  assert.deepEqual(
+    baby.slice(0, 5).map((style) => style.id),
+    ["painted-moon", "paper-woodland", "sweet", "print-stork", "painted-ducks"],
+  );
+  const firstOther = baby.findIndex((style) => !style.suits?.includes("baby"));
+  assert.ok(baby.slice(firstOther).every((style) => !style.suits?.includes("baby")));
+  // A wishlist for no occasion doesn't open on storks and cribs.
+  const any = galleryDesigns(null);
+  assert.equal(any.length, baby.length);
+  assert.ok(any.slice(0, 20).every((style) => style.suits?.join() !== "baby"));
+  for (const kind of DESIGN_KINDS) assert.ok(baby.some((style) => style.suits?.includes(kind.id)), kind.id);
+});
+
+test("the picked design is always among the first few", () => {
+  const designs = galleryDesigns("baby");
+  assert.deepEqual(firstDesigns(designs, 5, null), designs.slice(0, 5));
+  assert.deepEqual(firstDesigns(designs, 5, designs[2].id), designs.slice(0, 5));
+  assert.deepEqual(firstDesigns(designs, 5, "spooky"), [...designs.slice(0, 4), designNamed("spooky")]);
+});
+
+test("an invitation with a few things changed still counts as its design", () => {
+  const picnic = designNamed("picnic");
+  const value = { color: picnic.color, pattern: picnic.pattern, font: picnic.font };
+  const design = withStyle(DEFAULT_DESIGN, picnic);
+  assert.equal(designInUse(value, design, null), picnic);
+  assert.equal(designInUse({ ...value, font: "script" }, design, picnic), picnic);
+  assert.equal(designInUse({ ...value, font: "script" }, design, null), null);
+  // Another scene is another design.
+  assert.equal(designInUse(value, withScene(design, "painted-sea"), picnic)?.id, "painted-sea");
+});
+
+test("the accent follows the design until the host picks one", () => {
+  const moon = designNamed("painted-moon");
+  const sea = designNamed("painted-sea");
+  assert.equal(accentWithStyle("", moon), styleAccent(moon));
+  assert.equal(accentWithStyle(styleAccent(moon), sea), styleAccent(sea));
+  assert.equal(accentWithStyle("#123abc", sea), "#123abc");
+  assert.equal(accentWithScene(styleAccent(moon), "painted-sea"), styleAccent(sea));
+  assert.equal(accentWithScene("", "painted-sea"), "");
+  assert.equal(accentWithScene("#123abc", "painted-sea"), "#123abc");
 });

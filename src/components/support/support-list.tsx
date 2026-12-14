@@ -22,6 +22,7 @@ export function SupportListView({
   facts,
   showHiddenGifts,
   ownerHidesGifts,
+  tab,
 }: {
   page: ListPageData;
   facts: SupportListFacts;
@@ -29,6 +30,8 @@ export function SupportListView({
   showHiddenGifts: boolean;
   /** Some gifts on this list are hidden from the owner. */
   ownerHidesGifts: boolean;
+  /** The tab to open on, from the page's ?tab= param. */
+  tab?: string;
 }) {
   const { registry } = page;
   const visibility = listVisibility({ is_public: Boolean(registry.is_public), is_private: Boolean(registry.is_private) });
@@ -160,7 +163,7 @@ export function SupportListView({
         <h2 className="mt-8 mb-4 text-lg font-semibold text-primary">What the owner sees</h2>
       </SupportPage>
 
-      <ListManageView data={page} readOnly />
+      <ListManageView data={page} tab={tab} readOnly />
     </>
   );
 }

@@ -13,7 +13,7 @@ import { StyleSheet, View, type ViewStyle } from "react-native";
 
 import { hasSectionSurface, sectionOpacity, type EventDesign } from "@shared/event-design";
 
-import { radius, spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme, type Theme } from "@/lib/theme";
 
 interface Surface {
   layout: "cards" | "sheet";
@@ -33,23 +33,29 @@ function withOpacity(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity / 100})`;
 }
 
+/** A box's fill and edge on a background: how solid it is, in percent, and a SECTION_BORDERS id. Designed lists use it too. */
+export function surfaceLook(theme: Theme, opacity: number, border: string): Omit<Surface, "layout"> {
+  return {
+    fill: withOpacity(theme.surface, opacity),
+    line:
+      border === "light"
+        ? theme.dark
+          ? "rgba(255, 255, 255, 0.1)"
+          : "rgba(255, 255, 255, 0.8)"
+        : border === "gray"
+          ? theme.border
+          : "transparent",
+    shadow: border === "shadow" ? SHADOW : undefined,
+  };
+}
+
 function useSurface(design: EventDesign, imageUrl: string | null | undefined): Surface | null {
   const theme = useTheme();
   // On a background, or on a photo behind the invitation, where the fill is more solid.
   if (!hasSectionSurface(design, imageUrl)) return null;
-  const line =
-    design.sectionBorder === "light"
-      ? theme.dark
-        ? "rgba(255, 255, 255, 0.1)"
-        : "rgba(255, 255, 255, 0.8)"
-      : design.sectionBorder === "gray"
-        ? theme.border
-        : "transparent";
   return {
     layout: design.sectionLayout === "sheet" ? "sheet" : "cards",
-    fill: withOpacity(theme.surface, sectionOpacity(design, imageUrl)),
-    line,
-    shadow: design.sectionBorder === "shadow" ? SHADOW : undefined,
+    ...surfaceLook(theme, sectionOpacity(design, imageUrl), design.sectionBorder),
   };
 }
 

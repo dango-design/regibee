@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contrast } from "./event-colors.ts";
-import { INVITATION_STYLES, SCENE_DESIGNS, withScene, withStyle } from "./event-design.ts";
+import { INVITATION_STYLES, SCENE_DESIGNS, styleAccent, withScene, withStyle } from "./event-design.ts";
 import {
   LIST_PICTURE_OPACITY,
-  accentWithStyle,
+  defaultAccent,
   designFromHeader,
   designOccasion,
   designWithHeader,
@@ -12,12 +12,12 @@ import {
   giftsOpacity,
   headerColorOf,
   headerFromDesign,
+  listAccent,
   listCoverIcon,
   listDesign,
   readListDesign,
   sameListDesign,
   storeListDesign,
-  styleAccent,
   stylesWithoutAccent,
   type ListDesign,
 } from "./list-design.ts";
@@ -119,13 +119,35 @@ test("gifts sit on a nearly solid sheet on any picture", () => {
   assert.equal(giftsOnSheet({ ...picnic, sectionLayout: "sheet" }, null), true);
 });
 
-test("a design's accent reads on white, and replaces only another design's", () => {
-  const [first, second] = INVITATION_STYLES;
+test("every ready-made design has an accent that reads on white, and Default is it", () => {
   assert.deepEqual(stylesWithoutAccent(), []);
-  for (const style of [...INVITATION_STYLES, ...SCENE_DESIGNS]) assert.ok(contrast(styleAccent(style), "#ffffff") >= 4.5, style.id);
-  assert.equal(accentWithStyle("", first), styleAccent(first));
-  assert.equal(accentWithStyle(styleAccent(first), second), styleAccent(second));
-  assert.equal(accentWithStyle("#123abc", second), "#123abc");
+  for (const style of [...INVITATION_STYLES, ...SCENE_DESIGNS]) {
+    assert.ok(contrast(styleAccent(style), "#ffffff") >= 4.5, style.id);
+    assert.equal(listAccent(styled(style.id)), styleAccent(style), style.id);
+  }
+  // A plain list keeps Regibee's teal.
+  assert.equal(listAccent(designFromHeader(listHeader())), null);
+});
+
+test("Default follows the scene, and an accent someone picked stays", () => {
+  const accentOf = (id: string) => styleAccent(SCENE_DESIGNS.find((s) => s.id === id)!);
+  const inScene = (look: ListDesign, id: string) => ({ ...look, design: withScene(look.design, id) });
+  const start = styled("painted-evening");
+  assert.equal(listAccent(inScene(start, "painted-winter")), accentOf("painted-winter"));
+  const own = { ...start, design: { ...start.design, accent: "#123abc" } };
+  assert.equal(listAccent(inScene(own, "painted-winter")), "#123abc");
+  // The button still shows what Default would be.
+  assert.equal(defaultAccent(inScene(own, "painted-winter")), accentOf("painted-winter"));
+  // Back on Default, in another scene.
+  const back = { ...own, design: { ...own.design, accent: "" } };
+  assert.equal(listAccent(inScene(back, "paper-woodland")), accentOf("paper-woodland"));
+});
+
+test("a list saved with a design's accent written out follows its scene too", () => {
+  const look = styled("painted-winter");
+  const saved = { ...storeListDesign(look), accent: styleAccent(SCENE_DESIGNS.find((s) => s.id === "painted-evening")!) };
+  assert.equal(readListDesign(saved)!.design.accent, "");
+  assert.equal(readListDesign({ ...saved, accent: "#f9b8b9" })!.design.accent, "#f9b8b9");
 });
 
 test("the list's icon shows on a card, and across the page only when picked", () => {
