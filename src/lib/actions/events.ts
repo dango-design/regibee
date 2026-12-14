@@ -2163,7 +2163,7 @@ export async function sendEventReminders(
 
   const result = await sendRightAway(access.event, {
     kind: "reminder",
-    content: reminderFromInvitation(await latestSendContent(eventId, "invitation"), note ?? ""),
+    content: reminderFromInvitation(await latestSendContent(eventId, "invitation"), note ?? undefined),
     guestIds: recipients.map((g) => g.id),
     userId: access.user.id,
     replyTo: access.user.email ?? null,

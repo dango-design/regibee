@@ -30,11 +30,14 @@ import {
   sendKindLabel,
   sendTimeProblem,
   sendWordFields,
+  setSendLine,
+  showsSendLine,
   skippedLines,
   switchSendKind,
   type SendContent,
   type SendHero,
   type SendKind,
+  type SendLine,
   type SendWordField,
 } from "@shared/event-sends";
 
@@ -165,6 +168,8 @@ function Composer({
   const setWord = (id: SendWordField["id"], value: string) =>
     setContent((c) => (id === "button" ? { ...c, button: value } : { ...c, words: { ...c.words, [id]: value } }));
 
+  const setLine = (line: SendLine, on: boolean) => setContent((c) => setSendLine(c, line, on));
+
   // The guests as the list has them now. One removed since is left out.
   // Opened with nobody picked, it offers every guest.
   const picked = startGuestIds.length > 0 ? data.guests.filter((g) => startGuestIds.includes(g.id)) : data.guests;
@@ -187,7 +192,12 @@ function Composer({
   const sample = audience.send[0] ?? included[0] ?? null;
   const subject = content.subject.trim() || defaultSendSubject(kind, setup.details.title);
   const fromName = sendFromName(content, setup.hostName);
-  const wordFields = sendWordFields(kind, content, { hostName: setup.hostName, event: setup.details, gifts: setup.gifts });
+  const wordFields = sendWordFields(kind, content, {
+    hostName: setup.hostName,
+    event: setup.details,
+    gifts: setup.gifts,
+    context,
+  });
 
   function pickKind(next: SendKind) {
     setKind(next);
@@ -406,8 +416,15 @@ function Composer({
               {context.hasGifts && !saveTheDate ? (
                 <SwitchRow label="Gift lists" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
               ) : null}
-              {context.hasExtras && !saveTheDate ? (
-                <SwitchRow label="Sign-ups and gift exchange" value={content.extras} onValueChange={(on) => set("extras", on)} />
+              {setup.details.signup && !saveTheDate ? (
+                <SwitchRow label="Sign-ups" value={showsSendLine(content, "signup")} onValueChange={(on) => setLine("signup", on)} />
+              ) : null}
+              {setup.details.exchange && !saveTheDate ? (
+                <SwitchRow
+                  label="Gift exchange"
+                  value={showsSendLine(content, "exchange")}
+                  onValueChange={(on) => setLine("exchange", on)}
+                />
               ) : null}
             </View>
 
@@ -427,18 +444,51 @@ function Composer({
                 <Icon name={showWords ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
               </Pressable>
               {showWords
-                ? wordFields.map((field) => (
-                    <Field
-                      key={field.id}
-                      label={field.label}
-                      value={field.id === "button" ? content.button : content.words[field.id]}
-                      onChangeText={(value) => setWord(field.id, value)}
-                      placeholder={field.placeholder}
-                      hint={field.hint}
-                      maxLength={field.maxLength}
-                      multiline={field.id === "closing"}
-                    />
-                  ))
+                ? wordFields.map((field) => {
+                    const { line } = field;
+                    return (
+                      <View key={field.id} style={{ gap: 6 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+                          <FieldLabel style={{ flex: 1 }}>
+                            {field.label}
+                            {field.shown ? null : (
+                              <Text variant="footnote" tone="tertiary">
+                                {" "}
+                                · Not in the email
+                              </Text>
+                            )}
+                          </FieldLabel>
+                          {line ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`${field.shown ? "Leave out" : "Add"}: ${field.label}`}
+                              hitSlop={12}
+                              onPress={() => {
+                                haptic();
+                                setLine(line, !field.shown);
+                              }}
+                              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                            >
+                              <Text variant="footnote" style={{ color: theme.tint, fontWeight: "600" }}>
+                                {field.shown ? "Leave out" : "Add"}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                        {field.shown ? (
+                          <Field
+                            accessibilityLabel={field.label}
+                            value={field.id === "button" ? content.button : content.words[field.id]}
+                            onChangeText={(value) => setWord(field.id, value)}
+                            placeholder={field.placeholder}
+                            hint={field.hint}
+                            maxLength={field.maxLength}
+                            multiline={field.id === "closing"}
+                          />
+                        ) : null}
+                      </View>
+                    );
+                  })
                 : null}
             </View>
 

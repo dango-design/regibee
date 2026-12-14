@@ -504,6 +504,7 @@ export const EventInvitationFromComposer: Story = {
           button: "",
           from: "",
           words: NO_SEND_WORDS,
+          leftOut: [],
         },
         greeting: "Glinda",
         designUrl: SAMPLE_DESIGN_CARD_URL,
@@ -548,6 +549,7 @@ export const EventInvitationInTheirWords: Story = {
             exchange: "",
             closing: "Can't wait to see you,\nRemi & Max",
           },
+          leftOut: [],
         },
         greeting: "Glinda",
         gifts: {
@@ -585,6 +587,7 @@ export const EventSaveTheDate: Story = {
           button: "",
           from: "",
           words: NO_SEND_WORDS,
+          leftOut: [],
         },
         greeting: "Glinda",
         designUrl: SAMPLE_DESIGN_CARD_URL,
