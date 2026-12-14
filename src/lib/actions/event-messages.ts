@@ -16,6 +16,7 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   cleanUpdateEdit,
+  emailedGuestIds,
   isMessageAudience,
   messageRecipients,
   postsForEveryone,
@@ -169,6 +170,7 @@ export async function sendEventMessage(
     subject,
     body,
     recipients: sent,
+    guest_ids: emailedGuestIds(recipients, sent),
     tag_name: tag?.name ?? null,
   });
   if (saveError) {
@@ -223,7 +225,7 @@ export async function editEventUpdate(
   if (edit.error !== null) return { error: edit.error };
   const { error } = await supabaseAdmin
     .from("event_messages")
-    .update(edit.fields)
+    .update({ ...edit.fields, edited_at: new Date().toISOString() })
     .eq("id", messageId)
     .eq("event_id", eventId);
   if (error) {

@@ -83,9 +83,19 @@ export function PreviewWindow({
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setSize({ width: element.clientWidth, height: element.clientHeight }));
+    const observer = new ResizeObserver(() => {
+      // Hidden, as in a tab that isn't open, it has no size: keep the last one.
+      if (element.clientWidth > 0) setSize({ width: element.clientWidth, height: element.clientHeight });
+    });
     observer.observe(element);
     return () => observer.disconnect();
+  }, []);
+
+  // On a page drawn by the server, the frame can load before React is there to
+  // hear it. Only the frame's own page has a doctype, not the blank one before it.
+  useEffect(() => {
+    const loaded = frame.current?.contentDocument;
+    if (loaded?.doctype && loaded.readyState === "complete") setPage(loaded);
   }, []);
 
   useEffect(() => (page ? copyPageStyles(document, page) : undefined), [page]);

@@ -46,8 +46,12 @@ export async function insertSignupSheet(
   return { error: null };
 }
 
-/** Copies a sheet and its rows (not who signed up) to another event, moving dates by `shiftYears`. */
-export async function copySignupSheet(fromEventId: string, toEventId: string, shiftYears = 0) {
+/**
+ * Copies a sheet and its rows (not who signed up) to another event. `move`
+ * gives each row's new day. A row it has none for keeps its old one, since a
+ * meal train's row with no day says nothing.
+ */
+export async function copySignupSheet(fromEventId: string, toEventId: string, move: (date: string) => string | null) {
   const { data: sheet } = await supabaseAdmin.from("signup_sheets").select("title, note").eq("event_id", fromEventId).maybeSingle();
   if (!sheet) return;
   await supabaseAdmin.from("signup_sheets").insert({ event_id: toEventId, title: sheet.title, note: sheet.note });
@@ -56,12 +60,7 @@ export async function copySignupSheet(fromEventId: string, toEventId: string, sh
     .select("label, slot_date, needed, sort_order")
     .eq("event_id", fromEventId);
   if (!items || items.length === 0) return;
-  const shift = (date: string | null) => {
-    if (!date || shiftYears === 0) return date;
-    const next = new Date(`${date}T00:00:00Z`);
-    next.setUTCFullYear(next.getUTCFullYear() + shiftYears);
-    return next.toISOString().slice(0, 10);
-  };
+  const shift = (date: string | null) => (date ? (move(date) ?? date) : null);
   await supabaseAdmin
     .from("signup_items")
     .insert(items.map((item) => ({ ...item, slot_date: shift(item.slot_date), event_id: toEventId })));

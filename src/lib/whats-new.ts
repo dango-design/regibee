@@ -68,12 +68,32 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "See your list's design on its card, and in the preview when you send its link",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "See which links the browser extension changed to registry links, and switch any of them back",
   },
   {
     date: "2026-12-14",
     size: "small",
+    title: "Plan an event again on any date, and pick what comes along from last time",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See who got each email on an event's Messages tab, and everything guests did on its Guests tab",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Preview your invitation as a guest who's going, and keep its scene still if you'd like",
   },
   {
     date: "2026-12-13",

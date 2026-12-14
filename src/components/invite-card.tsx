@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { titleFontStyle } from "@/app/invitation-fonts";
+import { coverPaint } from "@/components/list-cover-fill";
 import { ListHeroBand, hasCoverPhoto, heroWords } from "@/components/list-hero-band";
 import { Logo } from "@/components/logo";
 import { PandaMark } from "@/components/panda-mark";
@@ -14,7 +15,9 @@ import { eventTheme, formatEventDate, type EventDetails } from "@/lib/events";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { HEADER_BAND, HEADER_INK, HEADER_TINT, listHeaderVars } from "@/lib/list-header-style";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
-import type { ListLook } from "@/lib/list-look";
+import { scenePicture } from "@/lib/event-scenes";
+import { SCENE_INK, sceneInkVars } from "@/lib/invitation-style";
+import { drawnCover, type ListLook } from "@/lib/list-look";
 import { cx } from "@/lib/utils/cx";
 
 // The page behind an invite link: helping manage a list, co-hosting an event,
@@ -72,27 +75,57 @@ export function EventCover({ event }: { event: EventCoverData }) {
   );
 }
 
-/** The top of the list's page, smaller. */
+/** The top of the list's page, smaller: its photo, its design or its header. */
 export function ListCover({ title, look }: { title: string; look: ListLook }) {
   const header = listHeader(look.header);
-  const cover = hasCoverPhoto(header, look.photoUrl);
-  const words = heroWords(cover);
+  const photoCover = hasCoverPhoto(header, look.photoUrl);
+  const design = photoCover ? null : drawnCover(look);
+  const paint = design && !design.scene ? coverPaint(design) : null;
   const Icon = eventIconComponent(look.icon);
-  return (
-    <ListHeroBand header={header} photoUrl={look.photoUrl} className={COVER}>
-      {look.photoUrl && !cover ? (
+  const inside = (titleClass: string, ink: string) => (
+    <>
+      {look.photoUrl && !photoCover ? (
         // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
-        <img src={look.photoUrl} alt="" className="size-14 rounded-full object-cover ring-4 ring-bg-primary" />
+        <img src={look.photoUrl} alt="" className="relative size-14 rounded-full object-cover ring-4 ring-bg-primary" />
       ) : (
-        !cover && (
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary">
-            <Icon aria-hidden="true" className={cx("size-5", HEADER_INK)} />
+        !photoCover &&
+        !design?.scene &&
+        !design?.noIcon && (
+          <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary">
+            <Icon aria-hidden="true" className={cx("size-5", ink)} />
           </span>
         )
       )}
-      <p className={cx(COVER_TITLE, words.title)} style={titleFontStyle(header.font)}>
+      <p className={cx("relative", COVER_TITLE, titleClass)} style={titleFontStyle(header.font)}>
         {title}
       </p>
+    </>
+  );
+  if (design?.scene) {
+    return (
+      <section className={cx(COVER, "isolate", SCENE_INK)} style={{ ...sceneInkVars(design.scene), backgroundColor: design.scene.wash }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format */}
+        <img
+          src={scenePicture(design.scene.id, "wide")}
+          alt=""
+          // The top of each picture is its calm part, made for words.
+          className="absolute inset-0 -z-10 size-full object-cover object-top dark:brightness-[0.58] dark:saturate-90"
+        />
+        {inside("", "")}
+      </section>
+    );
+  }
+  if (paint) {
+    return (
+      <section className={cx(COVER, paint.className)} style={paint.style}>
+        {paint.pattern}
+        {inside("text-primary", paint.ink)}
+      </section>
+    );
+  }
+  return (
+    <ListHeroBand header={header} photoUrl={look.photoUrl} className={COVER}>
+      {inside(heroWords(photoCover).title, HEADER_INK)}
     </ListHeroBand>
   );
 }

@@ -16,7 +16,7 @@ import { UpcomingEvents } from "@/components/upcoming-events";
 import { setListOrder } from "@/lib/actions/list-order";
 import type { DashboardCard, DashboardData } from "@/lib/dashboard-page-types";
 import { featuredEvent, HOME_LISTS_SHOWN } from "@/lib/home-feed";
-import { headerChoice } from "@/lib/list-headers";
+import { listLook } from "@/lib/list-look";
 import { cx } from "@/lib/utils/cx";
 
 /** What a list's card needs. DashboardCard has it all; the demo builds just this. */
@@ -242,8 +242,7 @@ export function DashboardHome({
               progress={list.progress}
               giftsThisWeek={list.giftsThisWeek}
               manageHref={support ? `/support/lists/${list.id}` : `${basePath}/dashboard/registry/${list.id}`}
-              photoUrl={list.photo_url}
-              header={headerChoice(list.settings)}
+              look={listLook(list)}
               isPrivate={list.is_private}
               reservationsHidden={list.reservationsHidden}
               revealedGifts={list.revealedGifts}

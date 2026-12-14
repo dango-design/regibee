@@ -50,6 +50,25 @@ export const ManageAList: Story = {
   },
 };
 
+// The same, for a list designed on a scene.
+export const ManageAListOnAScene: Story = {
+  args: {
+    ...ManageAList.args,
+    cover: (
+      <ListCover
+        title="Max's 30th Birthday"
+        look={{
+          header: { color: "peach", pattern: "balloons", font: "playful" },
+          cover: { scene: "painted-balloons", color: "#ffd2b3", pattern: "balloons", noIcon: false },
+          kind: "Wishlist",
+          icon: "gift",
+          photoUrl: null,
+        }}
+      />
+    ),
+  },
+};
+
 // Co-hosting an event, on a phone: the top of its invitation.
 export const CoHostOnPhone: Story = {
   args: {

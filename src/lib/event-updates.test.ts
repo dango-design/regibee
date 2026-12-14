@@ -25,6 +25,10 @@ import {
   unremindableGuests,
   updateShowsTo,
   updatesForGuest,
+  deleteUpdateText,
+  editUpdateText,
+  updateReach,
+  updateReachText,
 } from "./event-updates.ts";
 
 const message = { id: "m1", kind: "message" as const, subject: "Parking", body: "Behind the building.", created_at: "2027-03-01T10:00:00Z" };
@@ -321,4 +325,46 @@ test("a guest with no address hears through their family, in one email for both"
     ],
   );
   assert.deepEqual(audienceCounts(family).pending, { total: 2, emailed: 2, stopped: 0 });
+});
+
+// Where each update shows, for the host's Messages tab.
+const reachGuests = [
+  // Answered before the change on March 5.
+  { id: "early", rsvp_status: "yes", responded_at: "2026-03-01T00:00:00Z", invited_at: "2026-02-01T00:00:00Z", created_at: "2026-02-01T00:00:00Z" },
+  // Answered after it.
+  { id: "late", rsvp_status: "maybe", responded_at: "2026-03-08T00:00:00Z", invited_at: "2026-02-01T00:00:00Z", created_at: "2026-02-01T00:00:00Z" },
+  { id: "quiet", rsvp_status: "pending", responded_at: null, invited_at: null, created_at: "2026-02-01T00:00:00Z" },
+];
+const dateChange = { kind: "change" as const, body: "New date.", audience: "not_declined", created_at: "2026-03-05T00:00:00Z", recipients: 3 };
+
+test("a change shows only to guests who answered before it, and nobody once they've all answered since", () => {
+  const some = updateReach(dateChange, reachGuests)!;
+  assert.deepEqual(some, { everyone: false, guests: 1 });
+  assert.equal(updateReachText(some), "On 1 guest's invitation");
+  assert.equal(deleteUpdateText(dateChange, some), "This update will be removed from 1 guest's invitation. Sent emails can't be deleted.");
+
+  const none = updateReach(dateChange, reachGuests.slice(1))!;
+  assert.equal(updateReachText(none), "Not on the invitation now");
+  assert.equal(
+    deleteUpdateText(dateChange, none),
+    "No guest sees this update on the invitation now, so this only removes it from your list. Sent emails can't be deleted.",
+  );
+  assert.match(editUpdateText(dateChange, none), /^No guest sees this update/);
+});
+
+test("a host's message shows to everyone, to its audience, or to one guest", () => {
+  const message = { kind: "message" as const, body: "Park out back.", created_at: "2026-03-05T00:00:00Z", recipients: 0 };
+  const all = updateReach({ ...message, audience: "going" }, reachGuests)!;
+  assert.equal(updateReachText(all), "On the invitation");
+  assert.equal(deleteUpdateText(message, all), "This message will be removed from the invitation.");
+  // The plain link shows no updates on an event that asks people to join.
+  assert.deepEqual(updateReach({ ...message, audience: "going" }, reachGuests, { guestsOnly: true }), { everyone: false, guests: 3 });
+  // "No reply yet" counts a guest the host never sent the invitation: their link still shows it.
+  assert.deepEqual(updateReach({ ...message, audience: "pending" }, reachGuests), { everyone: false, guests: 1 });
+  assert.deepEqual(updateReach({ ...message, audience: "guest", guest_id: "late" }, reachGuests), { everyone: false, guests: 1 });
+});
+
+test("a reminder and a message to a tag are never on the invitation", () => {
+  assert.equal(updateReach({ ...dateChange, kind: "reminder", body: null }, reachGuests), null);
+  assert.equal(updateReach({ ...dateChange, kind: "message", tag_name: "Family" }, reachGuests), null);
 });

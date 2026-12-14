@@ -3,22 +3,21 @@
 //
 // The card keeps to what tells the owner how the list is doing. Its total
 // value, item count, who gave what and the link to its public page are on
-// the list's own screen. The cover is the list's photo, or without one, the
-// band from the top of the list's screen, in the color and pattern its owner
-// picked (@shared/list-headers), as on the website's card. A list someone
+// the list's own screen. The cover is the list's photo, or without one, its
+// design: the scene, or the color and pattern its owner picked (useListFill),
+// as on the website's card. A list someone
 // else also manages shows their faces at the cover's right.
 
-import { Image } from "expo-image";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { listVisibility } from "@shared/list-access";
 import { NEW_GIFTS_HIDDEN } from "@shared/gifts";
-import { headerChoice, listHeader } from "@shared/list-headers";
+import { listLook } from "@shared/list-look";
 import { countdownLabel, listKindLabel } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
 
-import { BandPattern } from "@/components/band-pattern";
 import { Icon } from "@/components/icon";
+import { useListFill } from "@/components/list-cover-fill";
 import { ListProgressBar } from "@/components/list-progress";
 import { ManagerFaces, sharedWithLabel } from "@/components/manager-faces";
 import { ProgressBar, Text } from "@/components/ui";
@@ -44,9 +43,7 @@ export function ListCoverCard({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
-  // The header the owner picked, or the default light teal with dots.
-  const header = listHeader(headerChoice(registry.settings));
-  const tones = theme.dark ? header.color.dark : header.color.light;
+  const fill = useListFill(listLook(registry));
   // As on the website's card, the countdown shows only while the date is ahead.
   const when =
     registry.event_date && registry.event_date >= today
@@ -91,16 +88,12 @@ export function ListCoverCard({
         style,
       ]}
     >
-      <View style={[styles.cover, { backgroundColor: tones.bg }]}>
-        {registry.photo_url ? (
-          <Image source={{ uri: registry.photo_url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" />
-        ) : (
-          <BandPattern patternId={header.pattern.id} color={tones.pattern} />
-        )}
+      <View style={[styles.cover, { backgroundColor: fill.bg }]}>
+        {fill.layer}
         <View style={styles.badges}>
           {when ? (
             <View style={[styles.badge, { backgroundColor: theme.surface }]}>
-              <Text variant="caption" style={{ color: tones.ink, fontWeight: "700" }}>
+              <Text variant="caption" style={{ color: fill.ink, fontWeight: "700" }}>
                 {when}
               </Text>
             </View>

@@ -17,7 +17,7 @@ import { listPreview, previewNote, SAMPLE_ITEMS, type ListPreview } from "@share
 import { listKindLabel } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
 
-import { DesignedListGifts, ListAccentColors, ListPictureBehind, useListBackdrop } from "@/components/designed-list";
+import { DesignedListGifts, ListAccentColors, ListPictureBehind, useListBackdrop, useListGround } from "@/components/designed-list";
 import { InvitationDesigner } from "@/components/event/invitation-designer";
 import { InvitationStudio } from "@/components/event/invitation-studio";
 import { DesignedPublicListHero, PublicListHero, type ListHeroPage } from "@/components/public-list/hero";
@@ -171,6 +171,7 @@ function PreviewPage({
 }) {
   const theme = useTheme();
   const backdrop = useListBackdrop(look, photoUrl);
+  const ground = useListGround(look, photoUrl);
   const shown = list.items.length > 0 ? list : SAMPLE_ITEMS;
   const page: ListHeroPage = {
     registry: {
@@ -226,7 +227,7 @@ function PreviewPage({
   return (
     <View style={{ flex: 1 }}>
       <ListPictureBehind look={look} photoUrl={photoUrl} />
-      <ScrollView style={{ flex: 1, backgroundColor: backdrop ?? theme.background }} contentContainerStyle={{ paddingBottom: spacing.xxl }}>
+      <ScrollView style={{ flex: 1, backgroundColor: backdrop ?? theme.background }} contentContainerStyle={{ paddingBottom: spacing.xxl, ...ground }}>
         {/* The scroll view still gets the drag. */}
         <View pointerEvents="none">
           {look ? (

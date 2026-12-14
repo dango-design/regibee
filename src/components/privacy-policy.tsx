@@ -281,8 +281,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               kids, and the family sees those names when they RSVP. You can also add an email address for any person
               in the family, so they get their own copy of every email the family gets. Only you, your co-hosts and
               our support team see those addresses: the family&apos;s invitation page and other guests don&apos;t,
-              and each copy goes on its own, so nobody in the family sees another&apos;s address. We keep a copy of the messages you send guests, so you can see what
-              you sent, and show them on the event&apos;s page, with a line when its date, time or place changes, so
+              and each copy goes on its own, so nobody in the family sees another&apos;s address. We keep a copy of the messages you send guests, with who each one was emailed to, so
+              you can see what you sent and who got it. We show the messages on the event&apos;s page, with a line when its date, time or place changes, so
               guests without email see them too. You can link
               registries to it, yours or anyone else&apos;s you have the link to, and we email a registry&apos;s
               owners when you link it. Guests opening the event&apos;s link see its details. Event pages are hidden

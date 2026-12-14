@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import { GuestMessages } from "./guest-messages";
-import { sampleEvent } from "@/lib/event-sample-data";
+import { sampleEvent, sampleGuests } from "@/lib/event-sample-data";
 import type { EventMessage } from "@/lib/event-updates";
 import { typeInto } from "@/stories/type-into";
 
@@ -12,7 +12,7 @@ const messages: EventMessage[] = [
     sent_by: sampleEvent.owner_id,
     kind: "message",
     audience: "guest",
-    guest_id: "g-elphaba",
+    guest_id: "g2",
     guest_name: "Elphaba Thropp",
     subject: "About Remi's Baby Shower",
     body: "Hope you can make it! Let me know if you can come.",
@@ -49,7 +49,8 @@ const messages: EventMessage[] = [
     audience: "going",
     subject: "Parking for Saturday",
     body: "Parking on Sunnyside fills up fast.",
-    recipients: 11,
+    recipients: 2,
+    guest_ids: ["g1", "g5"],
     created_at: "2026-03-01T19:00:00Z",
   },
 ];
@@ -72,6 +73,7 @@ const meta: Meta<typeof GuestMessages> = {
     counts: { going: 12, going_maybe: 15, maybe: 3, pending: 3, waitlist: 0, declined: 2, not_declined: 19 },
     totals: { going: 12, going_maybe: 15, maybe: 3, pending: 5, waitlist: 0, declined: 2, not_declined: 21 },
     messages,
+    guests: sampleGuests,
     remindDayBefore: true,
     editHref: "#",
     sendAction: fn(async () => ({ error: null, sent: 12 })),
@@ -80,7 +82,7 @@ const meta: Meta<typeof GuestMessages> = {
   },
   decorators: [
     (Story) => (
-      <div className="max-w-xs">
+      <div className="max-w-5xl">
         <Story />
       </div>
     ),
@@ -98,8 +100,10 @@ export const WithHistory: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("button", { name: /^More actions for / })).toHaveLength(3);
-    await expect(canvas.getByText(/To Elphaba Thropp/)).toBeInTheDocument();
-    await expect(canvas.getByText("Parking on Sunnyside fills up fast.")).toBeInTheDocument();
+    await expect(canvas.getByText("Elphaba Thropp")).toBeInTheDocument();
+    await expect(canvas.getByText("Glinda Upland and Boq Woodsman")).toBeInTheDocument();
+    // From before names were kept: the group, and how many.
+    await expect(canvas.getByText("Everyone who hasn't said no · 18 guests")).toBeInTheDocument();
   },
 };
 
@@ -119,7 +123,7 @@ export const EditingAMessage: Story = {
     const canvas = within(canvasElement);
     await choose(canvas, "Parking for Saturday", "Edit");
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByText(/The email guests got stays the same/)).toBeInTheDocument();
+    await expect(dialog.getByText(/Sent emails stay the same/)).toBeInTheDocument();
     await expect(dialog.getByRole("textbox", { name: /^Message/ })).toHaveValue("Parking on Sunnyside fills up fast.");
   },
 };
@@ -155,16 +159,45 @@ export const EditingAChange: Story = {
   },
 };
 
-/** Deleting asks first, and says the emails stay. */
+/** Deleting asks first. It says where the message goes from, and that the emails stay. */
 export const DeletingAnUpdate: Story = {
   parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await choose(canvas, "Parking for Saturday", "Delete");
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByText(/Guests keep the email they got/)).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Delete update" }));
+    await expect(dialog.getByText("This message will be removed from the invitation. Sent emails can't be deleted.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete message" }));
     await expect(args.deleteAction).toHaveBeenCalledWith(sampleEvent.id, "m1");
+  },
+};
+
+/**
+ * Everyone who answered did so after the new time, so nobody sees its line on
+ * the invitation. It has no Edit, and Delete says it only leaves this list.
+ */
+export const AnUpdateNobodySees: Story = {
+  args: {
+    messages: messages.filter((m) => m.kind === "change"),
+    guests: sampleGuests.map((g) => (g.responded_at ? { ...g, responded_at: "2026-03-08T17:00:00Z" } : g)),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Not on the invitation now")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: /^More actions for "New time/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await expect(await screen.findByText(/^No guest sees this update on the invitation now/)).toBeInTheDocument();
+  },
+};
+
+/** A click on a message opens the email, with who got it. */
+export const SeeTheEmail: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Parking for Saturday" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByTitle("The email")).toHaveAttribute("srcdoc", expect.stringContaining("Parking on Sunnyside"));
+    await expect(dialog.getByText("Glinda Upland")).toBeInTheDocument();
   },
 };
 
@@ -200,7 +233,7 @@ export const NoEmailAddresses: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Invitation only/)).toBeInTheDocument();
+    await expect(canvas.getByText(/nobody by email/)).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("button", { name: "Post on the invitation" })).toBeInTheDocument();

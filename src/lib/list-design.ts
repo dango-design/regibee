@@ -5,8 +5,9 @@
 //
 // It's saved in `registries.settings.design`, next to the header every list
 // has had (`settings.header`, src/lib/list-headers.ts). A list with no design
-// is drawn from its header, as before. Saving a design also saves the closest
-// header (headerFromDesign), which the list's cards and older app builds draw.
+// is drawn from its header, as before. The list's cards and its link preview
+// draw the design too (ListCover in src/lib/list-look.ts). Saving a design also
+// saves the closest header (headerFromDesign), which older app builds draw.
 //
 // Only relative imports of shared files, since the phone app shares it.
 
@@ -34,7 +35,7 @@ import {
   type InvitationStyle,
 } from "./event-design.ts";
 import { normalizeThemeColor } from "./event-colors.ts";
-import { eventScene } from "./event-scenes.ts";
+import { eventScene, type EventScene } from "./event-scenes.ts";
 import { HEADER_COLORS, HEADER_PATTERNS, type HeaderChoice, type HeaderColor, type HeaderOccasion, type ListHeader } from "./list-headers.ts";
 
 /** Where the design is kept in a registry's settings. */
@@ -97,6 +98,7 @@ export function readListDesign(value: unknown): ListDesign | null {
       shape: LIST_SHAPES.some((shape) => shape.id === raw.shape) ? (raw.shape as string) : LIST_DEFAULTS.shape,
       // What only an invitation has.
       countdown: true,
+      sceneMotion: true,
       opening: "none",
       coverMotion: "none",
       replyEffect: "none",
@@ -111,7 +113,7 @@ export function readListDesign(value: unknown): ListDesign | null {
  */
 export function storeListDesign({ color, pattern, font, design }: ListDesign): Record<string, unknown> {
   return {
-    ...storedDesign({ ...design, countdown: true, opening: "none", coverMotion: "none", replyEffect: "none", sections: DEFAULT_DESIGN.sections }),
+    ...storedDesign({ ...design, countdown: true, sceneMotion: true, opening: "none", coverMotion: "none", replyEffect: "none", sections: DEFAULT_DESIGN.sections }),
     color: normalizeThemeColor(color) ?? DEFAULT_COLOR,
     pattern,
     font,
@@ -140,8 +142,7 @@ function nearestHeaderColor(color: string): HeaderColor {
 }
 
 /**
- * The header closest to a design, saved with it. The list's cards, its link
- * preview and older app builds draw the header. On a scene it takes the scene's
+ * The header closest to a design, saved with it, for older app builds. On a scene it takes the scene's
  * own color and pattern, since the cover's don't show.
  */
 export function headerFromDesign({ color, pattern, font, design }: ListDesign): Required<HeaderChoice> {
@@ -175,6 +176,14 @@ export function designWithHeader(look: ListDesign, before: HeaderChoice | null, 
 /** A scene or the photo fills the page behind the list. */
 export function listHasPictureBehind(design: EventDesign, photoUrl: string | null | undefined): boolean {
   return photoPlacement(design, photoUrl) === "behind" || invitationScene(design, photoUrl) !== null;
+}
+
+/**
+ * The scene that stands at the top of the page, with its ground on the
+ * gifts, or null. With a card, the scene fills the window behind it instead.
+ */
+export function listTopScene(design: EventDesign, photoUrl: string | null | undefined): EventScene | null {
+  return design.cover === "none" && photoPlacement(design, photoUrl) !== "top" ? invitationScene(design, photoUrl) : null;
 }
 
 /** Whether the gifts sit on one sheet: always on a picture, where words need something solid under them. */

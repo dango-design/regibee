@@ -149,6 +149,10 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="event-guests-reorder" options={{ presentation: "modal", title: "Reorder guests" }} />
           {/* Emailing picked guests an invitation, a save the date or a reminder, and a sent one's email. */}
           <Stack.Screen name="event-send" options={{ presentation: "modal", title: "Email guests" }} />
+          {/* What guests did with their invitation, newest first. */}
+          <Stack.Screen name="event-activity" options={{ presentation: "modal", title: "Activity" }} />
+          {/* Copying an event to a new date, from its "…" menu. */}
+          <Stack.Screen name="event-plan-again" options={{ presentation: "modal", title: "Plan it again" }} />
           <Stack.Screen name="event-email" options={{ presentation: "modal", title: "The email" }} />
           <Stack.Screen name="saved-item" options={{ presentation: "formSheet", title: "Lists", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true }} />
           <Stack.Screen name="place-items" options={{ presentation: "modal", title: "Add to list" }} />

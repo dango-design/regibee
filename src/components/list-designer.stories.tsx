@@ -73,7 +73,7 @@ export const DoneWithoutChanges: Story = {
   },
 };
 
-/** The parts of a list's page. A wishlist has no Motion, and its gifts always sit on a sheet on a scene. */
+/** The parts of a list's page. A wishlist has no Animation, and its gifts always sit on a sheet on a scene. */
 export const Parts: Story = {
   args: {
     list: CHRISTMAS_LIST,
@@ -82,7 +82,7 @@ export const Parts: Story = {
   },
   play: async () => {
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await expect(dialog.queryByRole("tab", { name: "Motion" })).toBeNull();
+    await expect(dialog.queryByRole("tab", { name: "Animation" })).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: /^Gifts: / }));
     await expect(dialog.queryByRole("group", { name: "Boxes" })).toBeNull();
     await expect(dialog.getByRole("slider", { name: "Fill" })).toHaveValue("95");
@@ -91,7 +91,7 @@ export const Parts: Story = {
   },
 };
 
-/** With the accent on Default, it follows the scene. One picked by hand stays until Default is picked again. */
+/** The accent follows the scene. One picked by hand stays until another scene is picked. */
 export const AccentFollowsScene: Story = {
   args: { design: pickedDesign("painted-evening") },
   parameters: { storyScreenshot: { skip: true } },
@@ -114,14 +114,10 @@ export const AccentFollowsScene: Story = {
     await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("painted-winter") });
 
     await userEvent.click(accent().getByRole("button", { name: "Coral" }));
-    await scene("Duck pond");
     await expect(accent().getByRole("button", { name: "Coral" })).toHaveAttribute("aria-pressed", "true");
-    await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("painted-ducks") });
-
-    await userEvent.click(byDefault());
-    await scene("Woodland friends");
+    await scene("Duck pond");
     await expect(byDefault()).toHaveAttribute("aria-pressed", "true");
-    await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("paper-woodland") });
+    await expect(byDefault()).toHaveStyle({ backgroundColor: styleAccentOf("painted-ducks") });
   },
 };
 

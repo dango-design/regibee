@@ -16,6 +16,7 @@ paths:
   - "src/lib/edit-event-sections*"
   - "src/lib/event-tabs*"
   - "src/lib/host-todos*"
+  - "src/lib/plan-again*"
   - "src/lib/events*.ts"
   - "src/lib/event-links*"
   - "src/lib/link-names*"
@@ -29,6 +30,9 @@ paths:
   - "src/components/event-co-hosts*"
   - "src/components/event-settings-panel*"
   - "src/components/event-overview*"
+  - "src/components/event-invitation-thumb*"
+  - "src/components/detail-row*"
+  - "src/components/plan-again-dialog*"
   - "src/components/events-overview*"
   - "src/components/event-form*"
   - "src/components/event-actions-menu*"
@@ -48,6 +52,7 @@ paths:
   - "mobile/src/app/events/**"
   - "mobile/src/components/event/host*"
   - "mobile/src/components/event/overview-panel*"
+  - "mobile/src/app/event-plan-again*"
   - "mobile/src/components/event/settings-panel*"
   - "mobile/src/components/event/place-fields*"
   - "mobile/src/components/event/occasion-picker*"
@@ -57,6 +62,7 @@ paths:
   - "e2e/co-host-*"
   - "e2e/hosted-by*"
   - "e2e/new-event*"
+  - "e2e/event-host-page*"
   - "e2e/everyone-gives*"
 ---
 
@@ -78,7 +84,7 @@ paths:
 
 - An event has one owner (`events.owner_id`) and any number of co-hosts (`event_hosts`). Each co-host has a role: "Can edit" (`edit`) or "Can view" (`view`), in `event_hosts.role`. Co-hosts from before roles can edit. The rules and their tests are in `src/lib/event-host-roles.ts`, which the phone app shares.
 - A co-host who can edit does everything the owner does, except cancel, un-cancel or delete the event, remove other co-hosts, change their roles or hand the event off.
-- A co-host who can only view sees the event's page with its guest list and answers, the messages sent and the comments, and can leave. They can't change, invite, message, text or comment as a host. The page leaves out what only leads to a change (More actions, Change design, the Settings rows' links, adding guests, sending) and shows the rest with `ReadOnly`, like the support view. Their loader also leaves out guests' RSVP links and phone numbers, co-host invitation links and the lists of groups and events to copy from (`guestForViewer` in `src/lib/events-page.ts`).
+- A co-host who can only view sees the event's page with its guest list and answers, the messages sent and the comments, and can leave. They can't change, invite, message, text or comment as a host. The page leaves out what only leads to a change (More actions, Edit invitation, the Settings rows' links, adding guests, sending) and shows the rest with `ReadOnly`, like the support view. Their loader also leaves out guests' RSVP links and phone numbers, co-host invitation links and the lists of groups and events to copy from (`guestForViewer` in `src/lib/events-page.ts`).
 - The host picks the role when inviting by email or making a co-host link (`event_host_invites.role`). An older app build sends none, which means "edit". Accepting an invitation never lowers someone's role: an "edit" invitation lifts a co-host who could view, and a "view" one leaves a co-host who could edit as they are. The owner changes a role later from the co-host's "…" menu (`setCoHostRole`).
 - The server checks the role, not the page. Every event action calls `requireEventManager` in `src/lib/actions/events.ts`, which refuses a view-only co-host unless the action passes `"view"`. Only `removeCoHost` does, so they can leave. The message, comment and sign-up actions check `canEdit` from `getEventForManager`, or use `getEventForEditor`. A new action a co-host can call must do the same. The event tables have no access rules for the API roles, so the anon key can't reach them. The one anon-key write is uploading an invitation picture, and `can_manage_event` leaves view-only co-hosts out of it.
 - The owner can hand the event to a co-host ("Make owner", `handOffEvent`). The database function `hand_off_event` swaps them in one step, and the old owner stays on as a co-host who can edit. The page asks first and says only the owner can cancel or delete. The new owner gets an email. Everything that reads `owner_id` follows the new owner: who can cancel and delete, account deletion, the reminder emails' reply-to, the visitor email allowance and the support page. "Hosted by" is text the host typed, so it doesn't change. The event keeps its group (`group_id`), which belongs to the old owner, and "Plan it again" copies it only for that group's owner.
@@ -89,10 +95,12 @@ paths:
 
 ## The event's host page
 
-- An event's host page (`/dashboard/events/<id>`, `EventManageView`) is a band in the invitation's color and pattern (`EventHostBand`), then tabs (`EventTabs`): Overview, Guests, Messages, Gifts, Comments and Settings. Sign-ups and Gift exchange get a tab once the host adds one, and an event without gifts has no Gifts tab until it has some. Which tabs show is `eventTabs` in `src/lib/event-tabs.ts`, which the phone app can share. The demo's host page (`src/app/demo/_components/demo-event-host.tsx`) uses the same parts.
+- An event's host page (`/dashboard/events/<id>`, `EventManageView`) is a band in the invitation's design (`EventHostBand`), then tabs (`EventTabs`): Overview, Guests, Messages, Gifts, Comments and Settings. Sign-ups and Gift exchange get a tab once the host adds one, and an event without gifts has no Gifts tab until it has some. Which tabs show is `eventTabs` in `src/lib/event-tabs.ts`, which the phone app can share. The demo's host page (`src/app/demo/_components/demo-event-host.tsx`) uses the same parts.
+- The band shows what fills the page behind the invitation: the scene, or a photo that's behind it all. With neither, it has the cover's color and pattern, or the background's color when the host chose no card (`eventPaint`). It's wide and short, so it shows a scene from a third of the way down: the top of many scenes is only sky. The words sit on the left on a shade of the scene's own color (`BandScene`). A new choice in the designer that changes the invitation's background or card needs a look here. Its last line says who hosts: the "Hosted by" line, or the hosts' own names when that's empty. The Overview tab shows the top of the real invitation (`EventInvitationThumb`, `src/components/event-invitation-thumb.tsx`), drawn by the designer's preview in a window of its own (`PreviewWindow`), so it needs nothing new. It leaves out the guest list and comments, which would be made-up people. A click on it opens the invitation.
 - The open tab is in the address as `?tab=<id>`, so a link or a test can open one: `/dashboard/events/<id>?tab=guests`. Switching tabs doesn't go back to the server: the page loads every tab's data at once. A tab is drawn the first time it's opened and kept after that, hidden, so typing survives switching away. A tab that was never opened isn't on the page.
-- Overview lists what needs the host ("Needs you"), the RSVP numbers and the latest replies (`hostTodos` and `latestReplies` in `src/lib/host-todos.ts`). Each to-do opens the tab where the host does it. A new kind of to-do goes there, with a test.
-- Settings shows every setting as a row with its value (`EventSettingsPanel`). Each row opens its section of the edit page (`editSectionHref`), and saving or cancelling there comes back to `?tab=settings`. A new setting on the edit page needs a row there too. The Design row and the Overview's "Change design" open the invitation designer straight away (`designerHref`, `?design=1` on the edit page).
+- Overview lists what needs the host ("Needs you"), the RSVP numbers and the latest replies (`hostTodos` and `latestReplies` in `src/lib/host-todos.ts`). Each to-do opens the tab where the host does it. A new kind of to-do goes there, with a test. The RSVPs card and the Latest replies card are clickable all over: the first opens the Guests tab, the second its activity list (`EventTabLink`'s `part`). Each detail on the right has a copy button and an edit button (`DetailRow`, `src/components/detail-row.tsx`), which show when the pointer is over the row, and always on a touch screen.
+- Settings shows every setting as a row with its value (`EventSettingsPanel`). Each row opens its section of the edit page (`editSectionHref`), and saving or cancelling there comes back to `?tab=settings`, or to the Overview when the link came from there (`from: "overview"`, `backFromEdit`). A new setting on the edit page needs a row there too. The Design row and the Overview's "Edit invitation" open the invitation designer straight away (`designerHref`, `?design=1` on the edit page). That button says "Edit event page" for a get-together, a potluck or a meal train (`guestPageNoun` in `src/lib/occasions.ts`).
+- "Plan it again" asks for the new date and what comes along: guests, co-hosts, design, message, place, RSVP settings, gifts, sign-up sheet and gift exchange, whichever the event has (`PlanAgainDialog`; the app's is `mobile/src/app/event-plan-again.tsx`). It starts a year later with everything ticked. The rules and their tests are in `src/lib/plan-again.ts`, which the app shares, and `copyEvent` in `src/lib/actions/events.ts` makes the copy. The reply-by date, the draw date and the sign-up sheet's days move as many days as the event does. Co-hosts keep their role. An older app build sends no choices and gets a year later with everything. A new event setting must be added to `copyEvent`, or the copy loses it.
 
 ## Sign-up sheets
 

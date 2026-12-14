@@ -275,7 +275,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   }
   // The Messages tab lists it with the messages sent.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
-  await expect(page.getByText("New details ·")).toBeVisible();
+  await expect(page.getByText(/^Automatic update ·/)).toBeVisible();
   // And the invitation says what changed to a guest who answered before it,
   // for guests without email (#129). The plain link just shows the new time.
   await page.goto(guests[0].rsvpPath);
@@ -363,7 +363,7 @@ test("with nobody to email, the host's message is posted on the invitation", asy
   await dialog.getByRole("textbox", { name: "Message" }).fill("Come in through the side gate.");
   await dialog.getByRole("button", { name: "Post on the invitation" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/Invitation only/)).toBeVisible();
+  await expect(page.getByText(/nobody by email/)).toBeVisible();
 
   // The guest opens the link they were texted.
   await page.goto(guests[0].rsvpPath);
@@ -390,7 +390,7 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   // The "…" menu is a dialog too while it closes, so name the one wanted.
-  const dialog = page.getByRole("dialog", { name: "Edit update" });
+  const dialog = page.getByRole("dialog", { name: "Edit message" });
   await expect(async () => {
     await page.getByRole("button", { name: 'More actions for "Parking"' }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click({ timeout: 1000 });
@@ -411,13 +411,13 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
 
   // Deleting takes it off the invitation and the host's page.
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const confirm = page.getByRole("dialog", { name: "Delete this update?" });
+  const confirm = page.getByRole("dialog", { name: "Delete this message?" });
   await expect(async () => {
     await page.getByRole("button", { name: 'More actions for "Where to park"' }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click({ timeout: 1000 });
     await expect(confirm).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await confirm.getByRole("button", { name: "Delete update" }).click();
+  await confirm.getByRole("button", { name: "Delete message" }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText("Where to park")).toBeHidden();
   await page.goto(guests[0].rsvpPath);
