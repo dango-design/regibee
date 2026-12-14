@@ -8,7 +8,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeft, CalendarDays, MapPin } from "lucide-react";
+import { ArrowLeft, CalendarDays, MapPin, Users } from "lucide-react";
 import { eventTheme, eventTypeLabel, formatEventDate, type EventDetails } from "@/lib/events";
 import { titleFontStyle } from "@/app/invitation-fonts";
 import { CoverPhoto, ON_PHOTO, type DesignedWords } from "@/components/designed-list";
@@ -84,6 +84,7 @@ function BandScene({ scene }: { scene: EventScene }) {
 export function EventHostBand({
   event,
   time,
+  hosts,
   back,
   note,
   actions,
@@ -91,6 +92,8 @@ export function EventHostBand({
   event: EventLook & Pick<EventDetails, "title" | "event_date" | "location_name">;
   /** "2:00 – 5:00 PM PT", or null without a time. */
   time: string | null;
+  /** Who hosts it, as the invitation says it, or the hosts' own names. */
+  hosts?: string | null;
   /** The link back to the Events tab, or nothing on the support page, which has its own. */
   back?: { href: string; label: string };
   /** A line under when and where, like who made the event. */
@@ -151,6 +154,12 @@ export function EventHostBand({
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin aria-hidden="true" className="size-4 shrink-0" />
                   {event.location_name}
+                </span>
+              )}
+              {hosts && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Users aria-hidden="true" className="size-4 shrink-0" />
+                  Hosted by {hosts}
                 </span>
               )}
             </div>

@@ -2,22 +2,23 @@
 // sent to guests they picked, with drafts and scheduled sends first. The
 // website's EventOutbox (src/components/event-outbox.tsx), in its words. A
 // draft opens in the composer, a scheduled send can go back to being a draft,
-// and a sent one shows its email. A co-host who can only view sees the list
+// and a tap on a scheduled or sent one shows its email and who it's for. A co-host who can only view sees the list
 // and the sent emails, with nothing to change.
 
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { defaultSendSubject, sendKindLabel, type EventSendSummary } from "@shared/event-sends";
+import { sendOutcome } from "@shared/recipients";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { showToast } from "@/components/toast";
 import { Button, Card, Divider, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
-import { openComposer, sendLine } from "@/lib/event-sends-data";
+import { openComposer, sendTo, sendWhen } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -74,11 +75,9 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
     router.push({ pathname: "/event-email", params: { eventId, sendId: send.id } });
 
   function menuFor(send: EventSendSummary): HeaderMenuChoice[] {
-    if (send.status === "sent") return [{ label: "See the email", icon: "eye", onPress: () => seeEmail(send) }];
     if (viewOnly) return [];
     if (send.status === "draft") {
       return [
-        { label: "Open", icon: "edit", onPress: () => openComposer(eventId, send.kind, send.guestIds, send.id) },
         {
           label: "Delete draft",
           icon: "trash",
@@ -137,21 +136,55 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
             const subject = send.content.subject || defaultSendSubject(send.kind, data.event.title);
             const menu = menuFor(send);
             const icon = send.status === "draft" ? "edit" : send.status === "scheduled" ? "clock" : null;
+            const draft = send.status === "draft";
+            const open =
+              draft && viewOnly
+                ? undefined
+                : () => {
+                    haptic();
+                    if (draft) openComposer(eventId, send.kind, send.guestIds, send.id);
+                    else seeEmail(send);
+                  };
             return (
-              <View
+              <Pressable
                 key={send.id}
-                style={{ backgroundColor: theme.surfaceAlt, borderRadius: radius.md, padding: spacing.md, gap: spacing.xs }}
+                // Screen readers open it from the subject, so they still reach the menu beside it.
+                accessible={false}
+                disabled={!open}
+                onPress={open}
+                style={({ pressed }) => ({
+                  backgroundColor: theme.surfaceAlt,
+                  borderRadius: radius.md,
+                  padding: spacing.md,
+                  gap: spacing.xs,
+                  opacity: pressed ? 0.7 : 1,
+                })}
               >
                 <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       {icon ? <Icon name={icon} size={14} color={theme.textTertiary} /> : null}
-                      <Text variant="subhead" style={{ fontWeight: "600", flexShrink: 1 }}>
+                      <Text
+                        variant="subhead"
+                        style={{ fontWeight: "600", flexShrink: 1 }}
+                        accessibilityRole={open && "button"}
+                        accessibilityHint={open && (draft ? "Opens the draft" : "Opens the email")}
+                        onPress={open}
+                      >
                         {subject}
                       </Text>
                     </View>
+                    <Text variant="footnote" tone="secondary">
+                      To {sendTo(send, data.guests)}
+                    </Text>
                     <Text variant="caption" tone="tertiary">
-                      {sendKindLabel(send.kind)} · {sendLine(send)}
+                      {sendKindLabel(send.kind)} · {sendWhen(send)}
+                      {send.status === "sent" ? (
+                        <Text variant="caption" tone={send.bounced > 0 ? "danger" : "tertiary"}>
+                          {" "}
+                          · {sendOutcome(send)}
+                        </Text>
+                      ) : null}
                     </Text>
                     {send.error && send.status === "sent" ? (
                       <Text variant="caption" tone="danger">
@@ -163,7 +196,7 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
                     <HeaderMenu size="small" accessibilityLabel={`More actions for "${subject}"`} title={subject} choices={menu} />
                   ) : null}
                 </View>
-              </View>
+              </Pressable>
             );
           })}
         </View>

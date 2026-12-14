@@ -6,20 +6,27 @@
 // and not posted on the invitation.
 
 import { useState } from "react";
-import { View } from "react-native";
+import { router } from "expo-router";
+import { Pressable, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  deleteUpdateText,
+  editUpdateText,
   noEmailNotice,
   postsForEveryone,
-  showsOnInvitation,
+  reachesNobody,
+  updateNoun,
+  updateReach,
+  updateReachText,
   type EventMessage,
   type MessageAudience,
 } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
+import { joinMode } from "@shared/event-rsvp-rules";
 import { sortTags } from "@shared/guest-tags";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
@@ -29,6 +36,7 @@ import { ChoiceSheet } from "@/components/choice-sheet";
 import { Button, Card, Divider, Field, haptic, Text } from "@/components/ui";
 import { ValueRow } from "@/components/value-row";
 import { errorMessage } from "@/lib/data";
+import { MESSAGE_KIND_LABELS, formatDay, messageTo } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -36,20 +44,16 @@ function guestCount(count: number) {
   return count === 1 ? "1 guest" : `${count} guests`;
 }
 
-const KIND_LABELS = { message: "Message", change: "New details", reminder: "Day-before reminder" } as const;
-
-function formatSent(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-/** Who a sent message went to, as the website's Sent list says it. */
-function sentTo(message: EventMessage): string {
-  if (message.audience === "guest") return message.guest_name ? `To ${message.guest_name}` : "To 1 guest";
-  if (message.recipients === 0 && message.kind !== "reminder") return "Invitation only";
-  return message.recipients === 1 ? "1 guest" : `${message.recipients} guests`;
-}
-
-export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData; onChangeReminder: () => void }) {
+export function MessagesPanel({
+  data,
+  viewOnly = false,
+  onChangeReminder,
+}: {
+  data: EventPageData;
+  /** A co-host who can only view: what went out, with nothing to send or change. */
+  viewOnly?: boolean;
+  onChangeReminder: () => void;
+}) {
   const { run } = useRunEventAction();
   const { event, audienceCounts: counts, audienceTotals: totals, messages } = data;
   const [open, setOpen] = useState(false);
@@ -74,6 +78,16 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
   const [deleting, setDeleting] = useState<EventMessage | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  // Who sees an update on the invitation now. The plain link shows none on an
+  // event that asks people to join or hides its address.
+  const reachOf = (message: EventMessage) =>
+    updateReach(message, data.guests, { guestsOnly: joinMode(event) === "ask" || Boolean(event.hide_address) });
+  const deletingReach = deleting && reachOf(deleting);
+
+  function seeEmail(message: EventMessage) {
+    haptic();
+    router.push({ pathname: "/event-email", params: { eventId: event.id, messageId: message.id } });
+  }
 
   function startEdit(message: EventMessage) {
     setEditing(message);
@@ -94,8 +108,8 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
         editing.kind === "message" ? { subject: editSubject, body: editBody } : { body: editBody },
       );
       haptic("success");
+      setNotice({ text: updateNoun(editing.kind) === "message" ? "Message saved" : "Update saved", error: false });
       setEditing(null);
-      setNotice({ text: "Update saved", error: false });
     } catch (e) {
       setEditError(errorMessage(e));
     } finally {
@@ -110,8 +124,8 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
     try {
       await run("eventMessages.deleteEventUpdate", event.id, deleting.id);
       haptic("success");
+      setNotice({ text: updateNoun(deleting.kind) === "message" ? "Message deleted" : "Update deleted", error: false });
       setDeleting(null);
-      setNotice({ text: "Update deleted", error: false });
     } catch (e) {
       setDeleteError(errorMessage(e));
     } finally {
@@ -178,9 +192,11 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
       <Text variant="headline">Messages to guests</Text>
       <Text variant="footnote" tone="secondary">
         {remindDayBefore ? "Everyone going gets a reminder the day before. " : "The day-before reminder is off. "}
-        <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={onChangeReminder}>
-          Change
-        </Text>
+        {viewOnly ? null : (
+          <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={onChangeReminder}>
+            Change
+          </Text>
+        )}
       </Text>
       {open ? (
         <View style={{ gap: spacing.md }}>
@@ -242,7 +258,7 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
             />
           </View>
         </View>
-      ) : (
+      ) : viewOnly ? null : (
         <Button title="Message guests" icon="chat" size="medium" variant="secondary" onPress={() => setOpen(true)} />
       )}
       {notice ? (
@@ -256,85 +272,108 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
           <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
             Sent
           </Text>
-          {messages.map((message) => (
-            <View
-              key={message.id}
-              style={{ backgroundColor: theme.surfaceAlt, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm }}
-            >
-              {editing?.id === message.id ? (
-                <View style={{ gap: spacing.md }}>
-                  <Text variant="footnote" tone="secondary">
-                    {message.recipients > 0
-                      ? "This changes the invitation. The email guests got stays the same."
-                      : "This changes the invitation."}
-                  </Text>
-                  {message.kind === "message" ? (
-                    <Field
-                      label="Subject"
-                      value={editSubject}
-                      onChangeText={setEditSubject}
-                      maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
-                    />
-                  ) : null}
-                  <Field
-                    label={message.kind === "message" ? "Message" : "What changed"}
-                    value={editBody}
-                    onChangeText={setEditBody}
-                    multiline
-                    maxLength={MAX_MESSAGE_BODY_LENGTH}
-                  />
-                  {editError ? (
-                    <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-                      {editError}
+          {messages.map((message) => {
+            const reach = reachOf(message);
+            return (
+              <Pressable
+                key={message.id}
+                // Screen readers open it from the subject, so they still reach the menu beside it.
+                accessible={false}
+                // While its words are being edited, a tap goes to the fields.
+                disabled={editing?.id === message.id}
+                onPress={() => seeEmail(message)}
+                style={({ pressed }) => ({
+                  backgroundColor: theme.surfaceAlt,
+                  borderRadius: radius.md,
+                  padding: spacing.md,
+                  gap: spacing.sm,
+                  opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                {editing?.id === message.id ? (
+                  <View style={{ gap: spacing.md }}>
+                    <Text variant="footnote" tone="secondary">
+                      {reach ? editUpdateText(message, reach) : ""}
                     </Text>
-                  ) : null}
-                  <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                    <Button title="Cancel" size="small" variant="ghost" disabled={working} onPress={() => setEditing(null)} />
-                    <Button title="Save" size="small" loading={working} onPress={saveEdit} />
-                  </View>
-                </View>
-              ) : (
-                <>
-                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text variant="subhead" style={{ fontWeight: "600" }}>
-                        {message.subject}
-                      </Text>
-                      <Text variant="caption" tone="tertiary">
-                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
-                        {message.tag_name ? `${message.tag_name} · ` : ""}
-                        {sentTo(message)}
-                      </Text>
-                    </View>
-                    {showsOnInvitation(message) ? (
-                      <HeaderMenu
-                        size="small"
-                        accessibilityLabel={`More actions for "${message.subject}"`}
-                        title={message.subject}
-                        choices={[
-                          { label: "Edit", icon: "edit", onPress: () => startEdit(message) },
-                          {
-                            label: "Delete",
-                            icon: "trash",
-                            destructive: true,
-                            onPress: () => {
-                              setDeleteError(null);
-                              setDeleting(message);
-                            },
-                          },
-                        ]}
+                    {message.kind === "message" ? (
+                      <Field
+                        label="Subject"
+                        value={editSubject}
+                        onChangeText={setEditSubject}
+                        maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
                       />
                     ) : null}
+                    <Field
+                      label={message.kind === "message" ? "Message" : "What changed"}
+                      value={editBody}
+                      onChangeText={setEditBody}
+                      multiline
+                      maxLength={MAX_MESSAGE_BODY_LENGTH}
+                    />
+                    {editError ? (
+                      <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+                        {editError}
+                      </Text>
+                    ) : null}
+                    <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                      <Button title="Cancel" size="small" variant="ghost" disabled={working} onPress={() => setEditing(null)} />
+                      <Button title="Save" size="small" loading={working} onPress={saveEdit} />
+                    </View>
                   </View>
-                  {message.body?.trim() ? (
-                    <Text variant="footnote" tone="secondary" numberOfLines={4}>
-                      {message.body}
-                    </Text>
-                  ) : null}
-                </>
-              )}
-            </View>
-          ))}
+                ) : (
+                  <>
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text
+                          variant="subhead"
+                          style={{ fontWeight: "600" }}
+                          accessibilityRole="button"
+                          accessibilityHint="Opens the email"
+                          onPress={() => seeEmail(message)}
+                        >
+                          {message.subject}
+                        </Text>
+                        <Text variant="footnote" tone="secondary">
+                          To {messageTo(message, data.guests)}
+                        </Text>
+                        <Text variant="caption" tone="tertiary">
+                          {MESSAGE_KIND_LABELS[message.kind]} · {formatDay(message.created_at)}
+                          {reach ? ` · ${updateReachText(reach)}` : ""}
+                        </Text>
+                      </View>
+                      {reach && !viewOnly ? (
+                        <HeaderMenu
+                          size="small"
+                          accessibilityLabel={`More actions for "${message.subject}"`}
+                          title={message.subject}
+                          choices={[
+                            // New words for an automatic update nobody sees would change nothing.
+                            ...(message.kind === "change" && reachesNobody(reach)
+                              ? []
+                              : [{ label: "Edit", icon: "edit" as const, onPress: () => startEdit(message) }]),
+                            {
+                              label: "Delete",
+                              icon: "trash",
+                              destructive: true,
+                              onPress: () => {
+                                setDeleteError(null);
+                                setDeleting(message);
+                              },
+                            },
+                          ]}
+                        />
+                      ) : null}
+                    </View>
+                    {message.body?.trim() ? (
+                      <Text variant="footnote" tone="secondary" numberOfLines={4}>
+                        {message.body}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
+              </Pressable>
+            );
+          })}
         </View>
       ) : null}
       <ChoiceSheet
@@ -361,14 +400,10 @@ export function MessagesPanel({ data, onChangeReminder }: { data: EventPageData;
       <ConfirmDelete
         visible={deleting !== null}
         onClose={() => setDeleting(null)}
-        title="Delete this update?"
-        message={
-          deleting && deleting.recipients > 0
-            ? "It comes off the invitation. Guests keep the email they got."
-            : "It comes off the invitation."
-        }
+        title={`Delete this ${deleting ? updateNoun(deleting.kind) : "message"}?`}
+        message={deleting && deletingReach ? deleteUpdateText(deleting, deletingReach) : ""}
         phrase={null}
-        confirmLabel="Delete update"
+        confirmLabel={`Delete ${deleting ? updateNoun(deleting.kind) : "message"}`}
         working={working}
         error={deleteError}
         onConfirm={confirmDelete}

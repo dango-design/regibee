@@ -22,6 +22,7 @@ export function EventHostBand({
   event,
   typeLabel,
   time,
+  hosts,
   fill,
   ink,
   bleed,
@@ -32,6 +33,8 @@ export function EventHostBand({
   typeLabel: string;
   /** "2:00 – 5:00 PM PT", or null without a time. */
   time: string | null;
+  /** Who hosts it, as the invitation says it, or the hosts' own names. */
+  hosts?: string | null;
   /** The invitation's colors in the current mode (useInvitationColors). */
   fill: string;
   ink: string;
@@ -69,6 +72,14 @@ export function EventHostBand({
             <Icon name="location" size={15} color={theme.textSecondary} />
             <Text variant="subhead" tone="secondary" style={{ flexShrink: 1 }}>
               {event.location_name}
+            </Text>
+          </View>
+        ) : null}
+        {hosts ? (
+          <View style={styles.meta}>
+            <Icon name="people" size={15} color={theme.textSecondary} />
+            <Text variant="subhead" tone="secondary" style={{ flexShrink: 1 }}>
+              Hosted by {hosts}
             </Text>
           </View>
         ) : null}

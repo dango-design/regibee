@@ -73,6 +73,16 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "Plan an event again on any date, and pick what comes along from last time",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See who got each email on an event's Messages tab, and everything guests did on its Guests tab",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
   },
   {

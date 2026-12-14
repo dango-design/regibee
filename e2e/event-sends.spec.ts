@@ -200,7 +200,7 @@ test("a scheduled send waits, can become a draft, and goes when it's due", async
   await waitForReact(sendMenu);
   await sendMenu.click();
   await page.getByRole("menuitem", { name: "Don't send, keep as a draft" }).click();
-  await expect(page.getByText(/Draft · 1 guest/)).toBeVisible();
+  await expect(page.getByText("Invitation · Draft")).toBeVisible();
 
   // Scheduled again, and now due: the hourly job sends it.
   await db

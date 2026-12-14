@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
 import { guestForHost } from "@/lib/events";
-import { sampleEvent, sampleGuests, sampleJoinRequests } from "@/lib/event-sample-data";
+import { sampleEvent, sampleGuests, sampleJoinRequests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { EventManageView } from "./event-manage-view";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -15,6 +15,8 @@ const meta: Meta<typeof EventManageView> = {
   title: "Pages/Event host page",
   component: EventManageView,
   parameters: { layout: "fullscreen" },
+  // A fixed day, for the countdown on the invitation.
+  args: { today: "2026-02-20" },
 };
 export default meta;
 type Story = StoryObj<typeof EventManageView>;
@@ -87,6 +89,32 @@ export const OverviewPhone: Story = {
 export const GuestsTab: Story = {
   args: { data: ownerPage },
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("guests") },
+};
+
+/** Who each email went to. A click on one opens it. */
+export const MessagesTab: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      sends: sampleSends,
+      sendSetup: sampleSendSetup,
+      messages: [
+        {
+          id: "m1",
+          event_id: sampleEvent.id,
+          sent_by: OWNER_ID,
+          kind: "message",
+          audience: "going",
+          subject: "Parking for Saturday",
+          body: "Parking on Sunnyside fills up fast.",
+          recipients: 2,
+          guest_ids: ["g1", "g5"],
+          created_at: "2026-02-18T19:00:00Z",
+        },
+      ],
+    } as unknown as EventPageData,
+  },
+  parameters: onTab("messages"),
 };
 
 /** Every setting with its value. Each row opens its section of the edit page. */

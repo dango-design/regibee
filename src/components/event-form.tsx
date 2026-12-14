@@ -185,8 +185,10 @@ export interface EventFormProps {
   readOnly?: boolean;
   /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
   today?: string;
-  /** Open the invitation designer straight away: the event page's "Change design" (designerHref). */
+  /** Open the invitation designer straight away: the event page's "Edit invitation" (designerHref). */
   openDesigner?: boolean;
+  /** Where saving and Cancel go when editing: the tab the edit started on. The Settings tab unless given. */
+  backHref?: string;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
@@ -238,6 +240,7 @@ export function EventForm({
   readOnly,
   today,
   openDesigner = false,
+  backHref,
 }: EventFormProps) {
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
@@ -323,6 +326,7 @@ export function EventForm({
     return editing || initial.design ? saved : { ...saved, replyEffect: startingReplyEffect(eventType) };
   });
   // The invitation designer, which fills the screen (InvitationStudio).
+  const backTo = backHref ?? `/dashboard/events/${eventId}?tab=settings`;
   const [studioOpen, setStudioOpen] = useState(openDesigner);
   // The part of the invitation open in the designer, which its preview outlines.
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
@@ -653,8 +657,8 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      // Back to the Settings tab, where the edit started.
-      leave(`/dashboard/events/${eventId}?tab=settings`);
+      // Back to the tab where the edit started.
+      leave(backTo);
       return;
     }
 
@@ -1661,7 +1665,7 @@ export function EventForm({
             </span>
           </Button>
           <Button variant="outline" asChild>
-            <Link href={eventId ? `/dashboard/events/${eventId}?tab=settings` : "/dashboard/events"}>Cancel</Link>
+            <Link href={eventId ? backTo : "/dashboard/events"}>Cancel</Link>
           </Button>
         </div>
       </form>
@@ -1675,7 +1679,7 @@ export function EventForm({
           sendAction={sendChangeAction}
           onDone={(sent) => {
             if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
-            leave(`/dashboard/events/${eventId}?tab=settings`);
+            leave(backTo);
           }}
         />
       )}
