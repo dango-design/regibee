@@ -50,7 +50,6 @@ import { planEventHref } from "@/lib/plan-event-link";
 import { ListDesigner } from "@/components/list-designer";
 import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
 import { listDesign } from "@/lib/list-design";
-import { listLook } from "@/lib/list-look";
 import { listPreview } from "@/lib/list-preview";
 import { listVisibility, profileAudience } from "@/lib/list-access";
 import { type ListPageData, type ListPageItem } from "@/lib/list-page-types";
@@ -310,7 +309,6 @@ export function ListManageView({
             header={headerChoice(registry.settings)}
             photoUrl={registry.photo_url ?? null}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
-            icon={listLook(registry).icon}
             list={listPreview({
               title: registry.title,
               kind: listKindLabel(registry.registry_type, registry.event_type),
