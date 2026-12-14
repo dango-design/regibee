@@ -31,7 +31,7 @@ import { classifyStoreLink, registryStoreFor } from "@shared/retailers";
 import { findSharedItem, itemShareMessage, itemSharePath, SHARED_ITEM_HEADING, SHARED_ITEM_MISSING } from "@shared/item-share";
 
 import { AccountPrompt } from "@/components/account-prompt";
-import { DesignedListGifts, ListAccent, ListPictureBehind, useListBackdrop } from "@/components/designed-list";
+import { DesignedListGifts, ListAccentColors, ListPictureBehind, useListBackdrop } from "@/components/designed-list";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Notice } from "@/components/notice";
@@ -415,12 +415,12 @@ export default function PublicListScreen() {
                 </View>
               </View>
             ) : null}
-            <ListAccent look={look}>
+            <ListAccentColors look={look}>
               <DesignedPublicListHero page={data} look={look} />
               <DesignedListGifts look={look} photoUrl={data.registry.photo_url}>
                 {gifts}
               </DesignedListGifts>
-            </ListAccent>
+            </ListAccentColors>
           </>
         ) : (
           <>

@@ -1,7 +1,7 @@
 // A registry's or wishlist's page in the design its managers picked
 // (@shared/list-design), as guests see it: the picture or color behind it all
 // (useListBackdrop, ListPictureBehind), its top (DesignedListHero) and its
-// gifts (DesignedListGifts), in the accent (ListAccent). The managers' screen
+// gifts (DesignedListGifts), in the accent (ListAccentColors). The managers' screen
 // has its own top and draws only the band (useDesignedBand). A list with no
 // design is drawn from its header instead (public-list/hero.tsx). The
 // website's is src/components/designed-list.tsx.
@@ -11,9 +11,9 @@ import type { ReactNode } from "react";
 import { StyleSheet, View, type TextStyle } from "react-native";
 
 import { themeColors } from "@shared/event-colors";
-import { accentColor, eventBackdrop, eventPattern, invitationScene, photoPlacement } from "@shared/event-design";
+import { eventBackdrop, eventPattern, invitationScene, photoPlacement } from "@shared/event-design";
 import { scenePicture } from "@shared/event-scenes";
-import { giftsOnSheet, giftsOpacity, headerColorOf, listCoverIcon, listHasPictureBehind, type ListDesign } from "@shared/list-design";
+import { giftsOnSheet, giftsOpacity, headerColorOf, listAccent, listCoverIcon, listHasPictureBehind, type ListDesign } from "@shared/list-design";
 
 import { BandPattern } from "@/components/band-pattern";
 import { Icon } from "@/components/icon";
@@ -32,9 +32,9 @@ import { titleFontStyle } from "@/lib/title-fonts";
 /** How far the summary card comes up over a band across the whole page. */
 const CARD_OVERLAP = 48;
 
-/** Around everything on a designed list: its buttons, links and progress bar take the accent. */
-export function ListAccent({ look, children }: { look: ListDesign | null; children: ReactNode }) {
-  return <ThemeColorsProvider value={accentThemes(look ? accentColor(look.design) : null)}>{children}</ThemeColorsProvider>;
+/** Around everything on a designed list: its buttons, links and progress bar take the accent, or the design's own with none picked. */
+export function ListAccentColors({ look, children }: { look: ListDesign | null; children: ReactNode }) {
+  return <ThemeColorsProvider value={accentThemes(look ? listAccent(look) : null)}>{children}</ThemeColorsProvider>;
 }
 
 /** The color behind the page, or null for the app's own. Transparent on a picture, so ListPictureBehind shows through. */
@@ -42,7 +42,7 @@ export function useListBackdrop(look: ListDesign | null, photoUrl: string | null
   const { dark } = useTheme();
   if (!look) return null;
   if (listHasPictureBehind(look.design, photoUrl)) return "transparent";
-  return backdropFor(eventBackdrop(look.design, look.color, "other", photoUrl), dark);
+  return backdropFor(eventBackdrop({ ...look.design, accent: listAccent(look) ?? "" }, look.color, "other", photoUrl), dark);
 }
 
 /** The scene or the photo behind the whole page. Goes behind the scroll view, so it stays put. */

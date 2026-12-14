@@ -123,3 +123,22 @@ test("the preview gives away nothing to an owner whose gifts are hidden", async 
   await expect(preview.getByText("0 of 1 items gifted")).toBeAttached();
   await expect(preview.getByText("Gifted", { exact: true })).toHaveCount(0);
 });
+
+test("a wishlist's icon in the preview is the one guests get", async ({ page, browser }) => {
+  const owner = await createAccount("Lena Lister");
+  // Christmas trees give a tree, and confetti a party popper (PATTERN_LIST_ICONS in src/lib/list-headers.ts).
+  const { registry } = await createWishlist(owner.id, { settings: { header: { color: "mint", pattern: "holiday" } } });
+  await signIn(page, owner);
+  const designer = await openDesigner(page, registry.id);
+  await designer.getByRole("button", { name: "Confetti", exact: true }).click();
+  const preview = page.frameLocator('iframe[title="Preview"]');
+  await expect(preview.locator("svg.lucide-party-popper")).toBeAttached();
+  await expect(preview.locator("svg.lucide-tree-pine")).toHaveCount(0);
+  await designer.getByRole("button", { name: "Done" }).click();
+  await expect(designer).toHaveCount(0);
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(`/r/${registry.slug}`);
+  await expect(guest.locator("svg.lucide-party-popper")).toBeVisible();
+  await guest.context().close();
+});

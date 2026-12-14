@@ -13,7 +13,8 @@ import { PreviewWindow } from "@/components/preview-window";
 import { PublicRegistryGrid } from "@/components/public-registry-grid";
 import { setListDesign, updateRegistryPhoto } from "@/lib/actions/registry";
 import { HEADER_COLORS, listHeader, type HeaderChoice, type HeaderOccasion } from "@/lib/list-headers";
-import { designFromHeader, designOccasion, sameListDesign, storeListDesign, type ListDesign } from "@/lib/list-design";
+import { designFromHeader, designOccasion, headerFromDesign, sameListDesign, storeListDesign, type ListDesign } from "@/lib/list-design";
+import { listIcon } from "@/lib/list-look";
 import { SAMPLE_ITEMS, previewNote, type ListPreview } from "@/lib/list-preview";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { cx } from "@/lib/utils/cx";
@@ -112,8 +113,6 @@ export interface ListDesignerProps {
   photoUrl: string | null;
   /** "baby" or "wedding" for those registries (headerOccasion). Null for a wishlist. */
   occasion: HeaderOccasion | null;
-  /** Its icon (listIcon in src/lib/list-look.ts). */
-  icon: string;
   /** Opens the designer as soon as it mounts. For stories. */
   defaultOpen?: boolean;
   /** Stories and the demo pass stand-ins. */
@@ -162,7 +161,6 @@ function Designer({
   header,
   photoUrl,
   occasion,
-  icon,
   saveAction = setListDesign,
   savePhoto = uploadAndSavePhoto,
   onClose,
@@ -192,6 +190,13 @@ function Designer({
   const designChanged = !sameListDesign(look, start);
   const photoChanged = photo !== photoUrl;
   const changed = designChanged || photoChanged;
+  // A wishlist's icon follows its pattern, so it's worked out from the one
+  // being picked: the icon guests get after Done.
+  const icon = listIcon(
+    occasion === "baby" ? "baby" : "personal",
+    occasion,
+    designChanged ? headerFromDesign(look).pattern : header?.pattern,
+  );
 
   const pickPhoto = (file: File | undefined) => {
     if (!file) return;

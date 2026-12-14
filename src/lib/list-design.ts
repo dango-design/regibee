@@ -18,6 +18,7 @@ import {
   INVITATION_STYLES,
   PHOTO_BEHIND_OPACITY,
   SCENE_DESIGNS,
+  accentColor,
   eventDesign,
   eventPattern,
   invitationScene,
@@ -43,7 +44,7 @@ export interface ListDesign {
   pattern: string;
   /** The title's font: a TITLE_FONTS id. */
   font: string;
-  /** Everything else. A list never uses the countdown, what moves on a card, or the section order. */
+  /** Everything else. An accent of "" is the design's own (listAccent). A list never uses the countdown, what moves on a card, or the section order. */
   design: EventDesign;
 }
 
@@ -88,6 +89,8 @@ export function readListDesign(value: unknown): ListDesign | null {
     font: titleFont(typeof raw.font === "string" ? raw.font : null).id,
     design: {
       ...design,
+      // A design saved with a ready-made design's accent written out follows its scene or card, like one saved with none.
+      accent: STYLE_ACCENT_COLORS.has(design.accent) ? "" : design.accent,
       shape: LIST_SHAPES.some((shape) => shape.id === raw.shape) ? (raw.shape as string) : LIST_DEFAULTS.shape,
       // What only an invitation has.
       countdown: true,
@@ -189,7 +192,7 @@ export function listCoverIcon(design: EventDesign, listIcon: string): string | n
 }
 
 // ---------------------------------------------------------------------------
-// The designer.
+// The accent, and the designer.
 
 const LIST_STYLES: InvitationStyle[] = [...INVITATION_STYLES, ...SCENE_DESIGNS];
 
@@ -241,6 +244,8 @@ const STYLE_ACCENTS: Record<string, string> = {
   "print-autumn": "#a8412a",
 };
 
+const STYLE_ACCENT_COLORS = new Set(Object.values(STYLE_ACCENTS));
+
 /** The accent that goes with a ready-made design. */
 export function styleAccent(style: InvitationStyle): string {
   return STYLE_ACCENTS[style.id] ?? themeColors(style.color).ink;
@@ -251,10 +256,22 @@ export function stylesWithoutAccent(): string[] {
   return LIST_STYLES.filter((style) => !STYLE_ACCENTS[style.id]).map((style) => style.id);
 }
 
-/** The accent after picking a ready-made design: the design's own, unless the owner picked one themselves. */
-export function accentWithStyle(accent: string, style: InvitationStyle): string {
-  const own = accent !== "" && !LIST_STYLES.some((option) => styleAccent(option) === accent);
-  return own ? accent : styleAccent(style);
+/**
+ * The accent a design has while its managers haven't picked one: its scene's,
+ * or that of the ready-made card in its cover's color. Two cards can share a
+ * color, and then the pattern decides. Null for Regibee's own teal.
+ */
+export function defaultAccent({ color, pattern, design }: Pick<ListDesign, "color" | "pattern" | "design">): string | null {
+  const scene = SCENE_DESIGNS.find((style) => style.id === design.scene);
+  if (scene) return styleAccent(scene);
+  const cards = INVITATION_STYLES.filter((style) => style.color === color);
+  const card = cards.find((style) => style.pattern === pattern) ?? cards[0];
+  return card ? styleAccent(card) : null;
+}
+
+/** The accent to draw: the one the managers picked, or the design's own. Null for Regibee's own teal. */
+export function listAccent(look: Pick<ListDesign, "color" | "pattern" | "design">): string | null {
+  return accentColor(look.design) ?? defaultAccent(look);
 }
 
 /**

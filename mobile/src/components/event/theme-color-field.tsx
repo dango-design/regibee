@@ -27,6 +27,7 @@ export function ThemeColorField({
   onChange,
   label = "Color",
   noneLabel = "None",
+  noneColor = null,
   hint = null,
 }: {
   value: string;
@@ -34,6 +35,8 @@ export function ThemeColorField({
   label?: string;
   /** The words on the chip for "" (no color of the host's own), or null for no such chip. */
   noneLabel?: string | null;
+  /** The color "" stands for, "#rrggbb", to show on that chip. Null when it isn't one color to show. */
+  noneColor?: string | null;
   /** A line under the label, or null for none. */
   hint?: string | null;
 }) {
@@ -62,7 +65,37 @@ export function ThemeColorField({
         ) : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
-        {noneLabel !== null ? <Chip label={noneLabel} selected={color === null} onPress={() => choose("")} /> : null}
+        {noneLabel === null ? null : noneColor ? (
+          // In its own color it's a swatch with a word on it, marked like the others when picked.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={noneLabel}
+            accessibilityState={{ selected: color === null }}
+            hitSlop={4}
+            onPress={() => {
+              haptic();
+              choose("");
+            }}
+            style={{
+              height: 40,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: spacing.md,
+              borderRadius: 20,
+              backgroundColor: noneColor,
+              borderWidth: color === null ? 2 : 1,
+              borderColor: color === null ? theme.text : theme.border,
+            }}
+          >
+            {color === null ? <Icon name="check" size={14} color={markOn(noneColor)} weight="bold" /> : null}
+            <Text variant="callout" style={{ color: markOn(noneColor), fontWeight: "500" }}>
+              {noneLabel}
+            </Text>
+          </Pressable>
+        ) : (
+          <Chip label={noneLabel} selected={color === null} onPress={() => choose("")} />
+        )}
         {THEME_COLOR_PRESETS.map((preset) => {
           const selected = color === preset.color;
           return (
