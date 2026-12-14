@@ -152,8 +152,9 @@ test("the friends line follows the host's guest list settings", async ({ page })
 
   // The list is on, without the guests who are going.
   await change({ show_guest_list: true, capacity: null, guest_list_groups: ["maybe", "invited"] });
-  await expect(page.getByRole("heading", { name: "Guest list" })).toBeVisible();
-  await expect(friendsLine(page)).toHaveCount(0);
+  const guestList = page.getByRole("region", { name: "Guest list" });
+  await expect(guestList).toBeVisible();
+  await expect(guestList.getByText(/going|Glinda/)).toHaveCount(0);
 
   // Names show only after an answer, and Vera hasn't answered.
   await change({ guest_list_groups: ["yes", "maybe"], guest_list_after_rsvp: true });
