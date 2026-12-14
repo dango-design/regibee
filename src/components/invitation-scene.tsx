@@ -209,7 +209,9 @@ export function InvitationSceneLayer({ scene, shape }: { scene: EventScene; shap
  * bottom of the picture is the bottom of the box around this, and the sky is
  * cut off instead. It scrolls away with the page.
  *
- * The box picks the picture: the tall one when it's taller than it's wide.
+ * The box picks the picture: the tall one when it's taller than it's wide, and
+ * always on a phone. Under a short title the box there is a little wider than
+ * it's tall, and the wide picture would lose its sides, with the animals.
  */
 export function SceneStage({ scene, className }: { scene: EventScene; className?: string }) {
   const moves = !useLessMotion() && scene.motion !== null;
@@ -224,10 +226,10 @@ export function SceneStage({ scene, className }: { scene: EventScene; className?
       <style href="invitation-scene" precedence="medium">
         {SCENE_CSS}
       </style>
-      <ScenePicture scene={scene} shape="tall" cut={scene.stands?.tall} className="[@container(min-aspect-ratio:1/1)]:hidden">
+      <ScenePicture scene={scene} shape="tall" cut={scene.stands?.tall} className="[@container(min-width:520px)_and_(min-aspect-ratio:1/1)]:hidden">
         {glints}
       </ScenePicture>
-      <ScenePicture scene={scene} shape="wide" cut={scene.stands?.wide} className="[@container(max-aspect-ratio:999/1000)]:hidden">
+      <ScenePicture scene={scene} shape="wide" cut={scene.stands?.wide} className="[@container(max-width:519.98px)]:hidden [@container(max-aspect-ratio:999/1000)]:hidden">
         {glints}
       </ScenePicture>
       {moves && !glints && <SceneParticles scene={scene} />}
