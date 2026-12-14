@@ -15,6 +15,7 @@ import {
   registryLinkedHtml,
 } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
+import { cleanFromName } from "./event-sends";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
 // and RSVP emails are in email.ts. Both send through mailer.ts, which uses
@@ -30,7 +31,7 @@ function siteUrl() {
 }
 
 function fromHost(hostName: string): string {
-  const name = hostName.replace(/["<>\\\r\n]/g, "").trim().slice(0, 60);
+  const name = cleanFromName(hostName);
   return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 

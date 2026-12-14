@@ -57,6 +57,7 @@ paths:
 
 ## Dropdowns
 
+- A popover that animates in with `duration-150` needs `transition-none` too. Without it, its height limit changes slowly, React Aria measures it too small, and a menu near the bottom of the window is squeezed instead of opening upward.
 - Never use a plain `<select>` on the website. The browser draws its menu itself, and it looks out of place. Use `SelectField` (`src/components/base/select/select-field.tsx`), which opens a styled list. For a small filter or sort pill, use `TightSelect`.
 - In tests, Playwright's `selectOption` can't pick from these. Use `chooseOption` in `e2e/fixtures.ts`. In a story, click the field's button, then the option in `document.body`, since the list opens outside the story.
 - The extension's popup has no React, so it has its own: `dropdown()` in `extension/src/popup/dropdown.ts`. Its button holds the chosen value in `data-value`. Its tests use `chooseOption` and `expectOptions` in `extension/test/extension.ts`.

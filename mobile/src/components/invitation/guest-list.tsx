@@ -2,13 +2,21 @@
 // website's EventGuestList (src/components/event-guest-list.tsx). It lists the
 // groups the host chose to show (going, maybe, can't go, invited). Hosts and guests on their own link see
 // names, unless the host shows them only after the guest answers. Anyone else
-// sees how many are going.
+// sees how many are going. A signed-in guest also sees which of their friends
+// are going.
 
 import { StyleSheet, View } from "react-native";
 
-import { guestListCounts, guestListName, type GuestListEntry, type InvitationGuestList } from "@shared/event-guest-list";
+import {
+  friendsGoingLine,
+  guestListCounts,
+  guestListName,
+  type GuestListEntry,
+  type InvitationGuestList,
+} from "@shared/event-guest-list";
 
 import { Icon } from "@/components/icon";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -25,6 +33,29 @@ function NamePills({ entries, fill, ink, label }: { entries: GuestListEntry[]; f
           </Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** The most faces beside the friends line. */
+const MAX_FACES = 3;
+const FACE = 26;
+
+/** "Glinda and Oz are going", with their faces: the signed-in guest's friends. */
+function FriendsGoing({ friends }: { friends: NonNullable<InvitationGuestList["friendsGoing"]> }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+      <View style={{ flexDirection: "row" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {friends.slice(0, MAX_FACES).map((friend, index) => (
+          <View key={index} style={[styles.face, { borderColor: theme.surface, marginLeft: index === 0 ? 0 : -8 }]}>
+            <ProfileAvatar name={friend.name} photoUrl={friend.photoUrl} size={FACE} />
+          </View>
+        ))}
+      </View>
+      <Text variant="footnote" style={{ flex: 1, fontWeight: "600" }}>
+        {friendsGoingLine(friends)}
+      </Text>
     </View>
   );
 }
@@ -55,6 +86,7 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
           RSVP to see who&apos;s coming.
         </Text>
       ) : null}
+      {guestList.friendsGoing && guestList.friendsGoing.length > 0 ? <FriendsGoing friends={guestList.friendsGoing} /> : null}
       {going && going.length > 0 ? <NamePills entries={going} fill={mint.fill} ink={mint.ink} label="Going" /> : null}
       {maybe && maybe.length > 0 ? (
         <View style={{ gap: spacing.sm }}>
@@ -92,5 +124,6 @@ export function GuestListSection({ guestList }: { guestList: InvitationGuestList
 const styles = StyleSheet.create({
   box: { gap: spacing.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  face: { borderWidth: 2, borderRadius: (FACE + 4) / 2 },
   pill: { borderRadius: 999, paddingHorizontal: spacing.md, paddingVertical: 4 },
 });

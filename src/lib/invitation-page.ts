@@ -48,7 +48,8 @@ import {
   spotsLeft,
   withPrivateDetailsFor,
 } from "@/lib/event-rsvp-rules";
-import { guestListGroups, invitationGuestList, seesGuestNames } from "@/lib/event-guest-list";
+import { guestListGroups, invitationGuestList, seesFriendsGoing, seesGuestNames } from "@/lib/event-guest-list";
+import { loadFriendsGoing } from "@/lib/friends-going-server";
 import { loadInvitationComments } from "@/lib/event-comments-server";
 import { dateIn, updateShowsTo, updatesForGuest } from "@/lib/event-updates";
 import { countsAsOpen } from "@/lib/guest-opens";
@@ -289,7 +290,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       ? Promise.all([
           supabaseAdmin
             .from("event_guests")
-            .select("id, name, unnamed, household_id, rsvp_status, party_size, invited_at, first_opened_at")
+            .select("id, name, unnamed, household_id, email, profile_id, rsvp_status, party_size, invited_at, first_opened_at")
             .eq("event_id", event.id)
             .order("created_at")
             .then(({ data }) =>
@@ -299,6 +300,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
                   name: string;
                   unnamed: boolean | null;
                   household_id: string | null;
+                  email: string | null;
+                  profile_id: string | null;
                   rsvp_status: string;
                   party_size: number;
                   invited_at: string | null;
@@ -333,6 +336,28 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
           afterRsvp: Boolean(guest) && Boolean(event.guest_list_after_rsvp),
         })
       : null;
+  // Which of a signed-in guest's friends are going, only where the guest list
+  // names them. The guests' emails and account ids stay on the server.
+  if (
+    shownGuestList &&
+    guestList &&
+    viewer &&
+    seesFriendsGoing({
+      signedIn: true,
+      guestStatus: guest?.rsvp_status ?? null,
+      isHost: guestList.isHost,
+      showGuestList: Boolean(event.show_guest_list),
+      groups: guestListGroups(event),
+      afterRsvp: Boolean(event.guest_list_after_rsvp),
+      cancelled: Boolean(event.cancelled_at),
+    })
+  ) {
+    const friends = await loadFriendsGoing(viewer.id, guestList.rows, guest?.id ?? null).catch((err) => {
+      console.error("[event] Failed to load friends going:", err);
+      return [];
+    });
+    if (friends.length > 0) shownGuestList.friendsGoing = friends;
+  }
   const spots = guestList && event.capacity ? spotsLeft(event.capacity, guestList.rows) : null;
 
   // Everyone gives everyone: the event's guests and hosts see everyone's

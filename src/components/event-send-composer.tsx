@@ -21,20 +21,24 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { familyEmails } from "@/lib/event-updates";
 import {
+  MAX_SEND_FROM_LENGTH,
   MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
-  SEND_BUTTONS,
   SEND_KINDS,
   cleanSendContent,
   defaultSendContent,
   defaultSendSubject,
   greetingName,
   sendAudience,
+  sendFromName,
   sendKindLabel,
   sendTimeProblem,
+  sendWordFields,
   skippedLines,
+  switchSendKind,
   type SendContent,
   type SendKind,
+  type SendWordField,
 } from "@/lib/event-sends";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import type { EventGuest } from "@/lib/events";
@@ -44,6 +48,7 @@ import {
   deliverEventSend,
   saveSendDraft,
   sendEventEmail,
+  sendTestEmail,
 } from "@/lib/actions/event-sends";
 import { cx } from "@/lib/utils/cx";
 
@@ -63,6 +68,7 @@ export interface SendActions {
     eventId: string,
     input: { draftId?: string | null; kind: SendKind; content: SendContent; guestIds: string[] },
   ) => Promise<ActionResult & { sendId?: string }>;
+  sendTest: (eventId: string, input: { kind: SendKind; content: SendContent }) => Promise<ActionResult & { to?: string }>;
 }
 
 const DEFAULT_ACTIONS: SendActions = {
@@ -70,11 +76,13 @@ const DEFAULT_ACTIONS: SendActions = {
   deliver: deliverEventSend,
   cancel: cancelEventSend,
   saveDraft: saveSendDraft,
+  sendTest: sendTestEmail,
 };
 
 /** What the composer opens with. */
 export interface ComposerStart {
   kind: SendKind;
+  /** Empty to write the email first: the composer then offers every guest, with nobody picked. */
   guestIds: string[];
   /** A draft's content, or the content to start from. */
   content?: SendContent | null;
@@ -191,17 +199,21 @@ export function EventSendComposer({
   const [kind, setKind] = useState<SendKind>(start.kind);
   const [content, setContent] = useState<SendContent>(() => startContent(start.kind, start.content));
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(start.guestIds));
-  const [showGuests, setShowGuests] = useState(false);
+  const [showGuests, setShowGuests] = useState(start.guestIds.length === 0);
+  const [showWords, setShowWords] = useState(false);
   const [when, setWhen] = useState<"now" | "later">("now");
   const [date, setDate] = useState(tomorrow);
   const [hour, setHour] = useState("9");
   const [view, setView] = useState<"edit" | "preview">("edit");
-  const [busy, setBusy] = useState<"send" | "draft" | null>(null);
+  const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
   const [error, setError] = useState("");
 
   const set = <K extends keyof SendContent>(key: K, value: SendContent[K]) => setContent((c) => ({ ...c, [key]: value }));
 
-  const picked = guests.filter((g) => start.guestIds.includes(g.id));
+  const setWord = (id: SendWordField["id"], value: string) =>
+    setContent((c) => (id === "button" ? { ...c, button: value } : { ...c, words: { ...c.words, [id]: value } }));
+
+  const picked = start.guestIds.length > 0 ? guests.filter((g) => start.guestIds.includes(g.id)) : guests;
   const included = picked.filter((g) => chosen.has(g.id));
   const audience = sendAudience(kind, included, undefined, guests);
   // One email per address. A guest with none, like a kid, is reached through
@@ -228,21 +240,25 @@ export function EventSendComposer({
         rsvpUrl: "#",
         send: {
           kind,
-          content,
+          // Cleaned the way the server does it, so this is the email that goes out.
+          content: cleanSendContent(content, kind, setup.context),
           greeting: sample ? greetingName(sample.name) : "Alex",
           designUrl: setup.designUrl,
           gifts: setup.gifts,
+          colors: setup.colors,
         },
       }),
     [kind, content, sample, setup],
   );
   const subject = content.subject.trim() || defaultSendSubject(kind, setup.details.title);
+  const fromName = sendFromName(content, setup.hostName);
+  const wordFields = sendWordFields(kind, content, { hostName: setup.hostName, event: setup.details, gifts: setup.gifts });
 
   const pickKind = (next: SendKind) => {
     setKind(next);
     // The look carries over; the words start again for the new kind.
     const fresh = startContent(next);
-    setContent((current) => cleanSendContent({ ...fresh, hero: current.hero, greeting: current.greeting }, next, context));
+    setContent((current) => cleanSendContent(switchSendKind(current, fresh), next, context));
   };
 
   const sendAt = when === "later" ? laterTime(date, hour) : null;
@@ -302,11 +318,20 @@ export function EventSendComposer({
     router.refresh();
   };
 
+  const sendTest = async () => {
+    setBusy("test");
+    setError("");
+    const result = await actions.sendTest(eventId, { kind, content });
+    setBusy(null);
+    if (result.error) setError(result.error);
+    else toast.success(`Sent a test to ${result.to}`);
+  };
+
   const count = audience.send.length;
   const sendLabel =
     when === "later"
       ? "Schedule"
-      : `Send ${sendKindLabel(kind).toLowerCase()} to ${plural(count, "1 guest", "# guests")}`;
+      : `Send ${sendKindLabel(kind).toLowerCase()}${count > 0 ? ` to ${plural(count, "1 guest", "# guests")}` : ""}`;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -314,7 +339,8 @@ export function EventSendComposer({
         <DialogHeader>
           <DialogTitle>Email guests</DialogTitle>
           <DialogDescription>
-            {plural(count, "1 guest gets", "# guests get")} this
+            {count === 0 ? "No one gets" : plural(count, "1 guest gets", "# guests get")} this
+            {count === 0 ? " yet" : ""}
             {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
             {replyToEmail ? ` Replies go to ${replyToEmail}.` : ""}
           </DialogDescription>
@@ -342,53 +368,55 @@ export function EventSendComposer({
               options={SEND_KINDS.map((k) => ({ value: k.id, label: k.label }))}
             />
 
-            <div className="rounded-xl border border-secondary p-3 text-sm">
-              <button
-                type="button"
-                onClick={() => setShowGuests(!showGuests)}
-                aria-expanded={showGuests}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left font-medium text-primary max-sm:min-h-11"
-              >
-                <span>
-                  To {plural(count, "1 guest", "# guests")}
-                  {already > 0 && (
-                    <span className="font-normal text-tertiary">
-                      {" "}
-                      · {plural(already, "1 already got one", "# already got one")}
-                    </span>
-                  )}
-                </span>
-                <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 transition", showGuests && "rotate-180")} />
-              </button>
-              {showGuests && (
-                <ul className="mt-2 flex max-h-48 flex-col gap-1 overflow-y-auto">
-                  {picked.map((g) => (
-                    <li key={g.id}>
-                      <Checkbox
-                        size="sm"
-                        label={g.name}
-                        isSelected={chosen.has(g.id)}
-                        onChange={(on) =>
-                          setChosen((current) => {
-                            const next = new Set(current);
-                            if (on) next.add(g.id);
-                            else next.delete(g.id);
-                            return next;
-                          })
-                        }
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {skipped.length > 0 && (
-                <ul className="mt-2 flex flex-col gap-0.5 text-tertiary">
-                  {skipped.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            {picked.length > 0 && (
+              <div className="rounded-xl border border-secondary p-3 text-sm">
+                <button
+                  type="button"
+                  onClick={() => setShowGuests(!showGuests)}
+                  aria-expanded={showGuests}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 text-left font-medium text-primary max-sm:min-h-11"
+                >
+                  <span>
+                    To {plural(count, "1 guest", "# guests")}
+                    {already > 0 && (
+                      <span className="font-normal text-tertiary">
+                        {" "}
+                        · {plural(already, "1 already got one", "# already got one")}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 transition", showGuests && "rotate-180")} />
+                </button>
+                {showGuests && (
+                  <ul className="mt-2 flex max-h-48 flex-col gap-1 overflow-y-auto">
+                    {picked.map((g) => (
+                      <li key={g.id}>
+                        <Checkbox
+                          size="sm"
+                          label={g.name}
+                          isSelected={chosen.has(g.id)}
+                          onChange={(on) =>
+                            setChosen((current) => {
+                              const next = new Set(current);
+                              if (on) next.add(g.id);
+                              else next.delete(g.id);
+                              return next;
+                            })
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {skipped.length > 0 && (
+                  <ul className="mt-2 flex flex-col gap-0.5 text-tertiary">
+                    {skipped.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             <SegmentedControl
               label="Top of the email"
@@ -401,6 +429,14 @@ export function EventSendComposer({
               ]}
             />
 
+            <Input
+              label="From"
+              value={content.from}
+              onChange={(value) => set("from", value)}
+              placeholder={setup.hostName}
+              hint={`Guests see "${fromName} via Regibee".`}
+              maxLength={MAX_SEND_FROM_LENGTH}
+            />
             <Input
               label="Subject"
               value={content.subject}
@@ -441,14 +477,35 @@ export function EventSendComposer({
               )}
             </fieldset>
 
-            {!saveTheDate && (
-              <SelectField
-                label="Button"
-                value={content.button}
-                onChange={(value) => set("button", value)}
-                options={SEND_BUTTONS.map((b) => ({ value: b, label: b }))}
-              />
-            )}
+            <div className="rounded-xl border border-secondary p-3 text-sm">
+              <button
+                type="button"
+                onClick={() => setShowWords(!showWords)}
+                aria-expanded={showWords}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left font-medium text-primary max-sm:min-h-11"
+              >
+                Change other words
+                <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 transition", showWords && "rotate-180")} />
+              </button>
+              {showWords && (
+                <div className="mt-3 flex flex-col gap-4">
+                  {wordFields.map((field) => {
+                    const Field = field.id === "closing" ? TextArea : Input;
+                    return (
+                      <Field
+                        key={field.id}
+                        label={field.label}
+                        value={field.id === "button" ? content.button : content.words[field.id]}
+                        onChange={(value: string) => setWord(field.id, value)}
+                        placeholder={field.placeholder}
+                        maxLength={field.maxLength}
+                        hint={field.hint}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <div className="flex flex-col gap-3">
               <SegmentedControl
@@ -473,7 +530,7 @@ export function EventSendComposer({
           {/* The email as a guest gets it */}
           <div className={cx("min-w-0 lg:sticky lg:top-0 lg:self-start", view === "edit" && "max-lg:hidden")}>
             <EmailPane
-              email={{ subject, html, from: `${setup.hostName} via Regibee`, to: sample?.name }}
+              email={{ subject, html, from: `${fromName} via Regibee`, to: sample?.name }}
               className="h-[34rem]"
             />
           </div>
@@ -485,6 +542,9 @@ export function EventSendComposer({
           </p>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" onClick={sendTest} disabled={busy !== null}>
+            {busy === "test" ? "Sending…" : "Send me a test"}
+          </Button>
           <Button variant="outline" onClick={saveDraft} disabled={busy !== null}>
             {busy === "draft" ? "Saving…" : "Save draft"}
           </Button>
