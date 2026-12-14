@@ -6,6 +6,7 @@ paths:
   - "src/lib/product-page*"
   - "src/lib/item-categories*"
   - "src/lib/item-details*"
+  - "src/lib/link-swaps*"
   - "src/lib/new-item-categories-server.ts"
   - "src/lib/list-categories*"
   - "src/lib/store-item-name*"
@@ -21,6 +22,7 @@ paths:
   - "src/components/gift-art-*"
   - "src/components/missing-details-*"
   - "src/components/detail-review*"
+  - "src/components/link-review*"
   - "src/components/price-check*"
   - "src/components/add-item-dialog*"
   - "src/components/edit-item-dialog*"
@@ -92,3 +94,11 @@ paths:
 - Names change only on the one fill-in read of each link, never on a price check. So the review has no such box for names.
 - Each check saves its time in `item_detail_reads`, even when the price was the same.
 - The phone app has no extension, so it doesn't check prices. It shows the review and the checkbox.
+
+## Swapped store links
+
+- When a manager opens their registry at a store, the extension swaps the plain links of items already on Regibee for their registry links, without asking (`PATCH /api/extension/items`). `item_link_swaps` keeps each item's last swap, with the link before and after (`20261214064705_item_link_swaps.sql`). Only the server reads it, with the service-role client. The rules and their tests are in `src/lib/link-swaps.ts`.
+- The list's page shows the swaps nobody has reviewed (`LinkReview`), on the website and on the app's "Items to check" screen. "Switch back" puts the old link back, and "Looks good" hides the notice. Home doesn't mention them, since there's nothing to do.
+- An old link that was put back stays. `/api/extension/items/check` leaves that item out of `plain` when the request comes from a store's registry page, so the extension doesn't swap it again. The plain link notice and the extension's count of plain links leave it out too.
+- On the product's own page, the extension still offers "Use this registry link" for it, since the owner chooses it there. The server tells the two apart by the request: the product page sends one link and no names.
+- A swap whose item has been given another link since doesn't show.

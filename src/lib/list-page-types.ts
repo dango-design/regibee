@@ -7,6 +7,7 @@ import type { EventType } from "./events";
 import type { GiftProfile } from "./gift-profile";
 import type { GiftVisibility } from "./gifts";
 import type { DetailField, ShownSide } from "./item-details";
+import type { LinkSide } from "./link-swaps";
 import type { PickableList } from "./list-look";
 import type { SetupStep } from "./list-setup";
 import type { RetailerRegistry, StoreId } from "./retailers";
@@ -124,6 +125,21 @@ export interface ListPageDetailReview {
   priceChecksOff?: boolean;
 }
 
+/** An item whose link the browser extension swapped for its store registry link, not reviewed yet (src/lib/link-swaps.ts). */
+export interface ListPageLinkReview {
+  itemId: string;
+  title: string;
+  imageUrl: string | null;
+  /** The store the registry link is for, such as "Amazon". */
+  storeName: string;
+  /** The link before the swap. */
+  before: string;
+  /** The registry link. */
+  after: string;
+  /** Which of the two the item has now. */
+  shown: LinkSide;
+}
+
 export interface ListPageCategory {
   id: string;
   name: string;
@@ -227,6 +243,8 @@ export interface ListPageData {
   priceChecks?: ListPageMissingDetails[];
   /** Filled-in details waiting for review. */
   detailReview?: ListPageDetailReview[];
+  /** Links the browser extension swapped, waiting for review. Missing from older servers' answers. */
+  linkReview?: ListPageLinkReview[];
   /**
    * Ids of the Elfster wishlists the browser extension should sync on this
    * visit (elfsterSyncsDue in src/lib/elfster-sync-server.ts). Never what's

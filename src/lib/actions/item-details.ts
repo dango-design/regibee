@@ -9,6 +9,7 @@ import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isUuid, parseReadProduct } from "@/lib/extension";
 import { listsForItems } from "@/lib/list-items";
+import { linkSide, type LinkSide } from "@/lib/link-swaps";
 import { revalidateLists } from "@/lib/item-placements";
 import {
   detailChanges,
@@ -221,8 +222,56 @@ export async function setPriceChecks(registryId: string, itemId: string, on: boo
   return {};
 }
 
+/**
+ * Puts back the link an item had before the extension swapped in its store
+ * registry link, or uses the registry link again (src/lib/link-swaps.ts).
+ */
+export async function chooseSwappedLink(registryId: string, itemId: string, side: LinkSide): Promise<{ error?: string }> {
+  if (side !== "before" && side !== "after") return { error: "Unknown value" };
+  const access = await itemAccess(registryId, itemId);
+  if ("error" in access) return { error: access.error };
+  const { supabase, lists, item } = access;
+
+  const { data: swap } = await supabaseAdmin
+    .from("item_link_swaps")
+    .select("from_url, to_url, reviewed_at")
+    .eq("item_id", itemId)
+    .maybeSingle();
+  if (!swap || swap.reviewed_at) return { error: "There's nothing to change back here anymore." };
+  const shown = linkSide(swap, item.external_url);
+  if (shown === side) return {};
+  if (!shown) return { error: "This item was edited since. Edit it again to change it." };
+
+  // The barcode stays: both links are for the same product (src/lib/gtin.ts).
+  const { data: updated, error } = await supabase
+    .from("registry_items")
+    .update({ external_url: side === "before" ? swap.from_url : swap.to_url })
+    .eq("id", itemId)
+    // Leave it if the link changed since it was read.
+    .eq("external_url", item.external_url)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!updated || updated.length === 0) return { error: "Only the list's owner can change this item." };
+
+  revalidateLists(lists);
+  return {};
+}
+
 /** Marks these items' filled-in details as reviewed, so the review goes away. */
 export async function finishDetailReview(registryId: string, itemIds: string[]): Promise<{ error?: string }> {
+  return finishReview("item_detail_reads", registryId, itemIds);
+}
+
+/** Marks these items' swapped links as reviewed, so the notice goes away. */
+export async function finishLinkReview(registryId: string, itemIds: string[]): Promise<{ error?: string }> {
+  return finishReview("item_link_swaps", registryId, itemIds);
+}
+
+async function finishReview(
+  table: "item_detail_reads" | "item_link_swaps",
+  registryId: string,
+  itemIds: string[],
+): Promise<{ error?: string }> {
   if (!isUuid(registryId) || !Array.isArray(itemIds) || itemIds.length > 1000 || !itemIds.every(isUuid)) {
     return { error: "Item not found" };
   }
@@ -237,7 +286,7 @@ export async function finishDetailReview(registryId: string, itemIds: string[]):
   const onThisList = itemIds.filter((id) => lists.get(id)?.includes(registryId));
   if (onThisList.length > 0) {
     const { error } = await supabaseAdmin
-      .from("item_detail_reads")
+      .from(table)
       .update({ reviewed_at: new Date().toISOString() })
       .in("item_id", onThisList)
       .is("reviewed_at", null);
