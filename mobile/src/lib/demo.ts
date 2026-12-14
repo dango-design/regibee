@@ -510,6 +510,8 @@ export const demo = {
           ? [{ itemId: item.id, title: item.title, imageUrl: item.image_url, changes, priceChecksOff: current().priceChecksOff?.has(item.id) ?? false }]
           : [];
       }),
+      // Only the browser extension swaps links, and the demo has none.
+      linkReview: [],
       // The demo has no account, so no gift profile to show.
       giftProfile: null,
       giftProfileName: "this list's owner",

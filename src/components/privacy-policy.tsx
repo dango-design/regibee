@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 13, 2026",
+  effectiveDate: "December 14, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -580,6 +580,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 quantities and registry links. It compares them with your Regibee registry. Items are added to
                 Regibee when you pick them, or on their own if you turn on automatic mode. Items already on Regibee
                 get their store registry links, so gifts bought through Regibee count at the store.
+                Regibee keeps the link each one had before, so you can switch back.
               </li>
               <li>
                 <strong className="font-semibold text-primary">The page you&apos;re on, when you ask.</strong> It reads
@@ -617,7 +618,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Store links on regibee.com.</strong> When
                 you paste a link from one of those stores while adding an item, or click &ldquo;Fill them in&rdquo; on
                 a list whose items are missing a photo or price, the extension may open each link in a background tab,
-                read the product, and close the tab. When you open one of your lists, it also checks the prices of a
+                read the product, and close the tab. If the link is a short one, such as a.co, Regibee saves the full
+                address it opens instead. When you open one of your lists, it also checks the prices of a
                 few items whose price hasn&apos;t been checked for a week, the same way. The list shows when it&apos;s
                 checking, and you can stop it.
               </li>
