@@ -50,6 +50,15 @@ export interface EventScene {
    * `ground` is the color at the cut.
    */
   stands?: Record<SceneShape, number>;
+  /**
+   * For the same scenes, how a list on a phone draws them (SceneStage). The
+   * title would cover the top of a picture that fills the space, so the wide
+   * picture is drawn `height` pixels tall at any title length, with its right
+   * side showing. That puts the stork or the moon in the gap between the words
+   * and the summary card. `stands` is its cut, and `sky` the color along its
+   * top edge, which goes on above it behind the words.
+   */
+  phone?: { height: number; stands: number; sky: string };
   motion: SceneMotion | null;
   /** Where the light glints on the water, from the left and the top, 0 to 1. */
   glint?: Record<SceneShape, [number, number]>;
@@ -61,9 +70,9 @@ export interface EventScene {
 
 /** In the order the picker shows them, before the event's own kind goes first. */
 export const EVENT_SCENES: EventScene[] = [
-  { id: "painted-moon", label: "Sleepy moon", style: "painted", suits: ["baby"], ink: "dark", wash: "#e9dff2", ground: "#eed5dc", stands: { wide: 0.62, tall: 0.74 }, motion: "stars", color: "#d9c8f0", pattern: "dreams", font: "script" },
+  { id: "painted-moon", label: "Sleepy moon", style: "painted", suits: ["baby"], ink: "dark", wash: "#e9dff2", ground: "#eed5dc", stands: { wide: 0.62, tall: 0.74 }, phone: { height: 290, stands: 0.84, sky: "#929fd4" }, motion: "stars", color: "#d9c8f0", pattern: "dreams", font: "script" },
   { id: "paper-woodland", label: "Woodland friends", style: "paper", suits: ["baby"], ink: "dark", wash: "#f7f0de", ground: "#6a8270", motion: "seeds", color: "#bcd3b5", pattern: "flowers", font: "classic" },
-  { id: "print-stork", label: "Special delivery", style: "print", suits: ["baby"], ink: "light", wash: "#3f638c", ground: "#bac6b4", stands: { wide: 0.8, tall: 0.74 }, motion: "seeds", color: "#93c4e8", pattern: "dreams", font: "playful" },
+  { id: "print-stork", label: "Special delivery", style: "print", suits: ["baby"], ink: "light", wash: "#3f638c", ground: "#bac6b4", stands: { wide: 0.8, tall: 0.74 }, phone: { height: 400, stands: 0.8, sky: "#99b7d3" }, motion: "seeds", color: "#93c4e8", pattern: "dreams", font: "playful" },
   { id: "painted-ducks", label: "Duck pond", style: "painted", suits: ["baby"], ink: "dark", wash: "#e8f3ee", ground: "#56989b", motion: "glints", glint: { wide: [0.52, 0.7], tall: [0.5, 0.68] }, color: "#f9eb80", pattern: "dots", font: "handwritten" },
   { id: "paper-mobile", label: "Paper mobile", style: "paper", suits: ["baby"], ink: "dark", wash: "#fcefe6", ground: "#eceff4", motion: "stars", color: "#e6dccf", pattern: "dreams", font: "elegant" },
   { id: "print-elephants", label: "Little elephants", style: "print", suits: ["baby"], ink: "dark", wash: "#fdeed2", ground: "#88a27c", motion: "seeds", color: "#ffd2b3", pattern: "dots", font: "playful" },

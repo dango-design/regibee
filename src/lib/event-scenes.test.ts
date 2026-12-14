@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contrast } from "./event-colors.ts";
 import { TITLE_FONTS, eventPattern } from "./event-design.ts";
-import { EVENT_SCENES, SCENE_STYLES, eventScene, sceneFloatPicture, sceneParts, scenePicture, scenesFor } from "./event-scenes.ts";
+import { EVENT_SCENES, SCENE_RATIOS, SCENE_STYLES, eventScene, sceneFloatPicture, sceneParts, scenePicture, scenesFor } from "./event-scenes.ts";
 
 const file = (address: string) => new URL(`../../public${address.replace(/\?.*$/, "")}`, import.meta.url);
 
@@ -44,6 +44,23 @@ test("every scene has a ground color for a list's page, and a cut inside the pic
   for (const { id, ground, stands } of EVENT_SCENES) {
     assert.match(ground, /^#[0-9a-f]{6}$/, id);
     for (const cut of Object.values(stands ?? {})) assert.ok(cut > 0.5 && cut <= 1, id);
+  }
+});
+
+test("a scene drawn its own way on a phone is as wide as one, and shows its stork or moon between the words and the card", () => {
+  // The space under the words, and how far the picture goes on behind the summary card (DesignedListHero).
+  const gap = 160;
+  const behindCard = 48;
+  // Top and bottom of each in its wide picture, 0 to 1.
+  const places: Record<string, [number, number]> = { "print-stork": [0.3, 0.47], "painted-moon": [0.14, 0.33] };
+  const scenes = EVENT_SCENES.filter((scene) => scene.phone);
+  assert.deepEqual(scenes.map((scene) => scene.id).sort(), Object.keys(places).sort());
+  for (const { id, phone, stands } of scenes) {
+    assert.ok(stands, id);
+    assert.match(phone!.sky, /^#[0-9a-f]{6}$/, id);
+    assert.ok(phone!.height * SCENE_RATIOS.wide >= 430, id);
+    const [top, bottom] = places[id].map((place) => (phone!.stands - place) * phone!.height - behindCard);
+    assert.ok(top <= gap && bottom > 0, `${id}: ${bottom} to ${top} above the card`);
   }
 });
 
