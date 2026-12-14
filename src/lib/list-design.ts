@@ -34,7 +34,7 @@ import {
   type InvitationStyle,
 } from "./event-design.ts";
 import { normalizeThemeColor } from "./event-colors.ts";
-import { eventScene } from "./event-scenes.ts";
+import { eventScene, type EventScene } from "./event-scenes.ts";
 import { HEADER_COLORS, HEADER_PATTERNS, type HeaderChoice, type HeaderColor, type HeaderOccasion, type ListHeader } from "./list-headers.ts";
 
 /** Where the design is kept in a registry's settings. */
@@ -175,6 +175,14 @@ export function designWithHeader(look: ListDesign, before: HeaderChoice | null, 
 /** A scene or the photo fills the page behind the list. */
 export function listHasPictureBehind(design: EventDesign, photoUrl: string | null | undefined): boolean {
   return photoPlacement(design, photoUrl) === "behind" || invitationScene(design, photoUrl) !== null;
+}
+
+/**
+ * The scene that stands at the top of the page, with its ground on the
+ * gifts, or null. With a card, the scene fills the window behind it instead.
+ */
+export function listTopScene(design: EventDesign, photoUrl: string | null | undefined): EventScene | null {
+  return design.cover === "none" && photoPlacement(design, photoUrl) !== "top" ? invitationScene(design, photoUrl) : null;
 }
 
 /** Whether the gifts sit on one sheet: always on a picture, where words need something solid under them. */
