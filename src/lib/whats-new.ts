@@ -80,6 +80,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "small",
+    title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
     title: "Open a guest's profile from an event's guest list, when they're on Regibee",
   },
   {

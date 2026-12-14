@@ -706,7 +706,9 @@ export function EventInvitation({
           key={preview?.opening}
           className={cx(
             "relative isolate flex flex-col items-center justify-center px-2 py-10 text-center",
-            scene ? (stacked ? "min-h-[27rem]" : "min-h-[max(27rem,66svh)] sm:min-h-[max(34rem,66svh)]") : !stacked && "sm:py-16",
+            // A phone has no room beside the sections, so most of the scene shows up here.
+            scene && "min-h-[22rem]",
+            !stacked && (scene ? "sm:min-h-0 sm:py-20" : "sm:py-16"),
             onScene ? onScene.className : "text-primary",
             openingClass,
           )}

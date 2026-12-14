@@ -12,7 +12,9 @@ import {
   COVER_MOTIONS,
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
+  DESIGN_KINDS,
   EVENT_ICONS,
+  GALLERY_SIZE,
   OPENINGS,
   PHOTO_PLACEMENTS,
   REPLY_EFFECTS,
@@ -35,10 +37,14 @@ import {
   playedCoverMotion,
   playedOpening,
   accentColor,
+  accentWithScene,
+  accentWithStyle,
+  designInUse,
+  firstDesigns,
+  galleryDesigns,
   hasColoredCover,
-  sceneDesignsForOccasion,
   sectionOpacity,
-  stylesForOccasion,
+  styleAccent,
   styleLook,
   titleFont,
   withScene,
@@ -61,7 +67,7 @@ import { eventTheme, type EventType } from "@/lib/events";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ThemeColorField } from "@/components/theme-color-field";
 import { PhotoPlacementField } from "@/components/photo-placement-field";
-import { LIST_PICTURE_OPACITY, LIST_SHAPES, accentWithStyle, giftsOnSheet, giftsOpacity, listCoverIcon, listHasPictureBehind, styleAccent } from "@/lib/list-design";
+import { LIST_PICTURE_OPACITY, LIST_SHAPES, defaultAccent, giftsOnSheet, giftsOpacity, listCoverIcon, listHasPictureBehind } from "@/lib/list-design";
 import { patternsFor, type HeaderOccasion } from "@/lib/list-headers";
 import { cx } from "@/lib/utils/cx";
 
@@ -96,40 +102,8 @@ const ROW_PARTS: Record<LookRowId, InvitationPart | null> = {
   boxes: "sections",
 };
 
-/** How many tiles the gallery shows before "All designs", with the photo last. */
-const GALLERY_SIZE = 6;
-
 /** How many patterns a card shows before "More patterns". */
 const PATTERNS_SHOWN = 12;
-
-// The kinds of event the designs suit, to narrow them down by.
-const KINDS: { id: HeaderOccasion; label: string }[] = [
-  { id: "baby", label: "Baby" },
-  { id: "birthday", label: "Birthday" },
-  { id: "wedding", label: "Wedding" },
-  { id: "christmas", label: "Holidays" },
-  { id: "party", label: "Party" },
-  { id: "food", label: "Food" },
-  { id: "housewarming", label: "New home" },
-  { id: "graduation", label: "Graduation" },
-];
-
-/** Scenes and cards in one gallery: two scenes, a card, and so on, so the first few show both. */
-function mixedDesigns(occasion: HeaderOccasion | null): InvitationStyle[] {
-  const suits = (style: InvitationStyle) => Boolean(occasion && style.suits?.includes(occasion));
-  const mix = (scenes: InvitationStyle[], cards: InvitationStyle[]) => {
-    const mixed: InvitationStyle[] = [];
-    for (let s = 0, c = 0; s < scenes.length || c < cards.length; ) {
-      mixed.push(...scenes.slice(s, s + 2), ...cards.slice(c, c + 1));
-      s += 2;
-      c += 1;
-    }
-    return mixed;
-  };
-  const scenes = sceneDesignsForOccasion(occasion);
-  const cards = stylesForOccasion(occasion);
-  return [...mix(scenes.filter(suits), cards.filter(suits)), ...mix(scenes.filter((x) => !suits(x)), cards.filter((x) => !suits(x)))];
-}
 
 /** What a registry's or a wishlist's page needs from the designer (src/components/list-designer.tsx). */
 export interface ListDesignerOptions {
@@ -217,9 +191,9 @@ function MotionChoices({
 }
 
 /**
- * The photo, first in the designer: a button to add one, or the photo with
- * Change and Remove. Remove asks first, right there. Where it goes (on top,
- * behind it all or in a frame) is picked under it, in the Cover row.
+ * The photo, in its row: a button to add one, or the photo with Change and
+ * Remove. Remove asks first, right there. Where it goes (on top, behind it
+ * all or in a frame) is picked under it.
  */
 function PhotoSlot({
   picture,
@@ -530,6 +504,7 @@ function LookRow({
       <h4>
         <button
           type="button"
+          aria-label={`${label}: ${summary}`}
           aria-expanded={open}
           aria-controls={id}
           onClick={onToggle}
@@ -539,7 +514,6 @@ function LookRow({
             {swatch}
           </span>
           <span className="w-24 shrink-0 text-sm font-semibold text-primary">{label}</span>
-          <span className="sr-only">: </span>
           <span className="min-w-0 flex-1 truncate text-right text-sm text-tertiary">{summary}</span>
           <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 text-tertiary transition-transform", open && "rotate-180")} />
         </button>
@@ -658,7 +632,9 @@ export function InvitationDesigner({
     const next = withStyle(design, style);
     // A photo behind it all would cover the design just picked, so it moves.
     if (next.photoPlacement === "behind") next.photoPlacement = photoHome;
-    onDesignChange(list ? { ...next, accent: accentWithStyle(design.accent, style) } : next);
+    // A list with no accent picked draws the design's own (defaultAccent). An
+    // invitation saves it, since older app builds and emails read what's saved.
+    onDesignChange(list ? next : { ...next, accent: accentWithStyle(design.accent, style) });
     onPlay?.("opening");
   };
 
@@ -667,12 +643,14 @@ export function InvitationDesigner({
   const backdrop = BACKDROPS.find((b) => b.id === design.backdrop) ?? BACKDROPS[0];
   // Where the photo goes, or null without one. Behind it all there's no
   // designed top, and the photo is the background. In a frame, the top stays.
-  // Without a designed top there's nothing in the cover's color, so the Cover
-  // has no Color, and a "Match" background follows the accent instead.
+  // Without a designed top there's nothing in the cover's color, so there's
+  // no Card row, and a "Match" background follows the accent instead.
   const placement = photoPlacement(design, picture);
   const designedTop = hasColoredCover(design, picture);
   const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match cover" : "Match accent") : label);
   const accent = accentColor(design);
+  // With none picked, a list's accent is its scene's or its card's own. An invitation's is Regibee's teal.
+  const ownAccent = list ? defaultAccent({ ...value, design }) : null;
   const accentName = accent ? (THEME_COLOR_PRESETS.find((p) => p.color === accent)?.label ?? "Custom color") : null;
   const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
   // The scene behind it all, and whether the host can choose a card or none.
@@ -696,12 +674,8 @@ export function InvitationDesigner({
   const startStyle = matchingStyle(start.value, start.design);
   const hasStart = !startStyle && start.design.photoPlacement !== "behind" && (Boolean(list) || !isDefaultDesign(start.value, start.design));
   const onStart = hasStart && JSON.stringify([value, design]) === JSON.stringify([start.value, start.design]);
-  const designs = mixedDesigns(occasion);
-  const basedOn =
-    chosenStyle ??
-    (lastPicked && styleLook(lastPicked).scene === design.scene ? lastPicked : null) ??
-    designs.find((style) => design.scene && style.id === design.scene) ??
-    null;
+  const designs = galleryDesigns(occasion);
+  const basedOn = designInUse(value, design, lastPicked);
   const pickedId = placement === "behind" ? "photo" : onStart ? "start" : (basedOn?.id ?? null);
   const edited = pickedId !== "photo" && !onStart && basedOn !== null && !chosenStyle;
 
@@ -716,7 +690,7 @@ export function InvitationDesigner({
         title={title}
         picture={picture}
         placement={placement === "behind" ? photoHome : placement}
-        accent={design.accent}
+        accent={accentWithStyle(design.accent, style)}
         small={small}
         selected={selected}
         onPick={onPick}
@@ -734,6 +708,11 @@ export function InvitationDesigner({
   // a scene or a color moves a photo that's behind it all out of the way.
   const photoBehind = placement === "behind";
   const pickBackground = (next: EventDesign) => onDesignChange(photoBehind ? { ...next, photoPlacement: photoHome } : next);
+  // The buttons follow the scene until the host picks a color for them. A list does that by itself (defaultAccent).
+  const pickScene = (id: string) => {
+    const next = withScene(design, id);
+    pickBackground(list ? next : { ...next, accent: accentWithScene(design.accent, id) });
+  };
   const plainColors = eventBackdrop(design, value.color, eventType, picture);
 
   const rows: { id: LookRowId; label: string; summary: string; swatch: React.ReactNode; body: React.ReactNode }[] = [];
@@ -794,7 +773,7 @@ export function InvitationDesigner({
                 type="button"
                 aria-pressed={scene?.id === option.id}
                 title={SCENE_STYLES.find((s) => s.id === option.style)?.label}
-                onClick={() => pickBackground(withScene(design, option.id))}
+                onClick={() => pickScene(option.id)}
                 className={cx(chip, "flex flex-col items-center gap-1.5 p-1.5 pb-2", scene?.id === option.id ? on : off)}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- a small picture, already the right size */}
@@ -950,7 +929,16 @@ export function InvitationDesigner({
     ),
     body: (
       <>
-        <PhotoSlot picture={picture} onAdd={onAddPicture} onDrop={onDropPicture} onRemove={onRemovePicture} />
+        <PhotoSlot
+          picture={picture}
+          onAdd={() => {
+            // Adding one here puts it on the design, even after a photo picked as the design was cancelled.
+            photoAsDesign.current = false;
+            onAddPicture();
+          }}
+          onDrop={onDropPicture}
+          onRemove={onRemovePicture}
+        />
         {picture && (
           <PhotoPlacementField
             label="Where it goes"
@@ -962,17 +950,18 @@ export function InvitationDesigner({
       </>
     ),
   });
+  const matchesDesign = accent ? basedOn !== null && accent === styleAccent(basedOn) : ownAccent !== null;
   rows.push({
     id: "button",
     label: "Buttons",
-    // A list's design comes with its own.
-    summary: list && basedOn && accent === styleAccent(basedOn) ? "Match the design" : (accentName ?? "Regibee teal"),
-    swatch: <span className="block h-4 w-8 rounded-full bg-brand-solid" style={accent ? { backgroundColor: accent } : undefined} />,
+    summary: matchesDesign ? "Match the design" : (accentName ?? "Regibee teal"),
+    swatch: <span className="block h-4 w-8 rounded-full bg-brand-solid" style={accent || ownAccent ? { backgroundColor: accent ?? ownAccent! } : undefined} />,
     body: (
       <ThemeColorField
         label="Button color"
         noneLabel="Default"
         hint={list ? "The progress bar too." : "The countdown too."}
+        noneColor={ownAccent}
         value={design.accent}
         onChange={(next) => set({ accent: next })}
       />
@@ -1055,10 +1044,7 @@ export function InvitationDesigner({
   );
 
   // The gallery: the first few, with the one that's picked always among them, and the photo last.
-  const shownCount = GALLERY_SIZE - 1 - (hasStart ? 1 : 0);
-  const first = designs.slice(0, shownCount);
-  const away = basedOn && pickedId === basedOn.id && !first.some((style) => style.id === basedOn.id);
-  const gallery = away ? [...first.slice(0, shownCount - 1), basedOn] : first;
+  const gallery = firstDesigns(designs, GALLERY_SIZE - 1 - (hasStart ? 1 : 0), pickedId);
 
   const bodies: Record<TabId, React.ReactNode> = {
     design: readOnly ? (
@@ -1250,7 +1236,7 @@ function AllDesigns({
 }) {
   const [kind, setKind] = useState<HeaderOccasion | null>(occasion);
   // The event's own kind goes first.
-  const kinds = [...KINDS.filter((k) => k.id === occasion), ...KINDS.filter((k) => k.id !== occasion)];
+  const kinds = [...DESIGN_KINDS.filter((k) => k.id === occasion), ...DESIGN_KINDS.filter((k) => k.id !== occasion)];
   const shown = kind ? designs.filter((style) => style.suits?.includes(kind)) : designs;
   return (
     <div className="flex flex-col gap-4">

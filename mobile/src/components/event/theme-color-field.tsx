@@ -1,6 +1,6 @@
 // A color in the invitation designer (invitation-designer.tsx): the cover's
-// color in the Cover row, and the accent in Background and colors. None, a few to start from, or any color typed as a hex code. The designer's
-// preview shows it. The website's ThemeColorField (src/components/theme-color-field.tsx),
+// color in the Card row, and the accent in the Buttons row. None, a few to
+// start from, or any color typed as a hex code. The designer's preview shows it. The website's ThemeColorField (src/components/theme-color-field.tsx),
 // with the same presets and rules (@shared/event-colors).
 //
 // Where the app differs: the website opens the browser's color picker for

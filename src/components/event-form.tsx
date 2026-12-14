@@ -825,7 +825,6 @@ export function EventForm({
 
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview beside them shows each change as it's made.
-  const trimmedHost = hostedBy.trim();
   const hostedByField = (hint?: string) =>
     hosts ? (
       <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
