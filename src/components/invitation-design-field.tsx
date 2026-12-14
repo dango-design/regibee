@@ -113,6 +113,8 @@ export function SmallScene({
 
 /** A small picture of a band shape, for its chip. */
 export function ShapeIcon({ shape, frame = "none" }: { shape: string; frame?: string }) {
+  // A list's cover across the whole page (LIST_SHAPES in src/lib/list-design.ts).
+  if (shape === "band") return <span aria-hidden="true" className="block h-4 w-8 bg-current opacity-60" />;
   const corners =
     shape === "square" ? "rounded-none" : shape === "arch" ? "rounded-t-full rounded-b-sm" : "rounded-md";
   const style = frame === "dashed" ? "border-dashed" : frame === "dotted" ? "border-2 border-dotted" : "";

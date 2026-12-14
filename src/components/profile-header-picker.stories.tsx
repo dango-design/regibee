@@ -1,24 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { listHeader } from "@/lib/list-headers";
-import { ListHeaderPicker } from "./list-header-picker";
+import { ProfileHeaderPicker } from "./profile-header-picker";
 
-const meta: Meta<typeof ListHeaderPicker> = {
-  title: "Components/ListHeaderPicker",
-  component: ListHeaderPicker,
+const meta: Meta<typeof ProfileHeaderPicker> = {
+  title: "Components/ProfileHeaderPicker",
+  component: ProfileHeaderPicker,
   parameters: { nextjs: { appDirectory: true } },
   args: {
-    registryId: "reg-1",
-    title: "Remi & Max's Baby Registry",
+    title: "Dorothy Gale",
     header: listHeader(),
-    occasion: "baby",
     saveAction: fn(async () => ({ error: null })),
   },
 };
 export default meta;
-type Story = StoryObj<typeof ListHeaderPicker>;
+type Story = StoryObj<typeof ProfileHeaderPicker>;
 
-/** The dialog open on a baby registry: baby patterns come first. */
+/** The dialog open: the band's colors and patterns. */
 export const Open: Story = {
   args: { defaultOpen: true },
 };
@@ -35,11 +33,6 @@ export const PickAndSave: Story = {
     await userEvent.click(dialog.getByRole("radio", { name: "Moon and stars" }));
     await expect(dialog.getByRole("radio", { name: "Moon and stars" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect(args.saveAction).toHaveBeenCalledWith("reg-1", {
-      color: "lavender",
-      pattern: "dreams",
-      font: "modern",
-      photo: "circle",
-    });
+    await expect(args.saveAction).toHaveBeenCalledWith({ color: "lavender", pattern: "dreams" });
   },
 };
