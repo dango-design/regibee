@@ -275,7 +275,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   }
   // The Messages tab lists it with the messages sent.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
-  await expect(page.getByText("New details ·")).toBeVisible();
+  await expect(page.getByText(/^Automatic update ·/)).toBeVisible();
   // And the invitation says what changed to a guest who answered before it,
   // for guests without email (#129). The plain link just shows the new time.
   await page.goto(guests[0].rsvpPath);

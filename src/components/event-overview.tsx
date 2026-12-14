@@ -195,7 +195,8 @@ export function EventOverview({
             href={publicPath}
             label={`Open the ${noun}`}
             today={today}
-            className="h-[32rem]"
+            // A photo on the invitation is sized by this height, so a shorter one shrinks it.
+            className="h-[40rem]"
           />
           <CardContent className="flex gap-2 border-t border-secondary p-3">
             {!viewOnly && (

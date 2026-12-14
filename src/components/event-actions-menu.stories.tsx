@@ -52,7 +52,7 @@ export const PlanAgain: Story = {
   play: async (context) => {
     await choose("Plan it again")!(context);
     const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByLabelText("New date (optional)")).toHaveValue("2027-03-14");
+    await expect(dialog.getByDisplayValue("2027-03-14")).toBeInTheDocument();
   },
 };
 

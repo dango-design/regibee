@@ -61,7 +61,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   }).toPass();
   await designer.getByRole("button", { name: "Done" }).click();
   await saveEventEdits(hostPage);
-  await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: cleared } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(cleared?.theme_color).toBeNull();
   await hostPage.context().close();
