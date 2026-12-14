@@ -3,7 +3,7 @@
 // Loaders that offer lists to pick send one with each list, as `look`, and
 // ListSwatch and ListPickCard (src/components/list-swatch.tsx) draw it.
 //
-// Only relative imports of shared files, so the phone app can use it later.
+// Only relative imports of shared files, since the phone app shares it.
 
 import { headerChoice, patternListIcon, type HeaderChoice } from "./list-headers.ts";
 import { listKindLabel } from "./occasions.ts";

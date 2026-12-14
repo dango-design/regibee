@@ -25,11 +25,13 @@ import { Platform, Pressable, RefreshControl, Share, View } from "react-native";
 import { eventTypeLabel, formatShortEventDate } from "@shared/events";
 import { guestItemStatus, reservationsHiddenText, formatReservedUntil, type MyItemGift, takenByOthers, takenLast } from "@shared/gifts";
 import { groupGiftPath } from "@shared/group-gifts";
+import { readListDesign } from "@shared/list-design";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 import { classifyStoreLink, registryStoreFor } from "@shared/retailers";
 import { findSharedItem, itemShareMessage, itemSharePath, SHARED_ITEM_HEADING, SHARED_ITEM_MISSING } from "@shared/item-share";
 
 import { AccountPrompt } from "@/components/account-prompt";
+import { DesignedListGifts, ListAccentColors, ListPictureBehind, useListBackdrop } from "@/components/designed-list";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Notice } from "@/components/notice";
@@ -37,7 +39,7 @@ import { CoverSheet } from "@/components/public-list/cover-sheet";
 import { FundSheet } from "@/components/public-list/fund-sheet";
 import { GiftSheet, type GiftStep, type ItemShop } from "@/components/public-list/gift-sheet";
 import { GroupGiftSheet } from "@/components/public-list/group-gift-sheet";
-import { PublicListHero } from "@/components/public-list/hero";
+import { DesignedPublicListHero, PublicListHero } from "@/components/public-list/hero";
 import { GuestItemCard, type GuestItemActions } from "@/components/public-list/item-card";
 import { SuggestSheet } from "@/components/public-list/suggest-sheet";
 import { Button, Card, EmptyState, Field, IconButton, LoadingState, ProgressBar, Text } from "@/components/ui";
@@ -49,7 +51,7 @@ import { usePullToRefresh } from "@/lib/pull-to-refresh";
 import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite, openWebView } from "@/lib/web";
-import { Grid, pageContent, WIDE_PAGE_WIDTH } from "@/lib/layout";
+import { column, Grid, pageContent, WIDE_PAGE_WIDTH } from "@/lib/layout";
 
 /** The sheets besides the gift sheet: a gift fund, covering an item the owners bought, a new group gift, a suggestion. */
 type OtherSheet = { kind: "fund"; fundId: string; again?: boolean } | { kind: "cover" | "groupGift"; itemId: string } | { kind: "suggest" };
@@ -132,6 +134,9 @@ export default function PublicListScreen() {
     : `/r/${slug}`;
 
   const data = page.data;
+  // The design its managers picked, or null for a list drawn from its header.
+  const look = useMemo(() => readListDesign(data?.design), [data?.design]);
+  const backdrop = useListBackdrop(look, data?.registry.photo_url);
   if (data === undefined) {
     if (!page.isError) return <LoadingState />;
     return (
@@ -256,6 +261,130 @@ export default function PublicListScreen() {
       </View>
     ) : null;
 
+  // The gifts, with any notices above them.
+  const gifts = (
+    <>
+      {update === "failed" ? <UpdateFailedNotice title="Couldn't update this list" onRetry={() => page.refetch()} /> : null}
+
+      {data.hideReservations ? <HiddenNotice page={data} /> : null}
+      {data.santaFor ? (
+        <Notice
+          icon="gift"
+          tone="accent"
+          title={`You're ${data.santaFor}'s Secret Santa.`}
+          message={`${data.santaFor} sees “Secret Santa” instead of your name.`}
+        />
+      ) : null}
+      {data.listEvents.length > 0 ? (
+        <Notice icon="calendar" tone="tint" title={data.listEvents.length === 1 ? "Event with this list" : "Events with this list"}>
+          <View style={{ gap: spacing.sm, paddingLeft: 46 }}>
+            {data.listEvents.map((e) => (
+              <Pressable key={e.id} accessibilityRole="link" onPress={() => openEvent(e.href)} hitSlop={4}>
+                <Text variant="footnote" tone="tertiary">
+                  <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+                    {e.title}
+                  </Text>
+                  {` · ${e.eventDate ? formatShortEventDate(e.eventDate) : eventTypeLabel(e.eventType)} · ${PART_LABEL[e.part]}`}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </Notice>
+      ) : null}
+      {data.fellowGuests ? (
+        <Notice
+          icon="people"
+          tone="success"
+          title={`You're shopping as a guest of ${data.fellowGuests.eventTitle}`}
+          message={`You can see what other guests reserved. ${
+            data.fellowGuests.ownerName ? `${data.fellowGuests.ownerName} can't` : "The list's owner can't"
+          } until the day after.`}
+          secondary={{ title: "Everyone's lists", onPress: () => openSite(`/e/${data.fellowGuests!.eventSlug}`) }}
+        />
+      ) : null}
+
+      {openReservations.map((item) => (
+        <ReservationBanner
+          key={item.id}
+          item={item}
+          gift={data.myItemGifts[item.id]}
+          busy={confirm.isPending && confirm.variables === data.myItemGifts[item.id].purchaseId}
+          error={bannerError?.itemId === item.id ? bannerError.message : null}
+          onBought={() => {
+            setBannerError(null);
+            confirm.mutate(data.myItemGifts[item.id].purchaseId, {
+              onSuccess: () => setSheet({ itemId: item.id, step: "done" }),
+              onError: (e) => setBannerError({ itemId: item.id, message: errorMessage(e) }),
+            });
+          }}
+          onBuy={() => setSheet({ itemId: item.id, step: "buy" })}
+          onRelease={() => setSheet({ itemId: item.id, step: "release" })}
+        />
+      ))}
+
+      {/* Once a signed-out guest has given on this list, the card stays until they close it. */}
+      {hasGivenHere ? <AccountPrompt context="gift" returnTo={`/r/${data.registry.slug}`} email={data.guestPrefill?.email} name={data.guestPrefill?.name} /> : null}
+
+      {/* From an item's link: that item first, with the same card as in its category. */}
+      {shared === "missing" ? <Notice icon="gift" tone="neutral" title={SHARED_ITEM_MISSING} /> : null}
+      {shared && shared !== "missing" ? (
+        <View style={{ gap: spacing.md }}>
+          <Text variant="title">{SHARED_ITEM_HEADING}</Text>
+          <Grid minColumnWidth={340} pageWidth={WIDE_PAGE_WIDTH}>
+            {cardFor(shared)}
+          </Grid>
+        </View>
+      ) : null}
+
+      {empty ? (
+        <Text variant="callout" tone="tertiary" style={{ textAlign: "center", paddingVertical: spacing.xl }}>
+          This registry doesn&apos;t have any items yet.
+        </Text>
+      ) : null}
+
+      {fundsAt === "top" ? funds : null}
+
+      {data.items.length > 8 ? (
+        <Field
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search items"
+          accessibilityLabel="Search items"
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          leading={<Icon name="search" size={16} color={theme.textTertiary} />}
+        />
+      ) : null}
+      {query && shown.length === 0 ? (
+        <Text variant="callout" tone="tertiary" style={{ textAlign: "center" }}>
+          No items match your search.
+        </Text>
+      ) : null}
+
+      {sections.map((section) => (
+        <View key={section.key} style={{ gap: spacing.md }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+            <Text variant="title">{section.title}</Text>
+            <View style={{ borderRadius: radius.pill, backgroundColor: theme.surfaceAlt, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <Text variant="caption" tone="secondary">
+                {section.items.length}
+              </Text>
+            </View>
+          </View>
+          <Grid minColumnWidth={340} pageWidth={WIDE_PAGE_WIDTH}>
+            {section.items.map(cardFor)}
+          </Grid>
+        </View>
+      ))}
+
+      {fundsAt === "bottom" ? funds : null}
+
+      <View style={{ alignItems: "center", gap: spacing.sm }}>
+        <Button title="Suggest an item" icon="add" variant="secondary" size="medium" onPress={() => setOther({ kind: "suggest" })} />
+      </View>
+    </>
+  );
+
   return (
     <>
       <Stack.Screen
@@ -265,133 +394,41 @@ export default function PublicListScreen() {
           headerRight: () => <IconButton icon="share" accessibilityLabel="Share the list's link" onPress={share} />,
         }}
       />
+      {/* A designed list's scene or photo. The scroll view is transparent then. */}
+      <ListPictureBehind look={look} photoUrl={data.registry.photo_url} />
       <KeyboardScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: theme.background }}
-        contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }, WIDE_PAGE_WIDTH)}
+        style={{ backgroundColor: backdrop ?? theme.background }}
+        contentContainerStyle={
+          look ? { paddingBottom: 120 } : pageContent({ padding: spacing.lg, gap: spacing.xl, paddingBottom: 120 }, WIDE_PAGE_WIDTH)
+        }
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
-        {data.viewerManages ? <GuestViewBar registryId={data.registry.id} /> : null}
-        <PublicListHero page={data} />
-        {update === "failed" ? <UpdateFailedNotice title="Couldn't update this list" onRetry={() => page.refetch()} /> : null}
-
-        {data.hideReservations ? <HiddenNotice page={data} /> : null}
-        {data.santaFor ? (
-          <Notice
-            icon="gift"
-            tone="accent"
-            title={`You're ${data.santaFor}'s Secret Santa.`}
-            message={`${data.santaFor} sees “Secret Santa” instead of your name.`}
-          />
-        ) : null}
-        {data.listEvents.length > 0 ? (
-          <Notice icon="calendar" tone="tint" title={data.listEvents.length === 1 ? "Event with this list" : "Events with this list"}>
-            <View style={{ gap: spacing.sm, paddingLeft: 46 }}>
-              {data.listEvents.map((e) => (
-                <Pressable key={e.id} accessibilityRole="link" onPress={() => openEvent(e.href)} hitSlop={4}>
-                  <Text variant="footnote" tone="tertiary">
-                    <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
-                      {e.title}
-                    </Text>
-                    {` · ${e.eventDate ? formatShortEventDate(e.eventDate) : eventTypeLabel(e.eventType)} · ${PART_LABEL[e.part]}`}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </Notice>
-        ) : null}
-        {data.fellowGuests ? (
-          <Notice
-            icon="people"
-            tone="success"
-            title={`You're shopping as a guest of ${data.fellowGuests.eventTitle}`}
-            message={`You can see what other guests reserved. ${
-              data.fellowGuests.ownerName ? `${data.fellowGuests.ownerName} can't` : "The list's owner can't"
-            } until the day after.`}
-            secondary={{ title: "Everyone's lists", onPress: () => openSite(`/e/${data.fellowGuests!.eventSlug}`) }}
-          />
-        ) : null}
-
-        {openReservations.map((item) => (
-          <ReservationBanner
-            key={item.id}
-            item={item}
-            gift={data.myItemGifts[item.id]}
-            busy={confirm.isPending && confirm.variables === data.myItemGifts[item.id].purchaseId}
-            error={bannerError?.itemId === item.id ? bannerError.message : null}
-            onBought={() => {
-              setBannerError(null);
-              confirm.mutate(data.myItemGifts[item.id].purchaseId, {
-                onSuccess: () => setSheet({ itemId: item.id, step: "done" }),
-                onError: (e) => setBannerError({ itemId: item.id, message: errorMessage(e) }),
-              });
-            }}
-            onBuy={() => setSheet({ itemId: item.id, step: "buy" })}
-            onRelease={() => setSheet({ itemId: item.id, step: "release" })}
-          />
-        ))}
-
-        {/* Once a signed-out guest has given on this list, the card stays until they close it. */}
-        {hasGivenHere ? <AccountPrompt context="gift" returnTo={`/r/${data.registry.slug}`} email={data.guestPrefill?.email} name={data.guestPrefill?.name} /> : null}
-
-        {/* From an item's link: that item first, with the same card as in its category. */}
-        {shared === "missing" ? <Notice icon="gift" tone="neutral" title={SHARED_ITEM_MISSING} /> : null}
-        {shared && shared !== "missing" ? (
-          <View style={{ gap: spacing.md }}>
-            <Text variant="title">{SHARED_ITEM_HEADING}</Text>
-            <Grid minColumnWidth={340} pageWidth={WIDE_PAGE_WIDTH}>
-              {cardFor(shared)}
-            </Grid>
-          </View>
-        ) : null}
-
-        {empty ? (
-          <Text variant="callout" tone="tertiary" style={{ textAlign: "center", paddingVertical: spacing.xl }}>
-            This registry doesn&apos;t have any items yet.
-          </Text>
-        ) : null}
-
-        {fundsAt === "top" ? funds : null}
-
-        {data.items.length > 8 ? (
-          <Field
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search items"
-            accessibilityLabel="Search items"
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            leading={<Icon name="search" size={16} color={theme.textTertiary} />}
-          />
-        ) : null}
-        {query && shown.length === 0 ? (
-          <Text variant="callout" tone="tertiary" style={{ textAlign: "center" }}>
-            No items match your search.
-          </Text>
-        ) : null}
-
-        {sections.map((section) => (
-          <View key={section.key} style={{ gap: spacing.md }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-              <Text variant="title">{section.title}</Text>
-              <View style={{ borderRadius: radius.pill, backgroundColor: theme.surfaceAlt, paddingHorizontal: 8, paddingVertical: 2 }}>
-                <Text variant="caption" tone="secondary">
-                  {section.items.length}
-                </Text>
+        {look ? (
+          <>
+            {data.viewerManages ? (
+              // On the app's own background, above the design, so it reads on any picture.
+              <View style={{ backgroundColor: theme.background }}>
+                <View style={[column(WIDE_PAGE_WIDTH), { paddingVertical: spacing.sm }]}>
+                  <GuestViewBar registryId={data.registry.id} />
+                </View>
               </View>
-            </View>
-            <Grid minColumnWidth={340} pageWidth={WIDE_PAGE_WIDTH}>
-              {section.items.map(cardFor)}
-            </Grid>
-          </View>
-        ))}
-
-        {fundsAt === "bottom" ? funds : null}
-
-        <View style={{ alignItems: "center", gap: spacing.sm }}>
-          <Button title="Suggest an item" icon="add" variant="secondary" size="medium" onPress={() => setOther({ kind: "suggest" })} />
-        </View>
+            ) : null}
+            <ListAccentColors look={look}>
+              <DesignedPublicListHero page={data} look={look} />
+              <DesignedListGifts look={look} photoUrl={data.registry.photo_url}>
+                {gifts}
+              </DesignedListGifts>
+            </ListAccentColors>
+          </>
+        ) : (
+          <>
+            {data.viewerManages ? <GuestViewBar registryId={data.registry.id} /> : null}
+            <PublicListHero page={data} />
+            {gifts}
+          </>
+        )}
       </KeyboardScrollView>
 
       {sheet && sheetItem ? (

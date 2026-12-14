@@ -6,9 +6,9 @@
 // It's saved in `registries.settings.design`, next to the header every list
 // has had (`settings.header`, src/lib/list-headers.ts). A list with no design
 // is drawn from its header, as before. Saving a design also saves the closest
-// header (headerFromDesign), which the phone app and the list's cards draw.
+// header (headerFromDesign), which the list's cards and older app builds draw.
 //
-// Only relative imports of shared files, so the phone app can use it later.
+// Only relative imports of shared files, since the phone app shares it.
 
 import {
   CARD_SHAPES,
@@ -137,8 +137,8 @@ function nearestHeaderColor(color: string): HeaderColor {
 }
 
 /**
- * The header closest to a design, saved with it. The phone app, the list's
- * cards and its link preview draw the header. On a scene it takes the scene's
+ * The header closest to a design, saved with it. The list's cards, its link
+ * preview and older app builds draw the header. On a scene it takes the scene's
  * own color and pattern, since the cover's don't show.
  */
 export function headerFromDesign({ color, pattern, font, design }: ListDesign): Required<HeaderChoice> {
@@ -152,9 +152,9 @@ export function headerFromDesign({ color, pattern, font, design }: ListDesign): 
 }
 
 /**
- * The design after someone changed the list's header in the phone app, which
- * doesn't know about designs yet. Only what they changed moves, so a scene
- * picked on the website stays.
+ * The design after someone changed the list's header in an older build of the
+ * phone app, which doesn't know about designs. Only what they changed moves,
+ * so a scene stays.
  */
 export function designWithHeader(look: ListDesign, before: HeaderChoice | null, after: HeaderChoice): ListDesign {
   const color = after.color === before?.color ? null : HEADER_COLORS.find((option) => option.id === after.color);
