@@ -175,6 +175,12 @@ export interface GuestListEntry {
   extra: number;
   /** The viewer's own entry. */
   isYou: boolean;
+  /**
+   * Their profile's path, when they have a Regibee account this signed-in
+   * viewer may be shown (src/lib/guest-follow-rules.ts). Never on the viewer's
+   * own entry.
+   */
+  profile?: string;
 }
 
 export interface InvitationGuestList {
@@ -263,14 +269,16 @@ export function invitationGuestList(
     groups?: GuestListGroup[];
     /** The viewer would see names once they answer. */
     afterRsvp?: boolean;
+    /** Profile paths by guest id, for the guests whose profile this viewer may open. */
+    profiles?: ReadonlyMap<string, string>;
   },
 ): InvitationGuestList {
   const groups = opts.groups ?? DEFAULT_GUEST_LIST_GROUPS;
-  const entry = ({ guest: g, plusOnes }: { guest: ListGuest; plusOnes: number }): GuestListEntry => ({
-    name: g.name,
-    extra: Math.max(g.party_size - 1, 0) + plusOnes,
-    isYou: g.id === opts.you,
-  });
+  const entry = ({ guest: g, plusOnes }: { guest: ListGuest; plusOnes: number }): GuestListEntry => {
+    const isYou = g.id === opts.you;
+    const profile = isYou ? undefined : opts.profiles?.get(g.id);
+    return { name: g.name, extra: Math.max(g.party_size - 1, 0) + plusOnes, isYou, ...(profile && { profile }) };
+  };
   // The viewer first, then everyone else as the host's list has them.
   const byYouFirst = (a: GuestListEntry, b: GuestListEntry) => Number(b.isYou) - Number(a.isYou);
   const names = (list: ListGuest[]) => (opts.showNames ? foldPlusOnes(list, opts.you).map(entry).sort(byYouFirst) : null);
