@@ -1051,6 +1051,56 @@ export function eventBackdrop(
   return backdropColors(color);
 }
 
+/** The columns of an event its look is worked out from. */
+interface LookColumns {
+  event_type: string;
+  image_url?: string | null;
+  theme_color?: string | null;
+  header_pattern?: string | null;
+  design?: unknown;
+}
+
+/**
+ * The background's color when the host chose no card, since the cover's color
+ * then shows nowhere on the invitation. Null when there's a card, a photo in
+ * its place, or no background.
+ */
+export function backdropWithoutCard(event: LookColumns): BackdropColors | null {
+  const design = eventDesign(event.design);
+  if (design.cover !== "none" || !hasDesignedCover(design, event.image_url)) return null;
+  return eventBackdrop(design, event.theme_color, event.event_type, event.image_url);
+}
+
+/**
+ * An event's look outside its invitation, for its card on the Events tab. The
+ * card draws the event's photo first, then the scene, then the background's
+ * color, then the cover's color and pattern. Older app builds know only the
+ * last two.
+ */
+export interface EventCardLook {
+  /** The cover's color (events.theme_color), or null for the occasion's. */
+  themeColor?: string | null;
+  /** The pattern on the cover (events.header_pattern), or null for dots. */
+  headerPattern?: string | null;
+  /** The cover's icon (bandIcon), or null for none. Missing from older servers: use the occasion's. */
+  icon?: string | null;
+  /** The scene behind the invitation (an EVENT_SCENES id), or null for none. Missing from older servers. */
+  scene?: string | null;
+  /** The background's color when there's no card (backdropWithoutCard). Missing from older servers. */
+  backdrop?: BackdropColors | null;
+}
+
+export function eventCardLook(event: LookColumns): Required<EventCardLook> {
+  const design = eventDesign(event.design);
+  return {
+    themeColor: event.theme_color ?? null,
+    headerPattern: event.header_pattern ?? null,
+    icon: bandIcon(design, event.event_type),
+    scene: invitationScene(design, event.image_url)?.id ?? null,
+    backdrop: backdropWithoutCard(event),
+  };
+}
+
 /**
  * The order with a section moved one place up (-1) or down (1) among the
  * sections the form lists. The form lists only the sections this event can

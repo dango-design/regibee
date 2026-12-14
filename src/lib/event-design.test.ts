@@ -34,6 +34,7 @@ import {
   INVITATION_SECTIONS,
   accentColor,
   eventBackdrop,
+  eventCardLook,
   giftListsColor,
   hasColoredCover,
   eventDesign,
@@ -270,6 +271,28 @@ test("the band's icon follows the occasion until the host picks one", () => {
   assert.equal(bandIcon(eventDesign({ icon: "rocket" }), "birthday"), "cake");
   assert.deepEqual(storedDesign({ ...DEFAULT_DESIGN, icon: "none" }), { icon: "none" });
   assert.deepEqual(designToSend({ backdrop: "sage" }, { ...eventDesign({ backdrop: "sage" }), icon: "sun" }), { backdrop: "sage", icon: "sun" });
+});
+
+test("an event's card gets its scene, or its background when there's no card", () => {
+  const event = { event_type: "birthday", theme_color: "#a0e6d2", header_pattern: "flowers" };
+  assert.deepEqual(eventCardLook(event), {
+    themeColor: "#a0e6d2",
+    headerPattern: "flowers",
+    icon: "cake",
+    scene: null,
+    backdrop: null,
+  });
+  // The scene shows with a card on it too, as at the top of the event's own page.
+  assert.equal(eventCardLook({ ...event, design: { scene: "painted-winter", cover: "none" } }).scene, "painted-winter");
+  assert.equal(eventCardLook({ ...event, design: { scene: "painted-winter" } }).scene, "painted-winter");
+  // A photo behind it all takes the scene's place.
+  const behind = { ...event, image_url: "https://example.com/p.jpg", design: { scene: "painted-winter", photo_placement: "behind" } };
+  assert.equal(eventCardLook(behind).scene, null);
+  // With a card, the cover's color is drawn, not the background's.
+  assert.equal(eventCardLook({ ...event, design: { backdrop: "sage" } }).backdrop, null);
+  const noCard = { ...event, design: { backdrop: "sage", cover: "none" } };
+  assert.deepEqual(eventCardLook(noCard).backdrop, eventBackdrop(eventDesign(noCard.design), event.theme_color, "birthday"));
+  assert.ok(eventCardLook(noCard).backdrop);
 });
 
 test("every occasion's icon is one the host can pick", () => {

@@ -46,6 +46,7 @@ paths:
   - "src/components/guest-wish-lists*"
   - "mobile/src/app/event-form*"
   - "mobile/src/app/events/**"
+  - "mobile/src/app/*/events/**"
   - "mobile/src/components/event/host*"
   - "mobile/src/components/event/overview-panel*"
   - "mobile/src/components/event/settings-panel*"
@@ -91,6 +92,7 @@ paths:
 
 - An event's host page (`/dashboard/events/<id>`, `EventManageView`) is a band in the invitation's design (`EventHostBand`), then tabs (`EventTabs`): Overview, Guests, Messages, Gifts, Comments and Settings. Sign-ups and Gift exchange get a tab once the host adds one, and an event without gifts has no Gifts tab until it has some. Which tabs show is `eventTabs` in `src/lib/event-tabs.ts`, which the phone app can share. The demo's host page (`src/app/demo/_components/demo-event-host.tsx`) uses the same parts.
 - The band shows what fills the page behind the invitation: the scene, or a photo that's behind it all. With neither, it has the cover's color and pattern, or the background's color when the host chose no card (`eventPaint`). It's wide and short, so it shows a scene from a third of the way down: the top of many scenes is only sky. The words sit on the left on a shade of the scene's own color (`BandScene`). The Overview tab's small invitation (`MiniInvitation` in `src/components/event-overview.tsx`) also shows the card or the photo on the scene. A new choice in the designer that changes the invitation's background or card needs a look at both.
+- An event's card on the Events tab shows the same as the band, except that the event's photo comes first when it has one. `eventCardLook` (`src/lib/event-design.ts`) works out what the card needs, for the website (`src/components/event-card.tsx`) and the app (`mobile/src/app/(tabs)/events/index.tsx`). A new loader that sends an event's card uses it too.
 - The open tab is in the address as `?tab=<id>`, so a link or a test can open one: `/dashboard/events/<id>?tab=guests`. Switching tabs doesn't go back to the server: the page loads every tab's data at once. A tab is drawn the first time it's opened and kept after that, hidden, so typing survives switching away. A tab that was never opened isn't on the page.
 - Overview lists what needs the host ("Needs you"), the RSVP numbers and the latest replies (`hostTodos` and `latestReplies` in `src/lib/host-todos.ts`). Each to-do opens the tab where the host does it. A new kind of to-do goes there, with a test.
 - Settings shows every setting as a row with its value (`EventSettingsPanel`). Each row opens its section of the edit page (`editSectionHref`), and saving or cancelling there comes back to `?tab=settings`. A new setting on the edit page needs a row there too. The Design row and the Overview's "Change design" open the invitation designer straight away (`designerHref`, `?design=1` on the edit page).

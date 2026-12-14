@@ -53,7 +53,7 @@ import { accountsToCheck, guestHistories } from "@/lib/guest-history";
 import { otherHostedGuests } from "@/lib/guest-history-server";
 import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
-import { bandIcon, eventDesign } from "@/lib/event-design";
+import { eventCardLook } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
@@ -114,9 +114,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       eventDate: event.event_date,
       time: formatEventTime(event),
       imageUrl: event.image_url,
-      themeColor: event.theme_color ?? null,
-      headerPattern: event.header_pattern ?? null,
-      icon: bandIcon(eventDesign(event.design), event.event_type),
+      ...eventCardLook(event),
       summary: summarizeRsvps(event.event_guests),
       coHost: event.owner_id !== viewer.id,
       cancelled: Boolean(event.cancelled_at),
@@ -135,9 +133,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       eventDate: event.event_date,
       time: formatEventTime(event),
       imageUrl: event.image_url,
-      themeColor: event.theme_color ?? null,
-      headerPattern: event.header_pattern ?? null,
-      icon: bandIcon(eventDesign(event.design), event.event_type),
+      ...eventCardLook(event),
       hostedBy: event.hosted_by,
       rsvp: event.rsvp_status,
       guestToken: event.guest_token,

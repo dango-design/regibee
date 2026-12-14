@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { eventPattern } from "@shared/event-design";
-import { scenePicture } from "@shared/event-scenes";
+import { scenePicture, type EventScene } from "@shared/event-scenes";
 import { listHeader } from "@shared/list-headers";
 import { drawnCover, type ListLook } from "@shared/list-look";
 
@@ -18,6 +18,27 @@ import type { IconName } from "@/components/icon";
 import { eventIconName } from "@/components/invitation/event-icon";
 import { SITE_URL } from "@/lib/supabase";
 import { useTheme } from "@/lib/theme";
+
+/** A scene filling a list's or an event's card. Its box clips. `small` is for a small box. */
+export function SceneFill({ scene, small = false }: { scene: EventScene; small?: boolean }) {
+  const { dark } = useTheme();
+  return (
+    <>
+      <Image
+        source={{ uri: `${SITE_URL}${scenePicture(scene.id, small ? "small" : "wide")}` }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        // Low in the picture, where what it shows is, as on the website's cards.
+        contentPosition={{ top: "75%", left: "50%" }}
+        transition={small ? 0 : 150}
+        cachePolicy="memory-disk"
+        accessible={false}
+        accessibilityIgnoresInvertColors
+      />
+      {dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0, 0, 0, 0.42)" }]} /> : null}
+    </>
+  );
+}
 
 export interface ListFill {
   /** The box's color. The box clips. */
@@ -55,22 +76,7 @@ export function useListFill(look: ListLook | null | undefined, { scale = 1, smal
     return {
       bg: cover.scene.wash,
       ink: tones.ink,
-      layer: (
-        <>
-          <Image
-            source={{ uri: `${SITE_URL}${scenePicture(cover.scene.id, small ? "small" : "wide")}` }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            // Low in the picture, where what it shows is, as on the website's cards.
-            contentPosition={{ top: "75%", left: "50%" }}
-            transition={small ? 0 : 150}
-            cachePolicy="memory-disk"
-            accessible={false}
-            accessibilityIgnoresInvertColors
-          />
-          {dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0, 0, 0, 0.42)" }]} /> : null}
-        </>
-      ),
+      layer: <SceneFill scene={cover.scene} small={small} />,
       icon: null,
     };
   }
