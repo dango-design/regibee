@@ -59,7 +59,7 @@ import { eventTheme, type EventType } from "@/lib/events";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ThemeColorField } from "@/components/theme-color-field";
 import { PhotoPlacementField } from "@/components/photo-placement-field";
-import { LIST_PICTURE_OPACITY, LIST_SHAPES, accentWithStyle, giftsOnSheet, giftsOpacity, listCoverIcon, listHasPictureBehind, styleAccent } from "@/lib/list-design";
+import { LIST_PICTURE_OPACITY, LIST_SHAPES, defaultAccent, giftsOnSheet, giftsOpacity, listCoverIcon, listHasPictureBehind, styleAccent } from "@/lib/list-design";
 import { patternsFor, type HeaderOccasion } from "@/lib/list-headers";
 import { cx } from "@/lib/utils/cx";
 
@@ -535,8 +535,7 @@ export function InvitationDesigner({
   const set = (next: Partial<EventDesign>) => onDesignChange({ ...design, ...next });
   const pick = (style: InvitationStyle) => {
     onChange({ color: style.color, pattern: style.pattern, font: style.font });
-    const next = withStyle(design, style);
-    onDesignChange(list ? { ...next, accent: accentWithStyle(design.accent, style) } : next);
+    onDesignChange(withStyle(design, style));
     onPlay?.("opening");
   };
 
@@ -551,6 +550,8 @@ export function InvitationDesigner({
   const designedTop = hasColoredCover(design, picture);
   const backdropLabel = (id: string, label: string) => (id === "match" ? (designedTop ? "Match cover" : "Match accent") : label);
   const accent = accentColor(design);
+  // With none picked, a list's accent is its scene's or its card's own. An invitation's is Regibee's teal.
+  const ownAccent = list ? defaultAccent({ ...value, design }) : null;
   const accentName = accent ? (THEME_COLOR_PRESETS.find((p) => p.color === accent)?.label ?? "Your color") : null;
   const placementLabel = PHOTO_PLACEMENTS.find((p) => p.id === placement)?.label;
   // The scene behind it all, and whether the host can choose a card or none.
@@ -578,8 +579,7 @@ export function InvitationDesigner({
     words: wordsSummary,
     background: [
       placement === "behind" ? "Your photo" : scene ? scene.label : backdrop.id === "none" ? "No background" : backdropLabel(backdrop.id, backdrop.label),
-      // A list's design comes with its own accent, which goes without saying.
-      accentName && !(list && chosenStyle && accent === styleAccent(chosenStyle)) ? `${accentName} accent` : null,
+      accentName ? `${accentName} accent` : null,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -653,7 +653,7 @@ export function InvitationDesigner({
                 title={title}
                 picture={picture}
                 placement={placement}
-                accent={design.accent}
+                accent={design.accent || (list ? styleAccent(style) : "")}
                 selected={chosenStyle?.id === style.id}
                 onPick={() => pick(style)}
               />
@@ -875,7 +875,7 @@ export function InvitationDesigner({
       {!scene && <ChoiceGroup label="Background" className="grid grid-cols-4 sm:grid-cols-6">
         {BACKDROPS.map((option) => {
           const selected = design.backdrop === option.id;
-          const colors = eventBackdrop({ ...design, backdrop: option.id }, value.color, eventType, picture);
+          const colors = eventBackdrop({ ...design, accent: accent ?? ownAccent ?? "", backdrop: option.id }, value.color, eventType, picture);
           return (
             <button
               key={option.id}
@@ -902,6 +902,7 @@ export function InvitationDesigner({
         label="Accent"
         noneLabel="Default"
         hint={list ? "The buttons and the progress bar." : "The RSVP buttons and countdown."}
+        noneColor={ownAccent}
         value={design.accent}
         onChange={(next) => set({ accent: next })}
       />

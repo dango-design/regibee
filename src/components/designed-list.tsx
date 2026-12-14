@@ -6,12 +6,12 @@ import { PageBackdrop } from "@/components/page-backdrop";
 import { RegistryAvatar } from "@/components/registry-avatar";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { accentColors, markOn, themeColors } from "@/lib/event-colors";
-import { accentColor, eventBackdrop, hasSectionSurface, invitationScene, photoPlacement } from "@/lib/event-design";
+import { eventBackdrop, hasSectionSurface, invitationScene, photoPlacement } from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
 import { scenePicture, type SceneShape } from "@/lib/event-scenes";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { SCENE_INK, SCENE_WASH, bandFrameLines, bandShapeClass, sceneInkVars } from "@/lib/invitation-style";
-import { giftsOnSheet, giftsOpacity, headerColorOf, listCoverIcon, type ListDesign } from "@/lib/list-design";
+import { giftsOnSheet, giftsOpacity, headerColorOf, listAccent, listCoverIcon, type ListDesign } from "@/lib/list-design";
 import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
 import { HEADER_PATTERNS } from "@/lib/list-headers";
 import { cx } from "@/lib/utils/cx";
@@ -63,12 +63,12 @@ export function DesignedListPage({
   children: ReactNode;
 }) {
   const { design, color } = look;
-  const accent = accentColor(design);
+  const accent = listAccent(look);
   return (
     <PageBackdrop
       photo={photoPlacement(design, photoUrl) === "behind" ? photoUrl : null}
       scene={invitationScene(design, photoUrl)}
-      backdrop={eventBackdrop(design, color, "other", photoUrl)}
+      backdrop={eventBackdrop({ ...design, accent: accent ?? "" }, color, "other", photoUrl)}
       shape={sceneShape}
       className="min-h-[calc(100svh-4rem)]"
     >
