@@ -27,7 +27,7 @@ const CHUNK = 100;
  * The confirmed accounts behind these email addresses, by address in
  * lowercase. Empty until 20261124023559_guest_account_lookup.sql has run.
  */
-async function accountsByEmail(emails: string[]): Promise<Map<string, string>> {
+export async function accountsByEmail(emails: string[]): Promise<Map<string, string>> {
   if (emails.length === 0) return new Map();
   const { data, error } = await supabaseAdmin.rpc("account_ids_for_emails", { p_emails: emails });
   if (error) return new Map();

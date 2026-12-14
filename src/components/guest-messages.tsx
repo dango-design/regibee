@@ -13,6 +13,8 @@ import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
+import { WithEmailPreview } from "@/components/email-pane";
+import { guestMessageHtml } from "@/lib/email-templates";
 import { deleteEventUpdate, editEventUpdate, sendEventMessage } from "@/lib/actions/event-messages";
 import {
   MAX_MESSAGE_BODY_LENGTH,
@@ -82,6 +84,8 @@ export interface MessageGuestsDialogProps {
   initialAudience?: MessageAudience;
   /** Writes to this one guest instead of an audience. */
   guest?: { id: string; name: string } | null;
+  /** The name the email comes from, for the preview. */
+  hostName?: string | null;
   /** The event's guest tags, to send to the guests with one (src/lib/guest-tags.ts). */
   tags?: GuestTag[];
   /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
@@ -91,7 +95,8 @@ export interface MessageGuestsDialogProps {
 }
 
 /**
- * Writing to guests by email: to an audience by their answer, or to one guest
+ * Writing to guests by email, with the email as they'll get it beside the
+ * form: to an audience by their answer, or to one guest
  * from their row on the guest list. A message to everyone going, going and
  * maybe, or everyone who hasn't said no also shows on the invitation for
  * anyone with its link. A message to a narrower group, or to one guest, shows
@@ -108,6 +113,7 @@ export function MessageGuestsDialog({
   stopped,
   initialAudience = "going",
   guest = null,
+  hostName,
   tags = [],
   tagCounts = {},
   sendAction = sendEventMessage,
@@ -141,6 +147,10 @@ export function MessageGuestsDialog({
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!subject.trim()) {
+      setError("Add a subject.");
+      return;
+    }
     if (!body.trim()) {
       setError("Write your message.");
       return;
@@ -165,65 +175,86 @@ export function MessageGuestsDialog({
     router.refresh();
   };
 
+  // With nobody to email, the message is only posted on the invitation.
+  const from = hostName?.trim() || "Your host";
+  const email =
+    guest || emailed > 0
+      ? {
+          subject: subject.trim() || "No subject yet",
+          html: guestMessageHtml({
+            guestName: guest?.name ?? "Guest",
+            hostName: from,
+            eventTitle,
+            body: body.trim() || "Your message shows here.",
+            rsvpUrl: "#",
+          }),
+          from: `${from} via Regibee`,
+          to: guest ? guest.name : emailed === 1 ? "1 guest" : `${emailed} guests`,
+        }
+      : null;
+
   return (
     <Dialog open={open} onOpenChange={(next) => !sending && onOpenChange(next)}>
-      <DialogContent>
+      <DialogContent size={email ? "wide" : "default"}>
         <DialogHeader>
           <DialogTitle>{guest ? `Message ${guest.name}` : "Message guests"}</DialogTitle>
           <DialogDescription>
             {guest
-              ? "It's emailed to them, and shows on their own invitation link."
+              ? "They get this by email, and see it on their invitation under “Updates from the host”."
               : tag
                 ? `It's emailed only to guests tagged ${tag.name}. It isn't posted on the invitation.`
                 : everyone
                 ? "It's emailed to guests, and anyone with the invitation's link can see it there."
-                : "It's emailed to them, and shows on their own invitation links."}
+                : "They get this by email, and see it on their own invitations under “Updates from the host”."}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={send} className="flex flex-col gap-4">
-          {!guest && (
-            <div className="flex flex-col gap-1.5">
+        {/* noValidate: send() checks the fields, which may be hidden behind the preview on a phone. */}
+        <form onSubmit={send} noValidate className="flex flex-col gap-4">
+          <WithEmailPreview email={email}>
+            {!guest && (
+              <div className="flex flex-col gap-1.5">
+                <SelectField
+                  label="Send to"
+                  value={audience}
+                  onChange={(value) => setAudience(value as MessageAudience)}
+                  options={audiences.map((value) => ({
+                    value,
+                    // "Everyone going · 12", as the app's Send to row says it.
+                    label: `${MESSAGE_AUDIENCES[value].label} · ${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)}`,
+                  }))}
+                />
+                {notice && <p className="text-sm text-tertiary">{notice}</p>}
+              </div>
+            )}
+            {!guest && tags.length > 0 && (
               <SelectField
-                label="Send to"
-                value={audience}
-                onChange={(value) => setAudience(value as MessageAudience)}
-                options={audiences.map((value) => ({
-                  value,
-                  // "Everyone going · 12", as the app's Send to row says it.
-                  label: `${MESSAGE_AUDIENCES[value].label} · ${tagged ? (tagged[value] ?? 0) : (totals?.[value] ?? counts?.[value] ?? 0)}`,
-                }))}
+                label="Tag"
+                value={chosenTagId || "any"}
+                onChange={(value) => setTagId(value === "any" ? "" : value)}
+                options={[{ value: "any", label: "Any tag" }, ...sortTags(tags).map((t) => ({ value: t.id, label: t.name }))]}
               />
-              {notice && <p className="text-sm text-tertiary">{notice}</p>}
-            </div>
-          )}
-          {!guest && tags.length > 0 && (
-            <SelectField
-              label="Tag"
-              value={chosenTagId || "any"}
-              onChange={(value) => setTagId(value === "any" ? "" : value)}
-              options={[{ value: "any", label: "Any tag" }, ...sortTags(tags).map((t) => ({ value: t.id, label: t.name }))]}
+            )}
+            <Input
+              label="Subject"
+              value={subject}
+              onChange={setSubject}
+              maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
+              isRequired
             />
-          )}
-          <Input
-            label="Subject"
-            value={subject}
-            onChange={setSubject}
-            maxLength={MAX_MESSAGE_SUBJECT_LENGTH}
-            isRequired
-          />
-          <TextArea
-            label="Message"
-            value={body}
-            onChange={setBody}
-            rows={5}
-            maxLength={MAX_MESSAGE_BODY_LENGTH}
-            placeholder={
-              guest || audience === "pending"
-                ? "Hope you can make it! Let me know if you can come."
-                : "Parking is behind the building. See you Saturday!"
-            }
-            isRequired
-          />
+            <TextArea
+              label="Message"
+              value={body}
+              onChange={setBody}
+              rows={5}
+              maxLength={MAX_MESSAGE_BODY_LENGTH}
+              placeholder={
+                guest || audience === "pending"
+                  ? "Hope you can make it! Let me know if you can come."
+                  : "Parking is behind the building. See you Saturday!"
+              }
+              isRequired
+            />
+          </WithEmailPreview>
           {error && (
             <p role="alert" className="text-sm text-error-primary">
               {error}
@@ -259,6 +290,8 @@ export function MessageGuestsDialog({
 export interface GuestMessagesProps {
   eventId: string;
   eventTitle: string;
+  /** The name messages come from, for the email's preview. */
+  hostName?: string | null;
   /** How many guests with an email each audience reaches now. */
   counts: Record<MessageAudience, number>;
   /** How many guests each audience holds, email or not. */
@@ -292,6 +325,7 @@ export interface GuestMessagesProps {
 export function GuestMessages({
   eventId,
   eventTitle,
+  hostName,
   counts,
   totals,
   stopped,
@@ -440,6 +474,7 @@ export function GuestMessages({
         onOpenChange={setOpen}
         eventId={eventId}
         eventTitle={eventTitle}
+        hostName={hostName}
         counts={counts}
         totals={totals}
         stopped={stopped}

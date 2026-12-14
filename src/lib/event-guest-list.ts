@@ -204,6 +204,19 @@ export interface InvitationGuestList {
   waitlistCount: number;
   /** The names show once this guest answers. */
   afterRsvp?: boolean;
+  /**
+   * The signed-in guest's friends among the guests going, in the guest
+   * list's order (friendsGoing below). Missing when there are none, or when
+   * the viewer can't see the names of guests going.
+   */
+  friendsGoing?: FriendGoing[];
+}
+
+/** A friend who's going: the name the guest list has for them, and their account's photo. */
+export interface FriendGoing {
+  name: string;
+  /** Checked with profilePhotoUrl. Null shows their initials. */
+  photoUrl: string | null;
 }
 
 type ListGuest = {
@@ -256,6 +269,77 @@ export function invitationGuestList(
     waitlistCount: count(waiting),
     ...(opts.afterRsvp && !opts.showNames && { afterRsvp: true }),
   };
+}
+
+// ── Friends going ────────────────────────────────────────────
+//
+// On a guest's own link, the guest list says which of the signed-in viewer's
+// friends are going. Friends are two accounts that follow each other, both
+// approved. The line only names people the guest list already names to this
+// viewer, so it shows nothing when the host hides the list or its Going
+// group, or waits for the guest's answer. The reads are in
+// src/lib/friends-going-server.ts.
+
+/** Whether this viewer may be told which friends are going. */
+export function seesFriendsGoing(viewer: {
+  signedIn: boolean;
+  /** The answer on the guest link they opened, or null for the plain link or a request to join. */
+  guestStatus: string | null;
+  isHost: boolean;
+  /** events.show_guest_list. */
+  showGuestList: boolean;
+  groups: GuestListGroup[];
+  afterRsvp: boolean;
+  cancelled: boolean;
+}): boolean {
+  if (!viewer.signedIn || viewer.guestStatus === null || viewer.cancelled) return false;
+  if (!viewer.showGuestList || !viewer.groups.includes("yes")) return false;
+  return seesGuestNames(viewer);
+}
+
+/**
+ * The guests going who may be the viewer's friends: everyone who said yes
+ * except the guest whose link it is, and people added without a name
+ * ("Maria's guest"), since a photo would say who they are.
+ */
+export function guestsWhoMayBeFriends<T extends { id: string; rsvp_status: string; unnamed?: boolean | null }>(
+  guests: T[],
+  you: string | null,
+): T[] {
+  return guests.filter((g) => g.rsvp_status === "yes" && g.id !== you && !g.unnamed);
+}
+
+/**
+ * The guests who are the viewer's friends, one for each account, in the
+ * order given. `accountOf` is the account behind each guest, by guest id.
+ * Nobody either side blocked counts, and nor does the viewer.
+ */
+export function friendsAmong<T extends { id: string }>(
+  guests: T[],
+  opts: {
+    viewerId: string;
+    accountOf: ReadonlyMap<string, string>;
+    /** Accounts the viewer follows that follow them back, both approved. */
+    friendIds: ReadonlySet<string>;
+    /** Accounts the viewer blocked, or that blocked the viewer. */
+    blockedIds: ReadonlySet<string>;
+  },
+): { guest: T; accountId: string }[] {
+  const seen = new Set<string>([opts.viewerId]);
+  return guests.flatMap((guest) => {
+    const accountId = opts.accountOf.get(guest.id);
+    if (!accountId || seen.has(accountId)) return [];
+    if (!opts.friendIds.has(accountId) || opts.blockedIds.has(accountId)) return [];
+    seen.add(accountId);
+    return [{ guest, accountId }];
+  });
+}
+
+/** "Glinda and Oz are going", or "Glinda, Oz and 3 other friends are going". */
+export function friendsGoingLine(friends: Pick<FriendGoing, "name">[]): string {
+  const names = friends.map((f) => f.name);
+  if (names.length > 3) return `${names[0]}, ${names[1]} and ${names.length - 2} other friends are going`;
+  return `${nameList(names)} ${names.length === 1 ? "is" : "are"} going`;
 }
 
 /** "Maya", "Maya +2". */
