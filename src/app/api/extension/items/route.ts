@@ -12,6 +12,8 @@ import {
 } from "@/lib/extension";
 import { storeItemKey } from "@/lib/retailers";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
+import { swapsToMake } from "@/lib/link-swaps";
+import { itemsWithLinkPutBack, recordLinkSwaps } from "@/lib/link-swaps-server";
 import { storeDomain, track } from "@/lib/analytics-server";
 import { categoriesForNewItems, removeEmptiedCategories, removeUnusedCategories } from "@/lib/new-item-categories-server";
 
@@ -120,7 +122,8 @@ export async function POST(request: Request) {
 // PATCH { registryId, items } → gives items already on the registry with a
 // plain store link the registry link for the same product, so gifts bought
 // through them count toward the owner's store registry. Each item must carry
-// a registry link, the same as an import.
+// a registry link, the same as an import. The old links are kept, so the list's
+// page can show what changed and put one back (src/lib/link-swaps.ts).
 export async function PATCH(request: Request) {
   const auth = await authenticateExtension(request);
   if (auth.response) return auth.response;
@@ -140,20 +143,25 @@ export async function PATCH(request: Request) {
   // Items placed on this list from the owner's other lists count too
   // (src/lib/list-items.ts). The manager check above has passed.
   let existingItems: LinkRow[];
+  let putBack: Set<string>;
   try {
     existingItems = await loadListItems<LinkRow>(registryId, LINK_COLUMNS);
+    putBack = await itemsWithLinkPutBack(existingItems);
   } catch {
     return jsonError("Couldn't read the registry.", 500);
   }
   const onThisList = new Set(existingItems.map((row) => row.id));
 
-  const swaps = planLinkSwaps(
-    existingItems.map((row) => ({
-      id: row.id as string,
-      title: row.title as string,
-      external_url: row.external_url as string | null,
-    })),
-    items
+  const swaps = swapsToMake(
+    planLinkSwaps(
+      existingItems.map((row) => ({
+        id: row.id as string,
+        title: row.title as string,
+        external_url: row.external_url as string | null,
+      })),
+      items
+    ),
+    putBack
   );
 
   const results = await Promise.all(
@@ -172,6 +180,7 @@ export async function PATCH(request: Request) {
     })
   );
   const linked = results.filter((swap) => swap !== null);
+  await recordLinkSwaps(linked);
 
   if (linked.length > 0) revalidatePath(`/dashboard/registry/${registryId}`);
   const response: LinkResponse = {
