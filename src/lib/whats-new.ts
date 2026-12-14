@@ -68,6 +68,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "See your list's design on its card, and in the preview when you send its link",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "See which links the browser extension changed to registry links, and switch any of them back",
   },
   {

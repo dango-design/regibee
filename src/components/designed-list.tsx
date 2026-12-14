@@ -2,19 +2,16 @@ import type { CSSProperties, ReactNode } from "react";
 import { Calendar } from "lucide-react";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { ListSummaryCard, longDate, type WishListHeroProps } from "@/components/wish-list-hero";
+import { coverPaint } from "@/components/list-cover-fill";
 import { PageBackdrop } from "@/components/page-backdrop";
 import { SceneStage } from "@/components/invitation-scene";
 import { RegistryAvatar } from "@/components/registry-avatar";
-import { eventPatternStyle } from "@/lib/event-band-style";
-import { accentColors, markOn, themeColors } from "@/lib/event-colors";
+import { accentColors, markOn } from "@/lib/event-colors";
 import { eventBackdrop, hasSectionSurface, invitationScene, photoPlacement } from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
 import { scenePicture, type SceneShape } from "@/lib/event-scenes";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import { SCENE_INK, SCENE_WASH, bandFrameLines, bandShapeClass, sceneGround, sceneInkVars } from "@/lib/invitation-style";
-import { giftsOnSheet, giftsOpacity, headerColorOf, listAccent, listCoverIcon, listTopScene, type ListDesign } from "@/lib/list-design";
-import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
-import { HEADER_PATTERNS } from "@/lib/list-headers";
+import { giftsOnSheet, giftsOpacity, listAccent, listCoverIcon, listTopScene, type ListDesign } from "@/lib/list-design";
 import { cx } from "@/lib/utils/cx";
 
 // A registry's or wishlist's guest page with a design its managers picked
@@ -80,26 +77,6 @@ export function DesignedListPage({
       </div>
     </PageBackdrop>
   );
-}
-
-/** The cover in its color and pattern: a header's own look for a header's color, or an invitation's. */
-function coverPaint({ color, pattern }: ListDesign) {
-  const header = headerColorOf(color);
-  if (header) {
-    return {
-      className: HEADER_BAND,
-      style: listHeaderVars({ color: header, pattern: HEADER_PATTERNS.find((p) => p.id === pattern) ?? HEADER_PATTERNS[0] }),
-      ink: HEADER_INK,
-      pattern: null,
-    };
-  }
-  const tile = eventPatternStyle(pattern);
-  return {
-    className: HOST_FILL,
-    style: hostColorVars(themeColors(color)),
-    ink: HOST_INK,
-    pattern: tile && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={tile} />,
-  };
 }
 
 /** The photo filling a cover, dark enough for white words on it. */

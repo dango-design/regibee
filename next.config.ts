@@ -29,7 +29,7 @@ const nextConfig: NextConfig = {
   // invitation's also reads the scene behind it (src/lib/scene-card-server.tsx).
   outputFileTracingIncludes: {
     "/api/event-card/[file]": ["./src/assets/fonts/card/**", "./public/scenes/*-wide.webp"],
-    "/api/list-card/[file]": ["./src/assets/fonts/card/**"],
+    "/api/list-card/[file]": ["./src/assets/fonts/card/**", "./public/scenes/*-wide.webp"],
     "/api/group-gift-card": ["./src/assets/fonts/card/**"],
     "/api/profile-card/[file]": ["./src/assets/fonts/card/**"],
   },
