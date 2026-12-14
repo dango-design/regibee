@@ -37,7 +37,7 @@ import { eventIconName } from "./event-icon";
 import { confettiColors, MovingIcon, OpeningCover, OpeningLine, OpeningPuff, SnowOnCard, Twinkles } from "./motion";
 import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
-import { sceneInk, SceneWash, SHADOW_ROOM } from "./scene";
+import { ON_PHOTO, sceneInk, SceneWash, SHADOW_ROOM } from "./scene";
 import { openInvitationLink } from "./sections";
 import { useSectionBox } from "./section-surface";
 
@@ -192,14 +192,6 @@ function formatPosted(iso: string, timeZone: string | null) {
     return new Date(iso).toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
   }
 }
-
-// White words on a photo behind the invitation get a shadow, so they read on a busy photo.
-const ON_PHOTO = {
-  color: "#FFFFFF",
-  textShadowColor: "rgba(0, 0, 0, 0.5)",
-  textShadowOffset: { width: 0, height: 1 },
-  textShadowRadius: 8,
-} as const;
 
 /** Foil lettering: gold, dark on a light card and light on a dark one or a night scene. */
 const FOIL = { dark: "#7A5518", light: "#E8C377" };

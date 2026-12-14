@@ -32,8 +32,8 @@ export function ThemeColorField({
   value: string;
   onChange: (value: string) => void;
   label?: string;
-  /** The words on the chip for "" (no color of the host's own). */
-  noneLabel?: string;
+  /** The words on the chip for "" (no color of the host's own), or null for no such chip. */
+  noneLabel?: string | null;
   /** A line under the label, or null for none. */
   hint?: string | null;
 }) {
@@ -62,7 +62,7 @@ export function ThemeColorField({
         ) : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
-        <Chip label={noneLabel} selected={color === null} onPress={() => choose("")} />
+        {noneLabel !== null ? <Chip label={noneLabel} selected={color === null} onPress={() => choose("")} /> : null}
         {THEME_COLOR_PRESETS.map((preset) => {
           const selected = color === preset.color;
           return (
