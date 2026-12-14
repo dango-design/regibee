@@ -55,6 +55,16 @@ test("guests on their own link see names, with themselves first", () => {
   );
 });
 
+test("a name links to a profile only for the guests the viewer may open, never their own", () => {
+  const profiles = new Map([["a", "/u/a"], ["c", "/u/c"]]);
+  const names = (showNames: boolean) => {
+    const list = invitationGuestList(guests, { you: "c", showNames, profiles });
+    return [...(list.going ?? []), ...(list.maybe ?? [])].filter((g) => g.profile);
+  };
+  assert.deepEqual(names(true).map((g) => g.profile), ["/u/a"]);
+  assert.deepEqual(names(false), []);
+});
+
 test("someone on the plain link sees only how many are going", () => {
   const list = invitationGuestList(guests, { you: null, showNames: false });
   assert.equal(list.going, null);

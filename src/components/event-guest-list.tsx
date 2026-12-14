@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Users } from "lucide-react";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import {
@@ -12,12 +13,22 @@ import {
 import { SECTION_CARD } from "@/lib/invitation-style";
 import { cx } from "@/lib/utils/cx";
 
+/** Each name as a pill. Someone whose profile the viewer may open is an underlined link to it. */
 function NamePills({ entries, label, pill }: { entries: GuestListEntry[]; label: string; pill: string }) {
   return (
     <ul aria-label={label} className="flex flex-wrap gap-2">
       {entries.map((entry, index) => (
-        <li key={`${entry.name}-${index}`} className={cx("rounded-full px-3 py-1 text-sm", pill)}>
-          {guestListName(entry)}
+        <li key={`${entry.name}-${index}`} className={cx("rounded-full text-sm", pill)}>
+          {entry.profile ? (
+            <Link
+              href={entry.profile}
+              className="block rounded-full px-3 py-1 underline decoration-current/40 underline-offset-3 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-brand-solid"
+            >
+              {guestListName(entry)}
+            </Link>
+          ) : (
+            <span className="block px-3 py-1">{guestListName(entry)}</span>
+          )}
         </li>
       ))}
     </ul>

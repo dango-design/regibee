@@ -72,6 +72,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "small",
+    title: "Open a guest's profile from an event's guest list, when they're on Regibee",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
     title: "See which of your friends are going on an event's invitation, when the host shows the guest list",
   },
   {
