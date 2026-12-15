@@ -1,6 +1,6 @@
 // What a guest gave, for the host's view of that guest: which gifts this host
 // may see, and how each one reads ("Reserved Dec 6", "Gave $50 on Dec 8").
-// The reads are in src/lib/guest-gifts-server.ts. The phone app can share this
+// The reads are in src/lib/guest-gifts-server.ts. The phone app shares this
 // file, so it imports only other shared files.
 //
 // A gift is tied to a guest only when they reserved it through the event's
@@ -168,4 +168,11 @@ export function guestGiftDetail(gift: GuestGift, day: string): string {
 /** "2x Diapers", or the name alone for one. */
 export function guestGiftTitle(gift: GuestGift): string {
   return gift.quantity > 1 ? `${gift.quantity}x ${gift.title}` : gift.title;
+}
+
+/** Said on every guest while some gifts are hidden from the host, whoever gave one, so it gives nothing away. */
+export function hiddenGiftsText(info: GuestGiftsInfo): string {
+  if (!info.hiddenUntil) return "Gifts are hidden.";
+  const day = new Date(`${info.hiddenUntil}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return `Gifts are hidden until ${day}.`;
 }
