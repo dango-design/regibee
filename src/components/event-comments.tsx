@@ -6,7 +6,7 @@ import { CalendarCheck, Loader2, MessageCircle, SmilePlus, Trash2 } from "lucide
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { TextArea } from "@/components/base/textarea/textarea";
-import { answerFrom } from "@/lib/action-answer";
+import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { deleteEventComment, postEventComment, toggleCommentReaction } from "@/lib/actions/event-comments";
 import {
   COMMENT_REACTIONS,
@@ -216,6 +216,7 @@ export function EventComments({
     const result = await answerFrom(
       postAction({ slug, token, body }),
       "Your comment may have been posted. Reload the page to check before you try again.",
+      SITE_UPDATED_COPY,
     );
     setPosting(false);
     if (result.error !== null) {

@@ -29,13 +29,6 @@ paths:
 - React Aria's own links, such as a `Dropdown.Item` with an `href`, load the whole site unless a `RouterProvider` is around them, as in `account-menu.tsx`. Put one around each menu that links to a page of the site. Don't put one in the root layout: calendar files and downloads in menus would go through Next's router too.
 - `useUnsavedChangesWarning` (`src/components/unsaved-changes-warning.tsx`) cancels a click on a link with `preventDefault`. Don't make it stop the event as well: React Aria clicks a link again when it hasn't heard of the first click within 80 ms. `e2e/link-buttons.spec.ts` covers this.
 
-## Calling server actions
-
-- In a component, call a server action through `answerFrom` (`src/lib/action-answer.ts`): `const result = await answerFrom(saveAction(input))`. An action can fail without answering: the connection drops, or the page is from before the last deploy and the server no longer knows its actions. Without `answerFrom`, code after the `await` never runs, and the button stays on "Saving…". With it, `result.error` is a message to show, and the buttons come back on.
-- When trying again would do something twice, such as adding an item or emailing guests, pass `MAY_HAVE_SAVED` or words of your own that say where to check first. The message for an old page doesn't change, since that action never ran.
-- `answerFrom` throws a redirect again, so an action that calls `redirect()` still opens the next page. In a `catch` of your own, use `noAnswer(thrown, message)`.
-- Use `onSubmit` for a form, not `action`. React clears a form after its `action` runs, even when it failed, and holds back "Saving…" until it's done.
-
 ## Loading screens
 
 - A page that reads data on the server needs a `loading.tsx` next to it, with a skeleton from `src/components/page-skeletons.tsx`. Without one, a click on a link to it shows nothing until the server has finished the whole page. With one, the skeleton shows at once.
@@ -66,7 +59,10 @@ paths:
 
 - A toast's colors come from `src/components/ui/sonner.tsx`. Use names that are in `src/styles/theme.css`: with one that isn't, every toast is see-through (`src/lib/toast-colors.test.ts` checks).
 - When something finishes and its dialog stays open, say so in the dialog, not only in a toast, which goes away in a few seconds.
-- A server action can fail without answering: the connection drops, or the page is from before the last deploy and the server no longer knows its actions. Catch that, turn the buttons back on and say to reload, as `answer` does in `event-send-composer.tsx`. Otherwise the button stays on "Sending…".
+- In a component, call a server action through `answerFrom` (`src/lib/action-answer.ts`): `const result = await answerFrom(saveAction(input))`. An action can fail without answering: the connection drops, or the page is from before the last deploy and the server no longer knows its actions. Without `answerFrom`, code after the `await` never runs, and the button stays on "Saving…". With it, `result.error` is a message to show, and the buttons come back on.
+- When trying again would do something twice, such as adding an item or emailing guests, pass `MAY_HAVE_SAVED` or words of your own that say where to check first. A page from before a deploy always says to reload, since its action never ran. Where someone writes more than a line or two, pass `SITE_UPDATED_COPY` too, which says to copy it first.
+- `answerFrom` throws a redirect again, so an action that calls `redirect()` still opens the next page. In a `catch` of your own, use `noAnswer(thrown, message)`.
+- Use `onSubmit` for a form, not `action`. React clears a form after its `action` runs, even when it failed, and holds back "Saving…" until it's done.
 
 ## Dropdowns
 

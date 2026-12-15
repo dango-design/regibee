@@ -15,25 +15,30 @@ export const MAY_HAVE_SAVED = "This may have been saved. Reload the page to chec
 /** The action never ran, so there's nothing to check. Trying again without reloading would fail the same way. */
 export const SITE_UPDATED = "Regibee was updated. Reload the page and try again.";
 
+/** The same, for a form where someone writes more than a line or two. Reloading loses it. */
+export const SITE_UPDATED_COPY = "Regibee was updated. Copy any words you want to keep, then reload the page and try again.";
+
 /** What to show for a server action that threw. Throws a redirect again: Next.js is already opening the next page. */
-export function noAnswer(thrown: unknown, error = TRY_AGAIN): string {
+export function noAnswer(thrown: unknown, error = TRY_AGAIN, updated = SITE_UPDATED): string {
   if (isRedirect(thrown)) throw thrown;
-  return isStaleDeployError(thrown) ? SITE_UPDATED : error;
+  return isStaleDeployError(thrown) ? updated : error;
 }
 
 /**
  * What a server action answered, or `{ error }` when no answer came back.
  * `error` is the message to show then. Use MAY_HAVE_SAVED, or words of the
  * form's own, when the action may have finished before its answer was lost.
+ * `updated` is the message for a page from before the last deploy.
  */
 export async function answerFrom<P extends Promise<unknown>>(
   action: P,
   error = TRY_AGAIN,
+  updated = SITE_UPDATED,
 ): Promise<Awaited<P> | NoAnswer<Awaited<P>>> {
   try {
     return await action;
   } catch (thrown) {
-    return { error: noAnswer(thrown, error) } as NoAnswer<Awaited<P>>;
+    return { error: noAnswer(thrown, error, updated) } as NoAnswer<Awaited<P>>;
   }
 }
 

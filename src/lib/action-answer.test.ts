@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { getRedirectError } from "next/dist/client/components/redirect.js";
 import { RedirectType } from "next/dist/client/components/redirect-error.js";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error.js";
-import { MAY_HAVE_SAVED, SITE_UPDATED, TRY_AGAIN, answerFrom } from "./action-answer.ts";
+import { MAY_HAVE_SAVED, SITE_UPDATED, SITE_UPDATED_COPY, TRY_AGAIN, answerFrom } from "./action-answer.ts";
 
 // The redirect and the unknown action are Next.js's own errors, so these fail
 // if an update to Next.js changes what it throws.
@@ -23,8 +23,9 @@ test("a dropped connection becomes an error to show", async () => {
 });
 
 test("an action the server no longer knows says to reload, not to check", async () => {
-  const unknown = Promise.reject<Saved>(new UnrecognizedActionError('Server Action "x" was not found on the server.'));
-  assert.deepEqual(await answerFrom(unknown, MAY_HAVE_SAVED), { error: SITE_UPDATED });
+  const unknown = () => Promise.reject<Saved>(new UnrecognizedActionError('Server Action "x" was not found on the server.'));
+  assert.deepEqual(await answerFrom(unknown(), MAY_HAVE_SAVED), { error: SITE_UPDATED });
+  assert.deepEqual(await answerFrom(unknown(), MAY_HAVE_SAVED, SITE_UPDATED_COPY), { error: SITE_UPDATED_COPY });
 });
 
 test("a redirect still reaches Next.js", async () => {

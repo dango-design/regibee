@@ -15,7 +15,7 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
 import { WithEmailPreview } from "@/components/email-pane";
 import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
-import { answerFrom } from "@/lib/action-answer";
+import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml, guestMessageHtml } from "@/lib/email-templates";
 import type { EventEmailDetails } from "@/lib/event-sends";
 import type { EventGuest } from "@/lib/events";
@@ -188,6 +188,7 @@ export function MessageGuestsDialog({
         ...(guest ? { guestId: guest.id } : tag ? { tagId: tag.id } : {}),
       }),
       "Your message may have been sent. Copy it, reload the page and look in Messages before you send it again.",
+      SITE_UPDATED_COPY,
     );
     setSending(false);
     if (result.error) {
