@@ -621,6 +621,48 @@ test("guests who haven't replied get one reminder 3 days before the reply-by dat
   expect(await emailsTo(pending)).toHaveLength(1);
 });
 
+test("the hourly job sends a refused reminder again, only to the guests who missed it", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const tomorrow = nextDate(dateIn("America/Los_Angeles"));
+  const missed = uniqueEmail("missed");
+  const reached = uniqueEmail("reached");
+  const { event, guests } = await createEvent(
+    host.id,
+    // The daily job already ran for this date.
+    { event_type: "birthday", event_date: tomorrow, time_zone: "America/Los_Angeles", reminded_for: tomorrow },
+    [
+      { name: "Missed", email: missed, rsvp_status: "yes" },
+      { name: "Reached", email: reached, rsvp_status: "yes" },
+    ],
+  );
+  // An RSVP reminder for a reply-by date the host has moved since.
+  const pending = uniqueEmail("pending");
+  const replyBy = nextDate(nextDate(dateIn(null)));
+  const { event: moved, guests: movedGuests } = await createEvent(
+    host.id,
+    { event_date: nextDate(nextDate(nextDate(replyBy))), rsvp_by: nextDate(nextDate(replyBy)), remind_day_before: false },
+    [{ name: "Pending", email: pending, invited_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString() }],
+  );
+  const { error } = await db.from("event_reminder_retries").insert([
+    { event_id: event.id, kind: "day_before", for_date: tomorrow, guest_ids: [guests[0].id] },
+    { event_id: moved.id, kind: "rsvp", for_date: replyBy, guest_ids: [movedGuests[0].id] },
+  ]);
+  if (error) throw error;
+
+  const run = () => page.request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+  expect((await run()).status()).toBe(200);
+  await waitForEmail(missed, `Tomorrow: ${event.title}`);
+
+  // Both rows are gone, so running again sends nothing new.
+  const { data: left } = await db.from("event_reminder_retries").select("kind").in("event_id", [event.id, moved.id]);
+  expect(left).toEqual([]);
+  await run();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(await emailsTo(missed)).toHaveLength(1);
+  expect(await emailsTo(reached)).toHaveLength(0);
+  expect(await emailsTo(pending)).toHaveLength(0);
+});
+
 // ── Nudging guests who haven't replied ───────────────────────
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();

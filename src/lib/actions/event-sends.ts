@@ -337,7 +337,7 @@ export async function sendTestEmail(
   const replies = await sendReplies(event, content, user);
   const reservation = own ? null : await reserveEmails(user.id, "test", 1);
   if (reservation && reservation.granted === 0) return { error: noEmailsMessage(reservation) };
-  const sent = await sendTestInvitation({
+  const error = await sendTestInvitation({
     event,
     exchange,
     signupTitle,
@@ -355,6 +355,6 @@ export async function sendTestEmail(
       replyNames: replies.replyNames,
     },
   });
-  if (reservation) await settleEmails(reservation, sent ? 1 : 0);
-  return sent ? { error: null, to } : { error: "The test didn't send. Try again in a few minutes." };
+  if (reservation) await settleEmails(reservation, error === null ? 1 : 0);
+  return error === null ? { error: null, to } : { error };
 }
