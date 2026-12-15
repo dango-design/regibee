@@ -1,4 +1,5 @@
 import { getMailer, sendEmail } from "./mailer";
+import { refusedForLimit } from "./email-failure";
 import { supabaseAdmin } from "./supabase-admin";
 import { withoutStopped } from "./email-bounces-server";
 import { guestEmailTags } from "./email-tracking";
@@ -198,7 +199,9 @@ const BATCH_SIZE = 100;
 /**
  * Emails each giver the person they drew. Replies go to the host. A giver
  * with no address of their own, like a kid, comes with a family member's
- * address in `email` and keeps their own link (the draw does this).
+ * address in `email` and keeps their own link (the draw does this). Returns
+ * how many emails went, and the ids of the givers whose email Resend refused
+ * for a limit.
  */
 export async function sendExchangeAssignments(opts: {
   event: EventDetails;
@@ -210,7 +213,7 @@ export async function sendExchangeAssignments(opts: {
   /** Sent again after the draw: see exchangeAssignmentHtml. */
   reason?: "reminder" | "wishlist";
   daysLeft?: number;
-}) {
+}): Promise<{ sent: number; unsent: string[] }> {
   // A Regibee wishlist is looked up for its title and slug. Its link then goes
   // through the event's gift route with the giver's own token, the same way
   // the Secret Santa card on their RSVP page does. That route is what marks a
@@ -265,14 +268,24 @@ export async function sendExchangeAssignments(opts: {
     })),
   );
 
+  let sent = 0;
+  const unsent: string[] = [];
   for (let start = 0; start < emails.length; start += BATCH_SIZE) {
+    const chunk = emails.slice(start, start + BATCH_SIZE);
     try {
-      const { error } = await getMailer().sendBatch(emails.slice(start, start + BATCH_SIZE));
-      if (error) console.error("[email] Failed to send Secret Santa names:", error);
+      const { error } = await getMailer().sendBatch(chunk);
+      if (!error) {
+        sent += chunk.length;
+        continue;
+      }
+      console.error("[email] Failed to send Secret Santa names:", error);
+      // Each pair makes one email, in the same order.
+      if (refusedForLimit(error)) unsent.push(...pairs.slice(start, start + BATCH_SIZE).map(({ giver }) => giver.id));
     } catch (err) {
       console.error("[email] Failed to send Secret Santa names:", err);
     }
   }
+  return { sent, unsent };
 }
 
 /**

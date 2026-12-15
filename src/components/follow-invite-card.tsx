@@ -3,17 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { DeadLink, InviteCard, PersonCover } from "@/components/invite-card";
+import { DeadLink, InviteCard, InviteText, PersonCover } from "@/components/invite-card";
 import { FollowBackButton } from "@/components/follow-button";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { acceptFollowInvite, declineFollowInvite } from "@/lib/actions/follow-invites";
 import { requestFollow } from "@/lib/actions/follows";
-import type { PersonSummary } from "@/lib/follows";
+import type { FollowInviteView } from "@/lib/invite-page-types";
+import { followInviteWords } from "@/lib/invite-words";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
 import { offerPhotoAsk } from "@/lib/photo-ask";
-import { displayName, profilePath } from "@/lib/profile-link";
-
-export type FollowInviteView = "signed-out" | "open" | "own" | "answered" | "expired" | "invalid";
+import { displayName, profilePath, type ProfileRef } from "@/lib/profile-link";
 
 /** What someone sees when they open a follow invite from an email. */
 export function FollowInviteCard({
@@ -30,7 +29,7 @@ export function FollowInviteCard({
 }: {
   view: FollowInviteView;
   /** Null when the link doesn't match an invite. */
-  inviter: PersonSummary | null;
+  inviter: ProfileRef | null;
   inviterPhotoUrl?: string | null;
   /** The band on the inviter's profile. */
   inviterHeader?: ListHeader;
@@ -63,17 +62,12 @@ export function FollowInviteCard({
     setBusy(false);
   };
 
-  let title = `${name} wants to follow you`;
-  let body: React.ReactNode = null;
+  const { title, body: words } = followInviteWords(view, name);
+  const body = <InviteText parts={words} />;
   let actions: React.ReactNode = null;
 
   switch (view) {
     case "signed-out":
-      body = (
-        <>
-          If you say yes, they&apos;ll see the lists you show on your profile.
-        </>
-      );
       actions = (
         <>
           <Button asChild>
@@ -86,12 +80,6 @@ export function FollowInviteCard({
       );
       break;
     case "open":
-      body = (
-        <>
-          If you say yes, they&apos;ll see the lists you show followers on your profile. You can
-          remove them anytime.
-        </>
-      );
       actions = (
         <>
           <Button disabled={busy} onClick={() => answer(acceptAction, "accepted")}>
@@ -104,12 +92,6 @@ export function FollowInviteCard({
       );
       break;
     case "accepted":
-      title = `${name} follows you now`;
-      body = (
-        <>
-          They&apos;ll see your birthday and the lists you show on your profile.
-        </>
-      );
       actions = (
         <>
           {inviter && (
@@ -133,29 +115,11 @@ export function FollowInviteCard({
       );
       break;
     case "declined":
-      title = "Invite declined";
-      body = <>We won&apos;t tell {name}.</>;
       actions = (
         <Button variant="outline" asChild>
           <Link href="/dashboard">Go to your dashboard</Link>
         </Button>
       );
-      break;
-    case "own":
-      title = "This is your invite";
-      body = <>Send the link to the person you invited.</>;
-      break;
-    case "answered":
-      title = "This invite has been answered";
-      body = <>Each invite link works once.</>;
-      break;
-    case "expired":
-      title = "This invite has expired";
-      body = <>Invites last 30 days. Ask {name} to send a new one.</>;
-      break;
-    case "invalid":
-      title = "This invite link doesn't work";
-      body = <>Check that you copied the whole link.</>;
       break;
   }
 
@@ -172,7 +136,7 @@ export function FollowInviteCard({
       title={title}
       logoHref={logoHref}
     >
-      {body && <p className="text-secondary">{body}</p>}
+      <p className="text-secondary">{body}</p>
       {actions && <div className="flex flex-wrap justify-center gap-3">{actions}</div>}
       <PhotoAskLine spot="follow-invite" />
       {error && <p className="text-sm text-error-primary">{error}</p>}
