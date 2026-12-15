@@ -507,6 +507,7 @@ export const EventInvitationFromComposer: Story = {
           replyTo: null,
           words: NO_SEND_WORDS,
           leftOut: [],
+          offered: null,
         },
         greeting: "Glinda",
         designUrl: SAMPLE_DESIGN_CARD_URL,
@@ -556,6 +557,7 @@ export const EventInvitationInTheirWords: Story = {
             footer: "",
           },
           leftOut: [],
+          offered: null,
         },
         greeting: "Glinda",
         gifts: {
@@ -595,6 +597,7 @@ export const EventSaveTheDate: Story = {
           replyTo: null,
           words: NO_SEND_WORDS,
           leftOut: [],
+          offered: null,
         },
         greeting: "Glinda",
         designUrl: SAMPLE_DESIGN_CARD_URL,

@@ -215,6 +215,7 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     detailReview: data.detailReview ?? [],
     // Older servers send none of these.
     linkReview: data.linkReview ?? [],
+    elfsterSync: data.elfsterSync ?? null,
     giftProfile: data.giftProfile ?? null,
     giftProfileName: data.giftProfileName ?? "this list's owner",
     noteFrom: data.noteFrom ?? null,
@@ -1004,6 +1005,18 @@ export function useListSetup(registryId: string) {
       const steps = detail.setup.steps.map((step) => (step.id === "share" ? { ...step, done: true } : step));
       return { ...detail, setup: steps.some((step) => !step.done) ? { ...detail.setup, steps } : null };
     }
+  );
+}
+
+/** Stops keeping the list in sync with Elfster. The syncing itself is the browser extension's. */
+export function useStopElfsterSync(registryId: string) {
+  return useListChange<void>(
+    () => registryId,
+    async () => {
+      if (isDemo()) return;
+      await act("elfsterSync.stopElfsterSync", registryId);
+    },
+    (detail) => ({ ...detail, elfsterSync: null })
   );
 }
 

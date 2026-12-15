@@ -220,6 +220,30 @@ test("the next email opens exactly as the host left the last one", async ({ page
   expect(left).toHaveLength(0);
 });
 
+test("a line the event gains after the invitations went out is on in the next one", async ({ page }) => {
+  const host = await createAccount("Nora Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp"]);
+  const [glinda, nessa] = guests;
+  await db.from("events").update({ rsvp_by: null }).eq("id", event.id);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  const first = await openComposer(page, "Email 1");
+  await expect(first.getByRole("checkbox", { name: /Please reply by/ })).toHaveCount(0);
+  await sendFromComposer(page, { message: "Cake at three." });
+  expect((await waitForEmail(glinda.email, `You're invited: ${event.title}`)).html).not.toContain("Please reply by");
+
+  // Now the event has a reply-by date. Everything else is as the host left it.
+  await db.from("events").update({ rsvp_by: "2027-03-01" }).eq("id", event.id);
+  await page.reload();
+  const second = await openComposer(page, "Send invitations");
+  await expect(second.getByRole("textbox", { name: "Message" })).toHaveValue("Cake at three.");
+  await expect(second.getByRole("checkbox", { name: /Please reply by/ })).toBeChecked();
+  await sendFromComposer(page);
+  expect((await waitForEmail(nessa.email, `You're invited: ${event.title}`)).html).toContain("Please reply by");
+});
+
 test("the email's gift link opens the list, or the gifts on the invitation when there are several", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const host = await createAccount("Anna Host");

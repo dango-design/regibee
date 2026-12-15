@@ -13,6 +13,7 @@ import { normalizeThemeColor } from "@/lib/event-colors";
 import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import {
+  eventHostIds,
   canManageRegistry,
   getEventForEditor,
   getEventForManager,
@@ -129,6 +130,7 @@ import {
   sendEventCancelledEmails,
   sendEventChangeEmails,
 } from "@/lib/email";
+import { rsvpPushBody } from "@/lib/push";
 import { sendPush } from "@/lib/push-server";
 import {
   DEFAULT_CHANGE_AUDIENCE,
@@ -1987,7 +1989,7 @@ async function submitJoinRequest(
       await Promise.all([
         sendPush(hostIds, {
           title: joinRequestHeadline(event, guest.name),
-          body: coming > 1 && !hidesAddressUntilSignup(event.event_type) ? `${coming} people` : undefined,
+          body: rsvpPushBody({ people: hidesAddressUntilSignup(event.event_type) ? 1 : coming, message: request.note }),
           path: `/events/${event.id}`,
         }, "join_request"),
         notifyHostsOfJoinRequest({
@@ -2834,8 +2836,9 @@ export async function submitRsvp(
     tasks.push(
       sendPush(hostIds, {
         title: rsvpHeadline(event, guest.name, savedStatus),
-        // A meal train's helpers don't bring anyone.
-        body: coming > 1 && !mealTrain ? `${coming} people` : undefined,
+        // A meal train's helpers don't bring anyone. The message shows here,
+        // so one posted to the comments gets no push of its own.
+        body: rsvpPushBody({ people: mealTrain ? 1 : coming, message: publicMessage ?? note }),
         path: `/events/${event.id}`,
       }, "rsvp"),
     );
@@ -2964,13 +2967,6 @@ export async function saveRsvpAnswers(input: RsvpAnswersInput): Promise<Result> 
   }
   revalidateEvent(event);
   return { error: null };
-}
-
-/** The event's owner first, then its co-hosts: everyone who hears about RSVPs. */
-async function eventHostIds(event: Pick<EventDetails, "id" | "owner_id">): Promise<string[]> {
-  const { data } = await supabaseAdmin.from("event_hosts").select("user_id").eq("event_id", event.id);
-  const coHosts = (data || []).map((row) => row.user_id as string).filter((id) => id !== event.owner_id);
-  return [event.owner_id, ...coHosts];
 }
 
 export interface EventWishlistInput {

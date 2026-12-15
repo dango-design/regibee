@@ -30,6 +30,7 @@ import {
   defaultSendContent,
   defaultSendSubject,
   greetingName,
+  openSendContent,
   replyHostIds,
   replyNames,
   sendAudience,
@@ -225,7 +226,7 @@ export function EventSendComposer({
   // keeps this one's changes, and closing saves every kind that changed.
   const [written, setWritten] = useState<Partial<Record<SendKind, Written>>>(() => {
     const saved = sendStart(start.kind, sends, context);
-    const content = start.content ? cleanSendContent(start.content, start.kind, context) : saved.content;
+    const content = start.content ? openSendContent(start.content, start.kind, context) : saved.content;
     return { [start.kind]: { content, opened: content, draftId: start.draftId ?? (start.content ? null : saved.draftId) } };
   });
   const { content, draftId } = written[kind]!;
