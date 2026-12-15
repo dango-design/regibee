@@ -1628,9 +1628,9 @@ export async function dismissEventPrompt(registryId: string): Promise<{ error: s
 /**
  * Saves a list's header: its band's color and pattern, its title's font and
  * where its photo goes (src/lib/list-headers.ts).
- * Any manager can change it, like the list's other settings. Only the phone
- * app calls it, as registry.setListHeader: the website saves a whole design
- * (setListDesign). On a list with a design, only what changed moves in it.
+ * Any manager can change it, like the list's other settings. Only older
+ * builds of the phone app call it, as registry.setListHeader: the website and
+ * the app now save a whole design (setListDesign). On a list with a design, only what changed moves in it.
  */
 export async function setListHeader(registryId: string, choice: unknown): Promise<{ error: string | null }> {
   const header = parseHeaderChoice(choice);
@@ -1661,7 +1661,8 @@ export async function setListHeader(registryId: string, choice: unknown): Promis
 
 /**
  * Saves a list's design (src/lib/list-design.ts), and the closest header for
- * the phone app and the list's cards. Any manager can change it.
+ * the list's cards and older app builds. Any manager can change it. The phone
+ * app calls it too, as registry.setListDesign.
  */
 export async function setListDesign(registryId: string, value: unknown): Promise<{ error: string | null }> {
   const design = readListDesign(value);

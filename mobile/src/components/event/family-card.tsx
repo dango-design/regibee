@@ -1,18 +1,19 @@
-// The family a guest is in, as one thing, on the host's guest screen: the
-// website's GuestFamilyCard (src/components/guest-family-card.tsx). It shows
-// the family's name, every person in the family's order, the current guest
-// included and marked, and "Add person".
+// A family as one thing, on the host's family form (src/app/event-family-edit.tsx):
+// the website's GuestFamilyCard (src/components/guest-family-card.tsx). It
+// shows the family's name, every person in the family's order, and "Add
+// person". A guest on their own has it in their form too
+// (src/app/event-guest-edit.tsx), with just them, so Add person makes a family.
 //
 // Hold a person a moment, then drag them to a new place, as in a list's
 // Reorder mode (item-reorder-list.tsx). Screen readers get Move up and Move
-// down instead. The rare changes ask first: taking someone out is in each
-// person's "…" menu, and setting everyone's RSVP is in the family's.
+// down instead. Taking someone out is rare, so it's in each person's "…" menu
+// and asks first.
 //
 // It sits inside the screen's scroll view, which has to be a
 // ScrollViewContainer from react-native-reorderable-list, so the page and the
 // drag don't both take the finger.
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { NestedReorderableList, reorderItems, useReorderableDrag } from "react-native-reorderable-list";
 
@@ -20,7 +21,6 @@ import { RSVP_LABELS, type RsvpStatus } from "@shared/events";
 import { MAX_FAMILY, MAX_FAMILY_NAME_LENGTH } from "@shared/households";
 import { moveList } from "@shared/list-order";
 
-import { ChoiceSheet } from "@/components/choice-sheet";
 import { FamilyMembersEditor, memberDraft, type MemberDraft } from "@/components/event/family-members";
 import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
@@ -37,9 +37,6 @@ export interface FamilyPerson {
   rsvp_status: RsvpStatus;
 }
 
-/** The answers a host can give everyone in a family at once, as on the website. */
-const EVERYONE_CHOICES: RsvpStatus[] = ["yes", "maybe", "no", "pending"];
-
 const STATUS_TONE = {
   yes: "success",
   maybe: "accent",
@@ -54,7 +51,6 @@ const STATUS_TONE = {
 const HOLD_MS = 180;
 
 export function FamilyCard({
-  current,
   people,
   onReorder,
   name,
@@ -62,15 +58,11 @@ export function FamilyCard({
   defaultName,
   drafts,
   onDraftsChange,
-  onOpenPerson,
   onTakeOut,
-  onSetEveryone,
   busy,
   footer,
 }: {
-  /** The guest the screen is for. */
-  current: string;
-  /** Everyone in the family, the current guest included, in order. A guest on their own is the only one. */
+  /** Everyone in the family, in order. A guest on their own is the only one. */
   people: FamilyPerson[];
   onReorder: (ids: string[]) => void;
   /** The family's name as typed, or "" for the name made from its people. */
@@ -81,18 +73,14 @@ export function FamilyCard({
   /** People being added, not saved yet. */
   drafts: MemberDraft[];
   onDraftsChange: (drafts: MemberDraft[]) => void;
-  onOpenPerson: (id: string) => void;
   /** Takes someone out of the family. The card has already asked. */
   onTakeOut: (id: string) => void;
-  /** Gives everyone in the family one answer. The card has already asked. */
-  onSetEveryone: (status: RsvpStatus) => void;
   busy: boolean;
   /** Drawn under the people, such as how many more the family can add. */
   footer?: ReactNode;
 }) {
   const theme = useTheme();
   const isFamily = people.length >= 2;
-  const [settingEveryone, setSettingEveryone] = useState(false);
   const ids = people.map((p) => p.id);
   const full = people.length + drafts.length >= MAX_FAMILY;
 
@@ -110,18 +98,7 @@ export function FamilyCard({
 
   return (
     <View style={{ gap: spacing.sm }}>
-      <View style={styles.header}>
-        <GroupHeading style={{ marginLeft: 4, flex: 1 }}>{isFamily ? `Family · ${people.length} people` : "Family"}</GroupHeading>
-        {isFamily ? (
-          // Rare and wide-reaching, so it waits in a menu, and the sheet it opens asks first.
-          <HeaderMenu
-            size="small"
-            accessibilityLabel="Family actions"
-            title="Family"
-            choices={[{ label: `Set RSVP for all ${people.length}…`, icon: "people", onPress: () => setSettingEveryone(true) }]}
-          />
-        ) : null}
-      </View>
+      <GroupHeading style={{ marginLeft: 4 }}>{isFamily ? `Family · ${people.length} people` : "Family"}</GroupHeading>
 
       {isFamily || drafts.length > 0 ? (
         <Field
@@ -146,10 +123,8 @@ export function FamilyCard({
             <PersonRow
               person={person}
               first={index === 0}
-              isCurrent={person.id === current}
               inFamily={isFamily}
               sortable={isFamily && !busy}
-              onOpen={() => onOpenPerson(person.id)}
               onTakeOut={() => confirmTakeOut(person)}
               onMoveUp={() => move(moveList(ids, person.id, -1))}
               onMoveDown={() => move(moveList(ids, person.id, 1))}
@@ -188,18 +163,6 @@ export function FamilyCard({
           Any of them can RSVP for everyone. Hold someone to move them.
         </Text>
       ) : null}
-
-      <ChoiceSheet
-        visible={settingEveryone}
-        onClose={() => setSettingEveryone(false)}
-        title={`RSVP for all ${people.length} people`}
-        message="This replaces each person's own answer."
-        choices={EVERYONE_CHOICES.map((status) => ({
-          key: status,
-          label: `Set all ${people.length} to ${RSVP_LABELS[status]}`,
-          onPress: () => onSetEveryone(status),
-        }))}
-      />
     </View>
   );
 }
@@ -207,22 +170,18 @@ export function FamilyCard({
 function PersonRow({
   person,
   first,
-  isCurrent,
   inFamily,
   sortable,
-  onOpen,
   onTakeOut,
   onMoveUp,
   onMoveDown,
 }: {
   person: FamilyPerson;
   first: boolean;
-  isCurrent: boolean;
   /** Has a "…" menu with Take out of family. */
   inFamily: boolean;
   /** Can be dragged: in a family, and nothing is saving. */
   sortable: boolean;
-  onOpen: () => void;
   onTakeOut: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
@@ -233,13 +192,12 @@ function PersonRow({
     <View
       style={[
         styles.personRow,
-        { backgroundColor: isCurrent ? theme.surfaceAlt : theme.surface },
+        { backgroundColor: theme.surface },
         first ? null : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
       ]}
     >
       <Pressable
-        accessibilityRole={isCurrent ? undefined : "button"}
-        accessibilityLabel={`${person.name}${person.is_kid ? ", child" : ""}, ${RSVP_LABELS[person.rsvp_status]}${isCurrent ? ", this guest" : ""}`}
+        accessibilityLabel={`${person.name}${person.is_kid ? ", child" : ""}, ${RSVP_LABELS[person.rsvp_status]}`}
         accessibilityHint={sortable ? "Hold, then drag to move them" : undefined}
         accessibilityActions={
           sortable
@@ -253,15 +211,6 @@ function PersonRow({
           if (event.nativeEvent.actionName === "moveUp") onMoveUp();
           if (event.nativeEvent.actionName === "moveDown") onMoveDown();
         }}
-        // The current guest's own screen is already open.
-        onPress={
-          isCurrent
-            ? undefined
-            : () => {
-                haptic();
-                onOpen();
-              }
-        }
         delayLongPress={HOLD_MS}
         onLongPress={
           sortable
@@ -271,10 +220,10 @@ function PersonRow({
               }
             : undefined
         }
-        style={({ pressed }) => [styles.row, { flex: 1 }, pressed && !isCurrent ? { backgroundColor: theme.surfaceAlt } : null]}
+        style={({ pressed }) => [styles.row, { flex: 1 }, pressed && sortable ? { backgroundColor: theme.surfaceAlt } : null]}
       >
-        <View style={[styles.avatar, { backgroundColor: isCurrent ? theme.tint : theme.tintSoft }]}>
-          <Text variant="caption" style={{ fontWeight: "700", color: isCurrent ? theme.onTint : theme.tint }}>
+        <View style={[styles.avatar, { backgroundColor: theme.tintSoft }]}>
+          <Text variant="caption" tone="tint" style={{ fontWeight: "700" }}>
             {person.unnamed ? "?" : initials(person.name)}
           </Text>
         </View>
@@ -283,14 +232,13 @@ function PersonRow({
             variant="callout"
             tone={person.unnamed ? "tertiary" : undefined}
             numberOfLines={1}
-            style={{ fontWeight: isCurrent ? "600" : "400", fontStyle: person.unnamed ? "italic" : "normal", flexShrink: 1 }}
+            style={{ fontStyle: person.unnamed ? "italic" : "normal", flexShrink: 1 }}
           >
             {person.name}
           </Text>
           {person.is_kid ? (
             <View>
-              {/* The current guest's row is shaded surfaceAlt, the neutral pill's own grey. */}
-              <Pill tone={isCurrent ? "surface" : "neutral"} label="Child" />
+              <Pill label="Child" />
             </View>
           ) : null}
         </View>
@@ -312,7 +260,6 @@ function PersonRow({
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32 },
   list: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   personRow: { flexDirection: "row", alignItems: "center", paddingRight: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },

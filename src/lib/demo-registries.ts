@@ -677,6 +677,7 @@ export function toListed(registry: DemoRegistry): ListedRegistry {
     event_type: registry.event_type,
     is_public: registry.is_public,
     header: registry.settings.header,
+    design: registry.settings.design,
     listed_for: registry.is_public ? null : "followers",
   };
 }

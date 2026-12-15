@@ -31,6 +31,12 @@ export function ListBandFill({ header, photoUrl }: { header: ListHeader; photoUr
     const tones = theme.dark ? header.color.dark : header.color.light;
     return <BandPattern patternId={header.pattern.id} color={tones.pattern} />;
   }
+  return <CoverPhoto uri={photoUrl} />;
+}
+
+/** A photo filling a cover, dark enough for white words on it. */
+export function CoverPhoto({ uri }: { uri: string }) {
+  const theme = useTheme();
   return (
     <View
       pointerEvents="none"
@@ -39,7 +45,7 @@ export function ListBandFill({ header, photoUrl }: { header: ListHeader; photoUr
       accessibilityElementsHidden
     >
       <Image
-        source={{ uri: photoUrl }}
+        source={{ uri }}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
         transition={150}

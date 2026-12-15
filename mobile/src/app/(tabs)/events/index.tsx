@@ -10,13 +10,16 @@ import { eventTypeLabel, formatShortEventDate, MY_RSVP_LABELS, rsvpStatsText, ty
 import type { EventsTabCard, EventsTabInvite } from "@shared/events-page-types";
 import { memberCountLabel } from "@shared/groups";
 import { defaultEventIcon, eventPattern } from "@shared/event-design";
+import { eventScene } from "@shared/event-scenes";
 import { countdownLabel } from "@shared/occasions";
 
 import { BandPattern } from "@/components/band-pattern";
 import { Icon, type IconName } from "@/components/icon";
+import { backdropFor } from "@/components/invitation/band-card";
 import { useInvitationColors } from "@/components/invitation/colors";
 import { eventIconName } from "@/components/invitation/event-icon";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { SceneFill } from "@/components/list-cover-fill";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, IconButton, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -170,11 +173,10 @@ export default function EventsScreen() {
   );
 }
 
-/** An event's card, as the website's EventCard (src/components/event-card.tsx) shows it. */
 /**
- * An event card's picture: the invitation's uploaded picture, or without one,
- * its band in the host's color and pattern, as the website's card draws it
- * (src/components/event-card.tsx).
+ * An event card's picture, as the website's card draws it
+ * (src/components/event-card.tsx): the invitation's uploaded picture, or the
+ * scene, the background when there's no card, or the cover's color and pattern.
  */
 function EventThumb({ event }: { event: EventsTabCard | EventsTabInvite }) {
   const theme = useTheme();
@@ -182,12 +184,24 @@ function EventThumb({ event }: { event: EventsTabCard | EventsTabInvite }) {
   // Older servers send no icon: the occasion's, as before.
   const iconId = event.icon === undefined ? defaultEventIcon(event.eventType) : event.icon;
   if (event.imageUrl) return <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />;
-  return (
-    <View style={[styles.thumb, { backgroundColor: colors.fill, alignItems: "center", justifyContent: "center", overflow: "hidden" }]}>
-      {/* White over the color, as on the invitation's band. */}
-      <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
-        <BandPattern patternId={eventPattern(event.headerPattern).id} color="#FFFFFF" />
+  // A scene newer than this build is null here, so its card draws the cover's color.
+  const scene = eventScene(event.scene);
+  if (scene) {
+    return (
+      <View style={[styles.thumb, { backgroundColor: scene.wash, overflow: "hidden" }]}>
+        <SceneFill scene={scene} small />
       </View>
+    );
+  }
+  const backdrop = backdropFor(event.backdrop ?? null, theme.dark);
+  return (
+    <View style={[styles.thumb, { backgroundColor: backdrop ?? colors.fill, alignItems: "center", justifyContent: "center", overflow: "hidden" }]}>
+      {/* White over the color, as on the cover. A background with no card has no pattern. */}
+      {backdrop ? null : (
+        <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
+          <BandPattern patternId={eventPattern(event.headerPattern).id} color="#FFFFFF" />
+        </View>
+      )}
       {iconId ? (
         <View style={[styles.thumbIcon, { backgroundColor: theme.surface }]}>
           <Icon name={eventIconName(iconId)} size={16} color={colors.ink} />
@@ -197,6 +211,7 @@ function EventThumb({ event }: { event: EventsTabCard | EventsTabInvite }) {
   );
 }
 
+/** An event's card, as the website's EventCard (src/components/event-card.tsx) shows it. */
 function EventCard({ event, today, style }: { event: EventsTabCard; today: string; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
   const open = () => router.push({ pathname: "/events/[eventId]", params: { eventId: event.id } });

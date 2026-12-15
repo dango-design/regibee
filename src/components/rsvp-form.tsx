@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, Check, CircleHelp, Clock, ListChecks, Loader2, Pencil, Plus, X } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
@@ -214,7 +214,16 @@ export interface RsvpFormProps {
    * offers a free account (src/components/account-prompt.tsx).
    */
   offerAccount?: boolean;
+  /**
+   * The invitation designer's preview: the form answers Going by itself, as a
+   * guest would, plays the host's reply effect and calls this once it's done.
+   * Nothing is sent.
+   */
+  onDemoReply?: () => void;
 }
+
+// When each step of onDemoReply starts, in milliseconds: long enough apart to follow.
+const DEMO_STEPS = { answer: 700, scroll: 1200, send: 1900, done: 2500 };
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
   return row.slotDate ? `${formatSlotDate(row.slotDate)}: ${row.label}` : row.label;
@@ -291,6 +300,7 @@ export function RsvpForm({
   saveAnswersAction = saveRsvpAnswers,
   requestEmailChangeAction,
   offerAccount = false,
+  onDemoReply,
 }: RsvpFormProps) {
   const playReplyEffect = useReplyEffect();
   const router = useRouter();
@@ -363,6 +373,36 @@ export function RsvpForm({
   const [sending, setSending] = useState(false);
   // The token a new guest gets back from their RSVP, before the page reloads with it.
   const [newToken, setNewToken] = useState<string | null>(null);
+  const answersRef = useRef<HTMLDivElement>(null);
+  const sendRef = useRef<HTMLDivElement>(null);
+  const answeredRef = useRef<HTMLElement>(null);
+  const endDemo = useEffectEvent(() => {
+    playReplyEffect("yes", sendRef.current);
+    setSaved({ status: "yes", note: null, inExchange: Boolean(exchange), picks: new Map(), answers: {}, family: [] });
+    setSending(false);
+    setEditing(false);
+    onDemoReply?.();
+  });
+  // The demo's end takes onDemoReply away, so this keeps what the form started with.
+  const [demoing] = useState(Boolean(onDemoReply));
+  useEffect(() => {
+    if (!demoing) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    const show = (element: Element | null) => element?.scrollIntoView({ block: "center", behavior });
+    show(answersRef.current);
+    const steps = [
+      setTimeout(() => setAnswer("yes"), DEMO_STEPS.answer),
+      setTimeout(() => show(sendRef.current), DEMO_STEPS.scroll),
+      setTimeout(() => setSending(true), DEMO_STEPS.send),
+      setTimeout(endDemo, DEMO_STEPS.done),
+    ];
+    return () => steps.forEach(clearTimeout);
+  }, [demoing]);
+  // The answer takes the form's place, which is taller. It goes where the send
+  // button was, before anything is drawn, so the effect plays around it.
+  useLayoutEffect(() => {
+    if (demoing && saved) answeredRef.current?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [demoing, saved]);
   const allAnswers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
   const answers = asking ? allAnswers.filter((a) => a.value !== "no") : allAnswers;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
@@ -440,7 +480,7 @@ export function RsvpForm({
     const canEditAnswers =
       Boolean(answersToken) && answerPeople.length > 0 && questions.some((q) => !isNamesQuestion(q));
     const answered = (
-      <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
+      <section ref={answeredRef} aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <div className="flex items-start gap-3">
           <StatusMark status={current.status} />
           <div className="min-w-0 flex-1 self-center">
@@ -797,6 +837,7 @@ export function RsvpForm({
       </div>
       <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
         <div
+          ref={answersRef}
           role="group"
           aria-label="Your answer"
           className={cx("grid gap-2", answers.length === 3 ? "grid-cols-3" : "grid-cols-2")}
@@ -1150,7 +1191,7 @@ export function RsvpForm({
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div ref={sendRef} className="flex flex-wrap gap-2">
           {ready && (
             <style href="rsvp-send" precedence="default">
               {SEND_CSS}

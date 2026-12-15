@@ -443,6 +443,12 @@ export function parseProductItem(raw: unknown): (ProductItem & { key: string }) 
 
 /** What the extension read from a product page for the site. */
 export interface ReadProduct {
+  /**
+   * The address of the page it read. A short link leads to another address,
+   * and the site saves that one instead. Null from extension versions before
+   * 0.6.1.
+   */
+  url: string | null;
   title: string;
   price: number | null;
   /** Product pictures, best first. */
@@ -485,7 +491,7 @@ export function parseReadProduct(raw: unknown): ReadProduct | null {
   const images = Array.isArray(value.images)
     ? [...new Set(value.images.map(httpsUrl).filter((u): u is string => Boolean(u)))].slice(0, MAX_READ_IMAGES)
     : [];
-  return { title, price, images, gtin: normalizeGtin(value.gtin) };
+  return { url: httpsUrl(value.url), title, price, images, gtin: normalizeGtin(value.gtin) };
 }
 
 // ── Regibee pages ↔ extension ───────────────────────────────────────────

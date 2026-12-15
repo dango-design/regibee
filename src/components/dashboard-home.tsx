@@ -10,12 +10,13 @@ import { HomeLists } from "@/components/home-lists";
 import { HomeSection } from "@/components/home-section";
 import type { SaveListOrder } from "@/components/list-order-editor";
 import { PandaMark } from "@/components/panda-mark";
+import { ReadOnly } from "@/components/read-only";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { UpcomingEvents } from "@/components/upcoming-events";
 import { setListOrder } from "@/lib/actions/list-order";
 import type { DashboardCard, DashboardData } from "@/lib/dashboard-page-types";
 import { featuredEvent, HOME_LISTS_SHOWN } from "@/lib/home-feed";
-import { headerChoice } from "@/lib/list-headers";
+import { listLook } from "@/lib/list-look";
 import { cx } from "@/lib/utils/cx";
 
 /** What a list's card needs. DashboardCard has it all; the demo builds just this. */
@@ -64,8 +65,12 @@ export interface DashboardHomeProps
   now: string;
   /** Where "See all" goes for the lists. The demo has no Gift lists tab, so it passes none. */
   allListsHref?: string;
-  /** For the support pages: everything shows, but nothing on it can be clicked or dragged. */
-  readOnly?: boolean;
+  /**
+   * The support team's copy, with the id of the account whose Home it is.
+   * Their lists and events open on the support pages. Everything else shows
+   * but can't be clicked. See "Support view" in CLAUDE.md.
+   */
+  supportUserId?: string;
 }
 
 /** A one-line note that asks the person to do something. The whole row is the link. */
@@ -143,9 +148,12 @@ export function DashboardHome({
   newButton = { label: "New", href: `${basePath}/dashboard/new` },
   intro,
   allListsHref,
-  readOnly,
+  supportUserId,
 }: DashboardHomeProps) {
   const now = new Date(nowIso);
+  const support = Boolean(supportUserId);
+  // Their support page lists all their lists.
+  const seeAllHref = supportUserId ? `/support/users/${supportUserId}` : allListsHref;
   const featured = featuredEvent(upcomingEvents, today);
   const comingUp = featured ? upcomingEvents.filter((event) => event.id !== featured.event.id) : upcomingEvents;
   const hasNoLists = lists.length === 0;
@@ -169,6 +177,7 @@ export function DashboardHome({
   const sideColumn = comingUp.length > 0 || (busy && shownLists.length > 0);
 
   const needsYouSection = needsYou && (
+    <ReadOnly on={support} className={support ? "contents" : undefined}>
     <HomeSection id="needs-you" title="Needs you" className="lg:col-start-1">
       <div className="flex flex-col gap-3">
         {answerHere && <HomeFollowRequests requests={followRequests!} total={followRequestCount} basePath={basePath} />}
@@ -196,6 +205,7 @@ export function DashboardHome({
         )}
       </div>
     </HomeSection>
+    </ReadOnly>
   );
 
   // `row` puts the cards in one row that scrolls sideways below a wide
@@ -206,7 +216,7 @@ export function DashboardHome({
         id="your-lists"
         title="Your lists"
         className={className}
-        more={allListsHref && lists.length > shownLists.length ? { title: `See all ${lists.length}`, href: allListsHref } : undefined}
+        more={seeAllHref && lists.length > shownLists.length ? { title: `See all ${lists.length}`, href: seeAllHref } : undefined}
       >
         <div
           className={cx(
@@ -231,9 +241,8 @@ export function DashboardHome({
               fulfilledItems={list.fulfilledItems}
               progress={list.progress}
               giftsThisWeek={list.giftsThisWeek}
-              manageHref={`${basePath}/dashboard/registry/${list.id}`}
-              photoUrl={list.photo_url}
-              header={headerChoice(list.settings)}
+              manageHref={support ? `/support/lists/${list.id}` : `${basePath}/dashboard/registry/${list.id}`}
+              look={listLook(list)}
               isPrivate={list.is_private}
               reservationsHidden={list.reservationsHidden}
               revealedGifts={list.revealedGifts}
@@ -246,11 +255,11 @@ export function DashboardHome({
     );
 
   return (
-    <div className="container mx-auto px-4 pt-6 pb-8" inert={readOnly}>
+    <div className="container mx-auto px-4 pt-6 pb-8">
       {/* The Home tab is the visible title (see (tabs)/layout.tsx). */}
       <h1 className="sr-only">Home</h1>
       {/* On wider screens the New button is in the tab row (DashboardTabs). */}
-      <div className="flex justify-end sm:hidden">
+      <div className="flex justify-end sm:hidden" inert={support || undefined}>
         <Button asChild>
           <Link href={newButton.href}>
             <span className="inline-flex items-center gap-1.5">
@@ -265,7 +274,7 @@ export function DashboardHome({
 
       {/* After approving a follow request here. It's outside Needs you, which
           goes away with the last request. */}
-      <PhotoAskLine spot="home" className="mt-6 sm:mt-0 sm:mb-8" />
+      {!support && <PhotoAskLine spot="home" className="mt-6 sm:mt-0 sm:mb-8" />}
 
       {hasFeed ? (
         // One column on a phone. On a wide screen, Coming up takes a column
@@ -288,7 +297,7 @@ export function DashboardHome({
           )}
         >
           {featured && (
-            <FeaturedEvent event={featured.event} when={featured.when} basePath={basePath} className="lg:col-start-1" />
+            <FeaturedEvent event={featured.event} when={featured.when} basePath={basePath} support={support} className="lg:col-start-1" />
           )}
           {needsYouSection}
           {busy ? (
@@ -298,35 +307,43 @@ export function DashboardHome({
             sideColumn && (
               <div className="contents lg:col-start-2 lg:row-[1/-1] lg:flex lg:flex-col lg:gap-10">
                 {listsSection({ row: true, className: "min-w-0" })}
-                <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:order-first" />
+                <UpcomingEvents events={comingUp} today={today} basePath={basePath} supportUserId={supportUserId} className="lg:order-first" />
               </div>
             )
           ) : (
-            <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:col-start-2 lg:row-[1/-1]" />
+            <UpcomingEvents events={comingUp} today={today} basePath={basePath} supportUserId={supportUserId} className="lg:col-start-2 lg:row-[1/-1]" />
           )}
-          <ListUpdates updates={updates} now={now} basePath={basePath} className="lg:col-start-1" />
-          <FollowingUpdates
-            updates={followingUpdates}
-            birthdays={birthdays}
-            today={today}
-            now={now}
-            basePath={basePath}
-            className="lg:col-start-1"
-          />
+          <ListUpdates updates={updates} now={now} basePath={basePath} support={support} className="lg:col-start-1" />
+          {/* Other people's lists and profiles, which the support team opens
+              from those people's own accounts, where the look is recorded. */}
+          <ReadOnly on={support} className={support ? "contents" : undefined}>
+            <FollowingUpdates
+              updates={followingUpdates}
+              birthdays={birthdays}
+              today={today}
+              now={now}
+              basePath={basePath}
+              className="lg:col-start-1"
+            />
+          </ReadOnly>
           {!busy && listsSection({ columns: "sm:grid-cols-2", className: "lg:col-start-1" })}
         </div>
       ) : (
         // Nothing new: the events and the lists, as the page was before Home.
         <div className={cx("mt-8 grid gap-10", !intro && "sm:mt-0", comingUp.length > 0 && "lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12")}>
           {/* First on a phone, in the right-hand column on a wide screen. */}
-          <UpcomingEvents events={comingUp} today={today} basePath={basePath} className="lg:order-2" />
+          <UpcomingEvents events={comingUp} today={today} basePath={basePath} supportUserId={supportUserId} className="lg:order-2" />
           <div className="flex min-w-0 flex-col gap-10 lg:order-1">
             {listsSection({ columns: cx("sm:grid-cols-2", comingUp.length === 0 && "lg:grid-cols-3") })}
           </div>
         </div>
       )}
 
-      {hasNoLists && <NoListsYet newHref={newButton.href} />}
+      {hasNoLists && (
+        <ReadOnly on={support}>
+          <NoListsYet newHref={newButton.href} />
+        </ReadOnly>
+      )}
     </div>
   );
 }

@@ -13,7 +13,6 @@ import { stoppedNotice } from "@shared/email-bounces";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
 import {
-  Alert,
   Platform,
   RefreshControl,
   Share,
@@ -30,10 +29,12 @@ import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
+import { hostedByText } from "@shared/shown-hosts";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CancelEventDialog, CancelledBanner } from "@/components/event/cancel-event";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { ExchangePanel } from "@/components/event/exchange-panel";
 import { GiftsPanel } from "@/components/event/gifts-panel";
 import { GuestsPanel } from "@/components/event/guests-panel";
@@ -131,30 +132,6 @@ function EventHostScreen({
     Share.share(Platform.OS === "ios" ? { url: publicUrl, message: event.title } : { message: `${event.title}\n${publicUrl}` });
   }
 
-  function planAgain() {
-    Alert.alert(
-      "Plan this event again?",
-      "A new event a year later, with the same guests and settings. Replies start over. No one is emailed.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Plan it again",
-          onPress: async () => {
-            try {
-              const { id } = await run<{ id: string }>("events.planEventAgain", event.id);
-              // Like the website, the new event opens in its edit form, to set
-              // the date. Going back from the form shows the new event's page.
-              router.push({ pathname: "/events/[eventId]", params: { eventId: id } });
-              router.push({ pathname: "/event-form", params: { eventId: id } });
-            } catch (e) {
-              Alert.alert("It wasn't copied", errorMessage(e));
-            }
-          },
-        },
-      ]
-    );
-  }
-
   // The "More actions" menu. It's a sheet, not a system alert: Android's
   // alert shows at most three buttons.
   const moreActions: HeaderMenuChoice[] = [
@@ -167,7 +144,7 @@ function EventHostScreen({
       },
     },
     { label: "Preview", icon: "eye", onPress: () => openSite(publicUrl) },
-    ...(viewOnly ? [] : [{ label: "Plan it again", icon: "refresh" as const, onPress: planAgain }]),
+    ...(viewOnly ? [] : [{ label: "Plan it again", icon: "refresh" as const, onPress: () => router.push({ pathname: "/event-plan-again", params: { eventId: event.id } }) }]),
     ...(data.isOwner && !cancelled
       ? [
           {
@@ -229,7 +206,6 @@ function EventHostScreen({
     overview: (
       <OverviewPanel
         data={data}
-        colors={colors}
         viewOnly={viewOnly}
         wide={wide}
         hasGiftsTab={tabs.includes("gifts")}
@@ -237,6 +213,7 @@ function EventHostScreen({
         needsGifts={usualGifts && !hasGifts && !data.exchange}
         publicUrl={publicUrl}
         onOpenTab={openTab}
+        onOpenActivity={() => router.push({ pathname: "/event-activity", params: { eventId: event.id } })}
         onEdit={edit}
         onPreview={() => openSite(publicUrl)}
         signupStarter={!data.signupSheet && !viewOnly ? <SignupStarter eventId={event.id} /> : undefined}
@@ -248,9 +225,7 @@ function EventHostScreen({
         {/* Invitations and reminders sent to picked guests. Older websites don't send them.
             It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
         {data.sendSetup ? <SendsPanel data={data} viewOnly={viewOnly} /> : null}
-        <ReadOnlyView on={viewOnly}>
-          <MessagesPanel data={data} onChangeReminder={() => edit("rsvps")} />
-        </ReadOnlyView>
+        <MessagesPanel data={data} viewOnly={viewOnly} onChangeReminder={() => edit("rsvps")} />
       </View>
     ),
     signups: data.signupSheet ? (
@@ -319,6 +294,7 @@ function EventHostScreen({
             event={event}
             typeLabel={data.typeLabel}
             time={data.time}
+            hosts={event.hosted_by || hostedByText(data.hosts)}
             fill={colors.fill}
             ink={colors.ink}
             bleed={insets.top + 200}
@@ -390,7 +366,11 @@ function EventHostScreen({
         working={deleting}
         error={deleteError}
         onConfirm={deleteEvent}
-      />
+      >
+        {!cancelled && cancellationCount > 0 ? (
+          <PreviewEmailToggle action="emailPreviews.previewEventCancelled" args={[event.id, "", true]} />
+        ) : null}
+      </ConfirmDelete>
     </>
   );
 }

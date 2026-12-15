@@ -9,16 +9,19 @@
 //
 // It's a Modal inside the event form, not a screen of its own, so its
 // controls are the form's own fields and change the form's values directly.
+// A registry's or a wishlist's Design screen uses it too
+// (src/components/list-designer.tsx), where Done saves.
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
-import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
+import { boxOf, PreviewPaneContext, type PreviewPane } from "@/components/invitation/preview-pane";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button, IconButton, Text } from "@/components/ui";
-import { spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme } from "@/lib/theme";
 
 /** Wide enough to show the controls and the preview side by side. */
 const SIDE_BY_SIDE_WIDTH = 900;
@@ -41,6 +44,11 @@ export function InvitationStudio({
   onClose,
   onDiscard,
   hasChanges = false,
+  heading = "Invitation",
+  previewNote = PREVIEW_NOTE,
+  previewTools,
+  ownWindow = false,
+  saving = false,
   controls,
   preview,
 }: {
@@ -53,6 +61,15 @@ export function InvitationStudio({
   onDiscard?: () => void;
   /** Something changed since the designer opened, so the X asks first. */
   hasChanges?: boolean;
+  heading?: string;
+  /** A line above the preview. */
+  previewNote?: string;
+  /** Switches above the preview, such as which guest it shows. They stay put as it scrolls. */
+  previewTools?: ReactNode;
+  /** The preview scrolls by itself and fills the pane, like a screen, so what's behind it stays put. */
+  ownWindow?: boolean;
+  /** Done is saving. */
+  saving?: boolean;
   /** The invitation's fields. */
   controls: ReactNode;
   /** The invitation as guests see it. Drawn only while it shows. */
@@ -65,6 +82,25 @@ export function InvitationStudio({
   const [view, setView] = useState<"edit" | "preview">("edit");
   const controlsScroll = useRef<ScrollViewInstance>(null);
   const scrollToTop = useCallback(() => controlsScroll.current?.scrollTo({ y: 0, animated: false }), []);
+  // Lets the preview scroll itself to a part, and know what shows (preview-pane.tsx).
+  const previewScroll = useRef<ScrollViewInstance>(null);
+  const previewPane = useRef<ViewInstance>(null);
+  const previewOffset = useRef(0);
+  const [cover, setCover] = useState<ReactNode>(null);
+  const pane = useMemo<PreviewPane>(
+    () => ({
+      show: (view, animated = true) => {
+        void Promise.all([boxOf(view), boxOf(previewPane.current)]).then(([box, shown]) => {
+          if (!box || !shown) return;
+          const y = previewOffset.current + box.y - shown.y - (shown.height - box.height) / 2;
+          previewScroll.current?.scrollTo({ y: Math.max(0, y), animated });
+        });
+      },
+      measure: () => boxOf(previewPane.current),
+      cover: setCover,
+    }),
+    [],
+  );
   const showControls = sideBySide || view === "edit";
   const showPreview = sideBySide || view === "preview";
   const [asking, setAsking] = useState(false);
@@ -80,7 +116,9 @@ export function InvitationStudio({
       visible={visible}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (!saving) onClose();
+      }}
       statusBarTranslucent
       navigationBarTranslucent
     >
@@ -93,7 +131,7 @@ export function InvitationStudio({
         >
           {onDiscard ? <IconButton icon="close" accessibilityLabel="Close without saving" onPress={exit} /> : null}
           <Text variant="headline" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
-            Invitation
+            {heading}
           </Text>
           <View style={{ flex: 1, alignItems: "center" }}>
             {sideBySide ? null : (
@@ -110,7 +148,7 @@ export function InvitationStudio({
               />
             )}
           </View>
-          <Button title="Done" size="small" onPress={onClose} />
+          <Button title="Done" size="small" loading={saving} onPress={onClose} />
         </View>
 
         <View style={{ flex: 1, flexDirection: "row" }}>
@@ -129,22 +167,45 @@ export function InvitationStudio({
             </KeyboardScrollView>
           </View>
 
-          {showPreview ? (
-            <ScrollView
-              style={{ flex: 1, backgroundColor: theme.surfaceAlt }}
-              contentContainerStyle={{
-                padding: spacing.lg,
-                gap: spacing.md,
-                paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl,
-              }}
+          {showPreview && ownWindow ? (
+            <View
+              style={[styles.window, { backgroundColor: theme.surfaceAlt, paddingBottom: Math.max(insets.bottom, spacing.md) }]}
             >
-              <View style={{ width: "100%", maxWidth: PREVIEW_WIDTH, alignSelf: "center", gap: spacing.md }}>
-                <Text variant="footnote" tone="tertiary">
-                  {PREVIEW_NOTE}
-                </Text>
-                {preview()}
+              <Text variant="footnote" tone="tertiary">
+                {previewNote}
+              </Text>
+              <View style={[styles.windowFrame, { borderColor: theme.border, backgroundColor: theme.background }]}>{preview()}</View>
+            </View>
+          ) : showPreview ? (
+            <View style={{ flex: 1, backgroundColor: theme.surfaceAlt }}>
+              {previewTools ? (
+                <View style={[styles.tools, { borderBottomColor: theme.border }]}>
+                  <View style={{ width: "100%", maxWidth: PREVIEW_WIDTH, alignSelf: "center" }}>{previewTools}</View>
+                </View>
+              ) : null}
+              <View ref={previewPane} collapsable={false} style={{ flex: 1 }}>
+                <ScrollView
+                  ref={previewScroll}
+                  scrollEventThrottle={16}
+                  onScroll={(event) => {
+                    previewOffset.current = event.nativeEvent.contentOffset.y;
+                  }}
+                  contentContainerStyle={{
+                    padding: spacing.lg,
+                    gap: spacing.md,
+                    paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl,
+                  }}
+                >
+                  <View style={{ width: "100%", maxWidth: PREVIEW_WIDTH, alignSelf: "center", gap: spacing.md }}>
+                    <Text variant="footnote" tone="tertiary">
+                      {previewNote}
+                    </Text>
+                    <PreviewPaneContext.Provider value={pane}>{preview()}</PreviewPaneContext.Provider>
+                  </View>
+                </ScrollView>
+                {cover}
               </View>
-            </ScrollView>
+            </View>
           ) : null}
         </View>
       </View>
@@ -172,4 +233,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   hidden: { display: "none" },
+  tools: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  window: { flex: 1, gap: spacing.sm, paddingTop: spacing.md, paddingHorizontal: spacing.lg },
+  windowFrame: { flex: 1, width: "100%", maxWidth: PREVIEW_WIDTH, alignSelf: "center", borderWidth: 1, borderRadius: radius.xl, overflow: "hidden" },
 });

@@ -144,8 +144,8 @@ function DialogContent({
   ...props
 }: Omit<React.ComponentProps<"div">, "role"> & {
   showCloseButton?: boolean
-  /** "wide" is for a dialog with two columns, like the edit item dialog. */
-  size?: "default" | "wide"
+  /** "wide" is for a dialog with two columns, like the edit item dialog. "wider" gives an email and its details room. */
+  size?: "default" | "wide" | "wider"
 }) {
   const { open, onOpenChange } = React.useContext(DialogContext)
 
@@ -166,7 +166,7 @@ function DialogContent({
         className={(state) =>
           cn(
             "max-h-full w-full outline-hidden",
-            size === "wide" ? "sm:max-w-4xl" : "sm:max-w-lg",
+            size === "wider" ? "sm:max-w-5xl" : size === "wide" ? "sm:max-w-4xl" : "sm:max-w-lg",
             state.isEntering &&
               "duration-300 ease-out animate-in max-sm:slide-in-from-bottom sm:zoom-in-95",
             state.isExiting &&

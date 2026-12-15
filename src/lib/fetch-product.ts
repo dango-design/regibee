@@ -81,6 +81,7 @@ async function readLink(url: string, secureUrl: string, startedWithExtension: ()
     });
     if (product) {
       return {
+        ...(product.url ? { url: product.url } : {}),
         title: product.title,
         price: product.price != null ? product.price.toFixed(2) : undefined,
         imageUrl: product.images[0],
