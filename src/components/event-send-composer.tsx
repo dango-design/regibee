@@ -109,6 +109,13 @@ async function answer<T extends ActionResult>(action: Promise<T>, error: string)
 // Reloading loses what closing the composer would have saved, so these say to copy it.
 const RELOAD = "Copy any words you want to keep, then reload the page";
 
+/**
+ * Scrolls to a message when it appears. It's under the button that was just
+ * pressed, which can be the last thing on the screen. Kept out of the
+ * component so React calls it once per message, not on every render.
+ */
+const scrollToMessage = (message: HTMLElement | null) => message?.scrollIntoView({ block: "nearest" });
+
 /** One kind of email in the composer. */
 interface Written {
   content: SendContent;
@@ -743,7 +750,7 @@ export function EventSendComposer({
             {/* Always on the page, so a screen reader reads the words when they come. */}
             <div role="status" className="w-full text-sm text-secondary">
               {testedTo && (
-                <p className="mt-2 flex items-start gap-1.5">
+                <p ref={scrollToMessage} className="mt-2 flex scroll-mb-6 items-start gap-1.5">
                   <Check className="mt-0.5 size-4 shrink-0 text-success-primary" aria-hidden="true" />
                   <span className="min-w-0 break-words">
                     <span className="font-medium text-primary">{`Sent a test to ${testedTo}`}</span>. If you don&apos;t see
@@ -755,7 +762,7 @@ export function EventSendComposer({
           </form>
         )}
         {error && (
-          <p role="alert" className="text-sm text-error-primary">
+          <p key={error} ref={scrollToMessage} role="alert" className="scroll-mb-6 text-sm text-error-primary">
             {error}
           </p>
         )}

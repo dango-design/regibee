@@ -258,8 +258,9 @@ export const NoGuestsYet: Story = {
       }),
     );
     await expect(args.actions!.saveDraft).not.toHaveBeenCalled();
-    // It says so next to the button, and stays there.
-    await waitFor(() => expect(dialog.getByText("Sent a test to jo@example.com")).toBeVisible());
+    // It says so next to the button, on screen, and stays there.
+    const sent = await dialog.findByText("Sent a test to jo@example.com");
+    await waitFor(() => expect(sent.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
     await expect(dialog.getByRole("button", { name: "Send test" })).toBeEnabled();
   },
 };
@@ -279,7 +280,9 @@ export const NoAnswer: Story = {
     await waitForAnimations();
     await userEvent.click(dialog.getByRole("button", { name: "Send a test" }));
     await userEvent.click(dialog.getByRole("button", { name: "Send test" }));
-    await waitFor(() => expect(dialog.getByRole("alert")).toHaveTextContent(/^Something went wrong/));
+    const problem = await dialog.findByRole("alert");
+    await expect(problem).toHaveTextContent(/^Something went wrong/);
+    await waitFor(() => expect(problem.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
     await expect(dialog.getByRole("button", { name: "Send test" })).toBeEnabled();
     await expect(dialog.getByRole("button", { name: "Save draft" })).toBeEnabled();
     await expect(dialog.queryByText(/^Sent a test/)).toBeNull();
